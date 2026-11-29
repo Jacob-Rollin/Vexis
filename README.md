@@ -53,6 +53,18 @@ pnpm build:web
 pnpm build:desktop
 ```
 
+## Windows desktop installer (electron-builder)
+
+Produces an NSIS `.exe` installer and a portable Windows build under `apps/desktop/release/` (unsigned in Phase 1):
+
+```bash
+pnpm dist:desktop
+# same as: pnpm --filter @retro-gaming/desktop dist
+# → release/Vexis-*-win-x64.exe (NSIS) and release/Vexis-*-portable.exe
+```
+
+Linux hosts need Wine installed to cross-build Windows targets. Prefer a Windows box or `windows-latest` CI for releases. Code signing and public download links come later — see the project store doc `docs/vexis-downloadable-app.md`.
+
 ## Monorepo layout
 
 | Path | Role |

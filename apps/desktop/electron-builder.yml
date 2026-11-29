@@ -1,0 +1,33 @@
+appId: com.jacobrollin.vexis
+productName: Vexis
+copyright: Copyright © Jacob Rollin
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+asar: true
+# Windows installer + portable (unsigned Phase 1 packaging; code signing comes later)
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  artifactName: "${productName}-${version}-${os}-${arch}.${ext}"
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Vexis
+portable:
+  artifactName: "${productName}-${version}-portable.${ext}"
+# Skip native rebuild noise in the monorepo scaffold
+npmRebuild: false
+nodeGypRebuild: false

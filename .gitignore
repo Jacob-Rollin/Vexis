@@ -15,6 +15,7 @@ coverage
 release
 apps/desktop/release
 apps/desktop/dist-electron
+*.blockmap
 *.exe
 *.dmg
 *.AppImage

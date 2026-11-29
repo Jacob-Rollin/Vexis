@@ -10,7 +10,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 600,
     backgroundColor: "#070a0f",
-    title: "Retro Console OS",
+    title: "Vexis",
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
