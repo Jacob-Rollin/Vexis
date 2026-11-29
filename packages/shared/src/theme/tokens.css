@@ -1,0 +1,103 @@
+/**
+ * Shared dark console theme tokens.
+ * Import in web + desktop so both surfaces share one look.
+ */
+:root {
+  /* Atmosphere — deep console chassis, not flat black */
+  --console-bg-deep: #070a0f;
+  --console-bg: #0c1118;
+  --console-bg-elevated: #141b26;
+  --console-bg-panel: #1a2332;
+  --console-surface-glow: rgba(0, 212, 170, 0.08);
+
+  /* Accents — teal / cyan console LEDs (avoid purple defaults) */
+  --console-accent: #00d4aa;
+  --console-accent-dim: #00a884;
+  --console-accent-bright: #5dffd4;
+  --console-accent-secondary: #3d9eff;
+  --console-warn: #ffb020;
+  --console-danger: #ff4d6a;
+  --console-online: #3dff9a;
+
+  /* Text */
+  --console-text: #e8eef7;
+  --console-text-muted: #8b9bb4;
+  --console-text-dim: #5a6a82;
+
+  /* Borders / focus */
+  --console-border: rgba(232, 238, 247, 0.08);
+  --console-border-strong: rgba(0, 212, 170, 0.35);
+  --console-focus-ring: 0 0 0 2px var(--console-bg-deep), 0 0 0 4px var(--console-accent);
+
+  /* Typography — expressive stack (loaded via Google Fonts in apps) */
+  --console-font-display: "Chakra Petch", "Segoe UI", sans-serif;
+  --console-font-body: "Sora", "Segoe UI", sans-serif;
+  --console-font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Radii / motion */
+  --console-radius-sm: 4px;
+  --console-radius-md: 8px;
+  --console-radius-lg: 14px;
+  --console-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --console-duration: 220ms;
+
+  /* Shadows */
+  --console-shadow-panel: 0 12px 40px rgba(0, 0, 0, 0.45);
+  --console-glow-accent: 0 0 24px rgba(0, 212, 170, 0.25);
+
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--console-bg-deep);
+  color: var(--console-text);
+  font-family: var(--console-font-body);
+}
+
+.console-shell {
+  min-height: 100%;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0, 212, 170, 0.12), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(61, 158, 255, 0.08), transparent 50%),
+    linear-gradient(180deg, var(--console-bg) 0%, var(--console-bg-deep) 100%);
+}
+
+.console-brand {
+  font-family: var(--console-font-display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--console-text);
+  text-shadow: var(--console-glow-accent);
+}
+
+.console-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid var(--console-border-strong);
+  background: linear-gradient(135deg, rgba(0, 212, 170, 0.2), rgba(0, 168, 132, 0.08));
+  color: var(--console-accent-bright);
+  font-family: var(--console-font-display);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  transition:
+    transform var(--console-duration) var(--console-ease),
+    box-shadow var(--console-duration) var(--console-ease),
+    background var(--console-duration) var(--console-ease);
+}
+
+.console-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--console-glow-accent);
+  background: linear-gradient(135deg, rgba(0, 212, 170, 0.32), rgba(0, 168, 132, 0.14));
+}
+
+.console-legal-stub {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--console-text-dim);
+  max-width: 36rem;
+}
