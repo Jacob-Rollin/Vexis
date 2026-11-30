@@ -9,6 +9,7 @@
     "dev:desktop": "pnpm --filter @retro-gaming/desktop dev",
     "build": "pnpm -r --filter=./packages/* build && pnpm -r --filter=./apps/* build",
     "build:web": "pnpm --filter @retro-gaming/web build",
+    "build:pages": "pnpm --filter @retro-gaming/web build",
     "build:desktop": "pnpm --filter @retro-gaming/desktop build",
     "dist:desktop": "pnpm --filter @retro-gaming/desktop dist",
     "typecheck": "pnpm -r typecheck",

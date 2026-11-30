@@ -63,7 +63,7 @@ pnpm build:web
 pnpm build:desktop
 ```
 
-`pnpm build:web` writes a **static export** to `apps/web/out` for Cloudflare Pages. Setup: [`docs/cloudflare-pages.md`](docs/cloudflare-pages.md).
+`pnpm build:web` (alias `pnpm build:pages`) writes a **static export** to `apps/web/out` for Cloudflare Pages. **Paste settings:** [`docs/cloudflare-pages.md`](docs/cloudflare-pages.md) — Pages project only; root directory `apps/web`; never `wrangler deploy` at the monorepo root.
 
 ## Windows desktop installer (electron-builder)
 
