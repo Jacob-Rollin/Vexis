@@ -47,6 +47,7 @@ import {
   RETROARCH_DOWNLOAD_URL,
   type DetectedEmulator,
 } from "./detect-emulator";
+import { attachGuideOwnership } from "./guide-ownership";
 
 // Custom cover protocol must be registered before ready.
 registerCoverArtScheme();
@@ -54,6 +55,7 @@ registerCoverArtScheme();
 const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
 let guideShortcutRegistered = false;
+let guideOwnership: ReturnType<typeof attachGuideOwnership> | null = null;
 
 /**
  * Locked brand mark from vexis-sheet.png (build/icon.png) for window/taskbar.
@@ -291,6 +293,9 @@ function registerIpc() {
       if (mainWindow && typeof partial?.zoomFactor === "number") {
         applyZoom(mainWindow, next.zoomFactor);
       }
+      if (typeof partial?.vexisOwnsGuide === "boolean") {
+        guideOwnership?.setEnabled(next.vexisOwnsGuide);
+      }
       return next;
     },
   );
@@ -317,6 +322,7 @@ function registerIpc() {
   }));
 
   ipcMain.handle("shell:quit-app", async () => {
+    guideOwnership?.ignoreNextMinimize();
     if (isEmulatorRunning()) {
       await quitActiveEmulator("quit");
     }
@@ -468,6 +474,16 @@ app.whenReady().then(() => {
   setupAutoUpdater(() => mainWindow);
   registerGuideShortcut();
 
+  guideOwnership = attachGuideOwnership({
+    getWindow: () => mainWindow,
+    restoreShell: restoreVexisShell,
+    openGuide: requestOpenGuide,
+    isEmulatorRunning,
+    onGuideWhileEmulating: () => {
+      void quitActiveEmulator("guide");
+    },
+  });
+
   // Global F11 as backup when window focus quirks on some hosts.
   globalShortcut.register("F11", () => {
     if (!mainWindow) return;
@@ -482,6 +498,9 @@ app.whenReady().then(() => {
 });
 
 app.on("will-quit", () => {
+  guideOwnership?.ignoreNextMinimize();
+  guideOwnership?.dispose();
+  guideOwnership = null;
   setEmulatorSessionHandler(null);
   unregisterGuideShortcut();
   globalShortcut.unregisterAll();

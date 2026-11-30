@@ -5,13 +5,15 @@ import path from "node:path";
 /**
  * Documented ways to leave a game and return to Vexis (v1).
  *
- * Xbox Guide / PS button while RetroArch is focused is often swallowed by
- * Windows Game Bar or Steam Big Picture — Vexis cannot reliably steal it.
- * Best-effort stack:
+ * Xbox Guide / PS while RetroArch is focused is often swallowed by Windows
+ * Game Bar or Steam Big Picture. Shell-side ownership (minimize reclaim +
+ * XInput poll when "Vexis owns Guide" is on) helps while Vexis itself is
+ * focused; in-game Guide still needs a chord. Best-effort stack:
  * 1. Ctrl+Shift+G (global Electron accelerator) → quit emulator + restore shell
  * 2. Hold Select + Start / F12 inside RetroArch (appendconfig) → process exit
  * 3. On any tracked process exit → restore Vexis fullscreen (avoid Steam focus)
  * 4. Guide / Y while Vexis shell has pad focus → Quick Access (left menu)
+ * 5. guide-ownership.ts — reclaim if Steam minimizes Vexis on Guide
  */
 export const GUIDE_EXIT = {
   /** Electron global shortcut while an emulator is running. */

@@ -55,10 +55,12 @@ When the process exits, Vexis restores fullscreen focus.
 
 | Input | Action |
 |-------|--------|
-| Xbox **Guide** / PlayStation button (Gamepad `buttons[16]`) | Open Guide menu (when Vexis has focus) |
-| **Y** / **△** | Same Guide menu (fallback when the OS hides Guide) |
-| **Ctrl+Shift+G** | Global: quit emulator if running, then open Guide |
+| Xbox **Guide** / PlayStation button (Gamepad `buttons[16]`) | Open Quick Access when Vexis sees it; with **Vexis owns Guide**, also reclaim if Steam/Game Bar steals focus |
+| **Y** / **△** | Same Quick Access (fallback when the OS hides Guide) |
+| **Ctrl+Shift+G** | Global: quit emulator if running, then open Quick Access |
 | Hold **Select+Start** or **F12** in RetroArch | Quit emulator → return to Vexis |
+
+See `docs/seamless-guide-exit.md` for OS/Steam limits and the ownership stack.
 
 Guide menu actions:
 

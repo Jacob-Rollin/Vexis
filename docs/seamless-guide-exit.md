@@ -10,27 +10,44 @@ the user into Steam Big Picture.
 
 | Input | Behavior |
 | --- | --- |
+| **Xbox Guide / PS** (best-effort) | Opens left Quick Access. With **Vexis owns Guide** on: XInput poll + minimize reclaim fight Steam/Game Bar focus steals. |
+| **Y / △** | Same Quick Access (fallback when the OS hides Guide). |
 | **Ctrl+Shift+G** (global) | Quits the tracked emulator with reason `guide`, restores Vexis fullscreen, opens Quick Access. |
 | **Hold Select + Start** | RetroArch exit via session `--appendconfig` (does not rewrite `retroarch.cfg`). |
 | **F12** | RetroArch keyboard exit (same appendconfig). |
-| **Guide / PS / Y** while Vexis has pad focus | Opens left Quick Access (System \| Friends \| Medals). |
 | **Any natural emulator exit** | Restores Vexis (`show` / `focus` / brief always-on-top / fullscreen). |
+
+## Vexis owns Guide (Settings → Controllers)
+
+Default **on**. While Vexis is open:
+
+1. **Gamepad `buttons[16]`** — when Chromium sees Guide/PS, open Quick Access and notify main.
+2. **XInput Guide bit (Windows)** — PowerShell helper polls `xinput1_4` for `0x0400`; on edge, restore shell + open Quick Access.
+3. **Minimize reclaim** — Steam BPM often minimizes the previous app when Guide opens Big Picture; Vexis restores focus + Quick Access.
+4. **Blur-after-Guide** — only if a Guide edge was seen in the last ~700ms (never plain Alt-Tab).
+
+Turn the setting **off** to restore normal minimize / ignore Guide reclaim (chords still work).
 
 ## Limits (OS / Steam)
 
-- The Xbox Guide button is frequently reserved by **Windows Game Bar** or
-  **Steam Big Picture**. Electron and RetroArch cannot reliably capture it while
-  another fullscreen process owns the pad.
-- When Guide opens Steam BPM instead of Vexis, use **Ctrl+Shift+G** or
-  **Select+Start**, then Vexis will reclaim focus on process exit.
-- Closing Steam BPM’s Guide overlay does not notify Vexis — exit the emulator
-  (or use the chord) so the tracked PID ends and restore runs.
+There is **no** supported exclusive Guide capture API for ordinary Win32 / Electron apps. Residual cases:
+
+| Situation | What happens | Workaround |
+| --- | --- | --- |
+| Steam **“Use the Xbox button to open Big Picture”** | Steam may still launch BPM in the background even after Vexis reclaims | Disable that Steam setting; keep **Vexis owns Guide** on |
+| Windows **Game Bar** (Win+G / Xbox Game Bar) | Overlay can still appear | Settings → Gaming → Xbox Game Bar → Off |
+| Guide while **RetroArch** is focused | OS/Steam often swallow Guide before RetroArch or Vexis | **Ctrl+Shift+G** or **Select+Start** / **F12**; Vexis restores on process exit |
+| Closing Steam BPM overlay alone | Does not notify Vexis | Exit the emulator (or use the chord) so the tracked PID ends |
+
+Prefer the real reclaim stack above over relying only on the chord — the chord remains the reliable fallback.
 
 ## Implementation notes
 
+- Guide ownership: `electron/guide-ownership.ts` (minimize / XInput / IPC).
+- Setting: `vexisOwnsGuide` in `electron/settings.ts` (Controllers toggle).
 - Launch path: RetroArch `-f` + temporary appendconfig (`electron/retroarch-session.ts`).
 - Process tracking + `quitActiveEmulator` (`electron/launcher.ts`).
 - Restore + global shortcut (`electron/main.ts` → `restoreVexisShell`).
 - Quick Access UI (`apps/desktop/src/components/GuideOverlay.tsx`).
 
-BYO ROMs/BIOS/cores only — Vexis never bundles copyrighted game files.
+BYO ROMs/BIOS only — Vexis never bundles copyrighted game files.
