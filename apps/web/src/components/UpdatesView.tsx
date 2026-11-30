@@ -20,30 +20,29 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "0.2.11",
-  title: "Friends cancel, mobile chrome, Obsidian profiles",
+  version: "0.2.12",
+  title: "Party invites + landing mobile hamburger",
   summary:
-    "Combined #67–#69: Obsidian profile bodies, cancel outgoing friend requests, and mobile Get App / avatar harden — plus everything already in 0.2.10.",
+    "Living-room netplay party invites (#73) and landing mobile SiteChrome hamburger (#72) on top of the 0.2.11 friends/mobile stack.",
   groups: [
     {
-      label: "Social",
+      label: "Netplay",
       items: [
-        "Cancel outgoing friend requests (web + desktop)",
-        "Pending invites deduped — no double outbound rows",
+        "Host Play on NES / SNES / Genesis / N64 opens a RetroArch MITM relay lobby",
+        "Friends get Accept/Decline invites from the desktop bell / Friends panel",
+        "Guests join via Accept or vexis://join/{sessionId}; web Multiplayer hands off to desktop",
       ],
     },
     {
       label: "Companion",
       items: [
-        "Profile pages on Obsidian console bodies (banner/HUD kept)",
-        "Mobile header Get App / Get Vexis CTAs hidden; download stays in hero/footer",
-        "Profile avatars hardened against crop / relative-path breakage",
+        "Mobile landing `/` uses SiteChrome hamburger + drawer (same as /profile)",
       ],
     },
     {
       label: "Staying current",
       items: [
-        "Windows NSIS installs update via latest.yml to 0.2.11",
+        "Windows NSIS installs update via latest.yml to 0.2.12",
         "System → About → Check for updates picks up this feed",
       ],
     },
@@ -51,6 +50,17 @@ const FEATURED: ReleaseNote = {
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.11",
+    title: "Friends cancel, mobile chrome, Obsidian profiles",
+    summary:
+      "Combined #67–#69: Obsidian profile bodies, cancel outgoing friend requests, and mobile Get App / avatar harden — plus everything already in 0.2.10.",
+    highlights: [
+      "Cancel outgoing friend requests (web + desktop)",
+      "Obsidian profile bodies + mobile Get App / avatar harden",
+      "v0.2.11 update path for 0.2.10 installs",
+    ],
+  },
   {
     version: "0.2.10",
     title: "Ambient, Guide, Play/About, auto cores",
