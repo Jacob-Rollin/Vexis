@@ -1,4 +1,11 @@
-import { Client, Account, Databases, Storage, Avatars } from "appwrite";
+import {
+  Client,
+  Account,
+  Databases,
+  Storage,
+  Avatars,
+  Functions,
+} from "appwrite";
 import {
   APPWRITE_ENDPOINT,
   APPWRITE_PROJECT_ID,
@@ -17,6 +24,7 @@ export type AppwriteClients = {
   databases: Databases;
   storage: Storage;
   avatars: Avatars;
+  functions: Functions;
   databaseId: string;
 };
 
@@ -63,6 +71,7 @@ export function createAppwriteClient(
     databases: new Databases(client),
     storage: new Storage(client),
     avatars: new Avatars(client),
+    functions: new Functions(client),
     databaseId,
   };
 }

@@ -37,18 +37,25 @@ Supabase SQL under `supabase/archived/` is **deprecated** and must not be applie
 | `username` | string(32) | yes | unique; 3–32 `[a-zA-Z0-9_]` (enforce in app) |
 | `display_name` | string(64) | no | |
 | `avatar_url` | string(2048) | no | |
+| `bio` | string(280) | no | optional profile bio |
 | `status` | enum | no* | `online` \| `in_game` \| `offline` — default `offline` |
 | `current_game_title` | string(128) | no | |
 | `current_console` | string(64) | no | |
 | `ra_username` | string(64) | no | |
 | `ra_api_key` | string(128) | no | encrypted; owner / server only |
 | `is_pro` | boolean | yes | app sends `false` if unset |
+| `vx_score` | integer | no* | default `0` — **Function-only** writes |
+| `sync_level` | integer | no* | default `1` — `floor(vx/250)+1`, Function-only |
 
 \*optional so Appwrite can store default `offline`.
 
 Indexes: unique `username`, unique `user_id`, key `status`.
 
 Collection perms (dogfood): `create/read/update/delete("users")` + document security.
+
+### `medals_catalog` / `user_medals`
+
+See **[docs/appwrite-medals.md](../docs/appwrite-medals.md)** — Medals, VX, Sync Level. Setup: `./appwrite/medals/setup-medals.sh --seed`. Function: `awardMedal`.
 
 ### `friendships`
 
@@ -136,7 +143,8 @@ App rule: `receiver_id` **or** `session_id` required.
 | Profile picture | Storage `avatars` + `profiles.avatar_url` |
 | Friends | `friendships` |
 | DMs / invites | `messages` |
-| Trophies | `user_trophies` |
+| Trophies (RA cache) | `user_trophies` |
+| Medals / VX / Sync | `medals_catalog`, `user_medals`, Function `awardMedal` — see docs/appwrite-medals.md |
 | Games metadata | `games_library` |
 | Settings | `profiles` |
 | Party stubs | `game_sessions` |

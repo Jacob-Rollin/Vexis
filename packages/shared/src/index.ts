@@ -9,6 +9,10 @@ export type {
   JoinMethod,
   Message,
   GamepadFocusTarget,
+  MedalTier,
+  MedalUnlockType,
+  MedalCatalogEntry,
+  UserMedal,
 } from "./types";
 
 export { consoleTheme } from "./theme/tokens";
@@ -23,10 +27,12 @@ export {
   APPWRITE_DATABASE_ID,
   APPWRITE_COLLECTIONS,
   APPWRITE_BUCKETS,
+  APPWRITE_FUNCTIONS,
 } from "./appwrite/constants";
 export type {
   AppwriteCollectionName,
   AppwriteBucketName,
+  AppwriteFunctionName,
 } from "./appwrite/constants";
 
 export {
@@ -91,3 +97,40 @@ export type {
   VexisLogoLayout,
   VexisLogoSize,
 } from "./components/VexisLogo";
+
+export { useMedalUnlock } from "./hooks/useMedalUnlock";
+export type {
+  UseMedalUnlockOptions,
+  UseMedalUnlockResult,
+  MedalToastItem,
+} from "./hooks/useMedalUnlock";
+
+export {
+  SYSTEM_MEDALS_SEED,
+  PIONEER_MEDAL_ID,
+  MEDAL_TIER_COLORS,
+  MEDAL_TIER_VX,
+  MEDAL_INDIGO,
+  CATALOG_ONLY_MEDAL_IDS,
+  medalById,
+  computeSyncLevel,
+} from "./medals/catalog";
+
+export {
+  listMedalsCatalog,
+  listUserMedals,
+  requestMedalAward,
+} from "./medals/api";
+export type { AwardMedalResult } from "./medals/api";
+
+export { MedalToast } from "./components/MedalToast";
+export type { MedalToastProps } from "./components/MedalToast";
+
+export { VxProfileHeader } from "./components/VxProfileHeader";
+export type { VxProfileHeaderProps } from "./components/VxProfileHeader";
+
+export { MedalsShowcase } from "./components/MedalsShowcase";
+export type {
+  MedalsShowcaseProps,
+  MedalsFilter,
+} from "./components/MedalsShowcase";

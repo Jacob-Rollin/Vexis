@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  VxProfileHeader,
   padHintLabels,
   useGamepadNavigation,
   VexisLogo,
@@ -122,6 +123,15 @@ export default function ProfilePickerScreen({
                 <span className="profile-picker-name">{profile.displayName}</span>
                 {profile.username ? (
                   <span className="profile-picker-tag">{profile.username}</span>
+                ) : null}
+                {session?.user.$id === profile.userId ? (
+                  <VxProfileHeader
+                    compact
+                    displayName={profile.displayName}
+                    vxScore={session.profile?.vx_score ?? 0}
+                    syncLevel={session.profile?.sync_level ?? 1}
+                    className="profile-picker-vx"
+                  />
                 ) : null}
               </button>
             );

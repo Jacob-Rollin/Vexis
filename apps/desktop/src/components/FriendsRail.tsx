@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  VxProfileHeader,
   listFriends,
   respondToFriendRequest,
   sendFriendRequest,
@@ -13,6 +14,7 @@ type Props = {
   session: AuthSession;
   onOpenChat: (peerUserId: string, label: string) => void;
   onFriendsCount?: (count: number) => void;
+  onMedalUnlock?: (medalId: string) => void;
   /** When true, render as Guide overlay body (no permanent left rail chrome). */
   overlay?: boolean;
 };
@@ -21,6 +23,7 @@ export default function FriendsRail({
   session,
   onOpenChat,
   onFriendsCount,
+  onMedalUnlock,
   overlay = false,
 }: Props) {
   const [rows, setRows] = useState<FriendRow[]>([]);
@@ -73,6 +76,7 @@ export default function FriendsRail({
       await sendFriendRequest(clients, userId, username);
       setUsername("");
       await refresh();
+      onMedalUnlock?.("sys_first_friend");
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -90,6 +94,7 @@ export default function FriendsRail({
     try {
       await respondToFriendRequest(clients, friendshipId, status);
       await refresh();
+      if (status === "accepted") onMedalUnlock?.("sys_first_friend");
     } finally {
       setBusy(false);
     }
@@ -294,6 +299,13 @@ function FriendRowButton({
       <span className="friends-rail-meta">
         <span className="friends-rail-name">{name}</span>
         <span className="friends-rail-status">{detail}</span>
+        <VxProfileHeader
+          compact
+          displayName={name}
+          vxScore={row.peer?.vx_score ?? 0}
+          syncLevel={row.peer?.sync_level ?? 1}
+          className="friends-rail-vx"
+        />
       </span>
     </button>
   );

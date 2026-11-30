@@ -1,0 +1,136 @@
+# Vexis Medals & VX Score (Appwrite)
+
+Progression surface for desktop + web companion. **UI terms only:** Medals, VX, Sync Level — never Trophies / Achievements / Gamerscore.
+
+| | |
+|--|--|
+| **Project** | Vexis · `6b0cc6c7002339fafca8` |
+| **Endpoint** | `https://nyc.cloud.appwrite.io/v1` |
+| **Database** | `vexis` |
+| **Function** | `awardMedal` (server-trusted awards only) |
+| **Seed** | `appwrite/medals/seed.json` (16 system Medals) |
+| **Setup** | `./appwrite/medals/setup-medals.sh` |
+
+**Brand chrome:** Electric Indigo `#6366F1` for Medals/VX; focus rings stay `#B84DFF`. Obsidian `#09090B` / elevated `#121216`.
+
+**Legal:** BYO ROMs/BIOS only — Medals never unlock via bundled game files.
+
+---
+
+## Sync Level
+
+```
+sync_level = Math.floor(vx_score / 250) + 1
+```
+
+Defaults: `vx_score = 0`, `sync_level = 1`. Only the `awardMedal` Function mutates these fields.
+
+## Tiers
+
+| Tier | Color | VX per Medal |
+|------|-------|--------------|
+| Standard | `#94A3B8` | 15 |
+| Enhanced | `#3B82F6` | 30 |
+| Elite | `#F59E0B` | 90 |
+| Apex | `#6366F1` + prism glow | 250 |
+
+---
+
+## Profile attributes (additive)
+
+| Attribute | Type | Required | Default | Notes |
+|-----------|------|----------|---------|-------|
+| `vx_score` | integer | no | `0` | Cumulative VX; Function-only writes |
+| `sync_level` | integer | no | `1` | Derived in Function |
+| `bio` | string(280) | no | — | Optional profile bio (Identity Sync Medal) |
+
+---
+
+## Collection `medals_catalog`
+
+Document `$id` = stable Medal id (e.g. `sys_first_boot`).
+
+| Attribute | Type | Required | Notes |
+|-----------|------|----------|-------|
+| `unlock_type` | enum | yes | `system` \| `game` |
+| `game_id` | string(36) | no | For `game` unlocks later |
+| `title` | string(128) | yes | |
+| `description` | string(512) | yes | |
+| `tier` | enum | yes | `standard` \| `enhanced` \| `elite` \| `apex` |
+| `vx_value` | integer | yes | Matches tier table |
+| `icon_name` | string(64) | yes | Client icon key |
+| `is_secret` | boolean | yes | Hide title until unlocked |
+
+**Perms:** `read("users")` — writes via API key / setup script. Document security on.
+
+**Indexes:** `unlock_type`, `tier`, `game_id`.
+
+## Collection `user_medals`
+
+| Attribute | Type | Required | Notes |
+|-----------|------|----------|-------|
+| `user_id` | string(36) | yes | Auth user `$id` |
+| `medal_id` | string(64) | yes | `medals_catalog.$id` |
+| `unlocked_at` | datetime | yes | ISO timestamp |
+
+**Unique index:** `(user_id, medal_id)`.
+
+**Perms:** `read("users")` — create/update/delete via Function API key only. Document security on.
+
+---
+
+## Function `awardMedal`
+
+**Idempotent.** Body: `{ "medalId": "sys_first_boot" }`.
+
+1. Resolve caller from JWT (`req.headers["x-appwrite-user-id"]`).
+2. Load Medal from `medals_catalog`; reject unknown ids.
+3. If `user_medals` already has `(user_id, medal_id)` → return existing (no VX double-count).
+4. Insert `user_medals`; add `vx_value` to profile `vx_score`; set `sync_level`.
+5. If all **15** non-Apex system Medals are unlocked → auto-award `sys_vexis_pioneer` (same path, recursive-safe).
+
+Env (Function): `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_API_KEY`, `APPWRITE_DATABASE_ID=vexis`.
+
+Client: `functions.createExecution("awardMedal", JSON.stringify({ medalId }), …)` with user session.
+
+---
+
+## v1 system catalog (16)
+
+| Id | Title | Tier | Wire now? |
+|----|-------|------|-----------|
+| `sys_first_boot` | First Light | Standard | Yes — first console enter |
+| `sys_set_avatar` | Face Forward | Standard | Yes — avatar set |
+| `sys_profile_bio` | Identity Sync | Standard | Yes — display name / bio save |
+| `sys_controller_nav` | Pad Pilot | Standard | Yes — first gamepad confirm |
+| `sys_emulator_path` | Core Linked | Enhanced | Yes — emulator path set |
+| `sys_favorites_5` | Collector | Enhanced | Yes — local favorites ≥ 5 |
+| `sys_first_dm` | Signal Sent | Standard | Yes — first DM send |
+| `sys_first_friend` | Linked Up | Standard | Yes — first accepted / sent friend |
+| `sys_dual_pads` | Couch Co-Op | Enhanced | Yes — ≥2 Gamepads connected |
+| `sys_fullscreen` | Living Room | Standard | Yes — enter fullscreen |
+| `sys_night_owl` | Night Owl | Enhanced | Yes — local hour 0–4 |
+| `sys_konami` | Code Breaker | Elite | Yes — Konami sequence |
+| `sys_dj_mode` | DJ Mode | Enhanced | Catalog only (Spotify later) |
+| `sys_party_host` | Party Host | Elite | Catalog only |
+| `sys_ra_linked` | RA Bridge | Elite | Catalog only |
+| `sys_vexis_pioneer` | Vexis Pioneer | Apex | Auto when other 15 unlocked |
+
+Game-tied Medals (`unlock_type: game`) are schema-ready; out of v1 until stable `games_library` ids.
+
+---
+
+## Setup
+
+```bash
+# Extend profiles + create collections (idempotent)
+./appwrite/medals/setup-medals.sh
+
+# Seed catalog documents
+./appwrite/medals/setup-medals.sh --seed
+
+# Deploy Function (after appwrite functions create / link)
+# See appwrite/functions/award-medal/
+```
+
+Requires `APPWRITE_API_KEY` with databases + functions scopes (or `appwrite login`).

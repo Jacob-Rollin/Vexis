@@ -33,6 +33,7 @@ type Props = {
   onSessionChange: (session: AuthSession) => void;
   onComplete: (settings: DesktopSettings) => void;
   onLibraryChange: () => void;
+  onMedalUnlock?: (medalId: string) => void;
 };
 
 const STEPS: Step[] = [
@@ -48,6 +49,7 @@ export default function SetupWizard({
   open,
   session,
   onSessionChange,
+  onMedalUnlock,
   onComplete,
   onLibraryChange,
 }: Props) {
@@ -87,6 +89,7 @@ export default function SetupWizard({
       if (next) {
         setNotice(`Using ${path}`);
         setStep("cores");
+        onMedalUnlock?.("sys_emulator_path");
       }
     } finally {
       setBusy(false);
@@ -102,6 +105,7 @@ export default function SetupWizard({
         setSettings(result.settings);
         setNotice(`Emulator set: ${result.emulatorPath}`);
         setStep("cores");
+        onMedalUnlock?.("sys_emulator_path");
       }
     } finally {
       setBusy(false);
@@ -143,8 +147,10 @@ export default function SetupWizard({
         const next = await uploadAvatar(clients, session.profile.id, file);
         onSessionChange({ user: session.user, profile: next });
         setNotice(`Avatar saved: ${avatar.name}`);
+        onMedalUnlock?.("sys_set_avatar");
       } else {
         setNotice(`Avatar saved locally: ${avatar.name}`);
+        onMedalUnlock?.("sys_set_avatar");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save avatar.");

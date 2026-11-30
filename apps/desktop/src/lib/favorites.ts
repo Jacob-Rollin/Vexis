@@ -1,0 +1,31 @@
+const KEY_PREFIX = "vexis.favorites.";
+
+function storageKey(userId: string): string {
+  return `${KEY_PREFIX}${userId}`;
+}
+
+export function listFavorites(userId: string): string[] {
+  if (!userId || typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(storageKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id): id is string => typeof id === "string");
+  } catch {
+    return [];
+  }
+}
+
+export function isFavorite(userId: string, gameId: string): boolean {
+  return listFavorites(userId).includes(gameId);
+}
+
+export function toggleFavorite(userId: string, gameId: string): string[] {
+  const current = listFavorites(userId);
+  const next = current.includes(gameId)
+    ? current.filter((id) => id !== gameId)
+    : [...current, gameId];
+  window.localStorage.setItem(storageKey(userId), JSON.stringify(next));
+  return next;
+}

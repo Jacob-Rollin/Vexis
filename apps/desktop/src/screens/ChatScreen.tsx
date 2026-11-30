@@ -13,12 +13,14 @@ type Props = {
   session: AuthSession;
   initialPeerId?: string | null;
   initialPeerLabel?: string | null;
+  onMedalUnlock?: (medalId: string) => void;
 };
 
 export default function ChatScreen({
   session,
   initialPeerId = null,
   initialPeerLabel = null,
+  onMedalUnlock,
 }: Props) {
   const userId = session.user.$id;
   const [friends, setFriends] = useState<FriendRow[]>([]);
@@ -97,6 +99,7 @@ export default function ChatScreen({
       const msg = await sendDirectMessage(clients, userId, peerId, body);
       setMessages((prev) => [...prev, msg]);
       setBody("");
+      onMedalUnlock?.("sys_first_dm");
     } catch (err) {
       setError(formatErr(err));
     } finally {

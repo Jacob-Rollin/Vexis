@@ -26,11 +26,14 @@ type ProfileDoc = Models.Document & {
   username?: string;
   display_name?: string | null;
   avatar_url?: string | null;
+  bio?: string | null;
   status?: ProfileStatus;
   current_game_title?: string | null;
   current_console?: string | null;
   ra_username?: string | null;
   is_pro?: boolean;
+  vx_score?: number | null;
+  sync_level?: number | null;
 };
 
 function mapProfile(doc: Models.Document): Profile {
@@ -40,11 +43,14 @@ function mapProfile(doc: Models.Document): Profile {
     username: String(d.username ?? ""),
     display_name: d.display_name ?? null,
     avatar_url: d.avatar_url ?? null,
+    bio: d.bio ?? null,
     status: d.status ?? "offline",
     current_game_title: d.current_game_title ?? null,
     current_console: d.current_console ?? null,
     ra_username: d.ra_username ?? null,
     is_pro: Boolean(d.is_pro),
+    vx_score: Number(d.vx_score ?? 0),
+    sync_level: Math.max(1, Number(d.sync_level ?? 1)),
     created_at: d.$createdAt,
     updated_at: d.$updatedAt,
   };

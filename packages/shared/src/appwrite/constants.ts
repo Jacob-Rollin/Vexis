@@ -16,6 +16,8 @@ export const APPWRITE_COLLECTIONS = {
   user_trophies: "user_trophies",
   game_sessions: "game_sessions",
   messages: "messages",
+  medals_catalog: "medals_catalog",
+  user_medals: "user_medals",
 } as const;
 
 export type AppwriteCollectionName =
@@ -27,3 +29,11 @@ export const APPWRITE_BUCKETS = {
 
 export type AppwriteBucketName =
   (typeof APPWRITE_BUCKETS)[keyof typeof APPWRITE_BUCKETS];
+
+/** Cloud Functions — awards must go through `awardMedal` (never client writes). */
+export const APPWRITE_FUNCTIONS = {
+  awardMedal: "awardMedal",
+} as const;
+
+export type AppwriteFunctionName =
+  (typeof APPWRITE_FUNCTIONS)[keyof typeof APPWRITE_FUNCTIONS];

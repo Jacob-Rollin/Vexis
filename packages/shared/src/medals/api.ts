@@ -1,0 +1,233 @@
+import { ExecutionMethod, Query, type Models } from "appwrite";
+import type { AppwriteClients } from "../appwrite/client";
+import {
+  APPWRITE_COLLECTIONS,
+  APPWRITE_FUNCTIONS,
+} from "../appwrite/constants";
+import type { MedalCatalogEntry, MedalTier, MedalUnlockType, UserMedal } from "../types";
+import { SYSTEM_MEDALS_SEED, medalById } from "./catalog";
+
+type CatalogDoc = Models.Document & {
+  unlock_type?: MedalUnlockType;
+  game_id?: string | null;
+  title?: string;
+  description?: string;
+  tier?: MedalTier;
+  vx_value?: number;
+  icon_name?: string;
+  is_secret?: boolean;
+};
+
+type UserMedalDoc = Models.Document & {
+  user_id?: string;
+  medal_id?: string;
+  unlocked_at?: string;
+};
+
+function mapCatalog(doc: Models.Document): MedalCatalogEntry {
+  const d = doc as CatalogDoc;
+  return {
+    id: d.$id,
+    unlock_type: d.unlock_type === "game" ? "game" : "system",
+    game_id: d.game_id ?? null,
+    title: String(d.title ?? ""),
+    description: String(d.description ?? ""),
+    tier: (d.tier as MedalTier) || "standard",
+    vx_value: Number(d.vx_value ?? 0),
+    icon_name: String(d.icon_name ?? "medal"),
+    is_secret: Boolean(d.is_secret),
+  };
+}
+
+function mapUserMedal(doc: Models.Document): UserMedal {
+  const d = doc as UserMedalDoc;
+  return {
+    id: d.$id,
+    user_id: String(d.user_id ?? ""),
+    medal_id: String(d.medal_id ?? ""),
+    unlocked_at: String(d.unlocked_at ?? d.$createdAt ?? ""),
+  };
+}
+
+export async function listMedalsCatalog(
+  clients: AppwriteClients,
+): Promise<MedalCatalogEntry[]> {
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.medals_catalog,
+      [Query.limit(100)],
+    );
+    if (list.documents.length > 0) {
+      return list.documents.map(mapCatalog);
+    }
+  } catch {
+    // Offline / schema not bootstrapped — use seed.
+  }
+  return [...SYSTEM_MEDALS_SEED];
+}
+
+export async function listUserMedals(
+  clients: AppwriteClients,
+  userId: string,
+): Promise<UserMedal[]> {
+  const list = await clients.databases.listDocuments(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.user_medals,
+    [Query.equal("user_id", userId), Query.limit(100)],
+  );
+  return list.documents.map(mapUserMedal);
+}
+
+export type AwardMedalResult = {
+  ok: boolean;
+  awarded: boolean;
+  alreadyHad: boolean;
+  medalId: string;
+  medal: MedalCatalogEntry | null;
+  vx_score: number;
+  sync_level: number;
+  pioneer: {
+    awarded: boolean;
+    alreadyHad: boolean;
+    medalId: string;
+    medal: MedalCatalogEntry | null;
+    vx_score?: number;
+    sync_level?: number;
+  } | null;
+  error?: string;
+};
+
+function parseExecutionPayload(raw: string): AwardMedalResult {
+  try {
+    const data = JSON.parse(raw) as Record<string, unknown>;
+    if (data.error && !data.ok) {
+      return {
+        ok: false,
+        awarded: false,
+        alreadyHad: false,
+        medalId: String(data.medalId ?? ""),
+        medal: null,
+        vx_score: 0,
+        sync_level: 1,
+        pioneer: null,
+        error: String(data.error),
+      };
+    }
+    const medalRaw = data.medal as Record<string, unknown> | null | undefined;
+    const pioneerRaw = data.pioneer as Record<string, unknown> | null | undefined;
+    return {
+      ok: Boolean(data.ok ?? true),
+      awarded: Boolean(data.awarded),
+      alreadyHad: Boolean(data.alreadyHad),
+      medalId: String(data.medalId ?? medalRaw?.id ?? ""),
+      medal: medalRaw
+        ? {
+            id: String(medalRaw.id),
+            unlock_type: "system",
+            game_id: null,
+            title: String(medalRaw.title ?? ""),
+            description: String(medalRaw.description ?? ""),
+            tier: (medalRaw.tier as MedalTier) || "standard",
+            vx_value: Number(medalRaw.vx_value ?? 0),
+            icon_name: String(medalRaw.icon_name ?? "medal"),
+            is_secret: Boolean(medalRaw.is_secret),
+          }
+        : medalById(String(data.medalId ?? "")) ?? null,
+      vx_score: Number(data.vx_score ?? 0),
+      sync_level: Number(data.sync_level ?? 1),
+      pioneer: pioneerRaw
+        ? {
+            awarded: Boolean(pioneerRaw.awarded),
+            alreadyHad: Boolean(pioneerRaw.alreadyHad),
+            medalId: String(pioneerRaw.medalId ?? "sys_vexis_pioneer"),
+            medal: pioneerRaw.medal
+              ? {
+                  id: String((pioneerRaw.medal as Record<string, unknown>).id),
+                  unlock_type: "system",
+                  game_id: null,
+                  title: String(
+                    (pioneerRaw.medal as Record<string, unknown>).title ?? "",
+                  ),
+                  description: String(
+                    (pioneerRaw.medal as Record<string, unknown>).description ??
+                      "",
+                  ),
+                  tier:
+                    ((pioneerRaw.medal as Record<string, unknown>)
+                      .tier as MedalTier) || "apex",
+                  vx_value: Number(
+                    (pioneerRaw.medal as Record<string, unknown>).vx_value ??
+                      250,
+                  ),
+                  icon_name: String(
+                    (pioneerRaw.medal as Record<string, unknown>).icon_name ??
+                      "pioneer",
+                  ),
+                  is_secret: Boolean(
+                    (pioneerRaw.medal as Record<string, unknown>).is_secret,
+                  ),
+                }
+              : medalById("sys_vexis_pioneer") ?? null,
+            vx_score:
+              pioneerRaw.vx_score !== undefined
+                ? Number(pioneerRaw.vx_score)
+                : undefined,
+            sync_level:
+              pioneerRaw.sync_level !== undefined
+                ? Number(pioneerRaw.sync_level)
+                : undefined,
+          }
+        : null,
+    };
+  } catch {
+    return {
+      ok: false,
+      awarded: false,
+      alreadyHad: false,
+      medalId: "",
+      medal: null,
+      vx_score: 0,
+      sync_level: 1,
+      pioneer: null,
+      error: "Invalid Function response",
+    };
+  }
+}
+
+/**
+ * Call the server-trusted `awardMedal` Function.
+ * Never write `user_medals` / `vx_score` / `sync_level` from the client.
+ */
+export async function requestMedalAward(
+  clients: AppwriteClients,
+  medalId: string,
+): Promise<AwardMedalResult> {
+  const execution = await clients.functions.createExecution(
+    APPWRITE_FUNCTIONS.awardMedal,
+    JSON.stringify({ medalId }),
+    false,
+    "/",
+    ExecutionMethod.POST,
+    { "content-type": "application/json" },
+  );
+
+  const statusCode = execution.responseStatusCode ?? 0;
+  const body = execution.responseBody || "";
+
+  if (statusCode >= 400 || !body) {
+    return {
+      ok: false,
+      awarded: false,
+      alreadyHad: false,
+      medalId,
+      medal: medalById(medalId) ?? null,
+      vx_score: 0,
+      sync_level: 1,
+      pioneer: null,
+      error: body || `Function status ${statusCode || execution.status}`,
+    };
+  }
+
+  return parseExecutionPayload(body);
+}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatBytes, formatRelative } from "../lib/format";
+import { isFavorite, toggleFavorite } from "../lib/favorites";
 
 type LocalGame = {
   id: string;
@@ -24,25 +25,37 @@ type LocalGame = {
 
 type Props = {
   game: LocalGame;
+  userId?: string;
   onBack: () => void;
   onPlay: () => void;
   onRemove: () => void;
   onCoverChange?: (game: LocalGame) => void;
+  onMedalUnlock?: (medalId: string) => void;
   busy?: boolean;
   status?: string | null;
 };
 
 export default function GameDetailScreen({
   game,
+  userId = "",
   onBack,
   onPlay,
   onRemove,
   onCoverChange,
+  onMedalUnlock,
   busy,
   status,
 }: Props) {
   const [coverBusy, setCoverBusy] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [favorited, setFavorited] = useState(() =>
+    userId ? isFavorite(userId, game.id) : false,
+  );
+
+  useEffect(() => {
+    if (!userId) return;
+    setFavorited(isFavorite(userId, game.id));
+  }, [userId, game.id]);
 
   // Best-effort: sidecar / libretro Named_Boxarts when still on placeholder.
   useEffect(() => {
@@ -193,6 +206,20 @@ export default function GameDetailScreen({
                 disabled={busy}
               >
                 Play
+              </button>
+              <button
+                type="button"
+                className={`console-ghost-btn${favorited ? " is-favorited" : ""}`}
+                data-console-focus="detail-favorite"
+                disabled={!userId}
+                onClick={() => {
+                  if (!userId) return;
+                  const next = toggleFavorite(userId, game.id);
+                  setFavorited(next.includes(game.id));
+                  if (next.length >= 5) onMedalUnlock?.("sys_favorites_5");
+                }}
+              >
+                {favorited ? "Favorited" : "Favorite"}
               </button>
               <button
                 type="button"

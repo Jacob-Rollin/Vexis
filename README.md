@@ -38,6 +38,8 @@ cp apps/desktop/.env.example apps/desktop/.env
 
 Create the live database / collections / avatars bucket in the Appwrite console — see `appwrite/SCHEMA.md` and the project store doc `vexis-appwrite-setup.md`.
 
+**Medals & VX:** schema + seed + `awardMedal` Function — see `docs/appwrite-medals.md` and run `./appwrite/medals/setup-medals.sh --seed`. UI terms: Medals / VX / Sync Level only (never Trophies / Achievements / Gamerscore).
+
 **Server key:** set `APPWRITE_API_KEY` only in private env (never `NEXT_PUBLIC_*` / `VITE_*`). No key is committed.
 
 ## Develop

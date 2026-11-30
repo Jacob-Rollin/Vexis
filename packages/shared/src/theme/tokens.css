@@ -21,6 +21,8 @@
   --console-accent-dim: #8b2fd9;
   --console-accent-bright: #d4a0ff;
   --console-accent-secondary: #6366f1;
+  /* Medals / VX chrome (focus rings stay --console-accent #B84DFF) */
+  --medal-indigo: #6366f1;
   --console-warn: #ffb020;
   --console-danger: #ff4d6a;
   --console-online: #3dff9a;

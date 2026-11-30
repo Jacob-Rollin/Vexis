@@ -250,3 +250,113 @@ body {
   white-space: nowrap;
   border: 0;
 }
+
+/* Medals / VX companion chrome */
+:root {
+  --medal-indigo: #6366f1;
+  --medal-elevated: #121216;
+  --medal-obsidian: #09090b;
+  --console-font-display: var(--font-display);
+  --console-font-mono: var(--font-mono);
+  --console-font-body: var(--font-body);
+  --console-text-muted: var(--muted);
+  --console-text-dim: #98a2b3;
+  --console-border: var(--line);
+  --console-radius-sm: 6px;
+  --console-radius-md: 10px;
+  --console-ease: var(--ease);
+}
+
+.medal-toast-host {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 80;
+}
+
+.medal-toast {
+  position: relative;
+  display: flex;
+  gap: 0.85rem;
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 0.95rem 1rem;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #121216, #09090b);
+  border: 1px solid color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 55%, transparent);
+  color: #fff;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+}
+
+.medal-toast-glow { display: none; }
+.medal-toast-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--medal-tier, var(--medal-indigo));
+  background: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 22%, #121216);
+  font-weight: 700;
+}
+.medal-toast-kicker {
+  margin: 0;
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #a5b4fc;
+  font-family: var(--font-mono);
+}
+.medal-toast-title { margin: 0.2rem 0 0; font-size: 1.1rem; font-weight: 650; }
+.medal-toast-desc { margin: 0.25rem 0 0; font-size: 0.82rem; color: #cbd5e1; }
+.medal-toast-meta { margin: 0.45rem 0 0; font-size: 0.7rem; color: var(--medal-indigo); font-family: var(--font-mono); }
+.medal-toast-dismiss { border: 0; background: transparent; color: #94a3b8; font-size: 1.25rem; cursor: pointer; }
+
+.vx-profile-header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+.vx-profile-avatar {
+  width: 4.5rem; height: 4.5rem; border-radius: 999px; overflow: hidden;
+  display: grid; place-items: center; background: #eef2ff; border: 2px solid #c7d2fe;
+  font-weight: 700; font-size: 1.5rem;
+}
+.vx-profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.vx-profile-name { margin: 0; font-size: 1.65rem; font-weight: 700; }
+.vx-profile-tag { margin: 0.15rem 0 0; font-size: 0.85rem; color: var(--muted); }
+.vx-profile-stats, .vx-profile-compact { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.45rem; }
+.vx-pill {
+  display: inline-flex; gap: 0.3rem; align-items: center;
+  padding: 0.18rem 0.55rem; border-radius: 999px;
+  background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;
+  font-family: var(--font-mono); font-size: 0.68rem;
+}
+.vx-pill-label { color: var(--medal-indigo); font-weight: 700; }
+.vx-sync { font-family: var(--font-mono); font-size: 0.68rem; color: #4338ca; }
+
+.medals-showcase { margin-top: 1.5rem; }
+.medals-showcase-title { margin: 0; font-size: 1.35rem; font-weight: 700; }
+.medals-showcase-sub { margin: 0; font-size: 0.75rem; color: var(--muted); font-family: var(--font-mono); }
+.medals-showcase-head { display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
+.medals-showcase-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.85rem; }
+.medals-showcase-tab {
+  padding: 0.35rem 0.7rem; border-radius: 6px; border: 1px solid var(--line);
+  background: #fff; color: var(--muted); font-size: 0.68rem; text-transform: uppercase;
+  letter-spacing: 0.06em; cursor: pointer; font-family: var(--font-mono);
+}
+.medals-showcase-tab.is-active { border-color: #a5b4fc; background: #eef2ff; color: #312e81; }
+.medals-showcase-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.65rem;
+}
+.medals-showcase-card {
+  display: flex; gap: 0.75rem; padding: 0.75rem; border-radius: 10px;
+  background: #fff; border: 1px solid var(--line);
+}
+.medals-showcase-card.is-unlocked { border-color: #a5b4fc; }
+.medals-showcase-card.is-locked { opacity: 0.72; }
+.medals-showcase-icon {
+  width: 2.4rem; height: 2.4rem; border-radius: 999px; display: grid; place-items: center;
+  border: 1px solid var(--medal-tier, var(--medal-indigo)); font-weight: 700; flex-shrink: 0;
+  background: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 12%, #fff);
+}
+.medals-showcase-name { margin: 0; font-weight: 600; font-size: 0.92rem; }
+.medals-showcase-desc { margin: 0.2rem 0 0; font-size: 0.78rem; color: var(--muted); }
+.medals-showcase-vx { margin: 0.35rem 0 0; font-size: 0.65rem; color: var(--medal-indigo); font-family: var(--font-mono); text-transform: capitalize; }
+.medals-showcase-empty { grid-column: 1 / -1; padding: 1rem; color: var(--muted); }
