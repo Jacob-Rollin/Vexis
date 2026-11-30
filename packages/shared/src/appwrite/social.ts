@@ -8,11 +8,21 @@ import type {
   GameSession,
   JoinMethod,
   Message,
+  NetplayMode,
   Profile,
   ProfileStatus,
+  SessionInvite,
+  SessionInviteStatus,
   UserGame,
   UserGameShelfItem,
 } from "../types";
+import {
+  DEFAULT_NETPLAY_PORT,
+  DEFAULT_NETPLAY_RELAY,
+  defaultNetplayMode,
+  generateNetplayPassword,
+  sanitizeNetplayNick,
+} from "../netplay";
 
 type ProfileDoc = Models.Document & {
   user_id?: string;
@@ -54,6 +64,26 @@ type GameSessionDoc = Models.Document & {
   join_method?: JoinMethod;
   is_active?: boolean;
   max_players?: number;
+  netplay_mode?: NetplayMode | null;
+  netplay_nick?: string | null;
+  netplay_password?: string | null;
+  netplay_port?: number | null;
+  host_address?: string | null;
+  relay_server?: string | null;
+  core_name?: string | null;
+  rom_crc?: string | null;
+  rom_sha1?: string | null;
+  rom_filename?: string | null;
+  console_system?: string | null;
+};
+
+type SessionInviteDoc = Models.Document & {
+  session_id?: string;
+  host_id?: string;
+  invitee_id?: string;
+  status?: SessionInviteStatus;
+  message_id?: string | null;
+  body?: string | null;
 };
 
 type GameLibraryDoc = Models.Document & {
@@ -140,8 +170,12 @@ function mapMessage(doc: Models.Document): Message {
   };
 }
 
-function mapSession(doc: Models.Document): GameSession {
+function mapSession(
+  doc: Models.Document,
+  opts?: { includePassword?: boolean },
+): GameSession {
   const d = doc as GameSessionDoc;
+  const includePassword = opts?.includePassword !== false;
   return {
     id: d.$id,
     host_id: String(d.host_id ?? ""),
@@ -150,9 +184,73 @@ function mapSession(doc: Models.Document): GameSession {
     join_method: d.join_method ?? "webrtc_stream",
     is_active: Boolean(d.is_active),
     max_players: typeof d.max_players === "number" ? d.max_players : 2,
+    netplay_mode: d.netplay_mode ?? null,
+    netplay_nick:
+      typeof d.netplay_nick === "string" && d.netplay_nick.trim()
+        ? d.netplay_nick.trim()
+        : null,
+    netplay_password:
+      includePassword &&
+      typeof d.netplay_password === "string" &&
+      d.netplay_password.trim()
+        ? d.netplay_password.trim()
+        : null,
+    netplay_port:
+      typeof d.netplay_port === "number" && Number.isFinite(d.netplay_port)
+        ? d.netplay_port
+        : null,
+    host_address:
+      typeof d.host_address === "string" && d.host_address.trim()
+        ? d.host_address.trim()
+        : null,
+    relay_server:
+      typeof d.relay_server === "string" && d.relay_server.trim()
+        ? d.relay_server.trim()
+        : null,
+    core_name:
+      typeof d.core_name === "string" && d.core_name.trim()
+        ? d.core_name.trim()
+        : null,
+    rom_crc:
+      typeof d.rom_crc === "string" && d.rom_crc.trim()
+        ? d.rom_crc.trim().toLowerCase()
+        : null,
+    rom_sha1:
+      typeof d.rom_sha1 === "string" && d.rom_sha1.trim()
+        ? d.rom_sha1.trim().toLowerCase()
+        : null,
+    rom_filename:
+      typeof d.rom_filename === "string" && d.rom_filename.trim()
+        ? d.rom_filename.trim()
+        : null,
+    console_system:
+      typeof d.console_system === "string" && d.console_system.trim()
+        ? d.console_system.trim()
+        : null,
     created_at: d.$createdAt,
     updated_at: d.$updatedAt,
   };
+}
+
+function mapSessionInvite(doc: Models.Document): SessionInvite {
+  const d = doc as SessionInviteDoc;
+  return {
+    id: d.$id,
+    session_id: String(d.session_id ?? ""),
+    host_id: String(d.host_id ?? ""),
+    invitee_id: String(d.invitee_id ?? ""),
+    status: d.status ?? "pending",
+    message_id: d.message_id ?? null,
+    body:
+      typeof d.body === "string" && d.body.trim() ? d.body.trim() : null,
+    created_at: d.$createdAt,
+    updated_at: d.$updatedAt,
+  };
+}
+
+/** Public Multiplayer list — never expose room passwords. */
+function mapSessionPublic(doc: Models.Document): GameSession {
+  return mapSession(doc, { includePassword: false });
 }
 
 function mapGame(doc: Models.Document): GameLibraryEntry {
@@ -408,7 +506,8 @@ export async function listActiveGameSessions(
     const seenHosts = new Set<string>();
     const fresh: GameSession[] = [];
     for (const doc of list.documents) {
-      const session = mapSession(doc);
+      // Strip netplay_password from public lobby cards.
+      const session = mapSessionPublic(doc);
       const created = session.created_at
         ? Date.parse(session.created_at)
         : NaN;
@@ -701,6 +800,17 @@ export type CreateGameSessionInput = {
   gameId?: string | null;
   joinMethod?: JoinMethod;
   maxPlayers?: number;
+  netplayMode?: NetplayMode | null;
+  netplayNick?: string | null;
+  netplayPassword?: string | null;
+  netplayPort?: number | null;
+  hostAddress?: string | null;
+  relayServer?: string | null;
+  coreName?: string | null;
+  romCrc?: string | null;
+  romSha1?: string | null;
+  romFilename?: string | null;
+  consoleSystem?: string | null;
 };
 
 /** Record a local launch as an active lobby (closes any prior lobbies for host). */
@@ -709,20 +819,123 @@ export async function createGameSession(
   input: CreateGameSessionInput,
 ): Promise<GameSession> {
   await deactivateActiveSessionsForHost(clients, input.hostId);
+  const joinMethod = input.joinMethod ?? "webrtc_stream";
+  const isNetplay = joinMethod === "retroarch_netplay";
+  const payload: Record<string, unknown> = {
+    host_id: input.hostId,
+    game_id: input.gameId ?? null,
+    title: input.title.slice(0, 128),
+    join_method: joinMethod,
+    is_active: true,
+    max_players: input.maxPlayers ?? 2,
+  };
+
+  if (isNetplay) {
+    payload.netplay_mode = input.netplayMode ?? defaultNetplayMode();
+    payload.netplay_nick = sanitizeNetplayNick(input.netplayNick);
+    payload.netplay_password =
+      input.netplayPassword?.trim() || generateNetplayPassword();
+    payload.netplay_port = input.netplayPort ?? DEFAULT_NETPLAY_PORT;
+    payload.host_address = input.hostAddress ?? null;
+    payload.relay_server =
+      input.relayServer?.trim() || DEFAULT_NETPLAY_RELAY;
+    payload.core_name = input.coreName?.trim() || null;
+    payload.rom_crc = input.romCrc?.trim()?.toLowerCase() || null;
+    payload.rom_sha1 = input.romSha1?.trim()?.toLowerCase() || null;
+    payload.rom_filename = input.romFilename?.trim()?.slice(0, 256) || null;
+    payload.console_system = input.consoleSystem?.trim() || null;
+  }
+
   const doc = await clients.databases.createDocument(
     clients.databaseId,
     APPWRITE_COLLECTIONS.game_sessions,
     ID.unique(),
-    {
-      host_id: input.hostId,
-      game_id: input.gameId ?? null,
-      title: input.title.slice(0, 128),
-      join_method: input.joinMethod ?? "webrtc_stream",
-      is_active: true,
-      max_players: input.maxPlayers ?? 2,
-    },
+    payload,
   );
   return mapSession(doc);
+}
+
+export type UpdateGameSessionPatch = {
+  netplayMode?: NetplayMode | null;
+  netplayNick?: string | null;
+  netplayPassword?: string | null;
+  netplayPort?: number | null;
+  hostAddress?: string | null;
+  relayServer?: string | null;
+  coreName?: string | null;
+  romCrc?: string | null;
+  romSha1?: string | null;
+  romFilename?: string | null;
+  consoleSystem?: string | null;
+  maxPlayers?: number;
+  isActive?: boolean;
+};
+
+/** Patch join payload after spawn (core basename, relay, etc.). */
+export async function updateGameSession(
+  clients: AppwriteClients,
+  sessionId: string,
+  patch: UpdateGameSessionPatch,
+): Promise<GameSession> {
+  const data: Record<string, unknown> = {};
+  if (patch.netplayMode !== undefined) data.netplay_mode = patch.netplayMode;
+  if (patch.netplayNick !== undefined) {
+    data.netplay_nick = patch.netplayNick
+      ? sanitizeNetplayNick(patch.netplayNick)
+      : null;
+  }
+  if (patch.netplayPassword !== undefined) {
+    data.netplay_password = patch.netplayPassword?.trim() || null;
+  }
+  if (patch.netplayPort !== undefined) data.netplay_port = patch.netplayPort;
+  if (patch.hostAddress !== undefined) {
+    data.host_address = patch.hostAddress?.trim() || null;
+  }
+  if (patch.relayServer !== undefined) {
+    data.relay_server = patch.relayServer?.trim() || null;
+  }
+  if (patch.coreName !== undefined) {
+    data.core_name = patch.coreName?.trim() || null;
+  }
+  if (patch.romCrc !== undefined) {
+    data.rom_crc = patch.romCrc?.trim()?.toLowerCase() || null;
+  }
+  if (patch.romSha1 !== undefined) {
+    data.rom_sha1 = patch.romSha1?.trim()?.toLowerCase() || null;
+  }
+  if (patch.romFilename !== undefined) {
+    data.rom_filename = patch.romFilename?.trim()?.slice(0, 256) || null;
+  }
+  if (patch.consoleSystem !== undefined) {
+    data.console_system = patch.consoleSystem?.trim() || null;
+  }
+  if (patch.maxPlayers !== undefined) data.max_players = patch.maxPlayers;
+  if (patch.isActive !== undefined) data.is_active = patch.isActive;
+
+  const doc = await clients.databases.updateDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.game_sessions,
+    sessionId,
+    data,
+  );
+  return mapSession(doc);
+}
+
+/** Full session read (includes netplay_password for invitee/host join). */
+export async function getGameSession(
+  clients: AppwriteClients,
+  sessionId: string,
+): Promise<GameSession | null> {
+  try {
+    const doc = await clients.databases.getDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.game_sessions,
+      sessionId,
+    );
+    return mapSession(doc);
+  } catch {
+    return null;
+  }
 }
 
 export async function endGameSession(
@@ -736,6 +949,218 @@ export async function endGameSession(
     { is_active: false },
   );
   return mapSession(doc);
+}
+
+export type SendSessionInviteInput = {
+  hostId: string;
+  inviteeId: string;
+  sessionId: string;
+  body?: string;
+};
+
+/**
+ * Create a `session_invites` row + companion inbox `messages` row so the
+ * guest sees Accept/Decline in the desktop bell / Friends notifications.
+ */
+export async function sendSessionInvite(
+  clients: AppwriteClients,
+  input: SendSessionInviteInput,
+): Promise<{ invite: SessionInvite; message: Message }> {
+  if (input.hostId === input.inviteeId) {
+    throw new Error("You cannot invite yourself.");
+  }
+  const session = await getGameSession(clients, input.sessionId);
+  if (!session || !session.is_active) {
+    throw new Error("That session is no longer active.");
+  }
+  if (session.host_id !== input.hostId) {
+    throw new Error("Only the host can invite friends to this session.");
+  }
+
+  const body =
+    (input.body?.trim() ||
+      `Join me in ${session.title || "a co-op session"}!`).slice(0, 512);
+
+  // Cancel prior pending invites from this host→invitee for the same session.
+  try {
+    const prior = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.session_invites,
+      [
+        Query.equal("session_id", input.sessionId),
+        Query.equal("invitee_id", input.inviteeId),
+        Query.equal("status", "pending"),
+        Query.limit(10),
+      ],
+    );
+    await Promise.all(
+      prior.documents.map((doc) =>
+        clients.databases
+          .updateDocument(
+            clients.databaseId,
+            APPWRITE_COLLECTIONS.session_invites,
+            doc.$id,
+            { status: "cancelled" },
+          )
+          .catch(() => null),
+      ),
+    );
+  } catch {
+    // Collection may be mid-migrate — continue with create.
+  }
+
+  const inviteDoc = await clients.databases.createDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.session_invites,
+    ID.unique(),
+    {
+      session_id: input.sessionId,
+      host_id: input.hostId,
+      invitee_id: input.inviteeId,
+      status: "pending",
+      body,
+    },
+  );
+  const invite = mapSessionInvite(inviteDoc);
+
+  const messageDoc = await clients.databases.createDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.messages,
+    ID.unique(),
+    {
+      sender_id: input.hostId,
+      receiver_id: input.inviteeId,
+      session_id: input.sessionId,
+      session_invite_id: invite.id,
+      body,
+    },
+  );
+  const message = mapMessage(messageDoc);
+
+  try {
+    await clients.databases.updateDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.session_invites,
+      invite.id,
+      { message_id: message.id },
+    );
+    invite.message_id = message.id;
+  } catch {
+    // Non-fatal — inbox still has session_invite_id.
+  }
+
+  return { invite, message };
+}
+
+export async function listPendingSessionInvites(
+  clients: AppwriteClients,
+  inviteeId: string,
+  limit = 25,
+): Promise<SessionInvite[]> {
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.session_invites,
+      [
+        Query.equal("invitee_id", inviteeId),
+        Query.equal("status", "pending"),
+        Query.orderDesc("$createdAt"),
+        Query.limit(limit),
+      ],
+    );
+    return list.documents.map(mapSessionInvite);
+  } catch {
+    return [];
+  }
+}
+
+export async function getSessionInvite(
+  clients: AppwriteClients,
+  inviteId: string,
+): Promise<SessionInvite | null> {
+  try {
+    const doc = await clients.databases.getDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.session_invites,
+      inviteId,
+    );
+    return mapSessionInvite(doc);
+  } catch {
+    return null;
+  }
+}
+
+export type AcceptSessionInviteResult = {
+  invite: SessionInvite;
+  session: GameSession;
+};
+
+/**
+ * Invitee Accept — marks invite accepted and returns full join payload
+ * (including password). Does not spawn RetroArch; desktop owns that.
+ */
+export async function acceptSessionInvite(
+  clients: AppwriteClients,
+  inviteId: string,
+  inviteeId: string,
+): Promise<AcceptSessionInviteResult> {
+  const invite = await getSessionInvite(clients, inviteId);
+  if (!invite) throw new Error("Invite not found.");
+  if (invite.invitee_id !== inviteeId) {
+    throw new Error("This invite is not for your account.");
+  }
+  if (invite.status !== "pending") {
+    throw new Error(`Invite is already ${invite.status}.`);
+  }
+
+  const session = await getGameSession(clients, invite.session_id);
+  if (!session || !session.is_active) {
+    await clients.databases
+      .updateDocument(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.session_invites,
+        inviteId,
+        { status: "expired" },
+      )
+      .catch(() => null);
+    throw new Error("That session has ended. Ask your friend to host again.");
+  }
+
+  // Soft capacity check — host is always seat 1.
+  if (session.max_players < 2) {
+    throw new Error("This session has no open seats.");
+  }
+
+  const doc = await clients.databases.updateDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.session_invites,
+    inviteId,
+    { status: "accepted" },
+  );
+  return { invite: mapSessionInvite(doc), session };
+}
+
+/** Invitee Decline — does not block friendship. */
+export async function declineSessionInvite(
+  clients: AppwriteClients,
+  inviteId: string,
+  inviteeId: string,
+): Promise<SessionInvite> {
+  const invite = await getSessionInvite(clients, inviteId);
+  if (!invite) throw new Error("Invite not found.");
+  if (invite.invitee_id !== inviteeId) {
+    throw new Error("This invite is not for your account.");
+  }
+  if (invite.status !== "pending") {
+    throw new Error(`Invite is already ${invite.status}.`);
+  }
+  const doc = await clients.databases.updateDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.session_invites,
+    inviteId,
+    { status: "declined" },
+  );
+  return mapSessionInvite(doc);
 }
 
 /**

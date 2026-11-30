@@ -52,6 +52,19 @@ type Props = {
     friendshipId: string,
     status: "accepted" | "blocked",
   ) => Promise<void>;
+  /** Accept / Decline a party session invite → join pipeline. */
+  onRespondSessionInvite?: (
+    inviteId: string,
+    action: "accepted" | "declined",
+    sessionId?: string | null,
+  ) => Promise<void>;
+  /**
+   * When the host has an active netplay session, invite accepted friends
+   * into the current lobby (not a friend-request).
+   */
+  activeSessionId?: string | null;
+  activeGameTitle?: string | null;
+  onInviteToSession?: (peerUserId: string, label: string) => Promise<void>;
   games?: LocalGameLite[];
   onOpenGame?: (gameId: string) => void;
 };
@@ -80,6 +93,10 @@ export default function FriendsChatPanel({
   onNotificationsOpened,
   onNotificationsRefresh,
   onRespondFriendRequest,
+  onRespondSessionInvite,
+  activeSessionId = null,
+  activeGameTitle = null,
+  onInviteToSession,
   games = [],
   onOpenGame,
 }: Props) {
@@ -283,6 +300,7 @@ export default function FriendsChatPanel({
               items={notifications}
               busy={busy}
               onRespond={onRespond}
+              onRespondInvite={onRespondSessionInvite}
             />
           ) : null}
 
@@ -400,6 +418,13 @@ export default function FriendsChatPanel({
                 </Section>
               ) : null}
 
+              {activeSessionId && onInviteToSession ? (
+                <p className="friends-chat-msg is-notice" role="status">
+                  Playing{activeGameTitle ? ` ${activeGameTitle}` : ""} — invite
+                  a friend to join your netplay lobby. A/Confirm · B/Back
+                </p>
+              ) : null}
+
               <Section title="Online & friends">
                 {accepted.length === 0 ? (
                   <div className="console-empty friends-chat-empty">
@@ -420,14 +445,38 @@ export default function FriendsChatPanel({
                         key={row.friendship.id}
                         row={row}
                         trailing={
-                          <button
-                            type="button"
-                            className="console-ghost-btn"
-                            data-console-focus={`friends-panel-chat-${row.friendship.id}`}
-                            onClick={() => onOpenChat(row.peerUserId, label)}
-                          >
-                            Message
-                          </button>
+                          <div className="friends-chat-actions">
+                            {activeSessionId && onInviteToSession ? (
+                              <button
+                                type="button"
+                                className="console-cta"
+                                disabled={busy}
+                                data-console-focus={`friends-panel-invite-game-${row.friendship.id}`}
+                                onClick={() => {
+                                  setBusy(true);
+                                  setError(null);
+                                  void onInviteToSession(row.peerUserId, label)
+                                    .then(() => {
+                                      setNotice(`Invited ${label} to play`);
+                                    })
+                                    .catch((err) => {
+                                      setError(formatErr(err));
+                                    })
+                                    .finally(() => setBusy(false));
+                                }}
+                              >
+                                Invite to game
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="console-ghost-btn"
+                              data-console-focus={`friends-panel-chat-${row.friendship.id}`}
+                              onClick={() => onOpenChat(row.peerUserId, label)}
+                            >
+                              Message
+                            </button>
+                          </div>
                         }
                       />
                     );
@@ -472,6 +521,7 @@ function NotificationsBody({
   items,
   busy,
   onRespond,
+  onRespondInvite,
 }: {
   items: ShellNotification[];
   busy: boolean;
@@ -479,13 +529,18 @@ function NotificationsBody({
     friendshipId: string,
     status: "accepted" | "blocked",
   ) => void | Promise<void>;
+  onRespondInvite?: (
+    inviteId: string,
+    action: "accepted" | "declined",
+    sessionId?: string | null,
+  ) => Promise<void>;
 }) {
   if (items.length === 0) {
     return (
       <div className="console-empty friends-chat-empty">
         <p className="font-display text-lg">You're all caught up</p>
         <p className="mt-2 text-sm text-console-muted">
-          Friend requests, chats, and invites will land here.
+          Friend requests, chats, and party invites will land here.
         </p>
       </div>
     );
@@ -498,17 +553,24 @@ function NotificationsBody({
           (item.kind === "friend_request" && item.id.startsWith("friend-")
             ? item.id.slice("friend-".length)
             : null);
-        const canRespond =
+        const canRespondFriend =
           item.kind === "friend_request" && Boolean(friendshipId);
+        const inviteId = item.sessionInviteId;
+        const canRespondInvite =
+          item.kind === "invite" &&
+          Boolean(inviteId) &&
+          Boolean(onRespondInvite);
 
         return (
           <li key={item.id} className="friends-chat-notify-item">
             <div
               className="friends-chat-notify-row"
               data-console-focus={
-                canRespond ? undefined : `friends-notify-${item.id}`
+                canRespondFriend || canRespondInvite
+                  ? undefined
+                  : `friends-notify-${item.id}`
               }
-              tabIndex={canRespond ? undefined : 0}
+              tabIndex={canRespondFriend || canRespondInvite ? undefined : 0}
             >
               <span className="friends-chat-notify-kind">
                 {KIND_LABEL[item.kind]}
@@ -517,7 +579,7 @@ function NotificationsBody({
               {item.body ? (
                 <span className="friends-chat-notify-body">{item.body}</span>
               ) : null}
-              {canRespond && friendshipId ? (
+              {canRespondFriend && friendshipId ? (
                 <div className="friends-chat-notify-actions">
                   <button
                     type="button"
@@ -536,6 +598,40 @@ function NotificationsBody({
                     onClick={() => void onRespond(friendshipId, "blocked")}
                   >
                     Deny
+                  </button>
+                </div>
+              ) : null}
+              {canRespondInvite && inviteId && onRespondInvite ? (
+                <div className="friends-chat-notify-actions">
+                  <button
+                    type="button"
+                    className="console-cta"
+                    disabled={busy}
+                    data-console-focus={`friends-notify-invite-accept-${inviteId}`}
+                    onClick={() =>
+                      void onRespondInvite(
+                        inviteId,
+                        "accepted",
+                        item.sessionId,
+                      )
+                    }
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="console-ghost-btn"
+                    disabled={busy}
+                    data-console-focus={`friends-notify-invite-decline-${inviteId}`}
+                    onClick={() =>
+                      void onRespondInvite(
+                        inviteId,
+                        "declined",
+                        item.sessionId,
+                      )
+                    }
+                  >
+                    Decline
                   </button>
                 </div>
               ) : null}

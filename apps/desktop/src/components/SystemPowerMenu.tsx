@@ -5,10 +5,13 @@ type Props = {
   open: boolean;
   gameTitle?: string | null;
   canCloseGame?: boolean;
+  /** When hosting an allowlisted netplay session — open invite-to-session picker. */
+  canInviteToSession?: boolean;
   uiMuted: boolean;
   onUiMutedChange: (muted: boolean) => void;
   onClose: () => void;
   onCloseGame: () => void;
+  onInviteFriends?: () => void;
   onSwitchProfile: () => void;
   onQuitApp: () => void;
 };
@@ -24,17 +27,19 @@ type AboutStatus =
 
 /**
  * BPM-style centered System / Power menu.
- * Close game (when playing), UI mute, Switch profile, About, Quit app, Cancel.
- * About → Check for updates uses electron-updater (download + quit & install).
+ * Close game (when playing), Invite friends (netplay), UI mute, Switch profile,
+ * About, Quit app, Cancel. About → Check for updates uses electron-updater.
  */
 export default function SystemPowerMenu({
   open,
   gameTitle = null,
   canCloseGame = false,
+  canInviteToSession = false,
   uiMuted,
   onUiMutedChange,
   onClose,
   onCloseGame,
+  onInviteFriends,
   onSwitchProfile,
   onQuitApp,
 }: Props) {
@@ -255,6 +260,20 @@ export default function SystemPowerMenu({
                   {gameTitle ? (
                     <span className="system-power-item-meta">{gameTitle}</span>
                   ) : null}
+                </button>
+              ) : null}
+
+              {canInviteToSession && onInviteFriends ? (
+                <button
+                  type="button"
+                  className="system-power-item"
+                  data-console-focus="system-invite-friends"
+                  onClick={onInviteFriends}
+                >
+                  <span className="system-power-item-label">Invite friends</span>
+                  <span className="system-power-item-meta">
+                    Send a party invite to the current netplay lobby
+                  </span>
                 </button>
               ) : null}
 

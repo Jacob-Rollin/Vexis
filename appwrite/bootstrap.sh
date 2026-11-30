@@ -370,11 +370,49 @@ bootstrap_game_sessions() {
   bool_attr game_sessions is_active --required
   int_attr game_sessions max_players --min 2 --max 16 --xdefault 2
 
+  enum_attr game_sessions netplay_mode \
+    --elements host --elements relay --xdefault relay
+  str_attr game_sessions netplay_nick 32
+  str_attr game_sessions netplay_password 64
+  int_attr game_sessions netplay_port --min 1 --max 65535 --xdefault 55435
+  str_attr game_sessions host_address 256
+  str_attr game_sessions relay_server 64
+  str_attr game_sessions core_name 128
+  str_attr game_sessions rom_crc 16
+  str_attr game_sessions rom_sha1 64
+  str_attr game_sessions rom_filename 256
+  str_attr game_sessions console_system 64
+
   wait_attrs game_sessions \
-    host_id game_id title join_method is_active max_players
+    host_id game_id title join_method is_active max_players \
+    netplay_mode netplay_nick netplay_password netplay_port \
+    host_address relay_server core_name rom_crc rom_sha1 \
+    rom_filename console_system
 
   mk_index game_sessions host_id_key key host_id
   mk_index game_sessions is_active_key key is_active
+}
+
+bootstrap_session_invites() {
+  create_collection session_invites "Session invites" \
+    'create("users")' 'read("users")' 'update("users")' 'delete("users")'
+
+  str_attr session_invites session_id 36 --required
+  str_attr session_invites host_id 36 --required
+  str_attr session_invites invitee_id 36 --required
+  # Required without default — app always sends status on create.
+  enum_attr session_invites status \
+    --elements pending --elements accepted --elements declined \
+    --elements expired --elements cancelled --required
+  str_attr session_invites message_id 36
+  str_attr session_invites body 512
+
+  wait_attrs session_invites \
+    session_id host_id invitee_id status message_id body
+
+  mk_index session_invites invitee_status key invitee_id status
+  mk_index session_invites session_id_key key session_id
+  mk_index session_invites host_id_key key host_id
 }
 
 bootstrap_messages() {
@@ -393,6 +431,7 @@ bootstrap_messages() {
   mk_index messages sender_id_key key sender_id
   mk_index messages receiver_id_key key receiver_id
   mk_index messages session_id_key key session_id
+  mk_index messages session_invite_id_key key session_invite_id
 }
 
 bootstrap_avatars_bucket() {
@@ -428,6 +467,7 @@ main() {
   bootstrap_user_games
   bootstrap_user_trophies
   bootstrap_game_sessions
+  bootstrap_session_invites
   bootstrap_messages
   bootstrap_avatars_bucket
   log "Done."
