@@ -27,8 +27,14 @@ export type GamepadAction =
 export type UseGamepadNavigationOptions = {
   targets?: GamepadFocusTarget[];
   enabled?: boolean;
-  /** Called when A / confirm is pressed on the focused target. */
-  onConfirm?: (target: GamepadFocusTarget, index: number) => void;
+  /**
+   * Called when A / confirm is pressed on the focused target.
+   * Return `false` to skip the default `.click()` (e.g. open OSK on inputs).
+   */
+  onConfirm?: (
+    target: GamepadFocusTarget,
+    index: number,
+  ) => void | boolean;
   /** Called when B / back is pressed. */
   onBack?: () => void;
   /** Called when Y is pressed (Xbox Guide-style overlay — Friends). */
@@ -385,7 +391,8 @@ export function useGamepadNavigation(
           const target = list[idx];
           if (target) {
             setLastAction("confirm");
-            onConfirmRef.current?.(target, idx);
+            const allowClick = onConfirmRef.current?.(target, idx);
+            if (allowClick === false) return;
             target.element?.click();
           }
         });

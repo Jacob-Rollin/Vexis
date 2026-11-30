@@ -112,6 +112,9 @@ export default function FriendsScreen({ session, onOpenChat }: Props) {
             placeholder="player_two"
             minLength={3}
             required
+            aria-label="Add friend by username"
+            data-console-focus="friends-screen-add"
+            data-osk="friends-screen-add"
           />
         </label>
         <button type="submit" className="console-cta" disabled={busy}>

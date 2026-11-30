@@ -22,6 +22,10 @@ import { formatGamertag } from "./lib/identity";
 import AccountMenu from "./components/AccountMenu";
 import FriendsRail from "./components/FriendsRail";
 import NowPlayingOverlay from "./components/NowPlayingOverlay";
+import OnScreenKeyboard, {
+  isOskField,
+  type OskTarget,
+} from "./components/OnScreenKeyboard";
 import HomeScreen from "./screens/HomeScreen";
 import LibraryScreen from "./screens/LibraryScreen";
 import GameDetailScreen from "./screens/GameDetailScreen";
@@ -99,6 +103,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardChecked, setWizardChecked] = useState(false);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
+  const [oskTarget, setOskTarget] = useState<OskTarget | null>(null);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const shellRef = useRef<HTMLDivElement>(null);
 
@@ -211,6 +216,8 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
       }
       const style = window.getComputedStyle(el);
       if (style.display === "none" || style.visibility === "hidden") return false;
+      // OSK owns its own gamepad loop — hide shell targets while open.
+      if (oskTarget) return false;
       if (friendsOpen) return Boolean(el.closest(".friends-overlay"));
       // Account dropdown: trap focus to menu items only.
       if (menuOpen) return Boolean(el.closest("[data-account-menu]"));
@@ -231,6 +238,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     settingsOpen,
     menuOpen,
     wizardOpen,
+    oskTarget,
     games,
     busy,
   ]);
@@ -328,18 +336,32 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     [menuOpen, onPrimaryMenu, wizardOpen],
   );
 
-  // Wizard blocks pad; settings stays closed via shoulders / B. Account menu keeps index pad.
-  const overlaysBlockPad = wizardOpen;
+  // Wizard / OSK block shell pad; settings stays closed via shoulders / B.
+  const overlaysBlockPad = wizardOpen || Boolean(oskTarget);
+
+  const openOskFor = useCallback((el: HTMLInputElement | HTMLTextAreaElement) => {
+    const id =
+      el.getAttribute("data-console-focus") ||
+      el.getAttribute("data-osk") ||
+      el.id ||
+      "osk-field";
+    setOskTarget({ id, element: el });
+    setHint("On-screen keyboard");
+  }, []);
 
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
     enabled: !overlaysBlockPad,
     mode: menuOpen ? "index" : "spatial",
     onConfirm: (t) => {
+      if (isOskField(t.element)) {
+        openOskFor(t.element);
+        return false;
+      }
       setHint(`Selected ${t.id}`);
     },
     onBack: () => {
-      if (wizardOpen) return;
+      if (wizardOpen || oskTarget) return;
       if (friendsOpen) {
         setFriendsOpen(false);
         setHint("Closed friends");
@@ -370,7 +392,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
       }
     },
     onGuide: () => {
-      if (wizardOpen || settingsOpen) return;
+      if (wizardOpen || settingsOpen || oskTarget) return;
       setFriendsOpen((v) => {
         const next = !v;
         if (next) {
@@ -382,8 +404,14 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
       setMenuOpen(false);
       setHint("Friends guide");
     },
-    onShoulderLeft: () => cyclePrimaryMenu(-1),
-    onShoulderRight: () => cyclePrimaryMenu(1),
+    onShoulderLeft: () => {
+      if (oskTarget) return;
+      cyclePrimaryMenu(-1);
+    },
+    onShoulderRight: () => {
+      if (oskTarget) return;
+      cyclePrimaryMenu(1);
+    },
   });
 
   useEffect(() => {
@@ -762,6 +790,25 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         onRerunSetup={() => setWizardOpen(true)}
         initialCategory={settingsCategory}
       />
+
+      {oskTarget && (
+        <OnScreenKeyboard
+          target={oskTarget}
+          padFamily={gamepad.padFamily}
+          onClose={() => {
+            const el = oskTarget.element;
+            setOskTarget(null);
+            setHint("Keyboard closed");
+            window.requestAnimationFrame(() => {
+              try {
+                el.focus({ preventScroll: true });
+              } catch {
+                // ignore
+              }
+            });
+          }}
+        />
+      )}
 
       {wizardChecked && (
         <SetupWizard

@@ -127,6 +127,9 @@ export default function LibraryScreen({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter titles…"
+              aria-label="Filter library"
+              data-console-focus="library-filter"
+              data-osk="library-filter"
             />
           </label>
           <select

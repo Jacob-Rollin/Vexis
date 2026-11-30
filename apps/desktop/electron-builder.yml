@@ -35,9 +35,17 @@ win:
       arch:
         - x64
   artifactName: "${productName}-${version}-${os}-${arch}.${ext}"
+# Assisted NSIS (not one-click):
+# - perMachine: false → install-mode page (per-user vs per-machine)
+# - Default per-user path: %LOCALAPPDATA%\Programs\Vexis
+#   (Windows Known Folder FOLDERID_UserProgramFiles when available)
+# - Per-machine path: %ProgramFiles%\Vexis (x64 → Program Files)
+# - Do NOT force C:\ root; users may change directory on the directory page.
 nsis:
   oneClick: false
   perMachine: false
+  selectPerMachineByDefault: false
+  allowElevation: true
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
