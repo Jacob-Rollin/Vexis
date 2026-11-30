@@ -12,10 +12,5 @@ export function assetUrl(path: string): string {
   return `${base}/${clean}`;
 }
 
-/** Base path for sliced brand PNGs (`public/brand/`). */
+/** Base path for sliced brand PNGs (`public/brand/` from vexis-sheet.png). */
 export const VEXIS_BRAND_BASE = assetUrl("brand").replace(/\/$/, "");
-
-/** @deprecated Prefer <VexisLogo variant="dark" layout="mark" /> */
-export const VEXIS_MARK_SRC = assetUrl("brand/vexis-dark-mark.png");
-/** @deprecated Prefer <VexisLogo variant="dark" layout="full" size="hero" /> */
-export const VEXIS_BOOT_LOCKUP_SRC = assetUrl("brand/vexis-dark-full.png");

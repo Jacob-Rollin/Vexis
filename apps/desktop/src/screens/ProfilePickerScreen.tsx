@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   padHintLabels,
   useGamepadNavigation,
+  VexisLogo,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import ConsoleAtmosphere from "../components/ConsoleAtmosphere";
+import { VEXIS_BRAND_BASE } from "../lib/assets";
 import { avatarById } from "../lib/avatars";
 import {
   listLocalProfiles,
@@ -80,6 +82,14 @@ export default function ProfilePickerScreen({
       <ConsoleAtmosphere />
       <div className="profile-picker-inner">
         <header className="profile-picker-head">
+          <div className="mb-3 flex justify-center">
+            <VexisLogo
+              variant="dark"
+              layout="mark"
+              size="md"
+              basePath={VEXIS_BRAND_BASE}
+            />
+          </div>
           <p className="profile-picker-kicker">Vexis</p>
           <h1 className="profile-picker-title">Who&apos;s playing today?</h1>
           <p className="profile-picker-sub">

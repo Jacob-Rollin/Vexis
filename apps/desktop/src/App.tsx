@@ -1,18 +1,18 @@
-import { useEffect, useState } from "react";
-import { getSession, type AuthSession } from "@retro-gaming/shared";
+import { useCallback, useEffect, useState } from "react";
+import { getSession, VexisLogo, type AuthSession } from "@retro-gaming/shared";
 import AuthScreen from "./AuthScreen";
 import ConsoleShell from "./ConsoleShell";
 import UpdatePrompt from "./UpdatePrompt";
 import ProfilePickerScreen from "./screens/ProfilePickerScreen";
+import BootSplash from "./components/BootSplash";
 import { getAppwrite } from "./lib/appwrite";
+import { VEXIS_BRAND_BASE } from "./lib/assets";
 import { getSavedAvatarId } from "./lib/avatars";
 import {
   saveLocalProfile,
   touchLocalProfile,
   type LocalProfile,
 } from "./lib/localProfiles";
-import { VexisLogo } from "@retro-gaming/shared";
-import { VEXIS_BRAND_BASE } from "./lib/assets";
 
 type LoadState = "loading" | "ready";
 
@@ -44,6 +44,18 @@ export default function App() {
   /** Xbox-style: stay on picker until a profile is chosen. */
   const [consoleActive, setConsoleActive] = useState(false);
   const [authView, setAuthView] = useState<AuthView | null>(null);
+  const [bootDone, setBootDone] = useState(false);
+  const [muteBoot, setMuteBoot] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void window.retroConsole?.settings?.get().then((s) => {
+      if (!cancelled && s) setMuteBoot(Boolean(s.muteBootSound));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +80,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  const onBootComplete = useCallback(() => {
+    setBootDone(true);
   }, []);
 
   function enterConsole(next: AuthSession) {
@@ -101,17 +117,24 @@ export default function App() {
     setAuthView({ mode: "sign-in", email: profile.email });
   }
 
+  if (!bootDone) {
+    return (
+      <main className="console-shell flex h-full flex-col">
+        <BootSplash muted={muteBoot} onComplete={onBootComplete} />
+        <UpdatePrompt />
+      </main>
+    );
+  }
+
   return (
     <main className="console-shell flex h-full flex-col">
       {load === "loading" ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8">
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 bg-[#09090b]">
           <VexisLogo
             variant="dark"
             layout="full"
             size="hero"
             basePath={VEXIS_BRAND_BASE}
-            className="vexis-boot-splash"
-            style={{ opacity: 1, transform: "scale(1)" }}
           />
           <p className="font-mono text-sm text-console-muted">
             Loading session…

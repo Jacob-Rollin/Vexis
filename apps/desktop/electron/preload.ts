@@ -26,6 +26,7 @@ export type DesktopSettings = {
   emulatorArgs: string;
   libraryFolders: string[];
   setupComplete: boolean;
+  muteBootSound: boolean;
 };
 
 export type LocalGame = {

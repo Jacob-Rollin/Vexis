@@ -21,6 +21,8 @@ export type DesktopSettings = {
    * Cleared when the user resets setup from Settings.
    */
   setupComplete: boolean;
+  /** Mute boot Sound A (soft hum/chime) on splash. */
+  muteBootSound: boolean;
 };
 
 const DEFAULTS: DesktopSettings = {
@@ -30,6 +32,7 @@ const DEFAULTS: DesktopSettings = {
   emulatorArgs: '"{rom}"',
   libraryFolders: [],
   setupComplete: false,
+  muteBootSound: false,
 };
 
 function settingsPath(): string {
@@ -73,6 +76,10 @@ export function loadSettings(): DesktopSettings {
                 (Array.isArray(parsed.libraryFolders) &&
                   parsed.libraryFolders.length > 0),
             ),
+      muteBootSound:
+        typeof parsed.muteBootSound === "boolean"
+          ? parsed.muteBootSound
+          : DEFAULTS.muteBootSound,
     };
   } catch {
     return { ...DEFAULTS };

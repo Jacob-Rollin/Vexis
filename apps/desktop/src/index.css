@@ -353,6 +353,23 @@ body,
   padding: 0.85rem 1.5rem 0.65rem;
 }
 
+.console-brand-mark {
+  display: grid;
+  place-items: center;
+  margin-right: 0.65rem;
+  padding: 0.2rem;
+  border: 0;
+  background: transparent;
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+
+.console-brand-mark:focus-visible,
+.console-brand-mark.is-focused {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(184, 77, 255, 0.4);
+}
+
 .console-topbar-left {
   justify-self: start;
   display: flex;
@@ -3110,4 +3127,282 @@ body,
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--console-text-dim);
+}
+
+/* —— Boot splash (Anim D CRT settle — opacity/scale only on mark) —— */
+.vexis-boot-stage {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 100%;
+  background: #09090b;
+  overflow: hidden;
+}
+
+.vexis-boot-letterbox {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  display: grid;
+  place-items: center;
+  background: #09090b;
+  overflow: hidden;
+}
+
+.vexis-boot-lockup {
+  position: relative;
+  width: min(62%, 420px);
+  aspect-ratio: 1;
+}
+
+.vexis-boot-mark {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scaleY(1.03) scaleX(0.985);
+  will-change: opacity, transform;
+}
+
+.vexis-boot-mark img {
+  width: 100% !important;
+  height: auto !important;
+  max-height: 100%;
+  object-fit: contain;
+  /* CRITICAL: never color-filter the locked PNG */
+  filter: none !important;
+}
+
+.vexis-boot-scanlines,
+.vexis-boot-roll,
+.vexis-boot-noise,
+.vexis-boot-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.vexis-boot-scanlines {
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.18) 0px,
+    rgba(0, 0, 0, 0.18) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  mix-blend-mode: multiply;
+}
+
+.vexis-boot-roll {
+  inset: -25% 0;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.12) 47%,
+    rgba(255, 255, 255, 0.06) 50%,
+    rgba(99, 102, 241, 0.12) 53%,
+    transparent 100%
+  );
+}
+
+.vexis-boot-noise {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.28'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+
+.vexis-boot-vignette {
+  background: radial-gradient(
+    ellipse 70% 65% at 50% 50%,
+    transparent 55%,
+    rgba(0, 0, 0, 0.55) 100%
+  );
+}
+
+.vexis-boot-stage.playing .vexis-boot-mark {
+  animation: vexis-crt-boot 5.2s cubic-bezier(0.22, 0.82, 0.2, 1) forwards;
+}
+.vexis-boot-stage.playing .vexis-boot-scanlines {
+  animation: vexis-crt-lines 5.2s ease-out forwards;
+}
+.vexis-boot-stage.playing .vexis-boot-roll {
+  animation: vexis-crt-roll 5.2s linear forwards;
+}
+.vexis-boot-stage.playing .vexis-boot-noise {
+  animation: vexis-crt-noise 5.2s ease-out forwards;
+}
+.vexis-boot-stage.playing .vexis-boot-vignette {
+  animation: vexis-crt-vig 5.2s ease-out forwards;
+}
+
+.vexis-boot-stage.held .vexis-boot-mark {
+  opacity: 1;
+  transform: none;
+}
+.vexis-boot-stage.held .vexis-boot-scanlines {
+  opacity: 0.08;
+}
+.vexis-boot-stage.held .vexis-boot-roll,
+.vexis-boot-stage.held .vexis-boot-noise {
+  opacity: 0;
+}
+.vexis-boot-stage.held .vexis-boot-vignette {
+  opacity: 0.35;
+}
+
+/* Opacity + transform only — no brightness/contrast/hue on the mark */
+@keyframes vexis-crt-boot {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.015) scaleX(1.18);
+  }
+  5% {
+    opacity: 0.85;
+    transform: scaleY(0.035) scaleX(1.12);
+  }
+  9% {
+    opacity: 0.25;
+    transform: scaleY(1.06) scaleX(0.97);
+  }
+  14% {
+    opacity: 0.92;
+    transform: scaleY(1.01) scaleX(1.01);
+  }
+  20% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.008);
+  }
+  36% {
+    opacity: 0.78;
+    transform: scale(0.998);
+  }
+  48% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  58%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vexis-crt-lines {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.7;
+  }
+  45% {
+    opacity: 0.4;
+  }
+  70% {
+    opacity: 0.16;
+  }
+  100% {
+    opacity: 0.08;
+  }
+}
+
+@keyframes vexis-crt-roll {
+  0% {
+    opacity: 0;
+    transform: translateY(-45%);
+  }
+  8% {
+    opacity: 0.55;
+  }
+  42% {
+    opacity: 0.32;
+    transform: translateY(35%);
+  }
+  62%,
+  100% {
+    opacity: 0;
+    transform: translateY(55%);
+  }
+}
+
+@keyframes vexis-crt-noise {
+  0%,
+  7% {
+    opacity: 0;
+  }
+  11% {
+    opacity: 0.32;
+  }
+  15% {
+    opacity: 0.08;
+  }
+  20% {
+    opacity: 0.28;
+  }
+  32% {
+    opacity: 0.1;
+  }
+  48% {
+    opacity: 0.04;
+  }
+  58%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes vexis-crt-vig {
+  0% {
+    opacity: 0.7;
+  }
+  40% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+
+.vexis-boot-stage.is-reduced.playing .vexis-boot-mark {
+  animation: vexis-crt-boot-short 0.7s ease-out forwards;
+}
+.vexis-boot-stage.is-reduced.playing .vexis-boot-scanlines,
+.vexis-boot-stage.is-reduced.playing .vexis-boot-roll,
+.vexis-boot-stage.is-reduced.playing .vexis-boot-noise {
+  animation: none;
+  opacity: 0;
+}
+.vexis-boot-stage.is-reduced.playing .vexis-boot-vignette {
+  animation: none;
+  opacity: 0.25;
+}
+
+@keyframes vexis-crt-boot-short {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vexis-boot-stage.playing .vexis-boot-mark {
+    animation: vexis-crt-boot-short 0.7s ease-out forwards;
+  }
+  .vexis-boot-stage.playing .vexis-boot-scanlines,
+  .vexis-boot-stage.playing .vexis-boot-roll,
+  .vexis-boot-stage.playing .vexis-boot-noise {
+    animation: none !important;
+    opacity: 0 !important;
+  }
 }

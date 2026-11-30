@@ -47,7 +47,7 @@ const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
 
 /**
- * Official boot/dark mark (recolor of source-locked.png) for window/taskbar.
+ * Locked brand mark from vexis-sheet.png (build/icon.png) for window/taskbar.
  * Packaged builds prefer extraResources (outside asar) so Windows can load it.
  */
 function resolveAppIcon(): string {
@@ -56,6 +56,7 @@ function resolveAppIcon(): string {
       ? path.join(process.resourcesPath, "icon.png")
       : null,
     path.join(__dirname, "../build/icon.png"),
+    path.join(__dirname, "../build/icon-512.png"),
     path.join(__dirname, "../build/vexis-1-purple.png"),
   ].filter(Boolean) as string[];
 

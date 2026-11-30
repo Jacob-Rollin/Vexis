@@ -34,6 +34,7 @@ type DesktopSettings = {
   emulatorArgs: string;
   libraryFolders: string[];
   setupComplete: boolean;
+  muteBootSound: boolean;
 };
 
 type LocalGame = {

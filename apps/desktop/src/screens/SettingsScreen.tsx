@@ -10,6 +10,7 @@ type DesktopSettings = {
   emulatorArgs: string;
   libraryFolders: string[];
   setupComplete: boolean;
+  muteBootSound: boolean;
 };
 
 type DetectedEmulator = {
@@ -214,10 +215,22 @@ export default function SettingsScreen({
                   />
                   <span>Fullscreen on launch</span>
                 </label>
+                <label className="settings-toggle mt-3">
+                  <input
+                    type="checkbox"
+                    checked={settings.muteBootSound}
+                    disabled={busy}
+                    onChange={(e) =>
+                      void patch({ muteBootSound: e.target.checked })
+                    }
+                  />
+                  <span>Mute boot sound</span>
+                </label>
                 <p className="mt-2 text-xs text-console-dim">
                   Default is on for a console-style experience. B / Circle and Esc
                   are Back within the UI only — they never leave fullscreen.
                   Use this screen (or F11 on keyboard) if you need windowed.
+                  Boot splash uses a soft hum/chime (Sound A); mute it here.
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button
