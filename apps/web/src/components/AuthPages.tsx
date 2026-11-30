@@ -48,11 +48,19 @@ export default function AuthPages({ mode }: Props) {
   const isSignup = mode === "signup";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [avatarId, setAvatarId] = useState(AVATAR_POOL[0]?.id ?? "01");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const passwordsMatch =
+    !isSignup ||
+    (password.length > 0 &&
+      confirmPassword.length > 0 &&
+      password === confirmPassword);
+  const showConfirmHint = isSignup && confirmPassword.length > 0;
 
   const selected =
     AVATAR_POOL.find((a) => a.id === avatarId) ?? AVATAR_POOL[0] ?? null;
@@ -79,9 +87,13 @@ export default function AuthPages({ mode }: Props) {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (isSignup && password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
     const clients = getAppwrite();
     if (!clients) {
-      setError("Appwrite is not configured. Check NEXT_PUBLIC_APPWRITE_* env.");
+      setError("Sign-in is not configured. Check NEXT_PUBLIC_APPWRITE_* env.");
       return;
     }
     setBusy(true);
@@ -99,7 +111,7 @@ export default function AuthPages({ mode }: Props) {
           displayName: displayName || undefined,
           avatarUrl,
         });
-        // First Light — safe best-effort on successful Appwrite signup.
+        // First Light — safe best-effort on successful signup.
         await awardSafe(session, "sys_first_boot");
         if (avatarUrl) {
           await awardSafe(session, "sys_set_avatar");
@@ -133,7 +145,7 @@ export default function AuthPages({ mode }: Props) {
             <p>
               {isSignup
                 ? "Pick a starter avatar, create your Vexis profile, and sync Medals to your Windows console."
-                : "Sign in with your Appwrite account to open your profile, Medals, and friends."}
+                : "Sign in to open your profile, Medals, and friends."}
             </p>
           </div>
 
@@ -223,6 +235,35 @@ export default function AuthPages({ mode }: Props) {
                 minLength={8}
               />
             </label>
+            {isSignup && (
+              <label className="vx-field">
+                <span>Confirm password</span>
+                <input
+                  required
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  minLength={8}
+                  aria-invalid={showConfirmHint && !passwordsMatch}
+                  aria-describedby={
+                    showConfirmHint ? "signup-password-match" : undefined
+                  }
+                />
+                {showConfirmHint && (
+                  <span
+                    id="signup-password-match"
+                    className={`auth-password-match${
+                      passwordsMatch ? " is-match" : " is-mismatch"
+                    }`}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {passwordsMatch ? "Passwords match" : "Passwords do not match"}
+                  </span>
+                )}
+              </label>
+            )}
 
             {error && (
               <p
@@ -233,7 +274,11 @@ export default function AuthPages({ mode }: Props) {
               </p>
             )}
 
-            <button type="submit" className="vx-cta w-full" disabled={busy}>
+            <button
+              type="submit"
+              className="vx-cta w-full"
+              disabled={busy || (isSignup && !passwordsMatch)}
+            >
               {busy
                 ? "Working…"
                 : isSignup

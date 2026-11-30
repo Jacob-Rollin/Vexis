@@ -51,6 +51,13 @@ Supabase SQL under `supabase/archived/` is **deprecated** and must not be applie
 | `favorite_system` | string(64) | no | optional console flair under bio |
 | `is_founder` | boolean | no* | default `false` — Vexis Founder hardware flair |
 
+If Cloud is missing `banner_theme` / `favorite_system` / `is_founder`, run (API key in env only):
+
+```bash
+export APPWRITE_API_KEY='…'
+./appwrite/medals/add-profile-banner-flair.sh
+```
+
 \*optional so Appwrite can store default `offline`.
 
 Indexes: unique `username`, unique `user_id`, key `status`.

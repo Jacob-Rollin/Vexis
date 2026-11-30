@@ -525,6 +525,16 @@ export default function ProfileView({ username }: Props) {
     setEditOpen(true);
   }
 
+  // Lock page scroll while Edit Profile modal is open (drawer owns the only scroll).
+  useEffect(() => {
+    if (!editOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [editOpen]);
+
   async function saveEdit() {
     if (!clients || !profile || !session) return;
     setBusy(true);
@@ -544,16 +554,24 @@ export default function ProfileView({ username }: Props) {
           favorite_system: fav,
         });
       } catch {
-        // Cloud may lack banner_theme / favorite_system — save core fields + local.
+        // Save core fields, then retry flair alone so banner_theme still persists
+        // once Cloud attrs exist (partial Unknown attribute failures).
         next = await updateProfile(clients, profile.id, {
           display_name: name || profile.display_name,
           bio: bio || null,
         });
-        next = {
-          ...next,
-          banner_theme: theme,
-          favorite_system: fav,
-        };
+        try {
+          next = await updateProfile(clients, profile.id, {
+            banner_theme: theme,
+            favorite_system: fav,
+          });
+        } catch {
+          next = {
+            ...next,
+            banner_theme: theme,
+            favorite_system: fav,
+          };
+        }
       }
       writeLocalBanner(profile.id, theme);
       writeLocalFavorite(profile.id, fav);
@@ -823,7 +841,7 @@ export default function ProfileView({ username }: Props) {
         </div>
 
         <div className="mx-auto max-w-5xl px-4 pb-16 sm:px-5 md:px-8">
-          <div className="profile-hero">
+          <div className="profile-hero md:items-center">
             <div className="profile-avatar-wrap">
               <VexisAvatar
                 src={avatarSrc}
@@ -1132,17 +1150,16 @@ export default function ProfileView({ username }: Props) {
                         No games on this shelf yet
                       </p>
                       <p className="mt-1 text-sm text-[#94A3B8]">
-                        Catalog covers appear here when the Appwrite library is
-                        seeded.
+                        Favorite games in your Vexis Windows console to showcase
+                        them on your profile.
                       </p>
                       {isOwn && (
-                        <button
-                          type="button"
+                        <Link
+                          href="/setup"
                           className="vx-cta mt-4 !px-3.5 !py-2 !text-[0.78rem]"
-                          onClick={() => setTab("games")}
                         >
-                          Browse Library
-                        </button>
+                          Setup Windows Console
+                        </Link>
                       )}
                     </div>
                   ) : (
@@ -1345,13 +1362,22 @@ export default function ProfileView({ username }: Props) {
                   Games & Favorites
                 </h2>
                 <p className="mt-1 text-sm text-[#94A3B8]">
-                  Shared catalog from Appwrite. Personal ROM libraries stay on
-                  desktop.
+                  Showcase favorites from your Windows console on this profile.
                 </p>
                 {games.length === 0 ? (
                   <div className="profile-empty mt-6">
-                    No catalog games yet. Favorites sync from the desktop app
-                    when available.
+                    <p>
+                      Favorite games in your Vexis Windows console to showcase
+                      them on your profile.
+                    </p>
+                    {isOwn && (
+                      <Link
+                        href="/setup"
+                        className="vx-cta mt-4 inline-flex !px-3.5 !py-2 !text-[0.78rem]"
+                      >
+                        Setup Windows Console
+                      </Link>
+                    )}
                   </div>
                 ) : (
                   <ul className="profile-games-grid">
@@ -1388,7 +1414,7 @@ export default function ProfileView({ username }: Props) {
                     </h2>
                     <p className="mt-1 text-sm text-[#94A3B8]">
                       {isOwn
-                        ? "Accepted friends from Appwrite."
+                        ? "Your accepted friends."
                         : "Public friend count; list shown when readable."}
                     </p>
                   </div>
@@ -1662,9 +1688,8 @@ export default function ProfileView({ username }: Props) {
               {busy ? "Saving…" : "Save changes"}
             </button>
             <p className="mt-3 text-xs text-[#64748B]">
-              Saving a name/bio awards Identity Sync; pool or custom avatars
-              award Face Forward via Appwrite Storage <code>avatars</code> +{" "}
-              <code>awardMedal</code>. Pool size is {AVATAR_POOL.length}.
+              Saving a name or bio unlocks Identity Sync. Choosing an avatar
+              unlocks Face Forward.
             </p>
           </div>
         </div>

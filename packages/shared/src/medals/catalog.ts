@@ -208,12 +208,12 @@ export function computeSyncLevel(vxScore: number): number {
   return Math.floor(Math.max(0, vxScore) / 250) + 1;
 }
 
-/** Short labels for profile Medal tier counts (Std / Enh / Elite / Apex). */
+/** Short labels for profile Medal tier counts (STD / ENH / ELITE / APEX). */
 export const MEDAL_TIER_SHORT: Record<MedalTier, string> = {
-  standard: "Std",
-  enhanced: "Enh",
-  elite: "Elite",
-  apex: "Apex",
+  standard: "STD",
+  enhanced: "ENH",
+  elite: "ELITE",
+  apex: "APEX",
 };
 
 /**

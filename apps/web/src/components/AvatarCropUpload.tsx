@@ -9,9 +9,7 @@ type Props = {
   onFileReady: (file: File) => void;
 };
 
-/**
- * Round 1:1 cropper → 512 WebP File for Appwrite Storage `avatars` bucket.
- */
+/** Round 1:1 cropper → 512 WebP File for the profile avatar upload. */
 export default function AvatarCropUpload({ disabled, onFileReady }: Props) {
   const [src, setSrc] = useState<string | null>(null);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -103,8 +101,8 @@ export default function AvatarCropUpload({ disabled, onFileReady }: Props) {
         </>
       ) : (
         <p className="mt-3 text-sm text-[#64748B]">
-          Upload a square-friendly photo, then crop to a circle. Saved as 512
-          WebP to the Appwrite <code>avatars</code> bucket.
+          Upload a square-friendly photo, then crop to a circle. Saved as a
+          512×512 WebP avatar.
         </p>
       )}
       {hint && (
