@@ -25,3 +25,6 @@ apps/desktop/dist-electron
 .idea
 .vscode
 *.tsbuildinfo
+# Appwrite CLI local overrides / secrets (never commit keys)
+.appwrite/
+*.appwrite.key
