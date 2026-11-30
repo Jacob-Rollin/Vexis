@@ -1,0 +1,3 @@
+# Static export only prebuilds /profile/_ — rewrite real handles onto that shell (URL preserved).
+/profile/:username  /profile/_.html  200
+/profile/:username/ /profile/_.html  200
