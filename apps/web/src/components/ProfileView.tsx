@@ -6,6 +6,7 @@ import {
   useMemo,
   useState,
   type CSSProperties,
+  type FormEvent,
 } from "react";
 import Link from "next/link";
 import {
@@ -32,6 +33,7 @@ import {
   requestMedalAward,
   resolveAvatarSrc,
   resolvePresence,
+  respondToFriendRequest,
   sendFriendRequest,
   updateProfile,
   uploadAvatar,
@@ -245,8 +247,12 @@ export default function ProfileView({ username }: Props) {
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
   const [userMedals, setUserMedals] = useState<UserMedal[]>([]);
   const [friends, setFriends] = useState<FriendRow[]>([]);
+  /** Incoming pending requests addressed to the signed-in user (own profile). */
+  const [incomingRequests, setIncomingRequests] = useState<FriendRow[]>([]);
+  const [outgoingPending, setOutgoingPending] = useState<FriendRow[]>([]);
   const [shelfGames, setShelfGames] = useState<UserGameShelfItem[]>([]);
   const [friendSearch, setFriendSearch] = useState("");
+  const [inviteUsername, setInviteUsername] = useState("");
   const [pinned, setPinned] = useState<PinnedSlot[]>([null, null, null]);
   const [editShowcase, setEditShowcase] = useState(false);
   const [pinBusy, setPinBusy] = useState(false);
@@ -353,7 +359,28 @@ export default function ProfileView({ username }: Props) {
               ),
             ]);
             if (!cancelled) {
+              const ownId = sess?.user.$id;
+              const viewingOwn = Boolean(ownId && found.id === ownId);
               setFriends(fr.filter((f) => f.friendship.status === "accepted"));
+              if (viewingOwn && ownId) {
+                setIncomingRequests(
+                  fr.filter(
+                    (f) =>
+                      f.friendship.status === "pending" &&
+                      f.friendship.addressee_id === ownId,
+                  ),
+                );
+                setOutgoingPending(
+                  fr.filter(
+                    (f) =>
+                      f.friendship.status === "pending" &&
+                      f.friendship.requester_id === ownId,
+                  ),
+                );
+              } else {
+                setIncomingRequests([]);
+                setOutgoingPending([]);
+              }
               setShelfGames(shelf);
             }
           } catch {
@@ -389,6 +416,20 @@ export default function ProfileView({ username }: Props) {
           ]);
           if (!cancelled) {
             setFriends(fr.filter((f) => f.friendship.status === "accepted"));
+            setIncomingRequests(
+              fr.filter(
+                (f) =>
+                  f.friendship.status === "pending" &&
+                  f.friendship.addressee_id === sess.user.$id,
+              ),
+            );
+            setOutgoingPending(
+              fr.filter(
+                (f) =>
+                  f.friendship.status === "pending" &&
+                  f.friendship.requester_id === sess.user.$id,
+              ),
+            );
             setShelfGames(shelf);
           }
         } catch {
@@ -663,6 +704,27 @@ export default function ProfileView({ username }: Props) {
     window.setTimeout(() => setFriendTagHint(null), 2400);
   }
 
+  async function refreshOwnFriendLists(userId: string) {
+    if (!clients) return;
+    const rows = await listFriends(clients, userId);
+    setFriends(rows.filter((f) => f.friendship.status === "accepted"));
+    setIncomingRequests(
+      rows.filter(
+        (f) =>
+          f.friendship.status === "pending" &&
+          f.friendship.addressee_id === userId,
+      ),
+    );
+    setOutgoingPending(
+      rows.filter(
+        (f) =>
+          f.friendship.status === "pending" &&
+          f.friendship.requester_id === userId,
+      ),
+    );
+    setViewerFriends(rows);
+  }
+
   async function handleAddFriend() {
     if (!clients || !session?.user.$id || !profile?.username) return;
     setBusy(true);
@@ -685,6 +747,66 @@ export default function ProfileView({ username }: Props) {
       setBusy(false);
     }
   }
+
+  async function handleRespondFriend(
+    friendshipId: string,
+    status: "accepted" | "blocked",
+  ) {
+    if (!clients || !session?.user.$id) return;
+    setBusy(true);
+    setFriendAction(null);
+    try {
+      await respondToFriendRequest(clients, friendshipId, status);
+      setFriendAction(
+        status === "accepted" ? "Friend request accepted" : "Request declined",
+      );
+      await refreshOwnFriendLists(session.user.$id);
+      if (status === "accepted") {
+        try {
+          await requestMedalAward(clients, "sys_first_friend");
+        } catch {
+          /* non-blocking */
+        }
+      }
+    } catch (err) {
+      setFriendAction(
+        err instanceof Error ? err.message : "Could not update friend request",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleInviteByUsername(e: FormEvent) {
+    e.preventDefault();
+    if (!clients || !session?.user.$id || !isOwn) return;
+    const name = inviteUsername.trim();
+    if (name.length < 3) return;
+    setBusy(true);
+    setFriendAction(null);
+    try {
+      await sendFriendRequest(clients, session.user.$id, name);
+      setInviteUsername("");
+      setFriendAction("Friend request sent");
+      await refreshOwnFriendLists(session.user.$id);
+      try {
+        await requestMedalAward(clients, "sys_first_friend");
+      } catch {
+        /* non-blocking */
+      }
+    } catch (err) {
+      setFriendAction(
+        err instanceof Error ? err.message : "Could not send friend request",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const incomingOnThisProfile =
+    relation?.friendship.status === "pending" &&
+    session &&
+    relation.friendship.addressee_id === session.user.$id;
 
   async function setPinnedSlot(index: number, medalId: string | null) {
     if (!profile || !isOwn || !clients || !session) return;
@@ -926,6 +1048,35 @@ export default function ProfileView({ username }: Props) {
                       <span className="profile-ghost-btn is-static">
                         Friends ✓
                       </span>
+                    ) : incomingOnThisProfile && relation ? (
+                      <>
+                        <button
+                          type="button"
+                          className="vx-cta"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleRespondFriend(
+                              relation.friendship.id,
+                              "accepted",
+                            )
+                          }
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          className="profile-ghost-btn"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleRespondFriend(
+                              relation.friendship.id,
+                              "blocked",
+                            )
+                          }
+                        >
+                          Decline
+                        </button>
+                      </>
                     ) : relation?.friendship.status === "pending" ? (
                       <span className="profile-ghost-btn is-static">
                         Request pending
@@ -1021,6 +1172,16 @@ export default function ProfileView({ username }: Props) {
                 onClick={() => setTab(t.id)}
               >
                 {t.label}
+                {t.id === "friends" &&
+                isOwn &&
+                incomingRequests.length > 0 ? (
+                  <span
+                    className="profile-tab-badge"
+                    aria-label={`${incomingRequests.length} incoming friend requests`}
+                  >
+                    {incomingRequests.length}
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>
@@ -1483,7 +1644,7 @@ export default function ProfileView({ username }: Props) {
                     </h2>
                     <p className="mt-1 text-sm text-[#94A3B8]">
                       {isOwn
-                        ? "Your accepted friends."
+                        ? "Incoming requests, invite by username, and your friends list."
                         : "Public friend count; list shown when readable."}
                     </p>
                   </div>
@@ -1498,74 +1659,238 @@ export default function ProfileView({ username }: Props) {
                     />
                   </label>
                 </div>
-                {filteredFriends.length === 0 ? (
-                  <div className="profile-empty mt-6">
-                    {friends.length === 0
-                      ? "No friends listed yet."
-                      : "No matches."}
-                  </div>
-                ) : (
-                  <ul className="profile-friends-list">
-                    {filteredFriends.map((f) => {
-                      const peer = f.peer;
-                      const name =
-                        peer?.display_name || peer?.username || "Player";
-                      const href = peer?.username
-                        ? `/profile/${encodeURIComponent(peer.username)}`
-                        : undefined;
-                      const peerPresence = peer
-                        ? resolvePresence(peer)
-                        : {
-                            status: "offline" as ProfileStatus,
-                            current_game_title: null,
-                            current_console: null,
-                            stale: false,
-                          };
-                      const row = (
-                        <>
-                          <VexisAvatar
-                            src={peer?.avatar_url}
-                            name={name}
-                            size="md"
-                            status={peerPresence.status}
-                            showStatus
-                            className="profile-friend-avatar"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate font-semibold text-[#F8FAFC]">
-                              {name}
-                            </span>
-                            {peer?.username && (
-                              <span className="font-mono text-xs text-[#64748B]">
-                                @{peer.username}
-                              </span>
-                            )}
-                          </span>
-                          <span
-                            className={`profile-friend-status status-${peerPresence.status}`}
-                          >
-                            {STATUS_LABEL[peerPresence.status]}
-                            {peerPresence.status === "in_game" &&
-                            peerPresence.current_game_title
-                              ? ` · ${peerPresence.current_game_title}`
-                              : ""}
-                          </span>
-                        </>
-                      );
-                      return (
-                        <li key={f.friendship.id}>
-                          {href ? (
-                            <Link href={href} className="profile-friend-row">
-                              {row}
-                            </Link>
-                          ) : (
-                            <div className="profile-friend-row">{row}</div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+
+                {isOwn && (
+                  <form
+                    className="profile-friend-invite"
+                    onSubmit={(e) => void handleInviteByUsername(e)}
+                  >
+                    <label className="block min-w-0 flex-1">
+                      <span className="profile-friend-invite-label">
+                        Invite by username
+                      </span>
+                      <input
+                        type="text"
+                        value={inviteUsername}
+                        onChange={(e) => setInviteUsername(e.target.value)}
+                        placeholder="player_two"
+                        minLength={3}
+                        required
+                        className="profile-search"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      className="vx-cta"
+                      disabled={busy || inviteUsername.trim().length < 3}
+                    >
+                      Send request
+                    </button>
+                  </form>
                 )}
+
+                {isOwn && incomingRequests.length > 0 && (
+                  <div className="mt-8">
+                    <h3
+                      className="text-base font-bold text-[#F8FAFC]"
+                      style={{ fontFamily: "var(--font-display)" }}
+                    >
+                      Incoming requests
+                      <span className="profile-friend-count">
+                        {incomingRequests.length}
+                      </span>
+                    </h3>
+                    <ul className="profile-friends-list">
+                      {incomingRequests.map((f) => {
+                        const peer = f.peer;
+                        const name =
+                          peer?.display_name || peer?.username || "Player";
+                        return (
+                          <li key={f.friendship.id}>
+                            <div className="profile-friend-row is-request">
+                              <VexisAvatar
+                                src={peer?.avatar_url}
+                                name={name}
+                                size="md"
+                                status={peer?.status ?? "offline"}
+                                showStatus
+                                className="profile-friend-avatar"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate font-semibold text-[#F8FAFC]">
+                                  {name}
+                                </span>
+                                {peer?.username && (
+                                  <span className="font-mono text-xs text-[#64748B]">
+                                    @{peer.username}
+                                  </span>
+                                )}
+                              </span>
+                              <div className="profile-friend-actions">
+                                <button
+                                  type="button"
+                                  className="vx-cta"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleRespondFriend(
+                                      f.friendship.id,
+                                      "accepted",
+                                    )
+                                  }
+                                >
+                                  Accept
+                                </button>
+                                <button
+                                  type="button"
+                                  className="profile-ghost-btn"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleRespondFriend(
+                                      f.friendship.id,
+                                      "blocked",
+                                    )
+                                  }
+                                >
+                                  Decline
+                                </button>
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                {isOwn && outgoingPending.length > 0 && (
+                  <div className="mt-8">
+                    <h3
+                      className="text-base font-bold text-[#F8FAFC]"
+                      style={{ fontFamily: "var(--font-display)" }}
+                    >
+                      Outgoing
+                    </h3>
+                    <ul className="profile-friends-list">
+                      {outgoingPending.map((f) => {
+                        const peer = f.peer;
+                        const name =
+                          peer?.display_name || peer?.username || "Player";
+                        return (
+                          <li key={f.friendship.id}>
+                            <div className="profile-friend-row">
+                              <VexisAvatar
+                                src={peer?.avatar_url}
+                                name={name}
+                                size="md"
+                                status={peer?.status ?? "offline"}
+                                showStatus
+                                className="profile-friend-avatar"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate font-semibold text-[#F8FAFC]">
+                                  {name}
+                                </span>
+                                {peer?.username && (
+                                  <span className="font-mono text-xs text-[#64748B]">
+                                    @{peer.username}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="profile-friend-status">
+                                Pending
+                              </span>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                <div className={isOwn ? "mt-8" : "mt-6"}>
+                  {isOwn && (
+                    <h3
+                      className="text-base font-bold text-[#F8FAFC]"
+                      style={{ fontFamily: "var(--font-display)" }}
+                    >
+                      Friends
+                      <span className="profile-friend-count">
+                        {friends.length}
+                      </span>
+                    </h3>
+                  )}
+                  {filteredFriends.length === 0 ? (
+                    <div className="profile-empty mt-4">
+                      {friends.length === 0
+                        ? isOwn && incomingRequests.length > 0
+                          ? "No accepted friends yet — respond to requests above."
+                          : "No friends listed yet."
+                        : "No matches."}
+                    </div>
+                  ) : (
+                    <ul className="profile-friends-list">
+                      {filteredFriends.map((f) => {
+                        const peer = f.peer;
+                        const name =
+                          peer?.display_name || peer?.username || "Player";
+                        const href = peer?.username
+                          ? `/profile/${encodeURIComponent(peer.username)}`
+                          : undefined;
+                        const peerPresence = peer
+                          ? resolvePresence(peer)
+                          : {
+                              status: "offline" as ProfileStatus,
+                              current_game_title: null,
+                              current_console: null,
+                              stale: false,
+                            };
+                        const row = (
+                          <>
+                            <VexisAvatar
+                              src={peer?.avatar_url}
+                              name={name}
+                              size="md"
+                              status={peerPresence.status}
+                              showStatus
+                              className="profile-friend-avatar"
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-semibold text-[#F8FAFC]">
+                                {name}
+                              </span>
+                              {peer?.username && (
+                                <span className="font-mono text-xs text-[#64748B]">
+                                  @{peer.username}
+                                </span>
+                              )}
+                            </span>
+                            <span
+                              className={`profile-friend-status status-${peerPresence.status}`}
+                            >
+                              {STATUS_LABEL[peerPresence.status]}
+                              {peerPresence.status === "in_game" &&
+                              peerPresence.current_game_title
+                                ? ` · ${peerPresence.current_game_title}`
+                                : ""}
+                            </span>
+                          </>
+                        );
+                        return (
+                          <li key={f.friendship.id}>
+                            {href ? (
+                              <Link href={href} className="profile-friend-row">
+                                {row}
+                              </Link>
+                            ) : (
+                              <div className="profile-friend-row">{row}</div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
               </section>
             )}
           </div>

@@ -1574,6 +1574,22 @@ body {
   background: rgba(99, 102, 241, 0.15);
   box-shadow: inset 0 -2px 0 #6366f1;
 }
+.profile-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  margin-left: 0.4rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: #b84dff;
+  color: #0b0b0f;
+  font-size: 0.65rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  vertical-align: middle;
+}
 .profile-tab-panel {
   padding-top: 1.25rem;
   min-width: 0;
@@ -1996,6 +2012,10 @@ body {
   color: inherit;
   transition: border-color 160ms var(--ease);
 }
+.profile-friend-row.is-request {
+  border-color: rgba(184, 77, 255, 0.28);
+  background: rgba(184, 77, 255, 0.06);
+}
 a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .profile-friend-avatar.vexis-avatar,
 .vexis-avatar.profile-friend-avatar {
@@ -2009,6 +2029,47 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 }
 .profile-friend-status.status-online { color: #3dff9a; }
 .profile-friend-status.status-in_game { color: #a5b4fc; }
+.profile-friend-invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.65rem;
+  margin-top: 1.25rem;
+  padding: 0.9rem 1rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #121216;
+}
+.profile-friend-invite-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+.profile-friend-invite .profile-search {
+  width: 100%;
+}
+.profile-friend-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+.profile-friend-actions .vx-cta,
+.profile-friend-actions .profile-ghost-btn {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.78rem;
+}
+.profile-friend-count {
+  margin-left: 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  color: #94a3b8;
+}
 
 .profile-edit-drawer {
   border-radius: 16px;

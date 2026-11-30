@@ -9,7 +9,9 @@ import {
   createGameSession,
   endGameSession,
   getUiSfxMuted,
+  listFriends,
   playUiSfx,
+  respondToFriendRequest,
   searchGamesLibrary,
   setAmbientPadDucked,
   setUiSfxMuted,
@@ -1242,6 +1244,27 @@ export default function ConsoleShell({
           setNotificationsOpen(false);
           goNav("friends");
           setHint("Friends & Chat");
+        }}
+        onRespondFriendRequest={async (friendshipId, status) => {
+          const clients = getAppwrite();
+          if (!clients) throw new Error("Appwrite is not configured.");
+          await respondToFriendRequest(clients, friendshipId, status);
+          await notifications.refresh();
+          if (status === "accepted") {
+            try {
+              const rows = await listFriends(clients, session.user.$id);
+              setFriendsCount(
+                rows.filter((r) => r.friendship.status === "accepted").length,
+              );
+            } catch {
+              /* best-effort */
+            }
+            awardMedal("sys_first_friend");
+          }
+          playUiSfx("confirm");
+          setHint(
+            status === "accepted" ? "Friend request accepted" : "Request denied",
+          );
         }}
       />
 

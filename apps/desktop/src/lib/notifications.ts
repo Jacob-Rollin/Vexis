@@ -12,6 +12,8 @@ export type ShellNotification = {
   title: string;
   body: string;
   createdAt: string;
+  /** Appwrite `friendships` doc id — set for `friend_request` Accept/Deny. */
+  friendshipId?: string;
 };
 
 const SEEN_KEY = (userId: string) => `vexis.notifications.seen.${userId}`;

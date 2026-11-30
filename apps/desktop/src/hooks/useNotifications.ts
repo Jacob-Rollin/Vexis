@@ -62,6 +62,7 @@ export function useNotifications({ session, enabled = true }: Options) {
               body: `${name} wants to be friends`,
               createdAt:
                 row.friendship.created_at ?? new Date().toISOString(),
+              friendshipId: row.friendship.id,
             });
           }
         }

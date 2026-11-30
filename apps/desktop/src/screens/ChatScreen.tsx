@@ -66,25 +66,33 @@ export default function ChatScreen({
       return;
     }
     let cancelled = false;
-    (async () => {
+
+    async function loadThread(showBusy: boolean) {
       const clients = getAppwrite();
       if (!clients) return;
-      setBusy(true);
-      setError(null);
+      if (showBusy) {
+        setBusy(true);
+        setError(null);
+      }
       try {
-        const list = await listDirectMessages(clients, userId, peerId);
+        const list = await listDirectMessages(clients, userId, peerId!);
         if (!cancelled) setMessages(list);
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && showBusy) {
           setError(formatErr(err));
           setMessages([]);
         }
       } finally {
-        if (!cancelled) setBusy(false);
+        if (!cancelled && showBusy) setBusy(false);
       }
-    })();
+    }
+
+    void loadThread(true);
+    // Poll so the other account's messages appear without Appwrite Realtime yet.
+    const poll = window.setInterval(() => void loadThread(false), 4000);
     return () => {
       cancelled = true;
+      window.clearInterval(poll);
     };
   }, [peerId, userId]);
 
