@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { MEDAL_INDIGO } from "../medals/catalog";
+import { VexisAvatar } from "./VexisAvatar";
 
 export type VxProfileHeaderProps = {
   displayName: string;
@@ -49,13 +50,12 @@ export function VxProfileHeader({
 
   return (
     <header className={`vx-profile-header ${className}`.trim()} style={style}>
-      <div className="vx-profile-avatar" aria-hidden>
-        {avatarUrl ? (
-          <img src={avatarUrl} alt="" />
-        ) : (
-          <span>{initial}</span>
-        )}
-      </div>
+      <VexisAvatar
+        src={avatarUrl}
+        name={displayName || initial}
+        size="lg"
+        className="vx-profile-avatar"
+      />
       <div className="vx-profile-text">
         <p className="vx-profile-name">{displayName}</p>
         {username ? <p className="vx-profile-tag">{username}</p> : null}

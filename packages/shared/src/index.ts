@@ -98,6 +98,12 @@ export type {
   VexisLogoSize,
 } from "./components/VexisLogo";
 
+export { VexisAvatar } from "./components/VexisAvatar";
+export type {
+  VexisAvatarProps,
+  VexisAvatarSize,
+} from "./components/VexisAvatar";
+
 export { useMedalUnlock } from "./hooks/useMedalUnlock";
 export type {
   UseMedalUnlockOptions,

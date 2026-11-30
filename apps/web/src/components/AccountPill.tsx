@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signOut, type AuthSession } from "@retro-gaming/shared";
+import { signOut, VexisAvatar, type AuthSession } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 
 type Props = {
@@ -44,7 +44,7 @@ export default function AccountPill({
     session.user.email ||
     "Account";
 
-  const avatarUrl = session.profile?.avatar_url || avatarFallbackSrc;
+  const avatarUrl = session.profile?.avatar_url;
   const vxScore = session.profile?.vx_score ?? 0;
   const showVx = showZeroVx || vxScore > 0;
 
@@ -94,16 +94,13 @@ export default function AccountPill({
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen((open) => !open)}
       >
-        <span className="profile-pill-avatar" aria-hidden>
-          {avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={avatarUrl} alt="" width={28} height={28} />
-          ) : (
-            <span className="profile-pill-avatar-fallback">
-              {displayName.slice(0, 1).toUpperCase()}
-            </span>
-          )}
-        </span>
+        <VexisAvatar
+          src={avatarUrl}
+          fallbackSrc={avatarFallbackSrc}
+          name={displayName}
+          size="xs"
+          className="profile-pill-avatar"
+        />
         <span className="profile-pill-name">{displayName}</span>
         {showVx ? (
           <span className="profile-pill-vx" title={`${vxScore} VX`}>

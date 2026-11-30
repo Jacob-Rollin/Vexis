@@ -14,7 +14,8 @@
     "@retro-gaming/shared": "workspace:*",
     "next": "^15.1.6",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "react-easy-crop": "^5.5.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.7",

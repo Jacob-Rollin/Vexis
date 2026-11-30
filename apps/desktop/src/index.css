@@ -1,4 +1,5 @@
 @import "@retro-gaming/shared/theme/tokens.css";
+@import "@retro-gaming/shared/theme/vexis-avatar.css";
 
 @tailwind base;
 @tailwind components;

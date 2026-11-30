@@ -393,19 +393,10 @@ body {
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
 }
 
-.profile-pill-avatar {
-  position: relative;
+.profile-pill-avatar.vexis-avatar,
+.vexis-avatar.profile-pill-avatar {
   width: 1.75rem;
   height: 1.75rem;
-  flex-shrink: 0;
-}
-
-.profile-pill-avatar img {
-  width: 100%;
-  height: 100%;
-  border-radius: 999px;
-  object-fit: cover;
-  display: block;
 }
 
 .profile-pill-online {
@@ -1001,31 +992,10 @@ body {
   position: relative;
   flex-shrink: 0;
 }
-.profile-avatar-backdrop {
-  display: grid;
-  place-items: center;
-  width: 128px;
-  height: 128px;
-  border-radius: 999px;
-  background: #16161d;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.45);
-}
-.profile-avatar {
+.profile-avatar.vexis-avatar,
+.vexis-avatar.profile-avatar {
   width: 112px;
   height: 112px;
-  border-radius: 999px;
-  object-fit: cover;
-  border: 3px solid #16161d;
-  background: #16161d;
-}
-.profile-avatar--fallback {
-  display: grid;
-  place-items: center;
-  font-family: var(--font-display);
-  font-size: 2.4rem;
-  font-weight: 700;
-  color: #a5b4fc;
-  background: linear-gradient(145deg, #1e1b4b, #121216);
 }
 .profile-status-badge {
   position: absolute;
@@ -1171,10 +1141,43 @@ body {
   padding: 1rem;
   border-radius: 12px;
   background: #121216;
-  border: 1px dashed rgba(99, 102, 241, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+.profile-pinned-slot.is-empty {
+  border: 1px dashed rgba(99, 102, 241, 0.45);
+  background: rgba(9, 9, 11, 0.45);
+}
+.profile-pinned-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  flex: 1;
+  min-height: 5.5rem;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.profile-pinned-add:hover {
+  color: #e2e8f0;
+}
+.profile-pinned-plus {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  border: 1px dashed rgba(99, 102, 241, 0.55);
+  color: #a5b4fc;
+  font-size: 1.35rem;
+  line-height: 1;
 }
 .profile-pinned-icon {
   width: 2.75rem;
@@ -1337,19 +1340,11 @@ body {
   transition: border-color 160ms var(--ease);
 }
 a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
-.profile-friend-avatar {
+.profile-friend-avatar.vexis-avatar,
+.vexis-avatar.profile-friend-avatar {
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 999px;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  background: #1e1b4b;
-  font-weight: 700;
-  color: #a5b4fc;
-  flex-shrink: 0;
 }
-.profile-friend-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .profile-friend-status {
   font-size: 0.68rem;
   font-family: var(--font-mono);
@@ -1364,6 +1359,53 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   background: #121216;
   padding: 1.35rem;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.profile-avatar-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 1.25rem 0 0.85rem;
+}
+.profile-avatar-tab {
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #09090b;
+  color: #94a3b8;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.profile-avatar-tab.is-active {
+  border-color: rgba(99, 102, 241, 0.55);
+  background: rgba(99, 102, 241, 0.15);
+  color: #e2e8f0;
+}
+
+.avatar-crop {
+  margin-top: 0.35rem;
+}
+.avatar-crop-stage {
+  position: relative;
+  margin-top: 0.85rem;
+  width: 100%;
+  height: 16rem;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.avatar-crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+.avatar-crop-zoom input {
+  flex: 1;
 }
 
 .avatar-pool-grid {
