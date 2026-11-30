@@ -9,7 +9,12 @@ files:
   - dist-electron/**/*
   - package.json
 asar: true
+publish:
+  - provider: github
+    owner: Jacob-Rollin
+    repo: retro-gaming-ui
 # Windows installer + portable (unsigned Phase 1 packaging; code signing comes later)
+# Prefer NSIS for auto-update; portable is a one-shot sideload option.
 win:
   target:
     - target: nsis

@@ -13,6 +13,7 @@ export default defineConfig({
           build: {
             outDir: "dist-electron",
             rollupOptions: {
+              external: ["electron", "electron-updater"],
               output: {
                 entryFileNames: "main.js",
               },
@@ -26,6 +27,7 @@ export default defineConfig({
           build: {
             outDir: "dist-electron",
             rollupOptions: {
+              external: ["electron"],
               output: {
                 entryFileNames: "preload.js",
               },

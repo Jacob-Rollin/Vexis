@@ -1,13 +1,5 @@
 import { consoleTheme, isGamepadConnected } from "@retro-gaming/shared";
-
-declare global {
-  interface Window {
-    retroConsole?: {
-      platform: string;
-      phase: number;
-    };
-  }
-}
+import UpdatePrompt from "./UpdatePrompt";
 
 export default function App() {
   const platform = window.retroConsole?.platform ?? "desktop";
@@ -18,9 +10,7 @@ export default function App() {
   return (
     <main className="console-shell flex h-full flex-col">
       <header className="flex items-center justify-between border-b border-white/5 px-8 py-4">
-        <span className="console-brand text-lg tracking-wide">
-          Retro Console OS
-        </span>
+        <span className="console-brand text-lg tracking-wide">Vexis</span>
         <span className="font-mono text-xs uppercase tracking-[0.2em] text-console-dim">
           {platform} · phase 1
         </span>
@@ -35,7 +25,7 @@ export default function App() {
           Desktop launcher shell
         </p>
         <h1 className="console-brand animate-fade-up text-5xl md:text-6xl">
-          Retro Console OS
+          Vexis
         </h1>
         <p className="animate-fade-up-delay mt-5 max-w-lg text-base text-console-muted md:text-lg">
           Full-screen console home for local play. Theme shared with the web
@@ -59,6 +49,8 @@ export default function App() {
           own on this machine.
         </p>
       </footer>
+
+      <UpdatePrompt />
     </main>
   );
 }

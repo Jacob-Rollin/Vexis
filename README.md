@@ -63,7 +63,9 @@ pnpm dist:desktop
 # → release/Vexis-*-win-x64.exe (NSIS) and release/Vexis-*-portable.exe
 ```
 
-Linux hosts need Wine installed to cross-build Windows targets. Prefer a Windows box or `windows-latest` CI for releases. Code signing and public download links come later — see the project store doc `docs/vexis-downloadable-app.md`.
+Linux hosts need Wine installed to cross-build Windows targets. Prefer a Windows box or `windows-latest` CI for releases.
+
+**Auto-update:** packaged NSIS builds quietly check GitHub Releases (`Jacob-Rollin/retro-gaming-ui`) and prompt Update / Later. Dev builds skip the check. Ship updates by bumping `apps/desktop` version, running `pnpm dist:desktop`, and uploading the NSIS exe + `latest.yml` + blockmap to a matching GitHub Release. Releases on a private repo are not anonymously readable — make the feed public-readable for early testing (see project store `docs/vexis-downloadable-app.md`).
 
 ## Monorepo layout
 
