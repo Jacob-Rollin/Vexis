@@ -6,6 +6,14 @@
 /updates/ /updates.html 200
 /medals /medals.html 200
 /medals/ /medals.html 200
+/multiplayer /multiplayer.html 200
+/multiplayer/ /multiplayer.html 200
+/setup /setup.html 200
+/setup/ /setup.html 200
+/login /login.html 200
+/login/ /login.html 200
+/signup /signup.html 200
+/signup/ /signup.html 200
 /terms /terms.html 200
 /terms/ /terms.html 200
 /privacy /privacy.html 200

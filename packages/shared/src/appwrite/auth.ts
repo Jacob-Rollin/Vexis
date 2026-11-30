@@ -10,6 +10,8 @@ export type SignUpInput = {
   password: string;
   username: string;
   displayName?: string;
+  /** Absolute pool path (`/avatars/avatar-04.png`) or Appwrite file URL. */
+  avatarUrl?: string | null;
 };
 
 export type SignInInput = {
@@ -100,6 +102,8 @@ export async function signUp(
 
   const user = await clients.account.get();
 
+  const avatarUrl = input.avatarUrl?.trim() || null;
+
   const profileDoc = await clients.databases.createDocument(
     clients.databaseId,
     APPWRITE_COLLECTIONS.profiles,
@@ -110,6 +114,7 @@ export async function signUp(
       display_name: displayName,
       status: "online",
       is_pro: false,
+      ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
     },
   );
 

@@ -132,7 +132,7 @@ App rule: `receiver_id` **or** `session_id` required.
 | File security | on |
 | Max size | 5 MiB (bootstrap default) |
 | Extensions | `png`, `jpg`, `jpeg`, `webp` |
-| Perms | `create/read/update/delete("users")` + file security |
+| Perms | `create/update/delete("users")` + **`read("any")`** (public profile avatars) + file security |
 
 ---
 

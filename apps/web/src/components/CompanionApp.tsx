@@ -27,8 +27,9 @@ type LoadState = "loading" | "ready";
 
 const NAV_LINKS = [
   { href: "#features", label: "Features" },
-  { href: "#medals", label: "Medals & VX" },
-  { href: "#multiplayer", label: "Multiplayer" },
+  { href: "/medals", label: "Medals & VX" },
+  { href: "/multiplayer", label: "Multiplayer" },
+  { href: "/setup", label: "Setup Guide" },
   { href: "/updates", label: "Updates" },
 ] as const;
 
@@ -285,23 +286,13 @@ export default function CompanionApp() {
                 <SquadOnline />
               </div>
               <div className="mt-6 flex flex-wrap gap-2">
+                <Link href="/multiplayer" className="vx-cta">
+                  Multiplayer hub
+                </Link>
                 {!session ? (
-                  <>
-                    <button
-                      type="button"
-                      className="vx-cta"
-                      onClick={() => openAuth("sign-up")}
-                    >
-                      Create account
-                    </button>
-                    <button
-                      type="button"
-                      className="vx-ghost"
-                      onClick={() => openAuth("sign-in")}
-                    >
-                      Sign in
-                    </button>
-                  </>
+                  <Link href="/signup" className="vx-ghost">
+                    Create account
+                  </Link>
                 ) : (
                   <Link href="/profile" className="vx-ghost">
                     Open profile
@@ -335,24 +326,29 @@ export default function CompanionApp() {
                 built for the living room, not a desktop trophy shelf.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2.5" aria-label="Sample Medals">
-              {LANDING_MEDAL_STRIP.map((item) => {
-                const medal = medalById(item.id);
-                if (!medal) return null;
-                return (
-                  <span key={medal.id} className="medal-chip">
-                    <MedalBadge
-                      medalId={medal.id}
-                      iconName={medal.icon_name}
-                      tier={medal.tier}
-                      size={14}
-                      className="medal-chip-badge"
-                    />
-                    <span className="medal-chip-label">{item.label}</span>
-                    <span className="medal-chip-vx">+{medal.vx_value} VX</span>
-                  </span>
-                );
-              })}
+            <div className="flex flex-col items-start gap-4 md:items-end">
+              <div className="flex flex-wrap gap-2.5" aria-label="Sample Medals">
+                {LANDING_MEDAL_STRIP.map((item) => {
+                  const medal = medalById(item.id);
+                  if (!medal) return null;
+                  return (
+                    <span key={medal.id} className="medal-chip">
+                      <MedalBadge
+                        medalId={medal.id}
+                        iconName={medal.icon_name}
+                        tier={medal.tier}
+                        size={14}
+                        className="medal-chip-badge"
+                      />
+                      <span className="medal-chip-label">{item.label}</span>
+                      <span className="medal-chip-vx">+{medal.vx_value} VX</span>
+                    </span>
+                  );
+                })}
+              </div>
+              <Link href="/medals" className="vx-cta">
+                Open Medals hub
+              </Link>
             </div>
           </div>
         </section>

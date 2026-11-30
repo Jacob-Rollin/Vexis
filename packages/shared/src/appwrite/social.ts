@@ -202,6 +202,102 @@ export async function findProfileByUsername(
   return mapProfile(list.documents[0]!);
 }
 
+/**
+ * Profile search for the web navbar. Prefers `Query.search` on username;
+ * falls back to prefix / contains client filter when the search index is missing.
+ */
+export async function searchProfiles(
+  clients: AppwriteClients,
+  query: string,
+  limit = 8,
+): Promise<Profile[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.profiles,
+      [Query.search("username", q), Query.limit(limit)],
+    );
+    if (list.documents.length > 0) {
+      return list.documents.map(mapProfile);
+    }
+  } catch {
+    // Search index may be missing — try startsWith / scan below.
+  }
+
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.profiles,
+      [Query.startsWith("username", q), Query.limit(limit)],
+    );
+    if (list.documents.length > 0) {
+      return list.documents.map(mapProfile);
+    }
+  } catch {
+    // Attribute index may be missing.
+  }
+
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.profiles,
+      [Query.limit(50), Query.orderAsc("username")],
+    );
+    const lower = q.toLowerCase();
+    return list.documents
+      .map(mapProfile)
+      .filter(
+        (p) =>
+          p.username.toLowerCase().includes(lower) ||
+          (p.display_name ?? "").toLowerCase().includes(lower),
+      )
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+/** Top VX scores for the Medals hub leaderboard. */
+export async function listVxLeaderboard(
+  clients: AppwriteClients,
+  limit = 20,
+): Promise<Profile[]> {
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.profiles,
+      [Query.orderDesc("vx_score"), Query.limit(limit)],
+    );
+    return list.documents.map(mapProfile);
+  } catch {
+    return [];
+  }
+}
+
+/** Active party stubs from `game_sessions` (empty if collection unavailable). */
+export async function listActiveGameSessions(
+  clients: AppwriteClients,
+  limit = 24,
+): Promise<GameSession[]> {
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.game_sessions,
+      [
+        Query.equal("is_active", true),
+        Query.orderDesc("$createdAt"),
+        Query.limit(limit),
+      ],
+    );
+    return list.documents.map(mapSession);
+  } catch {
+    return [];
+  }
+}
+
 export type FriendRow = {
   friendship: Friendship;
   peer: Profile | null;

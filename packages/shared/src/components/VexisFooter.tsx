@@ -26,7 +26,8 @@ function platformLinks(downloadHref: string): FooterLink[] {
   return [
     { label: "Features", href: "/#features" },
     { label: "Medals & VX", href: "/medals" },
-    { label: "Multiplayer", href: "/#multiplayer" },
+    { label: "Multiplayer", href: "/multiplayer" },
+    { label: "Setup Guide", href: "/setup" },
     { label: "Updates", href: "/updates" },
     { label: "Download", href: downloadHref, external: true },
   ];
@@ -35,7 +36,8 @@ function platformLinks(downloadHref: string): FooterLink[] {
 function accountLinks(downloadHref: string): FooterLink[] {
   return [
     { label: "Profile", href: "/profile" },
-    { label: "Sign in", href: "/profile" },
+    { label: "Sign in", href: "/login" },
+    { label: "Sign up", href: "/signup" },
     { label: "Get Vexis", href: downloadHref, external: true },
   ];
 }

@@ -1,4 +1,6 @@
-import type { CSSProperties } from "react";
+"use client";
+
+import { useState, type CSSProperties } from "react";
 import type { ProfileStatus } from "../types";
 
 const SIZE_PX = {
@@ -9,14 +11,34 @@ const SIZE_PX = {
   xl: 128,
 } as const;
 
+/** Neon pool size shipped under `/avatars/avatar-01.png` … `avatar-37.png`. */
+export const AVATAR_POOL_SIZE = 37 as const;
+
+/** Default pool portrait when src is null / broken (never a `?` glyph). */
+export const DEFAULT_AVATAR_SRC = "/avatars/avatar-01.png" as const;
+
+/**
+ * Soft silhouette data-URI used only when the default pool asset also fails.
+ * Keeps circular avatars readable without text initials.
+ */
+export const AVATAR_SILHOUETTE_SRC =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+      <rect width="64" height="64" rx="32" fill="#16161D"/>
+      <circle cx="32" cy="24" r="12" fill="#334155"/>
+      <path d="M10 56c2.5-12 12-18 22-18s19.5 6 22 18" fill="#334155"/>
+    </svg>`,
+  );
+
 export type VexisAvatarSize = keyof typeof SIZE_PX | number;
 
 export type VexisAvatarProps = {
-  /** Remote or pool avatar URL. */
+  /** Remote, data, or pool avatar URL / bare id (`avatar-04`). */
   src?: string | null;
-  /** Used for initial fallback when no image. */
+  /** @deprecated Unused — avatars never fall back to text initials. */
   name?: string | null;
-  /** Optional brand/pool fallback image when `src` is empty. */
+  /** Optional override when `src` is empty (still run through resolve). */
   fallbackSrc?: string | null;
   size?: VexisAvatarSize;
   /** Presence status — only rendered when `showStatus`. */
@@ -34,7 +56,7 @@ export type VexisAvatarProps = {
 
 function resolveSize(size: VexisAvatarSize): number {
   if (typeof size === "number" && Number.isFinite(size)) {
-    return Math.max(16, size);
+    return Math.max(28, size);
   }
   if (size in SIZE_PX) {
     return SIZE_PX[size as keyof typeof SIZE_PX];
@@ -42,13 +64,56 @@ function resolveSize(size: VexisAvatarSize): number {
   return SIZE_PX.md;
 }
 
+function clampPoolIndex(n: number): number {
+  if (!Number.isFinite(n) || n < 1) return 1;
+  if (n > AVATAR_POOL_SIZE) return AVATAR_POOL_SIZE;
+  return Math.floor(n);
+}
+
+function poolSrc(n: number): string {
+  return `/avatars/avatar-${String(clampPoolIndex(n)).padStart(2, "0")}.png`;
+}
+
+/**
+ * Normalize avatar references for web + Appwrite Storage.
+ * - `http(s):` / `data:` → unchanged
+ * - bare `avatar-04` / `04` / `avatar-04.png` → `/avatars/avatar-04.png`
+ * - absolute `/avatars/…` paths → unchanged
+ * - null / empty → {@link DEFAULT_AVATAR_SRC}
+ */
+export function resolveAvatarSrc(raw: string | null | undefined): string {
+  if (raw == null) return DEFAULT_AVATAR_SRC;
+  const s = String(raw).trim();
+  if (!s) return DEFAULT_AVATAR_SRC;
+
+  if (/^(https?:|data:)/i.test(s)) return s;
+
+  const bare = s.match(
+    /^(?:\/?avatars\/)?avatar-?(\d{1,2})(?:\.png)?$/i,
+  );
+  if (bare?.[1]) return poolSrc(Number(bare[1]));
+
+  const digits = s.match(/^(\d{1,2})$/);
+  if (digits?.[1]) return poolSrc(Number(digits[1]));
+
+  if (s.startsWith("/")) return s;
+
+  // Relative pool filename (`avatar-04.png`) → absolute public path
+  if (/^avatar-\d{1,2}(?:\.png)?$/i.test(s)) {
+    const n = Number(s.match(/(\d{1,2})/)?.[1] ?? 1);
+    return poolSrc(n);
+  }
+
+  return DEFAULT_AVATAR_SRC;
+}
+
 /**
  * Circular Vexis avatar — `#16161D` fill, object-cover image,
  * optional status dot, optional indigo banner glow (no double ring).
+ * Never renders `?` / initials — broken images fall back to pool or silhouette.
  */
 export function VexisAvatar({
   src,
-  name,
   fallbackSrc = null,
   size = "md",
   status = null,
@@ -59,8 +124,20 @@ export function VexisAvatar({
   alt = "",
 }: VexisAvatarProps) {
   const px = resolveSize(size);
-  const imageSrc = (src && src.trim()) || (fallbackSrc && fallbackSrc.trim()) || null;
-  const initial = (name || "?").trim().slice(0, 1).toUpperCase() || "?";
+  const primary = resolveAvatarSrc(src || fallbackSrc);
+  const [failedPrimary, setFailedPrimary] = useState(false);
+  const [failedFallback, setFailedFallback] = useState(false);
+
+  let imageSrc = primary;
+  if (failedPrimary) {
+    imageSrc =
+      primary === DEFAULT_AVATAR_SRC
+        ? AVATAR_SILHOUETTE_SRC
+        : DEFAULT_AVATAR_SRC;
+  }
+  if (failedPrimary && failedFallback) {
+    imageSrc = AVATAR_SILHOUETTE_SRC;
+  }
 
   return (
     <span
@@ -69,20 +146,30 @@ export function VexisAvatar({
         {
           width: px,
           height: px,
+          minWidth: Math.max(28, px),
+          minHeight: Math.max(28, px),
+          flexShrink: 0,
           "--vexis-avatar-size": `${px}px`,
           ...style,
         } as CSSProperties
       }
       data-status={status ?? undefined}
     >
-      {imageSrc ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={imageSrc} alt={alt} className="vexis-avatar-img" />
-      ) : (
-        <span className="vexis-avatar-fallback" aria-hidden>
-          {initial}
-        </span>
-      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={imageSrc}
+        alt={alt}
+        className="vexis-avatar-img"
+        loading="eager"
+        decoding="async"
+        onError={() => {
+          if (!failedPrimary) {
+            setFailedPrimary(true);
+          } else if (!failedFallback) {
+            setFailedFallback(true);
+          }
+        }}
+      />
       {showStatus && status ? (
         <span
           className={`vexis-avatar-status status-${status}`}

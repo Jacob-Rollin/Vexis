@@ -56,6 +56,9 @@ export {
   updateProfile,
   listProfilesByIds,
   findProfileByUsername,
+  searchProfiles,
+  listVxLeaderboard,
+  listActiveGameSessions,
   listFriends,
   sendFriendRequest,
   respondToFriendRequest,
@@ -110,7 +113,13 @@ export type {
   LegalSection,
 } from "./components/LegalPageLayout";
 
-export { VexisAvatar } from "./components/VexisAvatar";
+export {
+  VexisAvatar,
+  resolveAvatarSrc,
+  AVATAR_POOL_SIZE,
+  DEFAULT_AVATAR_SRC,
+  AVATAR_SILHOUETTE_SRC,
+} from "./components/VexisAvatar";
 export type {
   VexisAvatarProps,
   VexisAvatarSize,

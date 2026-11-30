@@ -25,9 +25,28 @@ const mono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Vexis",
+  metadataBase: new URL("https://vexis.pages.dev"),
+  title: {
+    default: "Vexis",
+    template: "%s · Vexis",
+  },
   description:
     "Every classic console. One living-room OS. Vexis for Windows — controller nav, couch co-op, VX Medals.",
+  openGraph: {
+    type: "website",
+    siteName: "Vexis",
+    title: "Vexis",
+    description:
+      "Every classic console. One living-room OS. Controller nav, couch co-op, Medals & VX.",
+    images: [{ url: "/brand/icon-512.png", width: 512, height: 512, alt: "Vexis" }],
+  },
+  twitter: {
+    card: "summary",
+    title: "Vexis",
+    description:
+      "Every classic console. One living-room OS. Controller nav, couch co-op, Medals & VX.",
+    images: ["/brand/icon-512.png"],
+  },
   icons: {
     icon: [
       { url: "/brand/favicon-32.png", type: "image/png", sizes: "32x32" },
