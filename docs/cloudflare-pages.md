@@ -18,12 +18,14 @@ Repo: https://github.com/Jacob-Rollin/vexis
 | **Root directory** | `apps/web` |
 | **Build command** | `cd ../.. && corepack enable && pnpm install --filter @retro-gaming/web... && pnpm --filter @retro-gaming/web build` |
 | **Deploy command** | `npx wrangler deploy --config wrangler.toml` |
-| **Preview command** | `npx wrangler deploy --config wrangler.toml` |
+| **Preview command** | `npx wrangler preview --config wrangler.toml` |
 | **Build watch paths** (optional) | include `apps/web/**`, `packages/shared/**` |
 
 `--config wrangler.toml` is required. It forces the checked-in assets config and **skips** Wrangler auto-config (bare `npx wrangler deploy` detects Next.js, tries OpenNext migrate, then fails on pnpm `workspace:*`).
 
-Equivalent: `pnpm deploy:cf` (runs `wrangler deploy --config wrangler.toml` from `apps/web`).
+`apps/web/wrangler.toml` includes `previews = {}` so PR branch builds that run `wrangler preview` succeed (assets-only Worker; no separate preview bindings).
+
+Equivalent production upload: `pnpm deploy:cf` (runs `wrangler deploy --config wrangler.toml` from `apps/web`).
 
 **Do not** set Deploy to `echo Deploying static Pages output` — that leaves Hello World.  
 **Do not** use bare `npx wrangler deploy` — OpenNext / workspace failure.  
