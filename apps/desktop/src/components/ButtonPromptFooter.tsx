@@ -104,7 +104,11 @@ function promptsForScreen(
       };
     case "library":
       return {
-        left: [menu],
+        left: [
+          menu,
+          { glyph: keys.shoulders, label: "Tabs" },
+          { glyph: keys.triggers, label: "Filter" },
+        ],
         right: [
           { glyph: keys.faceWest, label: "Filter" },
           { glyph: keys.faceNorth, label: "Sort by" },
@@ -186,12 +190,19 @@ function promptsForScreen(
           { glyph: keys.back, label: "Close" },
         ],
       };
-    default:
+    case "home":
       return {
         left: [menu],
         right: [
           { glyph: keys.confirm, label: "Select" },
-          { glyph: keys.faceWest, label: "Open" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
+    default:
+      return {
+        left: [menu, { glyph: keys.shoulders, label: "Tabs" }],
+        right: [
+          { glyph: keys.confirm, label: "Select" },
           { glyph: keys.back, label: "Back" },
         ],
       };

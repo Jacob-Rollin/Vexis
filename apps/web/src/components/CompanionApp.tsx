@@ -26,7 +26,6 @@ import TvDashboardMock from "./landing/TvDashboardMock";
 type LoadState = "loading" | "ready";
 
 const NAV_LINKS = [
-  { href: "#features", label: "Features" },
   { href: "/medals", label: "Medals & VX" },
   { href: "/multiplayer", label: "Multiplayer" },
   { href: "/setup", label: "Setup Guide" },
@@ -92,12 +91,12 @@ export default function CompanionApp() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
-      <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[rgba(248,250,252,0.92)] backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(9,9,11,0.92)] backdrop-blur-md text-[#F8FAFC]">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-5 md:gap-5 md:px-8">
           <a href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Vexis home">
-            <VexisLogo variant="light" layout="mark" size="sm" />
+            <VexisLogo variant="dark" layout="mark" size="sm" />
             <span
-              className="text-[1.05rem] font-bold tracking-tight text-[var(--vx)]"
+              className="text-[1.05rem] font-bold tracking-tight text-[#F8FAFC]"
               style={{ fontFamily: "var(--font-display)" }}
             >
               Vexis
@@ -105,16 +104,16 @@ export default function CompanionApp() {
           </a>
 
           <nav
-            className="ml-auto hidden items-center gap-5 text-[0.78rem] font-semibold text-[var(--muted)] lg:flex"
+            className="ml-auto hidden items-center gap-5 text-[0.78rem] font-semibold text-[#94A3B8] lg:flex"
             aria-label="Primary"
           >
             {NAV_LINKS.map((link) =>
               link.href.startsWith("/") ? (
-                <Link key={link.href} href={link.href} className="hover:text-[var(--text)]">
+                <Link key={link.href} href={link.href} className="transition hover:text-[#F8FAFC]">
                   {link.label}
                 </Link>
               ) : (
-                <a key={link.href} href={link.href} className="hover:text-[var(--text)]">
+                <a key={link.href} href={link.href} className="transition hover:text-[#F8FAFC]">
                   {link.label}
                 </a>
               ),
@@ -133,13 +132,13 @@ export default function CompanionApp() {
                 session={session}
                 onSessionChange={setSession}
                 avatarFallbackSrc={DEFAULT_POOL_AVATAR}
-                tone="light"
+                tone="console"
               />
             ) : (
               <>
                 <button
                   type="button"
-                  className="vx-ghost"
+                  className="vx-ghost site-chrome-ghost-dark"
                   onClick={() => openAuth("sign-in")}
                   disabled={load === "loading"}
                 >
@@ -147,7 +146,7 @@ export default function CompanionApp() {
                 </button>
                 <button
                   type="button"
-                  className="vx-ghost hidden !border-[var(--vx)] !text-[var(--vx-deep)] md:inline-flex"
+                  className="vx-ghost site-chrome-ghost-dark hidden !border-[#6366F1] !text-[#C7D2FE] md:inline-flex"
                   onClick={() => openAuth("sign-up")}
                   disabled={load === "loading"}
                 >
@@ -158,7 +157,7 @@ export default function CompanionApp() {
           </div>
         </div>
         <nav
-          className="flex gap-4 overflow-x-auto border-t border-[var(--line)] px-5 py-2 text-[0.72rem] font-semibold text-[var(--muted)] lg:hidden"
+          className="flex gap-4 overflow-x-auto border-t border-white/10 px-5 py-2 text-[0.72rem] font-semibold text-[#94A3B8] lg:hidden"
           aria-label="Sections"
         >
           {NAV_LINKS.map((link) =>
@@ -166,7 +165,7 @@ export default function CompanionApp() {
               <Link
                 key={link.href}
                 href={link.href}
-                className="shrink-0 hover:text-[var(--text)]"
+                className="shrink-0 transition hover:text-[#F8FAFC]"
               >
                 {link.label}
               </Link>
@@ -174,7 +173,7 @@ export default function CompanionApp() {
               <a
                 key={link.href}
                 href={link.href}
-                className="shrink-0 hover:text-[var(--text)]"
+                className="shrink-0 transition hover:text-[#F8FAFC]"
               >
                 {link.label}
               </a>
@@ -305,12 +304,12 @@ export default function CompanionApp() {
 
         <section
           id="medals"
-          className="scroll-mt-20 border-t border-[var(--line)] bg-[var(--medal-obsidian)] text-white"
+          className="scroll-mt-20 border-t border-[var(--line)] bg-[var(--bg)]"
         >
           <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-14 md:flex-row md:items-center md:justify-between md:px-8 md:py-16">
             <div className="max-w-xl">
               <p
-                className="text-xs font-semibold uppercase tracking-[0.18em] text-[#a5b4fc]"
+                className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--vx-deep)]"
                 style={{ fontFamily: "var(--font-mono)" }}
               >
                 Medals &amp; VX
@@ -321,7 +320,7 @@ export default function CompanionApp() {
               >
                 Progress that feels like a console.
               </h2>
-              <p className="mt-3 text-[0.95rem] leading-relaxed text-white/75">
+              <p className="mt-3 text-[0.95rem] leading-relaxed text-[var(--muted)]">
                 Unlock Medals, bank VX, and climb Sync Level — indigo chrome
                 built for the living room, not a desktop trophy shelf.
               </p>
@@ -355,11 +354,14 @@ export default function CompanionApp() {
 
         <section
           id="updates"
-          className="scroll-mt-20 border-t border-[var(--line)] bg-[var(--bg)]"
+          className="scroll-mt-20 border-t border-white/10 bg-[#09090B] text-white"
         >
           <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-14 md:flex-row md:items-center md:justify-between md:px-8 md:py-16">
             <div className="max-w-xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--vx-deep)]">
+              <p
+                className="text-xs font-semibold uppercase tracking-[0.18em] text-[#a5b4fc]"
+                style={{ fontFamily: "var(--font-mono)" }}
+              >
                 Desktop
               </p>
               <h2
@@ -368,7 +370,7 @@ export default function CompanionApp() {
               >
                 Get Vexis for Windows
               </h2>
-              <p className="mt-3 text-[0.95rem] leading-relaxed text-[var(--muted)]">
+              <p className="mt-3 text-[0.95rem] leading-relaxed text-white/75">
                 Built for Windows 10 and 11. One free install puts the living-room
                 OS on your PC — friends, Medals, and VX sync with your web
                 profile, and new builds drop over the air so you stay current
@@ -384,7 +386,7 @@ export default function CompanionApp() {
                 Download for Windows
               </a>
               <p
-                className="text-[0.72rem] text-[var(--muted)]"
+                className="text-[0.72rem] text-white/55"
                 style={{ fontFamily: "var(--font-mono)" }}
               >
                 Version {VEXIS_DESKTOP_VERSION} • Windows 10/11 (64-bit) • Free
@@ -396,7 +398,7 @@ export default function CompanionApp() {
 
       <VexisFooter
         id="legal"
-        variant="light"
+        variant="dark"
         version={VEXIS_DESKTOP_VERSION}
         downloadHref={DESKTOP_DOWNLOAD_URL}
         signedIn={Boolean(session?.user)}

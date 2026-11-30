@@ -24,6 +24,8 @@ export type GamepadAction =
   | "guide"
   | "shoulderLeft"
   | "shoulderRight"
+  | "triggerLeft"
+  | "triggerRight"
   | "faceWest"
   | "faceNorth";
 
@@ -51,6 +53,10 @@ export type UseGamepadNavigationOptions = {
   onShoulderLeft?: () => void;
   /** RB / R1 — Gamepad API button 5. */
   onShoulderRight?: () => void;
+  /** LT / L2 — Gamepad API button 6 (analog threshold). */
+  onTriggerLeft?: () => void;
+  /** RT / R2 — Gamepad API button 7 (analog threshold). */
+  onTriggerRight?: () => void;
   /** X / □ — Gamepad API button 2 (e.g. Library Filter). */
   onFaceWest?: () => void;
   /**
@@ -72,10 +78,18 @@ export type UseGamepadNavigationOptions = {
    * Mute + reduced-motion are handled inside `playUiSfx`.
    */
   uiSfx?: boolean;
+  /**
+   * When this value changes, drop remembered focus and land on the first
+   * target (or first non-chrome target). Use when opening overlays like System
+   * so a prior visit to About is not restored under residual A.
+   */
+  focusResetKey?: string | number | null;
 };
 
 const REPEAT_MS = 220;
 const DEADZONE = 0.55;
+
+const TRIGGER_THRESHOLD = 0.55;
 
 type PadButtons = {
   up: boolean;
@@ -89,9 +103,19 @@ type PadButtons = {
   guideSystem: boolean;
   shoulderLeft: boolean;
   shoulderRight: boolean;
+  triggerLeft: boolean;
+  triggerRight: boolean;
   faceWest: boolean;
   faceNorth: boolean;
 };
+
+function triggerPressed(
+  button: GamepadButton | undefined,
+): boolean {
+  if (!button) return false;
+  if (button.pressed) return true;
+  return (button.value ?? 0) >= TRIGGER_THRESHOLD;
+}
 
 function readPad(pad: Gamepad): PadButtons {
   const buttons = pad.buttons;
@@ -119,6 +143,8 @@ function readPad(pad: Gamepad): PadButtons {
     guideSystem,
     shoulderLeft: Boolean(buttons[4]?.pressed), // LB / L1
     shoulderRight: Boolean(buttons[5]?.pressed), // RB / R1
+    triggerLeft: triggerPressed(buttons[6]), // LT / L2
+    triggerRight: triggerPressed(buttons[7]), // RT / R2
     faceWest,
     faceNorth,
   };
@@ -136,6 +162,8 @@ function emptyPad(): PadButtons {
     guideSystem: false,
     shoulderLeft: false,
     shoulderRight: false,
+    triggerLeft: false,
+    triggerRight: false,
     faceWest: false,
     faceNorth: false,
   };
@@ -166,7 +194,7 @@ export function detectPadFamily(pad: Gamepad | null | undefined): PadFamily {
   return "generic";
 }
 
-/** Face / shoulder hint labels for the connected pad family. */
+/** Face / shoulder / trigger hint labels for the connected pad family. */
 export function padHintLabels(family: PadFamily): {
   confirm: string;
   back: string;
@@ -174,6 +202,9 @@ export function padHintLabels(family: PadFamily): {
   shoulderLeft: string;
   shoulderRight: string;
   shoulders: string;
+  triggerLeft: string;
+  triggerRight: string;
+  triggers: string;
   faceWest: string;
   faceNorth: string;
 } {
@@ -185,6 +216,9 @@ export function padHintLabels(family: PadFamily): {
       shoulderLeft: "L1",
       shoulderRight: "R1",
       shoulders: "L1/R1",
+      triggerLeft: "L2",
+      triggerRight: "R2",
+      triggers: "L2/R2",
       faceWest: "□",
       faceNorth: "△",
     };
@@ -197,6 +231,9 @@ export function padHintLabels(family: PadFamily): {
     shoulderLeft: "LB",
     shoulderRight: "RB",
     shoulders: "LB/RB",
+    triggerLeft: "LT",
+    triggerRight: "RT",
+    triggers: "LT/RT",
     faceWest: "X",
     faceNorth: "Y",
   };
@@ -268,7 +305,8 @@ function findSpatialNeighbor(
 
 /**
  * Gamepad API focus navigation for the desktop console shell.
- * D-pad / left stick moves focus; A confirms; B backs; LB/RB cycle primary menu.
+ * D-pad / left stick moves focus; A confirms; B backs; LB/RB cycle primary menu;
+ * LT/RT available for secondary filters (e.g. Library systems).
  */
 export function useGamepadNavigation(
   options: UseGamepadNavigationOptions = {},
@@ -281,12 +319,15 @@ export function useGamepadNavigation(
     onGuide,
     onShoulderLeft,
     onShoulderRight,
+    onTriggerLeft,
+    onTriggerRight,
     onFaceWest,
     onFaceNorth,
     wrap = true,
     columns = 1,
     mode = "index",
     uiSfx = true,
+    focusResetKey = null,
   } = options;
 
   const [connected, setConnected] = useState(isGamepadConnected);
@@ -300,6 +341,8 @@ export function useGamepadNavigation(
   const onGuideRef = useRef(onGuide);
   const onShoulderLeftRef = useRef(onShoulderLeft);
   const onShoulderRightRef = useRef(onShoulderRight);
+  const onTriggerLeftRef = useRef(onTriggerLeft);
+  const onTriggerRightRef = useRef(onTriggerRight);
   const onFaceWestRef = useRef(onFaceWest);
   const onFaceNorthRef = useRef(onFaceNorth);
   const activeIndexRef = useRef(activeIndex);
@@ -316,6 +359,8 @@ export function useGamepadNavigation(
   onGuideRef.current = onGuide;
   onShoulderLeftRef.current = onShoulderLeft;
   onShoulderRightRef.current = onShoulderRight;
+  onTriggerLeftRef.current = onTriggerLeft;
+  onTriggerRightRef.current = onTriggerRight;
   onFaceWestRef.current = onFaceWest;
   onFaceNorthRef.current = onFaceNorth;
   activeIndexRef.current = activeIndex;
@@ -327,12 +372,24 @@ export function useGamepadNavigation(
   const focusSetKey = targets.map((t) => t.id).join("|");
   /** Last focused target id — survives list rebuilds (tab filters, nav). */
   const lastFocusIdRef = useRef<string | null>(null);
+  const prevFocusResetKeyRef = useRef(focusResetKey);
 
   useEffect(() => {
     if (targets.length === 0) {
       setActiveIndex(0);
       return;
     }
+
+    const resetChanged = prevFocusResetKeyRef.current !== focusResetKey;
+    prevFocusResetKeyRef.current = focusResetKey;
+    if (resetChanged && focusResetKey != null) {
+      lastFocusIdRef.current = null;
+      // Overlay open: always land on the first actionable row (Mute / Close game),
+      // never restore a stale System → About focus under a held A.
+      setActiveIndex(0);
+      return;
+    }
+
     const prevId = lastFocusIdRef.current;
     if (prevId) {
       const kept = targets.findIndex((t) => t.id === prevId);
@@ -353,7 +410,7 @@ export function useGamepadNavigation(
       }
       return contentIdx >= 0 ? contentIdx : 0;
     });
-  }, [targets.length, focusSetKey]);
+  }, [targets.length, focusSetKey, focusResetKey]);
 
   useEffect(() => {
     const list = targetsRef.current;
@@ -554,6 +611,16 @@ export function useGamepadNavigation(
           setLastAction("shoulderRight");
           if (uiSfxRef.current) playUiSfxForTab("right");
           onShoulderRightRef.current?.();
+        }
+        if (state.triggerLeft && !prevRef.current.triggerLeft) {
+          setLastAction("triggerLeft");
+          if (uiSfxRef.current) playUiSfxForTab("left");
+          onTriggerLeftRef.current?.();
+        }
+        if (state.triggerRight && !prevRef.current.triggerRight) {
+          setLastAction("triggerRight");
+          if (uiSfxRef.current) playUiSfxForTab("right");
+          onTriggerRightRef.current?.();
         }
 
         prevRef.current = state;

@@ -47,17 +47,29 @@ export default function SystemPowerMenu({
   });
   const [confirmInstall, setConfirmInstall] = useState(false);
 
+  // Reset to the System list whenever the overlay opens/closes — never resume About.
   useEffect(() => {
     if (!open) {
       setView("menu");
       setConfirmInstall(false);
+      setAboutStatus({
+        kind: "idle",
+        detail: "Check GitHub Releases for a newer build.",
+      });
       return;
     }
+    setView("menu");
+    setConfirmInstall(false);
     const id = window.requestAnimationFrame(() => {
       panelRef.current
         ?.querySelector<HTMLElement>("[data-console-focus]")
         ?.focus();
     });
+    return () => window.cancelAnimationFrame(id);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -73,10 +85,7 @@ export default function SystemPowerMenu({
       }
     }
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.cancelAnimationFrame(id);
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose, view, confirmInstall]);
 
   useEffect(() => {

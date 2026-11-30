@@ -24,7 +24,7 @@ const DOCS: Record<
   privacy: {
     title: "Privacy Policy",
     summary:
-      "How Vexis handles account and social data. Backend is Appwrite Cloud (Auth, Databases, Storage) — not Supabase. Peer WebRTC media is not stored.",
+      "How Vexis handles account and social data on Appwrite Cloud (Auth, Databases, Storage). Peer WebRTC media is not stored.",
     sections: PRIVACY_SECTIONS,
   },
   legal: {
@@ -35,11 +35,11 @@ const DOCS: Record<
   },
 };
 
-/** Obsidian legal shell + dark multi-col footer via SiteChrome. */
+/** Light legal shell + multi-col footer via SiteChrome. */
 export default function LegalDocPage({ kind }: { kind: LegalDocKind }) {
   const doc = DOCS[kind];
   return (
-    <SiteChrome active="none" tone="console">
+    <SiteChrome active="none">
       <LegalPageLayout
         title={doc.title}
         summary={doc.summary}

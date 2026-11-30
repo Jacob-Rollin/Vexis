@@ -24,8 +24,12 @@ import { loadSettings } from "./settings";
 
 export type GuideOwnershipController = {
   setEnabled: (value: boolean) => void;
-  /** Call before intentional minimize / quit so we do not reclaim. */
-  ignoreNextMinimize: () => void;
+  /**
+   * Suppress minimize/blur reclaim for a window (ms).
+   * Use before intentional quit, and around Play → RetroArch handoff so a
+   * fullscreen spawn does not look like Steam Guide stealing focus.
+   */
+  ignoreNextMinimize: (ms?: number) => void;
   dispose: () => void;
 };
 
@@ -277,8 +281,10 @@ export function attachGuideOwnership(options: {
     setEnabled: (value: boolean) => {
       enabled = Boolean(value);
     },
-    ignoreNextMinimize: () => {
-      ignoreMinimizeUntil = Date.now() + 1500;
+    ignoreNextMinimize: (ms = 1500) => {
+      const until = Date.now() + Math.max(0, ms);
+      // Extend, don't shrink, if a longer suppress is already active.
+      if (until > ignoreMinimizeUntil) ignoreMinimizeUntil = until;
     },
     dispose: () => {
       disposed = true;

@@ -474,7 +474,21 @@ function registerIpc() {
     ) => patchGameMeta(gameId, patch),
   );
 
-  ipcMain.handle("library:launch", (_e, gameId: string) => launchGame(gameId));
+  ipcMain.handle("library:launch", async (_e, gameId: string) => {
+    // RetroArch fullscreen often minimizes Vexis. Guide ownership would treat
+    // that as Steam stealing Guide → open System (and wipe the game detail /
+    // launch error). Suppress reclaim for the whole Play attempt + handoff.
+    guideOwnership?.ignoreNextMinimize(180_000);
+    try {
+      const result = await launchGame(gameId);
+      // Keep suppress briefly after return so stable-spawn focus settle is quiet.
+      guideOwnership?.ignoreNextMinimize(result.ok ? 8_000 : 2_000);
+      return result;
+    } catch (err) {
+      guideOwnership?.ignoreNextMinimize(2_000);
+      throw err;
+    }
+  });
 
   ipcMain.handle("library:enrich-cover", (_e, gameId: string) =>
     enrichCoverArt(gameId),

@@ -259,13 +259,38 @@ export async function findProfileByUsername(
   clients: AppwriteClients,
   username: string,
 ): Promise<Profile | null> {
-  const list = await clients.databases.listDocuments(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.profiles,
-    [Query.equal("username", username.trim()), Query.limit(1)],
-  );
-  if (list.documents.length === 0) return null;
-  return mapProfile(list.documents[0]!);
+  const handle = username.trim();
+  if (!handle) return null;
+
+  // Exact match first (works for guests when profiles have public read).
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.profiles,
+      [Query.equal("username", handle), Query.limit(1)],
+    );
+    if (list.documents.length > 0) {
+      return mapProfile(list.documents[0]!);
+    }
+  } catch {
+    // Fall through to case-insensitive scan for public / guest reads.
+  }
+
+  // Case-insensitive fallback — public username lookup when logged out.
+  try {
+    const lower = handle.toLowerCase();
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.profiles,
+      [Query.limit(100), Query.orderAsc("username")],
+    );
+    const hit = list.documents
+      .map(mapProfile)
+      .find((p) => p.username.toLowerCase() === lower);
+    return hit ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -326,7 +351,7 @@ export async function searchProfiles(
   }
 }
 
-/** Top VX scores for the Medals hub leaderboard. */
+/** Top VX scores for the Medals hub leaderboard (public: vx_score > 0). */
 export async function listVxLeaderboard(
   clients: AppwriteClients,
   limit = 20,
@@ -335,11 +360,29 @@ export async function listVxLeaderboard(
     const list = await clients.databases.listDocuments(
       clients.databaseId,
       APPWRITE_COLLECTIONS.profiles,
-      [Query.orderDesc("vx_score"), Query.limit(limit)],
+      [
+        Query.greaterThan("vx_score", 0),
+        Query.orderDesc("vx_score"),
+        Query.limit(limit),
+      ],
     );
     return list.documents.map(mapProfile);
   } catch {
-    return [];
+    // Index / permission fallback — scan and filter client-side.
+    try {
+      const list = await clients.databases.listDocuments(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.profiles,
+        [Query.limit(100), Query.orderDesc("vx_score")],
+      );
+      return list.documents
+        .map(mapProfile)
+        .filter((p) => p.vx_score > 0)
+        .sort((a, b) => b.vx_score - a.vx_score)
+        .slice(0, limit);
+    } catch {
+      return [];
+    }
   }
 }
 

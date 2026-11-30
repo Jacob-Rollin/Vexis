@@ -6,6 +6,7 @@ import {
   useMemo,
   useState,
   type CSSProperties,
+  type FormEvent,
 } from "react";
 import Link from "next/link";
 import {
@@ -14,6 +15,7 @@ import {
   MedalsShowcase,
   MEDAL_TIER_COLORS,
   MEDAL_TIER_SHORT,
+  PIONEER_MEDAL_ID,
   PROFILE_BANNER_THEMES,
   VexisAvatar,
   computeSyncLevel,
@@ -32,6 +34,7 @@ import {
   requestMedalAward,
   resolveAvatarSrc,
   resolvePresence,
+  respondToFriendRequest,
   sendFriendRequest,
   updateProfile,
   uploadAvatar,
@@ -46,6 +49,7 @@ import {
   type UserGameShelfItem,
   type UserMedal,
 } from "@retro-gaming/shared";
+import { Gamepad2, Gem, Users } from "lucide-react";
 import { getAppwrite } from "../lib/appwrite";
 import {
   AVATAR_POOL,
@@ -55,6 +59,8 @@ import {
 import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AvatarCropUpload from "./AvatarCropUpload";
 import SiteChrome from "./SiteChrome";
+
+const TIER_ORDER: MedalTier[] = ["standard", "enhanced", "elite", "apex"];
 
 type TabId = "overview" | "medals" | "games" | "friends";
 
@@ -245,8 +251,12 @@ export default function ProfileView({ username }: Props) {
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
   const [userMedals, setUserMedals] = useState<UserMedal[]>([]);
   const [friends, setFriends] = useState<FriendRow[]>([]);
+  /** Incoming pending requests addressed to the signed-in user (own profile). */
+  const [incomingRequests, setIncomingRequests] = useState<FriendRow[]>([]);
+  const [outgoingPending, setOutgoingPending] = useState<FriendRow[]>([]);
   const [shelfGames, setShelfGames] = useState<UserGameShelfItem[]>([]);
   const [friendSearch, setFriendSearch] = useState("");
+  const [inviteUsername, setInviteUsername] = useState("");
   const [pinned, setPinned] = useState<PinnedSlot[]>([null, null, null]);
   const [editShowcase, setEditShowcase] = useState(false);
   const [pinBusy, setPinBusy] = useState(false);
@@ -328,6 +338,7 @@ export default function ProfileView({ username }: Props) {
             setLoad("missing");
             return;
           }
+          // Public username query — works for logged-out visitors.
           const found = await findProfileByUsername(aw, username);
           if (cancelled) return;
           if (!found) {
@@ -344,7 +355,9 @@ export default function ProfileView({ username }: Props) {
           setFavoriteSystem(
             found.favorite_system || readLocalFavorite(found.id),
           );
-          await refreshMedals(found.id);
+          // Paint the card immediately; medals/friends/shelf hydrate after.
+          setLoad("ready");
+          void refreshMedals(found.id);
           try {
             const [fr, shelf] = await Promise.all([
               listFriends(aw, found.id).catch(() => [] as FriendRow[]),
@@ -353,13 +366,33 @@ export default function ProfileView({ username }: Props) {
               ),
             ]);
             if (!cancelled) {
+              const ownId = sess?.user.$id;
+              const viewingOwn = Boolean(ownId && found.id === ownId);
               setFriends(fr.filter((f) => f.friendship.status === "accepted"));
+              if (viewingOwn && ownId) {
+                setIncomingRequests(
+                  fr.filter(
+                    (f) =>
+                      f.friendship.status === "pending" &&
+                      f.friendship.addressee_id === ownId,
+                  ),
+                );
+                setOutgoingPending(
+                  fr.filter(
+                    (f) =>
+                      f.friendship.status === "pending" &&
+                      f.friendship.requester_id === ownId,
+                  ),
+                );
+              } else {
+                setIncomingRequests([]);
+                setOutgoingPending([]);
+              }
               setShelfGames(shelf);
             }
           } catch {
             /* empty ok */
           }
-          setLoad("ready");
           return;
         }
 
@@ -379,7 +412,8 @@ export default function ProfileView({ username }: Props) {
         setFavoriteSystem(
           sess.profile.favorite_system || readLocalFavorite(sess.profile.id),
         );
-        await refreshMedals(sess.user.$id);
+        setLoad("ready");
+        void refreshMedals(sess.user.$id);
         try {
           const [fr, shelf] = await Promise.all([
             listFriends(aw!, sess.user.$id).catch(() => [] as FriendRow[]),
@@ -389,12 +423,25 @@ export default function ProfileView({ username }: Props) {
           ]);
           if (!cancelled) {
             setFriends(fr.filter((f) => f.friendship.status === "accepted"));
+            setIncomingRequests(
+              fr.filter(
+                (f) =>
+                  f.friendship.status === "pending" &&
+                  f.friendship.addressee_id === sess.user.$id,
+              ),
+            );
+            setOutgoingPending(
+              fr.filter(
+                (f) =>
+                  f.friendship.status === "pending" &&
+                  f.friendship.requester_id === sess.user.$id,
+              ),
+            );
             setShelfGames(shelf);
           }
         } catch {
           /* empty ok */
         }
-        setLoad("ready");
       } catch {
         if (!cancelled) setLoad("missing");
       }
@@ -663,6 +710,27 @@ export default function ProfileView({ username }: Props) {
     window.setTimeout(() => setFriendTagHint(null), 2400);
   }
 
+  async function refreshOwnFriendLists(userId: string) {
+    if (!clients) return;
+    const rows = await listFriends(clients, userId);
+    setFriends(rows.filter((f) => f.friendship.status === "accepted"));
+    setIncomingRequests(
+      rows.filter(
+        (f) =>
+          f.friendship.status === "pending" &&
+          f.friendship.addressee_id === userId,
+      ),
+    );
+    setOutgoingPending(
+      rows.filter(
+        (f) =>
+          f.friendship.status === "pending" &&
+          f.friendship.requester_id === userId,
+      ),
+    );
+    setViewerFriends(rows);
+  }
+
   async function handleAddFriend() {
     if (!clients || !session?.user.$id || !profile?.username) return;
     setBusy(true);
@@ -685,6 +753,66 @@ export default function ProfileView({ username }: Props) {
       setBusy(false);
     }
   }
+
+  async function handleRespondFriend(
+    friendshipId: string,
+    status: "accepted" | "blocked",
+  ) {
+    if (!clients || !session?.user.$id) return;
+    setBusy(true);
+    setFriendAction(null);
+    try {
+      await respondToFriendRequest(clients, friendshipId, status);
+      setFriendAction(
+        status === "accepted" ? "Friend request accepted" : "Request declined",
+      );
+      await refreshOwnFriendLists(session.user.$id);
+      if (status === "accepted") {
+        try {
+          await requestMedalAward(clients, "sys_first_friend");
+        } catch {
+          /* non-blocking */
+        }
+      }
+    } catch (err) {
+      setFriendAction(
+        err instanceof Error ? err.message : "Could not update friend request",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleInviteByUsername(e: FormEvent) {
+    e.preventDefault();
+    if (!clients || !session?.user.$id || !isOwn) return;
+    const name = inviteUsername.trim();
+    if (name.length < 3) return;
+    setBusy(true);
+    setFriendAction(null);
+    try {
+      await sendFriendRequest(clients, session.user.$id, name);
+      setInviteUsername("");
+      setFriendAction("Friend request sent");
+      await refreshOwnFriendLists(session.user.$id);
+      try {
+        await requestMedalAward(clients, "sys_first_friend");
+      } catch {
+        /* non-blocking */
+      }
+    } catch (err) {
+      setFriendAction(
+        err instanceof Error ? err.message : "Could not send friend request",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const incomingOnThisProfile =
+    relation?.friendship.status === "pending" &&
+    session &&
+    relation.friendship.addressee_id === session.user.$id;
 
   async function setPinnedSlot(index: number, medalId: string | null) {
     if (!profile || !isOwn || !clients || !session) return;
@@ -753,8 +881,8 @@ export default function ProfileView({ username }: Props) {
 
   if (load === "loading") {
     return (
-      <SiteChrome active="profile" tone="console">
-        <div className="profile-page flex flex-1 items-center justify-center px-5 py-24 text-[#94A3B8]">
+      <SiteChrome active="profile">
+        <div className="profile-page flex flex-1 items-center justify-center px-5 py-24 text-[var(--muted)]">
           Loading profile…
         </div>
       </SiteChrome>
@@ -763,15 +891,15 @@ export default function ProfileView({ username }: Props) {
 
   if (load === "missing") {
     return (
-      <SiteChrome active="profile" tone="console">
+      <SiteChrome active="profile">
         <div className="profile-page mx-auto max-w-lg px-5 py-24 text-center">
           <h1
-            className="text-2xl font-bold text-[#F8FAFC]"
+            className="text-2xl font-bold text-[var(--text)]"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Player not found
           </h1>
-          <p className="mt-3 text-sm text-[#94A3B8]">
+          <p className="mt-3 text-sm text-[var(--muted)]">
             That username isn’t on Vexis yet.
           </p>
           <Link href="/" className="vx-cta mt-8 inline-flex">
@@ -784,15 +912,15 @@ export default function ProfileView({ username }: Props) {
 
   if (!username && !session) {
     return (
-      <SiteChrome active="profile" tone="console">
+      <SiteChrome active="profile">
         <div className="profile-page mx-auto max-w-lg px-5 py-24 text-center">
           <h1
-            className="text-2xl font-bold text-[#F8FAFC]"
+            className="text-2xl font-bold text-[var(--text)]"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Sign in to view your profile
           </h1>
-          <p className="mt-3 text-sm text-[#94A3B8]">
+          <p className="mt-3 text-sm text-[var(--muted)]">
             Your gamer card, Medals, and Sync Level live here.
           </p>
           <Link href="/" className="vx-cta mt-8 inline-flex">
@@ -805,15 +933,15 @@ export default function ProfileView({ username }: Props) {
 
   if (!profile) {
     return (
-      <SiteChrome active="profile" tone="console">
+      <SiteChrome active="profile">
         <div className="profile-page mx-auto max-w-lg px-5 py-24 text-center">
           <h1
-            className="text-2xl font-bold text-[#F8FAFC]"
+            className="text-2xl font-bold text-[var(--text)]"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Profile not ready
           </h1>
-          <p className="mt-3 text-sm text-[#94A3B8]">
+          <p className="mt-3 text-sm text-[var(--muted)]">
             No profile document yet. Sign up creates one; existing accounts may
             need a one-time create from desktop.
           </p>
@@ -825,7 +953,7 @@ export default function ProfileView({ username }: Props) {
   const status = presence.status;
 
   return (
-    <SiteChrome active="profile" tone="console">
+    <SiteChrome active="profile">
       <div className="profile-page">
         {/* Banner */}
         <div
@@ -883,7 +1011,7 @@ export default function ProfileView({ username }: Props) {
                 </div>
               )}
 
-              <p className="mt-2 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#64748B]">
+              <p className="mt-2 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#94A3B8]">
                 Member since {formatMemberSince(profile.created_at)}
               </p>
 
@@ -926,6 +1054,35 @@ export default function ProfileView({ username }: Props) {
                       <span className="profile-ghost-btn is-static">
                         Friends ✓
                       </span>
+                    ) : incomingOnThisProfile && relation ? (
+                      <>
+                        <button
+                          type="button"
+                          className="vx-cta"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleRespondFriend(
+                              relation.friendship.id,
+                              "accepted",
+                            )
+                          }
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          className="profile-ghost-btn"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleRespondFriend(
+                              relation.friendship.id,
+                              "blocked",
+                            )
+                          }
+                        >
+                          Decline
+                        </button>
+                      </>
                     ) : relation?.friendship.status === "pending" ? (
                       <span className="profile-ghost-btn is-static">
                         Request pending
@@ -967,46 +1124,116 @@ export default function ProfileView({ username }: Props) {
             </div>
           </div>
 
-          {/* Stat strip */}
-          <div className="profile-stat-strip" role="group" aria-label="Player stats">
-            <div className="profile-stat">
-              <p className="profile-stat-label">Total VX</p>
-              <p className="profile-stat-value">{vx}</p>
-            </div>
-            <div className="profile-stat profile-stat--wide">
-              <p className="profile-stat-label">
-                Sync Level {sync} · {progress.intoLevel} / 250 to next
-              </p>
-              <div className="profile-sync-bar" aria-hidden>
-                <span style={{ width: `${progress.pct}%` }} />
+          {/* Stat HUD bar */}
+          <div
+            className="profile-stat-strip mt-8 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216]/90 backdrop-blur-md divide-y divide-white/[0.07] md:flex-row md:divide-x md:divide-y-0"
+            role="group"
+            aria-label="Player stats"
+          >
+            <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-4 md:px-5">
+              <div className="flex items-center gap-1.5">
+                <Gem
+                  className="h-3.5 w-3.5 shrink-0 text-[#6366F1]"
+                  aria-hidden
+                />
+                <p className="profile-stat-label !m-0">Total VX</p>
               </div>
+              <p className="text-2xl font-bold tabular-nums text-white">{vx}</p>
+              <p className="text-xs text-[#64748B]">
+                {unlockedIds.has(PIONEER_MEDAL_ID)
+                  ? "Sync Pioneer"
+                  : "Vexis Score"}
+              </p>
             </div>
-            <div className="profile-stat">
-              <p className="profile-stat-label">Medal tiers</p>
-              <p className="profile-stat-value profile-stat-tiers">
-                {(Object.keys(tiers) as MedalTier[]).map((t) => (
+
+            <div className="flex min-w-0 flex-1 flex-col justify-center gap-2 px-4 py-4 md:px-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex rounded-full bg-indigo-500/20 px-2 py-0.5 text-[0.65rem] font-bold tracking-wide text-indigo-300">
+                  LV. {sync}
+                </span>
+                <span className="text-xs tabular-nums text-[#64748B]">
+                  {progress.intoLevel} / 250 VX
+                </span>
+              </div>
+              <div
+                className="h-2.5 overflow-hidden rounded-full bg-white/[0.07]"
+                aria-hidden
+              >
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 shadow-[0_0_12px_rgba(99,102,241,0.45)] transition-[width] duration-300"
+                  style={{ width: `${progress.pct}%` }}
+                />
+              </div>
+              <p className="text-xs text-[#64748B]">
+                {250 - progress.intoLevel} VX to Level {sync + 1}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 flex-col justify-center gap-2 px-4 py-4 text-left transition hover:bg-white/[0.03] cursor-pointer md:px-5"
+              onClick={() => setTab("medals")}
+              aria-label="View Medal tiers"
+            >
+              <p className="profile-stat-label !m-0">Medal tiers</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {TIER_ORDER.map((t) => (
                   <span
                     key={t}
-                    className="profile-tier-chip"
-                    style={{ color: MEDAL_TIER_COLORS[t] }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-2.5 py-1"
                     title={`${tiers[t]} ${t}`}
                   >
-                    <strong>{tiers[t]}</strong>
-                    <span className="profile-tier-chip-label">
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ background: MEDAL_TIER_COLORS[t] }}
+                      aria-hidden
+                    />
+                    <span className="font-mono text-[0.62rem] uppercase tracking-wide text-[#94A3B8]">
                       {MEDAL_TIER_SHORT[t]}
+                    </span>
+                    <span className="ml-auto text-sm font-bold tabular-nums text-white">
+                      {tiers[t]}
                     </span>
                   </span>
                 ))}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-4 text-left transition hover:bg-white/[0.03] cursor-pointer md:px-5"
+              onClick={() => setTab("friends")}
+              aria-label="View Friends"
+            >
+              <div className="flex items-center gap-1.5">
+                <Users
+                  className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]"
+                  aria-hidden
+                />
+                <p className="profile-stat-label !m-0">Friends</p>
+              </div>
+              <p className="text-2xl font-bold tabular-nums text-white">
+                {friends.length}
               </p>
-            </div>
-            <div className="profile-stat">
-              <p className="profile-stat-label">Friends</p>
-              <p className="profile-stat-value">{friends.length}</p>
-            </div>
-            <div className="profile-stat">
-              <p className="profile-stat-label">Synced games</p>
-              <p className="profile-stat-value">{shelfGames.length}</p>
-            </div>
+            </button>
+
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-4 text-left transition hover:bg-white/[0.03] cursor-pointer md:px-5"
+              onClick={() => setTab("games")}
+              aria-label="View Games and Favorites"
+            >
+              <div className="flex items-center gap-1.5">
+                <Gamepad2
+                  className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]"
+                  aria-hidden
+                />
+                <p className="profile-stat-label !m-0">Synced games</p>
+              </div>
+              <p className="text-2xl font-bold tabular-nums text-white">
+                {shelfGames.length}
+              </p>
+            </button>
           </div>
 
           {/* Tabs */}
@@ -1021,6 +1248,16 @@ export default function ProfileView({ username }: Props) {
                 onClick={() => setTab(t.id)}
               >
                 {t.label}
+                {t.id === "friends" &&
+                isOwn &&
+                incomingRequests.length > 0 ? (
+                  <span
+                    className="profile-tab-badge"
+                    aria-label={`${incomingRequests.length} incoming friend requests`}
+                  >
+                    {incomingRequests.length}
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>
@@ -1031,12 +1268,12 @@ export default function ProfileView({ username }: Props) {
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
                     <h2
-                      className="text-lg font-bold text-[#F8FAFC]"
+                      className="text-lg font-bold text-[var(--text)]"
                       style={{ fontFamily: "var(--font-display)" }}
                     >
                       Pinned showcase
                     </h2>
-                    <p className="mt-1 text-sm text-[#94A3B8]">
+                    <p className="mt-1 text-sm text-[var(--muted)]">
                       Feature your proudest unlocks on your public Vexis card.
                     </p>
                   </div>
@@ -1057,10 +1294,22 @@ export default function ProfileView({ username }: Props) {
                       ? catalog.find((m) => m.id === medalId)
                       : null;
                     const empty = !medal;
+                    const tierColor = medal
+                      ? MEDAL_TIER_COLORS[medal.tier]
+                      : undefined;
                     return (
                       <div
                         key={i}
-                        className={`profile-pinned-slot${empty ? " is-empty" : ""}`}
+                        className={`profile-pinned-slot${empty ? " is-empty" : ""}${
+                          medal ? ` is-tier-${medal.tier}` : ""
+                        }`}
+                        style={
+                          tierColor
+                            ? ({
+                                "--medal-tier": tierColor,
+                              } as CSSProperties)
+                            : undefined
+                        }
                       >
                         {medal ? (
                           <>
@@ -1089,7 +1338,7 @@ export default function ProfileView({ username }: Props) {
                             <span>Add Medal</span>
                           </button>
                         ) : (
-                          <p className="text-sm text-[#64748B]">Empty slot</p>
+                          <p className="text-sm text-[var(--muted)]">Empty slot</p>
                         )}
                         {isOwn && editShowcase && (
                           <select
@@ -1122,12 +1371,12 @@ export default function ProfileView({ username }: Props) {
                   <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                       <h2
-                        className="text-lg font-bold text-[#F8FAFC]"
+                        className="text-lg font-bold text-[var(--text)]"
                         style={{ fontFamily: "var(--font-display)" }}
                       >
                         Games & Favorites
                       </h2>
-                      <p className="mt-1 text-sm text-[#94A3B8]">
+                      <p className="mt-1 text-sm text-[var(--muted)]">
                         Favorites first, then recent plays synced from desktop.
                       </p>
                     </div>
@@ -1143,22 +1392,21 @@ export default function ProfileView({ username }: Props) {
                   </div>
                   {overviewShelf.length === 0 ? (
                     <div className="profile-empty mt-4 profile-shelf-empty">
-                      <p className="font-semibold text-[#F8FAFC]">
+                      <p className="font-semibold text-[var(--text)]">
                         No favorites or recent plays yet
                       </p>
-                      <p className="mt-1 text-sm text-[#94A3B8]">
+                      <p className="mt-1 text-sm text-[var(--muted)]">
                         {isOwn
-                          ? "Favorite or play a catalog-matched game in the desktop app to fill this shelf."
+                          ? "Favorite or launch any game in your Vexis Windows console to showcase it here."
                           : "This player has not synced favorites or recent plays."}
                       </p>
                       {isOwn && (
-                        <button
-                          type="button"
-                          className="vx-cta mt-4 !px-3.5 !py-2 !text-[0.78rem]"
-                          onClick={() => setTab("games")}
+                        <Link
+                          href="/setup"
+                          className="vx-cta mt-4 inline-flex !px-3.5 !py-2 !text-[0.78rem]"
                         >
-                          Open Games & Favorites
-                        </button>
+                          Open Setup Guide
+                        </Link>
                       )}
                     </div>
                   ) : (
@@ -1202,12 +1450,12 @@ export default function ProfileView({ username }: Props) {
                 <div className="profile-overview-grid">
                   <div className="profile-overview-activity">
                     <h3
-                      className="text-base font-bold text-[#F8FAFC]"
+                      className="text-base font-bold text-[var(--text)]"
                       style={{ fontFamily: "var(--font-display)" }}
                     >
                       Recent Activity
                     </h3>
-                    <p className="mt-1 text-sm text-[#94A3B8]">
+                    <p className="mt-1 text-sm text-[var(--muted)]">
                       Latest Medal unlocks and milestones.
                     </p>
                     {recentActivity.length === 0 ? (
@@ -1227,10 +1475,10 @@ export default function ProfileView({ username }: Props) {
                               className="profile-activity-badge"
                             />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate font-semibold text-[#F8FAFC]">
+                              <span className="block truncate font-semibold text-[var(--text)]">
                                 Unlocked {medal!.title}
                               </span>
-                              <span className="font-mono text-xs text-[#64748B]">
+                              <span className="font-mono text-xs text-[var(--muted)]">
                                 +{medal!.vx_value} VX
                                 {um.unlocked_at
                                   ? ` · ${formatActivityWhen(um.unlocked_at)}`
@@ -1245,10 +1493,10 @@ export default function ProfileView({ username }: Props) {
                               ◆
                             </span>
                             <span className="min-w-0 flex-1">
-                              <span className="block font-semibold text-[#F8FAFC]">
+                              <span className="block font-semibold text-[var(--text)]">
                                 Joined Vexis
                               </span>
-                              <span className="font-mono text-xs text-[#64748B]">
+                              <span className="font-mono text-xs text-[var(--muted)]">
                                 {formatActivityWhen(profile.created_at)}
                               </span>
                             </span>
@@ -1260,20 +1508,20 @@ export default function ProfileView({ username }: Props) {
 
                   <div className="profile-overview-squad">
                     <h3
-                      className="text-base font-bold text-[#F8FAFC]"
+                      className="text-base font-bold text-[var(--text)]"
                       style={{ fontFamily: "var(--font-display)" }}
                     >
                       Squad
                     </h3>
-                    <p className="mt-1 text-sm text-[#94A3B8]">
+                    <p className="mt-1 text-sm text-[var(--muted)]">
                       Friends on this card.
                     </p>
                     {squadPreview.length === 0 ? (
                       <div className="profile-empty mt-4 profile-squad-empty">
-                        <p className="font-semibold text-[#F8FAFC]">
+                        <p className="font-semibold text-[var(--text)]">
                           Build Your Squad
                         </p>
-                        <p className="mt-1 text-sm text-[#94A3B8]">
+                        <p className="mt-1 text-sm text-[var(--muted)]">
                           Share your Friend Tag so others can add you.
                         </p>
                         {isOwn && friendTag ? (
@@ -1328,7 +1576,7 @@ export default function ProfileView({ username }: Props) {
                                 showStatus
                                 className="profile-friend-avatar"
                               />
-                              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#F8FAFC]">
+                              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text)]">
                                 {name}
                               </span>
                             </>
@@ -1368,26 +1616,41 @@ export default function ProfileView({ username }: Props) {
             {tab === "games" && (
               <section>
                 <h2
-                  className="text-lg font-bold text-[#F8FAFC]"
+                  className="text-lg font-bold text-[var(--text)]"
                   style={{ fontFamily: "var(--font-display)" }}
                 >
                   Games & Favorites
                 </h2>
-                <p className="mt-1 text-sm text-[#94A3B8]">
+                <p className="mt-1 text-sm text-[var(--muted)]">
                   Cloud favorites and recent plays from desktop, with scraped
                   covers when available. Personal ROM files stay on desktop.
                 </p>
                 {shelfGames.length === 0 ? (
-                  <div className="profile-empty mt-6">
-                    {isOwn
-                      ? "Nothing synced yet. Favorite or play a catalog-matched game in the desktop app."
-                      : "No favorites or recent plays synced for this player."}
+                  <div className="profile-empty mt-6 profile-shelf-empty">
+                    <p className="font-semibold text-[#F8FAFC]">
+                      {isOwn
+                        ? "Nothing synced yet"
+                        : "No favorites or recent plays"}
+                    </p>
+                    <p className="mt-1 text-sm text-[#94A3B8]">
+                      {isOwn
+                        ? "Favorite or launch any game in your Vexis Windows console to showcase it here."
+                        : "This player has not synced favorites or recent plays."}
+                    </p>
+                    {isOwn && (
+                      <Link
+                        href="/setup"
+                        className="vx-cta mt-4 inline-flex !px-3.5 !py-2 !text-[0.78rem]"
+                      >
+                        Open Setup Guide
+                      </Link>
+                    )}
                   </div>
                 ) : (
                   <div className="mt-6 space-y-8">
                     <div>
                       <h3
-                        className="text-base font-bold text-[#F8FAFC]"
+                        className="text-base font-bold text-[var(--text)]"
                         style={{ fontFamily: "var(--font-display)" }}
                       >
                         Favorites
@@ -1426,7 +1689,7 @@ export default function ProfileView({ username }: Props) {
                     </div>
                     <div>
                       <h3
-                        className="text-base font-bold text-[#F8FAFC]"
+                        className="text-base font-bold text-[var(--text)]"
                         style={{ fontFamily: "var(--font-display)" }}
                       >
                         Recent
@@ -1476,14 +1739,14 @@ export default function ProfileView({ username }: Props) {
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
                     <h2
-                      className="text-lg font-bold text-[#F8FAFC]"
+                      className="text-lg font-bold text-[var(--text)]"
                       style={{ fontFamily: "var(--font-display)" }}
                     >
                       Friends
                     </h2>
-                    <p className="mt-1 text-sm text-[#94A3B8]">
+                    <p className="mt-1 text-sm text-[var(--muted)]">
                       {isOwn
-                        ? "Your accepted friends."
+                        ? "Incoming requests, invite by username, and your friends list."
                         : "Public friend count; list shown when readable."}
                     </p>
                   </div>
@@ -1498,74 +1761,238 @@ export default function ProfileView({ username }: Props) {
                     />
                   </label>
                 </div>
-                {filteredFriends.length === 0 ? (
-                  <div className="profile-empty mt-6">
-                    {friends.length === 0
-                      ? "No friends listed yet."
-                      : "No matches."}
-                  </div>
-                ) : (
-                  <ul className="profile-friends-list">
-                    {filteredFriends.map((f) => {
-                      const peer = f.peer;
-                      const name =
-                        peer?.display_name || peer?.username || "Player";
-                      const href = peer?.username
-                        ? `/profile/${encodeURIComponent(peer.username)}`
-                        : undefined;
-                      const peerPresence = peer
-                        ? resolvePresence(peer)
-                        : {
-                            status: "offline" as ProfileStatus,
-                            current_game_title: null,
-                            current_console: null,
-                            stale: false,
-                          };
-                      const row = (
-                        <>
-                          <VexisAvatar
-                            src={peer?.avatar_url}
-                            name={name}
-                            size="md"
-                            status={peerPresence.status}
-                            showStatus
-                            className="profile-friend-avatar"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate font-semibold text-[#F8FAFC]">
-                              {name}
-                            </span>
-                            {peer?.username && (
-                              <span className="font-mono text-xs text-[#64748B]">
-                                @{peer.username}
-                              </span>
-                            )}
-                          </span>
-                          <span
-                            className={`profile-friend-status status-${peerPresence.status}`}
-                          >
-                            {STATUS_LABEL[peerPresence.status]}
-                            {peerPresence.status === "in_game" &&
-                            peerPresence.current_game_title
-                              ? ` · ${peerPresence.current_game_title}`
-                              : ""}
-                          </span>
-                        </>
-                      );
-                      return (
-                        <li key={f.friendship.id}>
-                          {href ? (
-                            <Link href={href} className="profile-friend-row">
-                              {row}
-                            </Link>
-                          ) : (
-                            <div className="profile-friend-row">{row}</div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+
+                {isOwn && (
+                  <form
+                    className="profile-friend-invite"
+                    onSubmit={(e) => void handleInviteByUsername(e)}
+                  >
+                    <label className="block min-w-0 flex-1">
+                      <span className="profile-friend-invite-label">
+                        Invite by username
+                      </span>
+                      <input
+                        type="text"
+                        value={inviteUsername}
+                        onChange={(e) => setInviteUsername(e.target.value)}
+                        placeholder="player_two"
+                        minLength={3}
+                        required
+                        className="profile-search"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      className="vx-cta"
+                      disabled={busy || inviteUsername.trim().length < 3}
+                    >
+                      Send request
+                    </button>
+                  </form>
                 )}
+
+                {isOwn && incomingRequests.length > 0 && (
+                  <div className="mt-8">
+                    <h3
+                      className="text-base font-bold text-[var(--text)]"
+                      style={{ fontFamily: "var(--font-display)" }}
+                    >
+                      Incoming requests
+                      <span className="profile-friend-count">
+                        {incomingRequests.length}
+                      </span>
+                    </h3>
+                    <ul className="profile-friends-list">
+                      {incomingRequests.map((f) => {
+                        const peer = f.peer;
+                        const name =
+                          peer?.display_name || peer?.username || "Player";
+                        return (
+                          <li key={f.friendship.id}>
+                            <div className="profile-friend-row is-request">
+                              <VexisAvatar
+                                src={peer?.avatar_url}
+                                name={name}
+                                size="md"
+                                status={peer?.status ?? "offline"}
+                                showStatus
+                                className="profile-friend-avatar"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate font-semibold text-[var(--text)]">
+                                  {name}
+                                </span>
+                                {peer?.username && (
+                                  <span className="font-mono text-xs text-[var(--muted)]">
+                                    @{peer.username}
+                                  </span>
+                                )}
+                              </span>
+                              <div className="profile-friend-actions">
+                                <button
+                                  type="button"
+                                  className="vx-cta"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleRespondFriend(
+                                      f.friendship.id,
+                                      "accepted",
+                                    )
+                                  }
+                                >
+                                  Accept
+                                </button>
+                                <button
+                                  type="button"
+                                  className="profile-ghost-btn"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleRespondFriend(
+                                      f.friendship.id,
+                                      "blocked",
+                                    )
+                                  }
+                                >
+                                  Decline
+                                </button>
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                {isOwn && outgoingPending.length > 0 && (
+                  <div className="mt-8">
+                    <h3
+                      className="text-base font-bold text-[var(--text)]"
+                      style={{ fontFamily: "var(--font-display)" }}
+                    >
+                      Outgoing
+                    </h3>
+                    <ul className="profile-friends-list">
+                      {outgoingPending.map((f) => {
+                        const peer = f.peer;
+                        const name =
+                          peer?.display_name || peer?.username || "Player";
+                        return (
+                          <li key={f.friendship.id}>
+                            <div className="profile-friend-row">
+                              <VexisAvatar
+                                src={peer?.avatar_url}
+                                name={name}
+                                size="md"
+                                status={peer?.status ?? "offline"}
+                                showStatus
+                                className="profile-friend-avatar"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate font-semibold text-[var(--text)]">
+                                  {name}
+                                </span>
+                                {peer?.username && (
+                                  <span className="font-mono text-xs text-[var(--muted)]">
+                                    @{peer.username}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="profile-friend-status">
+                                Pending
+                              </span>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                <div className={isOwn ? "mt-8" : "mt-6"}>
+                  {isOwn && (
+                    <h3
+                      className="text-base font-bold text-[var(--text)]"
+                      style={{ fontFamily: "var(--font-display)" }}
+                    >
+                      Friends
+                      <span className="profile-friend-count">
+                        {friends.length}
+                      </span>
+                    </h3>
+                  )}
+                  {filteredFriends.length === 0 ? (
+                    <div className="profile-empty mt-4">
+                      {friends.length === 0
+                        ? isOwn && incomingRequests.length > 0
+                          ? "No accepted friends yet — respond to requests above."
+                          : "No friends listed yet."
+                        : "No matches."}
+                    </div>
+                  ) : (
+                    <ul className="profile-friends-list">
+                      {filteredFriends.map((f) => {
+                        const peer = f.peer;
+                        const name =
+                          peer?.display_name || peer?.username || "Player";
+                        const href = peer?.username
+                          ? `/profile/${encodeURIComponent(peer.username)}`
+                          : undefined;
+                        const peerPresence = peer
+                          ? resolvePresence(peer)
+                          : {
+                              status: "offline" as ProfileStatus,
+                              current_game_title: null,
+                              current_console: null,
+                              stale: false,
+                            };
+                        const row = (
+                          <>
+                            <VexisAvatar
+                              src={peer?.avatar_url}
+                              name={name}
+                              size="md"
+                              status={peerPresence.status}
+                              showStatus
+                              className="profile-friend-avatar"
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-semibold text-[var(--text)]">
+                                {name}
+                              </span>
+                              {peer?.username && (
+                                <span className="font-mono text-xs text-[var(--muted)]">
+                                  @{peer.username}
+                                </span>
+                              )}
+                            </span>
+                            <span
+                              className={`profile-friend-status status-${peerPresence.status}`}
+                            >
+                              {STATUS_LABEL[peerPresence.status]}
+                              {peerPresence.status === "in_game" &&
+                              peerPresence.current_game_title
+                                ? ` · ${peerPresence.current_game_title}`
+                                : ""}
+                            </span>
+                          </>
+                        );
+                        return (
+                          <li key={f.friendship.id}>
+                            {href ? (
+                              <Link href={href} className="profile-friend-row">
+                                {row}
+                              </Link>
+                            ) : (
+                              <div className="profile-friend-row">{row}</div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
               </section>
             )}
           </div>
@@ -1587,7 +2014,7 @@ export default function ProfileView({ username }: Props) {
           >
             <div className="mb-4 flex items-start justify-between gap-3">
               <h2
-                className="text-xl font-bold text-[#F8FAFC]"
+                className="text-xl font-bold text-[var(--text)]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 Edit Profile & Avatar
@@ -1602,7 +2029,7 @@ export default function ProfileView({ username }: Props) {
               </button>
             </div>
 
-            <label className="vx-field !text-[#94A3B8]">
+            <label className="vx-field !text-[var(--muted)]">
               Display name
               <input
                 value={editName}
@@ -1611,7 +2038,7 @@ export default function ProfileView({ username }: Props) {
                 className="!border-white/10 !bg-[#09090B] !text-[#F8FAFC]"
               />
             </label>
-            <label className="vx-field mt-4 !text-[#94A3B8]">
+            <label className="vx-field mt-4 !text-[var(--muted)]">
               Bio
               <textarea
                 value={editBio}
@@ -1620,7 +2047,7 @@ export default function ProfileView({ username }: Props) {
                 maxLength={280}
                 className="rounded-[10px] border border-white/10 bg-[#09090B] px-3 py-2 text-[#F8FAFC] outline-none focus:border-[#6366F1]"
               />
-              <span className="text-xs text-[#64748B]">
+              <span className="text-xs text-[var(--muted)]">
                 {editBio.length}/280
               </span>
             </label>
@@ -1651,7 +2078,7 @@ export default function ProfileView({ username }: Props) {
               </div>
             </fieldset>
 
-            <label className="vx-field mt-4 !text-[#94A3B8]">
+            <label className="vx-field mt-4 !text-[var(--muted)]">
               Favorite system
               <select
                 value={editFavorite}
@@ -1756,7 +2183,7 @@ export default function ProfileView({ username }: Props) {
             >
               {busy ? "Saving…" : "Save changes"}
             </button>
-            <p className="mt-3 text-xs text-[#64748B]">
+            <p className="mt-3 text-xs text-[var(--muted)]">
               Saving a name or bio unlocks Identity Sync. Choosing an avatar
               unlocks Face Forward.
             </p>

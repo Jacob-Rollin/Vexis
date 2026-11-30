@@ -22,8 +22,10 @@ been dismissed for the session launch.
 ## System menu (Guide / Y / △)
 
 Centered BPM-style Power menu (not a side panel). Options: **Close game** (when
-playing), **Mute/Unmute UI**, **Switch profile**, **Quit app**, **Cancel**.
-Invite friends lives under **Friends & Chat** only.
+playing), **Mute/Unmute UI**, **Switch profile**, **About** (version + Check for
+updates), **Quit app**, **Cancel**. Invite friends lives under **Friends & Chat**
+only. Opening System preserves the current game detail so a failed Play still
+shows its error after you Cancel — Play never routes into About.
 
 | Input | Behavior |
 | --- | --- |
@@ -37,7 +39,7 @@ Default **on**. While Vexis is open:
 
 1. **Gamepad `buttons[16]`** — when Chromium sees Guide/PS, open System and notify main.
 2. **XInput Guide bit (Windows)** — PowerShell helper polls `xinput1_4` for `0x0400`; on edge, restore shell + open System.
-3. **Minimize reclaim** — Steam BPM often minimizes the previous app when Guide opens Big Picture; Vexis restores focus + System.
+3. **Minimize reclaim** — Steam BPM often minimizes the previous app when Guide opens Big Picture; Vexis restores focus + System. **Suppressed during Play** (core download + RetroArch spawn/handoff) so a fullscreen launch is not mistaken for Guide theft.
 4. **Blur-after-Guide** — only if a Guide edge was seen in the last ~900ms (never plain Alt-Tab).
 5. **Exit restore** — on any tracked emulator exit: `restore` if minimized, `show` /
    `focus` / brief always-on-top, re-assert fullscreen, renderer `clearPresence`.
