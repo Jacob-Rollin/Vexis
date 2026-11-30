@@ -7,6 +7,7 @@ import {
   MedalToast,
   MedalsShowcase,
   MEDAL_TIER_COLORS,
+  VexisAvatar,
   computeSyncLevel,
   findProfileByUsername,
   getSession,
@@ -34,6 +35,8 @@ import {
   avatarFileFromPool,
   type AvatarOption,
 } from "../lib/avatars";
+import { DEFAULT_POOL_AVATAR } from "../lib/version";
+import AvatarCropUpload from "./AvatarCropUpload";
 import SiteChrome from "./SiteChrome";
 
 type TabId = "overview" | "medals" | "games" | "friends";
@@ -162,6 +165,8 @@ export default function ProfileView({ username }: Props) {
   const [editName, setEditName] = useState("");
   const [editBio, setEditBio] = useState("");
   const [editAvatar, setEditAvatar] = useState<AvatarOption | null>(null);
+  const [customAvatarFile, setCustomAvatarFile] = useState<File | null>(null);
+  const [avatarTab, setAvatarTab] = useState<"pool" | "upload">("pool");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shareHint, setShareHint] = useState<string | null>(null);
@@ -349,6 +354,8 @@ export default function ProfileView({ username }: Props) {
     setEditName(profile.display_name || profile.username || "");
     setEditBio(profile.bio || "");
     setEditAvatar(null);
+    setCustomAvatarFile(null);
+    setAvatarTab("pool");
     setError(null);
     setEditOpen(true);
   }
@@ -366,9 +373,18 @@ export default function ProfileView({ username }: Props) {
         bio: bio || null,
       });
 
-      if (editAvatar) {
+      let avatarChanged = false;
+      if (customAvatarFile) {
+        next = await uploadAvatar(clients, profile.id, customAvatarFile);
+        avatarChanged = true;
+      } else if (editAvatar) {
         const file = await avatarFileFromPool(editAvatar);
         next = await uploadAvatar(clients, profile.id, file);
+        avatarChanged = true;
+      }
+
+      if (avatarChanged) {
+        // Catalog has Face Forward (`sys_set_avatar`); no `sys_new_identity` yet.
         try {
           await requestMedalAward(clients, "sys_set_avatar");
         } catch {
@@ -554,20 +570,14 @@ export default function ProfileView({ username }: Props) {
         <div className="mx-auto max-w-5xl px-5 pb-16 md:px-8">
           <div className="profile-hero">
             <div className="profile-avatar-wrap">
-              <div className="profile-avatar-backdrop">
-                {profile.avatar_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={profile.avatar_url}
-                    alt=""
-                    className="profile-avatar"
-                  />
-                ) : (
-                  <div className="profile-avatar profile-avatar--fallback">
-                    {display.slice(0, 1).toUpperCase()}
-                  </div>
-                )}
-              </div>
+              <VexisAvatar
+                src={profile.avatar_url}
+                fallbackSrc={isOwn ? DEFAULT_POOL_AVATAR : null}
+                name={display}
+                size="lg"
+                glow
+                className="profile-avatar"
+              />
               <span
                 className={`profile-status-badge status-${status}`}
                 title={STATUS_LABEL[status]}
@@ -692,7 +702,7 @@ export default function ProfileView({ username }: Props) {
             </div>
             <div className="profile-stat">
               <p className="profile-stat-label">Catalog games</p>
-              <p className="profile-stat-value">{games.length || "—"}</p>
+              <p className="profile-stat-value">{games.length}</p>
             </div>
           </div>
 
@@ -743,8 +753,12 @@ export default function ProfileView({ username }: Props) {
                     const medal = medalId
                       ? catalog.find((m) => m.id === medalId)
                       : null;
+                    const empty = !medal;
                     return (
-                      <div key={i} className="profile-pinned-slot">
+                      <div
+                        key={i}
+                        className={`profile-pinned-slot${empty ? " is-empty" : ""}`}
+                      >
                         {medal ? (
                           <>
                             <MedalBadge
@@ -759,6 +773,18 @@ export default function ProfileView({ username }: Props) {
                               {medal.vx_value} VX · {medal.tier}
                             </p>
                           </>
+                        ) : isOwn ? (
+                          <button
+                            type="button"
+                            className="profile-pinned-add"
+                            onClick={() => setEditShowcase(true)}
+                            aria-label={`Add pinned Medal to slot ${i + 1}`}
+                          >
+                            <span className="profile-pinned-plus" aria-hidden>
+                              +
+                            </span>
+                            <span>Add Medal</span>
+                          </button>
                         ) : (
                           <p className="text-sm text-[#64748B]">Empty slot</p>
                         )}
@@ -887,14 +913,14 @@ export default function ProfileView({ username }: Props) {
                             : undefined;
                           const row = (
                             <>
-                              <span className="profile-friend-avatar" aria-hidden>
-                                {peer?.avatar_url ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img src={peer.avatar_url} alt="" />
-                                ) : (
-                                  name.slice(0, 1).toUpperCase()
-                                )}
-                              </span>
+                              <VexisAvatar
+                                src={peer?.avatar_url}
+                                name={name}
+                                size="md"
+                                status={peer?.status}
+                                showStatus
+                                className="profile-friend-avatar"
+                              />
                               <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#F8FAFC]">
                                 {name}
                               </span>
@@ -1016,14 +1042,14 @@ export default function ProfileView({ username }: Props) {
                         : undefined;
                       const row = (
                         <>
-                          <span className="profile-friend-avatar" aria-hidden>
-                            {peer?.avatar_url ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={peer.avatar_url} alt="" />
-                            ) : (
-                              name.slice(0, 1).toUpperCase()
-                            )}
-                          </span>
+                          <VexisAvatar
+                            src={peer?.avatar_url}
+                            name={name}
+                            size="md"
+                            status={peer?.status}
+                            showStatus
+                            className="profile-friend-avatar"
+                          />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-semibold text-[#F8FAFC]">
                               {name}
@@ -1114,31 +1140,78 @@ export default function ProfileView({ username }: Props) {
               </span>
             </label>
 
-            <p className="mt-5 text-xs font-semibold uppercase tracking-[0.16em] text-[#64748B]">
-              Avatar pool ({AVATAR_POOL.length})
-            </p>
-            <div className="avatar-pool-grid" role="listbox" aria-label="Avatar pool">
-              {AVATAR_POOL.map((opt) => {
-                const selected = editAvatar?.id === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    title={opt.name}
-                    className={`avatar-pool-item${selected ? " is-selected" : ""}`}
-                    onClick={() => setEditAvatar(opt)}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={opt.src} alt={opt.name} />
-                  </button>
-                );
-              })}
+            <div
+              className="profile-avatar-tabs"
+              role="tablist"
+              aria-label="Avatar source"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={avatarTab === "pool"}
+                className={`profile-avatar-tab${avatarTab === "pool" ? " is-active" : ""}`}
+                onClick={() => setAvatarTab("pool")}
+              >
+                Avatar pool ({AVATAR_POOL.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={avatarTab === "upload"}
+                className={`profile-avatar-tab${avatarTab === "upload" ? " is-active" : ""}`}
+                onClick={() => setAvatarTab("upload")}
+              >
+                Upload Custom Photo
+              </button>
             </div>
-            {editAvatar && (
+
+            {avatarTab === "pool" ? (
+              <>
+                <div
+                  className="avatar-pool-grid"
+                  role="listbox"
+                  aria-label="Avatar pool"
+                >
+                  {AVATAR_POOL.map((opt) => {
+                    const selected = editAvatar?.id === opt.id && !customAvatarFile;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        title={opt.name}
+                        className={`avatar-pool-item${selected ? " is-selected" : ""}`}
+                        onClick={() => {
+                          setEditAvatar(opt);
+                          setCustomAvatarFile(null);
+                        }}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={opt.src} alt={opt.name} />
+                      </button>
+                    );
+                  })}
+                </div>
+                {editAvatar && !customAvatarFile && (
+                  <p className="mt-2 text-sm text-[#A5B4FC]">
+                    Selected: {editAvatar.name}
+                  </p>
+                )}
+              </>
+            ) : (
+              <AvatarCropUpload
+                disabled={busy}
+                onFileReady={(file) => {
+                  setCustomAvatarFile(file);
+                  setEditAvatar(null);
+                }}
+              />
+            )}
+            {customAvatarFile && (
               <p className="mt-2 text-sm text-[#A5B4FC]">
-                Selected: {editAvatar.name}
+                Custom photo ready ({Math.round(customAvatarFile.size / 1024)}{" "}
+                KB WebP)
               </p>
             )}
 
@@ -1157,8 +1230,9 @@ export default function ProfileView({ username }: Props) {
               {busy ? "Saving…" : "Save changes"}
             </button>
             <p className="mt-3 text-xs text-[#64748B]">
-              Saving a name/bio awards Identity Sync; choosing an avatar awards
-              Face Forward via the Appwrite <code>awardMedal</code> Function.
+              Saving a name/bio awards Identity Sync; pool or custom avatars
+              award Face Forward via Appwrite Storage <code>avatars</code> +{" "}
+              <code>awardMedal</code>. Pool size is {AVATAR_POOL.length}.
             </p>
           </div>
         </div>

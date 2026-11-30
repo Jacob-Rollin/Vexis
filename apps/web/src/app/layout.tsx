@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Outfit, Sora, IBM_Plex_Mono } from "next/font/google";
+import "@retro-gaming/shared/theme/vexis-avatar.css";
 import "./globals.css";
 
 const display = Outfit({

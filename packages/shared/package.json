@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./theme/tokens.css": "./src/theme/tokens.css",
+    "./theme/vexis-avatar.css": "./src/theme/vexis-avatar.css",
     "./theme": "./src/theme/tokens.ts",
     "./appwrite": "./src/appwrite/client.ts",
     "./appwrite/auth": "./src/appwrite/auth.ts",
