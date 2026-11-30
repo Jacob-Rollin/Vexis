@@ -2,6 +2,12 @@ import { app } from "electron";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  findSidecarCover,
+  hashRomFile,
+  storeCoverImage,
+  tryLibretroBoxartUrl,
+} from "./cover-art";
 import { loadSettings, saveSettings } from "./settings";
 
 /** Common homebrew / dump extensions — user-supplied files only. */
@@ -118,6 +124,10 @@ export type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  /** ROM content CRC32 (hex) for DAT / libretro matching. */
+  contentCrc32: string | null;
+  /** ROM content SHA-1 (hex). */
+  contentSha1: string | null;
 };
 
 type LibraryFile = {
@@ -143,12 +153,43 @@ function titleFromFilename(filePath: string): string {
     .trim() || path.basename(filePath);
 }
 
+function hashFields(filePath: string): {
+  contentCrc32: string | null;
+  contentSha1: string | null;
+} {
+  try {
+    const h = hashRomFile(filePath);
+    return { contentCrc32: h.crc32, contentSha1: h.sha1 };
+  } catch {
+    return { contentCrc32: null, contentSha1: null };
+  }
+}
+
+function applySidecarCover(gameId: string, romPath: string): string | null {
+  const sidecar = findSidecarCover(romPath);
+  if (!sidecar) return null;
+  try {
+    return storeCoverImage(gameId, sidecar).coverArtUrl;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeGame(g: LocalGame): LocalGame {
+  return {
+    ...g,
+    contentCrc32: g.contentCrc32 ?? null,
+    contentSha1: g.contentSha1 ?? null,
+    coverArtUrl: g.coverArtUrl ?? null,
+  };
+}
+
 export function loadLibrary(): LocalGame[] {
   try {
     const raw = fs.readFileSync(libraryPath(), "utf8");
     const parsed = JSON.parse(raw) as LibraryFile;
     if (!parsed || !Array.isArray(parsed.games)) return [];
-    return parsed.games;
+    return parsed.games.map((g) => normalizeGame(g as LocalGame));
   } catch {
     return [];
   }
@@ -208,9 +249,12 @@ export function scanRomFolder(folder: string): ScanResult {
     } catch {
       continue;
     }
+    const title = titleFromFilename(filePath);
+    const hashes = hashFields(filePath);
+    const coverArtUrl = applySidecarCover(id, filePath);
     const game: LocalGame = {
       id,
-      title: titleFromFilename(filePath),
+      title,
       filePath,
       extension: ext,
       consoleSystem: EXT_SYSTEM[ext] ?? "Unknown",
@@ -218,7 +262,9 @@ export function scanRomFolder(folder: string): ScanResult {
       addedAt: now,
       lastPlayedAt: null,
       remoteGameId: null,
-      coverArtUrl: null,
+      coverArtUrl,
+      contentCrc32: hashes.contentCrc32,
+      contentSha1: hashes.contentSha1,
     };
     byId.set(id, game);
     added += 1;
@@ -257,9 +303,12 @@ export function addRomFiles(filePaths: string[]): LocalGame[] {
     } catch {
       continue;
     }
+    const title = titleFromFilename(abs);
+    const hashes = hashFields(abs);
+    const coverArtUrl = applySidecarCover(id, abs);
     byId.set(id, {
       id,
-      title: titleFromFilename(abs),
+      title,
       filePath: abs,
       extension: ext,
       consoleSystem: EXT_SYSTEM[ext] ?? "Unknown",
@@ -267,7 +316,9 @@ export function addRomFiles(filePaths: string[]): LocalGame[] {
       addedAt: now,
       lastPlayedAt: null,
       remoteGameId: null,
-      coverArtUrl: null,
+      coverArtUrl,
+      contentCrc32: hashes.contentCrc32,
+      contentSha1: hashes.contentSha1,
     });
   }
 
@@ -297,7 +348,17 @@ export function markPlayed(gameId: string): LocalGame | null {
 
 export function patchGameMeta(
   gameId: string,
-  patch: Partial<Pick<LocalGame, "remoteGameId" | "coverArtUrl" | "title" | "consoleSystem">>,
+  patch: Partial<
+    Pick<
+      LocalGame,
+      | "remoteGameId"
+      | "coverArtUrl"
+      | "title"
+      | "consoleSystem"
+      | "contentCrc32"
+      | "contentSha1"
+    >
+  >,
 ): LocalGame | null {
   const games = loadLibrary();
   const idx = games.findIndex((g) => g.id === gameId);
@@ -306,4 +367,45 @@ export function patchGameMeta(
   games[idx] = updated;
   saveLibrary(games);
   return updated;
+}
+
+/** Persist a user-browsed cover image for this library entry. */
+export function setCoverFromFile(
+  gameId: string,
+  imagePath: string,
+): LocalGame | null {
+  if (!fs.existsSync(imagePath)) return null;
+  const stored = storeCoverImage(gameId, imagePath);
+  return patchGameMeta(gameId, { coverArtUrl: stored.coverArtUrl });
+}
+
+/**
+ * Best-effort cover fill: sidecar (already applied on scan), then libretro
+ * Named_Boxarts by title. Full CRC→DAT indexes are too large to ship — CRC is
+ * stored for a future matcher; manual Set cover always works.
+ */
+export async function enrichCoverArt(gameId: string): Promise<LocalGame | null> {
+  const games = loadLibrary();
+  const game = games.find((g) => g.id === gameId) ?? null;
+  if (!game) return null;
+  if (game.coverArtUrl) return game;
+
+  const sidecar = applySidecarCover(game.id, game.filePath);
+  if (sidecar) {
+    return patchGameMeta(game.id, { coverArtUrl: sidecar });
+  }
+
+  // Ensure hashes exist for future DAT matching.
+  if (!game.contentCrc32) {
+    const hashes = hashFields(game.filePath);
+    patchGameMeta(game.id, hashes);
+  }
+
+  const remote = await tryLibretroBoxartUrl(game.title, game.extension);
+  if (remote) {
+    // Hotlink libretro CDN for display (personal library). Prefer local cache later.
+    return patchGameMeta(game.id, { coverArtUrl: remote });
+  }
+
+  return loadLibrary().find((g) => g.id === gameId) ?? game;
 }

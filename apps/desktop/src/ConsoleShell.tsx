@@ -41,6 +41,8 @@ type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  contentCrc32?: string | null;
+  contentSha1?: string | null;
 };
 
 type NavId = "home" | "library" | "controllers" | "chat" | "account";
@@ -140,18 +142,38 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
 
   useEffect(() => {
     const clients = getAppwrite();
-    if (!clients || games.length === 0) return;
+    if (games.length === 0) return;
     let cancelled = false;
     (async () => {
-      for (const game of games.slice(0, 20)) {
-        if (game.remoteGameId || cancelled) continue;
+      for (const game of games.slice(0, 24)) {
+        if (cancelled) continue;
+        // Local sidecar / libretro Named_Boxarts when still placeholder.
+        if (!game.coverArtUrl) {
+          try {
+            const enriched = await window.retroConsole?.library?.enrichCover(
+              game.id,
+            );
+            if (enriched?.coverArtUrl && !cancelled) {
+              setGames((prev) =>
+                prev.map((g) => (g.id === enriched.id ? enriched : g)),
+              );
+            }
+          } catch {
+            // ignore
+          }
+        }
+        if (!clients || game.remoteGameId || cancelled) continue;
         try {
           const hits = await searchGamesLibrary(clients, game.title);
           const hit = hits[0];
           if (!hit) continue;
+          const current =
+            (await window.retroConsole?.library?.list())?.find(
+              (g) => g.id === game.id,
+            ) ?? game;
           const patched = await window.retroConsole?.library?.patchMeta(game.id, {
             remoteGameId: hit.id,
-            coverArtUrl: hit.cover_art_url,
+            coverArtUrl: current.coverArtUrl || hit.cover_art_url,
             consoleSystem: hit.console_system || game.consoleSystem,
           });
           if (patched && !cancelled) {
@@ -188,8 +210,10 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
       const style = window.getComputedStyle(el);
       if (style.display === "none" || style.visibility === "hidden") return false;
       if (friendsOpen) return Boolean(el.closest(".friends-overlay"));
-      if (settingsOpen || menuOpen || wizardOpen) return false;
-      return !el.closest(".friends-overlay");
+      // Account dropdown: trap focus to menu items only.
+      if (menuOpen) return Boolean(el.closest("[data-account-menu]"));
+      if (settingsOpen || wizardOpen) return false;
+      return !el.closest(".friends-overlay") && !el.closest("[data-account-menu]");
     });
 
     setFocusTargets(
@@ -209,12 +233,13 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     busy,
   ]);
 
-  const overlaysBlockPad = settingsOpen || menuOpen || wizardOpen;
+  // Settings / wizard block pad; account menu keeps pad for vertical list.
+  const overlaysBlockPad = settingsOpen || wizardOpen;
 
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
     enabled: !overlaysBlockPad,
-    mode: "spatial",
+    mode: menuOpen ? "index" : "spatial",
     onConfirm: (t) => {
       setHint(`Selected ${t.id}`);
     },
@@ -231,6 +256,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
       }
       if (menuOpen) {
         setMenuOpen(false);
+        setHint("Closed account menu");
         return;
       }
       if (selected) {
@@ -301,6 +327,10 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         setWizardOpen(true);
         return;
       }
+      if (result.needsCore) {
+        openSettings("emulator");
+        return;
+      }
       if (result.game) {
         setGames((prev) =>
           prev.map((g) => (g.id === result.game!.id ? result.game! : g)),
@@ -308,6 +338,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         setSelected(result.game);
       }
 
+      // Never set Now Playing / in_game presence if spawn failed or exited immediately.
       if (!result.ok) return;
 
       let sessionId: string | null = null;
@@ -514,6 +545,10 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
               onBack={() => setSelected(null)}
               onPlay={() => void playGame(selected)}
               onRemove={() => void removeGame(selected)}
+              onCoverChange={(g) => {
+                setSelected(g);
+                setGames((prev) => prev.map((x) => (x.id === g.id ? g : x)));
+              }}
               busy={busy}
               status={launchStatus}
             />

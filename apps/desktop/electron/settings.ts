@@ -9,8 +9,9 @@ export type DesktopSettings = {
   /** Absolute path to emulator executable (e.g. RetroArch). */
   emulatorPath: string;
   /**
-   * Launch args template. `{rom}` is replaced with the ROM path.
-   * Default: `"{rom}"` (pass ROM as sole argument).
+   * Launch args template. `{rom}` / `{core}` placeholders.
+   * Legacy default `"{rom}"` triggers RetroArch auto `-L <core> <rom>` when a
+   * matching libretro core exists next to the emulator.
    */
   emulatorArgs: string;
   /** Folders previously scanned for ROMs. */

@@ -199,13 +199,16 @@ export function useGamepadNavigation(
   wrapRef.current = wrap;
   columnsRef.current = columns;
 
+  const focusSetKey = targets.map((t) => t.id).join("|");
+
   useEffect(() => {
     if (targets.length === 0) {
       setActiveIndex(0);
       return;
     }
-    setActiveIndex((i) => Math.min(i, targets.length - 1));
-  }, [targets.length]);
+    // New focus set (e.g. account menu opened) — start at first item.
+    setActiveIndex(0);
+  }, [targets.length, focusSetKey]);
 
   useEffect(() => {
     const list = targetsRef.current;

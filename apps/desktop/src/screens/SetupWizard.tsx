@@ -305,14 +305,14 @@ export default function SetupWizard({
                 RetroArch does not emulate systems by itself — it loads{" "}
                 <strong className="text-console-text">cores</strong> (plugins)
                 like Nestopia (NES), mGBA (GBA), or Beetle PSX. Install cores
-                inside RetroArch (Online Updater → Core Downloader), then Vexis
-                can launch a ROM with args like{" "}
-                <code className="setup-code">{`"{rom}"`}</code>. For a specific
-                core, use{" "}
+                inside RetroArch (Online Updater → Core Downloader). Play auto-picks
+                a matching core (e.g. melonDS for .nds) and launches with{" "}
+                <code className="setup-code">-L &lt;core&gt; &lt;rom&gt;</code>. Override
+                in Settings → Emulator with{" "}
                 <code className="setup-code">
-                  {`-L "C:\\path\\to\\core.dll" "{rom}"`}
+                  {`-L "{core}" "{rom}"`}
                 </code>{" "}
-                in Settings → Emulator.
+                or a full core path.
               </p>
               <p className="mt-3 text-sm text-console-dim">
                 BIOS files (when a core needs them) stay in your RetroArch

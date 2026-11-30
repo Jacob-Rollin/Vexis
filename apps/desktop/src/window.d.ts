@@ -47,6 +47,8 @@ type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  contentCrc32?: string | null;
+  contentSha1?: string | null;
 };
 
 type LaunchResult = {
@@ -55,6 +57,7 @@ type LaunchResult = {
   message: string;
   game: LocalGame | null;
   needsSetup?: boolean;
+  needsCore?: boolean;
 };
 
 type DetectedEmulator = {
@@ -103,6 +106,16 @@ type LibraryApi = {
     >,
   ) => Promise<LocalGame | null>;
   launch: (gameId: string) => Promise<LaunchResult>;
+  enrichCover: (gameId: string) => Promise<LocalGame | null>;
+  pickCover: (gameId: string) => Promise<
+    | { cancelled: true }
+    | {
+        cancelled: false;
+        ok: boolean;
+        game: LocalGame | null;
+        message?: string;
+      }
+  >;
 };
 
 type DialogApi = {

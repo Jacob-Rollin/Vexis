@@ -44,7 +44,31 @@ export default function AccountMenu({
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") {
+        return;
+      }
+      const root = ref.current;
+      if (!root) return;
+      const items = Array.from(
+        root.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+      );
+      if (items.length === 0) return;
+      e.preventDefault();
+      const active = document.activeElement as HTMLElement | null;
+      let idx = items.findIndex((el) => el === active || el.contains(active));
+      if (e.key === "Home") idx = 0;
+      else if (e.key === "End") idx = items.length - 1;
+      else if (e.key === "ArrowDown") {
+        idx = idx < 0 ? 0 : (idx + 1) % items.length;
+      } else {
+        idx = idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length;
+      }
+      items[idx]?.focus();
     }
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
@@ -53,6 +77,16 @@ export default function AccountMenu({
       document.removeEventListener("keydown", onKey);
     };
   }, [open, onClose]);
+
+  // Focus first menuitem when the menu opens (console + keyboard).
+  useEffect(() => {
+    if (!open) return;
+    const id = window.requestAnimationFrame(() => {
+      const first = ref.current?.querySelector<HTMLElement>('[role="menuitem"]');
+      first?.focus();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [open]);
 
   if (!open) return null;
 
@@ -75,7 +109,13 @@ export default function AccountMenu({
   }
 
   return (
-    <div className="account-menu" ref={ref} role="menu" aria-label="Account">
+    <div
+      className="account-menu"
+      ref={ref}
+      role="menu"
+      aria-label="Account"
+      data-account-menu="true"
+    >
       <div className="account-menu-header">
         <div className="console-avatar is-circle is-md">
           {profile?.avatar_url || avatarFallbackSrc ? (
@@ -101,6 +141,8 @@ export default function AccountMenu({
             key={s}
             type="button"
             role="menuitem"
+            tabIndex={-1}
+            data-console-focus={`account-status-${s}`}
             className={`account-menu-item ${status === s ? "is-active" : ""}`}
             onClick={() => void setStatus(s)}
           >
@@ -115,6 +157,8 @@ export default function AccountMenu({
       <button
         type="button"
         role="menuitem"
+        tabIndex={-1}
+        data-console-focus="account-profile"
         className="account-menu-item"
         onClick={() => {
           onOpenProfile();
@@ -126,6 +170,8 @@ export default function AccountMenu({
       <button
         type="button"
         role="menuitem"
+        tabIndex={-1}
+        data-console-focus="account-settings"
         className="account-menu-item"
         onClick={() => {
           onOpenSettings();
@@ -137,6 +183,8 @@ export default function AccountMenu({
       <button
         type="button"
         role="menuitem"
+        tabIndex={-1}
+        data-console-focus="account-signout"
         className="account-menu-item is-danger"
         onClick={() => void handleSignOut()}
       >

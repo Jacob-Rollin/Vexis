@@ -39,6 +39,8 @@ export type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  contentCrc32: string | null;
+  contentSha1: string | null;
 };
 
 export type LaunchResult = {
@@ -47,6 +49,7 @@ export type LaunchResult = {
   message: string;
   game: LocalGame | null;
   needsSetup?: boolean;
+  needsCore?: boolean;
 };
 
 export type DetectedEmulator = {
@@ -115,6 +118,18 @@ contextBridge.exposeInMainWorld("retroConsole", {
       >,
     launch: (gameId: string) =>
       ipcRenderer.invoke("library:launch", gameId) as Promise<LaunchResult>,
+    enrichCover: (gameId: string) =>
+      ipcRenderer.invoke("library:enrich-cover", gameId) as Promise<LocalGame | null>,
+    pickCover: (gameId: string) =>
+      ipcRenderer.invoke("library:pick-cover", gameId) as Promise<
+        | { cancelled: true }
+        | {
+            cancelled: false;
+            ok: boolean;
+            game: LocalGame | null;
+            message?: string;
+          }
+      >,
   },
   dialog: {
     pickEmulator: () =>
