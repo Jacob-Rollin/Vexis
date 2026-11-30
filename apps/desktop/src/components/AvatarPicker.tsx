@@ -1,0 +1,32 @@
+import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
+
+type Props = {
+  selectedId: string | null;
+  onSelect: (avatar: AvatarOption) => void;
+  disabled?: boolean;
+};
+
+export default function AvatarPicker({ selectedId, onSelect, disabled }: Props) {
+  return (
+    <div className="avatar-pool" role="listbox" aria-label="Avatar pool">
+      {AVATAR_POOL.map((avatar) => {
+        const selected = selectedId === avatar.id;
+        return (
+          <button
+            key={avatar.id}
+            type="button"
+            role="option"
+            aria-selected={selected}
+            disabled={disabled}
+            className={`avatar-pool-item console-focusable ${selected ? "is-selected" : ""}`}
+            onClick={() => onSelect(avatar)}
+            title={avatar.name}
+          >
+            <img src={avatar.src} alt="" />
+            <span>{avatar.name}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

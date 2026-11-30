@@ -1,0 +1,267 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  listFriends,
+  respondToFriendRequest,
+  sendFriendRequest,
+  type AuthSession,
+  type FriendRow,
+} from "@retro-gaming/shared";
+import { getAppwrite } from "../lib/appwrite";
+
+type Props = {
+  session: AuthSession;
+  onOpenChat: (peerUserId: string, label: string) => void;
+};
+
+export default function FriendsScreen({ session, onOpenChat }: Props) {
+  const [rows, setRows] = useState<FriendRow[]>([]);
+  const [username, setUsername] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const userId = session.user.$id;
+
+  async function refresh() {
+    const clients = getAppwrite();
+    if (!clients) {
+      setError("Appwrite is not configured.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const list = await listFriends(clients, userId);
+      setRows(list);
+    } catch (err) {
+      setError(formatErr(err));
+      setRows([]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  async function onAdd(e: FormEvent) {
+    e.preventDefault();
+    const clients = getAppwrite();
+    if (!clients) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await sendFriendRequest(clients, userId, username);
+      setUsername("");
+      setNotice("Friend request sent.");
+      await refresh();
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onRespond(
+    friendshipId: string,
+    status: "accepted" | "blocked",
+  ) {
+    const clients = getAppwrite();
+    if (!clients) return;
+    setBusy(true);
+    try {
+      await respondToFriendRequest(clients, friendshipId, status);
+      await refresh();
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const pending = rows.filter(
+    (r) =>
+      r.friendship.status === "pending" &&
+      r.friendship.addressee_id === userId,
+  );
+  const outgoing = rows.filter(
+    (r) =>
+      r.friendship.status === "pending" &&
+      r.friendship.requester_id === userId,
+  );
+  const accepted = rows.filter((r) => r.friendship.status === "accepted");
+
+  return (
+    <div className="screen-pad animate-fade-up">
+      <div className="mb-6">
+        <p className="font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
+          Social
+        </p>
+        <h1 className="mt-1 font-display text-3xl font-semibold">Friends</h1>
+      </div>
+
+      <form className="mb-8 flex flex-wrap items-end gap-3" onSubmit={onAdd}>
+        <label className="console-field min-w-[12rem] flex-1">
+          <span>Add by username</span>
+          <input
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="player_two"
+            minLength={3}
+            required
+          />
+        </label>
+        <button type="submit" className="console-cta" disabled={busy}>
+          Send request
+        </button>
+        <button
+          type="button"
+          className="console-ghost-btn"
+          onClick={() => void refresh()}
+          disabled={busy}
+        >
+          Refresh
+        </button>
+      </form>
+
+      {error && <p className="mb-4 text-sm text-console-danger">{error}</p>}
+      {notice && <p className="mb-4 text-sm text-console-accent-bright">{notice}</p>}
+
+      {pending.length > 0 && (
+        <Section title="Incoming">
+          {pending.map((row) => (
+            <FriendCard
+              key={row.friendship.id}
+              row={row}
+              trailing={
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="console-cta"
+                    disabled={busy}
+                    onClick={() => onRespond(row.friendship.id, "accepted")}
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="console-ghost-btn"
+                    disabled={busy}
+                    onClick={() => onRespond(row.friendship.id, "blocked")}
+                  >
+                    Block
+                  </button>
+                </div>
+              }
+            />
+          ))}
+        </Section>
+      )}
+
+      {outgoing.length > 0 && (
+        <Section title="Outgoing" className="mt-6">
+          {outgoing.map((row) => (
+            <FriendCard key={row.friendship.id} row={row} trailing={<span className="text-xs text-console-dim">Pending</span>} />
+          ))}
+        </Section>
+      )}
+
+      <Section title="Online & friends" className="mt-6">
+        {accepted.length === 0 ? (
+          <div className="console-empty py-10">
+            <p className="font-display text-lg">No friends yet</p>
+            <p className="mt-2 text-sm text-console-muted">
+              Add someone by username once they have a Vexis profile. Empty when
+              offline or if collections are unreachable.
+            </p>
+          </div>
+        ) : (
+          accepted.map((row) => {
+            const label =
+              row.peer?.display_name ||
+              row.peer?.username ||
+              row.peerUserId.slice(0, 8);
+            return (
+              <FriendCard
+                key={row.friendship.id}
+                row={row}
+                trailing={
+                  <button
+                    type="button"
+                    className="console-ghost-btn"
+                    onClick={() => onOpenChat(row.peerUserId, label)}
+                  >
+                    Message
+                  </button>
+                }
+              />
+            );
+          })
+        )}
+      </Section>
+    </div>
+  );
+}
+
+function Section({
+  title,
+  children,
+  className = "",
+}: {
+  title: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={className}>
+      <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
+        {title}
+      </h2>
+      <div className="flex flex-col gap-2">{children}</div>
+    </section>
+  );
+}
+
+function FriendCard({
+  row,
+  trailing,
+}: {
+  row: FriendRow;
+  trailing?: ReactNode;
+}) {
+  const name =
+    row.peer?.display_name || row.peer?.username || row.peerUserId.slice(0, 8);
+  const status = row.peer?.status ?? "offline";
+  return (
+    <div className="friend-row">
+      <div className="console-avatar">
+        {row.peer?.avatar_url ? (
+          <img src={row.peer.avatar_url} alt="" />
+        ) : (
+          <span>{name.slice(0, 1).toUpperCase()}</span>
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-display font-semibold">{name}</p>
+        <p className="mt-0.5 flex items-center gap-2 text-xs text-console-muted">
+          <span className={`console-status-dot status-${status}`} />
+          {status.replace("_", " ")}
+          {row.peer?.current_game_title
+            ? ` · ${row.peer.current_game_title}`
+            : ""}
+        </p>
+      </div>
+      {trailing}
+    </div>
+  );
+}
+
+function formatErr(err: unknown): string {
+  if (err && typeof err === "object" && "message" in err) {
+    return String((err as { message: string }).message);
+  }
+  return "Could not reach friends. Check Appwrite / network.";
+}

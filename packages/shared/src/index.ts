@@ -46,6 +46,26 @@ export type {
   AuthSession,
 } from "./appwrite/auth";
 
+export {
+  updateProfile,
+  listProfilesByIds,
+  findProfileByUsername,
+  listFriends,
+  sendFriendRequest,
+  respondToFriendRequest,
+  listDirectMessages,
+  sendDirectMessage,
+  createGameSession,
+  endGameSession,
+  searchGamesLibrary,
+  listGamesLibrary,
+} from "./appwrite/social";
+export type {
+  ProfilePatch,
+  FriendRow,
+  CreateGameSessionInput,
+} from "./appwrite/social";
+
 /** @deprecated Use createAppwriteClient — Supabase backend retired. */
 export { createSupabaseClient } from "./supabase/client";
 /** @deprecated */

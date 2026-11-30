@@ -11,6 +11,7 @@
     "./theme": "./src/theme/tokens.ts",
     "./appwrite": "./src/appwrite/client.ts",
     "./appwrite/auth": "./src/appwrite/auth.ts",
+    "./appwrite/social": "./src/appwrite/social.ts",
     "./supabase": "./src/supabase/client.ts",
     "./hooks/useGamepad": "./src/hooks/useGamepad.ts"
   },

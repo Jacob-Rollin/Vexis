@@ -19,9 +19,94 @@ export type UpdateErrorPayload = {
   message: string;
 };
 
+export type DesktopSettings = {
+  fullscreenOnLaunch: boolean;
+  zoomFactor: number;
+  emulatorPath: string;
+  emulatorArgs: string;
+  libraryFolders: string[];
+};
+
+export type LocalGame = {
+  id: string;
+  title: string;
+  filePath: string;
+  extension: string;
+  consoleSystem: string;
+  fileSize: number;
+  addedAt: string;
+  lastPlayedAt: string | null;
+  remoteGameId: string | null;
+  coverArtUrl: string | null;
+};
+
+export type LaunchResult = {
+  ok: boolean;
+  mode: "emulator" | "associate" | "error";
+  message: string;
+  game: LocalGame | null;
+};
+
 contextBridge.exposeInMainWorld("retroConsole", {
   platform: process.platform,
-  phase: 1,
+  phase: 3,
+  display: {
+    getFullscreen: () =>
+      ipcRenderer.invoke("display:get-fullscreen") as Promise<boolean>,
+    setFullscreen: (value: boolean) =>
+      ipcRenderer.invoke("display:set-fullscreen", value) as Promise<boolean>,
+    toggleFullscreen: () =>
+      ipcRenderer.invoke("display:toggle-fullscreen") as Promise<boolean>,
+    onFullscreenChanged: (cb: (value: boolean) => void) => {
+      const listener = (_: Electron.IpcRendererEvent, value: boolean) =>
+        cb(value);
+      ipcRenderer.on("display:fullscreen-changed", listener);
+      return () =>
+        ipcRenderer.removeListener("display:fullscreen-changed", listener);
+    },
+  },
+  settings: {
+    get: () => ipcRenderer.invoke("settings:get") as Promise<DesktopSettings>,
+    set: (partial: Partial<DesktopSettings>) =>
+      ipcRenderer.invoke("settings:set", partial) as Promise<DesktopSettings>,
+  },
+  library: {
+    list: () => ipcRenderer.invoke("library:list") as Promise<LocalGame[]>,
+    pickFolder: () =>
+      ipcRenderer.invoke("library:pick-folder") as Promise<
+        | { cancelled: true }
+        | { cancelled: false; games: LocalGame[]; added: number; folder: string }
+      >,
+    pickFiles: () =>
+      ipcRenderer.invoke("library:pick-files") as Promise<
+        | { cancelled: true }
+        | { cancelled: false; games: LocalGame[]; added: number }
+      >,
+    remove: (gameId: string) =>
+      ipcRenderer.invoke("library:remove", gameId) as Promise<LocalGame[]>,
+    patchMeta: (
+      gameId: string,
+      patch: Partial<
+        Pick<LocalGame, "remoteGameId" | "coverArtUrl" | "title" | "consoleSystem">
+      >,
+    ) =>
+      ipcRenderer.invoke("library:patch-meta", gameId, patch) as Promise<
+        LocalGame | null
+      >,
+    launch: (gameId: string) =>
+      ipcRenderer.invoke("library:launch", gameId) as Promise<LaunchResult>,
+  },
+  dialog: {
+    pickEmulator: () =>
+      ipcRenderer.invoke("dialog:pick-emulator") as Promise<
+        | { cancelled: true }
+        | {
+            cancelled: false;
+            emulatorPath: string;
+            settings: DesktopSettings;
+          }
+      >,
+  },
   updater: {
     onAvailable: (cb: (payload: UpdateAvailablePayload) => void) => {
       const listener = (_: Electron.IpcRendererEvent, payload: UpdateAvailablePayload) =>
