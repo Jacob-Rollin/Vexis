@@ -26,7 +26,7 @@ const mono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "Vexis",
   description:
-    "Vexis — your library, couch-ready. Companion for the Windows console app.",
+    "Every classic console. One living-room OS. Vexis for Windows — controller nav, couch co-op, VX Medals.",
   icons: {
     icon: [
       { url: "/brand/favicon-32.png", type: "image/png", sizes: "32x32" },
