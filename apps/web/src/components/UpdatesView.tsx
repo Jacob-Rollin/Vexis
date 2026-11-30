@@ -20,38 +20,49 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "0.2.9",
-  title: "About, picker glow, smoother updates",
+  version: "0.2.10",
+  title: "Ambient, Guide, Play/About, auto cores",
   summary:
-    "Check your installed version and updates from System → About. Who’s Playing focus rings stay fully visible, and the Vexis mark sits cleanly in the bottom prompt bar.",
+    "Post-#66 console era on Windows: ambient menu pad, Guide/Friends, Play→About, auto cores, plus companion profile Obsidian polish.",
   groups: [
     {
-      label: "Console polish",
+      label: "Console (#66)",
       items: [
-        "System → About shows your version and a Check for updates action",
-        "Who’s Playing focus glow no longer clips at the edges",
-        "Centered brand mark in the bottom prompt bar (no extra top-left button)",
+        "Ambient menu pad that ducks when a game launches",
+        "Guide overlay + Friends flow improvements",
+        "Play opens About; auto core download path",
+        "Cover scraper + user_games sync from earlier stack",
+      ],
+    },
+    {
+      label: "Companion",
+      items: [
+        "Profile pages back on Obsidian console bodies (banner/HUD kept)",
+        "Navbar Search players field matches the dark Obsidian bar",
       ],
     },
     {
       label: "Staying current",
       items: [
-        "In-app updates pull from the official Windows release feed",
-        "Clear “you’re up to date” status when there’s nothing new",
-        "v0.2.9 gives 0.2.8 installs a real update path",
-      ],
-    },
-    {
-      label: "Also in this era",
-      items: [
-        "Guide overlay, Settings, and Xbox-style shell chrome",
-        "Official Vexis icon on Start Menu, desktop, and taskbar",
+        "Windows NSIS installs update via latest.yml to 0.2.10",
+        "System → About → Check for updates picks up this feed",
       ],
     },
   ],
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.9",
+    title: "About, picker glow, smoother updates",
+    summary:
+      "Check your installed version and updates from System → About. Who’s Playing focus rings stay fully visible, and the Vexis mark sits cleanly in the bottom prompt bar.",
+    highlights: [
+      "System → About with Check for updates",
+      "Who’s Playing focus glow no longer clips",
+      "v0.2.9 update path for 0.2.8 installs",
+    ],
+  },
   {
     version: "0.2.8",
     title: "Desktop icon + auto-update",

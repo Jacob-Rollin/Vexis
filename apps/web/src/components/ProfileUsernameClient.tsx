@@ -34,7 +34,7 @@ export default function ProfileUsernameClient({ initialUsername }: Props) {
 
   if (!username) {
     return (
-      <div className="profile-page flex min-h-[50vh] items-center justify-center bg-[var(--bg)] px-5 text-[var(--muted)]">
+      <div className="profile-page flex min-h-[50vh] items-center justify-center px-5 text-[#94A3B8]">
         Loading profile…
       </div>
     );
