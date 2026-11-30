@@ -81,7 +81,7 @@ export default function ProfileStub({ session, onSessionChange }: Props) {
       <div className="flex items-start gap-5">
         <button
           type="button"
-          className="console-avatar"
+          className="vx-avatar"
           onClick={() => fileRef.current?.click()}
           disabled={busy || !localProfile}
           title="Upload avatar"
@@ -103,19 +103,26 @@ export default function ProfileStub({ session, onSessionChange }: Props) {
         />
 
         <div className="min-w-0 flex-1">
-          <p className="font-mono text-xs uppercase tracking-[0.24em] text-console-accent">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--vx-deep)]">
             Profile
           </p>
-          <h2 className="console-brand mt-1 truncate text-3xl">{display}</h2>
+          <h2
+            className="mt-1 truncate text-3xl font-bold tracking-tight text-[var(--text)]"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            {display}
+          </h2>
           {localProfile?.username && (
-            <p className="mt-1 text-sm text-console-muted">@{localProfile.username}</p>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              @{localProfile.username}
+            </p>
           )}
-          <p className="mt-2 text-sm text-console-dim">{user.email}</p>
+          <p className="mt-2 text-sm text-[var(--ink)]">{user.email}</p>
         </div>
       </div>
 
       <div className="mt-8">
-        <p className="mb-3 font-mono text-xs uppercase tracking-[0.2em] text-console-dim">
+        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">
           Status
         </p>
         <div className="flex flex-wrap gap-2">
@@ -124,10 +131,10 @@ export default function ProfileStub({ session, onSessionChange }: Props) {
               key={s}
               type="button"
               disabled={busy || !localProfile}
-              className={`console-status-chip ${localProfile?.status === s ? "is-active" : ""}`}
+              className={`vx-status-chip ${localProfile?.status === s ? "is-active" : ""}`}
               onClick={() => handleStatus(s)}
             >
-              <span className={`console-status-dot status-${s}`} />
+              <span className={`vx-status-dot status-${s}`} />
               {s.replace("_", " ")}
             </button>
           ))}
@@ -135,21 +142,21 @@ export default function ProfileStub({ session, onSessionChange }: Props) {
       </div>
 
       {!localProfile && (
-        <p className="mt-6 text-sm text-console-warn">
+        <p className="mt-6 text-sm text-[var(--warn)]">
           No profile document yet. Sign up creates one; existing accounts may need a
           one-time profile create from desktop.
         </p>
       )}
 
       {error && (
-        <p className="mt-4 text-sm text-console-danger" role="alert">
+        <p className="mt-4 text-sm text-[var(--danger)]" role="alert">
           {error}
         </p>
       )}
 
       <button
         type="button"
-        className="console-cta mt-8"
+        className="vx-cta mt-8"
         onClick={handleSignOut}
         disabled={busy}
       >

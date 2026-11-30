@@ -8,34 +8,18 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        console: {
-          deep: "var(--console-bg-deep)",
-          bg: "var(--console-bg)",
-          elevated: "var(--console-bg-elevated)",
-          panel: "var(--console-bg-panel)",
-          accent: "var(--console-accent)",
-          "accent-dim": "var(--console-accent-dim)",
-          "accent-bright": "var(--console-accent-bright)",
-          secondary: "var(--console-accent-secondary)",
-          online: "var(--console-online)",
-          warn: "var(--console-warn)",
-          danger: "var(--console-danger)",
-          text: "var(--console-text)",
-          muted: "var(--console-text-muted)",
-          dim: "var(--console-text-dim)",
+        vx: {
+          DEFAULT: "#B84DFF",
+          deep: "#8B2FD9",
         },
       },
       fontFamily: {
-        display: ["var(--console-font-display)"],
-        body: ["var(--console-font-body)"],
-        mono: ["var(--console-font-mono)"],
-      },
-      boxShadow: {
-        panel: "var(--console-shadow-panel)",
-        glow: "var(--console-glow-accent)",
+        display: ["var(--font-display)"],
+        body: ["var(--font-body)"],
+        mono: ["var(--font-mono)"],
       },
       transitionTimingFunction: {
-        console: "var(--console-ease)",
+        vx: "var(--ease)",
       },
     },
   },

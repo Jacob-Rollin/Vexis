@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
-import { Chakra_Petch, Sora, IBM_Plex_Mono } from "next/font/google";
+import { Outfit, Sora, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 
-const display = Chakra_Petch({
+const display = Outfit({
   subsets: ["latin"],
   weight: ["500", "600", "700"],
-  variable: "--font-chakra",
+  variable: "--font-outfit",
   display: "swap",
 });
 
 const body = Sora({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-sora",
   display: "swap",
 });
@@ -26,7 +26,11 @@ const mono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "Vexis",
   description:
-    "Companion web app for Vexis — bring-your-own files only.",
+    "Vexis — your library, couch-ready. Companion for the Windows console app.",
+  icons: {
+    icon: [{ url: "/vexis-mark-purple.png", type: "image/png" }],
+    apple: [{ url: "/vexis-mark-purple.png", type: "image/png" }],
+  },
 };
 
 export default function RootLayout({
@@ -39,20 +43,7 @@ export default function RootLayout({
       lang="en"
       className={`${display.variable} ${body.variable} ${mono.variable}`}
     >
-      <body
-        className="min-h-screen antialiased"
-        style={
-          {
-            "--console-font-display":
-              "var(--font-chakra), 'Chakra Petch', sans-serif",
-            "--console-font-body": "var(--font-sora), Sora, sans-serif",
-            "--console-font-mono":
-              "var(--font-plex-mono), 'IBM Plex Mono', monospace",
-          } as React.CSSProperties
-        }
-      >
-        {children}
-      </body>
+      <body className="min-h-screen antialiased">{children}</body>
     </html>
   );
 }

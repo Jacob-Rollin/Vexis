@@ -8,10 +8,11 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 
-type Mode = "sign-in" | "sign-up";
+export type AuthMode = "sign-in" | "sign-up";
 
 type Props = {
   onAuthed: (session: AuthSession) => void;
+  initialMode?: AuthMode;
 };
 
 function formatError(err: unknown): string {
@@ -21,8 +22,8 @@ function formatError(err: unknown): string {
   return "Something went wrong. Try again.";
 }
 
-export default function AuthPanel({ onAuthed }: Props) {
-  const [mode, setMode] = useState<Mode>("sign-in");
+export default function AuthPanel({ onAuthed, initialMode = "sign-in" }: Props) {
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
@@ -59,17 +60,17 @@ export default function AuthPanel({ onAuthed }: Props) {
 
   return (
     <section className="w-full max-w-md">
-      <div className="mb-6 flex gap-2">
+      <div className="mb-5 flex gap-2">
         <button
           type="button"
-          className={`console-tab ${mode === "sign-in" ? "is-active" : ""}`}
+          className={`vx-tab ${mode === "sign-in" ? "is-active" : ""}`}
           onClick={() => setMode("sign-in")}
         >
           Sign in
         </button>
         <button
           type="button"
-          className={`console-tab ${mode === "sign-up" ? "is-active" : ""}`}
+          className={`vx-tab ${mode === "sign-up" ? "is-active" : ""}`}
           onClick={() => setMode("sign-up")}
         >
           Sign up
@@ -79,7 +80,7 @@ export default function AuthPanel({ onAuthed }: Props) {
       <form className="flex flex-col gap-4" onSubmit={onSubmit}>
         {mode === "sign-up" && (
           <>
-            <label className="console-field">
+            <label className="vx-field">
               <span>Username</span>
               <input
                 required
@@ -92,7 +93,7 @@ export default function AuthPanel({ onAuthed }: Props) {
                 pattern="[a-zA-Z0-9_]{3,32}"
               />
             </label>
-            <label className="console-field">
+            <label className="vx-field">
               <span>Display name</span>
               <input
                 autoComplete="nickname"
@@ -104,7 +105,7 @@ export default function AuthPanel({ onAuthed }: Props) {
             </label>
           </>
         )}
-        <label className="console-field">
+        <label className="vx-field">
           <span>Email</span>
           <input
             required
@@ -114,7 +115,7 @@ export default function AuthPanel({ onAuthed }: Props) {
             onChange={(e) => setEmail(e.target.value)}
           />
         </label>
-        <label className="console-field">
+        <label className="vx-field">
           <span>Password</span>
           <input
             required
@@ -127,12 +128,15 @@ export default function AuthPanel({ onAuthed }: Props) {
         </label>
 
         {error && (
-          <p className="rounded-md border border-console-danger/40 bg-console-danger/10 px-3 py-2 text-sm text-console-danger" role="alert">
+          <p
+            className="rounded-[10px] border border-[rgba(217,45,32,0.35)] bg-[rgba(217,45,32,0.06)] px-3 py-2 text-sm text-[var(--danger)]"
+            role="alert"
+          >
             {error}
           </p>
         )}
 
-        <button type="submit" className="console-cta" disabled={busy}>
+        <button type="submit" className="vx-cta w-full" disabled={busy}>
           {busy ? "Working…" : mode === "sign-up" ? "Create account" : "Sign in"}
         </button>
       </form>
