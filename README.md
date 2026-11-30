@@ -102,4 +102,11 @@ Linux hosts need Wine to cross-build Windows targets. Prefer a Windows box or `w
 
 ## Appwrite
 
-Phase 1 ships schema documentation and shared client stubs (`createAppwriteClient`). Jacob creates the live DB, collections, bucket, and Auth settings in Cloud. App features that consume them arrive in Phases 2–4.
+Phase 1 ships schema documentation, shared client stubs (`createAppwriteClient`), and a one-shot CLI bootstrap:
+
+```bash
+appwrite login   # or export APPWRITE_API_KEY=…
+./appwrite/bootstrap.sh
+```
+
+Creates database `vexis`, all collections/attrs/indexes from `appwrite/SCHEMA.md`, and the `avatars` bucket. Enable Auth email/password in the console after. Full steps: project store `docs/vexis-appwrite-setup.md`. App features that consume the schema arrive in Phases 2–4.
