@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./theme/tokens.css": "./src/theme/tokens.css",
     "./theme": "./src/theme/tokens.ts",
+    "./appwrite": "./src/appwrite/client.ts",
     "./supabase": "./src/supabase/client.ts",
     "./hooks/useGamepad": "./src/hooks/useGamepad.ts"
   },
@@ -20,7 +21,7 @@
     "react": "^18.3.1 || ^19.0.0"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.1"
+    "appwrite": "^18.1.1"
   },
   "devDependencies": {
     "@types/react": "^18.3.18",

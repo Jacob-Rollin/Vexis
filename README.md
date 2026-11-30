@@ -1,8 +1,14 @@
-# Retro Gaming UI
+# Retro Gaming UI (Vexis)
 
-Unified Retro Console OS & Social Gaming Platform — companion web app (Next.js) + Windows desktop launcher (Electron) + Supabase backend.
+Unified Retro Console OS & Social Gaming Platform — companion web app (Next.js) + Windows desktop launcher (Electron) + **Appwrite Cloud** backend.
 
-**Phase 1:** monorepo scaffold, shared dark console theme, Supabase schema + RLS. Desktop gamepad nav / emulator launcher and full social UI land in later phases.
+**Phase 1:** monorepo scaffold, shared dark console theme, Appwrite schema docs + client stubs. Desktop gamepad nav / emulator launcher and full social UI land in later phases.
+
+| | |
+|--|--|
+| Appwrite project | **Vexis** |
+| Project ID | `6b0cc6c7002339fafca8` |
+| Endpoint | `https://nyc.cloud.appwrite.io/v1` |
 
 ## Legal notice (bring-your-own files)
 
@@ -23,12 +29,16 @@ This software is a **bring-your-own-files** frontend and social platform only.
 pnpm install
 ```
 
-Copy env templates when you wire Supabase (Phase 3+):
+Copy env templates (endpoint + project ID are prefilled for Vexis):
 
 ```bash
 cp apps/web/.env.example apps/web/.env.local
 cp apps/desktop/.env.example apps/desktop/.env
 ```
+
+Create the live database / collections / avatars bucket in the Appwrite console — see `appwrite/SCHEMA.md` and the project store doc `vexis-appwrite-setup.md`.
+
+**Server key:** set `APPWRITE_API_KEY` only in private env (never `NEXT_PUBLIC_*` / `VITE_*`). No key is committed.
 
 ## Develop
 
@@ -59,13 +69,12 @@ Produces an NSIS `.exe` installer and a portable Windows build under `apps/deskt
 
 ```bash
 pnpm dist:desktop
-# same as: pnpm --filter @retro-gaming/desktop dist
 # → release/Vexis-*-win-x64.exe (NSIS) and release/Vexis-*-portable.exe
 ```
 
-Linux hosts need Wine installed to cross-build Windows targets. Prefer a Windows box or `windows-latest` CI for releases.
+Linux hosts need Wine to cross-build Windows targets. Prefer a Windows box or `windows-latest` CI for releases.
 
-**Auto-update:** packaged NSIS builds quietly check GitHub Releases (`Jacob-Rollin/retro-gaming-ui`) and prompt Update / Later. Dev builds skip the check. Ship updates by bumping `apps/desktop` version, running `pnpm dist:desktop`, and uploading the NSIS exe + `latest.yml` + blockmap to a matching GitHub Release. Releases on a private repo are not anonymously readable — make the feed public-readable for early testing (see project store `docs/vexis-downloadable-app.md`).
+**Auto-update:** packaged NSIS builds quietly check GitHub Releases (`Jacob-Rollin/retro-gaming-ui`) and prompt Update / Later. See project store `docs/vexis-downloadable-app.md`.
 
 ## Monorepo layout
 
@@ -73,9 +82,24 @@ Linux hosts need Wine installed to cross-build Windows targets. Prefer a Windows
 |------|------|
 | `apps/web` | Next.js companion (auth, friends, chat — later phases) |
 | `apps/desktop` | Electron console launcher (gamepad / emulator — Phase 2+) |
-| `packages/shared` | Types, theme tokens, Supabase client stub, gamepad hook stubs |
-| `supabase/migrations` | Postgres schema, RLS, profile bootstrap trigger |
+| `packages/shared` | Types, theme tokens, Appwrite client stub, gamepad hook stubs |
+| `appwrite/` | Schema + collection ID constants |
+| `supabase/archived/` | **Deprecated** Supabase SQL (reference only) |
 
-## Supabase
+## Feature → Appwrite (Phase 1 contracts)
 
-Apply migrations from `supabase/migrations/` with the [Supabase CLI](https://supabase.com/docs/guides/cli) or SQL editor against your project. Phase 1 ships the full core schema; app features that consume it arrive in Phases 2–4.
+| Feature | Appwrite |
+|---------|----------|
+| Accounts | Auth email/password |
+| Profile picture | Storage `avatars` + `profiles.avatar_url` |
+| Friends | `friendships` |
+| DMs / invites | `messages` |
+| Trophies | `user_trophies` |
+| Games metadata | `games_library` |
+| Settings | `profiles` |
+| Party stubs | `game_sessions` |
+| Voice / stream | WebRTC later (not Appwrite) |
+
+## Appwrite
+
+Phase 1 ships schema documentation and shared client stubs (`createAppwriteClient`). Jacob creates the live DB, collections, bucket, and Auth settings in Cloud. App features that consume them arrive in Phases 2–4.
