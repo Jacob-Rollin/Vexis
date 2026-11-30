@@ -1,13 +1,40 @@
-@import "@retro-gaming/shared/theme/tokens.css";
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@keyframes console-fade-up {
+:root {
+  --vx: #b84dff;
+  --vx-deep: #8b2fd9;
+  --vx-soft: rgba(184, 77, 255, 0.12);
+  --bg: #f5f6f8;
+  --surf: #ffffff;
+  --line: #e4e7ec;
+  --text: #111418;
+  --muted: #667085;
+  --ink: #344054;
+  --danger: #d92d20;
+  --warn: #b54708;
+  --online: #16a34a;
+  --font-display: var(--font-outfit), "Outfit", sans-serif;
+  --font-body: var(--font-sora), Sora, sans-serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --radius: 10px;
+  --shadow: 0 12px 32px rgba(16, 24, 40, 0.08);
+  color-scheme: light;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+}
+
+@keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -15,124 +42,199 @@
   }
 }
 
-@keyframes console-pulse-glow {
+@keyframes hero-drift {
   0%,
   100% {
-    box-shadow: 0 0 12px rgba(0, 212, 170, 0.2);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    box-shadow: 0 0 28px rgba(0, 212, 170, 0.45);
+    transform: translate3d(-1.5%, 1%, 0) scale(1.03);
+  }
+}
+
+@keyframes mark-settle {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+    filter: brightness(1.2);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1);
   }
 }
 
 .animate-fade-up {
-  animation: console-fade-up 600ms var(--console-ease) both;
+  animation: fade-up 650ms var(--ease) both;
 }
 
 .animate-fade-up-delay {
-  animation: console-fade-up 700ms var(--console-ease) 120ms both;
+  animation: fade-up 700ms var(--ease) 110ms both;
 }
 
-.animate-pulse-glow {
-  animation: console-pulse-glow 2.8s ease-in-out infinite;
+.animate-fade-up-late {
+  animation: fade-up 750ms var(--ease) 220ms both;
 }
 
-.console-tab {
-  padding: 0.5rem 0.9rem;
-  border-radius: var(--console-radius-sm);
-  border: 1px solid transparent;
-  font-family: var(--console-font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--console-text-dim);
+.hero-media-motion {
+  animation: hero-drift 18s ease-in-out infinite;
 }
 
-.console-tab.is-active {
-  color: var(--console-accent-bright);
-  border-color: var(--console-border-strong);
-  background: rgba(0, 212, 170, 0.08);
+.brand-mark-settle {
+  animation: mark-settle 900ms var(--ease) both;
 }
 
-.console-field {
+/* Auth form fields on light surfaces */
+.vx-field {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
   font-size: 0.8rem;
-  color: var(--console-text-muted);
+  color: var(--muted);
 }
 
-.console-field input {
-  border-radius: var(--console-radius-md);
-  border: 1px solid var(--console-border);
-  background: var(--console-bg-elevated);
-  color: var(--console-text);
+.vx-field input {
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surf);
+  color: var(--text);
   padding: 0.7rem 0.85rem;
-  font-family: var(--console-font-body);
+  font-family: var(--font-body);
   font-size: 0.95rem;
   outline: none;
 }
 
-.console-field input:focus {
-  box-shadow: var(--console-focus-ring);
-  border-color: var(--console-accent-dim);
+.vx-field input:focus {
+  border-color: var(--vx);
+  box-shadow: 0 0 0 3px var(--vx-soft);
 }
 
-.console-avatar {
-  width: 4.5rem;
-  height: 4.5rem;
-  border-radius: var(--console-radius-lg);
-  border: 1px solid var(--console-border-strong);
-  background: var(--console-bg-panel);
+.vx-tab {
+  padding: 0.45rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+}
+
+.vx-tab.is-active {
+  color: var(--text);
+  border-color: rgba(184, 77, 255, 0.35);
+  background: var(--vx-soft);
+}
+
+.vx-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1.2rem;
+  border-radius: var(--radius);
+  border: none;
+  background: var(--vx);
+  color: #fff;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: 0.01em;
+  transition:
+    transform 200ms var(--ease),
+    box-shadow 200ms var(--ease),
+    background 200ms var(--ease);
+}
+
+.vx-cta:hover {
+  transform: translateY(-1px);
+  background: var(--vx-deep);
+  box-shadow: 0 10px 28px rgba(184, 77, 255, 0.28);
+}
+
+.vx-cta:disabled {
+  opacity: 0.65;
+  transform: none;
+  box-shadow: none;
+}
+
+.vx-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 0.95rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surf);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition:
+    border-color 180ms var(--ease),
+    color 180ms var(--ease);
+}
+
+.vx-ghost:hover {
+  border-color: rgba(184, 77, 255, 0.45);
+  color: var(--text);
+}
+
+.vx-avatar {
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #f0e7ff;
   overflow: hidden;
   display: grid;
   place-items: center;
-  font-family: var(--console-font-display);
-  font-size: 1.5rem;
-  color: var(--console-accent-bright);
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  color: var(--vx-deep);
   flex-shrink: 0;
 }
 
-.console-avatar img {
+.vx-avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.console-status-chip {
+.vx-status-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
   padding: 0.45rem 0.75rem;
-  border-radius: var(--console-radius-sm);
-  border: 1px solid var(--console-border);
-  background: var(--console-bg-elevated);
-  color: var(--console-text-muted);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surf);
+  color: var(--muted);
   font-size: 0.8rem;
   text-transform: capitalize;
 }
 
-.console-status-chip.is-active {
-  border-color: var(--console-border-strong);
-  color: var(--console-text);
-  box-shadow: var(--console-focus-ring);
+.vx-status-chip.is-active {
+  border-color: rgba(184, 77, 255, 0.45);
+  color: var(--text);
+  box-shadow: 0 0 0 3px var(--vx-soft);
 }
 
-.console-status-dot {
+.vx-status-dot {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 999px;
-  background: var(--console-text-dim);
+  background: #98a2b3;
 }
 
-.console-status-dot.status-online {
-  background: var(--console-online);
+.vx-status-dot.status-online {
+  background: var(--online);
 }
 
-.console-status-dot.status-in_game {
-  background: var(--console-accent);
+.vx-status-dot.status-in_game {
+  background: var(--vx);
 }
 
-.console-status-dot.status-offline {
-  background: var(--console-text-dim);
+.vx-status-dot.status-offline {
+  background: #98a2b3;
 }

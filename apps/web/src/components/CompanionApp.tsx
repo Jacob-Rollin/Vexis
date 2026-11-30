@@ -1,20 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { getSession, type AuthSession } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
-import AuthPanel from "./AuthPanel";
+import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ProfileStub from "./ProfileStub";
 
 type LoadState = "loading" | "ready";
+type Panel = null | "auth" | "profile";
 
-/** NSIS installer on the latest GitHub Release (electron-updater feed). */
+/** NSIS installer on GitHub Release v0.1.0 (electron-updater feed). */
 const DESKTOP_DOWNLOAD_URL =
-  "https://github.com/Jacob-Rollin/vexis/releases/latest/download/Vexis-0.1.0-win-x64.exe";
+  "https://github.com/Jacob-Rollin/vexis/releases/download/v0.1.0/Vexis-0.1.0-win-x64.exe";
+
+const MARK = "/vexis-mark-purple.png";
 
 export default function CompanionApp() {
   const [load, setLoad] = useState<LoadState>("loading");
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [authMode, setAuthMode] = useState<AuthMode>("sign-in");
+  const dialogTitleId = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -38,56 +44,371 @@ export default function CompanionApp() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!panel) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setPanel(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panel]);
+
+  function openAuth(mode: AuthMode) {
+    setAuthMode(mode);
+    setPanel("auth");
+  }
+
+  function onAuthed(next: AuthSession) {
+    setSession(next);
+    setPanel("profile");
+  }
+
+  function onSessionChange(next: AuthSession | null) {
+    setSession(next);
+    setPanel(next ? "profile" : null);
+  }
+
+  const displayName =
+    session?.profile?.display_name ||
+    session?.profile?.username ||
+    session?.user.name ||
+    session?.user.email ||
+    "Account";
+
   return (
-    <main className="console-shell relative flex min-h-screen flex-col">
-      <header className="flex items-center justify-between gap-4 border-b border-white/5 px-6 py-4 md:px-10">
-        <span className="console-brand text-lg tracking-wide">Vexis</span>
-        <div className="flex items-center gap-4">
-          <a
-            href={DESKTOP_DOWNLOAD_URL}
-            className="font-mono text-xs uppercase tracking-[0.2em] text-console-accent underline-offset-4 hover:underline"
-          >
-            Download Windows
-          </a>
-          <span className="font-mono text-xs uppercase tracking-[0.2em] text-console-dim">
-            companion · phase 2
-          </span>
+    <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
+      <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[rgba(255,255,255,0.9)] backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-5 md:px-8">
+          <div className="flex items-center gap-6">
+            <a href="/" className="flex items-center gap-2.5" aria-label="Vexis home">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={MARK}
+                alt=""
+                width={32}
+                height={32}
+                className="h-8 w-8 object-contain"
+              />
+              <span
+                className="text-[1.05rem] font-bold tracking-tight text-[var(--text)]"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Vexis
+              </span>
+            </a>
+            <nav
+              className="hidden items-center gap-5 text-[0.8rem] font-semibold text-[var(--muted)] sm:flex"
+              aria-label="Primary"
+            >
+              <a
+                href="#download"
+                className="text-[var(--text)] shadow-[inset_0_-2px_0_var(--vx)]"
+              >
+                Home
+              </a>
+              <a href="#features" className="hover:text-[var(--text)]">
+                Features
+              </a>
+              <a href="#legal" className="hover:text-[var(--text)]">
+                Legal
+              </a>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <a
+              href={DESKTOP_DOWNLOAD_URL}
+              className="vx-cta hidden !px-3.5 !py-2 !text-[0.78rem] sm:inline-flex"
+            >
+              Download
+            </a>
+            {load === "ready" && session ? (
+              <button
+                type="button"
+                className="vx-ghost !gap-2"
+                onClick={() => setPanel("profile")}
+              >
+                <span
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--line)] bg-[#f0e7ff] text-[0.7rem] font-bold text-[var(--vx-deep)]"
+                  aria-hidden
+                >
+                  {displayName.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="max-w-[7rem] truncate">{displayName}</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="vx-ghost"
+                  onClick={() => openAuth("sign-in")}
+                  disabled={load === "loading"}
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  className="vx-cta !px-3.5 !py-2 !text-[0.78rem]"
+                  onClick={() => openAuth("sign-up")}
+                  disabled={load === "loading"}
+                >
+                  Sign up
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-6 py-12 md:px-10">
-        {load === "loading" ? (
-          <p className="font-mono text-sm text-console-muted">Loading session…</p>
-        ) : session ? (
-          <ProfileStub session={session} onSessionChange={setSession} />
-        ) : (
-          <>
-            <p className="mb-3 font-mono text-xs uppercase tracking-[0.28em] text-console-accent">
-              Sign in
-            </p>
-            <h1 className="console-brand mb-8 text-4xl md:text-5xl">Vexis</h1>
-            <AuthPanel onAuthed={setSession} />
-            <p className="mt-8 font-mono text-sm text-console-muted">
-              Prefer the desktop console?{" "}
-              <a
-                href={DESKTOP_DOWNLOAD_URL}
-                className="text-console-accent underline-offset-4 hover:underline"
-              >
-                Download Vexis for Windows
-              </a>
-              .
-            </p>
-          </>
-        )}
-      </div>
+      <main className="flex-1">
+        {/* One-composition hero — brand, headline, support, CTA, media */}
+        <section
+          id="download"
+          className="relative isolate min-h-[min(78vh,720px)] overflow-hidden"
+        >
+          <div
+            className="hero-media-motion absolute inset-0 -z-10"
+            aria-hidden
+            style={{
+              background: `
+                radial-gradient(ellipse at 78% 42%, rgba(126,200,255,0.35) 0%, transparent 32%),
+                radial-gradient(circle at 62% 70%, rgba(184,77,255,0.18) 0%, transparent 40%),
+                linear-gradient(115deg, #070b14 0%, #101828 38%, #1a2840 100%)
+              `,
+            }}
+          />
+          <div
+            className="pointer-events-none absolute inset-0 -z-10"
+            aria-hidden
+            style={{
+              background: `
+                radial-gradient(1.5px 1.5px at 12% 22%, #fff, transparent),
+                radial-gradient(1px 1px at 28% 48%, #cde, transparent),
+                radial-gradient(2px 2px at 55% 18%, #fff, transparent),
+                radial-gradient(1px 1px at 72% 35%, #9cf, transparent),
+                radial-gradient(1.5px 1.5px at 88% 60%, #fff, transparent),
+                linear-gradient(90deg, rgba(7,11,20,0.92) 0%, rgba(7,11,20,0.55) 42%, rgba(7,11,20,0.15) 68%, transparent 82%)
+              `,
+            }}
+          />
+          <div
+            className="pointer-events-none absolute -right-[4%] top-[6%] -z-10 h-[78%] w-[58%] opacity-95"
+            aria-hidden
+            style={{
+              background: `
+                radial-gradient(ellipse at 40% 35%, rgba(154,212,255,0.55) 0%, transparent 45%),
+                linear-gradient(200deg, transparent 20%, rgba(26,64,104,0.55) 50%, rgba(10,24,40,0.93) 85%),
+                linear-gradient(160deg, #2a6090 0%, #102038 60%)
+              `,
+              clipPath:
+                "polygon(8% 100%, 22% 42%, 38% 18%, 52% 8%, 68% 22%, 82% 48%, 95% 100%)",
+            }}
+          />
 
-      <footer id="legal" className="border-t border-white/5 px-6 py-8 md:px-10">
-        <p className="console-legal-stub">
-          Legal: Vexis is a bring-your-own-files platform. Do not upload, link to,
-          or distribute copyrighted ROMs, ISOs, or BIOS files. Emulators and game
-          dumps must be provided by you on your own machine.
-        </p>
+          <div className="mx-auto flex min-h-[min(78vh,720px)] max-w-6xl flex-col justify-end px-5 pb-14 pt-24 md:px-8 md:pb-16">
+            <div className="max-w-xl text-white">
+              <div className="brand-mark-settle mb-5 flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={MARK}
+                  alt="Vexis"
+                  width={48}
+                  height={48}
+                  className="h-12 w-12 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
+                />
+              </div>
+              <h1
+                className="animate-fade-up text-[clamp(2rem,5vw,3.15rem)] font-bold leading-[1.05] tracking-tight"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Your library.
+                <br />
+                Couch-ready.
+              </h1>
+              <p className="animate-fade-up-delay mt-4 max-w-[36ch] text-[1.02rem] leading-relaxed text-white/85">
+                The Vexis companion for Windows — map a pad, play on the big
+                screen, and stay online with friends.
+              </p>
+              <div className="animate-fade-up-late mt-7 flex flex-wrap items-center gap-3">
+                <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta">
+                  Download for Windows
+                </a>
+                <a
+                  href="https://github.com/Jacob-Rollin/vexis/releases/tag/v0.1.0"
+                  className="inline-flex items-center rounded-[10px] border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/16"
+                >
+                  Release notes
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Media-led asymmetric features — one job each, no equal card grid */}
+        <section id="features" className="border-t border-[var(--line)] bg-[var(--surf)]">
+          <div className="mx-auto grid max-w-6xl gap-0 md:grid-cols-[1.15fr_0.85fr]">
+            <article className="border-b border-[var(--line)] px-5 py-14 md:border-b-0 md:border-r md:px-8 md:py-16">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--vx-deep)]">
+                Controllers
+              </p>
+              <h2
+                className="mt-3 max-w-[18ch] text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Map a pad. Play from the couch.
+              </h2>
+              <p className="mt-3 max-w-[42ch] text-[0.95rem] leading-relaxed text-[var(--muted)]">
+                First-party focus on XInput and dual-stick layouts — remaps that
+                feel native on a 10-foot UI, not a desktop settings maze.
+              </p>
+              <div
+                className="mt-8 h-40 overflow-hidden rounded-[14px] md:h-48"
+                aria-hidden
+                style={{
+                  background: `
+                    radial-gradient(circle at 30% 40%, rgba(184,77,255,0.18), transparent 45%),
+                    linear-gradient(145deg, #1a2030, #0a1018 55%, #121820)
+                  `,
+                }}
+              />
+            </article>
+
+            <article className="px-5 py-14 md:px-8 md:py-16">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--vx-deep)]">
+                Friends
+              </p>
+              <h2
+                className="mt-3 max-w-[16ch] text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Presence without the noise.
+              </h2>
+              <p className="mt-3 max-w-[36ch] text-[0.95rem] leading-relaxed text-[var(--muted)]">
+                Sign in here to sync your profile across the companion and
+                desktop console — status, avatar, and online friends stay light
+                and secondary to play.
+              </p>
+              <div className="mt-8 flex flex-wrap gap-2">
+                {!session ? (
+                  <>
+                    <button
+                      type="button"
+                      className="vx-cta"
+                      onClick={() => openAuth("sign-up")}
+                    >
+                      Create account
+                    </button>
+                    <button
+                      type="button"
+                      className="vx-ghost"
+                      onClick={() => openAuth("sign-in")}
+                    >
+                      Sign in
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="vx-ghost"
+                    onClick={() => setPanel("profile")}
+                  >
+                    Open profile
+                  </button>
+                )}
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section className="border-t border-[var(--line)] bg-[var(--bg)]">
+          <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-14 md:flex-row md:items-center md:justify-between md:px-8 md:py-16">
+            <div className="max-w-xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--vx-deep)]">
+                Desktop
+              </p>
+              <h2
+                className="mt-3 text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Install Vexis 0.1.0 for Windows
+              </h2>
+              <p className="mt-3 text-[0.95rem] leading-relaxed text-[var(--muted)]">
+                Grab the NSIS installer from the official GitHub Release. Same
+                account works in the browser companion and the desktop app.
+              </p>
+            </div>
+            <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta shrink-0 self-start md:self-center">
+              Download Vexis-0.1.0-win-x64.exe
+            </a>
+          </div>
+        </section>
+      </main>
+
+      <footer
+        id="legal"
+        className="border-t border-[var(--line)] bg-[var(--surf)] px-5 py-10 md:px-8"
+      >
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 md:flex-row md:items-start md:justify-between">
+          <div className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={MARK} alt="" width={28} height={28} className="h-7 w-7 object-contain" />
+            <span
+              className="font-bold tracking-tight"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Vexis
+            </span>
+          </div>
+          <p className="max-w-xl text-[0.75rem] leading-relaxed text-[var(--muted)]">
+            Legal: Vexis is a bring-your-own-files platform. Do not upload, link
+            to, or distribute copyrighted ROMs, ISOs, or BIOS files. Emulators
+            and game dumps must be provided by you on your own machine.
+          </p>
+        </div>
       </footer>
-    </main>
+
+      {panel && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
+          role="presentation"
+          onClick={() => setPanel(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={dialogTitleId}
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[16px] border border-[var(--line)] bg-[var(--surf)] p-6 shadow-[var(--shadow)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-5 flex items-start justify-between gap-3">
+              <h2
+                id={dialogTitleId}
+                className="text-xl font-bold tracking-tight"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {panel === "profile" ? "Your profile" : authMode === "sign-up" ? "Sign up" : "Sign in"}
+              </h2>
+              <button
+                type="button"
+                className="vx-ghost !px-2.5 !py-1.5"
+                onClick={() => setPanel(null)}
+                aria-label="Close"
+              >
+                Close
+              </button>
+            </div>
+            {panel === "profile" && session ? (
+              <ProfileStub session={session} onSessionChange={onSessionChange} />
+            ) : (
+              <AuthPanel
+                key={authMode}
+                initialMode={authMode}
+                onAuthed={onAuthed}
+              />
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
