@@ -23,6 +23,7 @@ import {
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "./lib/appwrite";
+import { syncPlayedToCloud } from "./lib/userGamesSync";
 import { VEXIS_BRAND_BASE } from "./lib/assets";
 import { avatarById, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
@@ -86,6 +87,8 @@ type NowPlaying = {
   game: LocalGame;
   mode: string;
   sessionId: string | null;
+  /** epoch ms when play presence started — for `user_games.play_seconds`. */
+  startedAt: number;
 };
 
 type SettingsCategory =
@@ -457,8 +460,19 @@ export default function ConsoleShell({
       const clients = getAppwrite();
       const profile = sessionRef.current.profile;
       const playing = nowPlayingRef.current;
+      const authUserId = sessionRef.current.user.$id;
       if (clients && profile) {
         try {
+          if (playing?.game) {
+            const elapsedSec = Math.max(
+              0,
+              Math.floor((Date.now() - playing.startedAt) / 1000),
+            );
+            await syncPlayedToCloud(clients, authUserId, playing.game, {
+              lastPlayedAt: new Date().toISOString(),
+              playSecondsAdd: elapsedSec > 0 ? elapsedSec : undefined,
+            });
+          }
           if (playing?.sessionId) {
             // End the lobby / game session whenever presence clears.
             await endGameSession(clients, playing.sessionId).catch(() => null);
@@ -831,8 +845,12 @@ export default function ConsoleShell({
       let sessionId: string | null = null;
       const clients = getAppwrite();
       const profile = session.profile;
+      const playedGame = result.game ?? game;
       if (clients && profile) {
         try {
+          void syncPlayedToCloud(clients, session.user.$id, playedGame, {
+            lastPlayedAt: new Date().toISOString(),
+          });
           const gs = await createGameSession(clients, {
             hostId: session.user.$id,
             title: game.title,
@@ -854,9 +872,10 @@ export default function ConsoleShell({
       }
 
       setNowPlaying({
-        game: result.game ?? game,
+        game: playedGame,
         mode: result.mode,
         sessionId,
+        startedAt: Date.now(),
       });
       if (result.mode === "emulator") {
         setEmulatorRunning(true);

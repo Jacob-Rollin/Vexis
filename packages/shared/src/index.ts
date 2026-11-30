@@ -4,6 +4,8 @@ export type {
   Friendship,
   FriendshipStatus,
   GameLibraryEntry,
+  UserGame,
+  UserGameShelfItem,
   UserTrophy,
   GameSession,
   JoinMethod,
@@ -70,11 +72,16 @@ export {
   deactivateActiveSessionsForHost,
   searchGamesLibrary,
   listGamesLibrary,
+  listGamesLibraryByIds,
+  upsertUserGame,
+  listUserGames,
+  listUserGameShelf,
 } from "./appwrite/social";
 export type {
   ProfilePatch,
   FriendRow,
   CreateGameSessionInput,
+  UpsertUserGameInput,
 } from "./appwrite/social";
 
 /** @deprecated Use createAppwriteClient — Supabase backend retired. */

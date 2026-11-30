@@ -78,6 +78,26 @@ export interface GameLibraryEntry {
   created_at?: string;
 }
 
+/** Per-user favorite / last-played row (`user_games`). `game_id` = `games_library.$id`. */
+export interface UserGame {
+  id: string;
+  user_id: string;
+  game_id: string;
+  ra_game_id: number | null;
+  favorite: boolean;
+  last_played_at: string | null;
+  play_seconds: number | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** Catalog game joined with the viewer's `user_games` row for profile shelves. */
+export interface UserGameShelfItem extends GameLibraryEntry {
+  favorite: boolean;
+  last_played_at: string | null;
+  play_seconds: number | null;
+}
+
 export interface UserTrophy {
   id: string;
   user_id: string;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { formatBytes, formatRelative } from "../lib/format";
-import { isFavorite, toggleFavorite } from "../lib/favorites";
+import { getAppwrite } from "../lib/appwrite";
+import { isFavorite, toggleFavoriteAndSync } from "../lib/favorites";
 
 type LocalGame = {
   id: string;
@@ -214,9 +215,15 @@ export default function GameDetailScreen({
                 disabled={!userId}
                 onClick={() => {
                   if (!userId) return;
-                  const next = toggleFavorite(userId, game.id);
-                  setFavorited(next.includes(game.id));
-                  if (next.length >= 5) onMedalUnlock?.("sys_favorites_5");
+                  void (async () => {
+                    const next = await toggleFavoriteAndSync(
+                      getAppwrite(),
+                      userId,
+                      game,
+                    );
+                    setFavorited(next.includes(game.id));
+                    if (next.length >= 5) onMedalUnlock?.("sys_favorites_5");
+                  })();
                 }}
               >
                 {favorited ? "Favorited" : "Favorite"}

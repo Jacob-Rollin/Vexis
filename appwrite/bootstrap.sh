@@ -307,6 +307,27 @@ bootstrap_games_library() {
   mk_index games_library ra_game_id_key key ra_game_id
 }
 
+bootstrap_user_games() {
+  create_collection user_games "User games" \
+    'create("users")' 'read("users")' 'update("users")' 'delete("users")'
+
+  str_attr user_games user_id 36 --required
+  str_attr user_games game_id 36 --required
+  int_attr user_games ra_game_id
+  bool_attr user_games favorite --required
+  dt_attr user_games last_played_at
+  int_attr user_games play_seconds --min 0 --xdefault 0
+
+  wait_attrs user_games \
+    user_id game_id ra_game_id favorite last_played_at play_seconds
+
+  mk_index user_games user_id_key key user_id
+  mk_index user_games game_id_key key game_id
+  mk_index user_games favorite_key key favorite
+  mk_index user_games last_played_at_key key last_played_at
+  mk_index user_games user_game_unique unique user_id game_id
+}
+
 bootstrap_user_trophies() {
   create_collection user_trophies "User trophies" \
     'create("users")' 'read("users")' 'update("users")' 'delete("users")'
@@ -399,12 +420,14 @@ main() {
   bootstrap_profiles
   bootstrap_friendships
   bootstrap_games_library
+  bootstrap_user_games
   bootstrap_user_trophies
   bootstrap_game_sessions
   bootstrap_messages
   bootstrap_avatars_bucket
   log "Done."
   log "Next: enable Auth email/password + localhost platform in the console (see docs/vexis-appwrite-setup.md)."
+  log "Additive Cloud: ./appwrite/setup-user-games.sh (favorites / last played)."
   log "Env: NEXT_PUBLIC_APPWRITE_DATABASE_ID=$DATABASE_ID (already in .env.example)."
 }
 

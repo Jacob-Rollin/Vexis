@@ -83,6 +83,28 @@ Indexes: `requester_id`, `addressee_id`, `status`, key `(requester_id, addressee
 Indexes: `console_system`, `title`, `ra_game_id`.  
 Collection perms: `read("users")` only — writes via API key / admin.
 
+### `user_games`
+
+Desktop favorites + last played, synced for the web profile shelf / Games tab.  
+`game_id` is always a `games_library` document id (join covers there). Local-only ROMs without a catalog match are not written.
+
+| Attribute | Type | Required | Notes |
+|-----------|------|----------|-------|
+| `user_id` | string(36) | yes | Auth user `$id` |
+| `game_id` | string(36) | yes | `games_library.$id` |
+| `ra_game_id` | integer | no | copied from catalog when known |
+| `favorite` | boolean | yes | app sends `true` / `false` |
+| `last_played_at` | datetime | no | ISO from desktop play / exit |
+| `play_seconds` | integer | no* | default `0`, min `0` — cumulative |
+
+\*optional so Appwrite can store default `0`.
+
+Indexes: `user_id`, `game_id`, `favorite`, `last_played_at`, unique `(user_id, game_id)`.
+
+Collection perms (dogfood): `create/read/update/delete("users")` + document security.
+
+**Additive setup (existing Cloud):** `./appwrite/setup-user-games.sh` (API key via env).
+
 ### `user_trophies`
 
 | Attribute | Type | Required | Notes |
@@ -150,6 +172,7 @@ App rule: `receiver_id` **or** `session_id` required.
 | Trophies (RA cache) | `user_trophies` |
 | Medals / VX / Sync | `medals_catalog`, `user_medals`, Function `awardMedal` — see docs/appwrite-medals.md |
 | Games metadata | `games_library` |
+| Favorites / last played | `user_games` |
 | Settings | `profiles` |
 | Party stubs | `game_sessions` |
 | Voice / stream | WebRTC (Phase 4) |
