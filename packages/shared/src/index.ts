@@ -74,9 +74,12 @@ export type { SupabaseEnv } from "./supabase/client";
 export {
   useGamepadNavigation,
   isGamepadConnected,
+  detectPadFamily,
+  padHintLabels,
 } from "./hooks/useGamepad";
 export type {
   GamepadNavigationState,
   GamepadAction,
   UseGamepadNavigationOptions,
+  PadFamily,
 } from "./hooks/useGamepad";

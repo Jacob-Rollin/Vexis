@@ -153,6 +153,7 @@ export default function FriendsRail({
           disabled={busy}
           aria-label="Add friend by username"
           data-console-focus="friends-add-input"
+          data-osk="friends-add"
         />
         <button
           type="submit"
@@ -170,7 +171,9 @@ export default function FriendsRail({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search friends"
+          aria-label="Search friends"
           data-console-focus="friends-search"
+          data-osk="friends-search"
         />
       </label>
 
