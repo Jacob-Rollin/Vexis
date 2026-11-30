@@ -230,10 +230,10 @@ mk_index() {
 
 extend_profiles() {
   log "Extending profiles with vx_score / sync_level / bio"
-  # optional + default (Appwrite forbids default on required)
-  int_attr profiles vx_score --min 0 --xdefault 0
-  int_attr profiles sync_level --min 1 --xdefault 1
-  str_attr profiles bio 280
+  # CLI requires explicit --required true|false; defaults need optional attrs
+  int_attr profiles vx_score --required false --min 0 --xdefault 0
+  int_attr profiles sync_level --required false --min 1 --xdefault 1
+  str_attr profiles bio 280 --required false
   wait_attrs profiles vx_score sync_level bio
 }
 
@@ -242,16 +242,16 @@ bootstrap_medals_catalog() {
     'read("users")'
 
   enum_attr medals_catalog unlock_type \
-    --elements system --elements game --required
-  str_attr medals_catalog game_id 36
-  str_attr medals_catalog title 128 --required
-  str_attr medals_catalog description 512 --required
+    --elements system --elements game --required true
+  str_attr medals_catalog game_id 36 --required false
+  str_attr medals_catalog title 128 --required true
+  str_attr medals_catalog description 512 --required true
   enum_attr medals_catalog tier \
     --elements standard --elements enhanced --elements elite --elements apex \
-    --required
-  int_attr medals_catalog vx_value --required --min 0
-  str_attr medals_catalog icon_name 64 --required
-  bool_attr medals_catalog is_secret --required
+    --required true
+  int_attr medals_catalog vx_value --required true --min 0
+  str_attr medals_catalog icon_name 64 --required true
+  bool_attr medals_catalog is_secret --required true
 
   wait_attrs medals_catalog \
     unlock_type game_id title description tier vx_value icon_name is_secret
@@ -266,9 +266,9 @@ bootstrap_user_medals() {
   create_collection user_medals "User medals" \
     'read("users")'
 
-  str_attr user_medals user_id 36 --required
-  str_attr user_medals medal_id 64 --required
-  dt_attr user_medals unlocked_at --required
+  str_attr user_medals user_id 36 --required true
+  str_attr user_medals medal_id 64 --required true
+  dt_attr user_medals unlocked_at --required true
 
   wait_attrs user_medals user_id medal_id unlocked_at
 
