@@ -14,6 +14,7 @@ import {
   type FriendRow,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import { displayAvatarSrc } from "../lib/avatars";
 import { listFavorites } from "../lib/favorites";
 import type { ShellNotification } from "../lib/notifications";
 
@@ -613,11 +614,12 @@ function FriendCard({
   const name =
     row.peer?.display_name || row.peer?.username || row.peerUserId.slice(0, 8);
   const status = row.peer?.status ?? "offline";
+  const src = displayAvatarSrc(row.peer?.avatar_url);
   return (
     <div className="friend-row">
       <div className="console-avatar">
-        {row.peer?.avatar_url ? (
-          <img src={row.peer.avatar_url} alt="" />
+        {src ? (
+          <img src={src} alt="" />
         ) : (
           <span>{name.slice(0, 1).toUpperCase()}</span>
         )}

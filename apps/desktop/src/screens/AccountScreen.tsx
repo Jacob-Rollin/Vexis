@@ -4,7 +4,9 @@ import {
   MedalsShowcase,
   SYSTEM_MEDALS_SEED,
   medalById,
+  resolveAvatarSrc,
   signOut,
+  updateProfile,
   uploadAvatar,
   VxProfileHeader,
   type AuthSession,
@@ -13,7 +15,7 @@ import AvatarPicker from "../components/AvatarPicker";
 import ProfileEditModal from "../components/ProfileEditModal";
 import {
   avatarById,
-  avatarFileFromPool,
+  displayAvatarSrc,
   getSavedAvatarId,
   saveAvatarId,
   type AvatarOption,
@@ -56,7 +58,8 @@ export default function AccountScreen({
     "Player";
   const tag = formatGamertag(localProfile?.username || display, user.$id);
   const poolAvatar = avatarById(poolId);
-  const avatarSrc = localProfile?.avatar_url || poolAvatar?.src || null;
+  const avatarSrc =
+    displayAvatarSrc(localProfile?.avatar_url) || poolAvatar?.src || null;
 
   const unlockedIds = useMemo(() => {
     try {
@@ -116,8 +119,11 @@ export default function AccountScreen({
     setError(null);
     setNotice(null);
     try {
-      const file = await avatarFileFromPool(avatar);
-      const next = await uploadAvatar(clients, localProfile.id, file);
+      // Store the static pool path (same as web) — avoids Appwrite <img> 401s
+      // on mobile when a private Storage file was uploaded instead.
+      const next = await updateProfile(clients, localProfile.id, {
+        avatar_url: resolveAvatarSrc(avatar.src),
+      });
       saveAvatarId(avatar.id);
       setPoolId(avatar.id);
       setLocalProfile(next);

@@ -4,6 +4,7 @@ import {
   setUiVolume,
   type AuthSession,
 } from "@retro-gaming/shared";
+import { displayAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
 import ControllersPanel from "../components/ControllersPanel";
 
@@ -178,6 +179,7 @@ export default function SettingsScreen({
     session.profile?.username || display,
     session.user.$id,
   );
+  const accountAvatarSrc = displayAvatarSrc(session.profile?.avatar_url);
 
   return (
     <div
@@ -231,8 +233,8 @@ export default function SettingsScreen({
                 <h2>Account</h2>
                 <div className="settings-account-card">
                   <div className="console-avatar is-circle is-lg">
-                    {session.profile?.avatar_url ? (
-                      <img src={session.profile.avatar_url} alt="" />
+                    {accountAvatarSrc ? (
+                      <img src={accountAvatarSrc} alt="" />
                     ) : (
                       <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
                     )}

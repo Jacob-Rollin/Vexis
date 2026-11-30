@@ -52,11 +52,7 @@ import {
 } from "@retro-gaming/shared";
 import { Gamepad2, Gem, Users } from "lucide-react";
 import { getAppwrite } from "../lib/appwrite";
-import {
-  AVATAR_POOL,
-  avatarFileFromPool,
-  type AvatarOption,
-} from "../lib/avatars";
+import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
 import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AvatarCropUpload from "./AvatarCropUpload";
 import SiteChrome from "./SiteChrome";
@@ -627,18 +623,16 @@ export default function ProfileView({ username }: Props) {
 
       let avatarChanged = false;
       if (customAvatarFile) {
+        // Custom photos → Appwrite Storage with public read (see uploadAvatar).
         next = await uploadAvatar(clients, profile.id, customAvatarFile);
         avatarChanged = true;
       } else if (editAvatar) {
-        const file = await avatarFileFromPool(editAvatar);
-        try {
-          next = await uploadAvatar(clients, profile.id, file);
-        } catch {
-          // Fall back to absolute pool path so mobile/desktop resolve the same asset.
-          next = await updateProfile(clients, profile.id, {
-            avatar_url: resolveAvatarSrc(editAvatar.src),
-          });
-        }
+        // Pool picks stay on the static `/avatars/avatar-NN.png` asset — do not
+        // re-upload to Storage. Uploaded pool files used to 401 on mobile
+        // <img> (no Appwrite cookies) and VexisAvatar fell back to avatar-01.
+        next = await updateProfile(clients, profile.id, {
+          avatar_url: resolveAvatarSrc(editAvatar.src),
+        });
         avatarChanged = true;
       }
 

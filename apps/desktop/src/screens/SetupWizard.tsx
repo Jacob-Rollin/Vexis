@@ -2,13 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AuthSession, GamepadFocusTarget } from "@retro-gaming/shared";
 import {
   padHintLabels,
-  uploadAvatar,
+  resolveAvatarSrc,
+  updateProfile,
   useGamepadNavigation,
   VexisLogo,
 } from "@retro-gaming/shared";
 import AvatarPicker from "../components/AvatarPicker";
 import {
-  avatarFileFromPool,
   getSavedAvatarId,
   saveAvatarId,
   type AvatarOption,
@@ -250,8 +250,9 @@ export default function SetupWizard({
       setPoolId(avatar.id);
       const clients = getAppwrite();
       if (clients && session.profile) {
-        const file = await avatarFileFromPool(avatar);
-        const next = await uploadAvatar(clients, session.profile.id, file);
+        const next = await updateProfile(clients, session.profile.id, {
+          avatar_url: resolveAvatarSrc(avatar.src),
+        });
         onSessionChange({ user: session.user, profile: next });
         setNotice(`Avatar saved: ${avatar.name}`);
       } else {

@@ -9,6 +9,7 @@ import {
   type FriendRow,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import { displayAvatarSrc } from "../lib/avatars";
 import { copyText, formatGamertag } from "../lib/identity";
 
 type Props = {
@@ -314,13 +315,10 @@ export default function FriendsRail({
 
 function FriendAvatar({ row, name }: { row: FriendRow; name: string }) {
   const status = row.peer?.status ?? "offline";
+  const src = displayAvatarSrc(row.peer?.avatar_url);
   return (
     <div className="friends-rail-avatar">
-      {row.peer?.avatar_url ? (
-        <img src={row.peer.avatar_url} alt="" />
-      ) : (
-        <span>{name.slice(0, 1).toUpperCase()}</span>
-      )}
+      {src ? <img src={src} alt="" /> : <span>{name.slice(0, 1).toUpperCase()}</span>}
       <span className={`friends-rail-dot status-${status}`} />
     </div>
   );

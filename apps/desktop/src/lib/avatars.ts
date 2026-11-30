@@ -1,4 +1,27 @@
+import { resolveAvatarSrc } from "@retro-gaming/shared";
 import { assetUrl } from "./assets";
+
+/**
+ * Resolve a profile `avatar_url` for Electron (dev + packaged).
+ * Absolute `/avatars/…` paths break under `file://` — map them through {@link assetUrl}.
+ * Appwrite Storage URLs pass through unchanged.
+ */
+export function displayAvatarSrc(
+  raw: string | null | undefined,
+): string | null {
+  if (raw == null || !String(raw).trim()) return null;
+  const resolved = resolveAvatarSrc(raw);
+  if (resolved.startsWith("data:") || /^(https?:)/i.test(resolved)) {
+    return resolved;
+  }
+  if (resolved.startsWith("/avatars/")) {
+    return assetUrl(resolved.replace(/^\//, ""));
+  }
+  if (resolved.startsWith("./")) {
+    return assetUrl(resolved.replace(/^\.\//, ""));
+  }
+  return resolved;
+}
 
 export type AvatarOption = {
   id: string;

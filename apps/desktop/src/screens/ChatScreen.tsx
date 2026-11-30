@@ -8,6 +8,7 @@ import {
   type Message,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import { displayAvatarSrc } from "../lib/avatars";
 
 type Props = {
   session: AuthSession;
@@ -138,6 +139,7 @@ export default function ChatScreen({
                 row.peer?.username ||
                 row.peerUserId.slice(0, 8);
               const active = peerId === row.peerUserId;
+              const src = displayAvatarSrc(row.peer?.avatar_url);
               return (
                 <button
                   key={row.friendship.id}
@@ -149,8 +151,8 @@ export default function ChatScreen({
                   }}
                 >
                   <span className="console-avatar !h-9 !w-9 !text-sm">
-                    {row.peer?.avatar_url ? (
-                      <img src={row.peer.avatar_url} alt="" />
+                    {src ? (
+                      <img src={src} alt="" />
                     ) : (
                       <span>{label.slice(0, 1).toUpperCase()}</span>
                     )}
