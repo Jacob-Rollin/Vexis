@@ -37,7 +37,17 @@ export function toggleFavorite(userId: string, gameId: string): string[] {
 export async function toggleFavoriteAndSync(
   clients: AppwriteClients | null,
   userId: string,
-  game: { id: string; title: string; remoteGameId: string | null },
+  game: {
+    id: string;
+    title: string;
+    remoteGameId: string | null;
+    consoleSystem?: string | null;
+    raGameId?: number | null;
+    coverRemoteUrl?: string | null;
+    bannerRemoteUrl?: string | null;
+    coverArtUrl?: string | null;
+    bannerArtUrl?: string | null;
+  },
 ): Promise<string[]> {
   const next = toggleFavorite(userId, game.id);
   const favorited = next.includes(game.id);

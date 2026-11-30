@@ -86,16 +86,20 @@ Collection perms: `read("users")` only — writes via API key / admin.
 ### `user_games`
 
 Desktop favorites + last played, synced for the web profile shelf / Games tab.  
-`game_id` is always a `games_library` document id (join covers there). Local-only ROMs without a catalog match are not written.
+`game_id` is usually a `games_library` document id; BYO ROMs without a catalog row use `loc_<localId>` plus denormalized title/cover/banner from the desktop scraper.
 
 | Attribute | Type | Required | Notes |
 |-----------|------|----------|-------|
 | `user_id` | string(36) | yes | Auth user `$id` |
-| `game_id` | string(36) | yes | `games_library.$id` |
-| `ra_game_id` | integer | no | copied from catalog when known |
+| `game_id` | string(36) | yes | `games_library.$id` or `loc_<id>` |
+| `ra_game_id` | integer | no | catalog and/or RA MD5 lookup |
 | `favorite` | boolean | yes | app sends `true` / `false` |
 | `last_played_at` | datetime | no | ISO from desktop play / exit |
 | `play_seconds` | integer | no* | default `0`, min `0` — cumulative |
+| `title` | string(256) | no | denormalized display title |
+| `console_system` | string(64) | no | denormalized system label |
+| `cover_art_url` | string(2048) | no | public cover (Libretro raw) for shelf 3:4 |
+| `banner_art_url` | string(2048) | no | public title/banner art |
 
 \*optional so Appwrite can store default `0`.
 
@@ -103,7 +107,7 @@ Indexes: `user_id`, `game_id`, `favorite`, `last_played_at`, unique `(user_id, g
 
 Collection perms (dogfood): `create/read/update/delete("users")` + document security.
 
-**Additive setup (existing Cloud):** `./appwrite/setup-user-games.sh` (API key via env).
+**Additive setup (existing Cloud):** `./appwrite/setup-user-games.sh` then `./appwrite/setup-user-games-metadata.sh` (API key via env).
 
 ### `user_trophies`
 

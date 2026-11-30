@@ -67,8 +67,13 @@ type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  coverRemoteUrl?: string | null;
+  bannerArtUrl?: string | null;
+  bannerRemoteUrl?: string | null;
+  raGameId?: number | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
+  contentMd5?: string | null;
   developer?: string | null;
   publisher?: string | null;
   genre?: string | null;
@@ -262,45 +267,55 @@ export default function ConsoleShell({
     };
   }, []);
 
+  // Quiet background scrape: main-process queue pushes art/RA updates via IPC.
+  useEffect(() => {
+    const unsubUpdated = window.retroConsole?.library?.onGameUpdated?.(
+      (game) => {
+        setGames((prev) => {
+          const idx = prev.findIndex((g) => g.id === game.id);
+          if (idx < 0) return prev;
+          const next = prev.slice();
+          next[idx] = game;
+          return next;
+        });
+        setSelected((cur) => (cur?.id === game.id ? game : cur));
+      },
+    );
+    const unsubChanged = window.retroConsole?.library?.onLibraryChanged?.(
+      (next) => {
+        setGames(next);
+        setSelected((cur) => {
+          if (!cur) return cur;
+          return next.find((g) => g.id === cur.id) ?? cur;
+        });
+      },
+    );
+    return () => {
+      unsubUpdated?.();
+      unsubChanged?.();
+    };
+  }, []);
+
   useEffect(() => {
     const clients = getAppwrite();
     if (games.length === 0) return;
     let cancelled = false;
     (async () => {
-      for (const game of games.slice(0, 24)) {
+      for (const game of games.slice(0, 48)) {
         if (cancelled) continue;
-        // Hash / sidecar metadata (DAT stub offline-safe).
-        if (
-          !game.developer &&
-          !game.publisher &&
-          !game.genre &&
-          !game.year &&
-          !game.description
-        ) {
+        // Queue cover / banner / RA scrape in main (no modal spam).
+        const needsScrape =
+          !game.coverArtUrl ||
+          !game.bannerArtUrl ||
+          game.raGameId == null ||
+          (!game.developer &&
+            !game.publisher &&
+            !game.genre &&
+            !game.year &&
+            !game.description);
+        if (needsScrape) {
           try {
-            const meta = await window.retroConsole?.library?.enrichMetadata(
-              game.id,
-            );
-            if (meta && !cancelled) {
-              setGames((prev) =>
-                prev.map((g) => (g.id === meta.id ? meta : g)),
-              );
-            }
-          } catch {
-            // ignore
-          }
-        }
-        // Local sidecar / libretro Named_Boxarts when still placeholder.
-        if (!game.coverArtUrl) {
-          try {
-            const enriched = await window.retroConsole?.library?.enrichCover(
-              game.id,
-            );
-            if (enriched?.coverArtUrl && !cancelled) {
-              setGames((prev) =>
-                prev.map((g) => (g.id === enriched.id ? enriched : g)),
-              );
-            }
+            await window.retroConsole?.library?.queueScrape?.(game.id);
           } catch {
             // ignore
           }
@@ -317,7 +332,13 @@ export default function ConsoleShell({
           const patched = await window.retroConsole?.library?.patchMeta(game.id, {
             remoteGameId: hit.id,
             coverArtUrl: current.coverArtUrl || hit.cover_art_url,
+            coverRemoteUrl:
+              current.coverRemoteUrl ||
+              (hit.cover_art_url?.startsWith("http")
+                ? hit.cover_art_url
+                : current.coverRemoteUrl),
             consoleSystem: hit.console_system || game.consoleSystem,
+            raGameId: current.raGameId ?? hit.ra_game_id,
           });
           if (patched && !cancelled) {
             setGames((prev) =>

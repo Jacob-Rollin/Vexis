@@ -1151,12 +1151,19 @@ export default function ProfileView({ username }: Props) {
                         return (
                           <li key={g.id} className="profile-shelf-card">
                             <div className="profile-shelf-cover" aria-hidden>
+                              <span className="profile-shelf-letter">
+                                {g.title.slice(0, 1)}
+                              </span>
                               {g.cover_art_url ? (
                                 // eslint-disable-next-line @next/next/no-img-element
-                                <img src={g.cover_art_url} alt="" />
-                              ) : (
-                                <span>{g.title.slice(0, 1)}</span>
-                              )}
+                                <img
+                                  src={g.cover_art_url}
+                                  alt=""
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = "none";
+                                  }}
+                                />
+                              ) : null}
                               <span className="profile-shelf-console">
                                 {shortConsoleBadge(g.console_system)}
                               </span>
@@ -1349,8 +1356,8 @@ export default function ProfileView({ username }: Props) {
                   Games & Favorites
                 </h2>
                 <p className="mt-1 text-sm text-[#94A3B8]">
-                  Cloud favorites and recent plays from desktop, with covers
-                  from the shared catalog. Personal ROM files stay on desktop.
+                  Cloud favorites and recent plays from desktop, with scraped
+                  covers when available. Personal ROM files stay on desktop.
                 </p>
                 {shelfGames.length === 0 ? (
                   <div className="profile-empty mt-6">

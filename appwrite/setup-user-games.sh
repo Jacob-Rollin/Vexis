@@ -6,8 +6,10 @@
 #   export APPWRITE_API_KEY='…'   # databases.write
 #   ./appwrite/setup-user-games.sh
 #
-# Attributes: user_id, game_id (games_library $id), ra_game_id, favorite,
-# last_played_at, play_seconds.
+# Attributes: user_id, game_id (games_library $id or loc_*), ra_game_id,
+# favorite, last_played_at, play_seconds, plus denormalized title /
+# console_system / cover_art_url / banner_art_url (also in
+# setup-user-games-metadata.sh for existing Cloud).
 #
 set -euo pipefail
 
@@ -151,8 +153,37 @@ run_ok databases create-integer-attribute \
   --min 0 \
   --xdefault 0
 
+run_ok databases create-string-attribute \
+  --database-id "$DATABASE_ID" \
+  --collection-id "$COLLECTION_ID" \
+  --key title \
+  --size 256 \
+  --required false
+
+run_ok databases create-string-attribute \
+  --database-id "$DATABASE_ID" \
+  --collection-id "$COLLECTION_ID" \
+  --key console_system \
+  --size 64 \
+  --required false
+
+run_ok databases create-string-attribute \
+  --database-id "$DATABASE_ID" \
+  --collection-id "$COLLECTION_ID" \
+  --key cover_art_url \
+  --size 2048 \
+  --required false
+
+run_ok databases create-string-attribute \
+  --database-id "$DATABASE_ID" \
+  --collection-id "$COLLECTION_ID" \
+  --key banner_art_url \
+  --size 2048 \
+  --required false
+
 wait_attrs "$COLLECTION_ID" \
-  user_id game_id ra_game_id favorite last_played_at play_seconds
+  user_id game_id ra_game_id favorite last_played_at play_seconds \
+  title console_system cover_art_url banner_art_url
 
 log "Indexes"
 run_ok databases create-index \

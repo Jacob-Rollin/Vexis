@@ -8,8 +8,32 @@ import {
 type SyncGame = {
   id: string;
   title: string;
+  consoleSystem?: string | null;
   remoteGameId: string | null;
+  raGameId?: number | null;
+  /** Public http(s) cover for web shelf (Libretro raw / catalog). */
+  coverRemoteUrl?: string | null;
+  bannerRemoteUrl?: string | null;
+  coverArtUrl?: string | null;
+  bannerArtUrl?: string | null;
 };
+
+/** Stable Cloud `game_id` when no `games_library` row exists (fits string(36)). */
+export function localUserGameId(localId: string): string {
+  const cleaned = localId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 32);
+  return `loc_${cleaned || "unknown"}`.slice(0, 36);
+}
+
+function publicArtUrl(
+  remote: string | null | undefined,
+  localOrRemote: string | null | undefined,
+): string | null {
+  if (remote && /^https?:\/\//i.test(remote)) return remote.slice(0, 2048);
+  if (localOrRemote && /^https?:\/\//i.test(localOrRemote)) {
+    return localOrRemote.slice(0, 2048);
+  }
+  return null;
+}
 
 async function resolveCatalogEntry(
   clients: AppwriteClients,
@@ -19,9 +43,9 @@ async function resolveCatalogEntry(
     return {
       id: game.remoteGameId,
       title: game.title,
-      console_system: "",
-      cover_art_url: null,
-      ra_game_id: null,
+      console_system: game.consoleSystem || "",
+      cover_art_url: publicArtUrl(game.coverRemoteUrl, game.coverArtUrl),
+      ra_game_id: game.raGameId ?? null,
     };
   }
   try {
@@ -32,9 +56,40 @@ async function resolveCatalogEntry(
   }
 }
 
+function syncPayload(
+  game: SyncGame,
+  catalog: GameLibraryEntry | null,
+): {
+  gameId: string;
+  raGameId: number | null;
+  title: string;
+  consoleSystem: string;
+  coverArtUrl: string | null;
+  bannerArtUrl: string | null;
+} {
+  const cover =
+    publicArtUrl(game.coverRemoteUrl, game.coverArtUrl) ||
+    catalog?.cover_art_url ||
+    null;
+  const banner = publicArtUrl(game.bannerRemoteUrl, game.bannerArtUrl);
+  return {
+    gameId: catalog?.id ?? localUserGameId(game.id),
+    raGameId: game.raGameId ?? catalog?.ra_game_id ?? null,
+    title: (catalog?.title || game.title || "Unknown").slice(0, 256),
+    consoleSystem: (
+      catalog?.console_system ||
+      game.consoleSystem ||
+      ""
+    ).slice(0, 64),
+    coverArtUrl: cover,
+    bannerArtUrl: banner,
+  };
+}
+
 /**
- * Best-effort Cloud sync for favorites. Requires a `games_library` match
- * (`remoteGameId` or title search). Local favorites still work offline.
+ * Best-effort Cloud sync for favorites. Prefers `games_library` match;
+ * otherwise writes a local-scoped row with denormalized title/cover so the
+ * web shelf can still show art.
  */
 export async function syncFavoriteToCloud(
   clients: AppwriteClients | null,
@@ -44,15 +99,19 @@ export async function syncFavoriteToCloud(
 ): Promise<string | null> {
   if (!clients || !userId) return null;
   const catalog = await resolveCatalogEntry(clients, game);
-  if (!catalog) return null;
+  const payload = syncPayload(game, catalog);
   try {
     await upsertUserGame(clients, {
       userId,
-      gameId: catalog.id,
-      raGameId: catalog.ra_game_id,
+      gameId: payload.gameId,
+      raGameId: payload.raGameId,
       favorite,
+      title: payload.title,
+      consoleSystem: payload.consoleSystem,
+      coverArtUrl: payload.coverArtUrl,
+      bannerArtUrl: payload.bannerArtUrl,
     });
-    return catalog.id;
+    return payload.gameId;
   } catch {
     return null;
   }
@@ -70,16 +129,20 @@ export async function syncPlayedToCloud(
 ): Promise<string | null> {
   if (!clients || !userId) return null;
   const catalog = await resolveCatalogEntry(clients, game);
-  if (!catalog) return null;
+  const payload = syncPayload(game, catalog);
   try {
     await upsertUserGame(clients, {
       userId,
-      gameId: catalog.id,
-      raGameId: catalog.ra_game_id,
+      gameId: payload.gameId,
+      raGameId: payload.raGameId,
       lastPlayedAt: opts?.lastPlayedAt ?? new Date().toISOString(),
       playSecondsAdd: opts?.playSecondsAdd,
+      title: payload.title,
+      consoleSystem: payload.consoleSystem,
+      coverArtUrl: payload.coverArtUrl,
+      bannerArtUrl: payload.bannerArtUrl,
     });
-    return catalog.id;
+    return payload.gameId;
   } catch {
     return null;
   }

@@ -70,6 +70,10 @@ type UserGameDoc = Models.Document & {
   favorite?: boolean;
   last_played_at?: string | null;
   play_seconds?: number | null;
+  title?: string | null;
+  console_system?: string | null;
+  cover_art_url?: string | null;
+  banner_art_url?: string | null;
 };
 
 function mapPinnedMedals(raw: unknown): string[] {
@@ -174,6 +178,20 @@ function mapUserGame(doc: Models.Document): UserGame {
     last_played_at:
       typeof d.last_played_at === "string" && d.last_played_at
         ? d.last_played_at
+        : null,
+    title:
+      typeof d.title === "string" && d.title.trim() ? d.title.trim() : null,
+    console_system:
+      typeof d.console_system === "string" && d.console_system.trim()
+        ? d.console_system.trim()
+        : null,
+    cover_art_url:
+      typeof d.cover_art_url === "string" && d.cover_art_url.trim()
+        ? d.cover_art_url.trim()
+        : null,
+    banner_art_url:
+      typeof d.banner_art_url === "string" && d.banner_art_url.trim()
+        ? d.banner_art_url.trim()
         : null,
     play_seconds:
       typeof d.play_seconds === "number" && Number.isFinite(d.play_seconds)
@@ -671,13 +689,18 @@ export async function listGamesLibraryByIds(
 
 export type UpsertUserGameInput = {
   userId: string;
-  /** `games_library` document id. */
+  /** `games_library` document id, or `loc_<localId>` for BYO ROMs. */
   gameId: string;
   raGameId?: number | null;
   favorite?: boolean;
   lastPlayedAt?: string | null;
   /** Seconds to add to cumulative `play_seconds`. */
   playSecondsAdd?: number;
+  /** Denormalized display fields for web shelf when catalog is missing. */
+  title?: string | null;
+  consoleSystem?: string | null;
+  coverArtUrl?: string | null;
+  bannerArtUrl?: string | null;
 };
 
 async function findUserGameDoc(
@@ -724,6 +747,18 @@ export async function upsertUserGame(
   if (input.raGameId !== undefined && input.raGameId !== null) {
     patch.ra_game_id = input.raGameId;
   }
+  if (input.title !== undefined && input.title !== null) {
+    patch.title = String(input.title).slice(0, 256);
+  }
+  if (input.consoleSystem !== undefined && input.consoleSystem !== null) {
+    patch.console_system = String(input.consoleSystem).slice(0, 64);
+  }
+  if (input.coverArtUrl !== undefined && input.coverArtUrl !== null) {
+    patch.cover_art_url = String(input.coverArtUrl).slice(0, 2048);
+  }
+  if (input.bannerArtUrl !== undefined && input.bannerArtUrl !== null) {
+    patch.banner_art_url = String(input.bannerArtUrl).slice(0, 2048);
+  }
   if (
     typeof input.playSecondsAdd === "number" &&
     Number.isFinite(input.playSecondsAdd) &&
@@ -738,13 +773,30 @@ export async function upsertUserGame(
 
   if (existing) {
     if (Object.keys(patch).length === 0) return mapUserGame(existing);
-    const doc = await clients.databases.updateDocument(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.user_games,
-      existing.$id,
-      patch,
-    );
-    return mapUserGame(doc);
+    try {
+      const doc = await clients.databases.updateDocument(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.user_games,
+        existing.$id,
+        patch,
+      );
+      return mapUserGame(doc);
+    } catch {
+      // Cloud may lack denormalized attrs yet — retry without them.
+      const slim = { ...patch };
+      delete slim.title;
+      delete slim.console_system;
+      delete slim.cover_art_url;
+      delete slim.banner_art_url;
+      if (Object.keys(slim).length === 0) return mapUserGame(existing);
+      const doc = await clients.databases.updateDocument(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.user_games,
+        existing.$id,
+        slim,
+      );
+      return mapUserGame(doc);
+    }
   }
 
   const createPayload: Record<string, unknown> = {
@@ -764,14 +816,39 @@ export async function upsertUserGame(
   if (typeof input.raGameId === "number") {
     createPayload.ra_game_id = input.raGameId;
   }
+  if (input.title) createPayload.title = String(input.title).slice(0, 256);
+  if (input.consoleSystem) {
+    createPayload.console_system = String(input.consoleSystem).slice(0, 64);
+  }
+  if (input.coverArtUrl) {
+    createPayload.cover_art_url = String(input.coverArtUrl).slice(0, 2048);
+  }
+  if (input.bannerArtUrl) {
+    createPayload.banner_art_url = String(input.bannerArtUrl).slice(0, 2048);
+  }
 
-  const doc = await clients.databases.createDocument(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.user_games,
-    ID.unique(),
-    createPayload,
-  );
-  return mapUserGame(doc);
+  try {
+    const doc = await clients.databases.createDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.user_games,
+      ID.unique(),
+      createPayload,
+    );
+    return mapUserGame(doc);
+  } catch {
+    const slim = { ...createPayload };
+    delete slim.title;
+    delete slim.console_system;
+    delete slim.cover_art_url;
+    delete slim.banner_art_url;
+    const doc = await clients.databases.createDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.user_games,
+      ID.unique(),
+      slim,
+    );
+    return mapUserGame(doc);
+  }
 }
 
 /** All `user_games` rows for a player (favorites + recents). */
@@ -796,7 +873,8 @@ export async function listUserGames(
 
 /**
  * Favorites first (most recently updated), then recent plays by `last_played_at`.
- * Joins `games_library` covers — rows without a catalog hit are dropped.
+ * Joins `games_library` when present; otherwise uses denormalized title/cover
+ * scraped on desktop (local-only ROMs).
  */
 export async function listUserGameShelf(
   clients: AppwriteClients,
@@ -825,17 +903,23 @@ export async function listUserGameShelf(
   }
   if (ordered.length === 0) return [];
 
-  const catalog = await listGamesLibraryByIds(
-    clients,
-    ordered.map((r) => r.game_id),
-  );
+  const catalogIds = ordered
+    .map((r) => r.game_id)
+    .filter((id) => !id.startsWith("loc_"));
+  const catalog = await listGamesLibraryByIds(clients, catalogIds);
   const byId = new Map(catalog.map((g) => [g.id, g]));
   const shelf: UserGameShelfItem[] = [];
   for (const row of ordered) {
     const game = byId.get(row.game_id);
-    if (!game) continue;
+    const title = game?.title || row.title;
+    if (!title) continue;
     shelf.push({
-      ...game,
+      id: row.game_id,
+      title,
+      console_system: game?.console_system || row.console_system || "",
+      cover_art_url: game?.cover_art_url || row.cover_art_url || null,
+      ra_game_id: game?.ra_game_id ?? row.ra_game_id ?? null,
+      banner_art_url: row.banner_art_url ?? null,
       favorite: row.favorite,
       last_played_at: row.last_played_at,
       play_seconds: row.play_seconds,

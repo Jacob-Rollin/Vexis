@@ -317,9 +317,14 @@ bootstrap_user_games() {
   bool_attr user_games favorite --required
   dt_attr user_games last_played_at
   int_attr user_games play_seconds --min 0 --xdefault 0
+  str_attr user_games title 256
+  str_attr user_games console_system 64
+  str_attr user_games cover_art_url 2048
+  str_attr user_games banner_art_url 2048
 
   wait_attrs user_games \
-    user_id game_id ra_game_id favorite last_played_at play_seconds
+    user_id game_id ra_game_id favorite last_played_at play_seconds \
+    title console_system cover_art_url banner_art_url
 
   mk_index user_games user_id_key key user_id
   mk_index user_games game_id_key key game_id

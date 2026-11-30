@@ -1,13 +1,13 @@
-# Vexis — `user_games` (favorites + last played)
+# Vexis — `user_games` (favorites + last played + scraped art)
 
-Cloud sync so the **web profile shelf / Games tab** show real desktop favorites and recent plays (joined to `games_library` covers).
+Cloud sync so the **web profile shelf / Games tab** show real desktop favorites and recent plays — with covers/titles from `games_library` **or** denormalized scraper fields for BYO ROMs.
 
 | | |
 |--|--|
 | **Collection** | `user_games` |
 | **Database** | `vexis` |
 | **Project** | `6b0cc6c7002339fafca8` |
-| **Additive setup** | `./appwrite/setup-user-games.sh` |
+| **Additive setup** | `./appwrite/setup-user-games.sh` then `./appwrite/setup-user-games-metadata.sh` |
 | **Greenfield** | included in `./appwrite/bootstrap.sh` |
 
 ## Schema
@@ -15,11 +15,15 @@ Cloud sync so the **web profile shelf / Games tab** show real desktop favorites 
 | Attribute | Type | Required | Notes |
 |-----------|------|----------|-------|
 | `user_id` | string(36) | yes | Auth user `$id` |
-| `game_id` | string(36) | yes | `games_library.$id` |
-| `ra_game_id` | integer | no | copied from catalog when known |
+| `game_id` | string(36) | yes | `games_library.$id` or `loc_<localId>` |
+| `ra_game_id` | integer | no | catalog and/or RA MD5 lookup |
 | `favorite` | boolean | yes | app sends `true` / `false` |
 | `last_played_at` | datetime | no | desktop play / exit |
 | `play_seconds` | integer | no | default `0`, cumulative |
+| `title` | string(256) | no | denormalized display title |
+| `console_system` | string(64) | no | denormalized system |
+| `cover_art_url` | string(2048) | no | public cover for shelf (≈3:4) |
+| `banner_art_url` | string(2048) | no | public title/banner art |
 
 Indexes: `user_id`, `game_id`, `favorite`, `last_played_at`, unique `(user_id, game_id)`.
 
@@ -30,6 +34,7 @@ Document security on. Collection perms: `create/read/update/delete("users")`.
 ```bash
 export APPWRITE_API_KEY='…'   # databases.write — never commit, never argv
 ./appwrite/setup-user-games.sh
+./appwrite/setup-user-games-metadata.sh
 unset APPWRITE_API_KEY
 ```
 
@@ -37,6 +42,5 @@ Idempotent. Rotate the API key after one-shot use.
 
 ## Client behavior
 
-- **Desktop:** local favorites stay in `localStorage` (`vexis.favorites.<userId>`). Toggle + play/exit also upsert `user_games` when a catalog match exists (`remoteGameId` or title search).
-- **Web:** `listUserGameShelf` prefers favorites, then recent; joins covers from `games_library`. Empty shelf is honest when nothing is synced — no catalog filler.
-- Local-only ROMs without a catalog row are **not** written to Cloud (no cover to join).
+- **Desktop:** folder watch + background Libretro/RA scrape fills local covers/banners. Local favorites stay in `localStorage`. Toggle + play/exit upsert `user_games` (catalog id when known, else `loc_*` + denormalized art URLs).
+- **Web:** `listUserGameShelf` prefers favorites, then recent; joins `games_library` when present, otherwise uses denormalized title/cover. Empty shelf is honest when nothing is synced.
