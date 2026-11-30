@@ -16,4 +16,4 @@ export const DESKTOP_RELEASE_NOTES_URL =
   "https://github.com/Jacob-Rollin/Vexis/releases/latest" as const;
 
 /** Neon pool default when the signed-in user has no custom avatar (pool size 37). */
-export const DEFAULT_POOL_AVATAR = "/avatars/avatar-37.png";
+export const DEFAULT_POOL_AVATAR = "/avatars/avatar-01.png";

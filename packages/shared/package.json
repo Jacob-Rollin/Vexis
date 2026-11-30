@@ -16,6 +16,8 @@
     "./supabase": "./src/supabase/client.ts",
     "./hooks/useGamepad": "./src/hooks/useGamepad.ts",
     "./components/VexisLogo": "./src/components/VexisLogo.tsx",
+    "./components/VexisFooter": "./src/components/VexisFooter.tsx",
+    "./components/LegalPageLayout": "./src/components/LegalPageLayout.tsx",
     "./audio/uiSfx": "./src/audio/uiSfx.ts",
     "./audio/ambientPad": "./src/audio/ambientPad.ts",
     "./roms/cleanTitle": "./src/roms/cleanTitle.ts"

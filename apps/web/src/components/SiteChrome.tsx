@@ -5,18 +5,29 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   getSession,
+  VexisFooter,
   VexisLogo,
   type AuthSession,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
-import { DESKTOP_DOWNLOAD_URL } from "../lib/downloads";
+import { DESKTOP_DOWNLOAD_URL, DESKTOP_VERSION } from "../lib/downloads";
 import AccountPill from "./AccountPill";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
+import ProfileSearch from "./ProfileSearch";
+
+type NavKey =
+  | "home"
+  | "updates"
+  | "profile"
+  | "medals"
+  | "multiplayer"
+  | "setup"
+  | "none";
 
 type Props = {
   children: ReactNode;
   /** Active nav highlight. */
-  active?: "home" | "updates" | "profile" | "none";
+  active?: NavKey;
   /** Dark console chrome for profile / updates. */
   tone?: "light" | "console";
   className?: string;
@@ -24,9 +35,17 @@ type Props = {
 
 type LoadState = "loading" | "ready";
 
+const PRIMARY_LINKS: { href: string; label: string; key: NavKey }[] = [
+  { href: "/medals", label: "Medals & VX", key: "medals" },
+  { href: "/multiplayer", label: "Multiplayer", key: "multiplayer" },
+  { href: "/setup", label: "Setup Guide", key: "setup" },
+  { href: "/updates", label: "Updates", key: "updates" },
+];
+
 /**
  * Shared top nav + optional auth dialog for companion routes.
  * Profile pill opens a glass menu (Profile / Sign Out) — not a modal.
+ * Search hits Appwrite profiles; mobile uses a drawer.
  */
 export default function SiteChrome({
   children,
@@ -39,7 +58,9 @@ export default function SiteChrome({
   const [session, setSession] = useState<AuthSession | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>("sign-in");
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const dialogTitleId = useId();
+  const drawerTitleId = useId();
   const consoleTone = tone === "console";
 
   useEffect(() => {
@@ -65,17 +86,30 @@ export default function SiteChrome({
   }, []);
 
   useEffect(() => {
-    if (!authOpen) return;
+    if (!authOpen && !drawerOpen) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setAuthOpen(false);
+      if (e.key === "Escape") {
+        setAuthOpen(false);
+        setDrawerOpen(false);
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [authOpen]);
+  }, [authOpen, drawerOpen]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [drawerOpen]);
 
   function openAuth(mode: AuthMode) {
     setAuthMode(mode);
     setAuthOpen(true);
+    setDrawerOpen(false);
   }
 
   function onAuthed(next: AuthSession) {
@@ -84,7 +118,7 @@ export default function SiteChrome({
     router.push("/profile");
   }
 
-  const navClass = (key: typeof active) =>
+  const navClass = (key: NavKey) =>
     `site-nav-link${active === key ? " is-active" : ""}`;
 
   return (
@@ -99,60 +133,59 @@ export default function SiteChrome({
         }`}
       >
         <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="Vexis home">
-            <VexisLogo
-              variant={consoleTone ? "dark" : "light"}
-              layout="mark"
-              size="sm"
-            />
-            <span
-              className={`text-[1.05rem] font-bold tracking-tight ${
-                consoleTone ? "text-[#F8FAFC]" : "text-[var(--vx)]"
-              }`}
-              style={{ fontFamily: "var(--font-display)" }}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className={`site-menu-btn md:hidden ${consoleTone ? "is-console" : ""}`}
+              aria-label="Open menu"
+              aria-expanded={drawerOpen}
+              onClick={() => setDrawerOpen(true)}
             >
-              Vexis
-            </span>
-          </Link>
+              <span aria-hidden />
+              <span aria-hidden />
+              <span aria-hidden />
+            </button>
+            <Link href="/" className="flex items-center gap-2.5" aria-label="Vexis home">
+              <VexisLogo
+                variant={consoleTone ? "dark" : "light"}
+                layout="mark"
+                size="sm"
+              />
+              <span
+                className={`text-[1.05rem] font-bold tracking-tight ${
+                  consoleTone ? "text-[#F8FAFC]" : "text-[var(--vx)]"
+                }`}
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Vexis
+              </span>
+            </Link>
+          </div>
 
-          <label className="hidden w-full max-w-md justify-self-center sm:flex">
-            <span className="sr-only">Search</span>
-            <input
-              type="search"
-              readOnly
-              placeholder="Search for games, people, and more"
-              className={`w-full rounded-full border px-4 py-2 text-[0.82rem] outline-none ${
-                consoleTone
-                  ? "border-white/10 bg-[#121216] text-[#94A3B8] focus:border-[#6366F1] focus:ring-2 focus:ring-[rgba(99,102,241,0.25)]"
-                  : "border-[var(--line)] bg-[#f3f4f6] text-[var(--muted)] focus:border-[var(--vx)] focus:ring-2 focus:ring-[rgba(99,102,241,0.2)]"
-              }`}
-              title="Desktop app search — web companion is download + account"
-            />
-          </label>
+          <div className="hidden w-full max-w-md justify-self-center sm:block">
+            <ProfileSearch tone={consoleTone ? "console" : "light"} />
+          </div>
 
           <div className="flex items-center justify-end gap-2 sm:gap-3">
             <nav
-              className={`hidden items-center gap-4 text-[0.78rem] font-semibold md:flex ${
+              className={`hidden items-center gap-3 text-[0.78rem] font-semibold lg:flex ${
                 consoleTone ? "text-[#94A3B8]" : "text-[var(--muted)]"
               }`}
               aria-label="Primary"
             >
-              <Link href="/#features" className={navClass("none")}>
-                Features
-              </Link>
-              <Link href="/#medals" className={navClass("none")}>
-                Medals & VX
-              </Link>
-              <Link href="/#multiplayer" className={navClass("none")}>
-                Multiplayer
-              </Link>
-              <Link href="/updates" className={navClass("updates")}>
-                Updates
-              </Link>
+              {PRIMARY_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={navClass(link.key)}
+                >
+                  {link.label}
+                </Link>
+              ))}
             </nav>
             <a
               href={DESKTOP_DOWNLOAD_URL}
-              className="vx-cta hidden !px-3.5 !py-2 !text-[0.78rem] lg:inline-flex"
+              className="vx-cta hidden !px-3.5 !py-2 !text-[0.78rem] xl:inline-flex"
             >
               Get app
             </a>
@@ -165,22 +198,18 @@ export default function SiteChrome({
               />
             ) : (
               <>
-                <button
-                  type="button"
-                  className="vx-ghost"
-                  onClick={() => openAuth("sign-in")}
-                  disabled={load === "loading"}
+                <Link
+                  href="/login"
+                  className="vx-ghost hidden sm:inline-flex"
                 >
                   Sign in
-                </button>
-                <button
-                  type="button"
+                </Link>
+                <Link
+                  href="/signup"
                   className="vx-cta !px-3.5 !py-2 !text-[0.78rem]"
-                  onClick={() => openAuth("sign-up")}
-                  disabled={load === "loading"}
                 >
                   Sign up
-                </button>
+                </Link>
               </>
             )}
           </div>
@@ -189,40 +218,83 @@ export default function SiteChrome({
 
       <div className="flex-1">{children}</div>
 
-      <footer
-        className={`border-t px-5 py-10 md:px-8 ${
-          consoleTone
-            ? "border-white/10 bg-[#09090B]"
-            : "border-[var(--line)] bg-[var(--surf)]"
-        }`}
-      >
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 md:flex-row md:items-start md:justify-between">
-          <div className="flex items-center gap-2.5">
-            <VexisLogo
-              variant={consoleTone ? "dark" : "light"}
-              layout="mark"
-              size="sm"
-            />
-            <span
-              className={`font-bold tracking-tight ${
-                consoleTone ? "text-[#F8FAFC]" : ""
-              }`}
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              Vexis
-            </span>
-          </div>
-          <p
-            className={`max-w-xl text-[0.75rem] leading-relaxed ${
-              consoleTone ? "text-[#64748B]" : "text-[var(--muted)]"
-            }`}
+      <VexisFooter
+        variant={consoleTone ? "dark" : "light"}
+        version={DESKTOP_VERSION}
+        downloadHref={DESKTOP_DOWNLOAD_URL}
+      />
+
+      {drawerOpen && (
+        <div
+          className="site-drawer-root fixed inset-0 z-50 md:hidden"
+          role="presentation"
+        >
+          <button
+            type="button"
+            className="site-drawer-backdrop absolute inset-0"
+            aria-label="Close menu"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside
+            className={`site-drawer ${consoleTone ? "is-console" : ""}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={drawerTitleId}
           >
-            Legal: Vexis is a bring-your-own-files platform. Do not upload, link
-            to, or distribute copyrighted ROMs, ISOs, or BIOS files. Emulators
-            and game dumps must be provided by you on your own machine.
-          </p>
+            <div className="site-drawer-head">
+              <p id={drawerTitleId} className="site-drawer-title">
+                Menu
+              </p>
+              <button
+                type="button"
+                className="vx-ghost !px-2.5 !py-1.5"
+                onClick={() => setDrawerOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+            <ProfileSearch
+              tone={consoleTone ? "console" : "light"}
+              compact
+              onNavigate={() => setDrawerOpen(false)}
+            />
+            <nav className="site-drawer-nav" aria-label="Mobile">
+              {PRIMARY_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={navClass(link.key)}
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  {link.label}
+                </Link>
+              ))}
+              <Link href="/profile" onClick={() => setDrawerOpen(false)}>
+                Profile
+              </Link>
+              <a href={DESKTOP_DOWNLOAD_URL}>Get Vexis</a>
+            </nav>
+            {!(load === "ready" && session) && (
+              <div className="site-drawer-auth">
+                <button
+                  type="button"
+                  className="vx-ghost w-full"
+                  onClick={() => openAuth("sign-in")}
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  className="vx-cta w-full"
+                  onClick={() => openAuth("sign-up")}
+                >
+                  Sign up
+                </button>
+              </div>
+            )}
+          </aside>
         </div>
-      </footer>
+      )}
 
       {authOpen && (
         <div
@@ -255,6 +327,16 @@ export default function SiteChrome({
               </button>
             </div>
             <AuthPanel key={authMode} initialMode={authMode} onAuthed={onAuthed} />
+            <p className="mt-4 text-center text-[0.78rem] text-[var(--muted)]">
+              Prefer a full page?{" "}
+              <Link
+                href={authMode === "sign-up" ? "/signup" : "/login"}
+                className="text-[var(--vx)] underline"
+                onClick={() => setAuthOpen(false)}
+              >
+                {authMode === "sign-up" ? "Sign up" : "Sign in"}
+              </Link>
+            </p>
           </div>
         </div>
       )}

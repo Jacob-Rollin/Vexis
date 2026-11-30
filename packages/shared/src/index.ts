@@ -56,6 +56,9 @@ export {
   updateProfile,
   listProfilesByIds,
   findProfileByUsername,
+  searchProfiles,
+  listVxLeaderboard,
+  listActiveGameSessions,
   listFriends,
   sendFriendRequest,
   respondToFriendRequest,
@@ -98,7 +101,25 @@ export type {
   VexisLogoSize,
 } from "./components/VexisLogo";
 
-export { VexisAvatar } from "./components/VexisAvatar";
+export { VexisFooter } from "./components/VexisFooter";
+export type {
+  VexisFooterProps,
+  VexisFooterVariant,
+} from "./components/VexisFooter";
+
+export { LegalPageLayout } from "./components/LegalPageLayout";
+export type {
+  LegalPageLayoutProps,
+  LegalSection,
+} from "./components/LegalPageLayout";
+
+export {
+  VexisAvatar,
+  resolveAvatarSrc,
+  AVATAR_POOL_SIZE,
+  DEFAULT_AVATAR_SRC,
+  AVATAR_SILHOUETTE_SRC,
+} from "./components/VexisAvatar";
 export type {
   VexisAvatarProps,
   VexisAvatarSize,

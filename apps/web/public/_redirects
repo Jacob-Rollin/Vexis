@@ -4,6 +4,22 @@
 /profile/ /profile.html 200
 /updates /updates.html 200
 /updates/ /updates.html 200
+/medals /medals.html 200
+/medals/ /medals.html 200
+/multiplayer /multiplayer.html 200
+/multiplayer/ /multiplayer.html 200
+/setup /setup.html 200
+/setup/ /setup.html 200
+/login /login.html 200
+/login/ /login.html 200
+/signup /signup.html 200
+/signup/ /signup.html 200
+/terms /terms.html 200
+/terms/ /terms.html 200
+/privacy /privacy.html 200
+/privacy/ /privacy.html 200
+/legal /legal.html 200
+/legal/ /legal.html 200
 
 # Public profiles: 200-proxy onto the shell while keeping /profile/{username} in the bar.
 # Never target /profile/_.html — under default html_handling that 307s to /profile/_

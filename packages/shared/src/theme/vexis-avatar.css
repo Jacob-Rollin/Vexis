@@ -4,6 +4,8 @@
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
+  min-width: 28px;
+  min-height: 28px;
   border-radius: 999px;
   overflow: hidden;
   background: #16161d;
@@ -16,18 +18,6 @@
   object-fit: cover;
   display: block;
   border-radius: inherit;
-}
-
-.vexis-avatar-fallback {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  font-family: var(--font-display, ui-sans-serif, system-ui, sans-serif);
-  font-weight: 700;
-  font-size: calc(var(--vexis-avatar-size, 2.5rem) * 0.42);
-  color: #a5b4fc;
-  background: linear-gradient(145deg, #1e1b4b, #16161d);
 }
 
 .vexis-avatar.is-glow {
