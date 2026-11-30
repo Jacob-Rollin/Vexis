@@ -72,6 +72,12 @@ export type UseGamepadNavigationOptions = {
    * Mute + reduced-motion are handled inside `playUiSfx`.
    */
   uiSfx?: boolean;
+  /**
+   * When this value changes, drop remembered focus and land on the first
+   * target (or first non-chrome target). Use when opening overlays like System
+   * so a prior visit to About is not restored under residual A.
+   */
+  focusResetKey?: string | number | null;
 };
 
 const REPEAT_MS = 220;
@@ -287,6 +293,7 @@ export function useGamepadNavigation(
     columns = 1,
     mode = "index",
     uiSfx = true,
+    focusResetKey = null,
   } = options;
 
   const [connected, setConnected] = useState(isGamepadConnected);
@@ -327,12 +334,24 @@ export function useGamepadNavigation(
   const focusSetKey = targets.map((t) => t.id).join("|");
   /** Last focused target id — survives list rebuilds (tab filters, nav). */
   const lastFocusIdRef = useRef<string | null>(null);
+  const prevFocusResetKeyRef = useRef(focusResetKey);
 
   useEffect(() => {
     if (targets.length === 0) {
       setActiveIndex(0);
       return;
     }
+
+    const resetChanged = prevFocusResetKeyRef.current !== focusResetKey;
+    prevFocusResetKeyRef.current = focusResetKey;
+    if (resetChanged && focusResetKey != null) {
+      lastFocusIdRef.current = null;
+      // Overlay open: always land on the first actionable row (Mute / Close game),
+      // never restore a stale System → About focus under a held A.
+      setActiveIndex(0);
+      return;
+    }
+
     const prevId = lastFocusIdRef.current;
     if (prevId) {
       const kept = targets.findIndex((t) => t.id === prevId);
@@ -353,7 +372,7 @@ export function useGamepadNavigation(
       }
       return contentIdx >= 0 ? contentIdx : 0;
     });
-  }, [targets.length, focusSetKey]);
+  }, [targets.length, focusSetKey, focusResetKey]);
 
   useEffect(() => {
     const list = targetsRef.current;

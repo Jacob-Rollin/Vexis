@@ -186,12 +186,19 @@ function promptsForScreen(
           { glyph: keys.back, label: "Close" },
         ],
       };
+    case "home":
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
     default:
       return {
         left: [menu],
         right: [
           { glyph: keys.confirm, label: "Select" },
-          { glyph: keys.faceWest, label: "Open" },
           { glyph: keys.back, label: "Back" },
         ],
       };

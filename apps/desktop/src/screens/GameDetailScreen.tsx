@@ -193,10 +193,13 @@ export default function GameDetailScreen({
                 type="button"
                 className="console-cta text-lg !px-10 !py-3.5"
                 data-console-focus="detail-play"
-                onClick={onPlay}
-                disabled={busy}
+                onClick={() => {
+                  if (busy) return;
+                  onPlay();
+                }}
+                aria-busy={busy || undefined}
               >
-                Play
+                {busy ? "Starting…" : "Play"}
               </button>
               <button
                 type="button"
