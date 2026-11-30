@@ -7,26 +7,38 @@ import {
 } from "react";
 import {
   createGameSession,
+  declineSessionInvite,
   endGameSession,
+  generateNetplayPassword,
   getUiSfxMuted,
+  isNetplayAllowlistedSystem,
   listFriends,
   playUiSfx,
   respondToFriendRequest,
+  sanitizeNetplayNick,
   searchGamesLibrary,
+  sendSessionInvite,
   setAmbientPadDucked,
   setUiSfxMuted,
   setUiVolume,
   startAmbientPad,
   stopAmbientPad,
+  updateGameSession,
   updateProfile,
   useGamepadNavigation,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "./lib/appwrite";
+import { joinGameSession } from "./lib/netplayJoin";
 import { syncPlayedToCloud } from "./lib/userGamesSync";
 import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
+
+function romBasename(filePath: string): string {
+  const parts = filePath.replace(/\\/g, "/").split("/");
+  return parts[parts.length - 1] || filePath;
+}
 import AccountMenu from "./components/AccountMenu";
 import ButtonPromptFooter, {
   type PromptScreen,
@@ -475,6 +487,139 @@ export default function ConsoleShell({
     },
     [],
   );
+
+  const runJoinSession = useCallback(
+    async (sessionId: string, inviteId?: string | null) => {
+      const clients = getAppwrite();
+      if (!clients) {
+        setHint("Appwrite is not configured.");
+        setLaunchStatus("Could not join — companion backend missing.");
+        return;
+      }
+      setBusy(true);
+      setLaunchStatus(null);
+      try {
+        const outcome = await joinGameSession(clients, session, sessionId, {
+          inviteId,
+        });
+        await notifications.refresh();
+        if (!outcome.ok) {
+          setLaunchStatus(outcome.message);
+          setHint(outcome.message);
+          if (outcome.code === "needs_setup") {
+            setWizardOpen(true);
+          }
+          playUiSfx("back");
+          return;
+        }
+
+        const playedGame = outcome.session;
+        const profile = session.profile;
+        if (profile) {
+          try {
+            const nextProfile = await updateProfile(clients, profile.id, {
+              status: "in_game",
+              current_game_title: outcome.gameTitle,
+              current_console: playedGame.console_system,
+            });
+            onSessionChange({ user: session.user, profile: nextProfile });
+          } catch {
+            // Presence is best-effort.
+          }
+        }
+
+        // Local library game for Now Playing chrome (may be null if only title known).
+        const local =
+          (await window.retroConsole?.library?.list())?.find(
+            (g) =>
+              (playedGame.rom_sha1 &&
+                g.contentSha1?.toLowerCase() ===
+                  playedGame.rom_sha1.toLowerCase()) ||
+              (playedGame.rom_crc &&
+                g.contentCrc32?.toLowerCase() ===
+                  playedGame.rom_crc.toLowerCase()),
+          ) ?? null;
+
+        if (local) {
+          setNowPlaying({
+            game: local,
+            mode: "emulator",
+            sessionId: playedGame.id,
+            startedAt: Date.now(),
+          });
+          setSelected(local);
+        }
+        setEmulatorRunning(true);
+        playUiSfx("launch");
+        setHint(`Joined ${outcome.gameTitle} · netplay`);
+        setLaunchStatus(outcome.message);
+        setFriendsPanelOpen(false);
+        setSystemOpen(false);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "Could not join session.";
+        setLaunchStatus(message);
+        setHint(message);
+        playUiSfx("back");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [session, notifications, onSessionChange],
+  );
+
+  const respondSessionInvite = useCallback(
+    async (
+      inviteId: string,
+      action: "accepted" | "declined",
+      sessionId?: string | null,
+    ) => {
+      const clients = getAppwrite();
+      if (!clients) throw new Error("Appwrite is not configured.");
+      if (action === "declined") {
+        await declineSessionInvite(clients, inviteId, session.user.$id);
+        await notifications.refresh();
+        playUiSfx("back");
+        setHint("Invite declined");
+        return;
+      }
+      const sid = sessionId;
+      if (!sid) throw new Error("Invite is missing a session id.");
+      await runJoinSession(sid, inviteId);
+    },
+    [session.user.$id, notifications, runJoinSession],
+  );
+
+  const inviteFriendToSession = useCallback(
+    async (peerUserId: string, label: string) => {
+      const clients = getAppwrite();
+      const sid = nowPlaying?.sessionId;
+      if (!clients || !sid) {
+        throw new Error("Start an allowlisted game first, then invite.");
+      }
+      await sendSessionInvite(clients, {
+        hostId: session.user.$id,
+        inviteeId: peerUserId,
+        sessionId: sid,
+        body: `Join me in ${nowPlaying?.game.title || "a co-op session"}!`,
+      });
+      playUiSfx("confirm");
+      setHint(`Invited ${label}`);
+      awardMedal("sys_party_host");
+    },
+    [nowPlaying, session.user.$id, awardMedal],
+  );
+
+  // Deep link: vexis://join/{sessionId}
+  useEffect(() => {
+    const off = window.retroConsole?.shell?.onJoinSession?.(({ sessionId }) => {
+      if (!sessionId) return;
+      void runJoinSession(sessionId);
+    });
+    return () => {
+      off?.();
+    };
+  }, [runJoinSession]);
 
   const closeFriendsPanel = useCallback(() => {
     setFriendsPanelOpen((wasOpen) => {
@@ -1035,8 +1180,23 @@ export default function ConsoleShell({
     // Stay on this game while launching — show progress/errors here, never About.
     setSelected(game);
     setSystemOpen(false);
+    const netplayHost = isNetplayAllowlistedSystem(game.consoleSystem);
+    const hostNick = sanitizeNetplayNick(
+      session.profile?.username || session.profile?.display_name || "Host",
+    );
+    const netplayPassword = netplayHost ? generateNetplayPassword() : null;
     try {
-      const result = await window.retroConsole?.library?.launch(game.id);
+      const result = await window.retroConsole?.library?.launch(
+        game.id,
+        netplayHost
+          ? {
+              role: "host",
+              nick: hostNick,
+              mode: "relay",
+              password: netplayPassword,
+            }
+          : null,
+      );
       if (!result) {
         setLaunchStatus("Launcher unavailable outside Electron.");
         return;
@@ -1086,8 +1246,23 @@ export default function ConsoleShell({
             hostId: session.user.$id,
             title: game.title,
             gameId: game.remoteGameId,
+            joinMethod: netplayHost ? "retroarch_netplay" : "webrtc_stream",
+            netplayMode: netplayHost ? "relay" : null,
+            netplayNick: netplayHost ? hostNick : null,
+            netplayPassword: netplayPassword,
+            coreName: result.coreName ?? null,
+            romCrc: playedGame.contentCrc32 ?? null,
+            romSha1: playedGame.contentSha1 ?? null,
+            romFilename: romBasename(playedGame.filePath),
+            consoleSystem: playedGame.consoleSystem,
+            maxPlayers: 2,
           });
           sessionId = gs.id;
+          if (netplayHost && result.coreName) {
+            void updateGameSession(clients, gs.id, {
+              coreName: result.coreName,
+            }).catch(() => null);
+          }
           const nextProfile = await updateProfile(clients, profile.id, {
             status: "in_game",
             current_game_title: game.title,
@@ -1112,11 +1287,17 @@ export default function ConsoleShell({
         setEmulatorRunning(true);
         playUiSfx("launch");
         setExitTip(
-          `Exit to Vexis: Guide → System → Close game · ${guideHotkeyHint}`,
+          netplayHost
+            ? `Netplay host · Guide → Invite friends · Close game · ${guideHotkeyHint}`
+            : `Exit to Vexis: Guide → System → Close game · ${guideHotkeyHint}`,
         );
       }
+      const n64Note =
+        game.consoleSystem === "N64" ? " · N64 netplay can be flaky" : "";
       setHint(
-        `Playing ${game.title} · Guide → Close game · ${guideHotkeyHint}`,
+        netplayHost
+          ? `Hosting ${game.title} (relay) · Guide → Invite friends${n64Note}`
+          : `Playing ${game.title} · Guide → Close game · ${guideHotkeyHint}`,
       );
     } finally {
       setBusy(false);
@@ -1428,6 +1609,14 @@ export default function ConsoleShell({
         onNotificationsRefresh={() => {
           void notifications.refresh();
         }}
+        activeSessionId={
+          nowPlaying?.sessionId &&
+          isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem)
+            ? nowPlaying.sessionId
+            : null
+        }
+        activeGameTitle={nowPlaying?.game.title ?? null}
+        onInviteToSession={inviteFriendToSession}
         games={games}
         onOpenGame={(gameId) => {
           const g = games.find((x) => x.id === gameId);
@@ -1456,12 +1645,17 @@ export default function ConsoleShell({
             status === "accepted" ? "Friend request accepted" : "Request denied",
           );
         }}
+        onRespondSessionInvite={respondSessionInvite}
       />
 
       <SystemPowerMenu
         open={systemOpen}
         gameTitle={nowPlaying?.game.title ?? null}
         canCloseGame={emulatorRunning || Boolean(nowPlaying)}
+        canInviteToSession={Boolean(
+          nowPlaying?.sessionId &&
+            isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem),
+        )}
         uiMuted={uiMuted}
         onUiMutedChange={(m) => {
           setUiMutedState(m);
@@ -1472,6 +1666,11 @@ export default function ConsoleShell({
           closeSystemMenu();
         }}
         onCloseGame={() => void closeGameFromSystem()}
+        onInviteFriends={() => {
+          closeSystemMenu();
+          openFriendsPanel("friends");
+          setHint("Pick a friend · Invite to game");
+        }}
         onSwitchProfile={() => void switchProfileFromSystem()}
         onQuitApp={() => void quitAppFromSystem()}
       />

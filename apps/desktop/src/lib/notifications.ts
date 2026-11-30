@@ -14,6 +14,10 @@ export type ShellNotification = {
   createdAt: string;
   /** Appwrite `friendships` doc id — set for `friend_request` Accept/Deny. */
   friendshipId?: string;
+  /** Appwrite `session_invites` doc id — set for `invite` Accept/Decline. */
+  sessionInviteId?: string;
+  /** `game_sessions` id for invite / deep-link join. */
+  sessionId?: string;
 };
 
 const SEEN_KEY = (userId: string) => `vexis.notifications.seen.${userId}`;

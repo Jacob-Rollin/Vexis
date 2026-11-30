@@ -17,8 +17,18 @@ import {
   clearSeamlessAppendConfig,
   writeSeamlessAppendConfig,
 } from "./retroarch-session";
+import {
+  buildNetplayArgv,
+  resolveRelayHostname,
+  type NetplayLaunchOptions,
+} from "./netplay";
 import { loadSettings } from "./settings";
-import { markPlayed, type LocalGame, loadLibrary } from "./library";
+import {
+  findGameByContentHash,
+  markPlayed,
+  type LocalGame,
+  loadLibrary,
+} from "./library";
 
 /** How long we wait to see if RetroArch exits immediately (silent failure). */
 const STABLE_MS = 1800;
@@ -39,6 +49,23 @@ export type LaunchResult = {
   coreDownloadFailed?: boolean;
   /** PID when emulator is tracked (for Guide / Close game). */
   pid?: number;
+  /** Libretro core basename (no extension) when known — for session payload. */
+  coreName?: string | null;
+  /** Absolute core path when known. */
+  corePath?: string | null;
+  /** True when a matching local ROM could not be found for guest join. */
+  needsRom?: boolean;
+};
+
+export type LaunchNetplayOptions = {
+  role: "host" | "client";
+  nick: string;
+  password?: string | null;
+  port?: number | null;
+  mode?: "host" | "relay" | null;
+  relayServer?: string | null;
+  /** Direct IP for mode=host clients; ignored for relay (uses MITM hostname). */
+  connectHost?: string | null;
 };
 
 export type EmulatorSessionEvent =
@@ -333,8 +360,43 @@ function waitForStableProcess(
   });
 }
 
+function coreBasename(corePath: string | null | undefined): string | null {
+  if (!corePath) return null;
+  const base = path.basename(corePath);
+  return base.replace(/\.(dll|so|dylib)$/i, "") || null;
+}
+
+function resolveNetplayOpts(
+  netplay: LaunchNetplayOptions | null | undefined,
+): NetplayLaunchOptions | null {
+  if (!netplay) return null;
+  const mode = netplay.mode ?? "relay";
+  let connectHost = netplay.connectHost?.trim() || null;
+  if (netplay.role === "client") {
+    if (mode === "relay") {
+      connectHost = resolveRelayHostname(netplay.relayServer);
+    } else if (!connectHost) {
+      throw new Error(
+        "Direct netplay join needs the host address. Ask the host to share it, or use relay mode.",
+      );
+    }
+  }
+  return {
+    role: netplay.role,
+    nick: netplay.nick,
+    password: netplay.password,
+    port: netplay.port,
+    mode,
+    relayServer: netplay.relayServer,
+    connectHost,
+  };
+}
+
 /** Launch via configured emulator with RetroArch-aware defaults. */
-export async function launchGame(gameId: string): Promise<LaunchResult> {
+export async function launchGame(
+  gameId: string,
+  netplay?: LaunchNetplayOptions | null,
+): Promise<LaunchResult> {
   const games = loadLibrary();
   const game = games.find((g) => g.id === gameId) ?? null;
   if (!game) {
@@ -350,7 +412,8 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
     return {
       ok: false,
       mode: "error",
-      message: `ROM file missing: ${game.filePath}`,
+      needsRom: true,
+      message: `ROM file missing: ${game.filePath}. Add your own copy — Vexis never downloads ROMs.`,
       game,
     };
   }
@@ -404,6 +467,30 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
       };
     }
 
+    let netplayOpts: NetplayLaunchOptions | null = null;
+    try {
+      netplayOpts = resolveNetplayOpts(netplay);
+    } catch (err) {
+      return {
+        ok: false,
+        mode: "error",
+        message:
+          err instanceof Error ? err.message : "Invalid netplay options.",
+        game,
+      };
+    }
+
+    if (netplayOpts && !isRetroArchPath(emu)) {
+      return {
+        ok: false,
+        mode: "error",
+        needsSetup: true,
+        message:
+          "Netplay requires RetroArch. Set Settings → Emulator to retroarch.exe.",
+        game,
+      };
+    }
+
     // One active session — close prior game before launching another.
     if (isEmulatorRunning()) {
       await quitActiveEmulator("quit");
@@ -412,13 +499,30 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
     let appendConfigPath: string | null = null;
     if (isRetroArchPath(emu)) {
       try {
-        appendConfigPath = writeSeamlessAppendConfig();
+        appendConfigPath = writeSeamlessAppendConfig(
+          netplayOpts ? { netplay: netplayOpts } : undefined,
+        );
       } catch {
         appendConfigPath = null;
       }
     }
 
-    const args = injectSeamlessFlags(built.args, emu, appendConfigPath);
+    let args = injectSeamlessFlags(built.args, emu, appendConfigPath);
+    if (netplayOpts && isRetroArchPath(emu)) {
+      try {
+        args = [...args, ...buildNetplayArgv(netplayOpts)];
+      } catch (err) {
+        clearSeamlessAppendConfig(appendConfigPath);
+        return {
+          ok: false,
+          mode: "error",
+          message:
+            err instanceof Error ? err.message : "Could not build netplay args.",
+          game,
+        };
+      }
+    }
+
     const cwd = path.dirname(path.resolve(emu));
     try {
       const child = spawn(emu, args, {
@@ -477,15 +581,23 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
       });
 
       const updated = markPlayed(gameId);
+      const coreName = coreBasename(built.corePath);
       const coreNote = built.corePath
         ? ` · core ${path.basename(built.corePath)}`
+        : "";
+      const netplayNote = netplayOpts
+        ? netplayOpts.role === "host"
+          ? " · netplay host"
+          : " · netplay join"
         : "";
       return {
         ok: true,
         mode: "emulator",
-        message: `Launched fullscreen with ${emu}${coreNote}`,
+        message: `Launched fullscreen with ${emu}${coreNote}${netplayNote}`,
         game: updated ?? game,
         pid,
+        coreName,
+        corePath: built.corePath,
       };
     } catch (err) {
       clearSeamlessAppendConfig(appendConfigPath);
@@ -505,6 +617,56 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
       "No emulator path set. Finish Setup or open Settings → Emulator, browse to RetroArch (retroarch.exe), then try Play again.",
     game,
   };
+}
+
+export type JoinNetplaySessionInput = {
+  romSha1?: string | null;
+  romCrc?: string | null;
+  consoleSystem?: string | null;
+  title?: string | null;
+  nick: string;
+  password?: string | null;
+  port?: number | null;
+  mode?: "host" | "relay" | null;
+  relayServer?: string | null;
+  connectHost?: string | null;
+};
+
+/**
+ * Guest join: match local ROM by content hash, ensure same core path, spawn
+ * RetroArch as netplay client (MITM relay by default).
+ */
+export async function joinNetplaySession(
+  input: JoinNetplaySessionInput,
+): Promise<LaunchResult> {
+  const game = findGameByContentHash({
+    sha1: input.romSha1,
+    crc32: input.romCrc,
+    consoleSystem: input.consoleSystem,
+    title: input.title,
+  });
+  if (!game) {
+    const hint = input.title
+      ? `Add the same ROM dump for “${input.title}”`
+      : "Add the matching ROM";
+    return {
+      ok: false,
+      mode: "error",
+      needsRom: true,
+      message: `${hint} to your library (BYO — Vexis never downloads ROMs), then Accept again.`,
+      game: null,
+    };
+  }
+
+  return launchGame(game.id, {
+    role: "client",
+    nick: input.nick,
+    password: input.password,
+    port: input.port,
+    mode: input.mode ?? "relay",
+    relayServer: input.relayServer,
+    connectHost: input.connectHost,
+  });
 }
 
 /** Optional OS association path kept for advanced Settings use. */

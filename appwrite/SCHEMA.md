@@ -139,11 +139,38 @@ Indexes: `user_id`, `game_id`, key `(user_id, ra_achievement_id)`.
 | `host_id` | string(36) | yes | |
 | `game_id` | string(36) | no | |
 | `title` | string(128) | yes | |
-| `join_method` | enum | no* | `webrtc_stream` \| `parsec` \| `retroarch_netplay` — default `webrtc_stream` |
+| `join_method` | enum | no* | `webrtc_stream` \| `parsec` \| `retroarch_netplay` — RA hosts use `retroarch_netplay` |
 | `is_active` | boolean | yes | app sends `true` for new lobbies |
 | `max_players` | integer | no* | default `2`, min `2`, max `16` |
+| `netplay_mode` | enum | no* | `host` \| `relay` — default `relay` (MITM; no guest port-forward) |
+| `netplay_nick` | string(32) | no | host RetroArch nickname |
+| `netplay_password` | string(64) | no | optional room password — **invitee-only** (strip from public Multiplayer list) |
+| `netplay_port` | integer | no* | default `55435` |
+| `host_address` | string(256) | no | direct IP when `netplay_mode=host`; null for relay-only |
+| `relay_server` | string(64) | no | MITM preset id (e.g. `nyc`) or hostname |
+| `core_name` | string(128) | no | libretro core basename (e.g. `nestopia_libretro`) |
+| `rom_crc` | string(16) | no | ROM content CRC32 hex |
+| `rom_sha1` | string(64) | no | ROM content SHA-1 hex |
+| `rom_filename` | string(256) | no | basename hint only — never a download URL |
+| `console_system` | string(64) | no | e.g. `NES` / `SNES` / `Genesis` / `N64` |
 
-Indexes: `host_id`, `is_active`. Voice = WebRTC later, not Appwrite.
+Indexes: `host_id`, `is_active`. Voice = WebRTC later, not Appwrite.  
+**Additive migrate:** `./appwrite/add-netplay-session-attrs.sh` (existing Cloud projects).
+
+### `session_invites`
+
+Party invite lifecycle (preferred over overloading DMs alone).
+
+| Attribute | Type | Required | Notes |
+|-----------|------|----------|-------|
+| `session_id` | string(36) | yes | `game_sessions` doc id |
+| `host_id` | string(36) | yes | inviter |
+| `invitee_id` | string(36) | yes | friend receiving the invite |
+| `status` | enum | yes | `pending` \| `accepted` \| `declined` \| `expired` \| `cancelled` (app sends value) |
+| `message_id` | string(36) | no | companion `messages` inbox row |
+| `body` | string(512) | no | short invite copy |
+
+Indexes: `(invitee_id, status)`, `session_id`, `host_id`.
 
 ### `messages`
 
@@ -152,10 +179,10 @@ Indexes: `host_id`, `is_active`. Voice = WebRTC later, not Appwrite.
 | `sender_id` | string(36) | yes | |
 | `receiver_id` | string(36) | no | DM |
 | `session_id` | string(36) | no | lobby |
-| `session_invite_id` | string(36) | no | party invite |
+| `session_invite_id` | string(36) | no | points at `session_invites` doc |
 | `body` | string(4096) | yes | |
 
-Indexes: `sender_id`, `receiver_id`, `session_id`.  
+Indexes: `sender_id`, `receiver_id`, `session_id`, `session_invite_id`.  
 App rule: `receiver_id` **or** `session_id` required.
 
 ---
@@ -185,7 +212,8 @@ App rule: `receiver_id` **or** `session_id` required.
 | Games metadata | `games_library` |
 | Favorites / last played | `user_games` |
 | Settings | `profiles` |
-| Party stubs | `game_sessions` |
+| Party / netplay lobbies | `game_sessions` (+ netplay join payload) |
+| Party invites | `session_invites` + `messages.session_invite_id` |
 | Voice / stream | WebRTC (Phase 4) |
 
 ---

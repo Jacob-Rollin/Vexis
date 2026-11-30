@@ -4,13 +4,16 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   VexisAvatar,
+  declineSessionInvite,
   getSession,
   listActiveGameSessions,
+  listPendingSessionInvites,
   listProfilesByIds,
   type AuthSession,
   type GameSession,
   type JoinMethod,
   type Profile,
+  type SessionInvite,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { DESKTOP_DOWNLOAD_URL } from "../lib/downloads";
@@ -24,13 +27,13 @@ const STEPS = [
   },
   {
     n: "02",
-    title: "Launch on desktop",
-    body: "Open any game in Vexis for Windows and start a co-op session directly from the Guide overlay.",
+    title: "Host on desktop",
+    body: "Play an allowlisted game (NES / SNES / Genesis / N64) in Vexis for Windows — RetroArch starts a relay netplay lobby automatically. N64 can be flakier than 16-bit titles.",
   },
   {
     n: "03",
-    title: "Invite from Guide",
-    body: "Hit Guide on the console, invite friends, or jump into a lobby when co-op is live.",
+    title: "Invite & Accept",
+    body: "From Guide → Invite friends, send a party invite. Friends Accept on desktop (or Open in Vexis from here) to join the same ROM and core.",
   },
 ] as const;
 
@@ -51,6 +54,9 @@ type LobbyRow = {
 export default function MultiplayerHubView() {
   const [rows, setRows] = useState<LobbyRow[]>([]);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [invites, setInvites] = useState<SessionInvite[]>([]);
+  const [inviteBusy, setInviteBusy] = useState<string | null>(null);
+  const [inviteHint, setInviteHint] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "unavailable">(
     "loading",
   );
@@ -70,6 +76,14 @@ export default function MultiplayerHubView() {
         ]);
         if (cancelled) return;
         if (!cancelled) setSession(auth);
+        if (auth) {
+          const pending = await listPendingSessionInvites(
+            clients,
+            auth.user.$id,
+            12,
+          ).catch(() => [] as SessionInvite[]);
+          if (!cancelled) setInvites(pending);
+        }
         if (sessions.length === 0) {
           setRows([]);
           setLoadState("ready");
@@ -100,6 +114,24 @@ export default function MultiplayerHubView() {
       cancelled = true;
     };
   }, []);
+
+  async function declineInvite(invite: SessionInvite) {
+    const clients = getAppwrite();
+    if (!clients || !session) return;
+    setInviteBusy(invite.id);
+    setInviteHint(null);
+    try {
+      await declineSessionInvite(clients, invite.id, session.user.$id);
+      setInvites((prev) => prev.filter((i) => i.id !== invite.id));
+      setInviteHint("Invite declined.");
+    } catch (err) {
+      setInviteHint(
+        err instanceof Error ? err.message : "Could not decline invite.",
+      );
+    } finally {
+      setInviteBusy(null);
+    }
+  }
 
   return (
     <SiteChrome active="multiplayer">
@@ -142,6 +174,49 @@ export default function MultiplayerHubView() {
           </ol>
         </section>
 
+        {session && invites.length > 0 ? (
+          <section className="hub-section" aria-labelledby="mp-invites">
+            <h2 id="mp-invites">Your party invites</h2>
+            <p className="hub-section-lede">
+              Accept opens Vexis for Windows to match your ROM and join via
+              RetroArch relay. Browser netplay is not supported.
+            </p>
+            {inviteHint ? (
+              <p className="mp-invite-hint" role="status">
+                {inviteHint}
+              </p>
+            ) : null}
+            <ul className="mp-lobby-grid">
+              {invites.map((invite) => (
+                <li key={invite.id} className="mp-lobby-card">
+                  <strong>{invite.body || "Party invite"}</strong>
+                  <div className="hub-cta-row" style={{ marginTop: "0.75rem" }}>
+                    <a
+                      href={`vexis://join/${invite.session_id}`}
+                      className="vx-cta mp-lobby-join"
+                      onClick={() =>
+                        setInviteHint(
+                          "Opening Vexis… If nothing happens, install the Windows app.",
+                        )
+                      }
+                    >
+                      Accept in Vexis
+                    </a>
+                    <button
+                      type="button"
+                      className="vx-ghost"
+                      disabled={inviteBusy === invite.id}
+                      onClick={() => void declineInvite(invite)}
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         <section className="hub-section" aria-labelledby="mp-lobbies">
           <h2 id="mp-lobbies">Open lobbies</h2>
           <p className="hub-section-lede">
@@ -183,7 +258,10 @@ export default function MultiplayerHubView() {
             <ul className="mp-lobby-grid">
               {rows.map(({ session: lobby, host }) => {
                 const consoleLabel =
-                  host?.current_console?.trim() || null;
+                  lobby.console_system?.trim() ||
+                  host?.current_console?.trim() ||
+                  null;
+                const isNetplay = lobby.join_method === "retroarch_netplay";
                 const joinLabel =
                   JOIN_METHOD_LABEL[lobby.join_method] ??
                   lobby.join_method.replace(/_/g, " ");
@@ -192,6 +270,9 @@ export default function MultiplayerHubView() {
                     <div className="mp-lobby-badges">
                       {consoleLabel ? (
                         <span className="mp-lobby-system">{consoleLabel}</span>
+                      ) : null}
+                      {isNetplay ? (
+                        <span className="mp-lobby-system">Netplay</span>
                       ) : null}
                       <span className="mp-lobby-live" aria-label="Live">
                         <span className="mp-lobby-live-dot" aria-hidden>
@@ -227,7 +308,12 @@ export default function MultiplayerHubView() {
                     <dl className="mp-lobby-meta">
                       <div>
                         <dt>Join</dt>
-                        <dd>{joinLabel}</dd>
+                        <dd>
+                          {joinLabel}
+                          {isNetplay && lobby.netplay_mode === "relay"
+                            ? " · Relay"
+                            : ""}
+                        </dd>
                       </div>
                       <div>
                         <dt>Seats</dt>
@@ -240,6 +326,10 @@ export default function MultiplayerHubView() {
                     >
                       Open in Vexis
                     </a>
+                    <p className="mp-lobby-handoff">
+                      Opens the desktop app to match your ROM and join the
+                      lobby. Browser play is not available — BYO ROMs only.
+                    </p>
                   </li>
                 );
               })}

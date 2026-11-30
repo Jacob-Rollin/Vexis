@@ -260,6 +260,56 @@ function applyResolvedMetadata(game: LocalGame): LocalGame {
   };
 }
 
+/**
+ * Match a local BYO ROM by content hash for netplay guest join.
+ * Prefer SHA-1, then CRC32. Case-insensitive. Does not download ROMs.
+ */
+export function findGameByContentHash(opts: {
+  sha1?: string | null;
+  crc32?: string | null;
+  consoleSystem?: string | null;
+  title?: string | null;
+}): LocalGame | null {
+  const sha1 = opts.sha1?.trim().toLowerCase() || null;
+  const crc = opts.crc32?.trim().toLowerCase() || null;
+  const system = opts.consoleSystem?.trim() || null;
+  const games = loadLibrary();
+
+  if (sha1) {
+    const hit = games.find(
+      (g) => g.contentSha1?.toLowerCase() === sha1,
+    );
+    if (hit) return hit;
+  }
+  if (crc) {
+    const hits = games.filter(
+      (g) => g.contentCrc32?.toLowerCase() === crc,
+    );
+    if (hits.length === 1) return hits[0]!;
+    if (hits.length > 1 && system) {
+      const sysHit = hits.find((g) => g.consoleSystem === system);
+      if (sysHit) return sysHit;
+    }
+    if (hits.length > 1 && opts.title?.trim()) {
+      const t = opts.title.trim().toLowerCase();
+      const titleHit = hits.find((g) => g.title.toLowerCase() === t);
+      if (titleHit) return titleHit;
+    }
+  }
+
+  // Last-resort: unambiguous title + system (hashes missing on older library rows).
+  if (system && opts.title?.trim()) {
+    const t = opts.title.trim().toLowerCase();
+    const titleHits = games.filter(
+      (g) =>
+        g.consoleSystem === system && g.title.toLowerCase() === t,
+    );
+    if (titleHits.length === 1) return titleHits[0]!;
+  }
+
+  return null;
+}
+
 export function loadLibrary(): LocalGame[] {
   try {
     const raw = fs.readFileSync(libraryPath(), "utf8");

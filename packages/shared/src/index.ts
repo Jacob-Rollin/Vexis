@@ -9,6 +9,9 @@ export type {
   UserTrophy,
   GameSession,
   JoinMethod,
+  NetplayMode,
+  SessionInvite,
+  SessionInviteStatus,
   Message,
   GamepadFocusTarget,
   MedalTier,
@@ -71,8 +74,15 @@ export {
   listInboxMessages,
   sendDirectMessage,
   createGameSession,
+  updateGameSession,
+  getGameSession,
   endGameSession,
   deactivateActiveSessionsForHost,
+  sendSessionInvite,
+  listPendingSessionInvites,
+  getSessionInvite,
+  acceptSessionInvite,
+  declineSessionInvite,
   searchGamesLibrary,
   listGamesLibrary,
   listGamesLibraryByIds,
@@ -84,8 +94,24 @@ export type {
   ProfilePatch,
   FriendRow,
   CreateGameSessionInput,
+  UpdateGameSessionPatch,
+  SendSessionInviteInput,
+  AcceptSessionInviteResult,
   UpsertUserGameInput,
 } from "./appwrite/social";
+
+export {
+  NETPLAY_ALLOWLIST_SYSTEMS,
+  DEFAULT_NETPLAY_RELAY,
+  DEFAULT_NETPLAY_PORT,
+  NETPLAY_RELAY_HOSTS,
+  isNetplayAllowlistedSystem,
+  resolveRelayConnectHost,
+  defaultNetplayMode,
+  sanitizeNetplayNick,
+  generateNetplayPassword,
+} from "./netplay";
+export type { NetplayAllowlistSystem } from "./netplay";
 
 /** @deprecated Use createAppwriteClient — Supabase backend retired. */
 export { createSupabaseClient } from "./supabase/client";

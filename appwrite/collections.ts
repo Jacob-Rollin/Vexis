@@ -12,6 +12,7 @@ export const APPWRITE_COLLECTIONS = {
   user_games: "user_games",
   user_trophies: "user_trophies",
   game_sessions: "game_sessions",
+  session_invites: "session_invites",
   messages: "messages",
   medals_catalog: "medals_catalog",
   user_medals: "user_medals",

@@ -7,6 +7,17 @@ export type FriendshipStatus = "pending" | "accepted" | "blocked";
 /** How a multiplayer session is joined. */
 export type JoinMethod = "webrtc_stream" | "parsec" | "retroarch_netplay";
 
+/** RetroArch netplay transport — relay/MITM preferred for living-room NAT. */
+export type NetplayMode = "host" | "relay";
+
+/** Party invite lifecycle (`session_invites` collection). */
+export type SessionInviteStatus =
+  | "pending"
+  | "accepted"
+  | "declined"
+  | "expired"
+  | "cancelled";
+
 export interface Profile {
   id: string;
   username: string;
@@ -130,6 +141,36 @@ export interface GameSession {
   join_method: JoinMethod;
   is_active: boolean;
   max_players: number;
+  /** `host` = direct IP; `relay` = RetroArch MITM (default). */
+  netplay_mode: NetplayMode | null;
+  netplay_nick: string | null;
+  /**
+   * Room password. Present on invitee/host reads via `getGameSession`;
+   * stripped from public `listActiveGameSessions`.
+   */
+  netplay_password: string | null;
+  netplay_port: number | null;
+  host_address: string | null;
+  /** MITM preset id (e.g. `nyc`) or hostname. */
+  relay_server: string | null;
+  /** Libretro core basename without extension when known. */
+  core_name: string | null;
+  rom_crc: string | null;
+  rom_sha1: string | null;
+  rom_filename: string | null;
+  console_system: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SessionInvite {
+  id: string;
+  session_id: string;
+  host_id: string;
+  invitee_id: string;
+  status: SessionInviteStatus;
+  message_id: string | null;
+  body: string | null;
   created_at?: string;
   updated_at?: string;
 }

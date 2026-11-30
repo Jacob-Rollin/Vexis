@@ -75,7 +75,33 @@ export type LaunchResult = {
   needsSetup?: boolean;
   needsCore?: boolean;
   coreDownloadFailed?: boolean;
+  needsRom?: boolean;
   pid?: number;
+  coreName?: string | null;
+  corePath?: string | null;
+};
+
+export type LaunchNetplayOptions = {
+  role: "host" | "client";
+  nick: string;
+  password?: string | null;
+  port?: number | null;
+  mode?: "host" | "relay" | null;
+  relayServer?: string | null;
+  connectHost?: string | null;
+};
+
+export type JoinNetplaySessionInput = {
+  romSha1?: string | null;
+  romCrc?: string | null;
+  consoleSystem?: string | null;
+  title?: string | null;
+  nick: string;
+  password?: string | null;
+  port?: number | null;
+  mode?: "host" | "relay" | null;
+  relayServer?: string | null;
+  connectHost?: string | null;
 };
 
 export type CoreDownloadProgressPayload = {
@@ -166,6 +192,16 @@ contextBridge.exposeInMainWorld("retroConsole", {
     quitApp: () => ipcRenderer.invoke("shell:quit-app") as Promise<boolean>,
     getVersion: () =>
       ipcRenderer.invoke("shell:get-version") as Promise<string>,
+    /** Deep link: vexis://join/{sessionId} (cold start + second instance). */
+    onJoinSession: (cb: (payload: { sessionId: string }) => void) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        payload: { sessionId: string },
+      ) => cb(payload);
+      ipcRenderer.on("shell:join-session", listener);
+      return () =>
+        ipcRenderer.removeListener("shell:join-session", listener);
+    },
   },
   guide: {
     /** Notify main that Gamepad buttons[16] (Guide/PS) was pressed. */
@@ -222,8 +258,14 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("library:patch-meta", gameId, patch) as Promise<
         LocalGame | null
       >,
-    launch: (gameId: string) =>
-      ipcRenderer.invoke("library:launch", gameId) as Promise<LaunchResult>,
+    launch: (gameId: string, netplay?: LaunchNetplayOptions | null) =>
+      ipcRenderer.invoke(
+        "library:launch",
+        gameId,
+        netplay ?? null,
+      ) as Promise<LaunchResult>,
+    joinNetplay: (input: JoinNetplaySessionInput) =>
+      ipcRenderer.invoke("library:join-netplay", input) as Promise<LaunchResult>,
     enrichCover: (gameId: string) =>
       ipcRenderer.invoke("library:enrich-cover", gameId) as Promise<LocalGame | null>,
     enrichMedia: (gameId: string) =>

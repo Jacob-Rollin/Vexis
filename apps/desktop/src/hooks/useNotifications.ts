@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   listFriends,
   listInboxMessages,
+  listPendingSessionInvites,
   type AuthSession,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
@@ -12,7 +13,8 @@ import {
   type ShellNotification,
 } from "../lib/notifications";
 
-const POLL_MS = 30_000;
+/** Faster poll while invites/friends are actionable; Realtime is a follow-up. */
+const POLL_MS = 8_000;
 
 type Options = {
   session: AuthSession;
@@ -29,14 +31,18 @@ function mergeUnique(items: ShellNotification[]): ShellNotification[] {
   );
 }
 
-/** Pending friend requests always count toward the gold bell. */
+/** Pending friend requests + session invites always count toward the gold bell. */
 function countBellUnread(
   items: ShellNotification[],
   userId: string,
 ): number {
-  const pendingFriends = items.filter((i) => i.kind === "friend_request").length;
-  const others = items.filter((i) => i.kind !== "friend_request");
-  return pendingFriends + countUnread(others, userId);
+  const actionable = items.filter(
+    (i) => i.kind === "friend_request" || i.kind === "invite",
+  ).length;
+  const others = items.filter(
+    (i) => i.kind !== "friend_request" && i.kind !== "invite",
+  );
+  return actionable + countUnread(others, userId);
 }
 
 /**
@@ -81,15 +87,40 @@ export function useNotifications({ session, enabled = true }: Options) {
       }
 
       try {
+        const invites = await listPendingSessionInvites(clients, userId, 25);
+        for (const invite of invites) {
+          remote.push({
+            id: `invite-${invite.id}`,
+            kind: "invite",
+            title: "Party invite",
+            body: invite.body?.slice(0, 120) || "You're invited to play",
+            createdAt: invite.created_at ?? new Date().toISOString(),
+            sessionInviteId: invite.id,
+            sessionId: invite.session_id,
+          });
+        }
+      } catch {
+        // session_invites may be mid-migrate — fall back to inbox messages.
+      }
+
+      try {
         const inbox = await listInboxMessages(clients, userId, 25);
+        const seenInviteIds = new Set(
+          remote
+            .filter((r) => r.kind === "invite" && r.sessionInviteId)
+            .map((r) => r.sessionInviteId),
+        );
         for (const msg of inbox) {
           if (msg.session_invite_id) {
+            if (seenInviteIds.has(msg.session_invite_id)) continue;
             remote.push({
-              id: `invite-${msg.id}`,
+              id: `invite-msg-${msg.id}`,
               kind: "invite",
-              title: "Session invite",
+              title: "Party invite",
               body: msg.body.slice(0, 120) || "You're invited to play",
               createdAt: msg.created_at ?? new Date().toISOString(),
+              sessionInviteId: msg.session_invite_id,
+              sessionId: msg.session_id ?? undefined,
             });
           } else {
             remote.push({
@@ -127,9 +158,9 @@ export function useNotifications({ session, enabled = true }: Options) {
   }, [enabled, refresh]);
 
   const markAllSeen = useCallback(() => {
-    // Friend requests stay on the gold bell until Accept / Deny.
+    // Friend requests + party invites stay on the gold bell until acted on.
     const seenIds = items
-      .filter((i) => i.kind !== "friend_request")
+      .filter((i) => i.kind !== "friend_request" && i.kind !== "invite")
       .map((i) => i.id);
     markNotificationsSeen(userId, seenIds);
     setUnread(countBellUnread(items, userId));

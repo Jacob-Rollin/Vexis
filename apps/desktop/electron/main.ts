@@ -40,10 +40,13 @@ import {
 import {
   getActiveEmulatorSession,
   isEmulatorRunning,
+  joinNetplaySession,
   launchGame,
   quitActiveEmulator,
   setEmulatorSessionHandler,
   type EmulatorSessionEvent,
+  type JoinNetplaySessionInput,
+  type LaunchNetplayOptions,
 } from "./launcher";
 import { GUIDE_EXIT } from "./retroarch-session";
 import {
@@ -71,6 +74,94 @@ const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
 let guideShortcutRegistered = false;
 let guideOwnership: ReturnType<typeof attachGuideOwnership> | null = null;
+/** Queued deep-link session ids until the renderer is ready. */
+let pendingJoinSessionIds: string[] = [];
+
+const PROTOCOL = "vexis";
+
+function parseJoinSessionId(rawUrl: string): string | null {
+  try {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return null;
+    // vexis://join/<id> or vexis://join?session=<id>
+    const normalized = trimmed.replace(/^vexis:\/*/i, "vexis://");
+    const url = new URL(normalized);
+    if (url.hostname === "join" || url.pathname.startsWith("//join")) {
+      const fromPath =
+        url.hostname === "join"
+          ? url.pathname.replace(/^\//, "").split("/")[0]
+          : url.pathname.replace(/^\/\/join\/?/, "").split("/")[0];
+      if (fromPath) return fromPath;
+    }
+    const pathParts = url.pathname.replace(/^\//, "").split("/").filter(Boolean);
+    if (pathParts[0] === "join" && pathParts[1]) return pathParts[1];
+    const q = url.searchParams.get("session") || url.searchParams.get("id");
+    if (q) return q;
+    // Fallback: vexis://join/SESSION
+    const m = trimmed.match(/vexis:\/+join\/([A-Za-z0-9_-]+)/i);
+    return m?.[1] ?? null;
+  } catch {
+    const m = rawUrl.match(/vexis:\/+join\/([A-Za-z0-9_-]+)/i);
+    return m?.[1] ?? null;
+  }
+}
+
+function emitJoinSession(sessionId: string): void {
+  if (!sessionId) return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("shell:join-session", { sessionId });
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  } else {
+    pendingJoinSessionIds.push(sessionId);
+  }
+}
+
+function flushPendingJoins(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const ids = pendingJoinSessionIds.splice(0, pendingJoinSessionIds.length);
+  for (const sessionId of ids) {
+    mainWindow.webContents.send("shell:join-session", { sessionId });
+  }
+}
+
+function collectProtocolUrls(argv: string[]): string[] {
+  return argv.filter((a) => /^vexis:/i.test(a));
+}
+
+// Single instance so second launches forward vexis:// deep links.
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", (_event, argv) => {
+    for (const url of collectProtocolUrls(argv)) {
+      const id = parseJoinSessionId(url);
+      if (id) emitJoinSession(id);
+    }
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
+if (process.defaultApp) {
+  if (process.argv.length >= 2) {
+    app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [
+      path.resolve(process.argv[1]!),
+    ]);
+  }
+} else {
+  app.setAsDefaultProtocolClient(PROTOCOL);
+}
+
+// macOS open-url
+app.on("open-url", (event, url) => {
+  event.preventDefault();
+  const id = parseJoinSessionId(url);
+  if (id) emitJoinSession(id);
+});
 
 /**
  * Locked brand mark from vexis-sheet.png (build/icon.png) for window/taskbar.
@@ -474,21 +565,39 @@ function registerIpc() {
     ) => patchGameMeta(gameId, patch),
   );
 
-  ipcMain.handle("library:launch", async (_e, gameId: string) => {
-    // RetroArch fullscreen often minimizes Vexis. Guide ownership would treat
-    // that as Steam stealing Guide → open System (and wipe the game detail /
-    // launch error). Suppress reclaim for the whole Play attempt + handoff.
-    guideOwnership?.ignoreNextMinimize(180_000);
-    try {
-      const result = await launchGame(gameId);
-      // Keep suppress briefly after return so stable-spawn focus settle is quiet.
-      guideOwnership?.ignoreNextMinimize(result.ok ? 8_000 : 2_000);
-      return result;
-    } catch (err) {
-      guideOwnership?.ignoreNextMinimize(2_000);
-      throw err;
-    }
-  });
+  ipcMain.handle(
+    "library:launch",
+    async (_e, gameId: string, netplay?: LaunchNetplayOptions | null) => {
+      // RetroArch fullscreen often minimizes Vexis. Guide ownership would treat
+      // that as Steam stealing Guide → open System (and wipe the game detail /
+      // launch error). Suppress reclaim for the whole Play attempt + handoff.
+      guideOwnership?.ignoreNextMinimize(180_000);
+      try {
+        const result = await launchGame(gameId, netplay ?? null);
+        // Keep suppress briefly after return so stable-spawn focus settle is quiet.
+        guideOwnership?.ignoreNextMinimize(result.ok ? 8_000 : 2_000);
+        return result;
+      } catch (err) {
+        guideOwnership?.ignoreNextMinimize(2_000);
+        throw err;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    "library:join-netplay",
+    async (_e, input: JoinNetplaySessionInput) => {
+      guideOwnership?.ignoreNextMinimize(180_000);
+      try {
+        const result = await joinNetplaySession(input);
+        guideOwnership?.ignoreNextMinimize(result.ok ? 8_000 : 2_000);
+        return result;
+      } catch (err) {
+        guideOwnership?.ignoreNextMinimize(2_000);
+        throw err;
+      }
+    },
+  );
 
   ipcMain.handle("library:enrich-cover", (_e, gameId: string) =>
     enrichCoverArt(gameId),
@@ -560,6 +669,8 @@ if (process.platform === "win32") {
 }
 
 app.whenReady().then(() => {
+  if (!gotLock) return;
+
   installCoverArtProtocol();
   setEmulatorSessionHandler(onEmulatorSessionEvent);
   setCoreDownloadProgressHandler((event: CoreDownloadProgress) => {
@@ -589,6 +700,17 @@ app.whenReady().then(() => {
     if (!mainWindow) return;
     setFullscreen(mainWindow, !mainWindow.isFullScreen());
   });
+
+  // Cold-start deep link: vexis://join/{sessionId} on argv.
+  for (const url of collectProtocolUrls(process.argv)) {
+    const id = parseJoinSessionId(url);
+    if (id) pendingJoinSessionIds.push(id);
+  }
+  mainWindow?.webContents.once("did-finish-load", () => {
+    flushPendingJoins();
+  });
+  // Also flush shortly after create in case did-finish-load already fired.
+  setTimeout(() => flushPendingJoins(), 2500);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {

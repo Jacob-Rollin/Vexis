@@ -3014,6 +3014,17 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   padding: 0.45rem 0.9rem !important;
   font-size: 0.78rem !important;
 }
+.mp-lobby-handoff {
+  margin: 0.45rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.mp-invite-hint {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
 
 /* Profile search */
 .profile-search {

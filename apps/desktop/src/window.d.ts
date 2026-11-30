@@ -84,7 +84,33 @@ type LaunchResult = {
   needsSetup?: boolean;
   needsCore?: boolean;
   coreDownloadFailed?: boolean;
+  needsRom?: boolean;
   pid?: number;
+  coreName?: string | null;
+  corePath?: string | null;
+};
+
+type LaunchNetplayOptions = {
+  role: "host" | "client";
+  nick: string;
+  password?: string | null;
+  port?: number | null;
+  mode?: "host" | "relay" | null;
+  relayServer?: string | null;
+  connectHost?: string | null;
+};
+
+type JoinNetplaySessionInput = {
+  romSha1?: string | null;
+  romCrc?: string | null;
+  consoleSystem?: string | null;
+  title?: string | null;
+  nick: string;
+  password?: string | null;
+  port?: number | null;
+  mode?: "host" | "relay" | null;
+  relayServer?: string | null;
+  connectHost?: string | null;
 };
 
 type CoreDownloadProgressPayload = {
@@ -154,6 +180,10 @@ type ShellApi = {
   quitApp: () => Promise<boolean>;
   /** Packaged / Electron `app.getVersion()` (from desktop package.json). */
   getVersion?: () => Promise<string>;
+  /** Deep link: vexis://join/{sessionId}. */
+  onJoinSession?: (
+    cb: (payload: { sessionId: string }) => void,
+  ) => () => void;
 };
 
 type GuideApi = {
@@ -193,7 +223,11 @@ type LibraryApi = {
       >
     >,
   ) => Promise<LocalGame | null>;
-  launch: (gameId: string) => Promise<LaunchResult>;
+  launch: (
+    gameId: string,
+    netplay?: LaunchNetplayOptions | null,
+  ) => Promise<LaunchResult>;
+  joinNetplay?: (input: JoinNetplaySessionInput) => Promise<LaunchResult>;
   enrichCover: (gameId: string) => Promise<LocalGame | null>;
   enrichMedia: (gameId: string) => Promise<LocalGame | null>;
   enrichMetadata: (gameId: string) => Promise<LocalGame | null>;

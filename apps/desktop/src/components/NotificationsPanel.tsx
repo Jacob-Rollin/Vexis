@@ -13,6 +13,12 @@ type Props = {
     friendshipId: string,
     status: "accepted" | "blocked",
   ) => Promise<void>;
+  /** Accept or decline a party session invite. */
+  onRespondSessionInvite?: (
+    inviteId: string,
+    action: "accepted" | "declined",
+    sessionId?: string | null,
+  ) => Promise<void>;
 };
 
 const KIND_LABEL: Record<ShellNotification["kind"], string> = {
@@ -32,6 +38,7 @@ export default function NotificationsPanel({
   onOpened,
   onOpenFriends,
   onRespondFriendRequest,
+  onRespondSessionInvite,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const openedRef = useRef(false);
@@ -79,6 +86,25 @@ export default function NotificationsPanel({
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Could not update request",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function respondInvite(
+    inviteId: string,
+    action: "accepted" | "declined",
+    sessionId?: string | null,
+  ) {
+    if (!onRespondSessionInvite) return;
+    setBusyId(inviteId);
+    setActionError(null);
+    try {
+      await onRespondSessionInvite(inviteId, action, sessionId);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Could not update invite",
       );
     } finally {
       setBusyId(null);
@@ -158,6 +184,11 @@ export default function NotificationsPanel({
                   item.kind === "friend_request" &&
                   Boolean(friendshipId) &&
                   Boolean(onRespondFriendRequest);
+                const inviteId = item.sessionInviteId;
+                const canRespondInvite =
+                  item.kind === "invite" &&
+                  Boolean(inviteId) &&
+                  Boolean(onRespondSessionInvite);
                 return (
                   <li key={item.id} className="notifications-item">
                     <span className="notifications-item-kind">
@@ -188,6 +219,40 @@ export default function NotificationsPanel({
                           onClick={() => void respond(friendshipId, "blocked")}
                         >
                           Deny
+                        </button>
+                      </div>
+                    ) : null}
+                    {canRespondInvite && inviteId ? (
+                      <div className="notifications-item-actions">
+                        <button
+                          type="button"
+                          className="console-cta notifications-accept"
+                          data-console-focus={`notifications-invite-accept-${inviteId}`}
+                          disabled={busyId === inviteId}
+                          onClick={() =>
+                            void respondInvite(
+                              inviteId,
+                              "accepted",
+                              item.sessionId,
+                            )
+                          }
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          className="console-ghost-btn notifications-deny"
+                          data-console-focus={`notifications-invite-decline-${inviteId}`}
+                          disabled={busyId === inviteId}
+                          onClick={() =>
+                            void respondInvite(
+                              inviteId,
+                              "declined",
+                              item.sessionId,
+                            )
+                          }
+                        >
+                          Decline
                         </button>
                       </div>
                     ) : null}

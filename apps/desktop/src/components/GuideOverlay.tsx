@@ -202,7 +202,9 @@ export default function GuideOverlay({
                 }}
               >
                 <span className="guide-action-label">Invite friends</span>
-                <span className="guide-action-meta">Open Friends tab</span>
+                <span className="guide-action-meta">
+                  Invite to current netplay session
+                </span>
               </button>
 
               <div
