@@ -1,0 +1,228 @@
+{
+  "avatars": [
+    {
+      "id": "01",
+      "name": "Neon Visor Cat",
+      "file": "avatar-01.png",
+      "src": "/avatars/avatar-01.png"
+    },
+    {
+      "id": "02",
+      "name": "Pixel Shade Bandit",
+      "file": "avatar-02.png",
+      "src": "/avatars/avatar-02.png"
+    },
+    {
+      "id": "03",
+      "name": "Smile CRT",
+      "file": "avatar-03.png",
+      "src": "/avatars/avatar-03.png"
+    },
+    {
+      "id": "04",
+      "name": "Synth Cassette",
+      "file": "avatar-04.png",
+      "src": "/avatars/avatar-04.png"
+    },
+    {
+      "id": "05",
+      "name": "Orange Mecha",
+      "file": "avatar-05.png",
+      "src": "/avatars/avatar-05.png"
+    },
+    {
+      "id": "06",
+      "name": "Void Hood",
+      "file": "avatar-06.png",
+      "src": "/avatars/avatar-06.png"
+    },
+    {
+      "id": "07",
+      "name": "Arcade Stick",
+      "file": "avatar-07.png",
+      "src": "/avatars/avatar-07.png"
+    },
+    {
+      "id": "08",
+      "name": "Headset Slime",
+      "file": "avatar-08.png",
+      "src": "/avatars/avatar-08.png"
+    },
+    {
+      "id": "09",
+      "name": "Pixel Trophy",
+      "file": "avatar-09.png",
+      "src": "/avatars/avatar-09.png"
+    },
+    {
+      "id": "10",
+      "name": "Astro Pup",
+      "file": "avatar-10.png",
+      "src": "/avatars/avatar-10.png"
+    },
+    {
+      "id": "11",
+      "name": "Mech Owl",
+      "file": "avatar-11.png",
+      "src": "/avatars/avatar-11.png"
+    },
+    {
+      "id": "12",
+      "name": "Frog Mage",
+      "file": "avatar-12.png",
+      "src": "/avatars/avatar-12.png"
+    },
+    {
+      "id": "13",
+      "name": "Handheld Buddy",
+      "file": "avatar-13.png",
+      "src": "/avatars/avatar-13.png"
+    },
+    {
+      "id": "14",
+      "name": "Soft Ghost",
+      "file": "avatar-14.png",
+      "src": "/avatars/avatar-14.png"
+    },
+    {
+      "id": "15",
+      "name": "Samurai Panda",
+      "file": "avatar-15.png",
+      "src": "/avatars/avatar-15.png"
+    },
+    {
+      "id": "16",
+      "name": "Mecha Shark",
+      "file": "avatar-16.png",
+      "src": "/avatars/avatar-16.png"
+    },
+    {
+      "id": "17",
+      "name": "Cosmic Dragon",
+      "file": "avatar-17.png",
+      "src": "/avatars/avatar-17.png"
+    },
+    {
+      "id": "18",
+      "name": "Winged Heart",
+      "file": "avatar-18.png",
+      "src": "/avatars/avatar-18.png"
+    },
+    {
+      "id": "19",
+      "name": "Arcade Cab",
+      "file": "avatar-19.png",
+      "src": "/avatars/avatar-19.png"
+    },
+    {
+      "id": "20",
+      "name": "Cool Pizza",
+      "file": "avatar-20.png",
+      "src": "/avatars/avatar-20.png"
+    },
+    {
+      "id": "21",
+      "name": "Ramen Bowl",
+      "file": "avatar-21.png",
+      "src": "/avatars/avatar-21.png"
+    },
+    {
+      "id": "22",
+      "name": "Cyber Rabbit",
+      "file": "avatar-22.png",
+      "src": "/avatars/avatar-22.png"
+    },
+    {
+      "id": "23",
+      "name": "Neon Knight",
+      "file": "avatar-23.png",
+      "src": "/avatars/avatar-23.png"
+    },
+    {
+      "id": "24",
+      "name": "Neon Boombox",
+      "file": "avatar-24.png",
+      "src": "/avatars/avatar-24.png"
+    },
+    {
+      "id": "25",
+      "name": "Star Wizard Hat",
+      "file": "avatar-25.png",
+      "src": "/avatars/avatar-25.png"
+    },
+    {
+      "id": "26",
+      "name": "Controller Cactus",
+      "file": "avatar-26.png",
+      "src": "/avatars/avatar-26.png"
+    },
+    {
+      "id": "27",
+      "name": "Headset Duck",
+      "file": "avatar-27.png",
+      "src": "/avatars/avatar-27.png"
+    },
+    {
+      "id": "28",
+      "name": "Flaming D20",
+      "file": "avatar-28.png",
+      "src": "/avatars/avatar-28.png"
+    },
+    {
+      "id": "29",
+      "name": "Cat Ninja",
+      "file": "avatar-29.png",
+      "src": "/avatars/avatar-29.png"
+    },
+    {
+      "id": "30",
+      "name": "Neon Rocket",
+      "file": "avatar-30.png",
+      "src": "/avatars/avatar-30.png"
+    },
+    {
+      "id": "31",
+      "name": "DJ Bear",
+      "file": "avatar-31.png",
+      "src": "/avatars/avatar-31.png"
+    },
+    {
+      "id": "32",
+      "name": "Skater Skeleton",
+      "file": "avatar-32.png",
+      "src": "/avatars/avatar-32.png"
+    },
+    {
+      "id": "33",
+      "name": "Race Helmet",
+      "file": "avatar-33.png",
+      "src": "/avatars/avatar-33.png"
+    },
+    {
+      "id": "34",
+      "name": "Boxy Robot",
+      "file": "avatar-34.png",
+      "src": "/avatars/avatar-34.png"
+    },
+    {
+      "id": "35",
+      "name": "Treasure Chest",
+      "file": "avatar-35.png",
+      "src": "/avatars/avatar-35.png"
+    },
+    {
+      "id": "36",
+      "name": "Island Volcano",
+      "file": "avatar-36.png",
+      "src": "/avatars/avatar-36.png"
+    },
+    {
+      "id": "37",
+      "name": "Palm Sunset",
+      "file": "avatar-37.png",
+      "src": "/avatars/avatar-37.png"
+    }
+  ],
+  "legacyIdFallback": "01",
+  "notes": "Vexis Mark removed from pool. IDs renumbered 01\u201337. Unknown or retired ids (including former Vexis Mark) fall back to 01 Neon Visor Cat. Same numeric ids as the old SVG pool (01\u201320) map to new art when still present."
+}

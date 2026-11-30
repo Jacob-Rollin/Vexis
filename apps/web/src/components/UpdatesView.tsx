@@ -1,0 +1,220 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { VexisLogo } from "@retro-gaming/shared";
+import { DESKTOP_DOWNLOAD_URL, DESKTOP_VERSION } from "../lib/downloads";
+import SiteChrome from "./SiteChrome";
+
+type HighlightGroup = {
+  label: string;
+  items: string[];
+};
+
+type ReleaseNote = {
+  version: string;
+  title: string;
+  summary: string;
+  groups?: HighlightGroup[];
+  highlights?: string[];
+};
+
+const FEATURED: ReleaseNote = {
+  version: "0.2.6",
+  title: "Brand lock, Medals, seamless play",
+  summary:
+    "The console feels finished: official logo boot, 37 neon avatars, Medals & VX, quieter RetroArch launches, and UI sound that respects mute.",
+  groups: [
+    {
+      label: "UI",
+      items: [
+        "Official Vexis logo lock — CRT boot settle, Obsidian / Electric Indigo chrome",
+        "Console UI sounds (move, confirm, back, Guide) with Mute UI sounds in Display",
+        "Day-one polish: auto-update prompts, cleaner ROM titles, slimmer first-run wizard",
+      ],
+    },
+    {
+      label: "Profile sync",
+      items: [
+        "37 neon circular avatar portraits (abstract SVG pool retired)",
+        "Medals & VX Score with Sync Level — Appwrite catalog + trusted award Function",
+        "Identity chrome: VX pills and Medal showcase across companion surfaces",
+      ],
+    },
+    {
+      label: "OTA & play",
+      items: [
+        "Published GitHub Release feed for NSIS auto-update (latest.yml)",
+        "Seamless RetroArch fullscreen launch with Guide overlay (Close / Invite / Quit)",
+        "Windows installer + portable builds for dogfood friends",
+      ],
+    },
+  ],
+};
+
+const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.5",
+    title: "Console game hub",
+    summary:
+      "Xbox-Home-style chrome, Who’s Playing picker, game detail hub with Play primary, and hash/sidecar metadata slots.",
+    highlights: [
+      "Profile left · menu center · clock right top bar",
+      "Guide-style account panel; B / Esc never drops fullscreen",
+      "CRC / SHA-1 metadata index + Advanced details drawer",
+    ],
+  },
+  {
+    version: "0.2.0",
+    title: "First-run & living room",
+    summary:
+      "Fullscreen launch fixed, setup wizard for RetroArch + ROMs, controllers screen, and Now Playing presence.",
+    highlights: [
+      "Detect / browse emulator path and ROM folder",
+      "Gamepad detection with live input mapping",
+      "Appwrite in-game status while you play",
+    ],
+  },
+  {
+    version: "0.1.0",
+    title: "First Windows dogfood",
+    summary:
+      "Initial NSIS installer — bring-your-own files only, no ROMs or BIOS bundled.",
+    highlights: [
+      "Packaged Electron console shell for Windows",
+      "GitHub Releases feed for future updates",
+      "BYO emulator + library foundation",
+    ],
+  },
+];
+
+export default function UpdatesView() {
+  const [open, setOpen] = useState<Record<string, boolean>>({
+    "0.2.5": true,
+    "0.2.0": false,
+    "0.1.0": false,
+  });
+
+  function toggle(version: string) {
+    setOpen((prev) => ({ ...prev, [version]: !prev[version] }));
+  }
+
+  return (
+    <SiteChrome active="updates" tone="console">
+      <div className="updates-page">
+        <section className="updates-hero">
+          <div className="updates-hero-inner mx-auto max-w-5xl px-5 py-16 md:px-8 md:py-20">
+            <div className="brand-mark-settle mb-6">
+              <VexisLogo variant="dark" layout="full" size="lg" />
+            </div>
+            <p className="font-mono text-[0.72rem] uppercase tracking-[0.22em] text-[#A5B4FC]">
+              VEXIS OS SYSTEM SOFTWARE
+            </p>
+            <h1
+              className="mt-3 max-w-[16ch] text-[clamp(2rem,5vw,3.1rem)] font-bold leading-[1.05] tracking-tight text-[#F8FAFC]"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Latest System Updates
+            </h1>
+            <p className="mt-4 max-w-[42ch] text-[1.02rem] leading-relaxed text-[#94A3B8]">
+              Release notes for the Windows console — player-friendly highlights
+              from what actually shipped.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta">
+                Download v{DESKTOP_VERSION}
+              </a>
+              <Link href="/#download" className="profile-ghost-btn">
+                Companion home
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        <div className="mx-auto max-w-5xl px-5 pb-20 md:px-8">
+          <article className="updates-featured animate-fade-up">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="font-mono text-[0.68rem] uppercase tracking-[0.18em] text-[#A5B4FC]">
+                  Featured · v{FEATURED.version}
+                </p>
+                <h2
+                  className="mt-2 text-2xl font-bold text-[#F8FAFC]"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  {FEATURED.title}
+                </h2>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#94A3B8]">
+                  {FEATURED.summary}
+                </p>
+              </div>
+              <a
+                href={DESKTOP_DOWNLOAD_URL}
+                className="vx-cta shrink-0 !px-3.5 !py-2 !text-[0.78rem]"
+              >
+                Get v{FEATURED.version}
+              </a>
+            </div>
+
+            <div className="updates-cats">
+              {FEATURED.groups?.map((g) => (
+                <div key={g.label} className="updates-cat">
+                  <h3 className="updates-cat-label">{g.label}</h3>
+                  <ul>
+                    {g.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </article>
+
+          <h2
+            className="mt-14 text-lg font-bold text-[#F8FAFC]"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            Earlier versions
+          </h2>
+          <p className="mt-1 text-sm text-[#94A3B8]">
+            Timeline of prior System Software drops.
+          </p>
+
+          <div className="updates-timeline mt-6">
+            {HISTORY.map((rel) => {
+              const isOpen = Boolean(open[rel.version]);
+              return (
+                <div key={rel.version} className="updates-acc">
+                  <button
+                    type="button"
+                    className="updates-acc-head"
+                    aria-expanded={isOpen}
+                    onClick={() => toggle(rel.version)}
+                  >
+                    <span className="updates-acc-ver">v{rel.version}</span>
+                    <span className="updates-acc-title">{rel.title}</span>
+                    <span className="updates-acc-chev" aria-hidden>
+                      {isOpen ? "−" : "+"}
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div className="updates-acc-body">
+                      <p>{rel.summary}</p>
+                      {rel.highlights && (
+                        <ul>
+                          {rel.highlights.map((h) => (
+                            <li key={h}>{h}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </SiteChrome>
+  );
+}
