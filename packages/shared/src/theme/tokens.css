@@ -1,34 +1,40 @@
 /**
  * Shared dark console theme tokens.
- * Xbox PC–inspired charcoal chrome; Vexis purple brand accent (#B84DFF).
+ * Locked logo palette: Obsidian / Electric Indigo; focus rings stay Vexis purple (#B84DFF).
  */
 :root {
-  /* Atmosphere — Xbox-like charcoal panels */
-  --console-bg-deep: #0b0d10;
-  --console-bg: #101216;
-  --console-bg-elevated: #181b21;
-  --console-bg-panel: #1f232b;
-  --console-surface-glow: rgba(184, 77, 255, 0.08);
+  /* Atmosphere — Obsidian console */
+  --console-bg-deep: #09090b;
+  --console-bg: #09090b;
+  --console-bg-elevated: #121216;
+  --console-bg-panel: #1a1b22;
+  --console-surface-glow: rgba(99, 102, 241, 0.1);
 
-  /* Brand accent — locked Vexis purple (not Xbox green as primary) */
+  /* Brand — Electric Indigo (logo X / fills / soft chrome) */
+  --console-brand: #6366f1;
+  --console-brand-deep: #4338ca;
+  --console-brand-bright: #818cf8;
+  --console-brand-soft: rgba(99, 102, 241, 0.14);
+
+  /* Focus accent — keep purple rings (do not use for purple slabs) */
   --console-accent: #b84dff;
   --console-accent-dim: #8b2fd9;
   --console-accent-bright: #d4a0ff;
-  --console-accent-secondary: #3d9eff;
+  --console-accent-secondary: #6366f1;
   --console-warn: #ffb020;
   --console-danger: #ff4d6a;
   --console-online: #3dff9a;
 
-  /* Text */
-  --console-text: #f2f2f2;
-  --console-text-muted: #a0a4ad;
-  --console-text-dim: #6b707a;
+  /* Text — white / slate */
+  --console-text: #ffffff;
+  --console-text-muted: #94a3b8;
+  --console-text-dim: #64748b;
 
-  /* Borders / focus — thick Xbox-console-style purple ring */
-  --console-border: rgba(242, 242, 242, 0.08);
-  --console-border-strong: rgba(184, 77, 255, 0.4);
+  /* Borders / focus — thick purple ring */
+  --console-border: rgba(255, 255, 255, 0.08);
+  --console-border-strong: rgba(99, 102, 241, 0.45);
   --console-focus-ring:
-    0 0 0 3px rgba(11, 13, 16, 0.95),
+    0 0 0 3px rgba(9, 9, 11, 0.95),
     0 0 0 7px #b84dff,
     0 0 28px rgba(184, 77, 255, 0.55);
 
@@ -45,9 +51,9 @@
   --console-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --console-duration: 220ms;
 
-  /* Shadows */
+  /* Shadows — indigo brand glow (not purple slabs) */
   --console-shadow-panel: 0 16px 48px rgba(0, 0, 0, 0.5);
-  --console-glow-accent: 0 0 28px rgba(184, 77, 255, 0.28);
+  --console-glow-accent: 0 0 28px rgba(99, 102, 241, 0.32);
 
   color-scheme: dark;
 }
@@ -62,9 +68,9 @@ body {
 .console-shell {
   min-height: 100%;
   background:
-    radial-gradient(ellipse 70% 45% at 15% -5%, rgba(184, 77, 255, 0.1), transparent 50%),
-    radial-gradient(ellipse 50% 35% at 95% 90%, rgba(61, 158, 255, 0.06), transparent 45%),
-    linear-gradient(180deg, var(--console-bg) 0%, var(--console-bg-deep) 100%);
+    radial-gradient(ellipse 70% 45% at 15% -5%, rgba(99, 102, 241, 0.12), transparent 50%),
+    radial-gradient(ellipse 50% 35% at 95% 90%, rgba(67, 56, 202, 0.08), transparent 45%),
+    linear-gradient(180deg, var(--console-bg-elevated) 0%, var(--console-bg-deep) 100%);
 }
 
 .console-brand {
@@ -82,7 +88,7 @@ body {
   padding: 0.75rem 1.35rem;
   border-radius: var(--console-radius-md);
   border: 1px solid transparent;
-  background: var(--console-accent);
+  background: var(--console-brand);
   color: #fff;
   font-family: var(--console-font-display);
   font-weight: 600;
@@ -96,7 +102,8 @@ body {
 
 .console-cta:hover {
   transform: translateY(-1px);
-  filter: brightness(1.08);
+  background: var(--console-brand-deep);
+  filter: brightness(1.05);
   box-shadow: var(--console-glow-accent);
 }
 

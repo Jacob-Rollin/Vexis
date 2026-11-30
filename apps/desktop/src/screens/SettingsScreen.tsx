@@ -389,7 +389,7 @@ export default function SettingsScreen({
             )}
 
             {notice && (
-              <p className="mt-6 text-sm text-console-accent-bright" role="status">
+              <p className="mt-6 text-sm text-console-brand-bright" role="status">
                 {notice}
               </p>
             )}

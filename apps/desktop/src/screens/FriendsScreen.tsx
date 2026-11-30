@@ -131,7 +131,7 @@ export default function FriendsScreen({ session, onOpenChat }: Props) {
       </form>
 
       {error && <p className="mb-4 text-sm text-console-danger">{error}</p>}
-      {notice && <p className="mb-4 text-sm text-console-accent-bright">{notice}</p>}
+      {notice && <p className="mb-4 text-sm text-console-brand-bright">{notice}</p>}
 
       {pending.length > 0 && (
         <Section title="Incoming">

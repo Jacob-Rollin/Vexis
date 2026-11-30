@@ -293,7 +293,7 @@ export default function AccountScreen({
       </section>
 
       {notice && (
-        <p className="text-sm text-console-accent-bright" role="status">
+        <p className="text-sm text-console-brand-bright" role="status">
           {notice}
         </p>
       )}

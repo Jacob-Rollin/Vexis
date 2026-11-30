@@ -93,7 +93,7 @@ export default function CompanionApp() {
               type="search"
               readOnly
               placeholder="Search for games, people, and more"
-              className="w-full rounded-full border border-[var(--line)] bg-[#f3f4f6] px-4 py-2 text-[0.82rem] text-[var(--muted)] outline-none focus:border-[var(--vx)] focus:ring-2 focus:ring-[rgba(184,77,255,0.2)]"
+              className="w-full rounded-full border border-[var(--line)] bg-[#f3f4f6] px-4 py-2 text-[0.82rem] text-[var(--muted)] outline-none focus:border-[var(--vx)] focus:ring-2 focus:ring-[rgba(99,102,241,0.2)]"
               title="Desktop app search — web companion is download + account"
             />
           </label>
@@ -167,8 +167,8 @@ export default function CompanionApp() {
             style={{
               background: `
                 radial-gradient(ellipse at 78% 42%, rgba(126,200,255,0.35) 0%, transparent 32%),
-                radial-gradient(circle at 62% 70%, rgba(184,77,255,0.18) 0%, transparent 40%),
-                linear-gradient(115deg, #070b14 0%, #101828 38%, #1a2840 100%)
+                radial-gradient(circle at 62% 70%, rgba(99,102,241,0.2) 0%, transparent 40%),
+                linear-gradient(115deg, #09090b 0%, #121216 38%, #1a1b22 100%)
               `,
             }}
           />
@@ -259,8 +259,8 @@ export default function CompanionApp() {
                 aria-hidden
                 style={{
                   background: `
-                    radial-gradient(circle at 30% 40%, rgba(184,77,255,0.18), transparent 45%),
-                    linear-gradient(145deg, #1a2030, #0a1018 55%, #121820)
+                    radial-gradient(circle at 30% 40%, rgba(99,102,241,0.2), transparent 45%),
+                    linear-gradient(145deg, #1a1b22, #09090b 55%, #121216)
                   `,
                 }}
               />

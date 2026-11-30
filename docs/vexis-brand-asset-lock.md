@@ -22,6 +22,19 @@ Do **NOT** write SVG polygons/paths, CSS shapes, or canvas drawings for the logo
 | `light` | Light Web | slate/indigo V + indigo X on `#F8FAFC` |
 | `mono` | Stamp | white line-art V+X |
 
+## Locked UI palette
+
+| Token | Hex | Role |
+| --- | --- | --- |
+| Obsidian | `#09090B` | Console deep / body bg |
+| Elevated | `#121216` | Elevated surfaces |
+| Electric Indigo | `#6366F1` | Brand fills, CTAs, soft chrome |
+| Deep Indigo | `#4338CA` | Brand hover / deep |
+| Wordmark / text | `#FFFFFF` / `#94A3B8` / `#0F172A` | Dark wordmark / muted / light ink |
+| Focus ring | `#B84DFF` | Console focus rings only (not purple slabs) |
+
+Cold desktop open always plays CRT boot settle (+ Sound A) before Who's Playing / shell. Mute silences sound only; reduced-motion shortens settle.
+
 ## Outputs
 
 `packages/shared/public/brand/` (mirrored to `apps/web/public/brand/` + `apps/desktop/public/brand/`):

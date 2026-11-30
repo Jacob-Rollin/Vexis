@@ -8,7 +8,7 @@ export const BOOT_SPLASH_MS = 5200;
 const SHORT_MS = 700;
 
 type Props = {
-  /** When true, skip Sound A. */
+  /** When true, skip Sound A only — splash always plays. */
   muted?: boolean;
   /** Fired once when settle finishes (held). */
   onComplete?: () => void;
@@ -24,6 +24,7 @@ function prefersReducedMotion(): boolean {
 
 /**
  * Locked boot splash — Anim D CRT settle + Sound A hum/chime.
+ * Always runs the visual settle; `muted` / reduced-motion only mute or shorten.
  * Uses `<VexisLogo>` PNG only. Overlay layers provide CRT look;
  * the mark itself is animated with opacity / transform only (no color filters).
  */
@@ -34,6 +35,10 @@ export default function BootSplash({
 }: Props) {
   const [phase, setPhase] = useState<"idle" | "playing" | "held">("idle");
   const doneRef = useRef(false);
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
   const reduced = prefersReducedMotion();
 
   useEffect(() => {
@@ -41,7 +46,7 @@ export default function BootSplash({
     let timer = 0;
 
     void (async () => {
-      if (!muted) await preloadBootSfx();
+      if (!mutedRef.current) await preloadBootSfx();
       if (cancelled) return;
 
       // Double rAF so CSS can catch .playing from a clean frame
@@ -49,7 +54,7 @@ export default function BootSplash({
         requestAnimationFrame(() => {
           if (cancelled) return;
           setPhase("playing");
-          void playBootSfx(muted || reduced);
+          void playBootSfx(mutedRef.current || reduced);
 
           const dur = reduced ? SHORT_MS : BOOT_SPLASH_MS;
           timer = window.setTimeout(() => {
@@ -57,7 +62,7 @@ export default function BootSplash({
             setPhase("held");
             if (!doneRef.current) {
               doneRef.current = true;
-              onComplete?.();
+              onCompleteRef.current?.();
             }
           }, dur);
         });
@@ -69,7 +74,8 @@ export default function BootSplash({
       window.clearTimeout(timer);
       stopBootSfx();
     };
-  }, [muted, reduced, onComplete]);
+    // Cold-open once per mount — do not restart when mute preference arrives late.
+  }, [reduced]);
 
   return (
     <div

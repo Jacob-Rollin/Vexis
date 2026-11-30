@@ -3,15 +3,17 @@
 @tailwind utilities;
 
 :root {
-  --vx: #b84dff;
-  --vx-deep: #8b2fd9;
-  --vx-soft: rgba(184, 77, 255, 0.12);
-  --bg: #f5f6f8;
+  /* Locked logo palette — Electric Indigo brand; light slate surfaces */
+  --vx: #6366f1;
+  --vx-deep: #4338ca;
+  --vx-soft: rgba(99, 102, 241, 0.12);
+  --vx-focus: #b84dff;
+  --bg: #f8fafc;
   --surf: #ffffff;
-  --line: #e4e7ec;
-  --text: #111418;
-  --muted: #667085;
-  --ink: #344054;
+  --line: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --ink: #334155;
   --danger: #d92d20;
   --warn: #b54708;
   --online: #16a34a;
@@ -20,7 +22,7 @@
   --font-mono: var(--font-plex-mono), "IBM Plex Mono", monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --radius: 10px;
-  --shadow: 0 12px 32px rgba(16, 24, 40, 0.08);
+  --shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
   color-scheme: light;
 }
 
@@ -56,12 +58,10 @@ body {
   from {
     opacity: 0;
     transform: scale(0.92);
-    filter: brightness(1.2);
   }
   to {
     opacity: 1;
     transform: scale(1);
-    filter: brightness(1);
   }
 }
 
@@ -123,7 +123,7 @@ body {
 
 .vx-tab.is-active {
   color: var(--text);
-  border-color: rgba(184, 77, 255, 0.35);
+  border-color: rgba(99, 102, 241, 0.35);
   background: var(--vx-soft);
 }
 
@@ -150,7 +150,7 @@ body {
 .vx-cta:hover {
   transform: translateY(-1px);
   background: var(--vx-deep);
-  box-shadow: 0 10px 28px rgba(184, 77, 255, 0.28);
+  box-shadow: 0 10px 28px rgba(99, 102, 241, 0.28);
 }
 
 .vx-cta:disabled {
@@ -176,7 +176,7 @@ body {
 }
 
 .vx-ghost:hover {
-  border-color: rgba(184, 77, 255, 0.45);
+  border-color: rgba(99, 102, 241, 0.45);
   color: var(--text);
 }
 
@@ -185,7 +185,7 @@ body {
   height: 4.25rem;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: #f0e7ff;
+  background: #eef2ff;
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -215,7 +215,7 @@ body {
 }
 
 .vx-status-chip.is-active {
-  border-color: rgba(184, 77, 255, 0.45);
+  border-color: rgba(99, 102, 241, 0.45);
   color: var(--text);
   box-shadow: 0 0 0 3px var(--vx-soft);
 }

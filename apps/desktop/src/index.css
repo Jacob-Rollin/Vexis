@@ -80,7 +80,7 @@ body,
   font-size: 0.72rem;
   letter-spacing: 0.28em;
   text-transform: uppercase;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
   margin-bottom: 0.65rem;
 }
 
@@ -151,7 +151,7 @@ body,
   font-family: var(--console-font-display);
   font-size: 2rem;
   font-weight: 650;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
 }
 
 .profile-picker-avatar img {
@@ -162,8 +162,8 @@ body,
 
 .profile-picker-avatar.is-add {
   border-style: dashed;
-  border-color: rgba(184, 77, 255, 0.45);
-  color: var(--console-accent-bright);
+  border-color: rgba(99, 102, 241, 0.45);
+  color: var(--console-brand-bright);
   font-size: 2.5rem;
   line-height: 1;
 }
@@ -215,7 +215,7 @@ body,
   font-size: 0.68rem;
   letter-spacing: 0.28em;
   text-transform: uppercase;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
   margin-bottom: 0.45rem;
 }
 
@@ -270,10 +270,10 @@ body,
     ),
     radial-gradient(
       ellipse 50% 40% at 55% 40%,
-      rgba(184, 77, 255, 0.06),
+      rgba(99, 102, 241, 0.06),
       transparent 60%
     ),
-    linear-gradient(165deg, #0c1218 0%, #0a0e12 48%, #080b0f 100%);
+    linear-gradient(165deg, #121216 0%, #09090b 48%, #09090b 100%);
   animation: console-atmosphere-drift 48s var(--console-ease) infinite alternate;
 }
 
@@ -534,8 +534,8 @@ body,
   bottom: 0.2rem;
   height: 3px;
   border-radius: 2px;
-  background: #b84dff;
-  box-shadow: 0 0 12px rgba(184, 77, 255, 0.55);
+  background: #6366f1;
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.55);
 }
 
 .console-primary-item.is-focused,
@@ -575,9 +575,9 @@ body,
   min-width: 1.35rem;
   padding: 0.15rem 0.4rem;
   border-radius: 0.35rem;
-  border: 1px solid rgba(184, 77, 255, 0.45);
-  background: rgba(184, 77, 255, 0.15);
-  color: var(--console-accent-bright);
+  border: 1px solid rgba(99, 102, 241, 0.45);
+  background: rgba(99, 102, 241, 0.15);
+  color: var(--console-brand-bright);
   font-weight: 700;
 }
 
@@ -592,8 +592,8 @@ body,
   white-space: nowrap;
   padding: 0.35rem 0.7rem;
   border-radius: var(--console-radius-pill);
-  border: 1px solid rgba(184, 77, 255, 0.35);
-  background: rgba(184, 77, 255, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  background: rgba(99, 102, 241, 0.12);
   color: var(--console-text);
   font-size: 0.75rem;
 }
@@ -602,8 +602,8 @@ body,
   width: 0.45rem;
   height: 0.45rem;
   border-radius: 999px;
-  background: var(--console-accent);
-  box-shadow: 0 0 8px rgba(184, 77, 255, 0.8);
+  background: var(--console-brand);
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.8);
 }
 
 /* —— Console Home (Starfield-style) —— */
@@ -618,9 +618,9 @@ body,
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 55% 50% at 70% 35%, rgba(184, 77, 255, 0.22), transparent 60%),
+    radial-gradient(ellipse 55% 50% at 70% 35%, rgba(99, 102, 241, 0.22), transparent 60%),
     radial-gradient(ellipse 40% 40% at 20% 70%, rgba(61, 158, 255, 0.12), transparent 55%),
-    linear-gradient(160deg, #141821 0%, #0b0d10 55%, #07090c 100%);
+    linear-gradient(160deg, #121216 0%, #09090b 55%, #09090b 100%);
   background-size: cover;
   background-position: center;
   filter: saturate(1.05);
@@ -744,7 +744,7 @@ body,
   width: 100%;
   aspect-ratio: 16 / 10;
   background:
-    linear-gradient(135deg, rgba(184, 77, 255, 0.35), transparent 55%),
+    linear-gradient(135deg, rgba(99, 102, 241, 0.35), transparent 55%),
     linear-gradient(225deg, rgba(61, 158, 255, 0.2), transparent 50%),
     #12151c;
   overflow: hidden;
@@ -769,7 +769,7 @@ body,
   font-size: 0.85rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
 }
 
 .home-tile-caption {
@@ -802,14 +802,14 @@ body,
   gap: 0.45rem;
   min-height: 100%;
   padding: 1.25rem 1rem;
-  background: rgba(184, 77, 255, 0.1);
+  background: rgba(99, 102, 241, 0.1);
   border-style: dashed;
-  border-color: rgba(184, 77, 255, 0.35);
+  border-color: rgba(99, 102, 241, 0.35);
 }
 
 .home-tile-glyph {
   font-size: 1.4rem;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
 }
 
 .home-tile.is-focused,
@@ -869,7 +869,7 @@ body,
   font-size: 0.65rem;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
 }
 
 .friends-overlay-top h2 {
@@ -927,7 +927,7 @@ body,
   place-items: center;
   font-family: var(--console-font-display);
   font-size: 1.15rem;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
   flex-shrink: 0;
   padding: 0;
 }
@@ -958,7 +958,7 @@ body,
   height: 7.5rem;
   font-size: 2.5rem;
   border-width: 3px;
-  border-color: rgba(184, 77, 255, 0.55);
+  border-color: rgba(99, 102, 241, 0.55);
 }
 
 .console-avatar img {
@@ -1115,7 +1115,7 @@ body,
 }
 
 .account-menu-item.is-active {
-  background: rgba(184, 77, 255, 0.1);
+  background: rgba(99, 102, 241, 0.1);
 }
 
 /* Xbox guide focus — thick purple ring on the selected row */
@@ -1185,7 +1185,7 @@ body,
 .friends-rail-id {
   border: 0;
   background: transparent;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
   font-family: var(--console-font-mono);
   font-size: 0.62rem;
   max-width: 7.5rem;
@@ -1292,7 +1292,7 @@ body,
   place-items: center;
   flex-shrink: 0;
   font-size: 0.8rem;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
 }
 
 .friends-rail-avatar img {
@@ -1349,7 +1349,7 @@ body,
 .friends-rail-actions button {
   border: 0;
   background: transparent;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
   font-size: 0.68rem;
   padding: 0;
   cursor: pointer;
@@ -1445,8 +1445,8 @@ body,
 
 .settings-cat.is-active {
   color: var(--console-text);
-  background: rgba(184, 77, 255, 0.14);
-  border-color: rgba(184, 77, 255, 0.35);
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(99, 102, 241, 0.35);
 }
 
 .settings-content {
@@ -1482,7 +1482,7 @@ body,
 }
 
 .settings-toggle input {
-  accent-color: var(--console-accent);
+  accent-color: var(--console-brand);
   width: 1.05rem;
   height: 1.05rem;
 }
@@ -1511,7 +1511,7 @@ body,
   border-radius: var(--console-radius-lg);
   border: 1px solid var(--console-border);
   background:
-    radial-gradient(ellipse at 0% 0%, rgba(184, 77, 255, 0.16), transparent 45%),
+    radial-gradient(ellipse at 0% 0%, rgba(99, 102, 241, 0.16), transparent 45%),
     rgba(24, 27, 33, 0.75);
 }
 
@@ -1531,7 +1531,7 @@ body,
   margin-top: 0.45rem;
   border: 0;
   background: transparent;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
   font-family: var(--console-font-mono);
   font-size: 0.85rem;
   cursor: pointer;
@@ -1579,9 +1579,9 @@ body,
 }
 
 .console-tab.is-active {
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
   border-color: var(--console-border-strong);
-  background: rgba(184, 77, 255, 0.1);
+  background: rgba(99, 102, 241, 0.1);
 }
 
 .console-field {
@@ -1612,7 +1612,7 @@ body,
 
 .console-field input[type="range"] {
   padding: 0.35rem 0;
-  accent-color: var(--console-accent);
+  accent-color: var(--console-brand);
 }
 
 .console-ghost-btn {
@@ -1679,7 +1679,7 @@ body,
 }
 
 .console-status-dot.status-in_game {
-  background: var(--console-accent);
+  background: var(--console-brand);
 }
 
 .console-status-dot.status-offline {
@@ -1715,7 +1715,7 @@ body,
   aspect-ratio: 16 / 10;
   border-radius: var(--console-radius-sm);
   background:
-    linear-gradient(135deg, rgba(184, 77, 255, 0.28), transparent 55%),
+    linear-gradient(135deg, rgba(99, 102, 241, 0.28), transparent 55%),
     linear-gradient(225deg, rgba(61, 158, 255, 0.16), transparent 50%),
     var(--console-bg-deep);
   margin-bottom: 0.35rem;
@@ -1795,7 +1795,7 @@ body,
 }
 
 .library-tab.is-active {
-  background: rgba(184, 77, 255, 0.2);
+  background: rgba(99, 102, 241, 0.2);
   color: var(--console-text);
 }
 
@@ -1839,7 +1839,7 @@ body,
 }
 
 .library-view-toggle button.is-active {
-  background: rgba(184, 77, 255, 0.18);
+  background: rgba(99, 102, 241, 0.18);
   color: var(--console-text);
 }
 
@@ -1877,7 +1877,7 @@ body,
   position: relative;
   aspect-ratio: 3 / 4;
   background:
-    linear-gradient(160deg, rgba(184, 77, 255, 0.2), transparent 50%),
+    linear-gradient(160deg, rgba(99, 102, 241, 0.2), transparent 50%),
     linear-gradient(20deg, rgba(61, 158, 255, 0.12), transparent 45%),
     var(--console-bg-deep);
 }
@@ -1896,7 +1896,7 @@ body,
   font-size: 0.6rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
   background: rgba(7, 10, 15, 0.78);
   border: 1px solid var(--console-border);
   border-radius: var(--console-radius-sm);
@@ -1956,7 +1956,7 @@ body,
   font-family: var(--console-font-mono);
   font-size: 0.55rem;
   text-transform: uppercase;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
 }
 
 .library-list-art img {
@@ -2054,9 +2054,9 @@ body,
   font-family: var(--console-font-mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
   background:
-    radial-gradient(circle at 30% 20%, rgba(184, 77, 255, 0.28), transparent 45%),
+    radial-gradient(circle at 30% 20%, rgba(99, 102, 241, 0.28), transparent 45%),
     radial-gradient(circle at 70% 80%, rgba(61, 158, 255, 0.16), transparent 50%),
     var(--console-bg-deep);
 }
@@ -2231,8 +2231,8 @@ body,
 }
 
 .chat-peer.is-active {
-  background: rgba(184, 77, 255, 0.12);
-  color: var(--console-accent-bright);
+  background: rgba(99, 102, 241, 0.12);
+  color: var(--console-brand-bright);
 }
 
 .chat-thread {
@@ -2267,7 +2267,7 @@ body,
 
 .chat-bubble.is-mine {
   align-self: flex-end;
-  background: rgba(184, 77, 255, 0.16);
+  background: rgba(99, 102, 241, 0.16);
   border-color: var(--console-border-strong);
 }
 
@@ -2321,7 +2321,7 @@ body,
 
 .avatar-pool-item.is-selected {
   border-color: var(--console-border-strong);
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
   box-shadow: var(--console-glow-accent);
 }
 
@@ -2358,7 +2358,7 @@ body,
   border-radius: var(--console-radius-lg);
   border: 1px solid var(--console-border-strong);
   background:
-    radial-gradient(ellipse at 0% 0%, rgba(184, 77, 255, 0.14), transparent 42%),
+    radial-gradient(ellipse at 0% 0%, rgba(99, 102, 241, 0.14), transparent 42%),
     var(--console-bg-panel);
   box-shadow: var(--console-shadow-panel);
   overflow: hidden;
@@ -2387,8 +2387,8 @@ body,
 }
 
 .setup-dot.is-on {
-  background: var(--console-accent);
-  box-shadow: 0 0 0 3px rgba(184, 77, 255, 0.2);
+  background: var(--console-brand);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
 }
 
 .setup-body {
@@ -2416,8 +2416,8 @@ body,
 .setup-code {
   font-family: var(--console-font-mono);
   font-size: 0.78em;
-  color: var(--console-accent-bright);
-  background: rgba(184, 77, 255, 0.1);
+  color: var(--console-brand-bright);
+  background: rgba(99, 102, 241, 0.1);
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
 }
@@ -2444,8 +2444,8 @@ body,
 }
 
 .setup-detect-item:hover {
-  border-color: rgba(184, 77, 255, 0.45);
-  background: rgba(184, 77, 255, 0.08);
+  border-color: rgba(99, 102, 241, 0.45);
+  background: rgba(99, 102, 241, 0.08);
 }
 
 .setup-detect-path {
@@ -2471,9 +2471,9 @@ body,
   margin: 0 1rem;
   padding: 0.75rem 1rem;
   border-radius: var(--console-radius-md);
-  border: 1px solid rgba(184, 77, 255, 0.35);
+  border: 1px solid rgba(99, 102, 241, 0.35);
   background:
-    linear-gradient(90deg, rgba(184, 77, 255, 0.16), rgba(20, 24, 32, 0.92) 42%);
+    linear-gradient(90deg, rgba(99, 102, 241, 0.16), rgba(20, 24, 32, 0.92) 42%);
   position: relative;
   overflow: hidden;
 }
@@ -2484,7 +2484,7 @@ body,
   top: 0;
   bottom: 0;
   width: 3px;
-  background: var(--console-accent);
+  background: var(--console-brand);
   animation: now-playing-pulse 1.6s ease-in-out infinite;
 }
 
@@ -2509,7 +2509,7 @@ body,
   font-size: 0.62rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
 }
 
 .now-playing-title {
@@ -2549,9 +2549,9 @@ body,
   max-width: 12rem;
   padding: 0.35rem 0.7rem;
   border-radius: var(--console-radius-pill);
-  border: 1px solid rgba(184, 77, 255, 0.4);
-  background: rgba(184, 77, 255, 0.12);
-  color: var(--console-accent-bright);
+  border: 1px solid rgba(99, 102, 241, 0.4);
+  background: rgba(99, 102, 241, 0.12);
+  color: var(--console-brand-bright);
   font-size: 0.72rem;
   font-weight: 600;
   overflow: hidden;
@@ -2593,7 +2593,7 @@ body,
 }
 
 .controllers-seg button.is-active {
-  background: rgba(184, 77, 255, 0.18);
+  background: rgba(99, 102, 241, 0.18);
   color: var(--console-text);
 }
 
@@ -2662,8 +2662,8 @@ body,
 }
 
 .cmap-callout.is-lit .cmap-callout-glyph {
-  color: var(--console-accent-bright);
-  border-color: rgba(184, 77, 255, 0.55);
+  color: var(--console-brand-bright);
+  border-color: rgba(99, 102, 241, 0.55);
 }
 
 .cmap-callout-glyph {
@@ -2721,7 +2721,7 @@ body,
 }
 
 .cmap-svg-glow {
-  fill: rgba(184, 77, 255, 0.08);
+  fill: rgba(99, 102, 241, 0.08);
 }
 
 .cmap-svg-leader {
@@ -2733,8 +2733,8 @@ body,
 .cmap-svg-ring.is-on,
 .cmap-svg-face.is-on,
 .cmap-svg-line.is-on {
-  stroke: var(--console-accent-bright);
-  filter: drop-shadow(0 0 4px rgba(184, 77, 255, 0.45));
+  stroke: var(--console-brand-bright);
+  filter: drop-shadow(0 0 4px rgba(99, 102, 241, 0.45));
 }
 
 .cmap-svg-tiny,
@@ -2809,7 +2809,7 @@ body,
 }
 
 .cmap-dpad-list li.is-lit {
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
 }
 
 .cmap-dpad-arrow {
@@ -2839,7 +2839,7 @@ body,
 }
 
 .cmap-face-row.is-lit .cmap-face-action {
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
 }
 
 .cmap-face-dot {
@@ -2931,7 +2931,7 @@ body,
 }
 
 .cmap-live {
-  color: var(--console-accent-bright);
+  color: var(--console-brand-bright);
   font-family: var(--console-font-mono);
   font-size: 0.65rem;
 }
@@ -3006,7 +3006,7 @@ body,
   z-index: 1;
   width: min(52rem, 100%);
   padding: 1rem 1.15rem 1.25rem;
-  border: 1px solid rgba(184, 77, 255, 0.28);
+  border: 1px solid rgba(99, 102, 241, 0.28);
   border-radius: 1rem 1rem 0.75rem 0.75rem;
   background: linear-gradient(
     180deg,
@@ -3107,8 +3107,8 @@ body,
 }
 
 .osk-key.is-done {
-  border-color: rgba(184, 77, 255, 0.45);
-  background: rgba(184, 77, 255, 0.16);
+  border-color: rgba(99, 102, 241, 0.45);
+  background: rgba(99, 102, 241, 0.16);
 }
 
 .osk-key.is-active,

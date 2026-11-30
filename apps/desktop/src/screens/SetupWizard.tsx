@@ -230,7 +230,7 @@ export default function SetupWizard({
 
               {detected.length > 0 ? (
                 <div className="setup-detect-list">
-                  <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-accent-bright">
+                  <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-brand-bright">
                     Detected
                   </p>
                   {detected.map((d) => (
@@ -273,7 +273,7 @@ export default function SetupWizard({
               </div>
 
               {settings?.emulatorPath ? (
-                <p className="mt-4 break-all font-mono text-xs text-console-accent-bright">
+                <p className="mt-4 break-all font-mono text-xs text-console-brand-bright">
                   Current: {settings.emulatorPath}
                 </p>
               ) : null}
@@ -353,7 +353,7 @@ export default function SetupWizard({
                 Choose ROM folder…
               </button>
               {romCount > 0 && (
-                <p className="mt-3 text-sm text-console-accent-bright">
+                <p className="mt-3 text-sm text-console-brand-bright">
                   {romCount} titles added this scan.
                 </p>
               )}
@@ -459,7 +459,7 @@ export default function SetupWizard({
           )}
 
           {notice && (
-            <p className="mt-4 text-sm text-console-accent-bright" role="status">
+            <p className="mt-4 text-sm text-console-brand-bright" role="status">
               {notice}
             </p>
           )}

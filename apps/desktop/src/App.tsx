@@ -38,6 +38,10 @@ function rememberFromSession(session: AuthSession): void {
   });
 }
 
+/**
+ * Cold desktop session: CRT boot splash always plays first (before Who's Playing /
+ * shell). Mute only silences Sound A; reduced-motion shortens settle — neither skips.
+ */
 export default function App() {
   const [load, setLoad] = useState<LoadState>("loading");
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -45,15 +49,26 @@ export default function App() {
   const [consoleActive, setConsoleActive] = useState(false);
   const [authView, setAuthView] = useState<AuthView | null>(null);
   const [bootDone, setBootDone] = useState(false);
-  const [muteBoot, setMuteBoot] = useState(false);
+  /** null until settings resolve so Sound A respects mute from first play. */
+  const [muteBoot, setMuteBoot] = useState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void window.retroConsole?.settings?.get().then((s) => {
-      if (!cancelled && s) setMuteBoot(Boolean(s.muteBootSound));
-    });
+    void (async () => {
+      try {
+        const s = await window.retroConsole?.settings?.get();
+        if (!cancelled) setMuteBoot(Boolean(s?.muteBootSound));
+      } catch {
+        if (!cancelled) setMuteBoot(false);
+      }
+    })();
+    // Browser/dev without preload: don't block boot forever
+    const fallback = window.setTimeout(() => {
+      if (!cancelled) setMuteBoot((m) => (m === null ? false : m));
+    }, 400);
     return () => {
       cancelled = true;
+      window.clearTimeout(fallback);
     };
   }, []);
 
@@ -117,10 +132,15 @@ export default function App() {
     setAuthView({ mode: "sign-in", email: profile.email });
   }
 
+  // Cold open: Obsidian hold until mute pref known, then full CRT settle.
   if (!bootDone) {
     return (
       <main className="console-shell flex h-full flex-col">
-        <BootSplash muted={muteBoot} onComplete={onBootComplete} />
+        {muteBoot === null ? (
+          <div className="flex flex-1 bg-[#09090b]" aria-hidden />
+        ) : (
+          <BootSplash muted={muteBoot} onComplete={onBootComplete} />
+        )}
         <UpdatePrompt />
       </main>
     );
