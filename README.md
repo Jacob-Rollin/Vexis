@@ -63,7 +63,7 @@ pnpm build:web
 pnpm build:desktop
 ```
 
-`pnpm build:web` (alias `pnpm build:pages`) writes a **static export** to `apps/web/out` (`next.config.ts` → `output: "export"`). Live Cloudflare project is **Workers Builds** `vexis` — `apps/web/wrangler.toml` uses `[assets] directory = "./out"`. **Paste settings:** [`docs/cloudflare-pages.md`](docs/cloudflare-pages.md) — Root `apps/web`; Build as documented; **Deploy = `npx wrangler deploy`** (not `echo` — that leaves Hello World).
+`pnpm build:web` (alias `pnpm build:pages`) writes a **static export** to `apps/web/out` (`next.config.ts` → `output: "export"`). Live Cloudflare project is **Workers Builds** `vexis` — `apps/web/wrangler.toml` uses `name = "vexis"` + `[assets] directory = "./out"`. **Paste settings:** [`docs/cloudflare-pages.md`](docs/cloudflare-pages.md) — Root `apps/web`; **Deploy = `npx wrangler deploy --config wrangler.toml`** (bare deploy triggers OpenNext/workspace fail; `echo` leaves Hello World).
 
 ## Windows desktop installer (electron-builder)
 
