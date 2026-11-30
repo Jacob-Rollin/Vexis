@@ -136,4 +136,22 @@ Game-tied Medals (`unlock_type: game`) are schema-ready; out of v1 until stable 
 
 Requires `APPWRITE_API_KEY` with databases + functions scopes (or `appwrite login`).
 
-**Pinned showcase:** re-run `setup-medals.sh` (no `--seed` needed) to add `profiles.pinned_medals` string-array if the project already had Medals schema.
+**Pinned showcase:** if Cloud returns `Unknown attribute: "pinned_medals"`, add the attribute (API key via env only — never argv):
+
+```bash
+export APPWRITE_API_KEY='…'   # databases.write on project 6b0cc6c7002339fafca8
+./appwrite/medals/add-pinned-medals.sh
+# or: ./appwrite/medals/setup-medals.sh
+```
+
+REST equivalent:
+
+```bash
+curl -sX POST "$APPWRITE_ENDPOINT/databases/vexis/collections/profiles/attributes/string" \
+  -H "X-Appwrite-Project: $APPWRITE_PROJECT_ID" \
+  -H "X-Appwrite-Key: $APPWRITE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"key":"pinned_medals","size":64,"required":false,"array":true}'
+```
+
+Until the attribute is available, the web client keeps showcase pins in `localStorage` and does not show a red error.

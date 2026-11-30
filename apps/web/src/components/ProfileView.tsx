@@ -58,9 +58,44 @@ const STATUS_LABEL: Record<ProfileStatus, string> = {
   offline: "Offline",
 };
 
+/** Local fallback until Appwrite `profiles.pinned_medals` exists on Cloud. */
+const PINNED_LOCAL_KEY = "vexis.profile.pinnedMedals";
+
 function slotsFromPinned(ids: string[] | null | undefined): PinnedSlot[] {
   const cleaned = (ids ?? []).filter(Boolean).slice(0, 3);
   return [cleaned[0] ?? null, cleaned[1] ?? null, cleaned[2] ?? null];
+}
+
+function readLocalPinned(userId: string): PinnedSlot[] {
+  if (typeof window === "undefined") return [null, null, null];
+  try {
+    const raw = window.localStorage.getItem(`${PINNED_LOCAL_KEY}.${userId}`);
+    if (!raw) return [null, null, null];
+    const parsed = JSON.parse(raw) as PinnedSlot[];
+    return slotsFromPinned(parsed.filter(Boolean) as string[]);
+  } catch {
+    return [null, null, null];
+  }
+}
+
+function writeLocalPinned(userId: string, slots: PinnedSlot[]) {
+  if (typeof window === "undefined") return;
+  try {
+    const ids = slots.filter((id): id is string => Boolean(id)).slice(0, 3);
+    window.localStorage.setItem(
+      `${PINNED_LOCAL_KEY}.${userId}`,
+      JSON.stringify(ids),
+    );
+  } catch {
+    // ignore quota / private mode
+  }
+}
+
+function resolvePinnedSlots(profile: Profile): PinnedSlot[] {
+  if (profile.pinned_medals?.length) {
+    return slotsFromPinned(profile.pinned_medals);
+  }
+  return readLocalPinned(profile.id);
 }
 
 function formatMemberSince(iso?: string): string {
@@ -198,7 +233,7 @@ export default function ProfileView({ username }: Props) {
             return;
           }
           setProfile(found);
-          setPinned(slotsFromPinned(found.pinned_medals));
+          setPinned(resolvePinnedSlots(found));
           await refreshMedals(found.id);
           try {
             const [fr, gl] = await Promise.all([
@@ -223,7 +258,7 @@ export default function ProfileView({ username }: Props) {
         }
 
         setProfile(sess.profile);
-        setPinned(slotsFromPinned(sess.profile.pinned_medals));
+        setPinned(resolvePinnedSlots(sess.profile));
         await refreshMedals(sess.user.$id);
         try {
           const [fr, gl] = await Promise.all([
@@ -413,13 +448,11 @@ export default function ProfileView({ username }: Props) {
       });
       setProfile(updated);
       setSession({ user: session.user, profile: updated });
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not save pinned Medals — ensure Appwrite pinned_medals exists",
-      );
-      setPinned(slotsFromPinned(profile.pinned_medals));
+      writeLocalPinned(profile.id, next);
+    } catch {
+      // Cloud may not have `pinned_medals` yet — keep optimistic UI + localStorage.
+      // Never surface Appwrite "Unknown attribute" as a red banner.
+      writeLocalPinned(profile.id, next);
     } finally {
       setPinBusy(false);
     }

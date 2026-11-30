@@ -1,0 +1,138 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { signOut, type AuthSession } from "@retro-gaming/shared";
+import { getAppwrite } from "../lib/appwrite";
+
+type Props = {
+  session: AuthSession;
+  /** When session changes after sign-out. */
+  onSessionChange?: (session: AuthSession | null) => void;
+  /** Highlight when on /profile or menu open. */
+  active?: boolean;
+  /** Console (dark) chrome variant. */
+  tone?: "light" | "console";
+  /** Optional fallback avatar when profile has none. */
+  avatarFallbackSrc?: string | null;
+  /** Always show VX pill (default true). */
+  showZeroVx?: boolean;
+};
+
+/**
+ * Circular avatar + name + VX badge. Click opens glass menu:
+ * Profile → /profile, Sign Out → Appwrite session delete → /.
+ */
+export default function AccountPill({
+  session,
+  onSessionChange,
+  active = false,
+  tone = "light",
+  avatarFallbackSrc = null,
+  showZeroVx = true,
+}: Props) {
+  const router = useRouter();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const displayName =
+    session.profile?.display_name ||
+    session.profile?.username ||
+    session.user.name ||
+    session.user.email ||
+    "Account";
+
+  const avatarUrl = session.profile?.avatar_url || avatarFallbackSrc;
+  const vxScore = session.profile?.vx_score ?? 0;
+  const showVx = showZeroVx || vxScore > 0;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onDoc(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  async function handleSignOut() {
+    const clients = getAppwrite();
+    if (!clients) return;
+    setSigningOut(true);
+    try {
+      await signOut(clients);
+      onSessionChange?.(null);
+      setMenuOpen(false);
+      router.push("/");
+    } catch {
+      setMenuOpen(false);
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
+  return (
+    <div className="relative" ref={menuRef}>
+      <button
+        type="button"
+        className={`profile-pill${tone === "console" ? " profile-pill--console" : ""}${
+          active || menuOpen ? " is-active" : ""
+        }`}
+        aria-label="Account menu"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onClick={() => setMenuOpen((open) => !open)}
+      >
+        <span className="profile-pill-avatar" aria-hidden>
+          {avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatarUrl} alt="" width={28} height={28} />
+          ) : (
+            <span className="profile-pill-avatar-fallback">
+              {displayName.slice(0, 1).toUpperCase()}
+            </span>
+          )}
+        </span>
+        <span className="profile-pill-name">{displayName}</span>
+        {showVx ? (
+          <span className="profile-pill-vx" title={`${vxScore} VX`}>
+            <span>VX</span>
+            <span>{vxScore}</span>
+          </span>
+        ) : null}
+      </button>
+      {menuOpen && (
+        <div className="profile-pill-menu" role="menu" aria-label="Account">
+          <Link
+            href="/profile"
+            role="menuitem"
+            className="profile-pill-menu-item"
+            onClick={() => setMenuOpen(false)}
+          >
+            Profile
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            className="profile-pill-menu-item"
+            onClick={handleSignOut}
+            disabled={signingOut}
+          >
+            {signingOut ? "Signing out…" : "Sign Out"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
