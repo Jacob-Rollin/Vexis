@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   getSession,
+  signOut,
   VexisLogo,
   type AuthSession,
 } from "@retro-gaming/shared";
@@ -25,7 +26,7 @@ type LoadState = "loading" | "ready";
 
 /**
  * Shared top nav + optional auth dialog for companion routes.
- * Profile pill navigates to `/profile` (no profile modal).
+ * Profile pill opens a glass menu (Profile / Sign Out) — not a modal.
  */
 export default function SiteChrome({
   children,
@@ -38,6 +39,9 @@ export default function SiteChrome({
   const [session, setSession] = useState<AuthSession | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>("sign-in");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const dialogTitleId = useId();
   const consoleTone = tone === "console";
 
@@ -72,6 +76,24 @@ export default function SiteChrome({
     return () => window.removeEventListener("keydown", onKey);
   }, [authOpen]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onDoc(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
   function openAuth(mode: AuthMode) {
     setAuthMode(mode);
     setAuthOpen(true);
@@ -83,6 +105,22 @@ export default function SiteChrome({
     router.push("/profile");
   }
 
+  async function handleSignOut() {
+    const clients = getAppwrite();
+    if (!clients) return;
+    setSigningOut(true);
+    try {
+      await signOut(clients);
+      setSession(null);
+      setMenuOpen(false);
+      router.push("/");
+    } catch {
+      setMenuOpen(false);
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
   const displayName =
     session?.profile?.display_name ||
     session?.profile?.username ||
@@ -91,6 +129,7 @@ export default function SiteChrome({
     "Account";
 
   const avatarUrl = session?.profile?.avatar_url;
+  const vxScore = session?.profile?.vx_score ?? 0;
 
   const navClass = (key: typeof active) =>
     `site-nav-link${active === key ? " is-active" : ""}`;
@@ -165,28 +204,59 @@ export default function SiteChrome({
               Get app
             </a>
             {load === "ready" && session ? (
-              <Link
-                href="/profile"
-                className={`inline-flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-[0.8rem] font-semibold shadow-sm transition ${
-                  consoleTone
-                    ? "border-white/15 bg-[#121216] text-[#F8FAFC] hover:border-[#6366F1]"
-                    : "border-[var(--line)] bg-white text-[var(--text)] hover:border-[var(--vx)]"
-                }${active === "profile" ? " ring-2 ring-[rgba(99,102,241,0.35)]" : ""}`}
-                aria-label="Your profile"
-              >
-                <span
-                  className="inline-flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-[var(--vx-soft)] text-[0.75rem] font-bold text-[var(--vx-deep)]"
-                  aria-hidden
+              <div className="relative" ref={menuRef}>
+                <button
+                  type="button"
+                  className={`profile-pill${consoleTone ? " profile-pill--console" : ""}${
+                    active === "profile" || menuOpen ? " is-active" : ""
+                  }`}
+                  aria-label="Account menu"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((open) => !open)}
                 >
-                  {avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    displayName.slice(0, 1).toUpperCase()
-                  )}
-                </span>
-                <span className="max-w-[7rem] truncate">{displayName}</span>
-              </Link>
+                  <span className="profile-pill-avatar" aria-hidden>
+                    {avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={avatarUrl} alt="" />
+                    ) : (
+                      <span className="profile-pill-avatar-fallback">
+                        {displayName.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                  </span>
+                  <span className="profile-pill-name">{displayName}</span>
+                  <span className="profile-pill-vx" title={`${vxScore} VX`}>
+                    <span>VX</span>
+                    <span>{vxScore}</span>
+                  </span>
+                </button>
+                {menuOpen && (
+                  <div
+                    className="profile-pill-menu"
+                    role="menu"
+                    aria-label="Account"
+                  >
+                    <Link
+                      href="/profile"
+                      role="menuitem"
+                      className="profile-pill-menu-item"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      Profile
+                    </Link>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="profile-pill-menu-item"
+                      onClick={handleSignOut}
+                      disabled={signingOut}
+                    >
+                      {signingOut ? "Signing out…" : "Sign Out"}
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <>
                 <button

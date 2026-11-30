@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import type { MedalCatalogEntry } from "../types";
 import { MEDAL_INDIGO, MEDAL_TIER_COLORS } from "../medals/catalog";
+import { MedalBadge } from "./MedalBadge";
 
 export type MedalsFilter =
   | "all"
@@ -101,9 +102,14 @@ export function MedalsShowcase({
                 style={{ "--medal-tier": color } as CSSProperties}
                 data-console-focus={`medal-${medal.id}`}
               >
-                <div className="medals-showcase-icon" aria-hidden>
-                  {secretLocked ? "?" : medal.icon_name.slice(0, 1).toUpperCase()}
-                </div>
+                <MedalBadge
+                  medalId={medal.id}
+                  iconName={medal.icon_name}
+                  tier={medal.tier}
+                  size={18}
+                  secretLocked={secretLocked}
+                  className="medals-showcase-icon"
+                />
                 <div className="medals-showcase-meta">
                   <p className="medals-showcase-name">
                     {secretLocked ? "Secret Medal" : medal.title}

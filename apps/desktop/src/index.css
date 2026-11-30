@@ -3686,6 +3686,24 @@ body,
   pointer-events: none;
 }
 
+.medal-badge {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  border: 2px solid var(--medal-tier, #94a3b8);
+  background: color-mix(in srgb, var(--medal-tier, #94a3b8) 18%, #121216);
+  box-sizing: border-box;
+}
+
+.medal-badge.is-apex {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--medal-tier) 40%, transparent),
+    0 0 18px color-mix(in srgb, var(--medal-tier) 35%, transparent);
+}
+
 .medal-toast-icon {
   position: relative;
   flex-shrink: 0;
@@ -3699,6 +3717,11 @@ body,
   color: #fff;
   font-family: var(--console-font-display);
   font-weight: 700;
+}
+
+.medal-toast .medal-badge.medal-toast-icon {
+  width: 2.75rem;
+  height: 2.75rem;
 }
 
 .medal-toast-icon.is-apex {
@@ -3931,9 +3954,14 @@ body,
   place-items: center;
   flex-shrink: 0;
   background: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 20%, #09090b);
-  border: 1px solid var(--medal-tier, var(--medal-indigo));
+  border: 2px solid var(--medal-tier, var(--medal-indigo));
   font-family: var(--console-font-display);
   font-weight: 700;
+}
+
+.medals-showcase .medal-badge.medals-showcase-icon {
+  width: 2.4rem;
+  height: 2.4rem;
 }
 
 .medals-showcase-name {

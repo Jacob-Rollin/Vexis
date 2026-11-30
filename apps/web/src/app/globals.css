@@ -298,6 +298,10 @@ body {
   background: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 22%, #121216);
   font-weight: 700;
 }
+.medal-toast .medal-badge.medal-toast-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+}
 .medal-toast-kicker {
   margin: 0;
   font-size: 0.62rem;
@@ -353,8 +357,12 @@ body {
 .medals-showcase-card.is-locked { opacity: 0.72; }
 .medals-showcase-icon {
   width: 2.4rem; height: 2.4rem; border-radius: 999px; display: grid; place-items: center;
-  border: 1px solid var(--medal-tier, var(--medal-indigo)); font-weight: 700; flex-shrink: 0;
+  border: 2px solid var(--medal-tier, var(--medal-indigo)); font-weight: 700; flex-shrink: 0;
   background: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 12%, #fff);
+}
+.medals-showcase .medal-badge.medals-showcase-icon {
+  width: 2.4rem;
+  height: 2.4rem;
 }
 .medals-showcase-name { margin: 0; font-weight: 600; font-size: 0.92rem; }
 .medals-showcase-desc { margin: 0.2rem 0 0; font-size: 0.78rem; color: var(--muted); }
@@ -435,6 +443,80 @@ body {
 .profile-pill-vx span:first-child {
   color: #6366f1;
   font-weight: 700;
+}
+
+.profile-pill--console {
+  background: #121216;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.profile-pill.is-active {
+  border-color: rgba(99, 102, 241, 0.7);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+}
+
+.profile-pill-avatar-fallback {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.2);
+  color: #c7d2fe;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.profile-pill-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.45rem);
+  z-index: 50;
+  min-width: 11.5rem;
+  padding: 0.35rem;
+  border-radius: 0.75rem;
+  background: #121216;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(12px);
+}
+
+.profile-pill-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.profile-pill-menu-item:hover {
+  background: rgba(99, 102, 241, 0.16);
+  color: #fff;
+}
+
+.medal-badge {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  border: 2px solid var(--medal-tier, #94a3b8);
+  background: color-mix(in srgb, var(--medal-tier, #94a3b8) 18%, #121216);
+  box-sizing: border-box;
+}
+
+.medal-badge.is-apex {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--medal-tier) 40%, transparent),
+    0 0 18px color-mix(in srgb, var(--medal-tier) 35%, transparent);
 }
 
 .hero-eyebrow {
@@ -898,14 +980,22 @@ body {
   position: relative;
   flex-shrink: 0;
 }
+.profile-avatar-backdrop {
+  display: grid;
+  place-items: center;
+  width: 128px;
+  height: 128px;
+  border-radius: 999px;
+  background: #16161d;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.45);
+}
 .profile-avatar {
   width: 112px;
   height: 112px;
   border-radius: 999px;
   object-fit: cover;
-  border: 3px solid #121216;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.55);
-  background: #121216;
+  border: 3px solid #16161d;
+  background: #16161d;
 }
 .profile-avatar--fallback {
   display: grid;
@@ -1066,14 +1156,69 @@ body {
   gap: 0.35rem;
 }
 .profile-pinned-icon {
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 999px;
-  border: 2px solid #6366f1;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+.profile-pinned-slot .medal-badge.profile-pinned-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.profile-overview-grid {
+  margin-top: 1.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  gap: 1rem;
+}
+@media (max-width: 860px) {
+  .profile-overview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.profile-overview-activity,
+.profile-overview-squad {
+  padding: 1rem;
+  border-radius: 14px;
+  background: #121216;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.profile-activity-list,
+.profile-squad-list {
+  list-style: none;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.profile-activity-row,
+.profile-squad-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  background: rgba(9, 9, 11, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  text-decoration: none;
+  color: inherit;
+}
+.profile-activity-badge {
+  width: 2.1rem;
+  height: 2.1rem;
+}
+.profile-activity-milestone {
   display: grid;
   place-items: center;
-  font-weight: 700;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 999px;
   background: rgba(99, 102, 241, 0.15);
+  color: #a5b4fc;
+  font-size: 0.7rem;
+}
+.profile-squad-empty {
+  text-align: left;
 }
 .profile-pinned-title { margin: 0; font-weight: 600; color: #f8fafc; }
 .profile-pinned-meta {
@@ -1244,7 +1389,8 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 }
 .profile-page .medals-showcase-name { color: #f8fafc; }
 .profile-page .medals-showcase-desc { color: #94a3b8; }
-.profile-page .medals-showcase-icon {
+.profile-page .medals-showcase-icon,
+.profile-page .medal-badge.medals-showcase-icon {
   background: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 18%, #121216);
   color: #f8fafc;
 }

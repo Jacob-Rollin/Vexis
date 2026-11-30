@@ -25,6 +25,7 @@ type ProfileDoc = Models.Document & {
   is_pro?: boolean;
   vx_score?: number | null;
   sync_level?: number | null;
+  pinned_medals?: string[] | null;
 };
 
 type FriendshipDoc = Models.Document & {
@@ -57,6 +58,14 @@ type GameLibraryDoc = Models.Document & {
   ra_game_id?: number | null;
 };
 
+function mapPinnedMedals(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((id) => (typeof id === "string" ? id.trim() : ""))
+    .filter(Boolean)
+    .slice(0, 3);
+}
+
 function mapProfile(doc: Models.Document): Profile {
   const d = doc as ProfileDoc;
   return {
@@ -72,6 +81,7 @@ function mapProfile(doc: Models.Document): Profile {
     is_pro: Boolean(d.is_pro),
     vx_score: Number(d.vx_score ?? 0),
     sync_level: Math.max(1, Number(d.sync_level ?? 1)),
+    pinned_medals: mapPinnedMedals(d.pinned_medals),
     created_at: d.$createdAt,
     updated_at: d.$updatedAt,
   };
@@ -137,6 +147,8 @@ export type ProfilePatch = {
   current_game_title?: string | null;
   current_console?: string | null;
   ra_username?: string | null;
+  /** Up to 3 Medal catalog ids for the public showcase. */
+  pinned_medals?: string[];
 };
 
 /** Patch owner profile fields (presence, avatar URL, display name, RA username). */
