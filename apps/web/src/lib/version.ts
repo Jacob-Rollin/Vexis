@@ -6,16 +6,12 @@ export const VEXIS_DESKTOP_VERSION = "0.2.7" as const;
 
 /**
  * Windows download CTA target (shared by hero, SiteChrome, /updates, bottom CTA).
- *
- * Points at `/releases/latest` so CTAs always resolve to the newest **published**
- * GitHub Release (drafts are invisible). After `v0.2.7` is published, that URL
- * serves the current NSIS installer. Direct asset (optional one-click .exe):
- * `https://github.com/Jacob-Rollin/Vexis/releases/download/v${VEXIS_DESKTOP_VERSION}/Vexis-${VEXIS_DESKTOP_VERSION}-win-x64.exe`
+ * Direct NSIS `.exe` — CTAs must start the install download, not open the releases page.
  */
 export const DESKTOP_DOWNLOAD_URL =
-  "https://github.com/Jacob-Rollin/Vexis/releases/latest" as const;
+  `https://github.com/Jacob-Rollin/Vexis/releases/download/v${VEXIS_DESKTOP_VERSION}/Vexis-${VEXIS_DESKTOP_VERSION}-win-x64.exe` as const;
 
-/** Latest published release page (draft tags are not public). */
+/** Latest published release page (notes / changelog — not used by download CTAs). */
 export const DESKTOP_RELEASE_NOTES_URL =
   "https://github.com/Jacob-Rollin/Vexis/releases/latest" as const;
 
