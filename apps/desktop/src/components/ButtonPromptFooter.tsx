@@ -104,7 +104,11 @@ function promptsForScreen(
       };
     case "library":
       return {
-        left: [menu],
+        left: [
+          menu,
+          { glyph: keys.shoulders, label: "Tabs" },
+          { glyph: keys.triggers, label: "Filter" },
+        ],
         right: [
           { glyph: keys.faceWest, label: "Filter" },
           { glyph: keys.faceNorth, label: "Sort by" },
@@ -196,7 +200,7 @@ function promptsForScreen(
       };
     default:
       return {
-        left: [menu],
+        left: [menu, { glyph: keys.shoulders, label: "Tabs" }],
         right: [
           { glyph: keys.confirm, label: "Select" },
           { glyph: keys.back, label: "Back" },

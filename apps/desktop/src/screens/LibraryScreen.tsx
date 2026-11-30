@@ -24,7 +24,7 @@ type Props = {
   onAddFolder: () => void;
   onAddFiles: () => void;
   busy?: boolean;
-  /** Controlled filter (shell LB/RB + X). */
+  /** Controlled filter (shell LT/RT + X). */
   filterId?: LibraryFilterId;
   onFilterIdChange?: (id: LibraryFilterId) => void;
   /** Controlled sort (shell Y). */
@@ -217,7 +217,7 @@ export default function LibraryScreen({
           aria-label="Library filters"
         >
           <span className="library-lb-hint" aria-hidden>
-            LB
+            LT
           </span>
           <div className="library-lb-tabs-scroll" data-console-scroll-row>
             {tabs.map((tab) => {
@@ -239,7 +239,7 @@ export default function LibraryScreen({
             })}
           </div>
           <span className="library-lb-hint" aria-hidden>
-            RB
+            RT
           </span>
         </div>
 

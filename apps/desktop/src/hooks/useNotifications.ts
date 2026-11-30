@@ -29,6 +29,16 @@ function mergeUnique(items: ShellNotification[]): ShellNotification[] {
   );
 }
 
+/** Pending friend requests always count toward the gold bell. */
+function countBellUnread(
+  items: ShellNotification[],
+  userId: string,
+): number {
+  const pendingFriends = items.filter((i) => i.kind === "friend_request").length;
+  const others = items.filter((i) => i.kind !== "friend_request");
+  return pendingFriends + countUnread(others, userId);
+}
+
 /**
  * Aggregate unread shell notifications: pending friend requests, chats,
  * session invites, and local Medal unlocks.
@@ -62,6 +72,7 @@ export function useNotifications({ session, enabled = true }: Options) {
               body: `${name} wants to be friends`,
               createdAt:
                 row.friendship.created_at ?? new Date().toISOString(),
+              friendshipId: row.friendship.id,
             });
           }
         }
@@ -97,7 +108,7 @@ export function useNotifications({ session, enabled = true }: Options) {
 
     const next = mergeUnique([...local, ...remote]);
     setItems(next);
-    setUnread(countUnread(next, userId));
+    setUnread(countBellUnread(next, userId));
   }, [userId]);
 
   useEffect(() => {
@@ -116,11 +127,12 @@ export function useNotifications({ session, enabled = true }: Options) {
   }, [enabled, refresh]);
 
   const markAllSeen = useCallback(() => {
-    markNotificationsSeen(
-      userId,
-      items.map((i) => i.id),
-    );
-    setUnread(0);
+    // Friend requests stay on the gold bell until Accept / Deny.
+    const seenIds = items
+      .filter((i) => i.kind !== "friend_request")
+      .map((i) => i.id);
+    markNotificationsSeen(userId, seenIds);
+    setUnread(countBellUnread(items, userId));
   }, [items, userId]);
 
   return { items, unread, refresh, markAllSeen };
