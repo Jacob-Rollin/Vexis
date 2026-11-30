@@ -2,10 +2,13 @@ import type { NextConfig } from "next";
 import path from "node:path";
 
 /**
- * Static export for Cloudflare Pages dogfood.
+ * Static export for Cloudflare Workers Builds (static assets) dogfood.
  * Auth + Appwrite run entirely in the browser — no Next server required.
- * Pages settings: docs/cloudflare-pages.md (root directory apps/web, output `out`).
- * Do not add a root wrangler.toml — that makes CF run `wrangler deploy` on the workspace.
+ * Dashboard: docs/cloudflare-pages.md
+ *   Root directory: apps/web
+ *   Build → apps/web/out
+ *   Deploy command: npx wrangler deploy  (NOT echo — echo leaves Hello World)
+ * Config: apps/web/wrangler.toml → name = "vexis", [assets] directory = "./out"
  */
 const nextConfig: NextConfig = {
   transpilePackages: ["@retro-gaming/shared"],

@@ -1,44 +1,38 @@
-# Deploy `apps/web` to Cloudflare Pages
+# Deploy `apps/web` to Cloudflare (Workers Builds + static assets)
 
-**Pages only — not Workers.** Do **not** run `npx wrangler deploy` (or any Workers deploy) at the monorepo root. That hits pnpm workspace detection and fails with:
+Jacob’s live Cloudflare project is **Workers Builds** script **`vexis`** (dashboard path `workers/services/view/vexis`), not a classic Pages Git project. New Cloudflare “Pages” flows often create Workers Builds. A **Hello World** site means the Worker still has the starter script and the deploy step never uploaded `apps/web/out`.
 
-> Cloudflare application detection logic has been run in the root of a workspace instead of targeting a specific project.
-
-There is **no** root `wrangler.toml` on purpose. Phase 2 uses a **static export** of the Next.js companion (`output: "export"` → `apps/web/out`). Auth is browser → Appwrite; no Next server on Pages.
+Repo config: `apps/web/wrangler.toml` — Worker name `vexis`, `[assets] directory = "./out"`.  
+Next: `apps/web/next.config.ts` has `output: "export"` → build writes **`apps/web/out`**.
 
 Repo: https://github.com/Jacob-Rollin/vexis
 
 ---
 
-## Exact settings to paste (dashboard)
+## Exact settings to paste (Workers Builds dashboard)
 
-[Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Pages** → **Connect to Git** → `Jacob-Rollin/vexis`.
-
-Use a **Pages** project (Git integration). If the UI offers “Workers” / `wrangler deploy`, skip that path.
-
-### Recommended (root directory = `apps/web`)
+[Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **`vexis`** → **Settings** → **Build** (or Connect to Git if not linked).
 
 | Setting | Paste this |
 |---------|------------|
-| **Project name** | `vexis-web` (or any unique name) |
-| **Production branch** | `main` (or `cursor/phase-2-min-dogfood-a40a` for a preview project) |
-| **Framework preset** | **None** |
 | **Root directory** | `apps/web` |
 | **Build command** | `cd ../.. && corepack enable && pnpm install --filter @retro-gaming/web... && pnpm --filter @retro-gaming/web build` |
-| **Build output directory** | `out` |
-| **Deploy command** | *(leave empty — Pages uploads `out` automatically)* |
+| **Deploy command** | `npx wrangler deploy` |
+| **Build watch paths** (optional) | include `apps/web/**`, `packages/shared/**` |
+
+**Do not** set Deploy to `echo Deploying static Pages output` (or any echo). That skips asset upload and leaves Hello World.  
+**Do not** use `pages_build_output_dir` with Workers Builds — use `[assets]` (already in `apps/web/wrangler.toml`).  
+**Do not** run `npx wrangler deploy` at the monorepo root without `-c` / Root directory `apps/web` (workspace detection error).
 
 ### Alternative (root directory = repo `/`)
 
-Only if the dashboard won’t accept `apps/web` as root:
-
 | Setting | Paste this |
 |---------|------------|
-| **Framework preset** | **None** |
-| **Root directory** | *(empty / repository root)* |
+| **Root directory** | *(empty / `/`)* |
 | **Build command** | `corepack enable && pnpm install --filter @retro-gaming/web... && pnpm --filter @retro-gaming/web build` |
-| **Build output directory** | `apps/web/out` |
-| **Deploy command** | *(leave empty)* |
+| **Deploy command** | `npx wrangler deploy -c apps/web/wrangler.toml` |
+
+If you use this alternative, change `[assets] directory` in `apps/web/wrangler.toml` to `./apps/web/out` **or** keep Root directory = `apps/web` (recommended) so `./out` stays correct.
 
 ### Environment variables (Production + Preview)
 
@@ -49,26 +43,36 @@ NEXT_PUBLIC_APPWRITE_PROJECT_ID=6b0cc6c7002339fafca8
 NEXT_PUBLIC_APPWRITE_DATABASE_ID=vexis
 ```
 
-Do **not** set `APPWRITE_API_KEY` on Pages.
+Do **not** set `APPWRITE_API_KEY` on Cloudflare.
 
-`--filter @retro-gaming/web...` installs the web app + `@retro-gaming/shared` only — **Electron / `apps/desktop` are skipped**, so Pages does not need Wine or Electron.
+`--filter @retro-gaming/web...` installs web + `@retro-gaming/shared` only — **Electron is skipped**.
+
+---
+
+## Why Hello World appeared
+
+1. Workers Builds created a starter Worker (Hello World).
+2. Deploy command was `echo …` (or never ran `wrangler deploy` with `[assets]`).
+3. Fix: set Deploy to `npx wrangler deploy`, Root `apps/web`, merge this config, **Retry deployment**.
+
+After a good deploy the site should show the **Vexis** companion (sign-in), not Hello World.
 
 ---
 
 ## After deploy
 
-1. Copy the `*.pages.dev` hostname (**no** `https://`).
+1. Copy the `*.workers.dev` (or custom) hostname (**no** `https://`).
 2. Appwrite → **Auth** → **Settings** → **Platforms** → **Web** → add that hostname (keep `localhost` for local).
 
 ---
 
-## Why not OpenNext / next-on-pages yet
+## Classic Pages (optional)
 
-Static export is enough for first dogfood (client-side Appwrite). If later you need Next Route Handlers on the edge, switch off `output: "export"` and adopt `@opennextjs/cloudflare` or `@cloudflare/next-on-pages` — that is a separate change.
+If you create a separate **Pages** Git project instead of Workers Builds: Framework **None**, Root `apps/web`, Build same as above, **Build output directory** `out`, Deploy **empty**. Prefer fixing the existing **`vexis`** Workers Builds project so the live URL stops serving Hello World.
 
 ---
 
-## Local check (same artifact Pages serves)
+## Local check
 
 ```bash
 corepack enable
@@ -78,13 +82,9 @@ pnpm --filter @retro-gaming/web build
 npx --yes serve apps/web/out
 ```
 
-### Manual upload (optional — still Pages, not Workers)
-
-From a machine where Jacob is logged into Cloudflare:
+### Manual upload (Jacob logged into Cloudflare)
 
 ```bash
 pnpm --filter @retro-gaming/web build
-npx wrangler pages deploy apps/web/out --project-name=vexis-web
+cd apps/web && npx wrangler deploy
 ```
-
-Never: `npx wrangler deploy` at the repo root.
