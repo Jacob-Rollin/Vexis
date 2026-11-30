@@ -25,12 +25,14 @@ export function crc32(buf: Buffer): string {
   return ((crc ^ 0xffffffff) >>> 0).toString(16).padStart(8, "0");
 }
 
-/** Hash ROM contents (CRC32 + SHA-1). Large files stream in chunks. */
+/** Hash ROM contents (CRC32 + SHA-1 + MD5). Large files stream in chunks. */
 export function hashRomFile(filePath: string): {
   crc32: string;
   sha1: string;
+  md5: string;
 } {
   const sha1 = crypto.createHash("sha1");
+  const md5 = crypto.createHash("md5");
   let crc = 0xffffffff;
   const fd = fs.openSync(filePath, "r");
   try {
@@ -39,6 +41,7 @@ export function hashRomFile(filePath: string): {
     while ((bytes = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
       const slice = buf.subarray(0, bytes);
       sha1.update(slice);
+      md5.update(slice);
       for (let i = 0; i < bytes; i++) {
         crc = CRC_TABLE[(crc ^ slice[i]!) & 0xff]! ^ (crc >>> 8);
       }
@@ -49,6 +52,7 @@ export function hashRomFile(filePath: string): {
   return {
     crc32: ((crc ^ 0xffffffff) >>> 0).toString(16).padStart(8, "0"),
     sha1: sha1.digest("hex"),
+    md5: md5.digest("hex"),
   };
 }
 
@@ -56,13 +60,37 @@ function coversRoot(): string {
   return path.join(app.getPath("userData"), "covers");
 }
 
-export function coverFileForGame(gameId: string): string | null {
-  const dir = coversRoot();
-  if (!fs.existsSync(dir)) return null;
+function bannersRoot(): string {
+  return path.join(app.getPath("userData"), "banners");
+}
+
+function findCachedArt(root: string, gameId: string): string | null {
+  if (!fs.existsSync(root)) return null;
   const match = fs
-    .readdirSync(dir)
+    .readdirSync(root)
     .find((name) => name === gameId || name.startsWith(`${gameId}.`));
-  return match ? path.join(dir, match) : null;
+  return match ? path.join(root, match) : null;
+}
+
+export function coverFileForGame(gameId: string): string | null {
+  return findCachedArt(coversRoot(), gameId);
+}
+
+export function bannerFileForGame(gameId: string): string | null {
+  return findCachedArt(bannersRoot(), gameId);
+}
+
+function clearArtForGame(root: string, gameId: string): void {
+  if (!fs.existsSync(root)) return;
+  for (const name of fs.readdirSync(root)) {
+    if (name === gameId || name.startsWith(`${gameId}.`)) {
+      try {
+        fs.unlinkSync(path.join(root, name));
+      } catch {
+        // ignore
+      }
+    }
+  }
 }
 
 /** Copy a user-picked image into the local covers cache. */
@@ -79,16 +107,7 @@ export function storeCoverImage(
       : ext
     : ".png";
   fs.mkdirSync(coversRoot(), { recursive: true });
-  // Clear prior covers for this game.
-  for (const name of fs.readdirSync(coversRoot())) {
-    if (name === gameId || name.startsWith(`${gameId}.`)) {
-      try {
-        fs.unlinkSync(path.join(coversRoot(), name));
-      } catch {
-        // ignore
-      }
-    }
-  }
+  clearArtForGame(coversRoot(), gameId);
   const dest = path.join(coversRoot(), `${gameId}${safeExt}`);
   fs.copyFileSync(sourcePath, dest);
   return {
@@ -121,55 +140,163 @@ export function findSidecarCover(romPath: string): string | null {
   return null;
 }
 
-/** Libretro thumbnail system folder names (Named_Boxarts). */
-const LIBRETRO_SYSTEM: Record<string, string> = {
-  ".nes": "Nintendo - Nintendo Entertainment System",
-  ".fds": "Nintendo - Nintendo Entertainment System",
-  ".smc": "Nintendo - Super Nintendo Entertainment System",
-  ".sfc": "Nintendo - Super Nintendo Entertainment System",
-  ".n64": "Nintendo - Nintendo 64",
-  ".z64": "Nintendo - Nintendo 64",
-  ".v64": "Nintendo - Nintendo 64",
-  ".gb": "Nintendo - Game Boy",
-  ".gbc": "Nintendo - Game Boy Color",
-  ".gba": "Nintendo - Game Boy Advance",
-  ".nds": "Nintendo - Nintendo DS",
-  ".dsi": "Nintendo - Nintendo DS",
-  ".md": "Sega - Mega Drive - Genesis",
-  ".gen": "Sega - Mega Drive - Genesis",
-  ".smd": "Sega - Mega Drive - Genesis",
-  ".sms": "Sega - Master System - Mark III",
-  ".gg": "Sega - Game Gear",
+/**
+ * Libretro thumbnail GitHub repos (Named_* packs).
+ * thumbnails.libretro.com is often incomplete; raw.githubusercontent.com is the
+ * durable source used by many retro UIs. Aspect: Boxarts ≈ 3:4 (library tiles /
+ * profile shelf); Titles ≈ wide title treatment for hero/banner wash.
+ */
+const LIBRETRO_REPO: Record<string, string> = {
+  ".nes": "Nintendo_-_Nintendo_Entertainment_System",
+  ".fds": "Nintendo_-_Nintendo_Entertainment_System",
+  ".unf": "Nintendo_-_Nintendo_Entertainment_System",
+  ".smc": "Nintendo_-_Super_Nintendo_Entertainment_System",
+  ".sfc": "Nintendo_-_Super_Nintendo_Entertainment_System",
+  ".fig": "Nintendo_-_Super_Nintendo_Entertainment_System",
+  ".swc": "Nintendo_-_Super_Nintendo_Entertainment_System",
+  ".n64": "Nintendo_-_Nintendo_64",
+  ".z64": "Nintendo_-_Nintendo_64",
+  ".v64": "Nintendo_-_Nintendo_64",
+  ".gb": "Nintendo_-_Game_Boy",
+  ".gbc": "Nintendo_-_Game_Boy_Color",
+  ".gba": "Nintendo_-_Game_Boy_Advance",
+  ".nds": "Nintendo_-_Nintendo_DS",
+  ".dsi": "Nintendo_-_Nintendo_DS",
+  ".3ds": "Nintendo_-_Nintendo_3DS",
+  ".cia": "Nintendo_-_Nintendo_3DS",
+  ".md": "Sega_-_Mega_Drive_-_Genesis",
+  ".gen": "Sega_-_Mega_Drive_-_Genesis",
+  ".smd": "Sega_-_Mega_Drive_-_Genesis",
+  ".sms": "Sega_-_Master_System_-_Mark_III",
+  ".gg": "Sega_-_Game_Gear",
+  ".pce": "NEC_-_PC_Engine_-_TurboGrafx_16",
+  ".iso": "Sony_-_PlayStation",
+  ".cue": "Sony_-_PlayStation",
+  ".chd": "Sony_-_PlayStation",
+  ".pbp": "Sony_-_PlayStation_Portable",
+  ".cso": "Sony_-_PlayStation_Portable",
+};
+
+export type LibretroArtKind = "boxart" | "banner";
+
+const ART_FOLDER: Record<LibretroArtKind, string> = {
+  boxart: "Named_Boxarts",
+  banner: "Named_Titles",
 };
 
 function sanitizeLibretroName(title: string): string {
-  // Libretro Named_* uses the DAT name; filenames often already match closely.
   return title
     .replace(/[_\.]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
+/** DAT-style name candidates — try regions because packs are named that way. */
+export function libretroNameCandidates(title: string): string[] {
+  const base = sanitizeLibretroName(title);
+  if (!base || base.length < 2) return [];
+  const regions = [
+    "",
+    " (USA)",
+    " (Europe)",
+    " (Japan)",
+    " (World)",
+    " (Europe) (En,Fr,De)",
+    " (Europe) (En,Fr,De,Es,It)",
+    " (USA, Europe)",
+    " (Japan, USA)",
+  ];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const region of regions) {
+    const name = `${base}${region}`;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    out.push(name);
+  }
+  return out;
+}
+
+function libretroRawUrl(
+  repo: string,
+  folder: string,
+  name: string,
+): string {
+  const encoded = encodeURIComponent(`${name}.png`).replace(/%20/g, "%20");
+  return `https://raw.githubusercontent.com/libretro-thumbnails/${repo}/master/${folder}/${encoded}`;
+}
+
+async function headOk(url: string): Promise<boolean> {
+  try {
+    const res = await net.fetch(url, {
+      method: "HEAD",
+      headers: { "User-Agent": "Vexis/1.0 (desktop; personal-library)" },
+    });
+    if (res.ok) return true;
+    // Some CDNs reject HEAD — try a ranged GET.
+    if (res.status === 403 || res.status === 405) {
+      const get = await net.fetch(url, {
+        method: "GET",
+        headers: {
+          "User-Agent": "Vexis/1.0 (desktop; personal-library)",
+          Range: "bytes=0-0",
+        },
+      });
+      return get.ok || get.status === 206;
+    }
+  } catch {
+    // offline / blocked
+  }
+  return false;
+}
+
 /**
- * Best-effort Named_Boxarts fetch. Only returns a URL when HEAD succeeds —
- * still filename-based, so prefer sidecar / manual cover / Appwrite when unsure.
+ * Best-effort Libretro Named_* URL. Filename + region heuristics only —
+ * prefer sidecar / manual cover when unsure.
  */
+export async function tryLibretroArtUrl(
+  title: string,
+  extension: string,
+  kind: LibretroArtKind = "boxart",
+): Promise<string | null> {
+  const repo = LIBRETRO_REPO[extension.toLowerCase()];
+  if (!repo) return null;
+  const folder = ART_FOLDER[kind];
+  for (const name of libretroNameCandidates(title)) {
+    const url = libretroRawUrl(repo, folder, name);
+    if (await headOk(url)) return url;
+  }
+  return null;
+}
+
+/** @deprecated Use tryLibretroArtUrl(..., "boxart") */
 export async function tryLibretroBoxartUrl(
   title: string,
   extension: string,
 ): Promise<string | null> {
-  const system = LIBRETRO_SYSTEM[extension.toLowerCase()];
-  if (!system) return null;
-  const name = sanitizeLibretroName(title);
-  if (!name || name.length < 2) return null;
-  const url = `https://thumbnails.libretro.com/${encodeURIComponent(system)}/Named_Boxarts/${encodeURIComponent(name)}.png`;
+  return tryLibretroArtUrl(title, extension, "boxart");
+}
+
+async function cacheRemoteArt(
+  root: string,
+  gameId: string,
+  url: string,
+  schemeHost: "local" | "banner",
+): Promise<string | null> {
   try {
-    const res = await net.fetch(url, { method: "HEAD" });
-    if (res.ok) return url;
+    const res = await net.fetch(url, {
+      headers: { "User-Agent": "Vexis/1.0 (desktop; personal-library)" },
+    });
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    fs.mkdirSync(root, { recursive: true });
+    clearArtForGame(root, gameId);
+    const dest = path.join(root, `${gameId}.png`);
+    fs.writeFileSync(dest, buf);
+    return `vexis-art://${schemeHost}/${gameId}`;
   } catch {
-    // Offline / blocked egress — ignore.
+    return null;
   }
-  return null;
 }
 
 /**
@@ -179,17 +306,15 @@ export async function cacheRemoteCover(
   gameId: string,
   url: string,
 ): Promise<string | null> {
-  try {
-    const res = await net.fetch(url);
-    if (!res.ok) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    fs.mkdirSync(coversRoot(), { recursive: true });
-    const dest = path.join(coversRoot(), `${gameId}.png`);
-    fs.writeFileSync(dest, buf);
-    return `vexis-art://local/${gameId}`;
-  } catch {
-    return null;
-  }
+  return cacheRemoteArt(coversRoot(), gameId, url, "local");
+}
+
+/** Download a remote banner / title art into the local cache. */
+export async function cacheRemoteBanner(
+  gameId: string,
+  url: string,
+): Promise<string | null> {
+  return cacheRemoteArt(bannersRoot(), gameId, url, "banner");
 }
 
 /** Must run before app.ready. */
@@ -208,27 +333,20 @@ export function registerCoverArtScheme(): void {
   ]);
 }
 
-/** Handle vexis-art://local/<gameId> after app.ready. */
+function resolveArtRequest(requestUrl: string): string | null {
+  const u = new URL(requestUrl);
+  const host = u.hostname; // local | banner
+  const id = decodeURIComponent(u.pathname.replace(/^\//, ""));
+  if (!id) return null;
+  if (host === "banner") return bannerFileForGame(id);
+  return coverFileForGame(id);
+}
+
+/** Handle vexis-art://local/<gameId> and vexis-art://banner/<gameId>. */
 export function installCoverArtProtocol(): void {
   protocol.handle("vexis-art", (request) => {
     try {
-      const u = new URL(request.url);
-      const gameId = decodeURIComponent(
-        u.pathname.replace(/^\//, "") || u.hostname,
-      );
-      if (!gameId || gameId === "local") {
-        // vexis-art://local/ID → host local, path /ID
-        const id =
-          u.hostname === "local"
-            ? decodeURIComponent(u.pathname.replace(/^\//, ""))
-            : gameId;
-        const file = coverFileForGame(id);
-        if (!file) {
-          return new Response("Not found", { status: 404 });
-        }
-        return net.fetch(pathToFileURL(file).href);
-      }
-      const file = coverFileForGame(gameId);
+      const file = resolveArtRequest(request.url);
       if (!file) {
         return new Response("Not found", { status: 404 });
       }

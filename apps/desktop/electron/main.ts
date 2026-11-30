@@ -16,8 +16,13 @@ import {
   registerCoverArtScheme,
 } from "./cover-art";
 import {
+  stopLibraryFolderWatches,
+  syncLibraryFolderWatches,
+} from "./folder-watch";
+import {
   addRomFiles,
   enrichCoverArt,
+  enrichGameMedia,
   enrichMetadata,
   loadLibrary,
   patchGameMeta,
@@ -27,6 +32,11 @@ import {
   setCoverFromFile,
   type LocalGame,
 } from "./library";
+import {
+  enqueueGameScrape,
+  enqueueMany,
+  enqueueMissingScrapes,
+} from "./scraper-queue";
 import {
   getActiveEmulatorSession,
   isEmulatorRunning,
@@ -317,6 +327,9 @@ function registerIpc() {
       if (typeof partial?.vexisOwnsGuide === "boolean") {
         guideOwnership?.setEnabled(next.vexisOwnsGuide);
       }
+      if (partial?.libraryFolders) {
+        syncLibraryFolderWatches(next.libraryFolders);
+      }
       return next;
     },
   );
@@ -377,7 +390,14 @@ function registerIpc() {
     if (result.canceled || result.filePaths.length === 0) {
       return { cancelled: true as const };
     }
+    const before = new Set(loadLibrary().map((g) => g.id));
     const scan = scanRomFolder(result.filePaths[0]!);
+    syncLibraryFolderWatches();
+    const addedIds = scan.games
+      .filter((g) => !before.has(g.id))
+      .map((g) => g.id);
+    if (addedIds.length > 0) enqueueMany(addedIds);
+    else enqueueMissingScrapes(32);
     return { cancelled: false as const, ...scan };
   });
 
@@ -398,8 +418,15 @@ function registerIpc() {
     if (result.canceled || result.filePaths.length === 0) {
       return { cancelled: true as const };
     }
+    const before = new Set(loadLibrary().map((g) => g.id));
     const games = addRomFiles(result.filePaths);
-    return { cancelled: false as const, games, added: result.filePaths.length };
+    const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
+    if (addedIds.length > 0) enqueueMany(addedIds);
+    return {
+      cancelled: false as const,
+      games,
+      added: result.filePaths.length,
+    };
   });
 
   ipcMain.handle("library:remove", (_e, gameId: string) => removeGame(gameId));
@@ -414,6 +441,10 @@ function registerIpc() {
           LocalGame,
           | "remoteGameId"
           | "coverArtUrl"
+          | "coverRemoteUrl"
+          | "bannerArtUrl"
+          | "bannerRemoteUrl"
+          | "raGameId"
           | "title"
           | "consoleSystem"
           | "developer"
@@ -433,9 +464,18 @@ function registerIpc() {
     enrichCoverArt(gameId),
   );
 
+  ipcMain.handle("library:enrich-media", (_e, gameId: string) =>
+    enrichGameMedia(gameId),
+  );
+
   ipcMain.handle("library:enrich-metadata", (_e, gameId: string) =>
     enrichMetadata(gameId),
   );
+
+  ipcMain.handle("library:queue-scrape", (_e, gameId: string) => {
+    enqueueGameScrape(String(gameId || ""));
+    return true;
+  });
 
   ipcMain.handle("library:pick-cover", async (_e, gameId: string) => {
     if (!mainWindow) return { cancelled: true as const };
@@ -496,6 +536,9 @@ app.whenReady().then(() => {
   createWindow();
   setupAutoUpdater(() => mainWindow);
   registerGuideShortcut();
+  syncLibraryFolderWatches();
+  // Quiet background fill for existing library rows missing art / RA ids.
+  enqueueMissingScrapes(48);
 
   guideOwnership = attachGuideOwnership({
     getWindow: () => mainWindow,
@@ -521,6 +564,7 @@ app.whenReady().then(() => {
 });
 
 app.on("will-quit", () => {
+  stopLibraryFolderWatches();
   guideOwnership?.ignoreNextMinimize();
   guideOwnership?.dispose();
   guideOwnership = null;

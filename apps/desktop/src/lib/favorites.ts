@@ -1,3 +1,6 @@
+import type { AppwriteClients } from "@retro-gaming/shared";
+import { syncFavoriteToCloud } from "./userGamesSync";
+
 const KEY_PREFIX = "vexis.favorites.";
 
 function storageKey(userId: string): string {
@@ -27,5 +30,27 @@ export function toggleFavorite(userId: string, gameId: string): string[] {
     ? current.filter((id) => id !== gameId)
     : [...current, gameId];
   window.localStorage.setItem(storageKey(userId), JSON.stringify(next));
+  return next;
+}
+
+/** Local toggle + best-effort Appwrite `user_games` sync. */
+export async function toggleFavoriteAndSync(
+  clients: AppwriteClients | null,
+  userId: string,
+  game: {
+    id: string;
+    title: string;
+    remoteGameId: string | null;
+    consoleSystem?: string | null;
+    raGameId?: number | null;
+    coverRemoteUrl?: string | null;
+    bannerRemoteUrl?: string | null;
+    coverArtUrl?: string | null;
+    bannerArtUrl?: string | null;
+  },
+): Promise<string[]> {
+  const next = toggleFavorite(userId, game.id);
+  const favorited = next.includes(game.id);
+  void syncFavoriteToCloud(clients, userId, game, favorited);
   return next;
 }

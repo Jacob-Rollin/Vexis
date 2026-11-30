@@ -102,6 +102,7 @@ Linux hosts need Wine to cross-build Windows targets. Prefer a Windows box or `w
 | DMs / invites | `messages` |
 | Trophies | `user_trophies` |
 | Games metadata | `games_library` |
+| Favorites / last played | `user_games` (`./appwrite/setup-user-games.sh`) |
 | Settings | `profiles` |
 | Party stubs | `game_sessions` |
 | Voice / stream | WebRTC later (not Appwrite) |

@@ -7,12 +7,15 @@ import {
   looksLikeDumpTitle,
 } from "@retro-gaming/shared/roms/cleanTitle";
 import {
+  cacheRemoteBanner,
+  cacheRemoteCover,
   findSidecarCover,
   hashRomFile,
   storeCoverImage,
-  tryLibretroBoxartUrl,
+  tryLibretroArtUrl,
 } from "./cover-art";
 import { resolveGameMetadata } from "./metadata";
+import { lookupRaGameIdByMd5 } from "./ra-lookup";
 import { loadSettings, saveSettings } from "./settings";
 
 /** Common homebrew / dump extensions — user-supplied files only. */
@@ -129,10 +132,20 @@ export type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  /** Public cover URL (Libretro GitHub raw) for Cloud sync / web shelf. */
+  coverRemoteUrl: string | null;
+  /** Hero / title art (Libretro Named_Titles); UI uses ~16:10 wash, shelf stays 3:4 cover. */
+  bannerArtUrl: string | null;
+  /** Public banner URL for Cloud sync. */
+  bannerRemoteUrl: string | null;
+  /** RetroAchievements game id when MD5 matched. */
+  raGameId: number | null;
   /** ROM content CRC32 (hex) for DAT / libretro matching. */
   contentCrc32: string | null;
   /** ROM content SHA-1 (hex). */
   contentSha1: string | null;
+  /** ROM content MD5 (hex) for RetroAchievements soft lookup. */
+  contentMd5: string | null;
   /** Best-effort metadata (hash DAT / sidecar .nfo|.txt). */
   developer: string | null;
   publisher: string | null;
@@ -163,12 +176,17 @@ function titleFromFilename(filePath: string): string {
 function hashFields(filePath: string): {
   contentCrc32: string | null;
   contentSha1: string | null;
+  contentMd5: string | null;
 } {
   try {
     const h = hashRomFile(filePath);
-    return { contentCrc32: h.crc32, contentSha1: h.sha1 };
+    return {
+      contentCrc32: h.crc32,
+      contentSha1: h.sha1,
+      contentMd5: h.md5,
+    };
   } catch {
-    return { contentCrc32: null, contentSha1: null };
+    return { contentCrc32: null, contentSha1: null, contentMd5: null };
   }
 }
 
@@ -206,7 +224,12 @@ function normalizeGame(g: LocalGame): LocalGame {
     ...g,
     contentCrc32: g.contentCrc32 ?? null,
     contentSha1: g.contentSha1 ?? null,
+    contentMd5: g.contentMd5 ?? null,
     coverArtUrl: g.coverArtUrl ?? null,
+    coverRemoteUrl: g.coverRemoteUrl ?? null,
+    bannerArtUrl: g.bannerArtUrl ?? null,
+    bannerRemoteUrl: g.bannerRemoteUrl ?? null,
+    raGameId: typeof g.raGameId === "number" ? g.raGameId : null,
     developer: g.developer ?? null,
     publisher: g.publisher ?? null,
     genre: g.genre ?? null,
@@ -331,8 +354,13 @@ export function scanRomFolder(folder: string): ScanResult {
       lastPlayedAt: null,
       remoteGameId: null,
       coverArtUrl,
+      coverRemoteUrl: null,
+      bannerArtUrl: null,
+      bannerRemoteUrl: null,
+      raGameId: null,
       contentCrc32: hashes.contentCrc32,
       contentSha1: hashes.contentSha1,
+      contentMd5: hashes.contentMd5,
       ...emptyMeta(),
     });
     byId.set(id, game);
@@ -388,8 +416,13 @@ export function addRomFiles(filePaths: string[]): LocalGame[] {
         lastPlayedAt: null,
         remoteGameId: null,
         coverArtUrl,
+        coverRemoteUrl: null,
+        bannerArtUrl: null,
+        bannerRemoteUrl: null,
+        raGameId: null,
         contentCrc32: hashes.contentCrc32,
         contentSha1: hashes.contentSha1,
+        contentMd5: hashes.contentMd5,
         ...emptyMeta(),
       }),
     );
@@ -426,10 +459,15 @@ export function patchGameMeta(
       LocalGame,
       | "remoteGameId"
       | "coverArtUrl"
+      | "coverRemoteUrl"
+      | "bannerArtUrl"
+      | "bannerRemoteUrl"
+      | "raGameId"
       | "title"
       | "consoleSystem"
       | "contentCrc32"
       | "contentSha1"
+      | "contentMd5"
       | "developer"
       | "publisher"
       | "genre"
@@ -459,36 +497,104 @@ export function setCoverFromFile(
 }
 
 /**
- * Best-effort cover fill: sidecar (already applied on scan), then libretro
- * Named_Boxarts by title. Full CRC→DAT indexes are too large to ship — CRC is
- * stored for hash metadata lookup; manual Set cover always works.
+ * Best-effort cover fill: sidecar (already applied on scan), then Libretro
+ * Named_Boxarts (GitHub raw) by title + region variants. Caches locally.
  */
 export async function enrichCoverArt(gameId: string): Promise<LocalGame | null> {
+  return enrichGameMedia(gameId, { coverOnly: true });
+}
+
+/**
+ * Quiet auto-scrape: cover (3:4 boxart), banner (Named_Titles), RA game id.
+ * Soft-fails offline; never throws to callers.
+ */
+export async function enrichGameMedia(
+  gameId: string,
+  opts?: { coverOnly?: boolean },
+): Promise<LocalGame | null> {
   const games = loadLibrary();
-  const game = games.find((g) => g.id === gameId) ?? null;
+  let game = games.find((g) => g.id === gameId) ?? null;
   if (!game) return null;
-  if (game.coverArtUrl) return game;
 
-  const sidecar = applySidecarCover(game.id, game.filePath);
-  if (sidecar) {
-    return patchGameMeta(game.id, { coverArtUrl: sidecar });
-  }
-
-  // Ensure hashes exist for DAT / metadata matching.
-  if (!game.contentCrc32) {
+  if (!game.contentCrc32 || !game.contentSha1 || !game.contentMd5) {
     const hashes = hashFields(game.filePath);
-    patchGameMeta(game.id, hashes);
+    game = patchGameMeta(game.id, hashes) ?? { ...game, ...hashes };
   }
 
-  const current =
-    loadLibrary().find((g) => g.id === gameId) ?? game;
-  const remote = await tryLibretroBoxartUrl(current.title, current.extension);
-  if (remote) {
-    // Hotlink libretro CDN for display (personal library). Prefer local cache later.
-    return patchGameMeta(current.id, { coverArtUrl: remote });
+  const patch: Parameters<typeof patchGameMeta>[1] = {};
+
+  if (!game.coverArtUrl) {
+    const sidecar = applySidecarCover(game.id, game.filePath);
+    if (sidecar) {
+      patch.coverArtUrl = sidecar;
+    } else {
+      const remote = await tryLibretroArtUrl(
+        game.title,
+        game.extension,
+        "boxart",
+      );
+      if (remote) {
+        patch.coverRemoteUrl = remote;
+        const local = await cacheRemoteCover(game.id, remote);
+        patch.coverArtUrl = local || remote;
+      }
+    }
+  } else if (!game.coverRemoteUrl && game.coverArtUrl.startsWith("http")) {
+    patch.coverRemoteUrl = game.coverArtUrl;
   }
 
-  return loadLibrary().find((g) => g.id === gameId) ?? game;
+  if (!opts?.coverOnly) {
+    if (!game.bannerArtUrl) {
+      const remoteBanner = await tryLibretroArtUrl(
+        game.title,
+        game.extension,
+        "banner",
+      );
+      if (remoteBanner) {
+        patch.bannerRemoteUrl = remoteBanner;
+        const local = await cacheRemoteBanner(game.id, remoteBanner);
+        patch.bannerArtUrl = local || remoteBanner;
+      }
+    } else if (
+      !game.bannerRemoteUrl &&
+      game.bannerArtUrl.startsWith("http")
+    ) {
+      patch.bannerRemoteUrl = game.bannerArtUrl;
+    }
+
+    if (game.raGameId == null && game.contentMd5) {
+      const raId = await lookupRaGameIdByMd5(game.contentMd5);
+      if (raId != null) patch.raGameId = raId;
+    }
+
+    // Fill metadata gaps while we're already in the background pass.
+    const withMeta = applyResolvedMetadata({
+      ...game,
+      ...patch,
+      coverArtUrl: patch.coverArtUrl ?? game.coverArtUrl,
+      bannerArtUrl: patch.bannerArtUrl ?? game.bannerArtUrl,
+    } as LocalGame);
+    if (withMeta.title !== game.title) patch.title = withMeta.title;
+    if (withMeta.developer !== game.developer) {
+      patch.developer = withMeta.developer;
+    }
+    if (withMeta.publisher !== game.publisher) {
+      patch.publisher = withMeta.publisher;
+    }
+    if (withMeta.genre !== game.genre) patch.genre = withMeta.genre;
+    if (withMeta.year !== game.year) patch.year = withMeta.year;
+    if (withMeta.description !== game.description) {
+      patch.description = withMeta.description;
+    }
+    if (withMeta.metadataSource !== game.metadataSource) {
+      patch.metadataSource = withMeta.metadataSource;
+    }
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return loadLibrary().find((g) => g.id === gameId) ?? game;
+  }
+  return patchGameMeta(game.id, patch) ?? game;
 }
 
 /**
@@ -502,7 +608,11 @@ export function enrichMetadata(gameId: string): LocalGame | null {
   if (!game) return null;
 
   let current = game;
-  if (!current.contentCrc32 || !current.contentSha1) {
+  if (
+    !current.contentCrc32 ||
+    !current.contentSha1 ||
+    !current.contentMd5
+  ) {
     const hashes = hashFields(current.filePath);
     current =
       patchGameMeta(current.id, hashes) ??

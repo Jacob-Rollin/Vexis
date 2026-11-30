@@ -52,8 +52,13 @@ export type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  coverRemoteUrl: string | null;
+  bannerArtUrl: string | null;
+  bannerRemoteUrl: string | null;
+  raGameId: number | null;
   contentCrc32: string | null;
   contentSha1: string | null;
+  contentMd5: string | null;
   developer: string | null;
   publisher: string | null;
   genre: string | null;
@@ -181,6 +186,10 @@ contextBridge.exposeInMainWorld("retroConsole", {
           LocalGame,
           | "remoteGameId"
           | "coverArtUrl"
+          | "coverRemoteUrl"
+          | "bannerArtUrl"
+          | "bannerRemoteUrl"
+          | "raGameId"
           | "title"
           | "consoleSystem"
           | "developer"
@@ -199,10 +208,16 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("library:launch", gameId) as Promise<LaunchResult>,
     enrichCover: (gameId: string) =>
       ipcRenderer.invoke("library:enrich-cover", gameId) as Promise<LocalGame | null>,
+    enrichMedia: (gameId: string) =>
+      ipcRenderer.invoke("library:enrich-media", gameId) as Promise<
+        LocalGame | null
+      >,
     enrichMetadata: (gameId: string) =>
       ipcRenderer.invoke("library:enrich-metadata", gameId) as Promise<
         LocalGame | null
       >,
+    queueScrape: (gameId: string) =>
+      ipcRenderer.invoke("library:queue-scrape", gameId) as Promise<boolean>,
     pickCover: (gameId: string) =>
       ipcRenderer.invoke("library:pick-cover", gameId) as Promise<
         | { cancelled: true }
@@ -213,6 +228,20 @@ contextBridge.exposeInMainWorld("retroConsole", {
             message?: string;
           }
       >,
+    onGameUpdated: (cb: (game: LocalGame) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, game: LocalGame) => {
+        cb(game);
+      };
+      ipcRenderer.on("library:game-updated", handler);
+      return () => ipcRenderer.removeListener("library:game-updated", handler);
+    },
+    onLibraryChanged: (cb: (games: LocalGame[]) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, games: LocalGame[]) => {
+        cb(games);
+      };
+      ipcRenderer.on("library:changed", handler);
+      return () => ipcRenderer.removeListener("library:changed", handler);
+    },
   },
   dialog: {
     pickEmulator: () =>

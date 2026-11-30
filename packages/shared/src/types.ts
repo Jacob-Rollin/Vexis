@@ -78,6 +78,36 @@ export interface GameLibraryEntry {
   created_at?: string;
 }
 
+/**
+ * Per-user favorite / last-played row (`user_games`).
+ * `game_id` is usually `games_library.$id`; local-only ROMs use `loc_<id>`.
+ * Denormalized title/cover/banner let the web shelf show scraped art without a
+ * catalog write (clients cannot write `games_library`).
+ */
+export interface UserGame {
+  id: string;
+  user_id: string;
+  game_id: string;
+  ra_game_id: number | null;
+  favorite: boolean;
+  last_played_at: string | null;
+  play_seconds: number | null;
+  title: string | null;
+  console_system: string | null;
+  cover_art_url: string | null;
+  banner_art_url: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** Catalog (or denormalized) game joined with the viewer's `user_games` row. */
+export interface UserGameShelfItem extends GameLibraryEntry {
+  favorite: boolean;
+  last_played_at: string | null;
+  play_seconds: number | null;
+  banner_art_url?: string | null;
+}
+
 export interface UserTrophy {
   id: string;
   user_id: string;
