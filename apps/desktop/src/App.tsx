@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getSession, type AuthSession } from "@retro-gaming/shared";
 import AuthScreen from "./AuthScreen";
-import HomeShell from "./HomeShell";
+import ConsoleShell from "./ConsoleShell";
 import UpdatePrompt from "./UpdatePrompt";
 import { getAppwrite } from "./lib/appwrite";
 
@@ -40,7 +40,7 @@ export default function App() {
           <p className="font-mono text-sm text-console-muted">Loading session…</p>
         </div>
       ) : session ? (
-        <HomeShell session={session} onSessionChange={setSession} />
+        <ConsoleShell session={session} onSessionChange={setSession} />
       ) : (
         <>
           <AuthScreen onAuthed={setSession} />

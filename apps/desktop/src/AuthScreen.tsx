@@ -57,10 +57,26 @@ export default function AuthScreen({ onAuthed }: Props) {
 
   return (
     <section className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-8 py-10">
-      <p className="mb-3 font-mono text-xs uppercase tracking-[0.28em] text-console-accent">
-        Desktop · Phase 2
-      </p>
-      <h1 className="console-brand mb-8 text-5xl">Vexis</h1>
+      <div className="mb-8 flex items-center gap-4">
+        <img
+          src="/vexis-1-purple.png"
+          alt=""
+          width={56}
+          height={56}
+          className="h-14 w-14 object-contain"
+        />
+        <div>
+          <p className="mb-1 font-mono text-xs uppercase tracking-[0.28em] text-console-accent">
+            Desktop console
+          </p>
+          <h1
+            className="font-display text-5xl font-bold tracking-wide"
+            style={{ color: "#B84DFF" }}
+          >
+            Vexis
+          </h1>
+        </div>
+      </div>
 
       <div className="mb-6 flex gap-2">
         <button

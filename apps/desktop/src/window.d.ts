@@ -27,11 +27,82 @@ type UpdaterApi = {
   dismiss: () => Promise<boolean>;
 };
 
+type DesktopSettings = {
+  fullscreenOnLaunch: boolean;
+  zoomFactor: number;
+  emulatorPath: string;
+  emulatorArgs: string;
+  libraryFolders: string[];
+};
+
+type LocalGame = {
+  id: string;
+  title: string;
+  filePath: string;
+  extension: string;
+  consoleSystem: string;
+  fileSize: number;
+  addedAt: string;
+  lastPlayedAt: string | null;
+  remoteGameId: string | null;
+  coverArtUrl: string | null;
+};
+
+type LaunchResult = {
+  ok: boolean;
+  mode: "emulator" | "associate" | "error";
+  message: string;
+  game: LocalGame | null;
+};
+
+type DisplayApi = {
+  getFullscreen: () => Promise<boolean>;
+  setFullscreen: (value: boolean) => Promise<boolean>;
+  toggleFullscreen: () => Promise<boolean>;
+  onFullscreenChanged: (cb: (value: boolean) => void) => () => void;
+};
+
+type SettingsApi = {
+  get: () => Promise<DesktopSettings>;
+  set: (partial: Partial<DesktopSettings>) => Promise<DesktopSettings>;
+};
+
+type LibraryApi = {
+  list: () => Promise<LocalGame[]>;
+  pickFolder: () => Promise<
+    | { cancelled: true }
+    | { cancelled: false; games: LocalGame[]; added: number; folder: string }
+  >;
+  pickFiles: () => Promise<
+    | { cancelled: true }
+    | { cancelled: false; games: LocalGame[]; added: number }
+  >;
+  remove: (gameId: string) => Promise<LocalGame[]>;
+  patchMeta: (
+    gameId: string,
+    patch: Partial<
+      Pick<LocalGame, "remoteGameId" | "coverArtUrl" | "title" | "consoleSystem">
+    >,
+  ) => Promise<LocalGame | null>;
+  launch: (gameId: string) => Promise<LaunchResult>;
+};
+
+type DialogApi = {
+  pickEmulator: () => Promise<
+    | { cancelled: true }
+    | { cancelled: false; emulatorPath: string; settings: DesktopSettings }
+  >;
+};
+
 declare global {
   interface Window {
     retroConsole?: {
       platform: string;
       phase: number;
+      display?: DisplayApi;
+      settings?: SettingsApi;
+      library?: LibraryApi;
+      dialog?: DialogApi;
       updater?: UpdaterApi;
     };
   }

@@ -1,0 +1,256 @@
+import { useState } from "react";
+import {
+  signOut,
+  updateProfile,
+  updateProfileStatus,
+  uploadAvatar,
+  type AuthSession,
+  type ProfileStatus,
+} from "@retro-gaming/shared";
+import AvatarPicker from "../components/AvatarPicker";
+import {
+  avatarFileFromPool,
+  getSavedAvatarId,
+  saveAvatarId,
+  type AvatarOption,
+} from "../lib/avatars";
+import { getAppwrite } from "../lib/appwrite";
+
+type Props = {
+  session: AuthSession;
+  onSessionChange: (session: AuthSession | null) => void;
+};
+
+const STATUSES: ProfileStatus[] = ["online", "in_game", "offline"];
+
+export default function AccountScreen({ session, onSessionChange }: Props) {
+  const { user, profile } = session;
+  const [localProfile, setLocalProfile] = useState(profile);
+  const [displayName, setDisplayName] = useState(
+    profile?.display_name || profile?.username || "",
+  );
+  const [poolId, setPoolId] = useState<string | null>(getSavedAvatarId());
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const display =
+    localProfile?.display_name ||
+    localProfile?.username ||
+    user.name ||
+    user.email;
+
+  async function handleSignOut() {
+    const clients = getAppwrite();
+    if (!clients) return;
+    setBusy(true);
+    try {
+      await signOut(clients);
+      onSessionChange(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleStatus(status: ProfileStatus) {
+    const clients = getAppwrite();
+    if (!clients || !localProfile) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await updateProfileStatus(clients, localProfile.id, status);
+      setLocalProfile(next);
+      onSessionChange({ user, profile: next });
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveName() {
+    const clients = getAppwrite();
+    if (!clients || !localProfile) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await updateProfile(clients, localProfile.id, {
+        display_name: displayName.trim() || null,
+      });
+      setLocalProfile(next);
+      onSessionChange({ user, profile: next });
+      setNotice("Display name saved.");
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePoolSelect(avatar: AvatarOption) {
+    const clients = getAppwrite();
+    if (!clients || !localProfile) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const file = await avatarFileFromPool(avatar);
+      const next = await uploadAvatar(clients, localProfile.id, file);
+      saveAvatarId(avatar.id);
+      setPoolId(avatar.id);
+      setLocalProfile(next);
+      onSessionChange({ user, profile: next });
+      setNotice(`Avatar set to ${avatar.name}.`);
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCustomUpload(file: File | undefined) {
+    const clients = getAppwrite();
+    if (!clients || !localProfile || !file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await uploadAvatar(clients, localProfile.id, file);
+      setLocalProfile(next);
+      onSessionChange({ user, profile: next });
+      setNotice("Custom avatar uploaded.");
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="screen-pad animate-fade-up">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="console-avatar !h-16 !w-16 !text-2xl">
+            {localProfile?.avatar_url ? (
+              <img src={localProfile.avatar_url} alt="" />
+            ) : (
+              <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
+            )}
+          </div>
+          <div>
+            <p className="font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
+              Account
+            </p>
+            <h1 className="font-display text-3xl font-semibold">{display}</h1>
+            <p className="mt-1 text-sm text-console-muted">{user.email}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="console-ghost-btn"
+          onClick={handleSignOut}
+          disabled={busy}
+        >
+          Sign out
+        </button>
+      </div>
+
+      <section className="mb-10">
+        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
+          Presence
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          {STATUSES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              disabled={busy || !localProfile}
+              className={`console-status-chip ${localProfile?.status === s ? "is-active" : ""}`}
+              onClick={() => handleStatus(s)}
+            >
+              <span className={`console-status-dot status-${s}`} />
+              {s.replace("_", " ")}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="mb-10 max-w-md">
+        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
+          Display name
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          <label className="console-field flex-1">
+            <span className="sr-only">Display name</span>
+            <input
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              maxLength={64}
+              disabled={!localProfile || busy}
+            />
+          </label>
+          <button
+            type="button"
+            className="console-cta"
+            onClick={handleSaveName}
+            disabled={busy || !localProfile}
+          >
+            Save
+          </button>
+        </div>
+      </section>
+
+      <section className="mb-10">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
+              Avatar pool
+            </h2>
+            <p className="mt-1 text-sm text-console-muted">
+              Pick a generic console-style avatar (no trademarked characters).
+              Selection uploads to the Appwrite `avatars` bucket.
+            </p>
+          </div>
+          <label className="console-ghost-btn cursor-pointer">
+            Upload custom
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              className="hidden"
+              disabled={busy || !localProfile}
+              onChange={(e) => handleCustomUpload(e.target.files?.[0])}
+            />
+          </label>
+        </div>
+        <AvatarPicker
+          selectedId={poolId}
+          onSelect={handlePoolSelect}
+          disabled={busy || !localProfile}
+        />
+      </section>
+
+      {notice && (
+        <p className="text-sm text-console-accent-bright" role="status">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p className="text-sm text-console-danger" role="alert">
+          {error}
+        </p>
+      )}
+      {!localProfile && (
+        <p className="mt-4 text-sm text-console-warn">
+          Profile document missing — finish Appwrite bootstrap / create a profile
+          on sign-up.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function formatErr(err: unknown): string {
+  if (err && typeof err === "object" && "message" in err) {
+    return String((err as { message: string }).message);
+  }
+  return "Account update failed.";
+}

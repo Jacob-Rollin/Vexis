@@ -1,0 +1,415 @@
+import { ID, Query, type Models } from "appwrite";
+import type { AppwriteClients } from "./client";
+import { APPWRITE_COLLECTIONS } from "./constants";
+import type {
+  Friendship,
+  FriendshipStatus,
+  GameLibraryEntry,
+  GameSession,
+  JoinMethod,
+  Message,
+  Profile,
+  ProfileStatus,
+} from "../types";
+
+type ProfileDoc = Models.Document & {
+  user_id?: string;
+  username?: string;
+  display_name?: string | null;
+  avatar_url?: string | null;
+  status?: ProfileStatus;
+  current_game_title?: string | null;
+  current_console?: string | null;
+  ra_username?: string | null;
+  is_pro?: boolean;
+};
+
+type FriendshipDoc = Models.Document & {
+  requester_id?: string;
+  addressee_id?: string;
+  status?: FriendshipStatus;
+};
+
+type MessageDoc = Models.Document & {
+  sender_id?: string;
+  receiver_id?: string | null;
+  session_id?: string | null;
+  session_invite_id?: string | null;
+  body?: string;
+};
+
+type GameSessionDoc = Models.Document & {
+  host_id?: string;
+  game_id?: string | null;
+  title?: string;
+  join_method?: JoinMethod;
+  is_active?: boolean;
+  max_players?: number;
+};
+
+type GameLibraryDoc = Models.Document & {
+  title?: string;
+  console_system?: string;
+  cover_art_url?: string | null;
+  ra_game_id?: number | null;
+};
+
+function mapProfile(doc: Models.Document): Profile {
+  const d = doc as ProfileDoc;
+  return {
+    id: d.$id,
+    username: String(d.username ?? ""),
+    display_name: d.display_name ?? null,
+    avatar_url: d.avatar_url ?? null,
+    status: d.status ?? "offline",
+    current_game_title: d.current_game_title ?? null,
+    current_console: d.current_console ?? null,
+    ra_username: d.ra_username ?? null,
+    is_pro: Boolean(d.is_pro),
+    created_at: d.$createdAt,
+    updated_at: d.$updatedAt,
+  };
+}
+
+function mapFriendship(doc: Models.Document): Friendship {
+  const d = doc as FriendshipDoc;
+  return {
+    id: d.$id,
+    requester_id: String(d.requester_id ?? ""),
+    addressee_id: String(d.addressee_id ?? ""),
+    status: d.status ?? "pending",
+    created_at: d.$createdAt,
+    updated_at: d.$updatedAt,
+  };
+}
+
+function mapMessage(doc: Models.Document): Message {
+  const d = doc as MessageDoc;
+  return {
+    id: d.$id,
+    sender_id: String(d.sender_id ?? ""),
+    receiver_id: d.receiver_id ?? null,
+    session_id: d.session_id ?? null,
+    session_invite_id: d.session_invite_id ?? null,
+    body: String(d.body ?? ""),
+    created_at: d.$createdAt,
+  };
+}
+
+function mapSession(doc: Models.Document): GameSession {
+  const d = doc as GameSessionDoc;
+  return {
+    id: d.$id,
+    host_id: String(d.host_id ?? ""),
+    game_id: d.game_id ?? null,
+    title: String(d.title ?? ""),
+    join_method: d.join_method ?? "webrtc_stream",
+    is_active: Boolean(d.is_active),
+    max_players: typeof d.max_players === "number" ? d.max_players : 2,
+    created_at: d.$createdAt,
+    updated_at: d.$updatedAt,
+  };
+}
+
+function mapGame(doc: Models.Document): GameLibraryEntry {
+  const d = doc as GameLibraryDoc;
+  return {
+    id: d.$id,
+    title: String(d.title ?? ""),
+    console_system: String(d.console_system ?? ""),
+    cover_art_url: d.cover_art_url ?? null,
+    ra_game_id: typeof d.ra_game_id === "number" ? d.ra_game_id : null,
+    created_at: d.$createdAt,
+  };
+}
+
+export type ProfilePatch = {
+  display_name?: string | null;
+  avatar_url?: string | null;
+  status?: ProfileStatus;
+  current_game_title?: string | null;
+  current_console?: string | null;
+  ra_username?: string | null;
+};
+
+/** Patch owner profile fields (presence, avatar URL, display name, RA username). */
+export async function updateProfile(
+  clients: AppwriteClients,
+  profileId: string,
+  patch: ProfilePatch,
+): Promise<Profile> {
+  const doc = await clients.databases.updateDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.profiles,
+    profileId,
+    patch,
+  );
+  return mapProfile(doc);
+}
+
+export async function listProfilesByIds(
+  clients: AppwriteClients,
+  userIds: string[],
+): Promise<Profile[]> {
+  const unique = [...new Set(userIds.filter(Boolean))];
+  if (unique.length === 0) return [];
+
+  const results: Profile[] = [];
+  // Appwrite equal() accepts arrays; chunk to stay under query limits.
+  for (let i = 0; i < unique.length; i += 25) {
+    const chunk = unique.slice(i, i + 25);
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.profiles,
+      [Query.equal("user_id", chunk), Query.limit(100)],
+    );
+    for (const doc of list.documents) {
+      results.push(mapProfile(doc));
+    }
+  }
+  return results;
+}
+
+export async function findProfileByUsername(
+  clients: AppwriteClients,
+  username: string,
+): Promise<Profile | null> {
+  const list = await clients.databases.listDocuments(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.profiles,
+    [Query.equal("username", username.trim()), Query.limit(1)],
+  );
+  if (list.documents.length === 0) return null;
+  return mapProfile(list.documents[0]!);
+}
+
+export type FriendRow = {
+  friendship: Friendship;
+  peer: Profile | null;
+  peerUserId: string;
+};
+
+/** Accepted + pending friendships for the current Auth user, with peer profiles. */
+export async function listFriends(
+  clients: AppwriteClients,
+  userId: string,
+): Promise<FriendRow[]> {
+  const [asRequester, asAddressee] = await Promise.all([
+    clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.friendships,
+      [Query.equal("requester_id", userId), Query.limit(100)],
+    ),
+    clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.friendships,
+      [Query.equal("addressee_id", userId), Query.limit(100)],
+    ),
+  ]);
+
+  const friendships = [
+    ...asRequester.documents.map(mapFriendship),
+    ...asAddressee.documents.map(mapFriendship),
+  ].filter((f) => f.status === "accepted" || f.status === "pending");
+
+  const peerIds = friendships.map((f) =>
+    f.requester_id === userId ? f.addressee_id : f.requester_id,
+  );
+  const peers = await listProfilesByIds(clients, peerIds);
+  const byUserId = new Map(peers.map((p) => [p.id, p]));
+  // profiles use user_id as document id in signup — also index by that.
+  for (const p of peers) {
+    byUserId.set(p.id, p);
+  }
+
+  return friendships.map((friendship) => {
+    const peerUserId =
+      friendship.requester_id === userId
+        ? friendship.addressee_id
+        : friendship.requester_id;
+    return {
+      friendship,
+      peerUserId,
+      peer: byUserId.get(peerUserId) ?? null,
+    };
+  });
+}
+
+export async function sendFriendRequest(
+  clients: AppwriteClients,
+  requesterId: string,
+  addresseeUsername: string,
+): Promise<Friendship> {
+  const peer = await findProfileByUsername(clients, addresseeUsername);
+  if (!peer) throw new Error("No player found with that username.");
+  if (peer.id === requesterId) {
+    throw new Error("You cannot friend yourself.");
+  }
+
+  const doc = await clients.databases.createDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.friendships,
+    ID.unique(),
+    {
+      requester_id: requesterId,
+      addressee_id: peer.id,
+      status: "pending",
+    },
+  );
+  return mapFriendship(doc);
+}
+
+export async function respondToFriendRequest(
+  clients: AppwriteClients,
+  friendshipId: string,
+  status: Extract<FriendshipStatus, "accepted" | "blocked">,
+): Promise<Friendship> {
+  const doc = await clients.databases.updateDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.friendships,
+    friendshipId,
+    { status },
+  );
+  return mapFriendship(doc);
+}
+
+export async function listDirectMessages(
+  clients: AppwriteClients,
+  userId: string,
+  peerUserId: string,
+): Promise<Message[]> {
+  const [sent, received] = await Promise.all([
+    clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.messages,
+      [
+        Query.equal("sender_id", userId),
+        Query.equal("receiver_id", peerUserId),
+        Query.orderDesc("$createdAt"),
+        Query.limit(50),
+      ],
+    ),
+    clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.messages,
+      [
+        Query.equal("sender_id", peerUserId),
+        Query.equal("receiver_id", userId),
+        Query.orderDesc("$createdAt"),
+        Query.limit(50),
+      ],
+    ),
+  ]);
+
+  const all = [
+    ...sent.documents.map(mapMessage),
+    ...received.documents.map(mapMessage),
+  ].sort((a, b) => {
+    const ta = a.created_at ?? "";
+    const tb = b.created_at ?? "";
+    return ta.localeCompare(tb);
+  });
+  return all;
+}
+
+export async function sendDirectMessage(
+  clients: AppwriteClients,
+  senderId: string,
+  receiverId: string,
+  body: string,
+): Promise<Message> {
+  const trimmed = body.trim();
+  if (!trimmed) throw new Error("Message cannot be empty.");
+  const doc = await clients.databases.createDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.messages,
+    ID.unique(),
+    {
+      sender_id: senderId,
+      receiver_id: receiverId,
+      body: trimmed.slice(0, 4096),
+    },
+  );
+  return mapMessage(doc);
+}
+
+export type CreateGameSessionInput = {
+  hostId: string;
+  title: string;
+  gameId?: string | null;
+  joinMethod?: JoinMethod;
+  maxPlayers?: number;
+};
+
+/** Record a local launch as an active game_session (party stub). */
+export async function createGameSession(
+  clients: AppwriteClients,
+  input: CreateGameSessionInput,
+): Promise<GameSession> {
+  const doc = await clients.databases.createDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.game_sessions,
+    ID.unique(),
+    {
+      host_id: input.hostId,
+      game_id: input.gameId ?? null,
+      title: input.title.slice(0, 128),
+      join_method: input.joinMethod ?? "webrtc_stream",
+      is_active: true,
+      max_players: input.maxPlayers ?? 2,
+    },
+  );
+  return mapSession(doc);
+}
+
+export async function endGameSession(
+  clients: AppwriteClients,
+  sessionId: string,
+): Promise<GameSession> {
+  const doc = await clients.databases.updateDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.game_sessions,
+    sessionId,
+    { is_active: false },
+  );
+  return mapSession(doc);
+}
+
+/**
+ * Read-only catalog lookup. Client users cannot write `games_library`
+ * (API key only) — local ROM library stays on disk.
+ */
+export async function searchGamesLibrary(
+  clients: AppwriteClients,
+  title: string,
+): Promise<GameLibraryEntry[]> {
+  const q = title.trim();
+  if (!q) return [];
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.games_library,
+      [Query.search("title", q), Query.limit(10)],
+    );
+    return list.documents.map(mapGame);
+  } catch {
+    // Search index may be missing — fall back to empty.
+    return [];
+  }
+}
+
+export async function listGamesLibrary(
+  clients: AppwriteClients,
+  limit = 50,
+): Promise<GameLibraryEntry[]> {
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.games_library,
+      [Query.limit(limit), Query.orderAsc("title")],
+    );
+    return list.documents.map(mapGame);
+  } catch {
+    return [];
+  }
+}
