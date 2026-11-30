@@ -4,8 +4,10 @@ import path from "node:path";
 /**
  * Preferred libretro core basenames (no extension) per ROM extension.
  * First existing file under RetroArch's `cores/` wins.
+ * Paths: `<RetroArch>/cores/<name>.dll` (Windows) / `.so` / `.dylib`.
+ * Cores are installed via RetroArch Online Updater — never bundled by Vexis.
  */
-const CORE_CANDIDATES: Record<string, string[]> = {
+export const CORE_CANDIDATES: Record<string, string[]> = {
   ".nes": ["nestopia_libretro", "fceumm_libretro", "mesen_libretro"],
   ".fds": ["nestopia_libretro", "fceumm_libretro"],
   ".unf": ["nestopia_libretro", "fceumm_libretro"],

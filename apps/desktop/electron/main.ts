@@ -27,7 +27,15 @@ import {
   setCoverFromFile,
   type LocalGame,
 } from "./library";
-import { launchGame } from "./launcher";
+import {
+  getActiveEmulatorSession,
+  isEmulatorRunning,
+  launchGame,
+  quitActiveEmulator,
+  setEmulatorSessionHandler,
+  type EmulatorSessionEvent,
+} from "./launcher";
+import { GUIDE_EXIT } from "./retroarch-session";
 import {
   clearSetupSettings,
   loadSettings,
@@ -45,6 +53,7 @@ registerCoverArtScheme();
 
 const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
+let guideShortcutRegistered = false;
 
 /**
  * Locked brand mark from vexis-sheet.png (build/icon.png) for window/taskbar.
@@ -107,6 +116,63 @@ function applyFullscreenOnLaunch(win: BrowserWindow, want: boolean) {
   // Second pass after the first paint / compositor settle.
   setTimeout(apply, 50);
   setTimeout(apply, 250);
+}
+
+/** Bring Vexis back to the foreground (after RetroArch exits / Guide). */
+function restoreVexisShell(): void {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return;
+
+  const settings = loadSettings();
+  const wantFullscreen = settings.fullscreenOnLaunch !== false;
+
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  if (wantFullscreen) {
+    applyFullscreenOnLaunch(win, true);
+  }
+}
+
+function requestOpenGuide(): void {
+  restoreVexisShell();
+  mainWindow?.webContents.send("emulator:session", { type: "open-guide" });
+}
+
+function registerGuideShortcut(): void {
+  if (guideShortcutRegistered) return;
+  const ok = globalShortcut.register(GUIDE_EXIT.electronAccelerator, () => {
+    void (async () => {
+      if (isEmulatorRunning()) {
+        // Exit reason "guide" → session handler restores shell + opens Guide.
+        await quitActiveEmulator("guide");
+        return;
+      }
+      requestOpenGuide();
+    })();
+  });
+  guideShortcutRegistered = ok;
+}
+
+function unregisterGuideShortcut(): void {
+  if (!guideShortcutRegistered) return;
+  globalShortcut.unregister(GUIDE_EXIT.electronAccelerator);
+  guideShortcutRegistered = false;
+}
+
+function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
+  if (event.type === "started") {
+    mainWindow?.webContents.send("emulator:session", event);
+    return;
+  }
+
+  if (event.type === "exited") {
+    restoreVexisShell();
+    mainWindow?.webContents.send("emulator:session", {
+      ...event,
+      openGuide: event.reason === "guide",
+    });
+  }
 }
 
 function createWindow() {
@@ -212,6 +278,29 @@ function registerIpc() {
   });
 
   ipcMain.handle("emulator:detect", (): DetectedEmulator[] => detectEmulators());
+
+  ipcMain.handle("emulator:is-running", () => isEmulatorRunning());
+
+  ipcMain.handle("emulator:active-session", () => getActiveEmulatorSession());
+
+  ipcMain.handle("emulator:quit", async (_e, reason?: "quit" | "guide") => {
+    const r = reason === "guide" ? "guide" : "quit";
+    return quitActiveEmulator(r);
+  });
+
+  ipcMain.handle("emulator:guide-hotkeys", () => ({
+    electronLabel: GUIDE_EXIT.electronLabel,
+    retroarchKeyLabel: GUIDE_EXIT.retroarchKeyLabel,
+    controllerComboLabel: GUIDE_EXIT.controllerComboLabel,
+  }));
+
+  ipcMain.handle("shell:quit-app", async () => {
+    if (isEmulatorRunning()) {
+      await quitActiveEmulator("quit");
+    }
+    app.quit();
+    return true;
+  });
 
   ipcMain.handle("shell:open-external", async (_e, url: string) => {
     if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
@@ -351,9 +440,11 @@ if (process.platform === "win32") {
 
 app.whenReady().then(() => {
   installCoverArtProtocol();
+  setEmulatorSessionHandler(onEmulatorSessionEvent);
   registerIpc();
   createWindow();
   setupAutoUpdater(() => mainWindow);
+  registerGuideShortcut();
 
   // Global F11 as backup when window focus quirks on some hosts.
   globalShortcut.register("F11", () => {
@@ -369,7 +460,10 @@ app.whenReady().then(() => {
 });
 
 app.on("will-quit", () => {
+  setEmulatorSessionHandler(null);
+  unregisterGuideShortcut();
   globalShortcut.unregisterAll();
+  void quitActiveEmulator("quit");
 });
 
 app.on("window-all-closed", () => {
