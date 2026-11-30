@@ -30,6 +30,9 @@ publish:
 # Prefer NSIS for auto-update; portable is a one-shot sideload option.
 win:
   icon: build/icon.ico
+  # Linux CI / cloud agents: skip Wine rcedit (version strings + exe icon embed).
+  # NSIS still uses installerIcon; unsigned Phase 1 packaging.
+  signAndEditExecutable: false
   target:
     - target: nsis
       arch:
