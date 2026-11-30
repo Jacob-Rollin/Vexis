@@ -399,6 +399,7 @@ export default function CompanionApp() {
         variant="light"
         version={VEXIS_DESKTOP_VERSION}
         downloadHref={DESKTOP_DOWNLOAD_URL}
+        signedIn={Boolean(session?.user)}
       />
 
       {authOpen && (
@@ -414,22 +415,30 @@ export default function CompanionApp() {
             className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[16px] border border-[var(--line)] bg-[var(--surf)] p-6 shadow-[var(--shadow)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-5 flex items-start justify-between gap-3">
-              <h2
-                id={dialogTitleId}
-                className="text-xl font-bold tracking-tight"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                {authMode === "sign-up" ? "Sign up" : "Sign in"}
-              </h2>
+            <div className="relative mb-5">
               <button
                 type="button"
-                className="vx-ghost !px-2.5 !py-1.5"
+                className="vx-ghost absolute right-0 top-0 !px-2.5 !py-1.5"
                 onClick={() => setAuthOpen(false)}
                 aria-label="Close"
               >
                 Close
               </button>
+              <div className="flex flex-col items-center text-center">
+                <VexisLogo
+                  variant="light"
+                  layout="mark"
+                  size="md"
+                  className="mx-auto"
+                />
+                <h2
+                  id={dialogTitleId}
+                  className="mt-3 text-xl font-bold tracking-tight"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  {authMode === "sign-up" ? "Sign up" : "Sign in"}
+                </h2>
+              </div>
             </div>
             <AuthPanel
               key={authMode}
