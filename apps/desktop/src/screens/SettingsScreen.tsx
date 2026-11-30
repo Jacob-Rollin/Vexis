@@ -36,6 +36,8 @@ type Props = {
   onRerunSetup: () => void;
   initialCategory?: Category;
   onMedalUnlock?: (medalId: string) => void;
+  /** BYO folder pick — replaces the old top-bar Scan action. */
+  onAddGames?: () => void;
 };
 
 const CATEGORIES: { id: Category; label: string }[] = [
@@ -56,6 +58,7 @@ export default function SettingsScreen({
   onRerunSetup,
   initialCategory = "account",
   onMedalUnlock,
+  onAddGames,
 }: Props) {
   const [category, setCategory] = useState<Category>(initialCategory);
   const [settings, setSettings] = useState<DesktopSettings | null>(null);
@@ -171,7 +174,13 @@ export default function SettingsScreen({
       >
         <header className="settings-modal-top">
           <h1 id="settings-title">Settings</h1>
-          <button type="button" className="settings-close" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="settings-close"
+            data-console-focus="settings-close"
+            onClick={onClose}
+            aria-label="Close"
+          >
             ×
           </button>
         </header>
@@ -183,6 +192,7 @@ export default function SettingsScreen({
                 key={c.id}
                 type="button"
                 className={`settings-cat ${category === c.id ? "is-active" : ""}`}
+                data-console-focus={`settings-cat-${c.id}`}
                 onClick={() => setCategory(c.id)}
               >
                 {c.label}
@@ -420,21 +430,38 @@ export default function SettingsScreen({
                   appendconfig. See <code className="setup-code">docs/retroarch-cores.md</code>.
                 </p>
                 <p className="mt-3 text-xs text-console-dim">
-                  Guide: Xbox Guide / PS button (or Y) opens Close game, Invite friends,
-                  Log out, Quit app. In-game: Ctrl+Shift+G, or Hold Select+Start / F12
-                  inside RetroArch. BYO ROMs/BIOS only — nothing copyrighted is bundled.
+                  Quick Access (Guide / PS / Y) slides in from the left — System,
+                  Friends, Medals. In-game: Xbox Guide is often stolen by Steam/Windows
+                  Game Bar; use Ctrl+Shift+G (or Hold Select+Start / F12 in RetroArch).
+                  Vexis restores fullscreen when the emulator exits. BYO ROMs/BIOS only.
                 </p>
               </section>
             ) : category === "library" ? (
               <section className="settings-block">
                 <h2>Library folders</h2>
+                <p className="mb-4 text-sm text-console-muted">
+                  Bring-your-own ROMs only. Add a folder of files you own — same
+                  flow as Library → Add games.
+                </p>
+                {onAddGames ? (
+                  <button
+                    type="button"
+                    className="console-cta"
+                    data-console-focus="settings-add-games"
+                    disabled={busy}
+                    onClick={() => {
+                      onAddGames();
+                    }}
+                  >
+                    Add games
+                  </button>
+                ) : null}
                 {settings.libraryFolders.length === 0 ? (
-                  <p className="text-sm text-console-muted">
-                    No folders scanned yet — use Home or Library → Add ROM
-                    folder, or re-run the setup wizard.
+                  <p className="mt-4 text-sm text-console-muted">
+                    No folders yet — use Add games, or re-run the setup wizard.
                   </p>
                 ) : (
-                  <ul className="space-y-1 font-mono text-xs text-console-dim">
+                  <ul className="mt-4 space-y-1 font-mono text-xs text-console-dim">
                     {settings.libraryFolders.map((f) => (
                       <li key={f} className="break-all">
                         {f}

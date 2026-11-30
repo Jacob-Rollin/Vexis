@@ -184,8 +184,8 @@ function EmptyLibrary({
       <p className="home-continue-label">Get started</p>
       <h1 className="home-continue-title">No games yet</h1>
       <p className="home-continue-meta max-w-md">
-        Vexis never ships ROMs. Run Setup to find RetroArch and scan a folder of
-        files you own.
+        Vexis never ships ROMs. Run Setup to find RetroArch, then Add games
+        (Settings → Library or Library → Add games) for files you own.
       </p>
       <div className="home-continue-actions">
         {onOpenSetup && (
@@ -206,7 +206,7 @@ function EmptyLibrary({
           onClick={onAddFolder}
           disabled={busy}
         >
-          Scan ROM folder
+          Add games
         </button>
         {onOpenEmulatorSettings && (
           <button
