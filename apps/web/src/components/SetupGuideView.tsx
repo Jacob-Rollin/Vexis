@@ -21,12 +21,12 @@ const STEPS = [
   {
     title: "Point at your emulator",
     time: "~1 min",
-    body: "In Setup, link RetroArch (or your preferred core host). Vexis launches fullscreen with auto core -L.",
+    body: "In Setup, link RetroArch (or your preferred core host). Vexis uses automatic emulator core selection so Play launches fullscreen without picking a core by hand.",
   },
   {
     title: "Add your library folder",
     time: "~1 min",
-    body: "Pick the folder where your dumps live. Titles clean up automatically; covers resolve when metadata is available.",
+    body: "Pick the folder where your personal game backups live. Titles clean up automatically; covers resolve when metadata is available.",
   },
   {
     title: "Plug in a pad & play",
@@ -38,15 +38,15 @@ const STEPS = [
 /** Five-minute first-run guide + download CTA. */
 export default function SetupGuideView() {
   return (
-    <SiteChrome active="setup" tone="light">
+    <SiteChrome active="setup">
       <main className="hub-page setup-hub">
         <header className="hub-hero setup-hub-hero">
           <p className="hub-eyebrow">Setup Guide</p>
           <h1>Living-room ready in about five minutes.</h1>
           <p className="hub-lede">
-            Install, sign in, link your emulator, add ROMs you already own, and
-            play with a controller. Legal: never upload or link copyrighted
-            dumps.
+            Install, sign in, link your emulator, add personal game backups you
+            already own, and play with a controller. Legal: never upload or link
+            copyrighted dumps.
           </p>
           <div className="hub-cta-row">
             <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta">

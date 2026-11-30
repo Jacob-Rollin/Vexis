@@ -28,7 +28,9 @@ type Props = {
   children: ReactNode;
   /** Active nav highlight. */
   active?: NavKey;
-  /** Dark console chrome for profile / updates. */
+  /**
+   * @deprecated Obsidian chrome + white bodies are mandatory sitewide. Ignored.
+   */
   tone?: "light" | "console";
   className?: string;
 };
@@ -44,13 +46,13 @@ const PRIMARY_LINKS: { href: string; label: string; key: NavKey }[] = [
 
 /**
  * Shared top nav + optional auth dialog for companion routes.
+ * Obsidian navbar/footer sitewide; page bodies stay white/slate (Jacob).
  * Profile pill opens a glass menu (Profile / Sign Out) — not a modal.
  * Search hits Appwrite profiles; mobile uses a drawer.
  */
 export default function SiteChrome({
   children,
   active = "none",
-  tone = "light",
   className = "",
 }: Props) {
   const router = useRouter();
@@ -61,7 +63,6 @@ export default function SiteChrome({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const dialogTitleId = useId();
   const drawerTitleId = useId();
-  const consoleTone = tone === "console";
 
   useEffect(() => {
     let cancelled = false;
@@ -123,20 +124,14 @@ export default function SiteChrome({
 
   return (
     <div
-      className={`site-chrome site-chrome--${tone} flex min-h-screen flex-col ${className}`.trim()}
+      className={`site-chrome site-chrome--obsidian flex min-h-screen flex-col ${className}`.trim()}
     >
-      <header
-        className={`sticky top-0 z-40 border-b backdrop-blur-md ${
-          consoleTone
-            ? "border-white/10 bg-[rgba(9,9,11,0.92)]"
-            : "border-[var(--line)] bg-[rgba(248,250,252,0.92)]"
-        }`}
-      >
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(9,9,11,0.92)] backdrop-blur-md text-[#F8FAFC]">
         <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
           <div className="flex items-center gap-2">
             <button
               type="button"
-              className={`site-menu-btn md:hidden ${consoleTone ? "is-console" : ""}`}
+              className="site-menu-btn is-console md:hidden"
               aria-label="Open menu"
               aria-expanded={drawerOpen}
               onClick={() => setDrawerOpen(true)}
@@ -146,15 +141,9 @@ export default function SiteChrome({
               <span aria-hidden />
             </button>
             <Link href="/" className="flex items-center gap-2.5" aria-label="Vexis home">
-              <VexisLogo
-                variant={consoleTone ? "dark" : "light"}
-                layout="mark"
-                size="sm"
-              />
+              <VexisLogo variant="dark" layout="mark" size="sm" />
               <span
-                className={`text-[1.05rem] font-bold tracking-tight ${
-                  consoleTone ? "text-[#F8FAFC]" : "text-[var(--vx)]"
-                }`}
+                className="text-[1.05rem] font-bold tracking-tight text-[#F8FAFC]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 Vexis
@@ -163,14 +152,12 @@ export default function SiteChrome({
           </div>
 
           <div className="hidden w-full max-w-md justify-self-center sm:block">
-            <ProfileSearch tone={consoleTone ? "console" : "light"} />
+            <ProfileSearch tone="console" />
           </div>
 
           <div className="flex items-center justify-end gap-2 sm:gap-3">
             <nav
-              className={`hidden items-center gap-3 text-[0.78rem] font-semibold lg:flex ${
-                consoleTone ? "text-[#94A3B8]" : "text-[var(--muted)]"
-              }`}
+              className="hidden items-center gap-3 text-[0.78rem] font-semibold text-[#94A3B8] lg:flex"
               aria-label="Primary"
             >
               {PRIMARY_LINKS.map((link) => (
@@ -194,13 +181,13 @@ export default function SiteChrome({
                 session={session}
                 onSessionChange={setSession}
                 active={active === "profile"}
-                tone={consoleTone ? "console" : "light"}
+                tone="console"
               />
             ) : (
               <>
                 <Link
                   href="/login"
-                  className="vx-ghost hidden sm:inline-flex"
+                  className="vx-ghost site-chrome-ghost-dark hidden sm:inline-flex"
                 >
                   Sign in
                 </Link>
@@ -216,10 +203,10 @@ export default function SiteChrome({
         </div>
       </header>
 
-      <div className="flex-1">{children}</div>
+      <div className="site-chrome-body flex-1">{children}</div>
 
       <VexisFooter
-        variant={consoleTone ? "dark" : "light"}
+        variant="dark"
         version={DESKTOP_VERSION}
         downloadHref={DESKTOP_DOWNLOAD_URL}
         signedIn={Boolean(session?.user)}
@@ -237,7 +224,7 @@ export default function SiteChrome({
             onClick={() => setDrawerOpen(false)}
           />
           <aside
-            className={`site-drawer ${consoleTone ? "is-console" : ""}`}
+            className="site-drawer is-console"
             role="dialog"
             aria-modal="true"
             aria-labelledby={drawerTitleId}
@@ -248,14 +235,14 @@ export default function SiteChrome({
               </p>
               <button
                 type="button"
-                className="vx-ghost !px-2.5 !py-1.5"
+                className="vx-ghost site-chrome-ghost-dark !px-2.5 !py-1.5"
                 onClick={() => setDrawerOpen(false)}
               >
                 Close
               </button>
             </div>
             <ProfileSearch
-              tone={consoleTone ? "console" : "light"}
+              tone="console"
               compact
               onNavigate={() => setDrawerOpen(false)}
             />
@@ -279,7 +266,7 @@ export default function SiteChrome({
               <div className="site-drawer-auth">
                 <button
                   type="button"
-                  className="vx-ghost w-full"
+                  className="vx-ghost site-chrome-ghost-dark w-full"
                   onClick={() => openAuth("sign-in")}
                 >
                   Sign in

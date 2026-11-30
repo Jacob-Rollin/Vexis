@@ -328,6 +328,7 @@ export default function ProfileView({ username }: Props) {
             setLoad("missing");
             return;
           }
+          // Public username query — works for logged-out visitors.
           const found = await findProfileByUsername(aw, username);
           if (cancelled) return;
           if (!found) {
@@ -344,7 +345,9 @@ export default function ProfileView({ username }: Props) {
           setFavoriteSystem(
             found.favorite_system || readLocalFavorite(found.id),
           );
-          await refreshMedals(found.id);
+          // Paint the card immediately; medals/friends/shelf hydrate after.
+          setLoad("ready");
+          void refreshMedals(found.id);
           try {
             const [fr, shelf] = await Promise.all([
               listFriends(aw, found.id).catch(() => [] as FriendRow[]),
@@ -359,7 +362,6 @@ export default function ProfileView({ username }: Props) {
           } catch {
             /* empty ok */
           }
-          setLoad("ready");
           return;
         }
 
@@ -379,7 +381,8 @@ export default function ProfileView({ username }: Props) {
         setFavoriteSystem(
           sess.profile.favorite_system || readLocalFavorite(sess.profile.id),
         );
-        await refreshMedals(sess.user.$id);
+        setLoad("ready");
+        void refreshMedals(sess.user.$id);
         try {
           const [fr, shelf] = await Promise.all([
             listFriends(aw!, sess.user.$id).catch(() => [] as FriendRow[]),
@@ -394,7 +397,6 @@ export default function ProfileView({ username }: Props) {
         } catch {
           /* empty ok */
         }
-        setLoad("ready");
       } catch {
         if (!cancelled) setLoad("missing");
       }
@@ -753,8 +755,8 @@ export default function ProfileView({ username }: Props) {
 
   if (load === "loading") {
     return (
-      <SiteChrome active="profile" tone="console">
-        <div className="profile-page flex flex-1 items-center justify-center px-5 py-24 text-[#94A3B8]">
+      <SiteChrome active="profile">
+        <div className="profile-page flex flex-1 items-center justify-center px-5 py-24 text-[var(--muted)]">
           Loading profile…
         </div>
       </SiteChrome>
@@ -763,15 +765,15 @@ export default function ProfileView({ username }: Props) {
 
   if (load === "missing") {
     return (
-      <SiteChrome active="profile" tone="console">
+      <SiteChrome active="profile">
         <div className="profile-page mx-auto max-w-lg px-5 py-24 text-center">
           <h1
-            className="text-2xl font-bold text-[#F8FAFC]"
+            className="text-2xl font-bold text-[var(--text)]"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Player not found
           </h1>
-          <p className="mt-3 text-sm text-[#94A3B8]">
+          <p className="mt-3 text-sm text-[var(--muted)]">
             That username isn’t on Vexis yet.
           </p>
           <Link href="/" className="vx-cta mt-8 inline-flex">
@@ -784,15 +786,15 @@ export default function ProfileView({ username }: Props) {
 
   if (!username && !session) {
     return (
-      <SiteChrome active="profile" tone="console">
+      <SiteChrome active="profile">
         <div className="profile-page mx-auto max-w-lg px-5 py-24 text-center">
           <h1
-            className="text-2xl font-bold text-[#F8FAFC]"
+            className="text-2xl font-bold text-[var(--text)]"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Sign in to view your profile
           </h1>
-          <p className="mt-3 text-sm text-[#94A3B8]">
+          <p className="mt-3 text-sm text-[var(--muted)]">
             Your gamer card, Medals, and Sync Level live here.
           </p>
           <Link href="/" className="vx-cta mt-8 inline-flex">
@@ -805,15 +807,15 @@ export default function ProfileView({ username }: Props) {
 
   if (!profile) {
     return (
-      <SiteChrome active="profile" tone="console">
+      <SiteChrome active="profile">
         <div className="profile-page mx-auto max-w-lg px-5 py-24 text-center">
           <h1
-            className="text-2xl font-bold text-[#F8FAFC]"
+            className="text-2xl font-bold text-[var(--text)]"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Profile not ready
           </h1>
-          <p className="mt-3 text-sm text-[#94A3B8]">
+          <p className="mt-3 text-sm text-[var(--muted)]">
             No profile document yet. Sign up creates one; existing accounts may
             need a one-time create from desktop.
           </p>
@@ -825,7 +827,7 @@ export default function ProfileView({ username }: Props) {
   const status = presence.status;
 
   return (
-    <SiteChrome active="profile" tone="console">
+    <SiteChrome active="profile">
       <div className="profile-page">
         {/* Banner */}
         <div
@@ -883,7 +885,7 @@ export default function ProfileView({ username }: Props) {
                 </div>
               )}
 
-              <p className="mt-2 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#64748B]">
+              <p className="mt-2 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#94A3B8]">
                 Member since {formatMemberSince(profile.created_at)}
               </p>
 
@@ -1031,12 +1033,12 @@ export default function ProfileView({ username }: Props) {
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
                     <h2
-                      className="text-lg font-bold text-[#F8FAFC]"
+                      className="text-lg font-bold text-[var(--text)]"
                       style={{ fontFamily: "var(--font-display)" }}
                     >
                       Pinned showcase
                     </h2>
-                    <p className="mt-1 text-sm text-[#94A3B8]">
+                    <p className="mt-1 text-sm text-[var(--muted)]">
                       Feature your proudest unlocks on your public Vexis card.
                     </p>
                   </div>
@@ -1057,10 +1059,22 @@ export default function ProfileView({ username }: Props) {
                       ? catalog.find((m) => m.id === medalId)
                       : null;
                     const empty = !medal;
+                    const tierColor = medal
+                      ? MEDAL_TIER_COLORS[medal.tier]
+                      : undefined;
                     return (
                       <div
                         key={i}
-                        className={`profile-pinned-slot${empty ? " is-empty" : ""}`}
+                        className={`profile-pinned-slot${empty ? " is-empty" : ""}${
+                          medal ? ` is-tier-${medal.tier}` : ""
+                        }`}
+                        style={
+                          tierColor
+                            ? ({
+                                "--medal-tier": tierColor,
+                              } as CSSProperties)
+                            : undefined
+                        }
                       >
                         {medal ? (
                           <>
@@ -1089,7 +1103,7 @@ export default function ProfileView({ username }: Props) {
                             <span>Add Medal</span>
                           </button>
                         ) : (
-                          <p className="text-sm text-[#64748B]">Empty slot</p>
+                          <p className="text-sm text-[var(--muted)]">Empty slot</p>
                         )}
                         {isOwn && editShowcase && (
                           <select
@@ -1122,12 +1136,12 @@ export default function ProfileView({ username }: Props) {
                   <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                       <h2
-                        className="text-lg font-bold text-[#F8FAFC]"
+                        className="text-lg font-bold text-[var(--text)]"
                         style={{ fontFamily: "var(--font-display)" }}
                       >
                         Games & Favorites
                       </h2>
-                      <p className="mt-1 text-sm text-[#94A3B8]">
+                      <p className="mt-1 text-sm text-[var(--muted)]">
                         Favorites first, then recent plays synced from desktop.
                       </p>
                     </div>
@@ -1143,10 +1157,10 @@ export default function ProfileView({ username }: Props) {
                   </div>
                   {overviewShelf.length === 0 ? (
                     <div className="profile-empty mt-4 profile-shelf-empty">
-                      <p className="font-semibold text-[#F8FAFC]">
+                      <p className="font-semibold text-[var(--text)]">
                         No favorites or recent plays yet
                       </p>
-                      <p className="mt-1 text-sm text-[#94A3B8]">
+                      <p className="mt-1 text-sm text-[var(--muted)]">
                         {isOwn
                           ? "Favorite or play a catalog-matched game in the desktop app to fill this shelf."
                           : "This player has not synced favorites or recent plays."}
@@ -1202,12 +1216,12 @@ export default function ProfileView({ username }: Props) {
                 <div className="profile-overview-grid">
                   <div className="profile-overview-activity">
                     <h3
-                      className="text-base font-bold text-[#F8FAFC]"
+                      className="text-base font-bold text-[var(--text)]"
                       style={{ fontFamily: "var(--font-display)" }}
                     >
                       Recent Activity
                     </h3>
-                    <p className="mt-1 text-sm text-[#94A3B8]">
+                    <p className="mt-1 text-sm text-[var(--muted)]">
                       Latest Medal unlocks and milestones.
                     </p>
                     {recentActivity.length === 0 ? (
@@ -1227,10 +1241,10 @@ export default function ProfileView({ username }: Props) {
                               className="profile-activity-badge"
                             />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate font-semibold text-[#F8FAFC]">
+                              <span className="block truncate font-semibold text-[var(--text)]">
                                 Unlocked {medal!.title}
                               </span>
-                              <span className="font-mono text-xs text-[#64748B]">
+                              <span className="font-mono text-xs text-[var(--muted)]">
                                 +{medal!.vx_value} VX
                                 {um.unlocked_at
                                   ? ` · ${formatActivityWhen(um.unlocked_at)}`
@@ -1245,10 +1259,10 @@ export default function ProfileView({ username }: Props) {
                               ◆
                             </span>
                             <span className="min-w-0 flex-1">
-                              <span className="block font-semibold text-[#F8FAFC]">
+                              <span className="block font-semibold text-[var(--text)]">
                                 Joined Vexis
                               </span>
-                              <span className="font-mono text-xs text-[#64748B]">
+                              <span className="font-mono text-xs text-[var(--muted)]">
                                 {formatActivityWhen(profile.created_at)}
                               </span>
                             </span>
@@ -1260,20 +1274,20 @@ export default function ProfileView({ username }: Props) {
 
                   <div className="profile-overview-squad">
                     <h3
-                      className="text-base font-bold text-[#F8FAFC]"
+                      className="text-base font-bold text-[var(--text)]"
                       style={{ fontFamily: "var(--font-display)" }}
                     >
                       Squad
                     </h3>
-                    <p className="mt-1 text-sm text-[#94A3B8]">
+                    <p className="mt-1 text-sm text-[var(--muted)]">
                       Friends on this card.
                     </p>
                     {squadPreview.length === 0 ? (
                       <div className="profile-empty mt-4 profile-squad-empty">
-                        <p className="font-semibold text-[#F8FAFC]">
+                        <p className="font-semibold text-[var(--text)]">
                           Build Your Squad
                         </p>
-                        <p className="mt-1 text-sm text-[#94A3B8]">
+                        <p className="mt-1 text-sm text-[var(--muted)]">
                           Share your Friend Tag so others can add you.
                         </p>
                         {isOwn && friendTag ? (
@@ -1328,7 +1342,7 @@ export default function ProfileView({ username }: Props) {
                                 showStatus
                                 className="profile-friend-avatar"
                               />
-                              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#F8FAFC]">
+                              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text)]">
                                 {name}
                               </span>
                             </>
@@ -1368,12 +1382,12 @@ export default function ProfileView({ username }: Props) {
             {tab === "games" && (
               <section>
                 <h2
-                  className="text-lg font-bold text-[#F8FAFC]"
+                  className="text-lg font-bold text-[var(--text)]"
                   style={{ fontFamily: "var(--font-display)" }}
                 >
                   Games & Favorites
                 </h2>
-                <p className="mt-1 text-sm text-[#94A3B8]">
+                <p className="mt-1 text-sm text-[var(--muted)]">
                   Cloud favorites and recent plays from desktop, with scraped
                   covers when available. Personal ROM files stay on desktop.
                 </p>
@@ -1387,7 +1401,7 @@ export default function ProfileView({ username }: Props) {
                   <div className="mt-6 space-y-8">
                     <div>
                       <h3
-                        className="text-base font-bold text-[#F8FAFC]"
+                        className="text-base font-bold text-[var(--text)]"
                         style={{ fontFamily: "var(--font-display)" }}
                       >
                         Favorites
@@ -1426,7 +1440,7 @@ export default function ProfileView({ username }: Props) {
                     </div>
                     <div>
                       <h3
-                        className="text-base font-bold text-[#F8FAFC]"
+                        className="text-base font-bold text-[var(--text)]"
                         style={{ fontFamily: "var(--font-display)" }}
                       >
                         Recent
@@ -1476,12 +1490,12 @@ export default function ProfileView({ username }: Props) {
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
                     <h2
-                      className="text-lg font-bold text-[#F8FAFC]"
+                      className="text-lg font-bold text-[var(--text)]"
                       style={{ fontFamily: "var(--font-display)" }}
                     >
                       Friends
                     </h2>
-                    <p className="mt-1 text-sm text-[#94A3B8]">
+                    <p className="mt-1 text-sm text-[var(--muted)]">
                       {isOwn
                         ? "Your accepted friends."
                         : "Public friend count; list shown when readable."}
@@ -1532,11 +1546,11 @@ export default function ProfileView({ username }: Props) {
                             className="profile-friend-avatar"
                           />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate font-semibold text-[#F8FAFC]">
+                            <span className="block truncate font-semibold text-[var(--text)]">
                               {name}
                             </span>
                             {peer?.username && (
-                              <span className="font-mono text-xs text-[#64748B]">
+                              <span className="font-mono text-xs text-[var(--muted)]">
                                 @{peer.username}
                               </span>
                             )}
@@ -1587,7 +1601,7 @@ export default function ProfileView({ username }: Props) {
           >
             <div className="mb-4 flex items-start justify-between gap-3">
               <h2
-                className="text-xl font-bold text-[#F8FAFC]"
+                className="text-xl font-bold text-[var(--text)]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 Edit Profile & Avatar
@@ -1602,7 +1616,7 @@ export default function ProfileView({ username }: Props) {
               </button>
             </div>
 
-            <label className="vx-field !text-[#94A3B8]">
+            <label className="vx-field !text-[var(--muted)]">
               Display name
               <input
                 value={editName}
@@ -1611,7 +1625,7 @@ export default function ProfileView({ username }: Props) {
                 className="!border-white/10 !bg-[#09090B] !text-[#F8FAFC]"
               />
             </label>
-            <label className="vx-field mt-4 !text-[#94A3B8]">
+            <label className="vx-field mt-4 !text-[var(--muted)]">
               Bio
               <textarea
                 value={editBio}
@@ -1620,7 +1634,7 @@ export default function ProfileView({ username }: Props) {
                 maxLength={280}
                 className="rounded-[10px] border border-white/10 bg-[#09090B] px-3 py-2 text-[#F8FAFC] outline-none focus:border-[#6366F1]"
               />
-              <span className="text-xs text-[#64748B]">
+              <span className="text-xs text-[var(--muted)]">
                 {editBio.length}/280
               </span>
             </label>
@@ -1651,7 +1665,7 @@ export default function ProfileView({ username }: Props) {
               </div>
             </fieldset>
 
-            <label className="vx-field mt-4 !text-[#94A3B8]">
+            <label className="vx-field mt-4 !text-[var(--muted)]">
               Favorite system
               <select
                 value={editFavorite}
@@ -1756,7 +1770,7 @@ export default function ProfileView({ username }: Props) {
             >
               {busy ? "Saving…" : "Save changes"}
             </button>
-            <p className="mt-3 text-xs text-[#64748B]">
+            <p className="mt-3 text-xs text-[var(--muted)]">
               Saving a name or bio unlocks Identity Sync. Choosing an avatar
               unlocks Face Forward.
             </p>

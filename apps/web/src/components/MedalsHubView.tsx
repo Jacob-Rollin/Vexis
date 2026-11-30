@@ -49,6 +49,7 @@ const TIERS: { id: MedalTier; label: string; blurb: string }[] = [
  * and VX leaderboard.
  */
 export default function MedalsHubView() {
+  // Seed catalog immediately so the page never sticks on "Loading catalog…".
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([
     ...SYSTEM_MEDALS_SEED,
   ]);
@@ -57,23 +58,25 @@ export default function MedalsHubView() {
   const [leaders, setLeaders] = useState<Profile[]>([]);
   const [tier, setTier] = useState<TierFilter>("all");
   const [query, setQuery] = useState("");
-  const [loadState, setLoadState] = useState<"loading" | "ready">("loading");
+  const [remoteReady, setRemoteReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const clients = getAppwrite();
       if (!clients) {
-        if (!cancelled) setLoadState("ready");
+        if (!cancelled) setRemoteReady(true);
         return;
       }
       try {
         const session = await getSession(clients).catch(() => null);
         const userId = session?.user?.$id ?? null;
         const [cats, board, owned] = await Promise.all([
-          listMedalsCatalog(clients),
-          listVxLeaderboard(clients, 20),
-          userId ? listUserMedals(clients, userId).catch(() => []) : Promise.resolve([]),
+          listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
+          listVxLeaderboard(clients, 20).catch(() => [] as Profile[]),
+          userId
+            ? listUserMedals(clients, userId).catch(() => [])
+            : Promise.resolve([]),
         ]);
         if (!cancelled) {
           if (cats.length) setCatalog(cats);
@@ -82,9 +85,9 @@ export default function MedalsHubView() {
           setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
         }
       } catch {
-        /* seed + empty board */
+        /* keep seed + empty board */
       } finally {
-        if (!cancelled) setLoadState("ready");
+        if (!cancelled) setRemoteReady(true);
       }
     })();
     return () => {
@@ -117,7 +120,7 @@ export default function MedalsHubView() {
   );
 
   return (
-    <SiteChrome active="medals" tone="light">
+    <SiteChrome active="medals">
       <main className="hub-page medals-hub">
         <header className="hub-hero medals-hub-hero">
           <p className="hub-eyebrow">Medals &amp; VX</p>
@@ -165,16 +168,14 @@ export default function MedalsHubView() {
             <div>
               <div className="medal-catalog-heading-row">
                 <h2 id="catalog-heading">Catalog</h2>
-                {signedIn && loadState === "ready" ? (
+                {signedIn && remoteReady ? (
                   <span className="medal-catalog-progress">
                     {unlockedCount} / {catalog.length} Unlocked
                   </span>
                 ) : null}
               </div>
               <p className="hub-section-lede">
-                {loadState === "loading"
-                  ? "Loading catalog…"
-                  : `${filtered.length} Medal${filtered.length === 1 ? "" : "s"}`}
+                {`${filtered.length} Medal${filtered.length === 1 ? "" : "s"}`}
                 {tier !== "all" ? ` · ${tier}` : ""}
               </p>
             </div>

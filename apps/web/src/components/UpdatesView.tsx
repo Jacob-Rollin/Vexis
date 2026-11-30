@@ -21,31 +21,31 @@ type ReleaseNote = {
 
 const FEATURED: ReleaseNote = {
   version: "0.2.9",
-  title: "About, picker glow, update feed",
+  title: "About, picker glow, smoother updates",
   summary:
-    "System → About shows installed version and Check for updates. Who's Playing focus glow no longer clips. Auto-update feed uses canonical Jacob-Rollin/Vexis + not-available status. Brand mark moves to the bottom prompt bar.",
+    "Check your installed version and updates from System → About. Who’s Playing focus rings stay fully visible, and the Vexis mark sits cleanly in the bottom prompt bar.",
   groups: [
     {
       label: "Console polish",
       items: [
-        "System Power → About (app.getVersion + update status / Check for updates)",
-        "Who's Playing focus ring/glow padding so the outline is fully visible",
-        "Remove redundant top-left brand button; centered non-interactive mark in prompt bar",
+        "System → About shows your version and a Check for updates action",
+        "Who’s Playing focus glow no longer clips at the edges",
+        "Centered brand mark in the bottom prompt bar (no extra top-left button)",
       ],
     },
     {
-      label: "Auto-update",
+      label: "Staying current",
       items: [
-        "GitHub feed owner/repo casing aligned to Jacob-Rollin/Vexis",
-        "updater:not-available surfaced for About / dogfood clarity",
-        "v0.2.9 published so NSIS 0.2.8 installs have a real update path",
+        "In-app updates pull from the official Windows release feed",
+        "Clear “you’re up to date” status when there’s nothing new",
+        "v0.2.9 gives 0.2.8 installs a real update path",
       ],
     },
     {
-      label: "Also on main since 0.2.8",
+      label: "Also in this era",
       items: [
-        "Combined Guide, Settings, Xbox shell (#53)",
-        "Desktop icon embed + updater harden from 0.2.8",
+        "Guide overlay, Settings, and Xbox-style shell chrome",
+        "Official Vexis icon on Start Menu, desktop, and taskbar",
       ],
     },
   ],
@@ -56,11 +56,11 @@ const HISTORY: ReleaseNote[] = [
     version: "0.2.8",
     title: "Desktop icon + auto-update",
     summary:
-      "Windows Start Menu, desktop shortcut, and taskbar now use the locked Vexis mark. GitHub Releases auto-update hardened for published NSIS builds.",
+      "Windows Start Menu, desktop shortcut, and taskbar now use the locked Vexis mark. In-app updates are more reliable for published Windows builds.",
     highlights: [
-      "Vexis.exe embeds the official mark (resedit afterPack)",
-      "electron-updater: explicit GitHub feed, latest channel",
-      "One-time reinstall if shortcuts still showed the Electron icon",
+      "Official Vexis mark embedded in the Windows app",
+      "Smoother check-for-updates from System → About",
+      "One-time reinstall if shortcuts still showed the old Electron icon",
     ],
   },
   {
@@ -80,9 +80,9 @@ const HISTORY: ReleaseNote[] = [
     summary:
       "Official logo boot, 37 neon avatars, Medals & VX, quieter RetroArch launches, and UI sound that respects mute.",
     highlights: [
-      "CRT boot settle + Obsidian / Electric Indigo chrome",
+      "CRT boot settle with indigo chrome accents",
       "Medals & VX Score with Sync Level",
-      "Seamless RetroArch fullscreen + Guide overlay",
+      "Seamless fullscreen play + Guide overlay",
     ],
   },
   {
@@ -104,17 +104,17 @@ const HISTORY: ReleaseNote[] = [
     highlights: [
       "Detect / browse emulator path and ROM folder",
       "Gamepad detection with live input mapping",
-      "Appwrite in-game status while you play",
+      "In-game status while you play",
     ],
   },
   {
     version: "0.1.0",
-    title: "First Windows dogfood",
+    title: "First Windows build",
     summary:
-      "Initial NSIS installer — bring-your-own files only, no ROMs or BIOS bundled.",
+      "Initial Windows installer — bring-your-own files only, no ROMs or BIOS bundled.",
     highlights: [
       "Packaged Electron console shell for Windows",
-      "GitHub Releases feed for future updates",
+      "Release feed ready for future in-app updates",
       "BYO emulator + library foundation",
     ],
   },
@@ -123,7 +123,8 @@ const HISTORY: ReleaseNote[] = [
 
 export default function UpdatesView() {
   const [open, setOpen] = useState<Record<string, boolean>>({
-    "0.2.7": true,
+    "0.2.8": true,
+    "0.2.7": false,
     "0.2.6": false,
     "0.2.5": false,
     "0.2.0": false,
@@ -135,23 +136,23 @@ export default function UpdatesView() {
   }
 
   return (
-    <SiteChrome active="updates" tone="console">
+    <SiteChrome active="updates">
       <div className="updates-page">
         <section className="updates-hero">
           <div className="updates-hero-inner mx-auto max-w-5xl px-5 py-16 md:px-8 md:py-20">
             <div className="brand-mark-settle mb-6">
-              <VexisLogo variant="dark" layout="full" size="lg" />
+              <VexisLogo variant="light" layout="full" size="lg" />
             </div>
-            <p className="font-mono text-[0.72rem] uppercase tracking-[0.22em] text-[#A5B4FC]">
+            <p className="font-mono text-[0.72rem] uppercase tracking-[0.22em] text-[var(--vx-deep)]">
               VEXIS OS SYSTEM SOFTWARE
             </p>
             <h1
-              className="mt-3 max-w-[16ch] text-[clamp(2rem,5vw,3.1rem)] font-bold leading-[1.05] tracking-tight text-[#F8FAFC]"
+              className="mt-3 max-w-[16ch] text-[clamp(2rem,5vw,3.1rem)] font-bold leading-[1.05] tracking-tight text-[var(--text)]"
               style={{ fontFamily: "var(--font-display)" }}
             >
               Latest System Updates
             </h1>
-            <p className="mt-4 max-w-[42ch] text-[1.02rem] leading-relaxed text-[#94A3B8]">
+            <p className="mt-4 max-w-[42ch] text-[1.02rem] leading-relaxed text-[var(--muted)]">
               Release notes for the Windows console — player-friendly highlights
               from what actually shipped.
             </p>
@@ -159,7 +160,7 @@ export default function UpdatesView() {
               <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta">
                 Download v{DESKTOP_VERSION}
               </a>
-              <Link href="/#download" className="profile-ghost-btn">
+              <Link href="/#download" className="vx-ghost">
                 Companion home
               </Link>
             </div>
@@ -170,16 +171,16 @@ export default function UpdatesView() {
           <article className="updates-featured animate-fade-up">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="font-mono text-[0.68rem] uppercase tracking-[0.18em] text-[#A5B4FC]">
+                <p className="font-mono text-[0.68rem] uppercase tracking-[0.18em] text-[var(--vx-deep)]">
                   Featured · v{FEATURED.version}
                 </p>
                 <h2
-                  className="mt-2 text-2xl font-bold text-[#F8FAFC]"
+                  className="mt-2 text-2xl font-bold text-[var(--text)]"
                   style={{ fontFamily: "var(--font-display)" }}
                 >
                   {FEATURED.title}
                 </h2>
-                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#94A3B8]">
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--muted)]">
                   {FEATURED.summary}
                 </p>
               </div>
@@ -206,12 +207,12 @@ export default function UpdatesView() {
           </article>
 
           <h2
-            className="mt-14 text-lg font-bold text-[#F8FAFC]"
+            className="mt-14 text-lg font-bold text-[var(--text)]"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Earlier versions
           </h2>
-          <p className="mt-1 text-sm text-[#94A3B8]">
+          <p className="mt-1 text-sm text-[var(--muted)]">
             Timeline of prior System Software drops.
           </p>
 
