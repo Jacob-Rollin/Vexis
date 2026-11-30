@@ -25,6 +25,7 @@ export type DesktopSettings = {
   emulatorPath: string;
   emulatorArgs: string;
   libraryFolders: string[];
+  setupComplete: boolean;
 };
 
 export type LocalGame = {
@@ -45,6 +46,13 @@ export type LaunchResult = {
   mode: "emulator" | "associate" | "error";
   message: string;
   game: LocalGame | null;
+  needsSetup?: boolean;
+};
+
+export type DetectedEmulator = {
+  path: string;
+  label: string;
+  exists: boolean;
 };
 
 contextBridge.exposeInMainWorld("retroConsole", {
@@ -69,6 +77,18 @@ contextBridge.exposeInMainWorld("retroConsole", {
     get: () => ipcRenderer.invoke("settings:get") as Promise<DesktopSettings>,
     set: (partial: Partial<DesktopSettings>) =>
       ipcRenderer.invoke("settings:set", partial) as Promise<DesktopSettings>,
+    clearSetup: () =>
+      ipcRenderer.invoke("settings:clear-setup") as Promise<DesktopSettings>,
+  },
+  emulator: {
+    detect: () =>
+      ipcRenderer.invoke("emulator:detect") as Promise<DetectedEmulator[]>,
+  },
+  shell: {
+    openExternal: (url: string) =>
+      ipcRenderer.invoke("shell:open-external", url) as Promise<boolean>,
+    openRetroArchDownload: () =>
+      ipcRenderer.invoke("shell:retroarch-download") as Promise<string>,
   },
   library: {
     list: () => ipcRenderer.invoke("library:list") as Promise<LocalGame[]>,

@@ -33,6 +33,7 @@ type DesktopSettings = {
   emulatorPath: string;
   emulatorArgs: string;
   libraryFolders: string[];
+  setupComplete: boolean;
 };
 
 type LocalGame = {
@@ -53,6 +54,13 @@ type LaunchResult = {
   mode: "emulator" | "associate" | "error";
   message: string;
   game: LocalGame | null;
+  needsSetup?: boolean;
+};
+
+type DetectedEmulator = {
+  path: string;
+  label: string;
+  exists: boolean;
 };
 
 type DisplayApi = {
@@ -65,6 +73,16 @@ type DisplayApi = {
 type SettingsApi = {
   get: () => Promise<DesktopSettings>;
   set: (partial: Partial<DesktopSettings>) => Promise<DesktopSettings>;
+  clearSetup: () => Promise<DesktopSettings>;
+};
+
+type EmulatorApi = {
+  detect: () => Promise<DetectedEmulator[]>;
+};
+
+type ShellApi = {
+  openExternal: (url: string) => Promise<boolean>;
+  openRetroArchDownload: () => Promise<string>;
 };
 
 type LibraryApi = {
@@ -101,6 +119,8 @@ declare global {
       phase: number;
       display?: DisplayApi;
       settings?: SettingsApi;
+      emulator?: EmulatorApi;
+      shell?: ShellApi;
       library?: LibraryApi;
       dialog?: DialogApi;
       updater?: UpdaterApi;

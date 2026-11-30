@@ -19,6 +19,8 @@ type Props = {
   onOpenGame: (game: LocalGame) => void;
   onAddFolder: () => void;
   onGoLibrary: () => void;
+  onOpenSetup?: () => void;
+  onOpenEmulatorSettings?: () => void;
   busy?: boolean;
 };
 
@@ -27,6 +29,8 @@ export default function HomeScreen({
   onOpenGame,
   onAddFolder,
   onGoLibrary,
+  onOpenSetup,
+  onOpenEmulatorSettings,
   busy,
 }: Props) {
   const recent = [...games]
@@ -59,6 +63,15 @@ export default function HomeScreen({
           >
             Add ROM folder
           </button>
+          {onOpenEmulatorSettings && (
+            <button
+              type="button"
+              className="console-ghost-btn"
+              onClick={onOpenEmulatorSettings}
+            >
+              Emulator settings
+            </button>
+          )}
           <button type="button" className="console-ghost-btn" onClick={onGoLibrary}>
             Full library
           </button>
@@ -66,7 +79,12 @@ export default function HomeScreen({
       </div>
 
       {games.length === 0 ? (
-        <EmptyLibrary onAddFolder={onAddFolder} busy={busy} />
+        <EmptyLibrary
+          onAddFolder={onAddFolder}
+          onOpenSetup={onOpenSetup}
+          onOpenEmulatorSettings={onOpenEmulatorSettings}
+          busy={busy}
+        />
       ) : (
         <>
           {recent.length > 0 && (
@@ -89,26 +107,51 @@ export default function HomeScreen({
 
 function EmptyLibrary({
   onAddFolder,
+  onOpenSetup,
+  onOpenEmulatorSettings,
   busy,
 }: {
   onAddFolder: () => void;
+  onOpenSetup?: () => void;
+  onOpenEmulatorSettings?: () => void;
   busy?: boolean;
 }) {
   return (
     <div className="console-empty">
       <p className="font-display text-xl text-console-text">No games yet</p>
       <p className="mt-2 max-w-md text-sm text-console-muted">
-        Vexis never ships ROMs. Point the library at a folder of files you own,
-        then set an emulator path in Settings.
+        Vexis never ships ROMs. Run Setup to find RetroArch and scan a folder of
+        files you own — or jump straight to Browse in Settings.
       </p>
-      <button
-        type="button"
-        className="console-cta mt-6"
-        onClick={onAddFolder}
-        disabled={busy}
-      >
-        Scan ROM folder
-      </button>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        {onOpenSetup && (
+          <button
+            type="button"
+            className="console-cta"
+            onClick={onOpenSetup}
+            disabled={busy}
+          >
+            Open setup wizard
+          </button>
+        )}
+        <button
+          type="button"
+          className="console-ghost-btn"
+          onClick={onAddFolder}
+          disabled={busy}
+        >
+          Scan ROM folder
+        </button>
+        {onOpenEmulatorSettings && (
+          <button
+            type="button"
+            className="console-ghost-btn"
+            onClick={onOpenEmulatorSettings}
+          >
+            Set emulator path
+          </button>
+        )}
+      </div>
     </div>
   );
 }

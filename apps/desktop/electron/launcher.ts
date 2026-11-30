@@ -9,6 +9,8 @@ export type LaunchResult = {
   mode: "emulator" | "associate" | "error";
   message: string;
   game: LocalGame | null;
+  /** True when Play needs the setup wizard / Settings → Emulator. */
+  needsSetup?: boolean;
 };
 
 function expandArgs(template: string, romPath: string): string[] {
@@ -48,6 +50,16 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
   const settings = loadSettings();
   const emu = settings.emulatorPath.trim();
 
+  if (emu && !fs.existsSync(emu)) {
+    return {
+      ok: false,
+      mode: "error",
+      needsSetup: true,
+      message: `Emulator not found at ${emu}. Re-run Setup or browse to retroarch.exe in Settings → Emulator.`,
+      game,
+    };
+  }
+
   if (emu && fs.existsSync(emu)) {
     const args = expandArgs(settings.emulatorArgs || '"{rom}"', game.filePath);
     try {
@@ -61,7 +73,7 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
       return {
         ok: true,
         mode: "emulator",
-        message: `Launched with emulator: ${emu}`,
+        message: `Launched with ${emu}`,
         game: updated ?? game,
       };
     } catch (err) {
@@ -73,15 +85,38 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
     }
   }
 
-  // Stub: open with OS default association (user must have one).
+  // No emulator configured — do not silently open via OS association for Play
+  // dogfood; steer the user to the setup wizard.
+  return {
+    ok: false,
+    mode: "error",
+    needsSetup: true,
+    message:
+      "No emulator path set. Finish Setup or open Settings → Emulator, browse to RetroArch (retroarch.exe), then try Play again.",
+    game,
+  };
+}
+
+/** Optional OS association path kept for advanced Settings use. */
+export async function launchViaAssociation(
+  gameId: string,
+): Promise<LaunchResult> {
+  const games = loadLibrary();
+  const game = games.find((g) => g.id === gameId) ?? null;
+  if (!game) {
+    return {
+      ok: false,
+      mode: "error",
+      message: "Game not found in local library.",
+      game: null,
+    };
+  }
   const errMsg = await shell.openPath(game.filePath);
   if (errMsg) {
     return {
       ok: false,
       mode: "error",
-      message:
-        errMsg ||
-        "No emulator path set and the OS could not open this file. Set an emulator in Settings.",
+      message: errMsg,
       game,
     };
   }
@@ -89,8 +124,7 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
   return {
     ok: true,
     mode: "associate",
-    message:
-      "Opened via OS file association (stub). Set a RetroArch / emulator path in Settings for direct launch.",
+    message: "Opened via OS file association.",
     game: updated ?? game,
   };
 }

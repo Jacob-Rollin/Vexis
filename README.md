@@ -2,7 +2,7 @@
 
 Unified Retro Console OS & Social Gaming Platform — companion web app (Next.js) + Windows desktop launcher (Electron) + **Appwrite Cloud** backend.
 
-**Desktop console slice:** fullscreen/console mode, BYO-ROM library + emulator launch, avatar pool, Account / Friends / Chat shells on Appwrite, Cloudflare Pages static export for `apps/web`.
+**Desktop console slice (v0.2.0):** fullscreen-on-launch, first-run RetroArch/ROM setup wizard, BYO-ROM library + emulator Play, controllers detection, Now Playing presence, avatar pool, Account / Friends / Chat on Appwrite, Cloudflare Pages static export for `apps/web`.
 
 | | |
 |--|--|

@@ -15,6 +15,11 @@ export type DesktopSettings = {
   emulatorArgs: string;
   /** Folders previously scanned for ROMs. */
   libraryFolders: string[];
+  /**
+   * First-run / empty-setup wizard finished (or skipped after paths set).
+   * Cleared when the user resets setup from Settings.
+   */
+  setupComplete: boolean;
 };
 
 const DEFAULTS: DesktopSettings = {
@@ -23,6 +28,7 @@ const DEFAULTS: DesktopSettings = {
   emulatorPath: "",
   emulatorArgs: '"{rom}"',
   libraryFolders: [],
+  setupComplete: false,
 };
 
 function settingsPath(): string {
@@ -36,12 +42,36 @@ export function loadSettings(): DesktopSettings {
     return {
       ...DEFAULTS,
       ...parsed,
+      fullscreenOnLaunch:
+        typeof parsed.fullscreenOnLaunch === "boolean"
+          ? parsed.fullscreenOnLaunch
+          : DEFAULTS.fullscreenOnLaunch,
       zoomFactor: clampZoom(
-        typeof parsed.zoomFactor === "number" ? parsed.zoomFactor : DEFAULTS.zoomFactor,
+        typeof parsed.zoomFactor === "number"
+          ? parsed.zoomFactor
+          : DEFAULTS.zoomFactor,
       ),
+      emulatorPath:
+        typeof parsed.emulatorPath === "string"
+          ? parsed.emulatorPath
+          : DEFAULTS.emulatorPath,
+      emulatorArgs:
+        typeof parsed.emulatorArgs === "string"
+          ? parsed.emulatorArgs
+          : DEFAULTS.emulatorArgs,
       libraryFolders: Array.isArray(parsed.libraryFolders)
         ? parsed.libraryFolders.filter((x): x is string => typeof x === "string")
         : [],
+      setupComplete:
+        typeof parsed.setupComplete === "boolean"
+          ? parsed.setupComplete
+          : // Legacy installs that already configured paths skip the wizard.
+            Boolean(
+              (typeof parsed.emulatorPath === "string" &&
+                parsed.emulatorPath.trim()) ||
+                (Array.isArray(parsed.libraryFolders) &&
+                  parsed.libraryFolders.length > 0),
+            ),
     };
   } catch {
     return { ...DEFAULTS };
@@ -56,9 +86,25 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
   if (typeof next.zoomFactor === "number") {
     next.zoomFactor = clampZoom(next.zoomFactor);
   }
+  if (typeof next.fullscreenOnLaunch !== "boolean") {
+    next.fullscreenOnLaunch = DEFAULTS.fullscreenOnLaunch;
+  }
+  if (typeof next.setupComplete !== "boolean") {
+    next.setupComplete = DEFAULTS.setupComplete;
+  }
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
   fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2), "utf8");
   return next;
+}
+
+/** Reset setup flags + paths so the first-run wizard shows again. */
+export function clearSetupSettings(): DesktopSettings {
+  return saveSettings({
+    emulatorPath: "",
+    emulatorArgs: DEFAULTS.emulatorArgs,
+    libraryFolders: [],
+    setupComplete: false,
+  });
 }
 
 function clampZoom(z: number): number {
