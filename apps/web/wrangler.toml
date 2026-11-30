@@ -1,16 +1,22 @@
-# Cloudflare Pages — static export of this Next.js companion (`output: "export"` → `./out`).
-# Place this file in apps/web so Pages root directory = apps/web finds it.
+# Cloudflare Workers Builds — static export of this Next companion (`output: "export"` → `./out`).
+# Jacob's live project is Workers Builds script "vexis" (not classic Pages) — Hello World
+# happens when Deploy is `echo …` or config uses pages_build_output_dir with wrangler deploy.
 #
-# Dashboard (Workers & Pages → your Pages project → Settings → Builds):
-#   Framework preset:        None
+# Dashboard → Workers & Pages → vexis → Settings → Build:
 #   Root directory:          apps/web
 #   Build command:           cd ../.. && corepack enable && pnpm install --filter @retro-gaming/web... && pnpm --filter @retro-gaming/web build
-#   Build output directory:  out
-#   Deploy command:          (leave EMPTY — do not use Workers "Hello World" deploy)
+#   Deploy command:          npx wrangler deploy
+#   (Do NOT leave Deploy as echo / empty for Workers Builds — that keeps Hello World.)
 #
-# Manual: pnpm --filter @retro-gaming/web build && npx wrangler pages deploy out --project-name=vexis-web
-# Never:  npx wrangler deploy  (Workers path; causes monorepo workspace errors / Hello World)
+# Env: NODE_VERSION=20, NEXT_PUBLIC_APPWRITE_ENDPOINT, NEXT_PUBLIC_APPWRITE_PROJECT_ID,
+#      NEXT_PUBLIC_APPWRITE_DATABASE_ID — never APPWRITE_API_KEY.
+#
+# Manual: pnpm --filter @retro-gaming/web build && cd apps/web && npx wrangler deploy
 
-name = "vexis-web"
+name = "vexis"
 compatibility_date = "2025-11-01"
-pages_build_output_dir = "./out"
+
+# Assets-only Worker (no `main`) — serves the Next static export from the edge.
+[assets]
+directory = "./out"
+not_found_handling = "404-page"
