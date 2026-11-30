@@ -2,7 +2,7 @@
 
 Desktop version is `0.2.6` in `apps/desktop/package.json`. Auto-update reads **GitHub Releases** (`latest.yml` + NSIS).
 
-**Preferred workflow:** merge combined PR → publish draft/release with NSIS assets → companion download URLs already point at `v0.2.6`.
+**Preferred workflow:** merge combined PR → create a GitHub Release with NSIS assets → **Publish** it (drafts are invisible to `electron-updater`) → companion download URLs already point at `v0.2.6`.
 
 ## What’s in 0.2.6 (combined #15–#19)
 
@@ -35,6 +35,13 @@ gh release create v0.2.6 \
 ```
 
 Tag **`v0.2.6`** must match `package.json` version for electron-updater.
+
+### For friends (auto-update)
+
+1. Build: `pnpm dist:desktop`
+2. Create the release (draft is OK while uploading): include `Vexis-0.2.6-win-x64.exe`, `.blockmap`, and `latest.yml`.
+3. **Publish** the release on GitHub — leave it draft and packaged installs will never see the update.
+4. Friends on a prior **NSIS** install get a quiet toast (Update → download → Restart & install, with a second confirm before quit). Portable builds do not auto-update.
 
 ## Companion download
 

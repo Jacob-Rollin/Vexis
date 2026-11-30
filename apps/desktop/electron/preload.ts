@@ -236,5 +236,6 @@ contextBridge.exposeInMainWorld("retroConsole", {
     download: () => ipcRenderer.invoke("updater:download") as Promise<boolean>,
     install: () => ipcRenderer.invoke("updater:install") as Promise<boolean>,
     dismiss: () => ipcRenderer.invoke("updater:dismiss") as Promise<boolean>,
+    check: () => ipcRenderer.invoke("updater:check") as Promise<boolean>,
   },
 });
