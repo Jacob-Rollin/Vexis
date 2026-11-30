@@ -13,7 +13,9 @@ type Panel = null | "auth" | "profile";
 const DESKTOP_DOWNLOAD_URL =
   "https://github.com/Jacob-Rollin/vexis/releases/download/v0.2.5/Vexis-0.2.5-win-x64.exe";
 
-const MARK = "/vexis-mark-purple.png";
+/** Official triad: boot mark on dark hero; light mark on sticky header. */
+const MARK_BOOT = "/vexis-mark-purple.png";
+const MARK_LIGHT = "/vexis-mark-light.png";
 
 export default function CompanionApp() {
   const [load, setLoad] = useState<LoadState>("loading");
@@ -82,7 +84,7 @@ export default function CompanionApp() {
           <a href="/" className="flex items-center gap-2.5" aria-label="Vexis home">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={MARK}
+              src={MARK_LIGHT}
               alt=""
               width={32}
               height={32}
@@ -214,7 +216,7 @@ export default function CompanionApp() {
               <div className="brand-mark-settle mb-5 flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={MARK}
+                  src={MARK_BOOT}
                   alt="Vexis"
                   width={48}
                   height={48}
@@ -356,7 +358,7 @@ export default function CompanionApp() {
         <div className="mx-auto flex max-w-6xl flex-col gap-6 md:flex-row md:items-start md:justify-between">
           <div className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={MARK} alt="" width={28} height={28} className="h-7 w-7 object-contain" />
+            <img src={MARK_LIGHT} alt="" width={28} height={28} className="h-7 w-7 object-contain" />
             <span
               className="font-bold tracking-tight"
               style={{ fontFamily: "var(--font-display)" }}

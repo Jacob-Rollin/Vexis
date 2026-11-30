@@ -47,7 +47,7 @@ const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
 
 /**
- * Locked Vexis purple mark for window/taskbar.
+ * Official boot/dark mark (recolor of source-locked.png) for window/taskbar.
  * Packaged builds prefer extraResources (outside asar) so Windows can load it.
  */
 function resolveAppIcon(): string {

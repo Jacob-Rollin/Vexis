@@ -1,13 +1,26 @@
 # Desktop icon assets
 
-- `vexis-1-purple.png` / `icon.png` — copy of the locked Vexis mark from the project store  
-  `media/logos/brands/vexis-locked/vexis-1-purple.png`
+Official triad masters live in `media/logos/vexis-official/` (geometry locked to `source-locked.png` — recolor only).
+
+- `vexis-1-purple.png` / `icon.png` — **01 Boot / Dark** mark (1024), opaque `#09090B` bg
 - `icon.ico` — Windows multi-size ICO **resized only** from that PNG (16–256). Do not redraw or revector the mark.
 
-Regenerate ICO (ImageMagick), if the locked source updates:
+Regenerate ICO (Pillow), if the locked source updates:
 
 ```bash
-convert build/vexis-1-purple.png -background black \
-  -define icon:auto-resize=256,128,64,48,32,24,16 \
-  build/icon.ico
+python3 - <<'PY'
+from PIL import Image
+from pathlib import Path
+src = Image.open("build/icon.png").convert("RGBA")
+sizes = [16, 24, 32, 48, 64, 128, 256]
+imgs = [src.resize((s, s), Image.Resampling.LANCZOS) for s in sizes]
+imgs[0].save(
+    "build/icon.ico",
+    format="ICO",
+    sizes=[(s, s) for s in sizes],
+    append_images=imgs[1:],
+)
+PY
 ```
+
+See `docs/vexis-official-logo.md` for the full triad + size map.

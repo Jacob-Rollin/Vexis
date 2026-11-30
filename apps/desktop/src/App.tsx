@@ -11,6 +11,7 @@ import {
   touchLocalProfile,
   type LocalProfile,
 } from "./lib/localProfiles";
+import { VEXIS_BOOT_LOCKUP_SRC } from "./lib/assets";
 
 type LoadState = "loading" | "ready";
 
@@ -102,7 +103,14 @@ export default function App() {
   return (
     <main className="console-shell flex h-full flex-col">
       {load === "loading" ? (
-        <div className="flex flex-1 items-center justify-center px-8">
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8">
+          <img
+            src={VEXIS_BOOT_LOCKUP_SRC}
+            alt="Vexis"
+            width={220}
+            height={205}
+            className="h-auto w-[min(220px,55vw)] object-contain"
+          />
           <p className="font-mono text-sm text-console-muted">
             Loading session…
           </p>

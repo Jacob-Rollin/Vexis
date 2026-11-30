@@ -12,5 +12,7 @@ export function assetUrl(path: string): string {
   return `${base}/${clean}`;
 }
 
-/** Locked Vexis purple mark — never redraw; animate the PNG only. */
+/** Official boot/dark mark (recolor of source-locked.png) — never redraw; animate the PNG only. */
 export const VEXIS_MARK_SRC = assetUrl("vexis-1-purple.png");
+/** Boot splash lockup (mark + VEXIS wordmark). */
+export const VEXIS_BOOT_LOCKUP_SRC = assetUrl("vexis-boot-lockup.png");
