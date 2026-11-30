@@ -5,6 +5,7 @@ import {
   globalShortcut,
   ipcMain,
   Menu,
+  shell,
 } from "electron";
 import path from "node:path";
 import { setupAutoUpdater } from "./updater";
@@ -19,14 +20,19 @@ import {
 } from "./library";
 import { launchGame } from "./launcher";
 import {
+  clearSetupSettings,
   loadSettings,
   saveSettings,
   type DesktopSettings,
 } from "./settings";
+import {
+  detectEmulators,
+  RETROARCH_DOWNLOAD_URL,
+  type DetectedEmulator,
+} from "./detect-emulator";
 
 const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
-let leavingFullscreenViaEsc = false;
 
 /** Locked Vexis mark (PNG packaged beside main for window/taskbar icon). */
 function resolveAppIcon(): string {
@@ -38,6 +44,8 @@ function applyZoom(win: BrowserWindow, zoom: number) {
 }
 
 function setFullscreen(win: BrowserWindow, value: boolean) {
+  // Prefer native fullscreen (not maximize). On Windows, setFullScreen after
+  // the window is visible is reliable; constructor `fullscreen` alone can race.
   win.setFullScreen(value);
   win.setMenuBarVisibility(!value);
   if (value) {
@@ -45,8 +53,28 @@ function setFullscreen(win: BrowserWindow, value: boolean) {
   }
 }
 
+/**
+ * Apply fullscreen-on-launch robustly.
+ * Root cause of v0.1.0 miss: setFullScreen(true) ran in ready-to-show *before*
+ * show(). On Windows Electron 34, that often no-ops; the window stays windowed.
+ */
+function applyFullscreenOnLaunch(win: BrowserWindow, want: boolean) {
+  if (!want) return;
+  const apply = () => {
+    if (win.isDestroyed()) return;
+    if (!win.isFullScreen()) {
+      setFullscreen(win, true);
+    }
+  };
+  apply();
+  // Second pass after the first paint / compositor settle.
+  setTimeout(apply, 50);
+  setTimeout(apply, 250);
+}
+
 function createWindow() {
   const settings = loadSettings();
+  const wantFullscreen = settings.fullscreenOnLaunch !== false;
 
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -58,6 +86,8 @@ function createWindow() {
     icon: resolveAppIcon(),
     autoHideMenuBar: true,
     show: false,
+    // Hint at construction time; reinforced after show() (see applyFullscreenOnLaunch).
+    fullscreen: wantFullscreen,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -72,10 +102,9 @@ function createWindow() {
   mainWindow.once("ready-to-show", () => {
     if (!mainWindow) return;
     applyZoom(mainWindow, settings.zoomFactor);
-    if (settings.fullscreenOnLaunch) {
-      setFullscreen(mainWindow, true);
-    }
+    // Show first, then force fullscreen — Windows needs a visible BrowserWindow.
     mainWindow.show();
+    applyFullscreenOnLaunch(mainWindow, wantFullscreen);
   });
 
   mainWindow.on("enter-full-screen", () => {
@@ -84,7 +113,6 @@ function createWindow() {
 
   mainWindow.on("leave-full-screen", () => {
     mainWindow?.webContents.send("display:fullscreen-changed", false);
-    leavingFullscreenViaEsc = false;
   });
 
   mainWindow.webContents.on("before-input-event", (event, input) => {
@@ -99,7 +127,6 @@ function createWindow() {
 
     if (input.key === "Escape" && mainWindow.isFullScreen()) {
       // Exit fullscreen first; renderer may also handle Esc for overlays.
-      leavingFullscreenViaEsc = true;
       event.preventDefault();
       setFullscreen(mainWindow, false);
     }
@@ -144,17 +171,28 @@ function registerIpc() {
       if (mainWindow && typeof partial?.zoomFactor === "number") {
         applyZoom(mainWindow, next.zoomFactor);
       }
-      if (
-        mainWindow &&
-        typeof partial?.fullscreenOnLaunch === "boolean" &&
-        partial.fullscreenOnLaunch &&
-        !mainWindow.isFullScreen()
-      ) {
-        // Applying "on launch" mid-session is opt-in via toggle; do not force here.
-      }
       return next;
     },
   );
+
+  ipcMain.handle("settings:clear-setup", (): DesktopSettings => {
+    return clearSetupSettings();
+  });
+
+  ipcMain.handle("emulator:detect", (): DetectedEmulator[] => detectEmulators());
+
+  ipcMain.handle("shell:open-external", async (_e, url: string) => {
+    if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
+      return false;
+    }
+    await shell.openExternal(url);
+    return true;
+  });
+
+  ipcMain.handle("shell:retroarch-download", async () => {
+    await shell.openExternal(RETROARCH_DOWNLOAD_URL);
+    return RETROARCH_DOWNLOAD_URL;
+  });
 
   ipcMain.handle("library:list", (): LocalGame[] => loadLibrary());
 
@@ -210,10 +248,10 @@ function registerIpc() {
   ipcMain.handle("dialog:pick-emulator", async () => {
     if (!mainWindow) return { cancelled: true as const };
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: "Choose emulator executable",
+      title: "Choose emulator executable (e.g. retroarch.exe)",
       properties: ["openFile"],
       filters: [
-        { name: "Executables", extensions: ["exe", "bat", "cmd", "app", "*"] },
+        { name: "Executables", extensions: ["exe", "bat", "cmd", "app"] },
         { name: "All files", extensions: ["*"] },
       ],
     });
@@ -253,6 +291,3 @@ app.on("window-all-closed", () => {
     app.quit();
   }
 });
-
-// Silence unused in production builds if Esc path is tree-shaken oddly.
-void leavingFullscreenViaEsc;

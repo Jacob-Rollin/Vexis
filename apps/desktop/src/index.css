@@ -1508,3 +1508,311 @@ body,
   white-space: nowrap;
   border: 0;
 }
+
+/* —— First-run setup wizard —— */
+.setup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background: rgba(4, 6, 10, 0.78);
+  backdrop-filter: blur(10px);
+}
+
+.setup-modal {
+  width: min(640px, 100%);
+  max-height: min(88vh, 760px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--console-radius-lg);
+  border: 1px solid var(--console-border-strong);
+  background:
+    radial-gradient(ellipse at 0% 0%, rgba(184, 77, 255, 0.14), transparent 42%),
+    var(--console-bg-panel);
+  box-shadow: var(--console-shadow-panel);
+  overflow: hidden;
+}
+
+.setup-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem 1.35rem 1rem;
+  border-bottom: 1px solid var(--console-border);
+}
+
+.setup-progress {
+  display: flex;
+  gap: 0.35rem;
+  padding-top: 0.35rem;
+}
+
+.setup-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.setup-dot.is-on {
+  background: var(--console-accent);
+  box-shadow: 0 0 0 3px rgba(184, 77, 255, 0.2);
+}
+
+.setup-body {
+  padding: 1.25rem 1.35rem 1.5rem;
+  overflow-y: auto;
+}
+
+.setup-step h2 {
+  font-family: var(--console-font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
+  margin: 0 0 0.75rem;
+}
+
+.setup-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--console-text-muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.setup-code {
+  font-family: var(--console-font-mono);
+  font-size: 0.78em;
+  color: var(--console-accent-bright);
+  background: rgba(184, 77, 255, 0.1);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+}
+
+.setup-detect-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.setup-detect-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid var(--console-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--console-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.setup-detect-item:hover {
+  border-color: rgba(184, 77, 255, 0.45);
+  background: rgba(184, 77, 255, 0.08);
+}
+
+.setup-detect-path {
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  color: var(--console-text-dim);
+  word-break: break-all;
+}
+
+.setup-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* —— Now playing chrome —— */
+.now-playing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem 1.25rem;
+  margin: 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(184, 77, 255, 0.35);
+  background:
+    linear-gradient(90deg, rgba(184, 77, 255, 0.16), rgba(20, 24, 32, 0.92) 42%);
+  position: relative;
+  overflow: hidden;
+}
+
+.now-playing-pulse {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--console-accent);
+  animation: now-playing-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes now-playing-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.now-playing-body {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.now-playing-label {
+  margin: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--console-accent-bright);
+}
+
+.now-playing-title {
+  display: block;
+  margin: 0.15rem 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--console-text);
+  font-family: var(--console-font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.now-playing-title:disabled {
+  cursor: default;
+}
+
+.now-playing-meta {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: var(--console-text-muted);
+}
+
+.now-playing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.xbox-presence-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 12rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--console-radius-pill);
+  border: 1px solid rgba(184, 77, 255, 0.4);
+  background: rgba(184, 77, 255, 0.12);
+  color: var(--console-accent-bright);
+  font-size: 0.72rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.xbox-presence-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #5dff9a;
+  box-shadow: 0 0 0 3px rgba(93, 255, 154, 0.2);
+  flex-shrink: 0;
+}
+
+/* —— Controllers —— */
+.controllers-panel h2 {
+  font-family: var(--console-font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
+  margin: 0 0 0.75rem;
+}
+
+.controllers-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+}
+
+.controllers-card {
+  padding: 1rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid var(--console-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.controllers-map {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.controllers-map li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--console-radius-sm);
+  border: 1px solid var(--console-border);
+  background: rgba(0, 0, 0, 0.18);
+  font-size: 0.85rem;
+}
+
+.controllers-map li span:last-child {
+  color: var(--console-text-muted);
+  font-family: var(--console-font-mono);
+  font-size: 0.75rem;
+}
+
+.controllers-live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-height: 1.75rem;
+  align-items: center;
+}
+
+.controllers-chip {
+  display: inline-flex;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--console-border);
+  font-family: var(--console-font-mono);
+  font-size: 0.65rem;
+  color: var(--console-text-dim);
+}
+
+.controllers-chip.is-on {
+  color: var(--console-accent-bright);
+  border-color: rgba(184, 77, 255, 0.45);
+  background: rgba(184, 77, 255, 0.12);
+}

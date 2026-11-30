@@ -1,6 +1,8 @@
 # Cutting GitHub Release `v0.1.0`
 
-Desktop version is `0.1.0` in `apps/desktop/package.json`. Auto-update reads **GitHub Releases** (`latest.yml` + NSIS).
+> Superseded by [`release-v0.2.0.md`](./release-v0.2.0.md) for current dogfood.
+
+Desktop version was `0.1.0` in `apps/desktop/package.json`. Auto-update reads **GitHub Releases** (`latest.yml` + NSIS).
 
 **Release:** https://github.com/Jacob-Rollin/vexis/releases/tag/v0.1.0  
 **Installer:** `Vexis-0.1.0-win-x64.exe`  

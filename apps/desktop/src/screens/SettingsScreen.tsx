@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AuthSession } from "@retro-gaming/shared";
 import { formatGamertag } from "../lib/identity";
+import ControllersPanel from "../components/ControllersPanel";
 
 type DesktopSettings = {
   fullscreenOnLaunch: boolean;
@@ -8,9 +9,16 @@ type DesktopSettings = {
   emulatorPath: string;
   emulatorArgs: string;
   libraryFolders: string[];
+  setupComplete: boolean;
 };
 
-type Category = "account" | "display" | "emulator" | "library";
+type DetectedEmulator = {
+  path: string;
+  label: string;
+  exists: boolean;
+};
+
+type Category = "account" | "display" | "emulator" | "library" | "controllers";
 
 type Props = {
   open: boolean;
@@ -19,6 +27,8 @@ type Props = {
   fullscreen: boolean;
   onToggleFullscreen: () => void;
   onOpenProfile: () => void;
+  onRerunSetup: () => void;
+  initialCategory?: Category;
 };
 
 const CATEGORIES: { id: Category; label: string }[] = [
@@ -26,6 +36,7 @@ const CATEGORIES: { id: Category; label: string }[] = [
   { id: "display", label: "Display" },
   { id: "emulator", label: "Emulator" },
   { id: "library", label: "Library" },
+  { id: "controllers", label: "Controllers" },
 ];
 
 export default function SettingsScreen({
@@ -35,18 +46,22 @@ export default function SettingsScreen({
   fullscreen,
   onToggleFullscreen,
   onOpenProfile,
+  onRerunSetup,
+  initialCategory = "account",
 }: Props) {
-  const [category, setCategory] = useState<Category>("account");
+  const [category, setCategory] = useState<Category>(initialCategory);
   const [settings, setSettings] = useState<DesktopSettings | null>(null);
+  const [detected, setDetected] = useState<DetectedEmulator[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     void window.retroConsole?.settings?.get().then(setSettings);
-    setCategory("account");
+    void window.retroConsole?.emulator?.detect().then(setDetected);
+    setCategory(initialCategory);
     setNotice(null);
-  }, [open]);
+  }, [open, initialCategory]);
 
   useEffect(() => {
     if (!open) return;
@@ -79,6 +94,35 @@ export default function SettingsScreen({
         setSettings(result.settings);
         setNotice(`Emulator set: ${result.emulatorPath}`);
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function useDetected(path: string) {
+    setBusy(true);
+    try {
+      const next = await window.retroConsole?.settings?.set({
+        emulatorPath: path,
+        emulatorArgs: '"{rom}"',
+      });
+      if (next) {
+        setSettings(next);
+        setNotice(`Using detected path: ${path}`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearSetup() {
+    setBusy(true);
+    try {
+      const next = await window.retroConsole?.settings?.clearSetup();
+      if (next) setSettings(next);
+      setNotice("Setup cleared.");
+      onClose();
+      onRerunSetup();
     } finally {
       setBusy(false);
     }
@@ -169,6 +213,10 @@ export default function SettingsScreen({
                   />
                   <span>Fullscreen on launch</span>
                 </label>
+                <p className="mt-2 text-xs text-console-dim">
+                  Default is on. Persists in local settings. F11 toggles the live
+                  window; Esc exits fullscreen.
+                </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
@@ -178,7 +226,7 @@ export default function SettingsScreen({
                     {fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
                   </button>
                   <span className="font-mono text-xs text-console-dim">
-                    F11 toggles · Esc exits
+                    Now: {fullscreen ? "Fullscreen" : "Windowed"}
                   </span>
                 </div>
                 <label className="console-field mt-6">
@@ -200,9 +248,31 @@ export default function SettingsScreen({
               <section className="settings-block">
                 <h2>Emulator</h2>
                 <p className="mb-3 text-sm text-console-muted">
-                  Point at RetroArch or another emulator. Use {"{rom}"} in args.
-                  Leave empty for OS file association.
+                  Point at RetroArch (<code className="setup-code">retroarch.exe</code>
+                  ) or another emulator. Use {"{rom}"} in args. Cores are
+                  installed inside RetroArch — Vexis does not bundle emulators.
                 </p>
+
+                {detected.length > 0 && (
+                  <div className="mb-4">
+                    <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
+                      Detected
+                    </p>
+                    {detected.map((d) => (
+                      <button
+                        key={d.path}
+                        type="button"
+                        className="setup-detect-item mb-2"
+                        disabled={busy}
+                        onClick={() => void useDetected(d.path)}
+                      >
+                        <span>{d.label}</span>
+                        <span className="setup-detect-path">{d.path}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <label className="console-field">
                   <span>Emulator path</span>
                   <input
@@ -217,14 +287,34 @@ export default function SettingsScreen({
                     disabled={busy}
                   />
                 </label>
-                <button
-                  type="button"
-                  className="console-ghost-btn mt-2"
-                  onClick={() => void pickEmulator()}
-                  disabled={busy}
-                >
-                  Browse…
-                </button>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="console-cta"
+                    onClick={() => void pickEmulator()}
+                    disabled={busy}
+                  >
+                    Browse for emulator…
+                  </button>
+                  <button
+                    type="button"
+                    className="console-ghost-btn"
+                    disabled={busy}
+                    onClick={() =>
+                      void window.retroConsole?.shell?.openRetroArchDownload()
+                    }
+                  >
+                    Download RetroArch
+                  </button>
+                  <button
+                    type="button"
+                    className="console-ghost-btn"
+                    disabled={busy}
+                    onClick={() => void clearSetup()}
+                  >
+                    Clear setup / re-run wizard
+                  </button>
+                </div>
                 <label className="console-field mt-4">
                   <span>Arguments</span>
                   <input
@@ -239,13 +329,20 @@ export default function SettingsScreen({
                     disabled={busy}
                   />
                 </label>
+                <p className="mt-2 text-xs text-console-dim">
+                  Core example:{" "}
+                  <code className="setup-code">
+                    {`-L "C:\\RetroArch\\cores\\nestopia_libretro.dll" "{rom}"`}
+                  </code>
+                </p>
               </section>
-            ) : (
+            ) : category === "library" ? (
               <section className="settings-block">
                 <h2>Library folders</h2>
                 {settings.libraryFolders.length === 0 ? (
                   <p className="text-sm text-console-muted">
-                    No folders scanned yet — use Home or Library → Add ROM folder.
+                    No folders scanned yet — use Home or Library → Add ROM
+                    folder, or re-run the setup wizard.
                   </p>
                 ) : (
                   <ul className="space-y-1 font-mono text-xs text-console-dim">
@@ -256,6 +353,14 @@ export default function SettingsScreen({
                     ))}
                   </ul>
                 )}
+                <p className="mt-4 text-xs text-console-dim">
+                  Setup complete: {settings.setupComplete ? "yes" : "no"}
+                </p>
+              </section>
+            ) : (
+              <section className="settings-block">
+                <h2>Controllers</h2>
+                <ControllersPanel compact />
               </section>
             )}
 

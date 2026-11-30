@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   createGameSession,
+  endGameSession,
   searchGamesLibrary,
   updateProfile,
   useGamepadNavigation,
@@ -10,12 +11,15 @@ import {
 import { getAppwrite } from "./lib/appwrite";
 import AccountMenu from "./components/AccountMenu";
 import FriendsRail from "./components/FriendsRail";
+import NowPlayingOverlay from "./components/NowPlayingOverlay";
 import HomeScreen from "./screens/HomeScreen";
 import LibraryScreen from "./screens/LibraryScreen";
 import GameDetailScreen from "./screens/GameDetailScreen";
 import ChatScreen from "./screens/ChatScreen";
 import AccountScreen from "./screens/AccountScreen";
 import SettingsScreen from "./screens/SettingsScreen";
+import SetupWizard from "./screens/SetupWizard";
+import ControllersScreen from "./screens/ControllersScreen";
 
 type LocalGame = {
   id: string;
@@ -30,7 +34,20 @@ type LocalGame = {
   coverArtUrl: string | null;
 };
 
-type NavId = "home" | "library" | "chat" | "account";
+type NavId = "home" | "library" | "controllers" | "chat" | "account";
+
+type NowPlaying = {
+  game: LocalGame;
+  mode: string;
+  sessionId: string | null;
+};
+
+type SettingsCategory =
+  | "account"
+  | "display"
+  | "emulator"
+  | "library"
+  | "controllers";
 
 type Props = {
   session: AuthSession;
@@ -55,8 +72,13 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   const [search, setSearch] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsCategory, setSettingsCategory] =
+    useState<SettingsCategory>("account");
   const [friendsCount, setFriendsCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardChecked, setWizardChecked] = useState(false);
+  const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const refreshLibrary = useCallback(async () => {
@@ -67,6 +89,25 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   useEffect(() => {
     void refreshLibrary();
   }, [refreshLibrary]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const settings = await window.retroConsole?.settings?.get();
+      if (cancelled || !settings) {
+        if (!cancelled) setWizardChecked(true);
+        return;
+      }
+      const needsWizard =
+        !settings.setupComplete ||
+        (!settings.emulatorPath.trim() && settings.libraryFolders.length === 0);
+      setWizardOpen(needsWizard);
+      setWizardChecked(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const api = window.retroConsole?.display;
@@ -109,21 +150,26 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   const navTargets: GamepadFocusTarget[] = [
     { id: "nav-home", element: document.getElementById("nav-home") },
     { id: "nav-library", element: document.getElementById("nav-library") },
+    {
+      id: "nav-controllers",
+      element: document.getElementById("nav-controllers"),
+    },
   ];
 
   const gamepad = useGamepadNavigation({
     targets: navTargets,
-    enabled: !selected && !settingsOpen && !menuOpen,
+    enabled: !selected && !settingsOpen && !menuOpen && !wizardOpen,
     columns: 1,
     onConfirm: (t) => {
       const id = t.id.replace("nav-", "") as NavId;
-      if (id === "home" || id === "library") {
+      if (id === "home" || id === "library" || id === "controllers") {
         setNav(id);
         setSelected(null);
         setHint(`Opened ${id}`);
       }
     },
     onBack: () => {
+      if (wizardOpen) return;
       if (settingsOpen) {
         setSettingsOpen(false);
         return;
@@ -185,6 +231,10 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         return;
       }
       setLaunchStatus(result.message);
+      if (result.needsSetup) {
+        setWizardOpen(true);
+        return;
+      }
       if (result.game) {
         setGames((prev) =>
           prev.map((g) => (g.id === result.game!.id ? result.game! : g)),
@@ -192,36 +242,64 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         setSelected(result.game);
       }
 
+      if (!result.ok) return;
+
+      let sessionId: string | null = null;
       const clients = getAppwrite();
       const profile = session.profile;
-      if (clients && profile && result.ok) {
+      if (clients && profile) {
         try {
-          await createGameSession(clients, {
+          const gs = await createGameSession(clients, {
             hostId: session.user.$id,
             title: game.title,
             gameId: game.remoteGameId,
           });
-          await updateProfile(clients, profile.id, {
+          sessionId = gs.id;
+          const nextProfile = await updateProfile(clients, profile.id, {
             status: "in_game",
             current_game_title: game.title,
             current_console: game.consoleSystem,
           });
           onSessionChange({
             user: session.user,
-            profile: {
-              ...profile,
-              status: "in_game",
-              current_game_title: game.title,
-              current_console: game.consoleSystem,
-            },
+            profile: nextProfile,
           });
         } catch {
           // Session recording is best-effort when Appwrite is up.
         }
       }
+
+      setNowPlaying({
+        game: result.game ?? game,
+        mode: result.mode,
+        sessionId,
+      });
+      setHint(`Playing ${game.title}`);
     } finally {
       setBusy(false);
     }
+  }
+
+  async function clearPresence() {
+    const clients = getAppwrite();
+    const profile = session.profile;
+    if (clients && profile) {
+      try {
+        if (nowPlaying?.sessionId) {
+          await endGameSession(clients, nowPlaying.sessionId).catch(() => null);
+        }
+        const next = await updateProfile(clients, profile.id, {
+          status: "online",
+          current_game_title: null,
+          current_console: null,
+        });
+        onSessionChange({ user: session.user, profile: next });
+      } catch {
+        // ignore
+      }
+    }
+    setNowPlaying(null);
+    setHint("Presence cleared");
   }
 
   async function removeGame(game: LocalGame) {
@@ -247,6 +325,12 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     setSelected(null);
   }
 
+  function openSettings(category: SettingsCategory = "account") {
+    setSettingsCategory(category);
+    setSettingsOpen(true);
+    setMenuOpen(false);
+  }
+
   const display =
     session.profile?.display_name ||
     session.profile?.username ||
@@ -260,6 +344,11 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         )
         .slice(0, 8)
     : [];
+
+  const presenceTitle =
+    nowPlaying?.game.title ||
+    session.profile?.current_game_title ||
+    null;
 
   return (
     <div className="xbox-shell">
@@ -311,6 +400,20 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         </div>
 
         <div className="xbox-top-actions">
+          {presenceTitle && (
+            <button
+              type="button"
+              className="xbox-presence-chip"
+              title="Now playing"
+              onClick={() => {
+                if (nowPlaying) openGame(nowPlaying.game);
+              }}
+            >
+              <span className="xbox-presence-dot" aria-hidden />
+              {presenceTitle}
+            </button>
+          )}
+
           <button
             type="button"
             className="xbox-icon-btn"
@@ -387,7 +490,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
                 setNav("account");
                 setSelected(null);
               }}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={() => openSettings("account")}
             />
           </div>
         </div>
@@ -424,6 +527,20 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
               </span>
               Library
             </button>
+            <button
+              type="button"
+              id="nav-controllers"
+              className={`xbox-rail-item ${nav === "controllers" && !selected ? "is-active" : ""} ${gamepad.targets[gamepad.activeIndex]?.id === "nav-controllers" ? "is-focused" : ""}`}
+              onClick={() => {
+                setNav("controllers");
+                setSelected(null);
+              }}
+            >
+              <span className="xbox-rail-glyph" aria-hidden>
+                ⌖
+              </span>
+              Controllers
+            </button>
           </nav>
 
           <FriendsRail
@@ -449,6 +566,8 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
               onOpenGame={openGame}
               onAddFolder={() => void addFolder()}
               onGoLibrary={() => setNav("library")}
+              onOpenSetup={() => setWizardOpen(true)}
+              onOpenEmulatorSettings={() => openSettings("emulator")}
               busy={busy}
             />
           ) : nav === "library" ? (
@@ -459,6 +578,8 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
               onAddFiles={() => void addFiles()}
               busy={busy}
             />
+          ) : nav === "controllers" ? (
+            <ControllersScreen />
           ) : nav === "chat" ? (
             <ChatScreen
               session={session}
@@ -475,9 +596,20 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         </div>
       </div>
 
+      {nowPlaying && (
+        <NowPlayingOverlay
+          title={nowPlaying.game.title}
+          consoleSystem={nowPlaying.game.consoleSystem}
+          mode={nowPlaying.mode}
+          onStopPresence={() => void clearPresence()}
+          onDismiss={() => setNowPlaying(null)}
+          onOpenGame={() => openGame(nowPlaying.game)}
+        />
+      )}
+
       <footer className="console-footer xbox-footer">
         <p className="console-legal-stub m-0 max-w-xl">
-          BYO ROMs only — never bundled. Emulator path in Settings.
+          BYO ROMs only — never bundled. Emulator path in Settings or Setup.
         </p>
         <div className="flex shrink-0 items-center gap-3 font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
           <HintBadge keys="F11" label="Fullscreen" />
@@ -504,7 +636,23 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
           setNav("account");
           setSelected(null);
         }}
+        onRerunSetup={() => setWizardOpen(true)}
+        initialCategory={settingsCategory}
       />
+
+      {wizardChecked && (
+        <SetupWizard
+          open={wizardOpen}
+          session={session}
+          onSessionChange={(s) => onSessionChange(s)}
+          onComplete={() => {
+            setWizardOpen(false);
+            void refreshLibrary();
+            setHint("Setup complete — pick a game and Play");
+          }}
+          onLibraryChange={() => void refreshLibrary()}
+        />
+      )}
     </div>
   );
 }
