@@ -20,38 +20,49 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "0.2.7",
-  title: "Landing, profile, day-one console",
+  version: "0.2.8",
+  title: "Desktop icon + auto-update",
   summary:
-    "Fresh Windows dogfood build from current main: console-brand landing, gamer profile + System Software updates, day-one polish, and controller landing pad fix — plus everything from the 0.2.6 combined feature set.",
+    "Windows Start Menu, desktop shortcut, and taskbar now use the locked Vexis mark. GitHub Releases auto-update hardened for published NSIS builds — install once, update in-app.",
   groups: [
     {
-      label: "Companion web",
+      label: "Desktop packaging",
       items: [
-        "Console-brand landing revamp with one-click Windows .exe download CTAs",
-        "Full-page gamer profile + System Software updates surface",
-        "Xbox-style Controllers landing pad SVG fix",
+        "Vexis.exe embeds the official mark (resedit afterPack — no Wine rcedit)",
+        "NSIS installer / uninstaller icons stay on the same locked raster",
+        "electron-updater: explicit GitHub feed, latest channel, unsigned dogfood",
       ],
     },
     {
-      label: "Day-one & console feel",
+      label: "Also on main since 0.2.7",
       items: [
-        "Auto-update prompts, cleaner ROM titles, slimmer first-run wizard",
-        "Button-prompt footer, ambient menu pad, differentiated D-pad / shoulder SFX",
-        "Official logo boot, 37 neon avatars, Medals & VX, seamless RetroArch + Guide",
+        "Big Picture living-room shell, multiplayer lobbies polish, medals catalog",
+        "Flagship profile (VX / banners / presence), PS Command HUD L1/R1",
+        "Auth pages polish + companion Controllers pad fixes",
       ],
     },
     {
       label: "Install",
       items: [
         "Published GitHub Release feed for NSIS auto-update (latest.yml)",
-        "Windows NSIS installer + portable for fresh installs after uninstall",
+        "One-time reinstall recommended if shortcuts still show the old Electron icon",
       ],
     },
   ],
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.7",
+    title: "Landing, profile, day-one console",
+    summary:
+      "Console-brand landing, gamer profile + System Software updates, day-one polish, and controller landing pad fix.",
+    highlights: [
+      "One-click Windows .exe download CTAs",
+      "Auto-update prompts + slimmer first-run wizard",
+      "Button-prompt footer, ambient pad, D-pad / shoulder SFX",
+    ],
+  },
   {
     version: "0.2.6",
     title: "Brand lock, Medals, seamless play",
@@ -98,9 +109,11 @@ const HISTORY: ReleaseNote[] = [
   },
 ];
 
+
 export default function UpdatesView() {
   const [open, setOpen] = useState<Record<string, boolean>>({
-    "0.2.6": true,
+    "0.2.7": true,
+    "0.2.6": false,
     "0.2.5": false,
     "0.2.0": false,
     "0.1.0": false,

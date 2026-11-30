@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain } from "electron";
-import { autoUpdater } from "electron-updater";
+import { autoUpdater, NsisUpdater } from "electron-updater";
 
 const FEED = {
   provider: "github" as const,
@@ -17,6 +17,8 @@ const INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
  * Releases must be **published** (not left as draft) for electron-updater to
  * see `latest.yml` + NSIS. Unsigned dogfood matches electron-builder
  * (`signAndEditExecutable: false`) — prefer the NSIS install over portable.
+ *
+ * Feed: GitHub `Jacob-Rollin/vexis` · channel `latest` · no Authenticode gate.
  */
 export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   if (!app.isPackaged) {
@@ -25,7 +27,14 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
 
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
-  // GitHub provider; no code-signing gate for private unsigned NSIS dogfood.
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.allowDowngrade = false;
+  autoUpdater.channel = "latest";
+  // Unsigned Phase 1 dogfood — skip Authenticode publisher match (null = OK).
+  if (autoUpdater instanceof NsisUpdater) {
+    autoUpdater.verifyUpdateCodeSignature = async () => null;
+  }
+  // Explicit feed (also baked into resources/app-update.yml at pack time).
   autoUpdater.setFeedURL(FEED);
 
   const send = (channel: string, payload?: unknown) => {
@@ -37,6 +46,7 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
 
   const checkQuiet = () => {
     void autoUpdater.checkForUpdates().catch((err: Error) => {
+      console.error("[updater] check failed:", err.message);
       send("updater:error", { message: err.message });
     });
   };
@@ -65,6 +75,7 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   });
 
   autoUpdater.on("error", (err) => {
+    console.error("[updater] error:", err?.message ?? err);
     send("updater:error", { message: err?.message ?? String(err) });
   });
 

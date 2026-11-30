@@ -3,9 +3,11 @@ productName: Vexis
 copyright: Copyright © Jacob Rollin
 directories:
   output: release
+  # Packager looks here for icon.ico / icon.png by default
   buildResources: build
-# Locked brand mark from vexis-sheet.png (scripts/build-brand-assets.mjs) — never redraw
-icon: build/icon.ico
+# Locked brand mark from vexis-sheet.png (scripts/build-brand-assets.mjs) — never redraw.
+# Basename resolves under buildResources (apps/desktop/build/icon.ico).
+icon: icon.ico
 files:
   - dist/**/*
   - dist-electron/**/*
@@ -22,16 +24,19 @@ extraResources:
   - from: build/icon-512.png
     to: icon-512.png
 asar: true
+# Pure-JS PE icon embed (no Wine). Required while signAndEditExecutable is false.
+afterPack: ./scripts/after-pack.cjs
 publish:
   - provider: github
     owner: Jacob-Rollin
     repo: vexis
+    releaseType: release
 # Windows installer + portable (unsigned Phase 1 packaging; code signing comes later)
 # Prefer NSIS for auto-update; portable is a one-shot sideload option.
 win:
+  # Explicit path (project-relative) — same locked raster as web favicons / <VexisLogo />
   icon: build/icon.ico
-  # Linux CI / cloud agents: skip Wine rcedit (version strings + exe icon embed).
-  # NSIS still uses installerIcon; unsigned Phase 1 packaging.
+  # Linux CI / cloud agents: skip Wine rcedit. Icon + FileDescription come from afterPack.
   signAndEditExecutable: false
   target:
     - target: nsis
