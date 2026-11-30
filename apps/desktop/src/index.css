@@ -717,8 +717,16 @@ body,
 }
 
 .account-menu-item:hover,
-.account-menu-item.is-active {
+.account-menu-item.is-active,
+.account-menu-item.is-focused,
+.account-menu-item:focus-visible {
   background: rgba(184, 77, 255, 0.12);
+  outline: none;
+}
+
+.account-menu-item.is-focused,
+.account-menu-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--console-accent, #b84dff);
 }
 
 .account-menu-item.is-danger {

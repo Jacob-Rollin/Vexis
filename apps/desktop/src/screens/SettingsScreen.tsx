@@ -104,6 +104,7 @@ export default function SettingsScreen({
     try {
       const next = await window.retroConsole?.settings?.set({
         emulatorPath: path,
+        // Legacy default → launcher auto-picks -L <core> + rom for RetroArch.
         emulatorArgs: '"{rom}"',
       });
       if (next) {
@@ -249,8 +250,11 @@ export default function SettingsScreen({
                 <h2>Emulator</h2>
                 <p className="mb-3 text-sm text-console-muted">
                   Point at RetroArch (<code className="setup-code">retroarch.exe</code>
-                  ) or another emulator. Use {"{rom}"} in args. Cores are
-                  installed inside RetroArch — Vexis does not bundle emulators.
+                  ) or another emulator. With the default args, Vexis auto-adds{" "}
+                  <code className="setup-code">-L</code> for a matching core under
+                  the emulator&apos;s <code className="setup-code">cores</code>{" "}
+                  folder. Placeholders: {"{rom}"}, {"{core}"}. Cores are installed
+                  inside RetroArch — Vexis does not bundle emulators.
                 </p>
 
                 {detected.length > 0 && (
@@ -325,15 +329,21 @@ export default function SettingsScreen({
                     onBlur={() =>
                       void patch({ emulatorArgs: settings.emulatorArgs })
                     }
-                    placeholder='"{rom}"'
+                    placeholder='"{rom}" (auto -L core) or -L "{core}" "{rom}"'
                     disabled={busy}
                   />
                 </label>
                 <p className="mt-2 text-xs text-console-dim">
-                  Core example:{" "}
+                  Default <code className="setup-code">{`"{rom}"`}</code> auto-resolves
+                  cores (e.g. melonDS for .nds). Manual:{" "}
                   <code className="setup-code">
-                    {`-L "C:\\RetroArch\\cores\\nestopia_libretro.dll" "{rom}"`}
+                    {`-L "{core}" "{rom}"`}
+                  </code>{" "}
+                  or{" "}
+                  <code className="setup-code">
+                    {`-L "C:\\RetroArch\\cores\\melonds_libretro.dll" "{rom}"`}
                   </code>
+                  . cwd is the emulator folder; spawn uses shell:false.
                 </p>
               </section>
             ) : category === "library" ? (

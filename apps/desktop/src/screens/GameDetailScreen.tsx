@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { formatBytes, formatRelative } from "../lib/format";
 
 type LocalGame = {
@@ -11,6 +12,8 @@ type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  contentCrc32?: string | null;
+  contentSha1?: string | null;
 };
 
 type Props = {
@@ -18,6 +21,7 @@ type Props = {
   onBack: () => void;
   onPlay: () => void;
   onRemove: () => void;
+  onCoverChange?: (game: LocalGame) => void;
   busy?: boolean;
   status?: string | null;
 };
@@ -27,9 +31,39 @@ export default function GameDetailScreen({
   onBack,
   onPlay,
   onRemove,
+  onCoverChange,
   busy,
   status,
 }: Props) {
+  const [coverBusy, setCoverBusy] = useState(false);
+
+  // Best-effort: sidecar / libretro Named_Boxarts when still on .NDS placeholder.
+  useEffect(() => {
+    if (game.coverArtUrl) return;
+    let cancelled = false;
+    (async () => {
+      const next = await window.retroConsole?.library?.enrichCover(game.id);
+      if (!cancelled && next?.coverArtUrl) {
+        onCoverChange?.(next);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [game.id, game.coverArtUrl]); // onCoverChange omitted — enrich until cover exists
+
+  async function setCover() {
+    setCoverBusy(true);
+    try {
+      const result = await window.retroConsole?.library?.pickCover(game.id);
+      if (result && !result.cancelled && result.game) {
+        onCoverChange?.(result.game);
+      }
+    } finally {
+      setCoverBusy(false);
+    }
+  }
+
   return (
     <div className="game-hero animate-fade-up">
       <div
@@ -76,6 +110,7 @@ export default function GameDetailScreen({
               Last played {formatRelative(game.lastPlayedAt)} ·{" "}
               {formatBytes(game.fileSize)} · Added{" "}
               {formatRelative(game.addedAt)}
+              {game.contentCrc32 ? ` · CRC ${game.contentCrc32}` : ""}
             </p>
 
             <div className="mt-8 flex flex-wrap gap-3">
@@ -87,6 +122,15 @@ export default function GameDetailScreen({
                 disabled={busy}
               >
                 Play
+              </button>
+              <button
+                type="button"
+                className="console-ghost-btn"
+                data-console-focus="detail-cover"
+                onClick={() => void setCover()}
+                disabled={busy || coverBusy}
+              >
+                {game.coverArtUrl ? "Change cover…" : "Set cover…"}
               </button>
               <button
                 type="button"
@@ -111,8 +155,9 @@ export default function GameDetailScreen({
 
             <p className="console-legal-stub mt-8">
               BYO files only — Vexis does not bundle, download, or host ROMs,
-              ISOs, or BIOS. Launch uses your emulator path or the OS file
-              association.
+              ISOs, or BIOS. Cover art: sidecar image beside the ROM, optional
+              libretro Named_Boxarts match, or Set cover. Launch uses your
+              emulator + core.
             </p>
           </div>
         </div>

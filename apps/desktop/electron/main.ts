@@ -12,12 +12,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { setupAutoUpdater } from "./updater";
 import {
+  installCoverArtProtocol,
+  registerCoverArtScheme,
+} from "./cover-art";
+import {
   addRomFiles,
+  enrichCoverArt,
   loadLibrary,
   patchGameMeta,
   removeGame,
   ROM_EXTENSIONS,
   scanRomFolder,
+  setCoverFromFile,
   type LocalGame,
 } from "./library";
 import { launchGame } from "./launcher";
@@ -32,6 +38,9 @@ import {
   RETROARCH_DOWNLOAD_URL,
   type DetectedEmulator,
 } from "./detect-emulator";
+
+// Custom cover protocol must be registered before ready.
+registerCoverArtScheme();
 
 const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
@@ -271,6 +280,38 @@ function registerIpc() {
 
   ipcMain.handle("library:launch", (_e, gameId: string) => launchGame(gameId));
 
+  ipcMain.handle("library:enrich-cover", (_e, gameId: string) =>
+    enrichCoverArt(gameId),
+  );
+
+  ipcMain.handle("library:pick-cover", async (_e, gameId: string) => {
+    if (!mainWindow) return { cancelled: true as const };
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "Choose cover image",
+      properties: ["openFile"],
+      filters: [
+        {
+          name: "Images",
+          extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"],
+        },
+        { name: "All files", extensions: ["*"] },
+      ],
+    });
+    if (result.canceled || result.filePaths.length === 0) {
+      return { cancelled: true as const };
+    }
+    const game = setCoverFromFile(gameId, result.filePaths[0]!);
+    if (!game) {
+      return {
+        cancelled: false as const,
+        ok: false as const,
+        message: "Could not save cover image.",
+        game: null,
+      };
+    }
+    return { cancelled: false as const, ok: true as const, game };
+  });
+
   ipcMain.handle("dialog:pick-emulator", async () => {
     if (!mainWindow) return { cancelled: true as const };
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -285,6 +326,7 @@ function registerIpc() {
       return { cancelled: true as const };
     }
     const emulatorPath = result.filePaths[0]!;
+    // Keep legacy default args so launcher auto-resolves -L core + rom.
     const settings = saveSettings({ emulatorPath });
     return { cancelled: false as const, emulatorPath, settings };
   });
@@ -295,6 +337,7 @@ if (process.platform === "win32") {
 }
 
 app.whenReady().then(() => {
+  installCoverArtProtocol();
   registerIpc();
   createWindow();
   setupAutoUpdater(() => mainWindow);
