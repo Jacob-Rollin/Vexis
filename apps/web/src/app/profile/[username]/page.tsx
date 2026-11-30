@@ -7,8 +7,8 @@ type Props = {
 
 /**
  * Static export (`output: "export"`) requires generateStaticParams.
- * Real usernames resolve client-side from the URL; Cloudflare `_redirects`
- * serves this shell for `/profile/*` (see public/_redirects).
+ * Hard loads for real handles use Cloudflare `_redirects` → `/profile-shell`
+ * (see public/_redirects). This route remains for soft nav / legacy `/profile/_`.
  */
 export function generateStaticParams() {
   return [{ username: "_" }];

@@ -10,8 +10,8 @@ type Props = {
 };
 
 /**
- * Resolve `/profile/[username]` from the live pathname so Cloudflare 200
- * rewrites onto the `_` shell still show the correct player.
+ * Resolve `/profile/{username}` from the live pathname so Cloudflare 200
+ * rewrites onto `/profile-shell` still show the correct player.
  */
 export default function ProfileUsernameClient({ initialUsername }: Props) {
   const pathname = usePathname();
@@ -38,6 +38,10 @@ function resolveUsername(
   pathname: string | null,
   initial?: string,
 ): string {
+  // Ignore the shell path itself (/profile-shell) — only real /profile/{user} handles.
+  if (pathname === "/profile-shell" || pathname === "/profile-shell/") {
+    return "";
+  }
   const fromPath = pathname?.match(/^\/profile\/([^/]+)\/?$/)?.[1];
   let raw = fromPath || initial || "";
   try {
@@ -45,7 +49,7 @@ function resolveUsername(
   } catch {
     // keep raw
   }
-  // `_` is the static-export placeholder shell — ignore unless the URL truly is /profile/_
-  if (raw === "_") return "";
+  // Legacy static-export placeholder — treat as unresolved.
+  if (raw === "_" || raw === "profile-shell") return "";
   return raw;
 }

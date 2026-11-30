@@ -1,3 +1,12 @@
-# Static export only prebuilds /profile/_ — rewrite real handles onto that shell (URL preserved).
-/profile/:username  /profile/_.html  200
-/profile/:username/ /profile/_.html  200
+# With assets.html_handling = "none", map pretty paths onto Next's *.html export.
+/ /index.html 200
+/profile /profile.html 200
+/profile/ /profile.html 200
+/updates /updates.html 200
+/updates/ /updates.html 200
+
+# Public profiles: 200-proxy onto the shell while keeping /profile/{username} in the bar.
+# Never target /profile/_.html — under default html_handling that 307s to /profile/_
+# which rematches this rule and loops (Firefox: “The page isn’t redirecting properly”).
+/profile/:username /profile-shell.html 200
+/profile/:username/ /profile-shell.html 200
