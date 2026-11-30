@@ -102,7 +102,7 @@ export default function MultiplayerHubView() {
   }, []);
 
   return (
-    <SiteChrome active="multiplayer" tone="light">
+    <SiteChrome active="multiplayer">
       <main className="hub-page multiplayer-hub">
         <header className="hub-hero multiplayer-hub-hero">
           <p className="hub-eyebrow">Multiplayer</p>
@@ -165,10 +165,10 @@ export default function MultiplayerHubView() {
             </div>
           ) : rows.length === 0 ? (
             <div className="hub-empty hub-empty--stub">
-              <p className="hub-empty-title">No open lobbies right now</p>
+              <p className="hub-empty-title">No active co-op sessions</p>
               <p>
-                Host from the console Guide to appear here. Lobbies show title,
-                host, system, and join method as soon as a session is live.
+                No active co-op sessions right now — launch a game in Vexis for
+                Windows to host one.
               </p>
               <div className="hub-cta-row">
                 <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta">

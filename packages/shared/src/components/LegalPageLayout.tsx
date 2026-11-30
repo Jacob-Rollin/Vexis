@@ -21,8 +21,8 @@ export type LegalPageLayoutProps = {
 const DEFAULT_EFFECTIVE = "November 30, 2026";
 
 /**
- * Obsidian + Electric Indigo legal document shell with sticky TOC.
- * Compose with `<VexisFooter variant="dark" />` (or SiteChrome console tone).
+ * Legal document shell with sticky TOC on airy white bodies.
+ * Compose with SiteChrome (Obsidian nav/footer sitewide).
  */
 export function LegalPageLayout({
   title,

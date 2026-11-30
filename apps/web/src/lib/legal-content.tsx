@@ -210,8 +210,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     content: (
       <>
         <p>
-          Vexis uses <strong>Appwrite Cloud</strong> (not Supabase) as the
-          active backend:
+          Vexis uses <strong>Appwrite Cloud</strong> as the active backend:
         </p>
         <ul>
           <li>
@@ -230,8 +229,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
           </li>
         </ul>
         <p>
-          Data resides in the Appwrite project configured for Vexis. We do not
-          operate a separate Supabase production backend.
+          Data resides in the Appwrite Cloud project configured for Vexis.
         </p>
       </>
     ),
