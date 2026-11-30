@@ -1,34 +1,34 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { getSession, VexisLogo, type AuthSession } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import {
   DEFAULT_POOL_AVATAR,
   DESKTOP_DOWNLOAD_URL,
-  DESKTOP_RELEASE_NOTES_URL,
   VEXIS_DESKTOP_VERSION,
 } from "../lib/version";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ControllerGraphic from "./landing/ControllerGraphic";
 import SquadOnline from "./landing/SquadOnline";
 import TvDashboardMock from "./landing/TvDashboardMock";
-import ProfileStub from "./ProfileStub";
 
 type LoadState = "loading" | "ready";
-type Panel = null | "auth" | "profile";
 
 const NAV_LINKS = [
   { href: "#features", label: "Features" },
   { href: "#medals", label: "Medals & VX" },
   { href: "#multiplayer", label: "Multiplayer" },
-  { href: "#updates", label: "Updates" },
+  { href: "/updates", label: "Updates" },
 ] as const;
 
 export default function CompanionApp() {
+  const router = useRouter();
   const [load, setLoad] = useState<LoadState>("loading");
   const [session, setSession] = useState<AuthSession | null>(null);
-  const [panel, setPanel] = useState<Panel>(null);
+  const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>("sign-in");
   const dialogTitleId = useId();
 
@@ -55,27 +55,23 @@ export default function CompanionApp() {
   }, []);
 
   useEffect(() => {
-    if (!panel) return;
+    if (!authOpen) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setPanel(null);
+      if (e.key === "Escape") setAuthOpen(false);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [panel]);
+  }, [authOpen]);
 
   function openAuth(mode: AuthMode) {
     setAuthMode(mode);
-    setPanel("auth");
+    setAuthOpen(true);
   }
 
   function onAuthed(next: AuthSession) {
     setSession(next);
-    setPanel("profile");
-  }
-
-  function onSessionChange(next: AuthSession | null) {
-    setSession(next);
-    setPanel(next ? "profile" : null);
+    setAuthOpen(false);
+    router.push("/profile");
   }
 
   const displayName =
@@ -108,11 +104,17 @@ export default function CompanionApp() {
             className="ml-auto hidden items-center gap-5 text-[0.78rem] font-semibold text-[var(--muted)] lg:flex"
             aria-label="Primary"
           >
-            {NAV_LINKS.map((link) => (
-              <a key={link.href} href={link.href} className="hover:text-[var(--text)]">
-                {link.label}
-              </a>
-            ))}
+            {NAV_LINKS.map((link) =>
+              link.href.startsWith("/") ? (
+                <Link key={link.href} href={link.href} className="hover:text-[var(--text)]">
+                  {link.label}
+                </Link>
+              ) : (
+                <a key={link.href} href={link.href} className="hover:text-[var(--text)]">
+                  {link.label}
+                </a>
+              ),
+            )}
           </nav>
 
           <div className="ml-auto flex items-center justify-end gap-2 sm:gap-3 lg:ml-4">
@@ -123,13 +125,13 @@ export default function CompanionApp() {
               Get Vexis
             </a>
             {load === "ready" && session ? (
-              <button
-                type="button"
+              <Link
+                href="/profile"
                 className="profile-pill"
-                onClick={() => setPanel("profile")}
-                aria-label="Account"
+                aria-label="Your profile"
               >
                 <span className="profile-pill-avatar">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={avatarUrl} alt="" width={28} height={28} />
                   <span className="profile-pill-online" title="Online" />
                 </span>
@@ -139,7 +141,7 @@ export default function CompanionApp() {
                     <span>VX</span> {vxScore}
                   </span>
                 ) : null}
-              </button>
+              </Link>
             ) : (
               <>
                 <button
@@ -166,11 +168,25 @@ export default function CompanionApp() {
           className="flex gap-4 overflow-x-auto border-t border-[var(--line)] px-5 py-2 text-[0.72rem] font-semibold text-[var(--muted)] lg:hidden"
           aria-label="Sections"
         >
-          {NAV_LINKS.map((link) => (
-            <a key={link.href} href={link.href} className="shrink-0 hover:text-[var(--text)]">
-              {link.label}
-            </a>
-          ))}
+          {NAV_LINKS.map((link) =>
+            link.href.startsWith("/") ? (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="shrink-0 hover:text-[var(--text)]"
+              >
+                {link.label}
+              </Link>
+            ) : (
+              <a
+                key={link.href}
+                href={link.href}
+                className="shrink-0 hover:text-[var(--text)]"
+              >
+                {link.label}
+              </a>
+            ),
+          )}
         </nav>
       </header>
 
@@ -221,12 +237,12 @@ export default function CompanionApp() {
                 <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta">
                   Get Vexis
                 </a>
-                <a
-                  href={DESKTOP_RELEASE_NOTES_URL}
+                <Link
+                  href="/updates"
                   className="inline-flex items-center rounded-[10px] border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/16"
                 >
                   Release notes
-                </a>
+                </Link>
               </div>
             </div>
 
@@ -295,13 +311,9 @@ export default function CompanionApp() {
                     </button>
                   </>
                 ) : (
-                  <button
-                    type="button"
-                    className="vx-ghost"
-                    onClick={() => setPanel("profile")}
-                  >
+                  <Link href="/profile" className="vx-ghost">
                     Open profile
-                  </button>
+                  </Link>
                 )}
               </div>
             </article>
@@ -405,11 +417,11 @@ export default function CompanionApp() {
         </div>
       </footer>
 
-      {panel && (
+      {authOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
           role="presentation"
-          onClick={() => setPanel(null)}
+          onClick={() => setAuthOpen(false)}
         >
           <div
             role="dialog"
@@ -424,30 +436,22 @@ export default function CompanionApp() {
                 className="text-xl font-bold tracking-tight"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                {panel === "profile"
-                  ? "Your profile"
-                  : authMode === "sign-up"
-                    ? "Sign up"
-                    : "Sign in"}
+                {authMode === "sign-up" ? "Sign up" : "Sign in"}
               </h2>
               <button
                 type="button"
                 className="vx-ghost !px-2.5 !py-1.5"
-                onClick={() => setPanel(null)}
+                onClick={() => setAuthOpen(false)}
                 aria-label="Close"
               >
                 Close
               </button>
             </div>
-            {panel === "profile" && session ? (
-              <ProfileStub session={session} onSessionChange={onSessionChange} />
-            ) : (
-              <AuthPanel
-                key={authMode}
-                initialMode={authMode}
-                onAuthed={onAuthed}
-              />
-            )}
+            <AuthPanel
+              key={authMode}
+              initialMode={authMode}
+              onAuthed={onAuthed}
+            />
           </div>
         </div>
       )}
