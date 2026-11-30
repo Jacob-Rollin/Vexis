@@ -34,8 +34,10 @@ type DesktopSettings = {
   emulatorArgs: string;
   libraryFolders: string[];
   setupComplete: boolean;
-  /** Mute boot Sound A + navigation UI SFX (Display). */
+  /** Mute boot Sound A + navigation UI SFX + ambient pad (Display / Guide). */
   muteBootSound: boolean;
+  /** Master UI audio level 0–1 (SFX + ambient). */
+  uiVolume: number;
 };
 
 type LocalGame = {

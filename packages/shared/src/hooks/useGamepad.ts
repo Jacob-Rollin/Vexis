@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { playUiSfx, playUiSfxForMove } from "../audio/uiSfx";
+import { playUiSfx, playUiSfxForMove, playUiSfxForTab } from "../audio/uiSfx";
 import type { GamepadFocusTarget } from "../types";
 
 export type GamepadNavigationState = {
@@ -464,10 +464,12 @@ export function useGamepadNavigation(
         }
         if (state.shoulderLeft && !prevRef.current.shoulderLeft) {
           setLastAction("shoulderLeft");
+          if (uiSfxRef.current) playUiSfxForTab("left");
           onShoulderLeftRef.current?.();
         }
         if (state.shoulderRight && !prevRef.current.shoulderRight) {
           setLastAction("shoulderRight");
+          if (uiSfxRef.current) playUiSfxForTab("right");
           onShoulderRightRef.current?.();
         }
 

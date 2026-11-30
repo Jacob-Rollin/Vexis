@@ -3,7 +3,7 @@
  * Short Web Audio synth blips — no asset files required.
  *
  * Mute is shared with boot Sound A via desktop `muteBootSound`
- * (Display → Mute UI sounds).
+ * (Display → Mute UI sounds). Volume is shared via `uiVolume` (Guide + Display).
  */
 
 export type UiSfxKind =
@@ -11,8 +11,11 @@ export type UiSfxKind =
   | "moveDown"
   | "moveLeft"
   | "moveRight"
+  | "tabLeft"
+  | "tabRight"
   | "confirm"
   | "back"
+  | "launch"
   | "guideOpen"
   | "guideClose"
   | "modalOpen"
@@ -25,16 +28,28 @@ const MOVE_KINDS = new Set<UiSfxKind>([
   "moveRight",
 ]);
 
+const TAB_KINDS = new Set<UiSfxKind>(["tabLeft", "tabRight"]);
+
 /** Min gap between focus-move cues so hold-to-repeat never chatters. */
 const MOVE_DEBOUNCE_MS = 95;
+/** Min gap between LB/RB tab cues. */
+const TAB_DEBOUNCE_MS = 140;
 
 let muted = false;
+/** 0–1 master level for UI SFX + ambient pad (applied under mute). */
+let volume = 1;
 /** When true, skip move ticks under prefers-reduced-motion (confirm/back/guide still play). */
 let respectReducedMotion = true;
 
 let sharedCtx: AudioContext | null = null;
 let sharedMaster: GainNode | null = null;
 let lastMoveAt = 0;
+let lastTabAt = 0;
+
+type MuteListener = (muted: boolean) => void;
+type VolumeListener = (volume: number) => void;
+const muteListeners = new Set<MuteListener>();
+const volumeListeners = new Set<VolumeListener>();
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || !window.matchMedia) return false;
@@ -43,6 +58,27 @@ function prefersReducedMotion(): boolean {
   } catch {
     return false;
   }
+}
+
+function applyMasterGain(): void {
+  if (!sharedMaster || !sharedCtx) return;
+  const target = muted ? 0.0001 : Math.max(0.0001, 0.42 * volume);
+  const t = sharedCtx.currentTime;
+  sharedMaster.gain.cancelScheduledValues(t);
+  sharedMaster.gain.setTargetAtTime(target, t, 0.02);
+}
+
+/**
+ * Shared Web Audio graph for UI SFX + ambient pad.
+ * Safe to call from the renderer; returns null outside the browser.
+ */
+export function getUiAudioGraph(): {
+  ctx: AudioContext;
+  master: GainNode;
+} | null {
+  const ctx = getCtx();
+  if (!ctx || !sharedMaster) return null;
+  return { ctx, master: sharedMaster };
 }
 
 function getCtx(): AudioContext | null {
@@ -55,10 +91,20 @@ function getCtx(): AudioContext | null {
   if (!sharedCtx) {
     sharedCtx = new AC();
     sharedMaster = sharedCtx.createGain();
-    sharedMaster.gain.value = 0.42;
+    sharedMaster.gain.value = muted ? 0.0001 : 0.42 * volume;
     sharedMaster.connect(sharedCtx.destination);
   }
   return sharedCtx;
+}
+
+export function resumeUiAudio(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  if (ctx.state === "suspended") {
+    void ctx.resume().catch(() => {
+      /* autoplay policy */
+    });
+  }
 }
 
 function resumeCtx(ctx: AudioContext): void {
@@ -91,30 +137,81 @@ function tone(
   o.stop(t0 + dur + 0.02);
 }
 
+/** Soft noise burst for shoulder / tab switches (distinct from D-pad ticks). */
+function noiseBurst(
+  ctx: AudioContext,
+  master: GainNode,
+  t0: number,
+  dur: number,
+  gain: number,
+  bandHz: number,
+): void {
+  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+  const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(bandHz, t0);
+  filter.Q.value = 2.4;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t0 + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(filter);
+  filter.connect(g);
+  g.connect(master);
+  src.start(t0);
+  src.stop(t0 + dur + 0.02);
+}
+
 function playPatch(kind: UiSfxKind, ctx: AudioContext, master: GainNode): void {
   const t = ctx.currentTime + 0.002;
 
   switch (kind) {
     case "moveUp":
-      tone(ctx, master, 620, t, 0.045, "triangle", 0.07);
-      tone(ctx, master, 930, t + 0.012, 0.03, "sine", 0.035);
+      // D-pad: bright short tick (higher than shoulders)
+      tone(ctx, master, 640, t, 0.04, "triangle", 0.072);
+      tone(ctx, master, 960, t + 0.01, 0.028, "sine", 0.032);
       break;
     case "moveDown":
-      tone(ctx, master, 480, t, 0.05, "triangle", 0.07);
-      tone(ctx, master, 320, t + 0.014, 0.032, "sine", 0.03);
+      tone(ctx, master, 460, t, 0.045, "triangle", 0.072);
+      tone(ctx, master, 300, t + 0.012, 0.03, "sine", 0.028);
       break;
     case "moveLeft":
-      tone(ctx, master, 520, t, 0.042, "sine", 0.065);
-      tone(ctx, master, 390, t + 0.01, 0.028, "triangle", 0.03);
+      tone(ctx, master, 500, t, 0.038, "sine", 0.068);
+      tone(ctx, master, 375, t + 0.009, 0.026, "triangle", 0.028);
       break;
     case "moveRight":
-      tone(ctx, master, 560, t, 0.042, "sine", 0.065);
-      tone(ctx, master, 740, t + 0.01, 0.028, "triangle", 0.03);
+      tone(ctx, master, 545, t, 0.038, "sine", 0.068);
+      tone(ctx, master, 760, t + 0.009, 0.026, "triangle", 0.028);
+      break;
+    case "tabLeft":
+      // LB / L1 — darker filtered thump + soft tone (not a D-pad tick)
+      noiseBurst(ctx, master, t, 0.055, 0.055, 280);
+      tone(ctx, master, 220, t, 0.07, "sine", 0.05);
+      tone(ctx, master, 330, t + 0.02, 0.05, "triangle", 0.03);
+      break;
+    case "tabRight":
+      // RB / R1 — mirrored shoulder color
+      noiseBurst(ctx, master, t, 0.055, 0.055, 360);
+      tone(ctx, master, 260, t, 0.07, "sine", 0.05);
+      tone(ctx, master, 390, t + 0.02, 0.05, "triangle", 0.03);
       break;
     case "confirm":
       // Soft A / Cross — short ascending pair
       tone(ctx, master, 660, t, 0.07, "triangle", 0.1);
       tone(ctx, master, 990, t + 0.04, 0.09, "sine", 0.08);
+      break;
+    case "launch":
+      // Richer A-on-Play — confirm + bloom (game start)
+      tone(ctx, master, 520, t, 0.08, "triangle", 0.09);
+      tone(ctx, master, 780, t + 0.045, 0.1, "sine", 0.085);
+      tone(ctx, master, 1170, t + 0.1, 0.14, "sine", 0.055);
       break;
     case "back":
       // Soft B / Circle — descending
@@ -144,13 +241,68 @@ function playPatch(kind: UiSfxKind, ctx: AudioContext, master: GainNode): void {
   }
 }
 
-/** Mute boot + navigation UI sounds (Display setting). */
+/** Mute boot + navigation UI sounds + ambient pad (Display setting). */
 export function setUiSfxMuted(value: boolean): void {
-  muted = Boolean(value);
+  const next = Boolean(value);
+  if (next === muted) {
+    applyMasterGain();
+    return;
+  }
+  muted = next;
+  applyMasterGain();
+  for (const fn of muteListeners) {
+    try {
+      fn(muted);
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 export function getUiSfxMuted(): boolean {
   return muted;
+}
+
+/** Subscribe to mute changes (ambient pad, etc.). Returns unsubscribe. */
+export function onUiSfxMuteChange(listener: MuteListener): () => void {
+  muteListeners.add(listener);
+  return () => {
+    muteListeners.delete(listener);
+  };
+}
+
+/**
+ * Master UI audio level 0–1 (SFX + ambient). Independent of mute checkbox.
+ * Persisted as desktop `uiVolume`.
+ */
+export function setUiVolume(value: number): void {
+  const next = Number.isFinite(value)
+    ? Math.min(1, Math.max(0, value))
+    : 1;
+  if (Math.abs(next - volume) < 0.001) {
+    applyMasterGain();
+    return;
+  }
+  volume = next;
+  applyMasterGain();
+  for (const fn of volumeListeners) {
+    try {
+      fn(volume);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function getUiVolume(): number {
+  return volume;
+}
+
+export function onUiVolumeChange(listener: VolumeListener): () => void {
+  volumeListeners.add(listener);
+  return () => {
+    volumeListeners.delete(listener);
+  };
 }
 
 /**
@@ -163,7 +315,7 @@ export function setUiSfxRespectReducedMotion(value: boolean): void {
 
 /** Play a short console UI cue. Safe to call from rAF / React handlers. */
 export function playUiSfx(kind: UiSfxKind): void {
-  if (muted) return;
+  if (muted || volume <= 0.001) return;
   if (typeof window === "undefined") return;
 
   if (MOVE_KINDS.has(kind)) {
@@ -171,6 +323,13 @@ export function playUiSfx(kind: UiSfxKind): void {
     const now = performance.now();
     if (now - lastMoveAt < MOVE_DEBOUNCE_MS) return;
     lastMoveAt = now;
+  }
+
+  if (TAB_KINDS.has(kind)) {
+    if (respectReducedMotion && prefersReducedMotion()) return;
+    const now = performance.now();
+    if (now - lastTabAt < TAB_DEBOUNCE_MS) return;
+    lastTabAt = now;
   }
 
   const ctx = getCtx();
@@ -194,4 +353,9 @@ export function playUiSfxForMove(
     right: "moveRight",
   } as const;
   playUiSfx(map[direction]);
+}
+
+/** Map LB/RB tab switches to distinct shoulder SFX. */
+export function playUiSfxForTab(direction: "left" | "right"): void {
+  playUiSfx(direction === "left" ? "tabLeft" : "tabRight");
 }

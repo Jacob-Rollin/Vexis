@@ -581,6 +581,119 @@ body,
   font-weight: 700;
 }
 
+/* Context button-prompt footer (Xbox/PS chrome) */
+.button-prompt-footer {
+  position: relative;
+  z-index: 25;
+  display: flex;
+  justify-content: center;
+  padding: 0.45rem 1.1rem 0.85rem;
+  pointer-events: none;
+}
+
+.button-prompt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.95rem 1.15rem;
+  max-width: min(100%, 52rem);
+  padding: 0.55rem 1.1rem;
+  border-radius: 0.65rem;
+  background: rgba(10, 14, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  color: var(--console-text-muted);
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.button-prompt-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.button-prompt-glyph {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.45rem;
+  min-height: 1.35rem;
+  padding: 0.12rem 0.4rem;
+  border-radius: 0.4rem;
+  border: 1px solid rgba(184, 77, 255, 0.42);
+  background: rgba(184, 77, 255, 0.12);
+  color: #e9d5ff;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-size: 0.72rem;
+  text-transform: none;
+}
+
+.button-prompt-glyph[data-pad="playstation"] {
+  border-color: rgba(99, 102, 241, 0.5);
+  background: rgba(99, 102, 241, 0.14);
+  color: #c7d2fe;
+  border-radius: 999px;
+}
+
+.button-prompt-label {
+  color: rgba(226, 232, 240, 0.78);
+}
+
+.guide-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: var(--console-radius-md);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.guide-volume.is-focused,
+.guide-volume:focus-within {
+  border-color: rgba(184, 77, 255, 0.55);
+  background: rgba(184, 77, 255, 0.1);
+  box-shadow: 0 0 0 2px rgba(184, 77, 255, 0.22);
+}
+
+.guide-volume-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.guide-volume-slider {
+  width: 100%;
+  accent-color: #b84dff;
+  height: 0.35rem;
+  cursor: pointer;
+}
+
+.guide-volume-mute {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  color: var(--console-text-muted);
+  cursor: pointer;
+}
+
+.guide-volume-note {
+  margin: 0;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  color: var(--console-dim, var(--console-text-muted));
+}
+
 /* Presence chip (kept for Now Playing) */
 .xbox-presence-chip {
   display: inline-flex;

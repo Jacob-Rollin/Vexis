@@ -138,8 +138,22 @@ export type {
 export {
   playUiSfx,
   playUiSfxForMove,
+  playUiSfxForTab,
   setUiSfxMuted,
   getUiSfxMuted,
+  setUiVolume,
+  getUiVolume,
+  onUiSfxMuteChange,
+  onUiVolumeChange,
+  getUiAudioGraph,
+  resumeUiAudio,
   setUiSfxRespectReducedMotion,
 } from "./audio/uiSfx";
 export type { UiSfxKind } from "./audio/uiSfx";
+
+export {
+  startAmbientPad,
+  stopAmbientPad,
+  setAmbientPadDucked,
+  isAmbientPadRunning,
+} from "./audio/ambientPad";

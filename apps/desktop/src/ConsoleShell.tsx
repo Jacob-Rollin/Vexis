@@ -8,11 +8,16 @@ import {
 import {
   createGameSession,
   endGameSession,
-  padHintLabels,
+  getUiSfxMuted,
+  getUiVolume,
   playUiSfx,
   searchGamesLibrary,
   signOut,
+  setAmbientPadDucked,
   setUiSfxMuted,
+  setUiVolume,
+  startAmbientPad,
+  stopAmbientPad,
   updateProfile,
   useGamepadNavigation,
   VexisLogo,
@@ -24,6 +29,9 @@ import { VEXIS_BRAND_BASE } from "./lib/assets";
 import { avatarById, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
 import AccountMenu from "./components/AccountMenu";
+import ButtonPromptFooter, {
+  type PromptScreen,
+} from "./components/ButtonPromptFooter";
 import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
 import GuideOverlay from "./components/GuideOverlay";
 import MedalRuntime from "./components/MedalRuntime";
@@ -121,6 +129,8 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [oskTarget, setOskTarget] = useState<OskTarget | null>(null);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
+  const [uiVolume, setUiVolumeState] = useState(1);
+  const [uiMuted, setUiMutedState] = useState(false);
   const shellRef = useRef<HTMLDivElement>(null);
   const medalUnlockRef = useRef<((medalId: string) => void) | null>(null);
 
@@ -129,16 +139,34 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     setGames(list);
   }, []);
 
-  // Share mute with boot Sound A (`muteBootSound` / Display → Mute UI sounds).
+  // Share mute + volume with boot Sound A (Display / Guide).
   useEffect(() => {
     let cancelled = false;
     void window.retroConsole?.settings?.get().then((s) => {
-      if (!cancelled) setUiSfxMuted(Boolean(s?.muteBootSound));
+      if (cancelled) return;
+      const muted = Boolean(s?.muteBootSound);
+      const vol = typeof s?.uiVolume === "number" ? s.uiVolume : 1;
+      setUiSfxMuted(muted);
+      setUiVolume(vol);
+      setUiMutedState(muted);
+      setUiVolumeState(vol);
     });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // Ambient menu pad while in the shell; duck when a game is running.
+  useEffect(() => {
+    startAmbientPad();
+    return () => {
+      stopAmbientPad();
+    };
+  }, []);
+
+  useEffect(() => {
+    setAmbientPadDucked(emulatorRunning);
+  }, [emulatorRunning]);
 
   useEffect(() => {
     void refreshLibrary();
@@ -342,6 +370,9 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     setMenuOpen(false);
     setSelected(null);
     setGuideShowFriends(Boolean(opts?.friends));
+    // Refresh mute/volume in case Display settings changed them.
+    setUiMutedState(getUiSfxMuted());
+    setUiVolumeState(getUiVolume());
     setGuideOpen((wasOpen) => {
       if (!wasOpen) playUiSfx("guideOpen");
       return true;
@@ -555,7 +586,19 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     },
   });
 
-  const hintKeys = padHintLabels(gamepad.padFamily);
+  const promptScreen = ((): PromptScreen => {
+    if (wizardOpen) return "wizard";
+    if (oskTarget) return "osk";
+    if (emulatorRunning) return "playing";
+    if (guideOpen && guideShowFriends) return "friends";
+    if (guideOpen) return "guide";
+    if (settingsOpen) return "settings";
+    if (selected) return "detail";
+    if (nav === "library") return "library";
+    if (nav === "chat") return "chat";
+    if (nav === "account") return "account";
+    return "home";
+  })();
 
   async function addFiles() {
     setBusy(true);
@@ -630,6 +673,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
       });
       if (result.mode === "emulator") {
         setEmulatorRunning(true);
+        playUiSfx("launch");
       }
       setHint(`Playing ${game.title} · Guide to exit`);
     } finally {
@@ -928,6 +972,16 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         hasNowPlaying={Boolean(nowPlaying)}
         hotkeyHint={guideHotkeyHint}
         showFriends={guideShowFriends}
+        uiVolume={uiVolume}
+        uiMuted={uiMuted}
+        onUiVolumeChange={(v) => {
+          setUiVolumeState(v);
+          void window.retroConsole?.settings?.set({ uiVolume: v });
+        }}
+        onUiMutedChange={(m) => {
+          setUiMutedState(m);
+          void window.retroConsole?.settings?.set({ muteBootSound: m });
+        }}
         onClose={() => {
           playUiSfx("guideClose");
           closeGuide();
@@ -955,17 +1009,12 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         />
       )}
 
-      <footer className="console-hints">
-        <div className="console-hint-row">
-          <HintBadge keys={hintKeys.confirm} label="Confirm" />
-          <HintBadge keys={hintKeys.back} label="Back" />
-          <HintBadge keys={hintKeys.guide} label="Guide" />
-          <HintBadge keys={hintKeys.shoulders} label="Menu" />
-        </div>
-        <p className="sr-only" aria-live="polite">
-          {hint}
-        </p>
-      </footer>
+      <ButtonPromptFooter
+        screen={promptScreen}
+        padFamily={gamepad.padFamily}
+        status={hint}
+        hidden={Boolean(wizardOpen)}
+      />
 
       <SettingsScreen
         open={settingsOpen}
@@ -1018,15 +1067,6 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         />
       )}
     </div>
-  );
-}
-
-function HintBadge({ keys, label }: { keys: string; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <kbd className="console-hint-key">{keys}</kbd>
-      <span>{label}</span>
-    </span>
   );
 }
 
