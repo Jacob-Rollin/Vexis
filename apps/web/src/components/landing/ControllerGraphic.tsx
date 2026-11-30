@@ -66,7 +66,7 @@ export default function ControllerGraphic() {
           height="9"
           rx="3.5"
           fill="#6366F1"
-          fillOpacity="0.55"
+          fillOpacity="0.35"
         />
 
         {/* Guide (center) */}
@@ -137,16 +137,16 @@ export default function ControllerGraphic() {
 
         {/* Right stick (lower inward — Xbox layout) */}
         <circle
-          cx="216"
-          cy="118"
-          r="18"
+          cx="204"
+          cy="130"
+          r="17"
           fill="#121216"
           stroke="#6366F1"
           strokeOpacity="0.45"
         />
         <circle
-          cx="216"
-          cy="118"
+          cx="204"
+          cy="130"
           r="9"
           fill="#1e1f28"
           stroke="#a5b4fc"
@@ -163,52 +163,52 @@ export default function ControllerGraphic() {
         >
           {/* Y */}
           <circle
-            cx="236"
-            cy="68"
+            cx="240"
+            cy="64"
             r="11"
             fill="#121216"
             stroke="#6366F1"
             strokeWidth="1.75"
             filter="url(#pad-glow)"
           />
-          <text x="236" y="68" fill="#a5b4fc">
+          <text x="240" y="64" fill="#a5b4fc">
             Y
           </text>
           {/* X */}
           <circle
-            cx="216"
-            cy="88"
+            cx="220"
+            cy="84"
             r="11"
             fill="#121216"
             stroke="#6366F1"
             strokeWidth="1.5"
           />
-          <text x="216" y="88" fill="#c7d2fe">
+          <text x="220" y="84" fill="#c7d2fe">
             X
           </text>
           {/* B */}
           <circle
-            cx="256"
-            cy="88"
+            cx="260"
+            cy="84"
             r="11"
             fill="#121216"
             stroke="#6366F1"
             strokeWidth="1.5"
           />
-          <text x="256" y="88" fill="#e0e7ff">
+          <text x="260" y="84" fill="#e0e7ff">
             B
           </text>
           {/* A */}
           <circle
-            cx="236"
-            cy="108"
+            cx="240"
+            cy="104"
             r="11"
             fill="#121216"
             stroke="#6366F1"
             strokeWidth="1.75"
             filter="url(#pad-glow)"
           />
-          <text x="236" y="108" fill="#a5b4fc">
+          <text x="240" y="104" fill="#a5b4fc">
             A
           </text>
         </g>
