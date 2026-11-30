@@ -123,7 +123,7 @@ export default function CompanionApp() {
           <div className="ml-auto flex items-center justify-end gap-2 sm:gap-3 lg:ml-4">
             <a
               href={DESKTOP_DOWNLOAD_URL}
-              className="vx-cta !px-3.5 !py-2 !text-[0.78rem]"
+              className="vx-cta hidden !px-3.5 !py-2 !text-[0.78rem] md:inline-flex"
             >
               Get Vexis
             </a>

@@ -1569,7 +1569,7 @@ export default function ProfileView({ username }: Props) {
                           const row = (
                             <>
                               <VexisAvatar
-                                src={peer?.avatar_url}
+                                src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
                                 status={peer?.status}
@@ -1812,7 +1812,7 @@ export default function ProfileView({ username }: Props) {
                           <li key={f.friendship.id}>
                             <div className="profile-friend-row is-request">
                               <VexisAvatar
-                                src={peer?.avatar_url}
+                                src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
                                 status={peer?.status ?? "offline"}
@@ -1882,7 +1882,7 @@ export default function ProfileView({ username }: Props) {
                           <li key={f.friendship.id}>
                             <div className="profile-friend-row">
                               <VexisAvatar
-                                src={peer?.avatar_url}
+                                src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
                                 status={peer?.status ?? "offline"}
@@ -1950,7 +1950,7 @@ export default function ProfileView({ username }: Props) {
                         const row = (
                           <>
                             <VexisAvatar
-                              src={peer?.avatar_url}
+                              src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                               name={name}
                               size="md"
                               status={peerPresence.status}

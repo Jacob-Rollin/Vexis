@@ -127,57 +127,62 @@ body {
   background: var(--vx-soft);
 }
 
-.vx-cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  padding: 0.75rem 1.2rem;
-  border-radius: var(--radius);
-  border: none;
-  background: var(--vx);
-  color: #fff;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.9rem;
-  letter-spacing: 0.01em;
-  transition:
-    transform 200ms var(--ease),
-    box-shadow 200ms var(--ease),
-    background 200ms var(--ease);
-}
+/* Components layer so Tailwind utilities (`hidden`, `md:inline-flex`, …)
+   can override display — otherwise `.vx-cta { display: inline-flex }` after
+   `@tailwind utilities` keeps Get App / Sign in visible on mobile. */
+@layer components {
+  .vx-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.75rem 1.2rem;
+    border-radius: var(--radius);
+    border: none;
+    background: var(--vx);
+    color: #fff;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.9rem;
+    letter-spacing: 0.01em;
+    transition:
+      transform 200ms var(--ease),
+      box-shadow 200ms var(--ease),
+      background 200ms var(--ease);
+  }
 
-.vx-cta:hover {
-  transform: translateY(-1px);
-  background: var(--vx-deep);
-  box-shadow: 0 10px 28px rgba(99, 102, 241, 0.28);
-}
+  .vx-cta:hover {
+    transform: translateY(-1px);
+    background: var(--vx-deep);
+    box-shadow: 0 10px 28px rgba(99, 102, 241, 0.28);
+  }
 
-.vx-cta:disabled {
-  opacity: 0.65;
-  transform: none;
-  box-shadow: none;
-}
+  .vx-cta:disabled {
+    opacity: 0.65;
+    transform: none;
+    box-shadow: none;
+  }
 
-.vx-ghost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.55rem 0.95rem;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--surf);
-  color: var(--ink);
-  font-size: 0.8rem;
-  font-weight: 600;
-  transition:
-    border-color 180ms var(--ease),
-    color 180ms var(--ease);
-}
+  .vx-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.55rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surf);
+    color: var(--ink);
+    font-size: 0.8rem;
+    font-weight: 600;
+    transition:
+      border-color 180ms var(--ease),
+      color 180ms var(--ease);
+  }
 
-.vx-ghost:hover {
-  border-color: rgba(99, 102, 241, 0.45);
-  color: var(--text);
+  .vx-ghost:hover {
+    border-color: rgba(99, 102, 241, 0.45);
+    color: var(--text);
+  }
 }
 
 .vx-avatar {
@@ -395,8 +400,17 @@ body {
 
 .profile-pill-avatar.vexis-avatar,
 .vexis-avatar.profile-pill-avatar {
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 1.75rem !important;
+  height: 1.75rem !important;
+  min-width: 1.75rem !important;
+  min-height: 1.75rem !important;
+  overflow: hidden;
+}
+.profile-pill-avatar .vexis-avatar-img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  object-position: center;
 }
 
 .profile-pill-online {
@@ -1318,11 +1332,16 @@ body {
   height: 112px !important;
   min-width: 112px !important;
   min-height: 112px !important;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
 }
 .profile-avatar .vexis-avatar-img {
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
   object-fit: cover;
+  object-position: center;
   border-radius: 999px;
   display: block;
 }
@@ -1462,9 +1481,9 @@ body {
     flex: 0 0 auto;
     white-space: nowrap;
   }
-  .profile-page {
-    overflow-x: clip;
-  }
+  /* Intentionally no overflow-x:clip on .profile-page — when overflow-x ≠
+     visible, CSS forces overflow-y to auto and crops the negative-margin
+     hero avatar on mobile. Shelves/tabs manage their own overflow. */
 }
 
 .profile-ghost-btn {
@@ -1965,8 +1984,17 @@ body {
 a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .profile-friend-avatar.vexis-avatar,
 .vexis-avatar.profile-friend-avatar {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.5rem !important;
+  height: 2.5rem !important;
+  min-width: 2.5rem !important;
+  min-height: 2.5rem !important;
+  overflow: hidden;
+}
+.profile-friend-avatar .vexis-avatar-img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  object-position: center;
 }
 .profile-friend-status {
   font-size: 0.68rem;
