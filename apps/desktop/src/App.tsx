@@ -3,13 +3,45 @@ import { getSession, type AuthSession } from "@retro-gaming/shared";
 import AuthScreen from "./AuthScreen";
 import ConsoleShell from "./ConsoleShell";
 import UpdatePrompt from "./UpdatePrompt";
+import ProfilePickerScreen from "./screens/ProfilePickerScreen";
 import { getAppwrite } from "./lib/appwrite";
+import { getSavedAvatarId } from "./lib/avatars";
+import {
+  saveLocalProfile,
+  touchLocalProfile,
+  type LocalProfile,
+} from "./lib/localProfiles";
 
 type LoadState = "loading" | "ready";
+
+type AuthView = {
+  mode: "sign-in" | "sign-up";
+  email?: string;
+};
+
+function rememberFromSession(session: AuthSession): void {
+  const display =
+    session.profile?.display_name ||
+    session.profile?.username ||
+    session.user.name ||
+    session.user.email ||
+    "Player";
+  saveLocalProfile({
+    userId: session.user.$id,
+    displayName: display,
+    username: session.profile?.username || "",
+    email: session.user.email || "",
+    avatarUrl: session.profile?.avatar_url || null,
+    avatarPoolId: getSavedAvatarId(),
+  });
+}
 
 export default function App() {
   const [load, setLoad] = useState<LoadState>("loading");
   const [session, setSession] = useState<AuthSession | null>(null);
+  /** Xbox-style: stay on picker until a profile is chosen. */
+  const [consoleActive, setConsoleActive] = useState(false);
+  const [authView, setAuthView] = useState<AuthView | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -21,7 +53,10 @@ export default function App() {
       }
       try {
         const s = await getSession(clients);
-        if (!cancelled) setSession(s);
+        if (!cancelled) {
+          setSession(s);
+          rememberFromSession(s);
+        }
       } catch {
         if (!cancelled) setSession(null);
       } finally {
@@ -33,24 +68,62 @@ export default function App() {
     };
   }, []);
 
+  function enterConsole(next: AuthSession) {
+    rememberFromSession(next);
+    setSession(next);
+    setAuthView(null);
+    setConsoleActive(true);
+  }
+
+  function handleSessionChange(next: AuthSession | null) {
+    if (!next) {
+      setSession(null);
+      setConsoleActive(false);
+      setAuthView(null);
+      return;
+    }
+    rememberFromSession(next);
+    setSession(next);
+  }
+
+  function onSelectProfile(profile: LocalProfile) {
+    if (session?.user.$id === profile.userId) {
+      touchLocalProfile(profile.userId);
+      setConsoleActive(true);
+      return;
+    }
+    setAuthView({ mode: "sign-in", email: profile.email });
+  }
+
+  function onSignInExisting(profile: LocalProfile) {
+    setAuthView({ mode: "sign-in", email: profile.email });
+  }
+
   return (
     <main className="console-shell flex h-full flex-col">
       {load === "loading" ? (
         <div className="flex flex-1 items-center justify-center px-8">
-          <p className="font-mono text-sm text-console-muted">Loading session…</p>
+          <p className="font-mono text-sm text-console-muted">
+            Loading session…
+          </p>
         </div>
-      ) : session ? (
-        <ConsoleShell session={session} onSessionChange={setSession} />
+      ) : consoleActive && session ? (
+        <ConsoleShell session={session} onSessionChange={handleSessionChange} />
+      ) : authView ? (
+        <AuthScreen
+          key={`${authView.mode}-${authView.email || ""}`}
+          initialMode={authView.mode}
+          initialEmail={authView.email || ""}
+          onAuthed={enterConsole}
+          onBack={() => setAuthView(null)}
+        />
       ) : (
-        <>
-          <AuthScreen onAuthed={setSession} />
-          <footer className="border-t border-white/5 px-8 py-5">
-            <p className="console-legal-stub">
-              Bring-your-own files only. This launcher never bundles, downloads, or
-              links to ROMs, ISOs, or BIOS files.
-            </p>
-          </footer>
-        </>
+        <ProfilePickerScreen
+          session={session}
+          onSelectProfile={onSelectProfile}
+          onAddNew={() => setAuthView({ mode: "sign-up" })}
+          onSignInExisting={onSignInExisting}
+        />
       )}
       <UpdatePrompt />
     </main>

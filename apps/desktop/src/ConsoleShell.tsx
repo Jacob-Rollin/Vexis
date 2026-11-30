@@ -19,6 +19,7 @@ import { getAppwrite } from "./lib/appwrite";
 import { avatarById, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
 import AccountMenu from "./components/AccountMenu";
+import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
 import FriendsRail from "./components/FriendsRail";
 import NowPlayingOverlay from "./components/NowPlayingOverlay";
 import OnScreenKeyboard, {
@@ -578,11 +579,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
 
   return (
     <div className="xbox-shell console-home" ref={shellRef}>
-      <div className="console-atmosphere" aria-hidden>
-        <div className="console-atmosphere-wash" />
-        <div className="console-atmosphere-topo" />
-        <div className="console-atmosphere-glow" />
-      </div>
+      <ConsoleAtmosphere />
       <header className="console-topbar">
         <div className="console-topbar-left">
           <div className="console-profile-wrap">

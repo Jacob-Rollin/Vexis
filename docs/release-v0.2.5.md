@@ -13,6 +13,7 @@ Desktop version is `0.2.5` in `apps/desktop/package.json`. Auto-update reads **G
 - Controller focus auto-scrolls rows/content
 - Footer no longer advertises F11 / Fullscreen / Windowed
 - **B / Circle = Back only** — never exits fullscreen (Esc same); stay console fullscreen
+- **Who’s playing today?** boot picker — horizontal local profiles + Add new → Sign up; select enters shell; Sign out returns here
 - Stacks on 0.2.4 OSK + controllers UI (PR #12) and Xbox Home top menu (PR #11)
 
 ### Game detail hub
