@@ -186,8 +186,8 @@ export default function GuideOverlay({
                   <span className="guide-action-label">Close game</span>
                   <span className="guide-action-meta">
                     {emulatorRunning
-                      ? "Quit emulator · return to Vexis"
-                      : "Clear presence"}
+                      ? "Quit emulator · clear presence · restore Vexis"
+                      : "Clear presence · return to Vexis"}
                   </span>
                 </button>
               ) : null}
@@ -335,7 +335,10 @@ export default function GuideOverlay({
             </div>
           ) : null}
 
-          <p className="guide-overlay-hint">{hotkeyHint}</p>
+          <p className="guide-overlay-hint">
+            {hotkeyHint ||
+              "Close game · Ctrl+Shift+G · Hold Select+Start / F12 · B Back"}
+          </p>
         </div>
       </div>
     </div>

@@ -63,6 +63,7 @@ export {
   sendFriendRequest,
   respondToFriendRequest,
   listDirectMessages,
+  listInboxMessages,
   sendDirectMessage,
   createGameSession,
   endGameSession,

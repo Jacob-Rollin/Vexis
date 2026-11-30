@@ -47,15 +47,10 @@ export default function HomeScreen({
   const featuredRow =
     featured.length > 0 ? featured : games.slice(0, 6);
 
-  const heroBg = continueGame?.coverArtUrl ?? null;
-
   return (
     <div className="home-console animate-fade-up">
-      <div
-        className="home-console-bg"
-        aria-hidden
-        style={heroBg ? { backgroundImage: `url(${heroBg})` } : undefined}
-      />
+      {/* Shell ConsoleAtmosphere shows through — covers stay on tiles only. */}
+      <div className="home-console-bg" aria-hidden />
       <div className="home-console-scrim" aria-hidden />
 
       <div className="home-console-content">

@@ -182,6 +182,7 @@ export default function ControllersPanel({ compact }: Props) {
               key={id}
               type="button"
               className={labelPref === id ? "is-active" : ""}
+              data-console-focus={`cmap-label-${id}`}
               onClick={() => setLabelPref(id)}
             >
               {label}
@@ -190,10 +191,11 @@ export default function ControllersPanel({ compact }: Props) {
         </div>
       </div>
 
-      {/* —— Warframe-style: callouts + central line-art pad —— */}
+      {/* —— Callouts + polished Command-HUD pad —— */}
       <div className="cmap-stage">
         <aside className="cmap-callouts is-left" aria-label="Left shoulder bindings">
           <CalloutRow
+            focusId="cmap-bind-lb"
             glyph={shoulderGlyph.lb}
             action={SHELL_MAP.shoulders.lb.action}
             active={focusBind === "lb" || pressed[4]}
@@ -201,6 +203,7 @@ export default function ControllersPanel({ compact }: Props) {
             onFocus={() => setFocusBind("lb")}
           />
           <CalloutRow
+            focusId="cmap-bind-lt"
             glyph={shoulderGlyph.lt}
             action={SHELL_MAP.shoulders.lt.action}
             active={focusBind === "lt" || pressed[6]}
@@ -208,6 +211,7 @@ export default function ControllersPanel({ compact }: Props) {
             onFocus={() => setFocusBind("lt")}
           />
           <CalloutRow
+            focusId="cmap-bind-view"
             glyph={isPs ? "Share" : "⧉"}
             action={SHELL_MAP.misc.view.action}
             active={focusBind === "view" || pressed[8]}
@@ -224,13 +228,14 @@ export default function ControllersPanel({ compact }: Props) {
             highlight={focusBind}
           />
           <p className="cmap-diagram-caption">
-            Generic pad · no trademark logos
+            Console pad · Command HUD
             {pads[0] ? ` · ${pads[0].family}` : " · no pad detected"}
           </p>
         </div>
 
         <aside className="cmap-callouts is-right" aria-label="Right shoulder bindings">
           <CalloutRow
+            focusId="cmap-bind-rb"
             glyph={shoulderGlyph.rb}
             action={SHELL_MAP.shoulders.rb.action}
             active={focusBind === "rb" || pressed[5]}
@@ -239,6 +244,7 @@ export default function ControllersPanel({ compact }: Props) {
             align="right"
           />
           <CalloutRow
+            focusId="cmap-bind-rt"
             glyph={shoulderGlyph.rt}
             action={SHELL_MAP.shoulders.rt.action}
             active={focusBind === "rt" || pressed[7]}
@@ -247,6 +253,7 @@ export default function ControllersPanel({ compact }: Props) {
             align="right"
           />
           <CalloutRow
+            focusId="cmap-bind-menu"
             glyph={isPs ? "Options" : "☰"}
             action={SHELL_MAP.misc.menu.action}
             active={focusBind === "menu" || pressed[9]}
@@ -313,6 +320,7 @@ export default function ControllersPanel({ compact }: Props) {
                     className={`cmap-face-row ${pressed[btn] ? "is-lit" : ""} ${
                       focusBind === key ? "is-active" : ""
                     }`}
+                    data-console-focus={`cmap-face-${key}`}
                     onClick={() => setFocusBind(key)}
                   >
                     <span className={`cmap-face-dot ${tone}`} aria-hidden>
@@ -368,6 +376,7 @@ export default function ControllersPanel({ compact }: Props) {
           <button
             type="button"
             className="console-ghost-btn"
+            data-console-focus="cmap-ra-download"
             onClick={() =>
               void window.retroConsole?.shell?.openRetroArchDownload()
             }
@@ -377,6 +386,7 @@ export default function ControllersPanel({ compact }: Props) {
           <button
             type="button"
             className="console-ghost-btn"
+            data-console-focus="cmap-reset-labels"
             onClick={() => setLabelPref("auto")}
           >
             Reset labels
@@ -388,6 +398,7 @@ export default function ControllersPanel({ compact }: Props) {
 }
 
 function CalloutRow({
+  focusId,
   glyph,
   action,
   active,
@@ -395,6 +406,7 @@ function CalloutRow({
   onFocus,
   align = "left",
 }: {
+  focusId: string;
   glyph: string;
   action: string;
   active?: boolean;
@@ -408,6 +420,7 @@ function CalloutRow({
       className={`cmap-callout ${align === "right" ? "is-right" : ""} ${
         active ? "is-active" : ""
       } ${lit ? "is-lit" : ""}`}
+      data-console-focus={focusId}
       onClick={onFocus}
     >
       {align === "left" ? (
@@ -443,36 +456,51 @@ function GenericPadDiagram({
 
   return (
     <svg
-      className="cmap-svg"
+      className="cmap-svg is-polished"
       viewBox="0 0 480 280"
       role="img"
-      aria-label="Generic game controller diagram"
+      aria-label="Game controller diagram"
     >
-      {/* Soft ground glow */}
-      <ellipse cx="240" cy="248" rx="150" ry="14" className="cmap-svg-glow" />
+      <defs>
+        <linearGradient id="cmap-body-fill" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#2a2f3a" />
+          <stop offset="55%" stopColor="#1a1e26" />
+          <stop offset="100%" stopColor="#12151a" />
+        </linearGradient>
+        <linearGradient id="cmap-body-edge" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="rgba(255,255,255,0.22)" />
+          <stop offset="100%" stopColor="rgba(99,102,241,0.35)" />
+        </linearGradient>
+        <radialGradient id="cmap-well" cx="50%" cy="40%" r="60%">
+          <stop offset="0%" stopColor="#3a4050" />
+          <stop offset="100%" stopColor="#161920" />
+        </radialGradient>
+        <filter id="cmap-soft" x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow
+            dx="0"
+            dy="8"
+            stdDeviation="10"
+            floodColor="#000"
+            floodOpacity="0.45"
+          />
+        </filter>
+      </defs>
 
-      {/* Body — thin line-art silhouette */}
-      <path
-        className="cmap-svg-body"
-        d="M95 95c22-40 62-58 115-58h60c53 0 93 18 115 58l32 58c14 26 10 58-16 74-20 12-44 8-58-10l-20-26H157l-20 26c-14 18-38 22-58 10-26-16-30-48-16-74l32-58z"
-        fill="none"
-      />
+      <ellipse cx="240" cy="252" rx="155" ry="16" className="cmap-svg-glow" />
 
-      {/* Triggers (behind bumpers) */}
+      {/* Triggers */}
       <path
-        className={`cmap-svg-line ${on(6, "lt")}`}
-        d="M128 48c8-14 24-22 42-22"
-        fill="none"
+        className={`cmap-svg-trigger ${on(6, "lt")}`}
+        d="M132 54c6-16 22-26 44-28l8 18c-16 4-28 10-38 20z"
       />
       <path
-        className={`cmap-svg-line ${on(7, "rt")}`}
-        d="M352 48c-8-14-24-22-42-22"
-        fill="none"
+        className={`cmap-svg-trigger ${on(7, "rt")}`}
+        d="M348 54c-6-16-22-26-44-28l-8 18c16 4 28 10 38 20z"
       />
-      <text className="cmap-svg-tiny" x="118" y="42" textAnchor="end">
+      <text className="cmap-svg-tiny" x="122" y="40" textAnchor="end">
         {shoulders.lt}
       </text>
-      <text className="cmap-svg-tiny" x="362" y="42" textAnchor="start">
+      <text className="cmap-svg-tiny" x="358" y="40" textAnchor="start">
         {shoulders.rt}
       </text>
 
@@ -482,173 +510,109 @@ function GenericPadDiagram({
         x="118"
         y="52"
         width="78"
-        height="16"
-        rx="5"
-        fill="none"
+        height="18"
+        rx="6"
       />
       <rect
         className={`cmap-svg-bump ${on(5, "rb")}`}
         x="284"
         y="52"
         width="78"
-        height="16"
-        rx="5"
-        fill="none"
+        height="18"
+        rx="6"
       />
-      <text className="cmap-svg-tiny" x="157" y="64" textAnchor="middle">
+      <text className="cmap-svg-tiny is-on-bump" x="157" y="65" textAnchor="middle">
         {shoulders.lb}
       </text>
-      <text className="cmap-svg-tiny" x="323" y="64" textAnchor="middle">
+      <text className="cmap-svg-tiny is-on-bump" x="323" y="65" textAnchor="middle">
         {shoulders.rb}
       </text>
 
-      {/* Left stick */}
-      <circle
-        className={`cmap-svg-ring ${pressed[10] ? "is-on" : ""}`}
-        cx="155"
-        cy="130"
-        r="32"
+      {/* Body */}
+      <path
+        className="cmap-svg-body"
+        filter="url(#cmap-soft)"
+        d="M98 98c20-42 60-60 112-60h60c52 0 92 18 112 60l30 56c13 24 9 54-15 70-18 12-42 8-54-10l-18-24H155l-18 24c-12 18-36 22-54 10-24-16-28-46-15-70l30-56z"
+      />
+      <path
+        className="cmap-svg-body-sheen"
+        d="M118 108c18-32 48-46 92-46h60c44 0 74 14 92 46"
         fill="none"
       />
-      <circle className="cmap-svg-cap" cx="155" cy="130" r="11" fill="none" />
-      <text className="cmap-svg-tiny" x="155" y="176" textAnchor="middle">
+
+      {/* Left stick well + cap */}
+      <circle className="cmap-svg-well" cx="158" cy="128" r="34" />
+      <circle
+        className={`cmap-svg-stick ${pressed[10] ? "is-on" : ""}`}
+        cx="158"
+        cy="128"
+        r="18"
+      />
+      <circle className="cmap-svg-stick-rim" cx="158" cy="128" r="18" />
+      <text className="cmap-svg-tiny" x="158" y="178" textAnchor="middle">
         L
       </text>
 
       {/* D-pad */}
-      <g transform="translate(108 175)" className="cmap-svg-dpad">
-        <rect
-          className={`cmap-svg-bump ${on(12)}`}
-          x="16"
-          y="0"
-          width="14"
-          height="16"
-          rx="2"
-          fill="none"
-        />
-        <rect
-          className={`cmap-svg-bump ${on(13)}`}
-          x="16"
-          y="30"
-          width="14"
-          height="16"
-          rx="2"
-          fill="none"
-        />
-        <rect
-          className={`cmap-svg-bump ${on(14)}`}
-          x="0"
-          y="16"
-          width="16"
-          height="14"
-          rx="2"
-          fill="none"
-        />
-        <rect
-          className={`cmap-svg-bump ${on(15)}`}
-          x="30"
-          y="16"
-          width="16"
-          height="14"
-          rx="2"
-          fill="none"
-        />
+      <g transform="translate(112 172)" className="cmap-svg-dpad">
+        <rect className="cmap-svg-dpad-base" x="14" y="0" width="18" height="46" rx="3" />
+        <rect className="cmap-svg-dpad-base" x="0" y="14" width="46" height="18" rx="3" />
+        <rect className={`cmap-svg-dpad-arm ${on(12)}`} x="16" y="1" width="14" height="14" rx="2" />
+        <rect className={`cmap-svg-dpad-arm ${on(13)}`} x="16" y="31" width="14" height="14" rx="2" />
+        <rect className={`cmap-svg-dpad-arm ${on(14)}`} x="1" y="16" width="14" height="14" rx="2" />
+        <rect className={`cmap-svg-dpad-arm ${on(15)}`} x="31" y="16" width="14" height="14" rx="2" />
       </g>
 
       {/* Right stick */}
+      <circle className="cmap-svg-well" cx="292" cy="172" r="28" />
       <circle
-        className={`cmap-svg-ring ${pressed[11] ? "is-on" : ""}`}
-        cx="290"
-        cy="175"
-        r="26"
-        fill="none"
+        className={`cmap-svg-stick ${pressed[11] ? "is-on" : ""}`}
+        cx="292"
+        cy="172"
+        r="14"
       />
-      <circle className="cmap-svg-cap" cx="290" cy="175" r="9" fill="none" />
-      <text className="cmap-svg-tiny" x="290" y="216" textAnchor="middle">
+      <circle className="cmap-svg-stick-rim" cx="292" cy="172" r="14" />
+      <text className="cmap-svg-tiny" x="292" y="214" textAnchor="middle">
         R
       </text>
 
       {/* Center pills */}
       <rect
-        className={`cmap-svg-bump ${on(8, "view")}`}
-        x="210"
+        className={`cmap-svg-pill ${on(8, "view")}`}
+        x="212"
         y="118"
-        width="18"
-        height="10"
-        rx="3"
-        fill="none"
+        width="20"
+        height="11"
+        rx="5"
       />
       <rect
-        className={`cmap-svg-bump ${on(9, "menu")}`}
-        x="252"
+        className={`cmap-svg-pill ${on(9, "menu")}`}
+        x="248"
         y="118"
-        width="18"
-        height="10"
-        rx="3"
-        fill="none"
+        width="20"
+        height="11"
+        rx="5"
       />
 
-      {/* Face diamond */}
-      <g transform="translate(338 100)">
-        <circle
-          className={`cmap-svg-face ${on(3, "y")}`}
-          cx="28"
-          cy="0"
-          r="13"
-          fill="none"
-        />
-        <text className="cmap-svg-face-t" x="28" y="4" textAnchor="middle">
+      {/* Face diamond — colored Command HUD faces */}
+      <g transform="translate(338 98)">
+        <circle className={`cmap-svg-face is-y ${on(3, "y")}`} cx="28" cy="0" r="15" />
+        <text className="cmap-svg-face-t" x="28" y="5" textAnchor="middle">
           {face.y}
         </text>
-        <circle
-          className={`cmap-svg-face ${on(1, "b")}`}
-          cx="56"
-          cy="28"
-          r="13"
-          fill="none"
-        />
-        <text className="cmap-svg-face-t" x="56" y="32" textAnchor="middle">
+        <circle className={`cmap-svg-face is-b ${on(1, "b")}`} cx="56" cy="28" r="15" />
+        <text className="cmap-svg-face-t" x="56" y="33" textAnchor="middle">
           {face.b}
         </text>
-        <circle
-          className={`cmap-svg-face ${on(0, "a")}`}
-          cx="28"
-          cy="56"
-          r="13"
-          fill="none"
-        />
-        <text className="cmap-svg-face-t" x="28" y="60" textAnchor="middle">
+        <circle className={`cmap-svg-face is-a ${on(0, "a")}`} cx="28" cy="56" r="15" />
+        <text className="cmap-svg-face-t" x="28" y="61" textAnchor="middle">
           {face.a}
         </text>
-        <circle
-          className={`cmap-svg-face ${on(2, "x")}`}
-          cx="0"
-          cy="28"
-          r="13"
-          fill="none"
-        />
-        <text className="cmap-svg-face-t" x="0" y="32" textAnchor="middle">
+        <circle className={`cmap-svg-face is-x ${on(2, "x")}`} cx="0" cy="28" r="15" />
+        <text className="cmap-svg-face-t" x="0" y="33" textAnchor="middle">
           {face.x}
         </text>
       </g>
-
-      {/* Dotted leaders from bumpers toward callout gutters */}
-      <line
-        className="cmap-svg-leader"
-        x1="118"
-        y1="60"
-        x2="48"
-        y2="60"
-        strokeDasharray="2 4"
-      />
-      <line
-        className="cmap-svg-leader"
-        x1="362"
-        y1="60"
-        x2="432"
-        y2="60"
-        strokeDasharray="2 4"
-      />
     </svg>
   );
 }

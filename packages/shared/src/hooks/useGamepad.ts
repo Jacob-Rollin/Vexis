@@ -296,20 +296,41 @@ export function useGamepadNavigation(
   uiSfxRef.current = uiSfx;
 
   const focusSetKey = targets.map((t) => t.id).join("|");
+  /** Last focused target id — survives list rebuilds (tab filters, nav). */
+  const lastFocusIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (targets.length === 0) {
       setActiveIndex(0);
       return;
     }
-    // New focus set (e.g. account menu opened) — start at first item.
-    setActiveIndex(0);
+    const prevId = lastFocusIdRef.current;
+    if (prevId) {
+      const kept = targets.findIndex((t) => t.id === prevId);
+      if (kept >= 0) {
+        setActiveIndex(kept);
+        return;
+      }
+    }
+    // Previous node left the tree (e.g. Library tab swap). Stay in content —
+    // never snap back to top-left chrome (brand logo) after a selection.
+    const chrome =
+      /^(brand-home|menu-|notifications-bell|account-avatar|console-clock)/;
+    const contentIdx = targets.findIndex((t) => !chrome.test(t.id));
+    setActiveIndex((current) => {
+      if (current >= 0 && current < targets.length) {
+        const id = targets[current]?.id ?? "";
+        if (id && !chrome.test(id)) return current;
+      }
+      return contentIdx >= 0 ? contentIdx : 0;
+    });
   }, [targets.length, focusSetKey]);
 
   useEffect(() => {
     const list = targetsRef.current;
     const target = list[activeIndex];
     if (!target?.element) return;
+    lastFocusIdRef.current = target.id;
     target.element.classList.add("is-focused");
     for (const t of list) {
       if (t !== target) t.element?.classList.remove("is-focused");
