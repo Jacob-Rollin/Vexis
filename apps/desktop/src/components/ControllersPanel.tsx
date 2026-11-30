@@ -37,7 +37,7 @@ const SHELL_MAP = {
     a: { action: "Confirm / Play", detail: "Activate tile · open OSK on text" },
     b: { action: "Back / Close", detail: "Close overlay or OSK" },
     x: { action: "—", detail: "Reserved" },
-    y: { action: "Friends guide", detail: "Toggle Friends overlay" },
+    y: { action: "Quick Access (fallback)", detail: "Guide / PS when OS hides Guide" },
   },
   shoulders: {
     lb: { action: "Previous menu", detail: "Cycle primary tabs left" },
@@ -48,6 +48,10 @@ const SHELL_MAP = {
   misc: {
     view: { action: "—", detail: "Unused in shell" },
     menu: { action: "—", detail: "Unused in shell" },
+    guide: {
+      action: "Quick Access",
+      detail: "Xbox Guide / PS — Vexis owns Guide when enabled",
+    },
   },
 } as const;
 

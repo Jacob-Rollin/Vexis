@@ -16,6 +16,7 @@ type DesktopSettings = {
   setupComplete: boolean;
   muteBootSound: boolean;
   uiVolume: number;
+  vexisOwnsGuide: boolean;
 };
 
 type DetectedEmulator = {
@@ -431,9 +432,10 @@ export default function SettingsScreen({
                 </p>
                 <p className="mt-3 text-xs text-console-dim">
                   Quick Access (Guide / PS / Y) slides in from the left — System,
-                  Friends, Medals. In-game: Xbox Guide is often stolen by Steam/Windows
-                  Game Bar; use Ctrl+Shift+G (or Hold Select+Start / F12 in RetroArch).
-                  Vexis restores fullscreen when the emulator exits. BYO ROMs/BIOS only.
+                  Friends, Medals. With &quot;Vexis owns Guide&quot; on, Vexis reclaims
+                  focus when Steam/Game Bar steals Guide; residual OS limits remain —
+                  see Controllers. In-game chords: Ctrl+Shift+G · Hold Select+Start ·
+                  F12. Vexis restores fullscreen when the emulator exits. BYO ROMs/BIOS only.
                 </p>
               </section>
             ) : category === "library" ? (
@@ -476,6 +478,25 @@ export default function SettingsScreen({
             ) : (
               <section className="settings-block">
                 <h2>Controllers</h2>
+                <label className="settings-toggle mb-4">
+                  <input
+                    type="checkbox"
+                    checked={settings.vexisOwnsGuide !== false}
+                    disabled={busy}
+                    onChange={(e) =>
+                      void patch({ vexisOwnsGuide: e.target.checked })
+                    }
+                  />
+                  <span>Vexis owns Guide</span>
+                </label>
+                <p className="mb-4 text-xs text-console-dim">
+                  Best-effort: while Vexis is open, Xbox Guide opens Quick Access
+                  and reclaim focus if Steam Big Picture or Windows Game Bar steals
+                  it. Windows may still reserve Guide — disable Steam&apos;s
+                  &quot;Xbox button opens Big Picture&quot; and Game Bar shortcuts
+                  for the cleanest result. Y / △ remains a fallback. In-game chords:
+                  Ctrl+Shift+G · Hold Select+Start · F12.
+                </p>
                 <ControllersPanel compact />
               </section>
             )}

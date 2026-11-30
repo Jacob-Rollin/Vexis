@@ -75,6 +75,8 @@ type PadButtons = {
   confirm: boolean;
   back: boolean;
   guide: boolean;
+  /** True only for Gamepad buttons[16] (not Y/△ fallback). */
+  guideSystem: boolean;
   shoulderLeft: boolean;
   shoulderRight: boolean;
 };
@@ -88,6 +90,10 @@ function readPad(pad: Gamepad): PadButtons {
   const dpadRight = buttons[15]?.pressed ?? false;
   const stickX = axes[0] ?? 0;
   const stickY = axes[1] ?? 0;
+  // Standard mapping: 16 = Xbox Guide / PlayStation button (often OS-reserved).
+  const guideSystem = Boolean(buttons[16]?.pressed);
+  // Y / Triangle (3) is the living-room fallback when the OS hides Guide.
+  const guideFallback = Boolean(buttons[3]?.pressed);
 
   return {
     up: dpadUp || stickY < -DEADZONE,
@@ -96,10 +102,8 @@ function readPad(pad: Gamepad): PadButtons {
     right: dpadRight || stickX > DEADZONE,
     confirm: Boolean(buttons[0]?.pressed), // A / Cross
     back: Boolean(buttons[1]?.pressed), // B / Circle
-    // Standard mapping: 16 = Xbox Guide / PlayStation button.
-    // Y / Triangle (3) is the fallback when the OS swallows the Guide button.
-    guide:
-      Boolean(buttons[16]?.pressed) || Boolean(buttons[3]?.pressed),
+    guide: guideSystem || guideFallback,
+    guideSystem,
     shoulderLeft: Boolean(buttons[4]?.pressed), // LB / L1
     shoulderRight: Boolean(buttons[5]?.pressed), // RB / R1
   };
@@ -114,6 +118,7 @@ function emptyPad(): PadButtons {
     confirm: false,
     back: false,
     guide: false,
+    guideSystem: false,
     shoulderLeft: false,
     shoulderRight: false,
   };
@@ -459,6 +464,18 @@ export function useGamepadNavigation(
         }
         if (state.guide && !prevRef.current.guide) {
           setLastAction("guide");
+          // Real Guide/PS (16): notify main so ownership reclaim can race Steam.
+          if (state.guideSystem) {
+            try {
+              (
+                window as unknown as {
+                  retroConsole?: { guide?: { notifyPressed?: () => void } };
+                }
+              ).retroConsole?.guide?.notifyPressed?.();
+            } catch {
+              /* ignore */
+            }
+          }
           // Open/close timbre is chosen by the shell via playUiSfx(guide*).
           onGuideRef.current?.();
         }
