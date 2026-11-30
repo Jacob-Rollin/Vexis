@@ -42,6 +42,14 @@ type Props = {
   onNotificationsOpened?: () => void;
   /** Refresh shell notification inbox after Accept / Deny. */
   onNotificationsRefresh?: () => void;
+  /**
+   * Optional shell-owned Accept / Deny (medals, SFX, hints).
+   * When set, replaces the panel’s local respondToFriendRequest path.
+   */
+  onRespondFriendRequest?: (
+    friendshipId: string,
+    status: "accepted" | "blocked",
+  ) => Promise<void>;
   games?: LocalGameLite[];
   onOpenGame?: (gameId: string) => void;
 };
@@ -69,6 +77,7 @@ export default function FriendsChatPanel({
   notifications,
   onNotificationsOpened,
   onNotificationsRefresh,
+  onRespondFriendRequest,
   games = [],
   onOpenGame,
 }: Props) {
@@ -160,14 +169,18 @@ export default function FriendsChatPanel({
     friendshipId: string,
     status: "accepted" | "blocked",
   ) {
-    const clients = getAppwrite();
-    if (!clients) return;
     setBusy(true);
     setError(null);
     try {
-      await respondToFriendRequest(clients, friendshipId, status);
+      if (onRespondFriendRequest) {
+        await onRespondFriendRequest(friendshipId, status);
+      } else {
+        const clients = getAppwrite();
+        if (!clients) return;
+        await respondToFriendRequest(clients, friendshipId, status);
+        onNotificationsRefresh?.();
+      }
       await refresh();
-      onNotificationsRefresh?.();
       setNotice(
         status === "accepted" ? "Friend request accepted." : "Request denied.",
       );
