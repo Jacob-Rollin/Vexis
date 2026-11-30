@@ -9,6 +9,7 @@ export type AvatarOption = {
 /**
  * Neon circular avatar pool shipped with the desktop app (PNG).
  * Replaces the retired abstract SVG set (legacy ids still remapped below).
+ * Vexis brand-mark avatar intentionally omitted from the selectable pool.
  */
 export const AVATAR_POOL: AvatarOption[] = [
   { id: "01", name: "Neon Visor Cat", src: assetUrl("avatars/avatar-01.png") },
@@ -23,37 +24,42 @@ export const AVATAR_POOL: AvatarOption[] = [
   { id: "10", name: "Astro Pup", src: assetUrl("avatars/avatar-10.png") },
   { id: "11", name: "Mech Owl", src: assetUrl("avatars/avatar-11.png") },
   { id: "12", name: "Frog Mage", src: assetUrl("avatars/avatar-12.png") },
-  { id: "13", name: "Vexis Mark", src: assetUrl("avatars/avatar-13.png") },
-  { id: "14", name: "Handheld Buddy", src: assetUrl("avatars/avatar-14.png") },
-  { id: "15", name: "Soft Ghost", src: assetUrl("avatars/avatar-15.png") },
-  { id: "16", name: "Samurai Panda", src: assetUrl("avatars/avatar-16.png") },
-  { id: "17", name: "Mecha Shark", src: assetUrl("avatars/avatar-17.png") },
-  { id: "18", name: "Cosmic Dragon", src: assetUrl("avatars/avatar-18.png") },
-  { id: "19", name: "Winged Heart", src: assetUrl("avatars/avatar-19.png") },
-  { id: "20", name: "Arcade Cab", src: assetUrl("avatars/avatar-20.png") },
-  { id: "21", name: "Cool Pizza", src: assetUrl("avatars/avatar-21.png") },
-  { id: "22", name: "Ramen Bowl", src: assetUrl("avatars/avatar-22.png") },
-  { id: "23", name: "Cyber Rabbit", src: assetUrl("avatars/avatar-23.png") },
-  { id: "24", name: "Neon Knight", src: assetUrl("avatars/avatar-24.png") },
-  { id: "25", name: "Neon Boombox", src: assetUrl("avatars/avatar-25.png") },
-  { id: "26", name: "Star Wizard Hat", src: assetUrl("avatars/avatar-26.png") },
-  { id: "27", name: "Controller Cactus", src: assetUrl("avatars/avatar-27.png") },
-  { id: "28", name: "Headset Duck", src: assetUrl("avatars/avatar-28.png") },
-  { id: "29", name: "Flaming D20", src: assetUrl("avatars/avatar-29.png") },
-  { id: "30", name: "Cat Ninja", src: assetUrl("avatars/avatar-30.png") },
-  { id: "31", name: "Neon Rocket", src: assetUrl("avatars/avatar-31.png") },
-  { id: "32", name: "DJ Bear", src: assetUrl("avatars/avatar-32.png") },
+  { id: "13", name: "Handheld Buddy", src: assetUrl("avatars/avatar-13.png") },
+  { id: "14", name: "Soft Ghost", src: assetUrl("avatars/avatar-14.png") },
+  { id: "15", name: "Samurai Panda", src: assetUrl("avatars/avatar-15.png") },
+  { id: "16", name: "Mecha Shark", src: assetUrl("avatars/avatar-16.png") },
+  { id: "17", name: "Cosmic Dragon", src: assetUrl("avatars/avatar-17.png") },
+  { id: "18", name: "Winged Heart", src: assetUrl("avatars/avatar-18.png") },
+  { id: "19", name: "Arcade Cab", src: assetUrl("avatars/avatar-19.png") },
+  { id: "20", name: "Cool Pizza", src: assetUrl("avatars/avatar-20.png") },
+  { id: "21", name: "Ramen Bowl", src: assetUrl("avatars/avatar-21.png") },
+  { id: "22", name: "Cyber Rabbit", src: assetUrl("avatars/avatar-22.png") },
+  { id: "23", name: "Neon Knight", src: assetUrl("avatars/avatar-23.png") },
+  { id: "24", name: "Neon Boombox", src: assetUrl("avatars/avatar-24.png") },
+  { id: "25", name: "Star Wizard Hat", src: assetUrl("avatars/avatar-25.png") },
+  { id: "26", name: "Controller Cactus", src: assetUrl("avatars/avatar-26.png") },
+  { id: "27", name: "Headset Duck", src: assetUrl("avatars/avatar-27.png") },
+  { id: "28", name: "Flaming D20", src: assetUrl("avatars/avatar-28.png") },
+  { id: "29", name: "Cat Ninja", src: assetUrl("avatars/avatar-29.png") },
+  { id: "30", name: "Neon Rocket", src: assetUrl("avatars/avatar-30.png") },
+  { id: "31", name: "DJ Bear", src: assetUrl("avatars/avatar-31.png") },
+  { id: "32", name: "Skater Skeleton", src: assetUrl("avatars/avatar-32.png") },
+  { id: "33", name: "Race Helmet", src: assetUrl("avatars/avatar-33.png") },
+  { id: "34", name: "Boxy Robot", src: assetUrl("avatars/avatar-34.png") },
+  { id: "35", name: "Treasure Chest", src: assetUrl("avatars/avatar-35.png") },
+  { id: "36", name: "Island Volcano", src: assetUrl("avatars/avatar-36.png") },
+  { id: "37", name: "Palm Sunset", src: assetUrl("avatars/avatar-37.png") },
 ];
 
-/** Default when a saved / local-profile id is missing or from the retired SVG pool. */
+/** Default when a saved / local-profile id is missing or retired (e.g. Vexis Mark). */
 export const DEFAULT_AVATAR_ID = AVATAR_POOL[0]!.id;
 
 const STORAGE_KEY = "vexis.avatarPoolId";
 
 /**
- * Legacy abstract SVG pool used the same "01"–"20" ids with different art.
- * Those ids still exist in the new pool (new art). Unknown or empty ids fall
- * back to {@link DEFAULT_AVATAR_ID} so Who's Playing / chips never break.
+ * Resolve a stored pool id to one that exists in {@link AVATAR_POOL}.
+ * Unknown, empty, or retired ids (former Vexis brand-mark entry, old SVG-only
+ * ids that no longer exist after renumber) fall back to {@link DEFAULT_AVATAR_ID}.
  */
 export function resolveAvatarId(id: string | null | undefined): string {
   if (id && AVATAR_POOL.some((a) => a.id === id)) return id;
@@ -93,8 +99,6 @@ export async function avatarFileFromPool(option: AvatarOption): Promise<File> {
     throw new Error(`Avatar asset missing (${res.status}): ${option.src}`);
   }
   const blob = await res.blob();
-  // Already PNG in the new pool; re-encode via canvas if the browser returns
-  // an unexpected type so Appwrite always gets image/png.
   if (blob.type === "image/png" || option.src.toLowerCase().endsWith(".png")) {
     return new File([blob], `vexis-avatar-${option.id}.png`, {
       type: "image/png",
