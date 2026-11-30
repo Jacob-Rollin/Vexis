@@ -59,6 +59,18 @@ Map source of truth: `apps/desktop/electron/cores.ts` (`CORE_CANDIDATES`).
 
 When Setup marks `setupComplete`, Vexis quietly prefetches a small curated set (NES, SNES, GB, GBA, Genesis, N64, DS) into the cache. Failures are ignored — Play still downloads on demand.
 
+## One-time RetroArch setup (still required)
+
+Vexis does **not** install RetroArch for you. Before the first Play:
+
+1. Install RetroArch from [retroarch.com](https://www.retroarch.com/?page=platforms) (Windows x64 zip or installer is fine).
+2. Point Vexis Setup / **Settings → Emulator** at `retroarch.exe` (detect, Browse, or Download RetroArch).
+3. Keep default Arguments `"{rom}"` so Vexis auto-adds `-L` and fetches cores.
+
+**BIOS / firmware (BYO):** some systems still need files RetroArch looks up under its `system/` folder (for example PS1 `.bin` BIOS for many Crash / MGS discs, Nintendo DS firmware for some melonds setups, Sega CD / Dreamcast, etc.). Vexis never downloads BIOS. If Play gets a core and RetroArch still exits immediately, check RetroArch’s log / Online Updater → **Core System Files Downloader** for that system, then press Play again — the error stays on the game detail screen (never System → About).
+
+**Ambiguous archives:** `.zip` / `.7z` ROMs are not auto-mapped — set `-L` manually in Settings → Emulator.
+
 ## RetroArch missing
 
 If no emulator path is set or the path is gone, Play opens the Setup wizard (detect common install locations, Browse, or open the official RetroArch download page). Same pattern as before — one clear path, not a core picker.

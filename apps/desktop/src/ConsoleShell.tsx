@@ -454,14 +454,21 @@ export default function ConsoleShell({
     });
   }, []);
 
-  const openSystemMenu = useCallback(() => {
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+
+  const openSystemMenu = useCallback((opts?: { force?: boolean }) => {
+    // Mid-Play reclaim must not steal the game detail / core progress UI.
+    // Explicit Guide / Y / rail still passes force (or busy is false).
+    if (busyRef.current && !opts?.force) return;
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
       return false;
     });
     setMenuOpen(false);
     setNotificationsOpen(false);
-    setSelected(null);
+    // Keep the selected game — Play errors / core progress live on detail.
+    // Clearing here made failed launches look like a jump into System → About.
     setUiMutedState(getUiSfxMuted());
     setSystemOpen((wasOpen) => {
       if (!wasOpen) playUiSfx("guideOpen");
@@ -566,6 +573,7 @@ export default function ConsoleShell({
         return;
       }
       if (payload.type === "open-guide") {
+        // Ignore reclaim-driven opens while Play is in flight.
         openSystemMenu();
         return;
       }
@@ -580,7 +588,7 @@ export default function ConsoleShell({
               : `Left ${payload.title}`,
           );
           if (payload.openGuide || payload.reason === "guide") {
-            openSystemMenu();
+            openSystemMenu({ force: true });
           }
         })();
       }
@@ -635,7 +643,7 @@ export default function ConsoleShell({
       setMenuOpen(false);
       setNotificationsOpen(false);
       if (id === "system") {
-        openSystemMenu();
+        openSystemMenu({ force: true });
         return;
       }
       if (id === "settings") {
@@ -711,12 +719,39 @@ export default function ConsoleShell({
     !notificationsOpen &&
     !menuOpen;
 
+  /** Ignore residual A/X when System just opened (launch reclaim / Guide). */
+  const systemConfirmArmedRef = useRef(true);
+  useEffect(() => {
+    if (!systemOpen) {
+      systemConfirmArmedRef.current = true;
+      return;
+    }
+    systemConfirmArmedRef.current = false;
+    const t = window.setTimeout(() => {
+      systemConfirmArmedRef.current = true;
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [systemOpen]);
+
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
     enabled: !overlaysBlockPad,
     mode:
       menuOpen || systemOpen || notificationsOpen ? "index" : "spatial",
+    focusResetKey: systemOpen
+      ? "system"
+      : notificationsOpen
+        ? "notifications"
+        : settingsOpen
+          ? "settings"
+          : "shell",
     onConfirm: (t) => {
+      if (systemOpen && !systemConfirmArmedRef.current) return false;
+      // While Play is downloading a core / waiting on RetroArch, keep focus on
+      // the game — don't let held A activate Back, Favorite, or the System rail.
+      if (busy && !systemOpen && t.id !== "detail-back" && t.id !== "detail-play") {
+        return false;
+      }
       if (isOskField(t.element)) {
         openOskFor(t.element);
         return false;
@@ -773,7 +808,8 @@ export default function ConsoleShell({
         closeSystemMenu();
         return;
       }
-      openSystemMenu();
+      // User-initiated Guide / Y always wins, even mid-Play.
+      openSystemMenu({ force: true });
     },
     onShoulderLeft: () => {
       if (oskTarget || systemOpen || settingsOpen || notificationsOpen) return;
@@ -795,10 +831,15 @@ export default function ConsoleShell({
         cycleLibraryFilters(1);
         return;
       }
-      // A/X opens focused rail / control.
+      // X / □ mirrors A on focused content — but never while Play is in-flight
+      // (disabled Play drops focus; a second X must not activate rail → System).
+      if (busy) return;
       const t = focusTargets.find((x) =>
         Boolean(x.element?.classList.contains("is-focused")),
       );
+      // Don't let X open System from the left rail — A already Select; X Open
+      // on Home is for tiles / CTAs, not Power → About.
+      if (t?.id === "rail-system" || t?.id?.startsWith("rail-")) return;
       const el = t?.element;
       if (el) {
         if (isOskField(el)) {
@@ -857,6 +898,9 @@ export default function ConsoleShell({
     setBusy(true);
     setLaunchStatus(null);
     setCoreProgress(null);
+    // Stay on this game while launching — show progress/errors here, never About.
+    setSelected(game);
+    setSystemOpen(false);
     try {
       const result = await window.retroConsole?.library?.launch(game.id);
       if (!result) {
@@ -865,12 +909,15 @@ export default function ConsoleShell({
       }
       setLaunchStatus(result.message);
       if (result.needsSetup) {
+        setSystemOpen(false);
         setWizardOpen(true);
         return;
       }
       if (result.needsCore) {
         // Soft failure: stay on the game — Play again retries download.
-        // Never dump into RetroArch core picker / Settings for auto-core misses.
+        // Never dump into RetroArch core picker / Settings / About.
+        setSystemOpen(false);
+        setSelected(game);
         setCoreProgress(null);
         if (!result.coreDownloadFailed && /ambiguous|Arguments/i.test(result.message)) {
           openSettings("emulator");
@@ -886,7 +933,11 @@ export default function ConsoleShell({
       }
 
       // Never set Now Playing / in_game presence if spawn failed or exited immediately.
-      if (!result.ok) return;
+      if (!result.ok) {
+        setSystemOpen(false);
+        setSelected(result.game ?? game);
+        return;
+      }
 
       let sessionId: string | null = null;
       const clients = getAppwrite();
