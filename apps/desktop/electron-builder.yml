@@ -4,10 +4,14 @@ copyright: Copyright © Jacob Rollin
 directories:
   output: release
   buildResources: build
+# Locked Vexis purple mark → icon.ico (resized only; see build/README.md)
+icon: build/icon.ico
 files:
   - dist/**/*
   - dist-electron/**/*
   - package.json
+  - build/icon.png
+  - build/icon.ico
 asar: true
 publish:
   - provider: github
@@ -16,6 +20,7 @@ publish:
 # Windows installer + portable (unsigned Phase 1 packaging; code signing comes later)
 # Prefer NSIS for auto-update; portable is a one-shot sideload option.
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch:
@@ -31,6 +36,9 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Vexis
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
 portable:
   artifactName: "${productName}-${version}-portable.${ext}"
 # Skip native rebuild noise in the monorepo scaffold

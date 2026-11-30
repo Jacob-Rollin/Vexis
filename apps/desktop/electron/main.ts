@@ -5,6 +5,11 @@ import { setupAutoUpdater } from "./updater";
 const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
 
+/** Locked Vexis mark (PNG packaged beside main for window/taskbar icon). */
+function resolveAppIcon(): string {
+  return path.join(__dirname, "../build/icon.png");
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -13,6 +18,7 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: "#070a0f",
     title: "Vexis",
+    icon: resolveAppIcon(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),

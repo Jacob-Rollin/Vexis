@@ -1,6 +1,9 @@
 node_modules
 dist
 build
+# electron-builder icon assets (locked Vexis mark) — keep tracked
+!apps/desktop/build/
+!apps/desktop/build/**
 out
 .next
 .turbo
