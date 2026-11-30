@@ -6,6 +6,9 @@
  * Seamless loop: pre-render slightly longer than the loop, then equal-power
  * overlap-add the tail onto the head so BufferSource.loop has no audible seam.
  * Gain only ducks/rises — we never hard-stop the source mid-loop.
+ *
+ * Sound: layered soft synth pads with gentle wavey motion and evolving
+ * swells — console dashboard vibe, not a one-note buzz/hum.
  */
 
 import {
@@ -17,14 +20,14 @@ import {
   resumeUiAudio,
 } from "./uiSfx";
 
-/** Soft console bed — keep low; content is noise-led, not a sine drone. */
-const PAD_GAIN = 0.026;
+/** Soft console bed — keep low; evolving pads carry the character. */
+const PAD_GAIN = 0.024;
 const DUCK_SECONDS = 0.5;
 const RISE_SECONDS = 1.0;
-/** Loop length (seconds). Longer = fewer seams; keep build cost modest. */
-const LOOP_SECONDS = 16;
-/** Overlap used to splice the loop (seconds). Noise beds need ~1s+. */
-const SEAM_SECONDS = 1.25;
+/** Longer loop = room for chord motion without feeling stuck. */
+const LOOP_SECONDS = 24;
+/** Overlap for seamless splice (seconds). */
+const SEAM_SECONDS = 1.5;
 
 let running = false;
 let ducked = false;
@@ -101,10 +104,37 @@ function makeNoise(seed: number): () => number {
   };
 }
 
+/** Soft warm partial — gentle 2nd harmonic, no harsh buzz. */
+function softPartial(phase: number): number {
+  return Math.sin(phase) + 0.12 * Math.sin(2 * phase);
+}
+
+type Voice = {
+  /** Base frequency (Hz). */
+  freq: number;
+  amp: number;
+  phase: number;
+  pan: number;
+  /** Slow amplitude LFO (Hz) — must divide evenly into 1/LOOP. */
+  amHz: number;
+  amDepth: number;
+  amPhase: number;
+  /** Extra swell cycle (Hz) for evolving presence. */
+  swellHz: number;
+  swellDepth: number;
+  swellPhase: number;
+  /** Chorus / wave cents drift rate. */
+  waveHz: number;
+  waveCents: number;
+  wavePhase: number;
+  /** Which chord lane: 0 = A, 1 = B (crossfaded over the loop). */
+  lane: 0 | 1;
+};
+
 /**
- * Warm living-room bed: soft filtered noise layers + barely-there mid pads,
- * with gentle stereo drift. Built via overlap-add so the loop point is
- * continuous (no double-ended splice, no phase cliff).
+ * Console-like evolving pad: layered soft synth voices with wavey chorus,
+ * slow chord crossfade, and independent swells. Whisper of air only —
+ * not a noise drone or one-note hum.
  */
 function buildLoopBuffer(ctx: AudioContext): AudioBuffer {
   const sampleRate = ctx.sampleRate;
@@ -113,134 +143,334 @@ function buildLoopBuffer(ctx: AudioContext): AudioBuffer {
     Math.max(2, Math.floor(SEAM_SECONDS * sampleRate)),
     Math.floor(loopLen / 4),
   );
-  const genLen = loopLen + seam;
+  // Pre-roll warms one-pole filters so the loop body isn't fighting cold-start.
+  const preRoll = Math.floor(2.0 * sampleRate);
+  const genLen = preRoll + loopLen + seam;
 
   const genL = new Float32Array(genLen);
   const genR = new Float32Array(genLen);
 
   const noiseL = makeNoise(0x5f3759df);
   const noiseR = makeNoise(0x9e3779b9);
+  let airL1 = 0;
+  let airL2 = 0;
+  let airR1 = 0;
+  let airR2 = 0;
+  const airCoef = 0.022;
 
-  // Multi-pole lowpass state for a brownish deep bed.
-  let deepL1 = 0;
-  let deepL2 = 0;
-  let deepL3 = 0;
-  let deepR1 = 0;
-  let deepR2 = 0;
-  let deepR3 = 0;
-  const deepCoef = 0.0048;
+  // Two related open voicings that slowly morph (Dm9-ish ↔ Fmaj7-ish color).
+  // Rates are integer cycles over LOOP_SECONDS so overlap-add stays continuous.
+  const voices: Voice[] = [
+    // --- Lane A (present early / late in the loop) ---
+    {
+      freq: 146.83,
+      amp: 0.2,
+      phase: 0.15,
+      pan: -0.4,
+      amHz: 1 / 24,
+      amDepth: 0.35,
+      amPhase: 0.2,
+      swellHz: 1 / 12,
+      swellDepth: 0.45,
+      swellPhase: 0.0,
+      waveHz: 1 / 12,
+      waveCents: 6,
+      wavePhase: 0.4,
+      lane: 0,
+    }, // D3
+    {
+      freq: 220.0,
+      amp: 0.16,
+      phase: 0.9,
+      pan: 0.15,
+      amHz: 1 / 12,
+      amDepth: 0.4,
+      amPhase: 1.1,
+      swellHz: 1 / 8,
+      swellDepth: 0.5,
+      swellPhase: 0.7,
+      waveHz: 1 / 8,
+      waveCents: 8,
+      wavePhase: 1.3,
+      lane: 0,
+    }, // A3
+    {
+      freq: 349.23,
+      amp: 0.11,
+      phase: 1.7,
+      pan: 0.45,
+      amHz: 1 / 8,
+      amDepth: 0.55,
+      amPhase: 2.0,
+      swellHz: 1 / 6,
+      swellDepth: 0.65,
+      swellPhase: 1.4,
+      waveHz: 1 / 12,
+      waveCents: 10,
+      wavePhase: 2.1,
+      lane: 0,
+    }, // F4
+    {
+      freq: 440.0,
+      amp: 0.07,
+      phase: 0.5,
+      pan: -0.2,
+      amHz: 1 / 6,
+      amDepth: 0.6,
+      amPhase: 0.5,
+      swellHz: 1 / 4,
+      swellDepth: 0.7,
+      swellPhase: 2.2,
+      waveHz: 1 / 6,
+      waveCents: 12,
+      wavePhase: 0.8,
+      lane: 0,
+    }, // A4 air
+    // Detuned chorus ghosts of lane A
+    {
+      freq: 147.05,
+      amp: 0.12,
+      phase: 2.4,
+      pan: -0.55,
+      amHz: 1 / 24,
+      amDepth: 0.3,
+      amPhase: 1.8,
+      swellHz: 1 / 12,
+      swellDepth: 0.4,
+      swellPhase: 0.9,
+      waveHz: 1 / 12,
+      waveCents: 14,
+      wavePhase: 3.0,
+      lane: 0,
+    },
+    {
+      freq: 220.28,
+      amp: 0.1,
+      phase: 3.1,
+      pan: 0.35,
+      amHz: 1 / 12,
+      amDepth: 0.35,
+      amPhase: 0.3,
+      swellHz: 1 / 8,
+      swellDepth: 0.45,
+      swellPhase: 2.8,
+      waveHz: 1 / 8,
+      waveCents: 11,
+      wavePhase: 1.6,
+      lane: 0,
+    },
 
-  // Mid air (softer pink-ish).
-  let midL1 = 0;
-  let midL2 = 0;
-  let midR1 = 0;
-  let midR2 = 0;
-  const midCoef = 0.018;
-
-  // High dust (very quiet).
-  let hiL = 0;
-  let hiR = 0;
-  const hiCoef = 0.08;
-
-  // Soft mid pad voices — quiet, detuned pairs for slow beating (not a buzz drone).
-  // Amplitudes stay well under the noise bed so TV speakers don't hum.
-  const pads: {
-    freq: number;
-    amp: number;
-    phase: number;
-    pan: number;
-    amHz: number;
-    amDepth: number;
-  }[] = [
-    { freq: 146.83, amp: 0.055, phase: 0.2, pan: -0.35, amHz: 0.0625, amDepth: 0.22 }, // D3
-    { freq: 147.1, amp: 0.045, phase: 1.1, pan: -0.2, amHz: 0.0625, amDepth: 0.18 }, // D3 detune
-    { freq: 220.0, amp: 0.04, phase: 0.6, pan: 0.3, amHz: 0.125, amDepth: 0.25 }, // A3
-    { freq: 220.35, amp: 0.032, phase: 2.4, pan: 0.45, amHz: 0.125, amDepth: 0.2 }, // A3 detune
-    { freq: 329.63, amp: 0.018, phase: 0.9, pan: -0.1, amHz: 0.0625, amDepth: 0.3 }, // E4 air
+    // --- Lane B (blooms mid-loop) ---
+    {
+      freq: 174.61,
+      amp: 0.18,
+      phase: 0.4,
+      pan: 0.35,
+      amHz: 1 / 24,
+      amDepth: 0.38,
+      amPhase: 2.5,
+      swellHz: 1 / 12,
+      swellDepth: 0.5,
+      swellPhase: 1.1,
+      waveHz: 1 / 12,
+      waveCents: 7,
+      wavePhase: 2.4,
+      lane: 1,
+    }, // F3
+    {
+      freq: 261.63,
+      amp: 0.14,
+      phase: 1.2,
+      pan: -0.25,
+      amHz: 1 / 12,
+      amDepth: 0.42,
+      amPhase: 0.8,
+      swellHz: 1 / 8,
+      swellDepth: 0.55,
+      swellPhase: 0.4,
+      waveHz: 1 / 8,
+      waveCents: 9,
+      wavePhase: 0.2,
+      lane: 1,
+    }, // C4
+    {
+      freq: 329.63,
+      amp: 0.1,
+      phase: 2.0,
+      pan: 0.5,
+      amHz: 1 / 8,
+      amDepth: 0.5,
+      amPhase: 1.6,
+      swellHz: 1 / 6,
+      swellDepth: 0.6,
+      swellPhase: 2.6,
+      waveHz: 1 / 12,
+      waveCents: 10,
+      wavePhase: 1.9,
+      lane: 1,
+    }, // E4
+    {
+      freq: 523.25,
+      amp: 0.055,
+      phase: 0.7,
+      pan: -0.1,
+      amHz: 1 / 6,
+      amDepth: 0.65,
+      amPhase: 2.9,
+      swellHz: 1 / 4,
+      swellDepth: 0.75,
+      swellPhase: 0.6,
+      waveHz: 1 / 6,
+      waveCents: 14,
+      wavePhase: 2.7,
+      lane: 1,
+    }, // C5 sparkle
+    {
+      freq: 174.85,
+      amp: 0.1,
+      phase: 2.8,
+      pan: 0.55,
+      amHz: 1 / 24,
+      amDepth: 0.32,
+      amPhase: 0.1,
+      swellHz: 1 / 12,
+      swellDepth: 0.42,
+      swellPhase: 3.0,
+      waveHz: 1 / 8,
+      waveCents: 13,
+      wavePhase: 0.5,
+      lane: 1,
+    },
+    {
+      freq: 261.9,
+      amp: 0.085,
+      phase: 1.5,
+      pan: -0.45,
+      amHz: 1 / 12,
+      amDepth: 0.36,
+      amPhase: 2.2,
+      swellHz: 1 / 8,
+      swellDepth: 0.48,
+      swellPhase: 1.7,
+      waveHz: 1 / 12,
+      waveCents: 12,
+      wavePhase: 3.2,
+      lane: 1,
+    },
   ];
 
   for (let i = 0; i < genLen; i++) {
-    const t = i / sampleRate;
+    // Time relative to loop body so LFOs land on integer cycles at the wrap.
+    const t = (i - preRoll) / sampleRate;
+    const loopPhase = (t / LOOP_SECONDS) * Math.PI * 2;
 
-    // Motion periods divide LOOP_SECONDS evenly → continuous after overlap-add.
+    // Global wavey breath + slow stereo sway (integer cycles / loop).
     const breath =
-      0.94 +
-      0.06 * Math.sin((t / LOOP_SECONDS) * Math.PI * 2) +
-      0.025 * Math.sin((t / (LOOP_SECONDS / 2)) * Math.PI * 2 + 0.8);
+      0.88 +
+      0.08 * Math.sin(loopPhase) +
+      0.04 * Math.sin(loopPhase * 2 + 0.9) +
+      0.025 * Math.sin(loopPhase * 3 + 1.7);
     const drift =
-      0.12 * Math.sin((t / LOOP_SECONDS) * Math.PI * 2 + 1.2) +
-      0.06 * Math.sin((t / (LOOP_SECONDS / 2)) * Math.PI * 2 + 0.3);
+      0.18 * Math.sin(loopPhase + 0.6) +
+      0.08 * Math.sin(loopPhase * 2 + 2.1);
 
-    // --- Deep brownish bed ---
-    const nL = noiseL();
-    const nR = noiseR();
-    deepL1 += deepCoef * (nL - deepL1);
-    deepL2 += deepCoef * (deepL1 - deepL2);
-    deepL3 += deepCoef * (deepL2 - deepL3);
-    deepR1 += deepCoef * (nR - deepR1);
-    deepR2 += deepCoef * (deepR1 - deepR2);
-    deepR3 += deepCoef * (deepR2 - deepR3);
+    // Equal-power chord lane morph: A → B → A over one loop.
+    const morph = 0.5 + 0.5 * Math.sin(loopPhase - Math.PI / 2);
+    const laneA = Math.cos((morph * Math.PI) / 2);
+    const laneB = Math.sin((morph * Math.PI) / 2);
 
-    // --- Mid air ---
-    midL1 += midCoef * (nL - midL1);
-    midL2 += midCoef * (midL1 - midL2);
-    midR1 += midCoef * (nR - midR1);
-    midR2 += midCoef * (midR1 - midR2);
-    // Highpassed-ish mid = mid1 - mid2 residue kept soft.
-    const airL = midL1 - midL2 * 0.85;
-    const airR = midR1 - midR2 * 0.85;
+    // Slow brightness wave (more air mid-swell, darker at rest).
+    const bright =
+      0.55 +
+      0.35 * Math.sin(loopPhase * 2 + 0.4) +
+      0.15 * Math.sin(loopPhase + 1.3);
 
-    // --- High dust ---
-    hiL += hiCoef * (nL - hiL);
-    hiR += hiCoef * (nR - hiR);
-    const dustL = nL - hiL;
-    const dustR = nR - hiR;
+    let sampleL = 0;
+    let sampleR = 0;
 
-    let sampleL =
-      deepL3 * 0.55 + airL * 0.22 + dustL * 0.035;
-    let sampleR =
-      deepR3 * 0.55 + airR * 0.22 + dustR * 0.035;
+    for (const v of voices) {
+      const laneGain = v.lane === 0 ? laneA : laneB;
+      if (laneGain < 0.02) continue;
 
-    // --- Soft tonal pads (supporting, not the main texture) ---
-    for (const p of pads) {
       const am =
         1 -
-        p.amDepth * 0.5 +
-        p.amDepth * 0.5 * Math.sin(2 * Math.PI * p.amHz * t + p.phase);
-      const s = Math.sin(2 * Math.PI * p.freq * t + p.phase) * p.amp * am;
-      const panL = 0.5 * (1 - p.pan);
-      const panR = 0.5 * (1 + p.pan);
-      sampleL += s * panL;
-      sampleR += s * panR;
+        v.amDepth * 0.5 +
+        v.amDepth * 0.5 * Math.sin(2 * Math.PI * v.amHz * t + v.amPhase);
+      // Raised-cosine swell so voices bloom and recede (evolving, not stuck).
+      const swellRaw = Math.sin(2 * Math.PI * v.swellHz * t + v.swellPhase);
+      const swell = 1 - v.swellDepth + v.swellDepth * (0.5 + 0.5 * swellRaw);
+      const wave =
+        1 +
+        (v.waveCents / 1200) *
+          Math.sin(2 * Math.PI * v.waveHz * t + v.wavePhase);
+      const phase = 2 * Math.PI * v.freq * wave * t + v.phase;
+      const tone = softPartial(phase) * v.amp * am * swell * laneGain;
+
+      const panL = 0.5 * (1 - v.pan);
+      const panR = 0.5 * (1 + v.pan);
+      sampleL += tone * panL;
+      sampleR += tone * panR;
     }
 
-    // Gentle stereo drift + breath.
-    const panL = (1 - drift) * breath;
-    const panR = (1 + drift) * breath;
+    // Whisper of filtered air — texture only, never the bed.
+    const nL = noiseL();
+    const nR = noiseR();
+    airL1 += airCoef * (nL - airL1);
+    airL2 += airCoef * (airL1 - airL2);
+    airR1 += airCoef * (nR - airR1);
+    airR2 += airCoef * (airR1 - airR2);
+    const airAmt = 0.028 * (0.6 + 0.4 * bright);
+    sampleL += airL2 * airAmt;
+    sampleR += airR2 * airAmt;
+
+    // Brightness tilt: blend a darker one-pole of the pad with the dry mix.
+    // (Applied per-sample via mild attenuation of "presence" — voices already
+    // carry most motion; this softens peaks when bright is low.)
+    const presence = 0.75 + 0.35 * bright;
+    const panL = (1 - drift) * breath * presence;
+    const panR = (1 + drift) * breath * presence;
     genL[i] = sampleL * panL;
     genR[i] = sampleR * panR;
   }
 
-  // Overlap-add: blend gen[loopLen .. loopLen+seam) onto the head so
-  // sample loopLen-1 → sample 0 is the natural continuation (true seamless).
+  // Soft one-pole lowpass pass with a slow cutoff wave — classic evolving-pad
+  // "filter breathe". Timebase is relative to the loop body (after pre-roll).
+  const filtL = new Float32Array(genLen);
+  const filtR = new Float32Array(genLen);
+  let lpL = 0;
+  let lpR = 0;
+  for (let i = 0; i < genLen; i++) {
+    const tLoop = (i - preRoll) / sampleRate;
+    const loopPhase = (tLoop / LOOP_SECONDS) * Math.PI * 2;
+    // Cutoff wanders ~600–1800 Hz feel via coef (approx).
+    const open = 0.5 + 0.5 * Math.sin(loopPhase * 2 + 0.3);
+    const coef = 0.012 + 0.038 * open;
+    lpL += coef * (genL[i]! - lpL);
+    lpR += coef * (genR[i]! - lpR);
+    // Mix a little dry highs back in when open — soft shimmer, not hiss.
+    const dry = 0.18 * open;
+    filtL[i] = lpL * (1 - dry) + genL[i]! * dry;
+    filtR[i] = lpR * (1 - dry) + genR[i]! * dry;
+  }
+
+  // Overlap-add on the warmed body: blend tail onto head for a true seamless wrap.
   const out = ctx.createBuffer(2, loopLen, sampleRate);
   const L = out.getChannelData(0);
   const R = out.getChannelData(1);
+  const body = preRoll;
 
   for (let i = 0; i < loopLen; i++) {
     if (i < seam) {
       const x = seam === 1 ? 1 : i / (seam - 1);
       const fadeIn = Math.sin((x * Math.PI) / 2);
       const fadeOut = Math.cos((x * Math.PI) / 2);
-      const headL = genL[i]!;
-      const headR = genR[i]!;
-      const tailL = genL[loopLen + i]!;
-      const tailR = genR[loopLen + i]!;
-      L[i] = headL * fadeIn + tailL * fadeOut;
-      R[i] = headR * fadeIn + tailR * fadeOut;
+      L[i] =
+        filtL[body + i]! * fadeIn + filtL[body + loopLen + i]! * fadeOut;
+      R[i] =
+        filtR[body + i]! * fadeIn + filtR[body + loopLen + i]! * fadeOut;
     } else {
-      L[i] = genL[i]!;
-      R[i] = genR[i]!;
+      L[i] = filtL[body + i]!;
+      R[i] = filtR[body + i]!;
     }
   }
 
@@ -249,7 +479,7 @@ function buildLoopBuffer(ctx: AudioContext): AudioBuffer {
   for (let i = 0; i < loopLen; i++) {
     peak = Math.max(peak, Math.abs(L[i]!), Math.abs(R[i]!));
   }
-  const norm = 0.72 / peak;
+  const norm = 0.7 / peak;
   for (let i = 0; i < loopLen; i++) {
     L[i]! *= norm;
     R[i]! *= norm;
@@ -276,11 +506,11 @@ function buildPad(): void {
   padGain = ctx.createGain();
   padGain.gain.value = 0.0001;
 
-  // Warmth shelf — cut brightness so the bed stays console-soft on TV speakers.
+  // Gentle shelf — let soft mid/high pad air through; buffer already warms lows.
   filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
-  filter.frequency.value = 980;
-  filter.Q.value = 0.55;
+  filter.frequency.value = 2400;
+  filter.Q.value = 0.5;
 
   const buf = ensureLoopBuffer(ctx);
   source = ctx.createBufferSource();
