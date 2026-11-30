@@ -7,9 +7,16 @@ const FEED = {
   repo: "vexis",
 };
 
+/** Quiet re-check while the console is open (living-room / always-on). */
+const INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
+
 /**
  * Quiet GitHub Releases auto-update for packaged builds only.
  * Dev / unpackaged skips entirely.
+ *
+ * Releases must be **published** (not left as draft) for electron-updater to
+ * see `latest.yml` + NSIS. Unsigned dogfood matches electron-builder
+ * (`signAndEditExecutable: false`) — prefer the NSIS install over portable.
  */
 export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   if (!app.isPackaged) {
@@ -18,6 +25,7 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
 
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
+  // GitHub provider; no code-signing gate for private unsigned NSIS dogfood.
   autoUpdater.setFeedURL(FEED);
 
   const send = (channel: string, payload?: unknown) => {
@@ -25,6 +33,12 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
     if (win && !win.isDestroyed()) {
       win.webContents.send(channel, payload);
     }
+  };
+
+  const checkQuiet = () => {
+    void autoUpdater.checkForUpdates().catch((err: Error) => {
+      send("updater:error", { message: err.message });
+    });
   };
 
   autoUpdater.on("update-available", (info) => {
@@ -60,16 +74,19 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   });
 
   ipcMain.handle("updater:install", () => {
+    // Confirm happens in the renderer (controller-friendly toast).
     autoUpdater.quitAndInstall(false, true);
     return true;
   });
 
   ipcMain.handle("updater:dismiss", () => true);
 
+  ipcMain.handle("updater:check", () => {
+    checkQuiet();
+    return true;
+  });
+
   // Quiet check shortly after launch so the window is ready for IPC
-  setTimeout(() => {
-    void autoUpdater.checkForUpdates().catch((err: Error) => {
-      send("updater:error", { message: err.message });
-    });
-  }, 2500);
+  setTimeout(checkQuiet, 2500);
+  setInterval(checkQuiet, INTERVAL_MS);
 }

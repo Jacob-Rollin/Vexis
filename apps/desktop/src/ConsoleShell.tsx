@@ -515,7 +515,19 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   );
 
   // Wizard / OSK block shell pad; settings stays closed via shoulders / B.
-  const overlaysBlockPad = wizardOpen || Boolean(oskTarget);
+  const [updateBlocksPad, setUpdateBlocksPad] = useState(false);
+  useEffect(() => {
+    const onUpdatePrompt = (e: Event) => {
+      const detail = (e as CustomEvent<{ blocking?: boolean }>).detail;
+      setUpdateBlocksPad(Boolean(detail?.blocking));
+    };
+    window.addEventListener("vexis:update-prompt", onUpdatePrompt);
+    return () =>
+      window.removeEventListener("vexis:update-prompt", onUpdatePrompt);
+  }, []);
+
+  const overlaysBlockPad =
+    wizardOpen || Boolean(oskTarget) || updateBlocksPad;
 
   const openOskFor = useCallback((el: HTMLInputElement | HTMLTextAreaElement) => {
     const id =

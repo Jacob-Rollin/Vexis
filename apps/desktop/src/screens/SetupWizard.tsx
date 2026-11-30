@@ -1,6 +1,11 @@
-import { useEffect, useState } from "react";
-import type { AuthSession } from "@retro-gaming/shared";
-import { uploadAvatar } from "@retro-gaming/shared";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { AuthSession, GamepadFocusTarget } from "@retro-gaming/shared";
+import {
+  padHintLabels,
+  uploadAvatar,
+  useGamepadNavigation,
+  VexisLogo,
+} from "@retro-gaming/shared";
 import AvatarPicker from "../components/AvatarPicker";
 import {
   avatarFileFromPool,
@@ -8,6 +13,7 @@ import {
   saveAvatarId,
   type AvatarOption,
 } from "../lib/avatars";
+import { VEXIS_BRAND_BASE } from "../lib/assets";
 import { getAppwrite } from "../lib/appwrite";
 
 type DesktopSettings = {
@@ -25,7 +31,8 @@ type DetectedEmulator = {
   exists: boolean;
 };
 
-type Step = "welcome" | "emulator" | "cores" | "library" | "avatar" | "done";
+/** Slim day-one wizard: avatar → paths → optional pad test. */
+type Step = "avatar" | "paths" | "pad";
 
 type Props = {
   open: boolean;
@@ -36,14 +43,25 @@ type Props = {
   onMedalUnlock?: (medalId: string) => void;
 };
 
-const STEPS: Step[] = [
-  "welcome",
-  "emulator",
-  "cores",
-  "library",
-  "avatar",
-  "done",
-];
+const STEPS: Step[] = ["avatar", "paths", "pad"];
+
+type PadLit = {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+  a: boolean;
+  b: boolean;
+};
+
+const EMPTY_PAD: PadLit = {
+  up: false,
+  down: false,
+  left: false,
+  right: false,
+  a: false,
+  b: false,
+};
 
 export default function SetupWizard({
   open,
@@ -53,7 +71,7 @@ export default function SetupWizard({
   onComplete,
   onLibraryChange,
 }: Props) {
-  const [step, setStep] = useState<Step>("welcome");
+  const [step, setStep] = useState<Step>("avatar");
   const [settings, setSettings] = useState<DesktopSettings | null>(null);
   const [detected, setDetected] = useState<DetectedEmulator[]>([]);
   const [busy, setBusy] = useState(false);
@@ -61,19 +79,103 @@ export default function SetupWizard({
   const [error, setError] = useState<string | null>(null);
   const [romCount, setRomCount] = useState(0);
   const [poolId, setPoolId] = useState<string | null>(getSavedAvatarId());
+  const [padLit, setPadLit] = useState<PadLit>(EMPTY_PAD);
+  const [padSeen, setPadSeen] = useState<PadLit>(EMPTY_PAD);
+  const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setStep("welcome");
+    setStep("avatar");
     setNotice(null);
     setError(null);
+    setRomCount(0);
+    setPadLit(EMPTY_PAD);
+    setPadSeen(EMPTY_PAD);
     void window.retroConsole?.settings?.get().then(setSettings);
     void window.retroConsole?.emulator?.detect().then(setDetected);
   }, [open]);
 
+  // Live A/B/D-pad readout for the optional controller test step.
+  useEffect(() => {
+    if (!open || step !== "pad") return;
+    let raf = 0;
+    const tick = () => {
+      const pads = navigator.getGamepads?.() ?? [];
+      let next = EMPTY_PAD;
+      for (const pad of pads) {
+        if (!pad) continue;
+        const buttons = pad.buttons;
+        const axes = pad.axes;
+        const stickX = axes[0] ?? 0;
+        const stickY = axes[1] ?? 0;
+        next = {
+          up: Boolean(buttons[12]?.pressed) || stickY < -0.55,
+          down: Boolean(buttons[13]?.pressed) || stickY > 0.55,
+          left: Boolean(buttons[14]?.pressed) || stickX < -0.55,
+          right: Boolean(buttons[15]?.pressed) || stickX > 0.55,
+          a: Boolean(buttons[0]?.pressed),
+          b: Boolean(buttons[1]?.pressed),
+        };
+        break;
+      }
+      setPadLit(next);
+      setPadSeen((prev) => ({
+        up: prev.up || next.up,
+        down: prev.down || next.down,
+        left: prev.left || next.left,
+        right: prev.right || next.right,
+        a: prev.a || next.a,
+        b: prev.b || next.b,
+      }));
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [open, step]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setFocusTargets([]);
+      return;
+    }
+    const root = rootRef.current;
+    if (!root) return;
+    const nodes = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+    ).filter((el) => {
+      if (el.hasAttribute("disabled") || (el as HTMLButtonElement).disabled) {
+        return false;
+      }
+      const style = window.getComputedStyle(el);
+      return style.display !== "none" && style.visibility !== "hidden";
+    });
+    setFocusTargets(
+      nodes.map((el, i) => ({
+        id: el.getAttribute("data-console-focus") || `setup-${i}`,
+        element: el,
+      })),
+    );
+  }, [open, step, settings, detected, busy, poolId, romCount]);
+
+  const gamepad = useGamepadNavigation({
+    targets: focusTargets,
+    enabled: open,
+    mode: step === "avatar" ? "spatial" : "index",
+    columns: step === "avatar" ? 6 : 1,
+    onConfirm: () => {
+      /* button click */
+    },
+    onBack: () => {
+      if (step === "paths") setStep("avatar");
+      else if (step === "pad") setStep("paths");
+    },
+  });
+
   if (!open) return null;
 
   const stepIndex = STEPS.indexOf(step);
+  const hints = padHintLabels(gamepad.padFamily);
 
   async function patch(partial: Partial<DesktopSettings>) {
     const next = await window.retroConsole?.settings?.set(partial);
@@ -88,8 +190,11 @@ export default function SetupWizard({
       const next = await patch({ emulatorPath: path, emulatorArgs: '"{rom}"' });
       if (next) {
         setNotice(`Using ${path}`);
-        setStep("cores");
-        onMedalUnlock?.("sys_emulator_path");
+        try {
+          onMedalUnlock?.("sys_emulator_path");
+        } catch {
+          // Medals are optional — never block setup.
+        }
       }
     } finally {
       setBusy(false);
@@ -104,8 +209,11 @@ export default function SetupWizard({
       if (result && !result.cancelled) {
         setSettings(result.settings);
         setNotice(`Emulator set: ${result.emulatorPath}`);
-        setStep("cores");
-        onMedalUnlock?.("sys_emulator_path");
+        try {
+          onMedalUnlock?.("sys_emulator_path");
+        } catch {
+          // optional
+        }
       }
     } finally {
       setBusy(false);
@@ -128,7 +236,6 @@ export default function SetupWizard({
         onLibraryChange();
         const next = await window.retroConsole?.settings?.get();
         if (next) setSettings(next);
-        setStep("avatar");
       }
     } finally {
       setBusy(false);
@@ -147,10 +254,13 @@ export default function SetupWizard({
         const next = await uploadAvatar(clients, session.profile.id, file);
         onSessionChange({ user: session.user, profile: next });
         setNotice(`Avatar saved: ${avatar.name}`);
-        onMedalUnlock?.("sys_set_avatar");
       } else {
         setNotice(`Avatar saved locally: ${avatar.name}`);
+      }
+      try {
         onMedalUnlock?.("sys_set_avatar");
+      } catch {
+        // optional
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save avatar.");
@@ -164,33 +274,44 @@ export default function SetupWizard({
     setError(null);
     try {
       const next = await patch({ setupComplete: true });
-      if (next) {
-        setStep("done");
-        onComplete(next);
-      }
+      if (next) onComplete(next);
     } finally {
       setBusy(false);
     }
   }
 
-  const canFinish = Boolean(settings?.emulatorPath?.trim());
+  const pathsReady = Boolean(
+    settings?.emulatorPath?.trim() || settings?.libraryFolders?.length,
+  );
 
   return (
     <div className="setup-overlay" role="presentation">
       <div
+        ref={rootRef}
         className="setup-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="setup-title"
       >
         <header className="setup-header">
-          <div>
-            <p className="font-mono text-xs uppercase tracking-[0.2em] text-console-muted">
-              First-run setup · {stepIndex + 1}/{STEPS.length}
-            </p>
-            <h1 id="setup-title" className="font-display text-2xl font-semibold">
-              Get Vexis ready to play
-            </h1>
+          <div className="flex items-start gap-3">
+            <VexisLogo
+              variant="dark"
+              layout="mark"
+              size="sm"
+              basePath={VEXIS_BRAND_BASE}
+            />
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.2em] text-console-muted">
+                First-run setup · {stepIndex + 1}/{STEPS.length}
+              </p>
+              <h1
+                id="setup-title"
+                className="font-display text-2xl font-semibold"
+              >
+                Get Vexis ready
+              </h1>
+            </div>
           </div>
           <div className="setup-progress" aria-hidden>
             {STEPS.map((s, i) => (
@@ -203,39 +324,51 @@ export default function SetupWizard({
         </header>
 
         <div className="setup-body">
-          {step === "welcome" && (
+          {step === "avatar" && (
             <section className="setup-step">
-              <p className="text-console-muted">
-                Vexis is a console-style launcher. It never ships ROMs or BIOS —
-                you point it at RetroArch (or another emulator) and a folder of
-                files you already own.
+              <h2>1 · Avatar</h2>
+              <p className="mb-4 text-sm text-console-muted">
+                Pick a mark from the neon pool (37). You can change it later
+                under Account.
               </p>
-              <ul className="setup-list mt-4">
-                <li>Find or install RetroArch</li>
-                <li>Scan a ROM folder</li>
-                <li>Optional: pick an avatar</li>
-              </ul>
-              <button
-                type="button"
-                className="console-cta mt-6"
-                onClick={() => setStep("emulator")}
-              >
-                Continue
-              </button>
+              <AvatarPicker
+                selectedId={poolId}
+                onSelect={(a) => void selectAvatar(a)}
+                disabled={busy}
+              />
+              <div className="setup-nav mt-6">
+                <button
+                  type="button"
+                  className="console-ghost-btn console-focusable"
+                  data-console-focus="setup-avatar-skip"
+                  disabled={busy}
+                  onClick={() => setStep("paths")}
+                >
+                  Skip
+                </button>
+                <button
+                  type="button"
+                  className="console-cta console-focusable"
+                  data-console-focus="setup-avatar-next"
+                  disabled={busy}
+                  onClick={() => setStep("paths")}
+                >
+                  Next
+                </button>
+              </div>
             </section>
           )}
 
-          {step === "emulator" && (
+          {step === "paths" && (
             <section className="setup-step">
-              <h2>Emulator</h2>
+              <h2>2 · Emulator &amp; library</h2>
               <p className="mb-4 text-sm text-console-muted">
-                Browse to <code className="setup-code">retroarch.exe</code> or
-                pick a detected install. Download RetroArch from the official
-                site if you do not have it yet — Vexis does not bundle it.
+                Point Vexis at RetroArch (or another emulator) and a folder of
+                ROMs you already own. Nothing is uploaded or bundled.
               </p>
 
               {detected.length > 0 ? (
-                <div className="setup-detect-list">
+                <div className="setup-detect-list mb-3">
                   <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-brand-bright">
                     Detected
                   </p>
@@ -243,7 +376,8 @@ export default function SetupWizard({
                     <button
                       key={d.path}
                       type="button"
-                      className="setup-detect-item"
+                      className="setup-detect-item console-focusable"
+                      data-console-focus={`setup-detect-${d.path}`}
                       disabled={busy}
                       onClick={() => void useDetected(d.path)}
                     >
@@ -254,123 +388,53 @@ export default function SetupWizard({
                 </div>
               ) : (
                 <p className="mb-3 text-sm text-console-dim">
-                  No RetroArch found in common folders. Use Browse or download
-                  it first.
+                  No RetroArch found in common folders. Browse or download it
+                  first.
                 </p>
               )}
 
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  className="console-cta"
+                  className="console-cta console-focusable"
+                  data-console-focus="setup-browse-emu"
                   disabled={busy}
                   onClick={() => void browseEmulator()}
                 >
-                  Browse for emulator…
+                  Browse emulator…
                 </button>
                 <button
                   type="button"
-                  className="console-ghost-btn"
+                  className="console-ghost-btn console-focusable"
+                  data-console-focus="setup-download-ra"
                   disabled={busy}
                   onClick={() => void openRetroArchDownload()}
                 >
                   Download RetroArch
                 </button>
+                <button
+                  type="button"
+                  className="console-cta console-focusable"
+                  data-console-focus="setup-pick-roms"
+                  disabled={busy}
+                  onClick={() => void pickRomFolder()}
+                >
+                  Choose ROM folder…
+                </button>
               </div>
 
               {settings?.emulatorPath ? (
                 <p className="mt-4 break-all font-mono text-xs text-console-brand-bright">
-                  Current: {settings.emulatorPath}
+                  Emulator: {settings.emulatorPath}
                 </p>
               ) : null}
-
-              <div className="setup-nav mt-6">
-                <button
-                  type="button"
-                  className="console-ghost-btn"
-                  onClick={() => setStep("welcome")}
-                >
-                  Back
-                </button>
-                <button
-                  type="button"
-                  className="console-cta"
-                  disabled={!settings?.emulatorPath}
-                  onClick={() => setStep("cores")}
-                >
-                  Next
-                </button>
-              </div>
-            </section>
-          )}
-
-          {step === "cores" && (
-            <section className="setup-step">
-              <h2>Cores (brief)</h2>
-              <p className="text-sm text-console-muted">
-                RetroArch does not emulate systems by itself — it loads{" "}
-                <strong className="text-console-text">cores</strong> (plugins)
-                like Nestopia (NES), mGBA (GBA), or Beetle PSX. Install cores
-                inside RetroArch (Online Updater → Core Downloader). Play auto-picks
-                a matching core (e.g. melonDS for .nds) and launches with{" "}
-                <code className="setup-code">-L &lt;core&gt; &lt;rom&gt;</code>. Override
-                in Settings → Emulator with{" "}
-                <code className="setup-code">
-                  {`-L "{core}" "{rom}"`}
-                </code>{" "}
-                or a full core path.
-              </p>
-              <p className="mt-3 text-sm text-console-dim">
-                BIOS files (when a core needs them) stay in your RetroArch
-                system folder — never bundled by Vexis. Core path map:{" "}
-                <code className="setup-code">docs/retroarch-cores.md</code>.
-              </p>
-              <p className="mt-3 text-sm text-console-dim">
-                After Play, Guide / Y (or Ctrl+Shift+G) returns to Vexis with Close
-                game, Invite friends, Log out, and Quit app — no keyboard required
-                to leave the console.
-              </p>
-              <div className="setup-nav mt-6">
-                <button
-                  type="button"
-                  className="console-ghost-btn"
-                  onClick={() => setStep("emulator")}
-                >
-                  Back
-                </button>
-                <button
-                  type="button"
-                  className="console-cta"
-                  onClick={() => setStep("library")}
-                >
-                  Next
-                </button>
-              </div>
-            </section>
-          )}
-
-          {step === "library" && (
-            <section className="setup-step">
-              <h2>ROM folder</h2>
-              <p className="mb-4 text-sm text-console-muted">
-                Scan a folder of game files you own. Common extensions (.nes,
-                .gba, .n64, .iso, …) are indexed locally — nothing is uploaded.
-              </p>
-              <button
-                type="button"
-                className="console-cta"
-                disabled={busy}
-                onClick={() => void pickRomFolder()}
-              >
-                Choose ROM folder…
-              </button>
               {romCount > 0 && (
-                <p className="mt-3 text-sm text-console-brand-bright">
+                <p className="mt-2 text-sm text-console-brand-bright">
                   {romCount} titles added this scan.
                 </p>
               )}
               {settings?.libraryFolders?.length ? (
-                <ul className="mt-3 space-y-1 font-mono text-xs text-console-dim">
+                <ul className="mt-2 space-y-1 font-mono text-xs text-console-dim">
                   {settings.libraryFolders.map((f) => (
                     <li key={f} className="break-all">
                       {f}
@@ -378,26 +442,30 @@ export default function SetupWizard({
                   ))}
                 </ul>
               ) : null}
+
               <div className="setup-nav mt-6">
                 <button
                   type="button"
-                  className="console-ghost-btn"
-                  onClick={() => setStep("cores")}
+                  className="console-ghost-btn console-focusable"
+                  data-console-focus="setup-paths-back"
+                  onClick={() => setStep("avatar")}
                 >
                   Back
                 </button>
                 <button
                   type="button"
-                  className="console-ghost-btn"
-                  onClick={() => setStep("avatar")}
+                  className="console-ghost-btn console-focusable"
+                  data-console-focus="setup-paths-skip"
+                  onClick={() => setStep("pad")}
                 >
                   Skip for now
                 </button>
                 <button
                   type="button"
-                  className="console-cta"
-                  disabled={!settings?.libraryFolders?.length}
-                  onClick={() => setStep("avatar")}
+                  className="console-cta console-focusable"
+                  data-console-focus="setup-paths-next"
+                  disabled={!pathsReady}
+                  onClick={() => setStep("pad")}
                 >
                   Next
                 </button>
@@ -405,68 +473,56 @@ export default function SetupWizard({
             </section>
           )}
 
-          {step === "avatar" && (
+          {step === "pad" && (
             <section className="setup-step">
-              <h2>Avatar (optional)</h2>
+              <h2>3 · Controller test (optional)</h2>
               <p className="mb-4 text-sm text-console-muted">
-                Pick a profile mark for friends and presence. You can change it
-                later under Account.
+                Press A, B, and the D-pad (or left stick) so we know the pad is
+                awake. Skip anytime — you can finish without a controller.
               </p>
-              <AvatarPicker
-                selectedId={poolId}
-                onSelect={(a) => void selectAvatar(a)}
-                disabled={busy}
-              />
+
+              <div className="setup-pad-grid" aria-live="polite">
+                <PadKey label="↑" lit={padLit.up} seen={padSeen.up} />
+                <PadKey label="↓" lit={padLit.down} seen={padSeen.down} />
+                <PadKey label="←" lit={padLit.left} seen={padSeen.left} />
+                <PadKey label="→" lit={padLit.right} seen={padSeen.right} />
+                <PadKey label={hints.confirm} lit={padLit.a} seen={padSeen.a} />
+                <PadKey label={hints.back} lit={padLit.b} seen={padSeen.b} />
+              </div>
+
+              <p className="mt-3 font-mono text-xs text-console-dim">
+                {Object.values(padSeen).filter(Boolean).length}/6 inputs seen
+                {gamepad.connected ? " · pad connected" : " · no pad yet"}
+              </p>
+
               <div className="setup-nav mt-6">
                 <button
                   type="button"
-                  className="console-ghost-btn"
-                  onClick={() => setStep("library")}
+                  className="console-ghost-btn console-focusable"
+                  data-console-focus="setup-pad-back"
+                  onClick={() => setStep("paths")}
                 >
                   Back
                 </button>
                 <button
                   type="button"
-                  className="console-ghost-btn"
-                  disabled={busy || !canFinish}
+                  className="console-ghost-btn console-focusable"
+                  data-console-focus="setup-pad-skip"
+                  disabled={busy}
                   onClick={() => void finish()}
                 >
-                  Skip & finish
+                  Skip &amp; finish
                 </button>
                 <button
                   type="button"
-                  className="console-cta"
-                  disabled={busy || !canFinish}
+                  className="console-cta console-focusable"
+                  data-console-focus="setup-pad-finish"
+                  disabled={busy}
                   onClick={() => void finish()}
                 >
                   Finish setup
                 </button>
               </div>
-              {!canFinish && (
-                <p className="mt-3 text-sm text-red-400">
-                  Set an emulator path first (Back → Emulator).
-                </p>
-              )}
-            </section>
-          )}
-
-          {step === "done" && (
-            <section className="setup-step">
-              <h2>You are set</h2>
-              <p className="text-sm text-console-muted">
-                Open Library, pick a title, hit Play. Vexis will launch your
-                emulator and show Now Playing chrome. Re-run setup anytime from
-                Settings → Emulator → Clear setup.
-              </p>
-              <button
-                type="button"
-                className="console-cta mt-6"
-                onClick={() => {
-                  if (settings) onComplete(settings);
-                }}
-              >
-                Enter console
-              </button>
             </section>
           )}
 
@@ -480,8 +536,32 @@ export default function SetupWizard({
               {error}
             </p>
           )}
+
+          {step !== "pad" && (
+            <p className="mt-4 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
+              {hints.confirm} select · {hints.back} back · D-pad move
+            </p>
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+function PadKey({
+  label,
+  lit,
+  seen,
+}: {
+  label: string;
+  lit: boolean;
+  seen: boolean;
+}) {
+  return (
+    <span
+      className={`setup-pad-key ${lit ? "is-lit" : ""} ${seen ? "is-seen" : ""}`}
+    >
+      {label}
+    </span>
   );
 }

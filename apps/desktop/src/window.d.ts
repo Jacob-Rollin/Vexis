@@ -25,6 +25,7 @@ type UpdaterApi = {
   download: () => Promise<boolean>;
   install: () => Promise<boolean>;
   dismiss: () => Promise<boolean>;
+  check?: () => Promise<boolean>;
 };
 
 type DesktopSettings = {

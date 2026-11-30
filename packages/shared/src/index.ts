@@ -157,3 +157,5 @@ export {
   setAmbientPadDucked,
   isAmbientPadRunning,
 } from "./audio/ambientPad";
+
+export { cleanRomTitle, looksLikeDumpTitle } from "./roms/cleanTitle";

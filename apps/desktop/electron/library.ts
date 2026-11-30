@@ -3,6 +3,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  cleanRomTitle,
+  looksLikeDumpTitle,
+} from "@retro-gaming/shared/roms/cleanTitle";
+import {
   findSidecarCover,
   hashRomFile,
   storeCoverImage,
@@ -151,14 +155,9 @@ function gameIdForPath(filePath: string): string {
   return crypto.createHash("sha1").update(filePath).digest("hex").slice(0, 16);
 }
 
+/** Display title only — `filePath` stays the original dump name for launch. */
 function titleFromFilename(filePath: string): string {
-  const base = path.basename(filePath, path.extname(filePath));
-  return base
-    .replace(/[_\.]+/g, " ")
-    .replace(/\s*\([^)]*\)\s*/g, " ")
-    .replace(/\s*\[[^\]]*\]\s*/g, " ")
-    .replace(/\s+/g, " ")
-    .trim() || path.basename(filePath);
+  return cleanRomTitle(filePath) || path.basename(filePath);
 }
 
 function hashFields(filePath: string): {
@@ -243,7 +242,22 @@ export function loadLibrary(): LocalGame[] {
     const raw = fs.readFileSync(libraryPath(), "utf8");
     const parsed = JSON.parse(raw) as LibraryFile;
     if (!parsed || !Array.isArray(parsed.games)) return [];
-    return parsed.games.map((g) => normalizeGame(g as LocalGame));
+    let dirty = false;
+    const games = parsed.games.map((g) => {
+      const game = normalizeGame(g as LocalGame);
+      // Re-clean dump-style titles on list so older library rows pick up the
+      // shared parser without rewriting user renames or DAT titles.
+      if (looksLikeDumpTitle(game.title) && !game.metadataSource) {
+        const cleaned = titleFromFilename(game.filePath);
+        if (cleaned && cleaned !== game.title) {
+          dirty = true;
+          return { ...game, title: cleaned };
+        }
+      }
+      return game;
+    });
+    if (dirty) saveLibrary(games);
+    return games;
   } catch {
     return [];
   }

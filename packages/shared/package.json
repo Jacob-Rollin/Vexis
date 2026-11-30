@@ -16,11 +16,13 @@
     "./hooks/useGamepad": "./src/hooks/useGamepad.ts",
     "./components/VexisLogo": "./src/components/VexisLogo.tsx",
     "./audio/uiSfx": "./src/audio/uiSfx.ts",
-    "./audio/ambientPad": "./src/audio/ambientPad.ts"
+    "./audio/ambientPad": "./src/audio/ambientPad.ts",
+    "./roms/cleanTitle": "./src/roms/cleanTitle.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit"
+    "build": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/roms/cleanTitle.test.ts"
   },
   "peerDependencies": {
     "react": "^18.3.1 || ^19.0.0"
