@@ -16,6 +16,7 @@ import {
   DESKTOP_DOWNLOAD_URL,
   VEXIS_DESKTOP_VERSION,
 } from "../lib/version";
+import AccountPill from "./AccountPill";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ControllerGraphic from "./landing/ControllerGraphic";
 import SquadOnline from "./landing/SquadOnline";
@@ -87,18 +88,6 @@ export default function CompanionApp() {
     router.push("/profile");
   }
 
-  const displayName =
-    session?.profile?.display_name ||
-    session?.profile?.username ||
-    session?.user.name ||
-    session?.user.email ||
-    "Account";
-
-  const avatarUrl = session?.profile?.avatar_url || DEFAULT_POOL_AVATAR;
-  const vxScore = session?.profile?.vx_score;
-  const showVx =
-    typeof vxScore === "number" && Number.isFinite(vxScore) && vxScore > 0;
-
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
       <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[rgba(248,250,252,0.92)] backdrop-blur-md">
@@ -138,23 +127,12 @@ export default function CompanionApp() {
               Get Vexis
             </a>
             {load === "ready" && session ? (
-              <Link
-                href="/profile"
-                className="profile-pill"
-                aria-label="Your profile"
-              >
-                <span className="profile-pill-avatar">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={avatarUrl} alt="" width={28} height={28} />
-                  <span className="profile-pill-online" title="Online" />
-                </span>
-                <span className="profile-pill-name">{displayName}</span>
-                {showVx ? (
-                  <span className="profile-pill-vx" title="VX score">
-                    <span>VX</span> {vxScore}
-                  </span>
-                ) : null}
-              </Link>
+              <AccountPill
+                session={session}
+                onSessionChange={setSession}
+                avatarFallbackSrc={DEFAULT_POOL_AVATAR}
+                tone="light"
+              />
             ) : (
               <>
                 <button

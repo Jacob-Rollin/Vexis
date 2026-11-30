@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   getSession,
-  signOut,
   VexisLogo,
   type AuthSession,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { DESKTOP_DOWNLOAD_URL } from "../lib/downloads";
+import AccountPill from "./AccountPill";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
 
 type Props = {
@@ -39,9 +39,6 @@ export default function SiteChrome({
   const [session, setSession] = useState<AuthSession | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>("sign-in");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
   const dialogTitleId = useId();
   const consoleTone = tone === "console";
 
@@ -76,24 +73,6 @@ export default function SiteChrome({
     return () => window.removeEventListener("keydown", onKey);
   }, [authOpen]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    function onDoc(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenuOpen(false);
-    }
-    document.addEventListener("mousedown", onDoc);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
-
   function openAuth(mode: AuthMode) {
     setAuthMode(mode);
     setAuthOpen(true);
@@ -104,32 +83,6 @@ export default function SiteChrome({
     setAuthOpen(false);
     router.push("/profile");
   }
-
-  async function handleSignOut() {
-    const clients = getAppwrite();
-    if (!clients) return;
-    setSigningOut(true);
-    try {
-      await signOut(clients);
-      setSession(null);
-      setMenuOpen(false);
-      router.push("/");
-    } catch {
-      setMenuOpen(false);
-    } finally {
-      setSigningOut(false);
-    }
-  }
-
-  const displayName =
-    session?.profile?.display_name ||
-    session?.profile?.username ||
-    session?.user.name ||
-    session?.user.email ||
-    "Account";
-
-  const avatarUrl = session?.profile?.avatar_url;
-  const vxScore = session?.profile?.vx_score ?? 0;
 
   const navClass = (key: typeof active) =>
     `site-nav-link${active === key ? " is-active" : ""}`;
@@ -204,59 +157,12 @@ export default function SiteChrome({
               Get app
             </a>
             {load === "ready" && session ? (
-              <div className="relative" ref={menuRef}>
-                <button
-                  type="button"
-                  className={`profile-pill${consoleTone ? " profile-pill--console" : ""}${
-                    active === "profile" || menuOpen ? " is-active" : ""
-                  }`}
-                  aria-label="Account menu"
-                  aria-haspopup="menu"
-                  aria-expanded={menuOpen}
-                  onClick={() => setMenuOpen((open) => !open)}
-                >
-                  <span className="profile-pill-avatar" aria-hidden>
-                    {avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={avatarUrl} alt="" />
-                    ) : (
-                      <span className="profile-pill-avatar-fallback">
-                        {displayName.slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
-                  </span>
-                  <span className="profile-pill-name">{displayName}</span>
-                  <span className="profile-pill-vx" title={`${vxScore} VX`}>
-                    <span>VX</span>
-                    <span>{vxScore}</span>
-                  </span>
-                </button>
-                {menuOpen && (
-                  <div
-                    className="profile-pill-menu"
-                    role="menu"
-                    aria-label="Account"
-                  >
-                    <Link
-                      href="/profile"
-                      role="menuitem"
-                      className="profile-pill-menu-item"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      Profile
-                    </Link>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="profile-pill-menu-item"
-                      onClick={handleSignOut}
-                      disabled={signingOut}
-                    >
-                      {signingOut ? "Signing out…" : "Sign Out"}
-                    </button>
-                  </div>
-                )}
-              </div>
+              <AccountPill
+                session={session}
+                onSessionChange={setSession}
+                active={active === "profile"}
+                tone={consoleTone ? "console" : "light"}
+              />
             ) : (
               <>
                 <button
