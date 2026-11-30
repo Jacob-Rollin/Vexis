@@ -39,6 +39,8 @@ type DesktopSettings = {
   muteBootSound: boolean;
   /** Master UI audio level 0–1 (SFX + ambient). */
   uiVolume: number;
+  /** Best-effort: Vexis owns Xbox Guide while the shell is open. */
+  vexisOwnsGuide: boolean;
 };
 
 type LocalGame = {
@@ -128,6 +130,10 @@ type ShellApi = {
   quitApp: () => Promise<boolean>;
 };
 
+type GuideApi = {
+  notifyPressed: () => void;
+};
+
 type LibraryApi = {
   list: () => Promise<LocalGame[]>;
   pickFolder: () => Promise<
@@ -187,6 +193,7 @@ declare global {
       settings?: SettingsApi;
       emulator?: EmulatorApi;
       shell?: ShellApi;
+      guide?: GuideApi;
       library?: LibraryApi;
       dialog?: DialogApi;
       updater?: UpdaterApi;

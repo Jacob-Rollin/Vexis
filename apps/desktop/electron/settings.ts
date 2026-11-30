@@ -31,6 +31,12 @@ export type DesktopSettings = {
    * Guide volume slider + Display. Independent of mute checkbox.
    */
   uiVolume: number;
+  /**
+   * When true (default), Vexis best-effort owns the Xbox Guide button while the
+   * shell is open: reclaim focus if Steam/Game Bar steals it, open Quick Access.
+   * Controllers → Vexis owns Guide. Does not override OS reservations.
+   */
+  vexisOwnsGuide: boolean;
 };
 
 const DEFAULTS: DesktopSettings = {
@@ -42,6 +48,7 @@ const DEFAULTS: DesktopSettings = {
   setupComplete: false,
   muteBootSound: false,
   uiVolume: 1,
+  vexisOwnsGuide: true,
 };
 
 function settingsPath(): string {
@@ -94,6 +101,10 @@ export function loadSettings(): DesktopSettings {
           ? parsed.uiVolume
           : DEFAULTS.uiVolume,
       ),
+      vexisOwnsGuide:
+        typeof parsed.vexisOwnsGuide === "boolean"
+          ? parsed.vexisOwnsGuide
+          : DEFAULTS.vexisOwnsGuide,
     };
   } catch {
     return { ...DEFAULTS };
@@ -121,6 +132,9 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
     next.uiVolume = clampVolume(next.uiVolume);
   } else {
     next.uiVolume = DEFAULTS.uiVolume;
+  }
+  if (typeof next.vexisOwnsGuide !== "boolean") {
+    next.vexisOwnsGuide = DEFAULTS.vexisOwnsGuide;
   }
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
   fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2), "utf8");

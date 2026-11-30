@@ -30,6 +30,11 @@ export type DesktopSettings = {
   muteBootSound: boolean;
   /** Master UI audio level 0–1 (SFX + ambient). */
   uiVolume: number;
+  /**
+   * Best-effort: Vexis owns Xbox Guide while the shell is open
+   * (reclaim focus from Steam/Game Bar, open Quick Access).
+   */
+  vexisOwnsGuide: boolean;
 };
 
 export type LocalGame = {
@@ -142,6 +147,12 @@ contextBridge.exposeInMainWorld("retroConsole", {
     openRetroArchDownload: () =>
       ipcRenderer.invoke("shell:retroarch-download") as Promise<string>,
     quitApp: () => ipcRenderer.invoke("shell:quit-app") as Promise<boolean>,
+  },
+  guide: {
+    /** Notify main that Gamepad buttons[16] (Guide/PS) was pressed. */
+    notifyPressed: () => {
+      ipcRenderer.send("guide:pressed");
+    },
   },
   library: {
     list: () => ipcRenderer.invoke("library:list") as Promise<LocalGame[]>,

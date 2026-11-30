@@ -6,11 +6,24 @@ import {
 } from "react";
 import {
   MedalToast,
+  medalById,
   useMedalUnlock,
   type AuthSession,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { listFavorites } from "../lib/favorites";
+import { pushLocalNotification } from "../lib/notifications";
+
+function notifyMedal(userId: string, medalId: string) {
+  const medal = medalById(medalId);
+  pushLocalNotification(userId, {
+    id: `medal-${medalId}-${Date.now()}`,
+    kind: "medal",
+    title: "Medal unlocked",
+    body: medal?.title ?? medalId.replace(/^sys_/, "").replace(/_/g, " "),
+  });
+  window.dispatchEvent(new Event("vexis:notifications"));
+}
 
 type Props = {
   session: AuthSession;
@@ -62,8 +75,12 @@ export default function MedalRuntime({
         if (result.awarded || result.alreadyHad) {
           persistUnlocked(userId, medalId);
         }
+        if (result.awarded) notifyMedal(userId, medalId);
         if (result.pioneer && (result.pioneer.awarded || result.pioneer.alreadyHad)) {
           persistUnlocked(userId, result.pioneer.medalId);
+        }
+        if (result.pioneer?.awarded) {
+          notifyMedal(userId, result.pioneer.medalId);
         }
       });
     },

@@ -133,11 +133,12 @@ export default function App() {
 
   /** Soft switch — Who's Playing without deleting the Appwrite session. */
   function handleSwitchProfile() {
-    setConsoleActive(false);
     setAuthView(null);
+    setConsoleActive(false);
   }
 
   function onSelectProfile(profile: LocalProfile) {
+    // Warm session: enter shell only after an explicit tile pick on Who's Playing.
     if (session?.user.$id === profile.userId) {
       touchLocalProfile(profile.userId);
       setConsoleActive(true);

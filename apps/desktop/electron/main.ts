@@ -47,6 +47,7 @@ import {
   RETROARCH_DOWNLOAD_URL,
   type DetectedEmulator,
 } from "./detect-emulator";
+import { attachGuideOwnership } from "./guide-ownership";
 
 // Custom cover protocol must be registered before ready.
 registerCoverArtScheme();
@@ -54,6 +55,7 @@ registerCoverArtScheme();
 const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
 let guideShortcutRegistered = false;
+let guideOwnership: ReturnType<typeof attachGuideOwnership> | null = null;
 
 /**
  * Locked brand mark from vexis-sheet.png (build/icon.png) for window/taskbar.
@@ -130,7 +132,7 @@ function applyFullscreenOnLaunch(win: BrowserWindow, want: boolean) {
 /**
  * Bring Vexis back to the foreground (after RetroArch exits / Guide).
  * Best-effort vs Steam BPM / Game Bar stealing focus — flash always-on-top
- * briefly so we don't land minimized behind Steam after a Guide press.
+ * and re-assert show/focus so we don't land minimized behind Steam.
  */
 function restoreVexisShell(): void {
   const win = mainWindow;
@@ -139,20 +141,41 @@ function restoreVexisShell(): void {
   const settings = loadSettings();
   const wantFullscreen = settings.fullscreenOnLaunch !== false;
 
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.moveTop();
-  win.focus();
+  const assertForeground = () => {
+    if (win.isDestroyed()) return;
+    // Reject minimize-to-Steam when possible (BPM often minimizes the prior app).
+    if (win.isMinimized()) {
+      try {
+        win.restore();
+      } catch {
+        /* ignore */
+      }
+    }
+    win.show();
+    try {
+      win.moveTop();
+    } catch {
+      /* ignore */
+    }
+    win.focus();
+    if (wantFullscreen && !win.isFullScreen()) {
+      applyFullscreenOnLaunch(win, true);
+    }
+  };
+
+  assertForeground();
   try {
     win.setAlwaysOnTop(true, "screen-saver");
     setTimeout(() => {
       if (!win.isDestroyed()) win.setAlwaysOnTop(false);
-    }, 400);
+    }, 900);
   } catch {
     // Some hosts reject always-on-top levels — focus/show still help.
   }
-  if (wantFullscreen) {
-    applyFullscreenOnLaunch(win, true);
+
+  // Steam / Game Bar can steal focus a beat after the first restore.
+  for (const ms of [80, 220, 500, 900, 1400] as const) {
+    setTimeout(assertForeground, ms);
   }
 }
 
@@ -291,6 +314,9 @@ function registerIpc() {
       if (mainWindow && typeof partial?.zoomFactor === "number") {
         applyZoom(mainWindow, next.zoomFactor);
       }
+      if (typeof partial?.vexisOwnsGuide === "boolean") {
+        guideOwnership?.setEnabled(next.vexisOwnsGuide);
+      }
       return next;
     },
   );
@@ -317,6 +343,7 @@ function registerIpc() {
   }));
 
   ipcMain.handle("shell:quit-app", async () => {
+    guideOwnership?.ignoreNextMinimize();
     if (isEmulatorRunning()) {
       await quitActiveEmulator("quit");
     }
@@ -468,6 +495,16 @@ app.whenReady().then(() => {
   setupAutoUpdater(() => mainWindow);
   registerGuideShortcut();
 
+  guideOwnership = attachGuideOwnership({
+    getWindow: () => mainWindow,
+    restoreShell: restoreVexisShell,
+    openGuide: requestOpenGuide,
+    isEmulatorRunning,
+    onGuideWhileEmulating: () => {
+      void quitActiveEmulator("guide");
+    },
+  });
+
   // Global F11 as backup when window focus quirks on some hosts.
   globalShortcut.register("F11", () => {
     if (!mainWindow) return;
@@ -482,6 +519,9 @@ app.whenReady().then(() => {
 });
 
 app.on("will-quit", () => {
+  guideOwnership?.ignoreNextMinimize();
+  guideOwnership?.dispose();
+  guideOwnership = null;
   setEmulatorSessionHandler(null);
   unregisterGuideShortcut();
   globalShortcut.unregisterAll();

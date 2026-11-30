@@ -8,11 +8,13 @@ export type PromptScreen =
   | "guide"
   | "friends"
   | "settings"
+  | "system"
   | "chat"
   | "account"
   | "playing"
   | "wizard"
-  | "osk";
+  | "osk"
+  | "notifications";
 
 type Prompt = {
   glyph: string;
@@ -93,12 +95,22 @@ function promptsForScreen(
       return {
         left: [menu],
         right: [
-          { glyph: keys.shoulders, label: "Tabs" },
+          { glyph: keys.faceWest, label: "Filter" },
+          { glyph: keys.faceNorth, label: "Sort by" },
           { glyph: keys.confirm, label: "Select" },
           { glyph: keys.back, label: "Back" },
         ],
       };
+    case "system":
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.back, label: "Cancel" },
+        ],
+      };
     case "guide":
+    case "notifications":
       return {
         left: [menu],
         right: [
@@ -119,7 +131,7 @@ function promptsForScreen(
         left: [menu],
         right: [
           { glyph: keys.confirm, label: "Select" },
-          { glyph: keys.back, label: "Back" },
+          { glyph: keys.back, label: "Close" },
         ],
       };
     case "chat":
@@ -142,8 +154,9 @@ function promptsForScreen(
       return {
         left: [menu],
         right: [
-          { glyph: keys.guide, label: "Quick Access" },
-          { glyph: "Ctrl+Shift+G", label: "Exit game" },
+          { glyph: keys.guide, label: "Close game" },
+          { glyph: "Ctrl+Shift+G", label: "Exit" },
+          { glyph: "Select+Start", label: "Exit" },
         ],
       };
     case "wizard":
@@ -166,8 +179,8 @@ function promptsForScreen(
       return {
         left: [menu],
         right: [
-          { glyph: keys.shoulders, label: "Tabs" },
           { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.faceWest, label: "Open" },
           { glyph: keys.back, label: "Back" },
         ],
       };

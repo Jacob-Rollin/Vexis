@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatBytes, formatRelative } from "../lib/format";
 
 type LocalGame = {
@@ -14,8 +14,9 @@ type LocalGame = {
   coverArtUrl: string | null;
 };
 
-type Tab = "recent" | "all";
-type View = "grid" | "list";
+type SortMode = "title" | "recent" | "system";
+
+export type LibraryFilterId = "all" | "recent" | string;
 
 type Props = {
   games: LocalGame[];
@@ -23,7 +24,61 @@ type Props = {
   onAddFolder: () => void;
   onAddFiles: () => void;
   busy?: boolean;
+  /** Controlled filter (shell LB/RB + X). */
+  filterId?: LibraryFilterId;
+  onFilterIdChange?: (id: LibraryFilterId) => void;
+  /** Controlled sort (shell Y). */
+  sortMode?: SortMode;
+  onSortModeChange?: (mode: SortMode) => void;
 };
+
+const SORT_CYCLE: SortMode[] = ["title", "recent", "system"];
+
+const SORT_LABEL: Record<SortMode, string> = {
+  title: "Title A–Z",
+  recent: "Recently played",
+  system: "System",
+};
+
+export function nextLibrarySort(mode: SortMode): SortMode {
+  const idx = SORT_CYCLE.indexOf(mode);
+  return SORT_CYCLE[(idx + 1) % SORT_CYCLE.length] ?? "title";
+}
+
+export function buildLibraryFilterTabs(
+  games: LocalGame[],
+): { id: LibraryFilterId; label: string; count: number }[] {
+  const bySystem = new Map<string, number>();
+  let recentCount = 0;
+  for (const g of games) {
+    bySystem.set(g.consoleSystem, (bySystem.get(g.consoleSystem) ?? 0) + 1);
+    if (g.lastPlayedAt) recentCount += 1;
+  }
+  const systems = [...bySystem.keys()].sort((a, b) => a.localeCompare(b));
+  return [
+    { id: "all", label: "All games", count: games.length },
+    { id: "recent", label: "Recently played", count: recentCount },
+    ...systems.map((s) => ({
+      id: s,
+      label: s,
+      count: bySystem.get(s) ?? 0,
+    })),
+  ];
+}
+
+export function cycleLibraryFilter(
+  tabs: { id: LibraryFilterId }[],
+  current: LibraryFilterId,
+  direction: -1 | 1,
+): LibraryFilterId {
+  if (tabs.length === 0) return current;
+  const idx = Math.max(
+    0,
+    tabs.findIndex((t) => t.id === current),
+  );
+  const next = (idx + direction + tabs.length) % tabs.length;
+  return tabs[next]?.id ?? current;
+}
 
 export default function LibraryScreen({
   games,
@@ -31,40 +86,69 @@ export default function LibraryScreen({
   onAddFolder,
   onAddFiles,
   busy,
+  filterId: filterIdProp,
+  onFilterIdChange,
+  sortMode: sortModeProp,
+  onSortModeChange,
 }: Props) {
-  const [tab, setTab] = useState<Tab>("all");
-  const [view, setView] = useState<View>("grid");
+  const [filterInternal, setFilterInternal] = useState<LibraryFilterId>("all");
+  const [sortInternal, setSortInternal] = useState<SortMode>("title");
   const [query, setQuery] = useState("");
-  const [system, setSystem] = useState<string>("all");
   const [focusedId, setFocusedId] = useState<string | null>(null);
 
-  const systems = useMemo(() => {
-    const set = new Set(games.map((g) => g.consoleSystem));
-    return ["all", ...[...set].sort()];
-  }, [games]);
+  const filterId = filterIdProp ?? filterInternal;
+  const sortMode = sortModeProp ?? sortInternal;
+
+  function setFilterId(id: LibraryFilterId) {
+    if (onFilterIdChange) onFilterIdChange(id);
+    else setFilterInternal(id);
+  }
+
+  function setSortMode(mode: SortMode) {
+    if (onSortModeChange) onSortModeChange(mode);
+    else setSortInternal(mode);
+  }
+
+  const tabs = useMemo(() => buildLibraryFilterTabs(games), [games]);
+
+  useEffect(() => {
+    if (!tabs.some((t) => t.id === filterId)) {
+      setFilterId("all");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- heal stale system tab only
+  }, [tabs, filterId]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     let list = [...games];
-    if (tab === "recent") {
-      list = list
-        .filter((g) => g.lastPlayedAt)
-        .sort((a, b) =>
-          (b.lastPlayedAt ?? "").localeCompare(a.lastPlayedAt ?? ""),
-        );
+    if (filterId === "recent") {
+      list = list.filter((g) => g.lastPlayedAt);
+    } else if (filterId !== "all") {
+      list = list.filter((g) => g.consoleSystem === filterId);
+    }
+    if (q) {
+      list = list.filter(
+        (g) =>
+          g.title.toLowerCase().includes(q) ||
+          g.consoleSystem.toLowerCase().includes(q) ||
+          g.extension.toLowerCase().includes(q),
+      );
+    }
+    if (sortMode === "recent" || filterId === "recent") {
+      list.sort((a, b) =>
+        (b.lastPlayedAt ?? "").localeCompare(a.lastPlayedAt ?? ""),
+      );
+    } else if (sortMode === "system") {
+      list.sort(
+        (a, b) =>
+          a.consoleSystem.localeCompare(b.consoleSystem) ||
+          a.title.localeCompare(b.title),
+      );
     } else {
       list.sort((a, b) => a.title.localeCompare(b.title));
     }
-    return list.filter((g) => {
-      if (system !== "all" && g.consoleSystem !== system) return false;
-      if (!q) return true;
-      return (
-        g.title.toLowerCase().includes(q) ||
-        g.consoleSystem.toLowerCase().includes(q) ||
-        g.extension.toLowerCase().includes(q)
-      );
-    });
-  }, [games, query, system, tab]);
+    return list;
+  }, [games, query, filterId, sortMode]);
 
   const ambientCover =
     filtered.find((g) => g.id === focusedId)?.coverArtUrl ??
@@ -85,7 +169,7 @@ export default function LibraryScreen({
       <div className="library-bpm-scrim" aria-hidden />
 
       <div className="library-bpm-content">
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+        <div className="library-xbox-head">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
               Library
@@ -94,7 +178,18 @@ export default function LibraryScreen({
               My games
             </h1>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="library-search is-xbox">
+              <span className="sr-only">Search</span>
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search for games…"
+                aria-label="Filter library"
+                data-console-focus="library-filter"
+                data-osk="library-filter"
+              />
+            </label>
             <button
               type="button"
               className="console-cta"
@@ -116,98 +211,72 @@ export default function LibraryScreen({
           </div>
         </div>
 
-        <div className="library-toolbar">
-          <div className="library-tabs" role="tablist" aria-label="Library views">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "recent"}
-              className={`library-tab ${tab === "recent" ? "is-active" : ""}`}
-              data-console-focus="library-tab-recent"
-              onClick={() => setTab("recent")}
-            >
-              Recently played
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "all"}
-              className={`library-tab ${tab === "all" ? "is-active" : ""}`}
-              data-console-focus="library-tab-all"
-              onClick={() => setTab("all")}
-            >
-              My games
-            </button>
+        <div
+          className="library-lb-tabs"
+          role="tablist"
+          aria-label="Library filters"
+        >
+          <span className="library-lb-hint" aria-hidden>
+            LB
+          </span>
+          <div className="library-lb-tabs-scroll" data-console-scroll-row>
+            {tabs.map((tab) => {
+              const active = tab.id === filterId;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`library-lb-tab ${active ? "is-active" : ""}`}
+                  data-console-focus={`library-tab-${tab.id}`}
+                  onClick={() => setFilterId(tab.id)}
+                >
+                  <span className="library-lb-tab-label">{tab.label}</span>
+                  <span className="library-lb-tab-count">{tab.count}</span>
+                </button>
+              );
+            })}
           </div>
+          <span className="library-lb-hint" aria-hidden>
+            RB
+          </span>
+        </div>
 
-          <div className="library-filters">
-            <label className="library-search">
-              <span className="sr-only">Filter</span>
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search for games…"
-                aria-label="Filter library"
-                data-console-focus="library-filter"
-                data-osk="library-filter"
-              />
-            </label>
-            <select
-              value={system}
-              onChange={(e) => setSystem(e.target.value)}
-              className="console-select library-system"
-              aria-label="System"
-              data-console-focus="library-system"
-            >
-              {systems.map((s) => (
-                <option key={s} value={s}>
-                  {s === "all" ? "All systems" : s}
-                </option>
-              ))}
-            </select>
-            <div className="library-view-toggle" role="group" aria-label="Layout">
-              <button
-                type="button"
-                className={view === "grid" ? "is-active" : ""}
-                data-console-focus="library-view-grid"
-                onClick={() => setView("grid")}
-                aria-label="Grid"
-              >
-                ▦
-              </button>
-              <button
-                type="button"
-                className={view === "list" ? "is-active" : ""}
-                data-console-focus="library-view-list"
-                onClick={() => setView("list")}
-                aria-label="List"
-              >
-                ☰
-              </button>
-            </div>
-          </div>
+        <div className="library-sort-row">
+          <button
+            type="button"
+            className="library-sort-chip"
+            data-console-focus="library-sort"
+            onClick={() => setSortMode(nextLibrarySort(sortMode))}
+          >
+            Sort · {SORT_LABEL[sortMode]}
+          </button>
+          <p className="library-sort-meta">
+            {filtered.length} title{filtered.length === 1 ? "" : "s"}
+          </p>
         </div>
 
         {filtered.length === 0 ? (
           <div className="console-empty">
             <p className="font-display text-lg">
-              {tab === "recent" ? "Nothing played yet" : "No matches"}
+              {filterId === "recent" ? "Nothing played yet" : "No matches"}
             </p>
             <p className="mt-2 text-sm text-console-muted">
               {games.length === 0
                 ? "Add a folder of files you own — Settings → Library, or Add games here."
-                : tab === "recent"
+                : filterId === "recent"
                   ? "Play a title to populate Recently played."
                   : "Try another search or system filter."}
             </p>
           </div>
-        ) : view === "grid" ? (
-          <div className="library-grid is-bpm">
+        ) : (
+          <div className="library-grid is-bpm is-xbox-covers">
             {filtered.map((game) => (
               <button
                 key={game.id}
                 type="button"
-                className="library-card console-focusable"
+                className="library-card console-focusable is-cover-first"
                 data-console-focus={`library-card-${game.id}`}
                 onFocus={() => setFocusedId(game.id)}
                 onMouseEnter={() => setFocusedId(game.id)}
@@ -220,43 +289,14 @@ export default function LibraryScreen({
                     <span className="library-card-badge">{game.extension}</span>
                   )}
                 </span>
-                <span className="library-card-body">
+                <span className="library-card-body is-compact">
                   <span className="library-card-title">{game.title}</span>
                   <span className="library-card-meta">
                     {game.consoleSystem}
                     {game.lastPlayedAt
                       ? ` · ${formatRelative(game.lastPlayedAt)}`
                       : ""}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="library-list">
-            {filtered.map((game) => (
-              <button
-                key={game.id}
-                type="button"
-                className="library-list-row console-focusable"
-                data-console-focus={`library-row-${game.id}`}
-                onFocus={() => setFocusedId(game.id)}
-                onClick={() => onOpenGame(game)}
-              >
-                <span className="library-list-art" aria-hidden>
-                  {game.coverArtUrl ? (
-                    <img src={game.coverArtUrl} alt="" />
-                  ) : (
-                    <span>{game.extension}</span>
-                  )}
-                </span>
-                <span className="library-list-body">
-                  <span className="library-list-title">{game.title}</span>
-                  <span className="library-list-meta">
-                    {game.consoleSystem} · {formatBytes(game.fileSize)}
-                    {game.lastPlayedAt
-                      ? ` · ${formatRelative(game.lastPlayedAt)}`
-                      : ""}
+                    {` · ${formatBytes(game.fileSize)}`}
                   </span>
                 </span>
               </button>

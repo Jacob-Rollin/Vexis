@@ -34,10 +34,20 @@ export default function ProfilePickerScreen({
   );
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
+  /** Ignore residual A from Switch profile / Guide so we stay on Who's Playing. */
+  const confirmArmedRef = useRef(false);
 
   useEffect(() => {
     setProfiles(listLocalProfiles());
   }, [session?.user.$id]);
+
+  useEffect(() => {
+    confirmArmedRef.current = false;
+    const t = window.setTimeout(() => {
+      confirmArmedRef.current = true;
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, []);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -64,7 +74,8 @@ export default function ProfilePickerScreen({
     enabled: true,
     mode: "spatial",
     onConfirm: () => {
-      /* click handled by button */
+      // Suppress pad confirm until armed — mouse clicks still work immediately.
+      if (!confirmArmedRef.current) return false;
     },
   });
 

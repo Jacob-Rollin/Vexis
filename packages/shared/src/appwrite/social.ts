@@ -492,6 +492,24 @@ export async function listDirectMessages(
   return all;
 }
 
+/** Recent DMs / invites addressed to the current user (newest first). */
+export async function listInboxMessages(
+  clients: AppwriteClients,
+  userId: string,
+  limit = 25,
+): Promise<Message[]> {
+  const list = await clients.databases.listDocuments(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.messages,
+    [
+      Query.equal("receiver_id", userId),
+      Query.orderDesc("$createdAt"),
+      Query.limit(Math.min(100, Math.max(1, limit))),
+    ],
+  );
+  return list.documents.map(mapMessage);
+}
+
 export async function sendDirectMessage(
   clients: AppwriteClients,
   senderId: string,

@@ -9,7 +9,6 @@ import {
   createGameSession,
   endGameSession,
   getUiSfxMuted,
-  getUiVolume,
   playUiSfx,
   searchGamesLibrary,
   setAmbientPadDucked,
@@ -32,7 +31,6 @@ import ButtonPromptFooter, {
   type PromptScreen,
 } from "./components/ButtonPromptFooter";
 import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
-import GuideOverlay, { type GuideTab } from "./components/GuideOverlay";
 import MedalRuntime from "./components/MedalRuntime";
 import NotificationsPanel from "./components/NotificationsPanel";
 import NowPlayingOverlay from "./components/NowPlayingOverlay";
@@ -40,13 +38,22 @@ import OnScreenKeyboard, {
   isOskField,
   type OskTarget,
 } from "./components/OnScreenKeyboard";
+import SystemPowerMenu from "./components/SystemPowerMenu";
 import HomeScreen from "./screens/HomeScreen";
-import LibraryScreen from "./screens/LibraryScreen";
+import LibraryScreen, {
+  buildLibraryFilterTabs,
+  cycleLibraryFilter,
+  nextLibrarySort,
+  type LibraryFilterId,
+} from "./screens/LibraryScreen";
+import FriendsScreen from "./screens/FriendsScreen";
 import GameDetailScreen from "./screens/GameDetailScreen";
 import ChatScreen from "./screens/ChatScreen";
 import AccountScreen from "./screens/AccountScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import SetupWizard from "./screens/SetupWizard";
+import { useIdlePresence } from "./hooks/useIdlePresence";
+import { useNotifications } from "./hooks/useNotifications";
 
 type LocalGame = {
   id: string;
@@ -69,9 +76,11 @@ type LocalGame = {
   metadataSource?: string | null;
 };
 
-type NavId = "home" | "library" | "chat" | "account";
+type NavId = "home" | "library" | "friends" | "chat" | "account";
 
-type PrimaryMenuId = "home" | "library" | "friends" | "settings";
+type RailId = "home" | "library" | "friends" | "settings" | "system";
+
+type LibrarySortMode = "title" | "recent" | "system";
 
 type NowPlaying = {
   game: LocalGame;
@@ -93,12 +102,13 @@ type Props = {
   onSwitchProfile?: () => void;
 };
 
-/** BPM-style primary tabs (top center). Add games lives in Settings → Library. */
-const PRIMARY_MENU: { id: PrimaryMenuId; label: string }[] = [
-  { id: "home", label: "Home" },
-  { id: "library", label: "Library" },
-  { id: "friends", label: "Friends" },
-  { id: "settings", label: "Settings" },
+/** Xbox-style left rail. System opens centered Power menu; others are pages. */
+const LEFT_RAIL: { id: RailId; label: string; icon: string }[] = [
+  { id: "home", label: "Home", icon: "⌂" },
+  { id: "library", label: "Library", icon: "▦" },
+  { id: "friends", label: "Friends & Chat", icon: "👥" },
+  { id: "settings", label: "Settings", icon: "⚙" },
+  { id: "system", label: "System", icon: "⏻" },
 ];
 
 export default function ConsoleShell({
@@ -112,6 +122,8 @@ export default function ConsoleShell({
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState("Confirm · Back · Guide · LB/RB menu");
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
+  /** Short on-screen exit tip after launching a game. */
+  const [exitTip, setExitTip] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [chatPeer, setChatPeer] = useState<{
     id: string;
@@ -123,10 +135,13 @@ export default function ConsoleShell({
   const [settingsCategory, setSettingsCategory] =
     useState<SettingsCategory>("account");
   const [friendsCount, setFriendsCount] = useState(0);
-  const [guideOpen, setGuideOpen] = useState(false);
-  const [guideTab, setGuideTab] = useState<GuideTab>("system");
+  const [systemOpen, setSystemOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [emulatorRunning, setEmulatorRunning] = useState(false);
+  const [libraryFilterId, setLibraryFilterId] =
+    useState<LibraryFilterId>("all");
+  const [librarySortMode, setLibrarySortMode] =
+    useState<LibrarySortMode>("title");
   const [guideHotkeyHint, setGuideHotkeyHint] = useState(
     "Ctrl+Shift+G · Hold Select+Start in-game · Guide / Y",
   );
@@ -136,7 +151,6 @@ export default function ConsoleShell({
   const [oskTarget, setOskTarget] = useState<OskTarget | null>(null);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const [focusTick, setFocusTick] = useState(0);
-  const [uiVolume, setUiVolumeState] = useState(1);
   const [uiMuted, setUiMutedState] = useState(false);
   const shellRef = useRef<HTMLDivElement>(null);
   const medalUnlockRef = useRef<((medalId: string) => void) | null>(null);
@@ -146,6 +160,20 @@ export default function ConsoleShell({
   sessionRef.current = session;
   const onSessionChangeRef = useRef(onSessionChange);
   onSessionChangeRef.current = onSessionChange;
+
+  useIdlePresence({
+    userId: session.user.$id,
+    profileId: session.profile?.id,
+    remoteStatus: session.profile?.status ?? "offline",
+    enabled: !emulatorRunning,
+    session,
+    onSessionChange,
+  });
+
+  const notifications = useNotifications({
+    session,
+    enabled: true,
+  });
 
   const refreshLibrary = useCallback(async () => {
     const list = (await window.retroConsole?.library?.list()) ?? [];
@@ -162,7 +190,6 @@ export default function ConsoleShell({
       setUiSfxMuted(muted);
       setUiVolume(vol);
       setUiMutedState(muted);
-      setUiVolumeState(vol);
     });
     return () => {
       cancelled = true;
@@ -335,7 +362,9 @@ export default function ConsoleShell({
       if (style.display === "none" || style.visibility === "hidden") return false;
       // OSK owns its own gamepad loop — hide shell targets while open.
       if (oskTarget) return false;
-      if (guideOpen) return Boolean(el.closest(".friends-overlay"));
+      if (systemOpen) {
+        return Boolean(el.closest("[data-system-power]"));
+      }
       if (notificationsOpen) {
         return Boolean(el.closest("[data-notifications-panel]"));
       }
@@ -348,7 +377,7 @@ export default function ConsoleShell({
         return Boolean(el.closest("[data-profile-edit]"));
       }
       return (
-        !el.closest(".friends-overlay") &&
+        !el.closest("[data-system-power]") &&
         !el.closest("[data-account-menu]") &&
         !el.closest("[data-notifications-panel]")
       );
@@ -363,8 +392,7 @@ export default function ConsoleShell({
   }, [
     nav,
     selected,
-    guideOpen,
-    guideTab,
+    systemOpen,
     notificationsOpen,
     emulatorRunning,
     nowPlaying,
@@ -375,9 +403,11 @@ export default function ConsoleShell({
     games,
     busy,
     focusTick,
+    libraryFilterId,
+    librarySortMode,
   ]);
 
-  const menuIndexRef = useRef(0);
+  const railIndexRef = useRef(0);
 
   const openSettings = useCallback((category: SettingsCategory = "account") => {
     setSettingsCategory(category);
@@ -386,11 +416,10 @@ export default function ConsoleShell({
       return true;
     });
     setMenuOpen(false);
-    setGuideOpen((wasOpen) => {
+    setSystemOpen((wasOpen) => {
       if (wasOpen) playUiSfx("guideClose");
       return false;
     });
-    setGuideTab("system");
     setNotificationsOpen(false);
   }, []);
 
@@ -401,7 +430,7 @@ export default function ConsoleShell({
     });
   }, []);
 
-  const openGuide = useCallback((opts?: { tab?: GuideTab }) => {
+  const openSystemMenu = useCallback(() => {
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
       return false;
@@ -409,26 +438,18 @@ export default function ConsoleShell({
     setMenuOpen(false);
     setNotificationsOpen(false);
     setSelected(null);
-    const tab = opts?.tab ?? "system";
-    setGuideTab(tab);
-    // Refresh mute/volume in case Display settings changed them.
     setUiMutedState(getUiSfxMuted());
-    setUiVolumeState(getUiVolume());
-    setGuideOpen((wasOpen) => {
+    setSystemOpen((wasOpen) => {
       if (!wasOpen) playUiSfx("guideOpen");
       return true;
     });
-    const idx = PRIMARY_MENU.findIndex((item) =>
-      tab === "friends" ? item.id === "friends" : item.id === "home",
-    );
-    if (idx >= 0) menuIndexRef.current = idx;
-    setHint(tab === "friends" ? "Friends" : "Quick Access");
+    railIndexRef.current = LEFT_RAIL.findIndex((item) => item.id === "system");
+    setHint("System");
   }, []);
 
-  const closeGuide = useCallback(() => {
-    setGuideOpen(false);
-    setGuideTab("system");
-    setHint("Closed Quick Access");
+  const closeSystemMenu = useCallback(() => {
+    setSystemOpen(false);
+    setHint("Closed System");
   }, []);
 
   const clearPresence = useCallback(
@@ -492,12 +513,12 @@ export default function ConsoleShell({
         return;
       }
       if (payload.type === "open-guide") {
-        openGuide();
+        openSystemMenu();
         return;
       }
       if (payload.type === "exited") {
         setEmulatorRunning(false);
-        // End lobby + clear in_game; restore Guide hint after clearPresence.
+        // End lobby + clear in_game; restore System menu after clearPresence.
         void (async () => {
           await clearPresenceRef.current({ hint: null });
           setHint(
@@ -506,7 +527,7 @@ export default function ConsoleShell({
               : `Left ${payload.title}`,
           );
           if (payload.openGuide || payload.reason === "guide") {
-            openGuide();
+            openSystemMenu();
           }
         })();
       }
@@ -514,17 +535,18 @@ export default function ConsoleShell({
     return () => {
       unsub?.();
     };
-  }, [openGuide]);
+  }, [openSystemMenu]);
 
   const goNav = useCallback((id: NavId) => {
-    if (id === "home" || id === "library") {
-      const idx = PRIMARY_MENU.findIndex((item) => item.id === id);
-      if (idx >= 0) menuIndexRef.current = idx;
+    const railId: RailId | null =
+      id === "home" || id === "library" || id === "friends" ? id : null;
+    if (railId) {
+      const idx = LEFT_RAIL.findIndex((item) => item.id === railId);
+      if (idx >= 0) railIndexRef.current = idx;
     }
     setNav(id);
     setSelected(null);
-    setGuideOpen(false);
-    setGuideTab("system");
+    setSystemOpen(false);
     setMenuOpen(false);
     setNotificationsOpen(false);
     setSettingsOpen((wasOpen) => {
@@ -542,8 +564,7 @@ export default function ConsoleShell({
         setHint(`Added ${result.added} from ${result.folder}`);
         setNav("library");
         setSelected(null);
-        setGuideOpen(false);
-        setGuideTab("system");
+        setSystemOpen(false);
         setSettingsOpen(false);
         setMenuOpen(false);
         setNotificationsOpen(false);
@@ -553,53 +574,55 @@ export default function ConsoleShell({
     }
   }, []);
 
-  const onPrimaryMenu = useCallback(
-    (id: PrimaryMenuId) => {
-      const idx = PRIMARY_MENU.findIndex((item) => item.id === id);
-      if (idx >= 0) menuIndexRef.current = idx;
+  const onRailSelect = useCallback(
+    (id: RailId) => {
+      const idx = LEFT_RAIL.findIndex((item) => item.id === id);
+      if (idx >= 0) railIndexRef.current = idx;
 
       setMenuOpen(false);
       setNotificationsOpen(false);
-      if (id === "friends") {
-        openGuide({ tab: "friends" });
+      if (id === "system") {
+        openSystemMenu();
         return;
       }
       if (id === "settings") {
-        setGuideOpen((wasOpen) => {
+        setSystemOpen((wasOpen) => {
           if (wasOpen) playUiSfx("guideClose");
           return false;
         });
-        setGuideTab("system");
         setSelected(null);
-        // openSettings closes Guide + plays modalOpen / guideClose as needed.
         openSettings("account");
         setHint("Settings");
+        return;
+      }
+      if (id === "friends") {
+        goNav("friends");
+        setHint("Friends & Chat");
         return;
       }
       goNav(id);
       setHint(id === "home" ? "Home" : "Library");
     },
-    [goNav, openGuide, openSettings],
+    [goNav, openSystemMenu, openSettings],
   );
 
-  const activePrimaryId = ((): PrimaryMenuId => {
+  const activeRailId = ((): RailId => {
+    if (systemOpen) return "system";
     if (settingsOpen) return "settings";
-    if (guideOpen && guideTab === "friends") return "friends";
     if (nav === "library") return "library";
+    if (nav === "friends" || nav === "chat") return "friends";
     return "home";
   })();
 
-  const cyclePrimaryMenu = useCallback(
+  const cycleLibraryFilters = useCallback(
     (direction: -1 | 1) => {
-      if (wizardOpen || menuOpen) return;
-      const next =
-        (menuIndexRef.current + direction + PRIMARY_MENU.length) %
-        PRIMARY_MENU.length;
-      const item = PRIMARY_MENU[next];
-      if (!item) return;
-      onPrimaryMenu(item.id);
+      const tabs = buildLibraryFilterTabs(games);
+      const next = cycleLibraryFilter(tabs, libraryFilterId, direction);
+      setLibraryFilterId(next);
+      const label = tabs.find((t) => t.id === next)?.label ?? next;
+      setHint(`Filter · ${label}`);
     },
-    [menuOpen, onPrimaryMenu, wizardOpen],
+    [games, libraryFilterId],
   );
 
   // Wizard / OSK block shell pad; settings stays closed via shoulders / B.
@@ -627,10 +650,19 @@ export default function ConsoleShell({
     setHint("On-screen keyboard");
   }, []);
 
+  const libraryActive =
+    nav === "library" &&
+    !selected &&
+    !systemOpen &&
+    !settingsOpen &&
+    !notificationsOpen &&
+    !menuOpen;
+
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
     enabled: !overlaysBlockPad,
-    mode: menuOpen ? "index" : "spatial",
+    mode:
+      menuOpen || systemOpen || notificationsOpen ? "index" : "spatial",
     onConfirm: (t) => {
       if (isOskField(t.element)) {
         openOskFor(t.element);
@@ -641,8 +673,8 @@ export default function ConsoleShell({
     onBack: () => {
       if (wizardOpen || oskTarget) return;
       // B already plays "back" in useGamepadNavigation — don't stack close cues.
-      if (guideOpen) {
-        closeGuide();
+      if (systemOpen) {
+        closeSystemMenu();
         return;
       }
       if (notificationsOpen) {
@@ -652,6 +684,7 @@ export default function ConsoleShell({
       }
       if (settingsOpen) {
         setSettingsOpen(false);
+        setHint("Closed Settings");
         return;
       }
       if (menuOpen) {
@@ -664,7 +697,12 @@ export default function ConsoleShell({
         setHint("Back");
         return;
       }
-      if (nav === "chat" || nav === "account") {
+      if (nav === "chat") {
+        setNav("friends");
+        setHint("Friends & Chat");
+        return;
+      }
+      if (nav === "account") {
         setNav("home");
         setHint("Home");
         return;
@@ -677,34 +715,73 @@ export default function ConsoleShell({
         closeSettings();
       }
       if (notificationsOpen) setNotificationsOpen(false);
-      if (guideOpen) {
+      if (systemOpen) {
         playUiSfx("guideClose");
-        closeGuide();
+        closeSystemMenu();
         return;
       }
-      // openGuide plays guideOpen when transitioning closed → open.
-      openGuide();
+      openSystemMenu();
     },
     onShoulderLeft: () => {
-      if (oskTarget) return;
-      cyclePrimaryMenu(-1);
+      if (oskTarget || systemOpen || settingsOpen || notificationsOpen) return;
+      if (libraryActive) {
+        cycleLibraryFilters(-1);
+        return;
+      }
     },
     onShoulderRight: () => {
-      if (oskTarget) return;
-      cyclePrimaryMenu(1);
+      if (oskTarget || systemOpen || settingsOpen || notificationsOpen) return;
+      if (libraryActive) {
+        cycleLibraryFilters(1);
+        return;
+      }
     },
+    onFaceWest: () => {
+      if (oskTarget || systemOpen || settingsOpen || notificationsOpen) return;
+      if (libraryActive) {
+        cycleLibraryFilters(1);
+        return;
+      }
+      // A/X opens focused rail / control.
+      const t = focusTargets.find((x) =>
+        Boolean(x.element?.classList.contains("is-focused")),
+      );
+      const el = t?.element;
+      if (el) {
+        if (isOskField(el)) {
+          openOskFor(el);
+          return;
+        }
+        el.click();
+      }
+    },
+    onFaceNorth: libraryActive
+      ? () => {
+          const next = nextLibrarySort(librarySortMode);
+          setLibrarySortMode(next);
+          setHint(
+            `Sort · ${
+              next === "title"
+                ? "Title A–Z"
+                : next === "recent"
+                  ? "Recently played"
+                  : "System"
+            }`,
+          );
+        }
+      : undefined,
   });
 
   const promptScreen = ((): PromptScreen => {
     if (wizardOpen) return "wizard";
     if (oskTarget) return "osk";
     if (emulatorRunning) return "playing";
-    if (guideOpen && guideTab === "friends") return "friends";
-    if (guideOpen) return "guide";
-    if (notificationsOpen) return "guide";
+    if (systemOpen) return "system";
+    if (notificationsOpen) return "notifications";
     if (settingsOpen) return "settings";
     if (selected) return "detail";
     if (nav === "library") return "library";
+    if (nav === "friends") return "friends";
     if (nav === "chat") return "chat";
     if (nav === "account") return "account";
     return "home";
@@ -784,27 +861,40 @@ export default function ConsoleShell({
       if (result.mode === "emulator") {
         setEmulatorRunning(true);
         playUiSfx("launch");
+        setExitTip(
+          `Exit to Vexis: Guide → System → Close game · ${guideHotkeyHint}`,
+        );
       }
-      setHint(`Playing ${game.title} · Guide to exit`);
+      setHint(
+        `Playing ${game.title} · Guide → Close game · ${guideHotkeyHint}`,
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  async function closeGameFromGuide() {
+  useEffect(() => {
+    if (!exitTip) return;
+    const t = window.setTimeout(() => setExitTip(null), 9000);
+    return () => window.clearTimeout(t);
+  }, [exitTip]);
+
+  async function closeGameFromSystem() {
     setBusy(true);
     try {
       if (emulatorRunning) {
         await window.retroConsole?.emulator?.quit("quit");
         setEmulatorRunning(false);
       }
-      await clearPresence({ hint: "Game closed" });
+      setExitTip(null);
+      closeSystemMenu();
+      await clearPresence({ hint: "Game closed · back in Vexis" });
     } finally {
       setBusy(false);
     }
   }
 
-  async function switchProfileFromGuide() {
+  async function switchProfileFromSystem() {
     setBusy(true);
     try {
       if (emulatorRunning) {
@@ -812,7 +902,7 @@ export default function ConsoleShell({
         setEmulatorRunning(false);
       }
       await clearPresence({ hint: null });
-      closeGuide();
+      closeSystemMenu();
       // Keep Appwrite session warm — Who's Playing can re-enter without re-auth.
       onSwitchProfile?.();
     } finally {
@@ -820,7 +910,7 @@ export default function ConsoleShell({
     }
   }
 
-  async function quitAppFromGuide() {
+  async function quitAppFromSystem() {
     setBusy(true);
     try {
       if (emulatorRunning) {
@@ -854,9 +944,9 @@ export default function ConsoleShell({
     setChatPeer({ id: peerUserId, label });
     setNav("chat");
     setSelected(null);
-    setGuideOpen(false);
-    setGuideTab("system");
+    setSystemOpen(false);
     setNotificationsOpen(false);
+    setSettingsOpen(false);
   }
 
   const display =
@@ -898,7 +988,7 @@ export default function ConsoleShell({
           });
         }}
       />
-      <header className="console-topbar">
+      <header className="console-topbar is-rail-shell">
         <div className="console-topbar-left">
           <button
             type="button"
@@ -928,11 +1018,10 @@ export default function ConsoleShell({
                   playUiSfx(next ? "modalOpen" : "modalClose");
                   return next;
                 });
-                setGuideOpen((wasOpen) => {
+                setSystemOpen((wasOpen) => {
                   if (wasOpen) playUiSfx("guideClose");
                   return false;
                 });
-                setGuideTab("system");
                 setNotificationsOpen(false);
               }}
             >
@@ -968,59 +1057,62 @@ export default function ConsoleShell({
           </div>
         </div>
 
-        <nav className="console-primary-menu" aria-label="Console navigation">
-          {PRIMARY_MENU.map((item) => {
-            const active = item.id === activePrimaryId && !selected;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`console-primary-item ${active ? "is-active" : ""}`}
-                data-console-focus={`menu-${item.id}`}
-                aria-current={active ? "page" : undefined}
-                onClick={() => onPrimaryMenu(item.id)}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-
         <div className="console-topbar-right">
-          <div className="console-topbar-avatar-wrap">
-            <button
-              type="button"
-              className="console-topbar-icon"
-              data-console-focus="notifications-bell"
-              aria-label="Notifications"
-              aria-expanded={notificationsOpen}
-              onClick={() => {
-                setMenuOpen(false);
-                setGuideOpen(false);
-                setNotificationsOpen((v) => {
-                  const next = !v;
-                  playUiSfx(next ? "modalOpen" : "modalClose");
-                  return next;
-                });
-              }}
-            >
-              <span aria-hidden>🔔</span>
-            </button>
-            <NotificationsPanel
-              open={notificationsOpen}
-              onClose={() => {
-                setNotificationsOpen(false);
-                playUiSfx("modalClose");
-              }}
-            />
-          </div>
+          <button
+            type="button"
+            className={`console-topbar-icon notifications-bell ${
+              notifications.unread > 0 ? "has-unread" : ""
+            }`}
+            data-console-focus="notifications-bell"
+            aria-label={
+              notifications.unread > 0
+                ? `Notifications, ${notifications.unread} unread`
+                : "Notifications"
+            }
+            aria-expanded={notificationsOpen}
+            onClick={() => {
+              setMenuOpen(false);
+              setSystemOpen(false);
+              setNotificationsOpen((v) => {
+                const next = !v;
+                playUiSfx(next ? "modalOpen" : "modalClose");
+                return next;
+              });
+            }}
+          >
+            <span aria-hidden>🔔</span>
+            {notifications.unread > 0 ? (
+              <span className="notifications-bell-dot" aria-hidden />
+            ) : null}
+          </button>
           <span className="console-clock" aria-label="Current time">
             {clock}
           </span>
         </div>
       </header>
 
-      <div className="console-body">
+      <div className="console-body is-rail-shell">
+        <nav className="console-left-rail" aria-label="Console navigation">
+          {LEFT_RAIL.map((item) => {
+            const active = item.id === activeRailId && !selected;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`console-left-rail-item ${active ? "is-active" : ""}`}
+                data-console-focus={`rail-${item.id}`}
+                aria-current={active ? "page" : undefined}
+                onClick={() => onRailSelect(item.id)}
+              >
+                <span className="console-left-rail-icon" aria-hidden>
+                  {item.icon}
+                </span>
+                <span className="console-left-rail-label">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
         <div className="console-main">
           {selected ? (
             <GameDetailScreen
@@ -1055,6 +1147,16 @@ export default function ConsoleShell({
               onAddFolder={() => void addFolder()}
               onAddFiles={() => void addFiles()}
               busy={busy}
+              filterId={libraryFilterId}
+              onFilterIdChange={setLibraryFilterId}
+              sortMode={librarySortMode}
+              onSortModeChange={setLibrarySortMode}
+            />
+          ) : nav === "friends" ? (
+            <FriendsScreen
+              session={session}
+              onOpenChat={openChat}
+              onFriendsCount={setFriendsCount}
             />
           ) : nav === "chat" ? (
             <ChatScreen
@@ -1075,39 +1177,39 @@ export default function ConsoleShell({
         </div>
       </div>
 
-      <GuideOverlay
-        open={guideOpen}
-        session={session}
-        gameTitle={nowPlaying?.game.title ?? null}
-        emulatorRunning={emulatorRunning}
-        hasNowPlaying={Boolean(nowPlaying)}
-        hotkeyHint={guideHotkeyHint}
-        activeTab={guideTab}
-        onTabChange={setGuideTab}
-        uiVolume={uiVolume}
-        uiMuted={uiMuted}
-        onUiVolumeChange={(v) => {
-          setUiVolumeState(v);
-          void window.retroConsole?.settings?.set({ uiVolume: v });
+      <NotificationsPanel
+        open={notificationsOpen}
+        items={notifications.items}
+        onOpened={() => {
+          notifications.markAllSeen();
         }}
+        onClose={() => {
+          setNotificationsOpen(false);
+          playUiSfx("modalClose");
+        }}
+        onOpenFriends={() => {
+          setNotificationsOpen(false);
+          goNav("friends");
+          setHint("Friends & Chat");
+        }}
+      />
+
+      <SystemPowerMenu
+        open={systemOpen}
+        gameTitle={nowPlaying?.game.title ?? null}
+        canCloseGame={emulatorRunning || Boolean(nowPlaying)}
+        uiMuted={uiMuted}
         onUiMutedChange={(m) => {
           setUiMutedState(m);
           void window.retroConsole?.settings?.set({ muteBootSound: m });
         }}
         onClose={() => {
           playUiSfx("guideClose");
-          closeGuide();
+          closeSystemMenu();
         }}
-        onCloseGame={() => void closeGameFromGuide()}
-        onInviteFriends={() => {
-          setGuideTab("friends");
-          setHint("Invite friends");
-        }}
-        onSwitchProfile={() => void switchProfileFromGuide()}
-        onQuitApp={() => void quitAppFromGuide()}
-        onOpenChat={openChat}
-        onFriendsCount={setFriendsCount}
-        onMedalUnlock={awardMedal}
+        onCloseGame={() => void closeGameFromSystem()}
+        onSwitchProfile={() => void switchProfileFromSystem()}
+        onQuitApp={() => void quitAppFromSystem()}
       />
 
       {nowPlaying && (
@@ -1144,7 +1246,22 @@ export default function ConsoleShell({
         initialCategory={settingsCategory}
         onMedalUnlock={awardMedal}
         onAddGames={() => void addFolder()}
+        onSwitchProfile={() => void switchProfileFromSystem()}
       />
+
+      {exitTip ? (
+        <div className="launch-exit-tip" role="status" aria-live="polite">
+          <p className="launch-exit-tip-title">Playing</p>
+          <p className="launch-exit-tip-body">{exitTip}</p>
+          <button
+            type="button"
+            className="launch-exit-tip-dismiss"
+            onClick={() => setExitTip(null)}
+          >
+            Got it
+          </button>
+        </div>
+      ) : null}
 
       {oskTarget && (
         <OnScreenKeyboard

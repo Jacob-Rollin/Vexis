@@ -146,7 +146,10 @@ export default function AccountMenu({
   async function applyChoice(next: PresenceChoice) {
     const clients = getAppwrite();
     if (!clients || !profile) return;
-    setPresencePreference(session.user.$id, next);
+    // Manual Away must never be auto-cleared by the idle timer.
+    setPresencePreference(session.user.$id, next, {
+      awaySource: next === "away" ? "manual" : null,
+    });
     setChoice(next);
     try {
       const updated = await updateProfileStatus(
@@ -227,7 +230,13 @@ export default function AccountMenu({
             setStatusOpen((v) => !v);
           }}
         >
-          <span>
+          <span className="account-menu-status-label">
+            <span
+              className={`console-status-dot status-${
+                displayChoice === "in_game" ? "in_game" : displayChoice
+              }`}
+              aria-hidden
+            />
             {remoteStatus === "in_game"
               ? "In Game (auto)"
               : statusLabel}
@@ -249,9 +258,7 @@ export default function AccountMenu({
                 className={`account-menu-item is-nested ${choice === s ? "is-active" : ""}`}
                 onClick={() => void applyChoice(s)}
               >
-                <span
-                  className={`console-status-dot status-${s === "away" ? "online" : s}`}
-                />
+                <span className={`console-status-dot status-${s}`} />
                 {CHOICE_LABEL[s]}
               </button>
             ))}
