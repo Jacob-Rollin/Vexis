@@ -1,36 +1,19 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   MedalBadge,
   medalById,
-  getSession,
-  VexisFooter,
   VexisLogo,
-  type AuthSession,
 } from "@retro-gaming/shared";
-import { getAppwrite } from "../lib/appwrite";
 import {
-  DEFAULT_POOL_AVATAR,
   DESKTOP_DOWNLOAD_URL,
   VEXIS_DESKTOP_VERSION,
 } from "../lib/version";
-import AccountPill from "./AccountPill";
-import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ControllerGraphic from "./landing/ControllerGraphic";
 import SquadOnline from "./landing/SquadOnline";
 import TvDashboardMock from "./landing/TvDashboardMock";
-
-type LoadState = "loading" | "ready";
-
-const NAV_LINKS = [
-  { href: "/medals", label: "Medals & VX" },
-  { href: "/multiplayer", label: "Multiplayer" },
-  { href: "/setup", label: "Setup Guide" },
-  { href: "/updates", label: "Updates" },
-] as const;
+import SiteChrome, { useCompanionSession } from "./SiteChrome";
 
 /** Landing strip samples — catalog medals with short gamer labels. */
 const LANDING_MEDAL_STRIP = [
@@ -40,149 +23,11 @@ const LANDING_MEDAL_STRIP = [
 ] as const;
 
 export default function CompanionApp() {
-  const router = useRouter();
-  const [load, setLoad] = useState<LoadState>("loading");
-  const [session, setSession] = useState<AuthSession | null>(null);
-  const [authOpen, setAuthOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<AuthMode>("sign-in");
-  const dialogTitleId = useId();
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const clients = getAppwrite();
-      if (!clients) {
-        if (!cancelled) setLoad("ready");
-        return;
-      }
-      try {
-        const s = await getSession(clients);
-        if (!cancelled) setSession(s);
-      } catch {
-        if (!cancelled) setSession(null);
-      } finally {
-        if (!cancelled) setLoad("ready");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!authOpen) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setAuthOpen(false);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [authOpen]);
-
-  function openAuth(mode: AuthMode) {
-    setAuthMode(mode);
-    setAuthOpen(true);
-  }
-
-  function onAuthed(next: AuthSession) {
-    setSession(next);
-    setAuthOpen(false);
-    router.push("/profile");
-  }
+  const { session } = useCompanionSession();
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(9,9,11,0.92)] backdrop-blur-md text-[#F8FAFC]">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-5 md:gap-5 md:px-8">
-          <a href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Vexis home">
-            <VexisLogo variant="dark" layout="mark" size="sm" />
-            <span
-              className="text-[1.05rem] font-bold tracking-tight text-[#F8FAFC]"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              Vexis
-            </span>
-          </a>
-
-          <nav
-            className="ml-auto hidden items-center gap-5 text-[0.78rem] font-semibold text-[#94A3B8] lg:flex"
-            aria-label="Primary"
-          >
-            {NAV_LINKS.map((link) =>
-              link.href.startsWith("/") ? (
-                <Link key={link.href} href={link.href} className="transition hover:text-[#F8FAFC]">
-                  {link.label}
-                </Link>
-              ) : (
-                <a key={link.href} href={link.href} className="transition hover:text-[#F8FAFC]">
-                  {link.label}
-                </a>
-              ),
-            )}
-          </nav>
-
-          <div className="ml-auto flex items-center justify-end gap-2 sm:gap-3 lg:ml-4">
-            <a
-              href={DESKTOP_DOWNLOAD_URL}
-              className="vx-cta hidden !px-3.5 !py-2 !text-[0.78rem] md:inline-flex"
-            >
-              Get Vexis
-            </a>
-            {load === "ready" && session ? (
-              <AccountPill
-                session={session}
-                onSessionChange={setSession}
-                avatarFallbackSrc={DEFAULT_POOL_AVATAR}
-                tone="console"
-              />
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="vx-ghost site-chrome-ghost-dark"
-                  onClick={() => openAuth("sign-in")}
-                  disabled={load === "loading"}
-                >
-                  Sign in
-                </button>
-                <button
-                  type="button"
-                  className="vx-ghost site-chrome-ghost-dark hidden !border-[#6366F1] !text-[#C7D2FE] md:inline-flex"
-                  onClick={() => openAuth("sign-up")}
-                  disabled={load === "loading"}
-                >
-                  Sign up
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-        <nav
-          className="flex gap-4 overflow-x-auto border-t border-white/10 px-5 py-2 text-[0.72rem] font-semibold text-[#94A3B8] lg:hidden"
-          aria-label="Sections"
-        >
-          {NAV_LINKS.map((link) =>
-            link.href.startsWith("/") ? (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="shrink-0 transition hover:text-[#F8FAFC]"
-              >
-                {link.label}
-              </Link>
-            ) : (
-              <a
-                key={link.href}
-                href={link.href}
-                className="shrink-0 transition hover:text-[#F8FAFC]"
-              >
-                {link.label}
-              </a>
-            ),
-          )}
-        </nav>
-      </header>
-
-      <main className="flex-1">
+    <SiteChrome active="home">
+      <main>
         <section className="relative isolate overflow-hidden bg-[var(--medal-obsidian)]">
           <div
             className="hero-media-motion absolute inset-0 -z-10"
@@ -395,61 +240,6 @@ export default function CompanionApp() {
           </div>
         </section>
       </main>
-
-      <VexisFooter
-        id="legal"
-        variant="dark"
-        version={VEXIS_DESKTOP_VERSION}
-        downloadHref={DESKTOP_DOWNLOAD_URL}
-        signedIn={Boolean(session?.user)}
-      />
-
-      {authOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
-          role="presentation"
-          onClick={() => setAuthOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={dialogTitleId}
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[16px] border border-[var(--line)] bg-[var(--surf)] p-6 shadow-[var(--shadow)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="relative mb-5">
-              <button
-                type="button"
-                className="vx-ghost absolute right-0 top-0 !px-2.5 !py-1.5"
-                onClick={() => setAuthOpen(false)}
-                aria-label="Close"
-              >
-                Close
-              </button>
-              <div className="flex flex-col items-center text-center">
-                <VexisLogo
-                  variant="light"
-                  layout="mark"
-                  size="md"
-                  className="mx-auto"
-                />
-                <h2
-                  id={dialogTitleId}
-                  className="mt-3 text-xl font-bold tracking-tight"
-                  style={{ fontFamily: "var(--font-display)" }}
-                >
-                  {authMode === "sign-up" ? "Sign up" : "Sign in"}
-                </h2>
-              </div>
-            </div>
-            <AuthPanel
-              key={authMode}
-              initialMode={authMode}
-              onAuthed={onAuthed}
-            />
-          </div>
-        </div>
-      )}
-    </div>
+    </SiteChrome>
   );
 }
