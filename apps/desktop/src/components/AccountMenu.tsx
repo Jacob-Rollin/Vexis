@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import {
   VxProfileHeader,
-  signOut,
   updateProfileStatus,
   type AuthSession,
   type ProfileStatus,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { formatGamertag } from "../lib/identity";
+import {
+  getPresencePreference,
+  setPresencePreference,
+  type PresenceChoice,
+} from "../lib/presencePreference";
 
 type Props = {
   open: boolean;
@@ -18,13 +22,26 @@ type Props = {
   onOpenSettings: () => void;
   /** Local pool avatar when Appwrite avatar_url is empty. */
   avatarFallbackSrc?: string | null;
+  /** Soft switch — Who's Playing without deleting the session. */
+  onSwitchProfile?: () => void;
 };
 
-const STATUS_LABEL: Record<ProfileStatus, string> = {
-  online: "Appear online",
-  in_game: "Appear in game",
-  offline: "Appear offline",
+const CHOICE_LABEL: Record<PresenceChoice, string> = {
+  online: "Online",
+  away: "Away",
+  offline: "Appear Offline",
 };
+
+/**
+ * Map UI presence choice → Appwrite status.
+ * Away is stored as online remotely until the schema gains `away`;
+ * local preference keeps the Away label on this client.
+ * In Game is never offered here — set automatically on Play.
+ */
+function choiceToStatus(choice: PresenceChoice): ProfileStatus {
+  if (choice === "offline") return "offline";
+  return "online";
+}
 
 export default function AccountMenu({
   open,
@@ -34,6 +51,7 @@ export default function AccountMenu({
   onOpenProfile,
   onOpenSettings,
   avatarFallbackSrc = null,
+  onSwitchProfile,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [statusOpen, setStatusOpen] = useState(false);
@@ -42,15 +60,16 @@ export default function AccountMenu({
     profile?.display_name ||
     profile?.username ||
     session.user.name ||
-    session.user.email;
+    "Player";
   const tag = formatGamertag(profile?.username || display, session.user.$id);
-  const status = profile?.status ?? "offline";
-  const realName =
-    profile?.display_name &&
-    profile.username &&
-    profile.display_name !== profile.username
-      ? profile.display_name
-      : session.user.email || null;
+  const remoteStatus = profile?.status ?? "offline";
+  const [choice, setChoice] = useState<PresenceChoice>(() =>
+    getPresencePreference(session.user.$id, remoteStatus),
+  );
+
+  useEffect(() => {
+    setChoice(getPresencePreference(session.user.$id, remoteStatus));
+  }, [session.user.$id, remoteStatus, open]);
 
   useEffect(() => {
     if (!open) {
@@ -108,7 +127,6 @@ export default function AccountMenu({
     };
   }, [open, onClose, statusOpen]);
 
-  // Focus first menuitem when the menu opens (console + keyboard).
   useEffect(() => {
     if (!open) return;
     const id = window.requestAnimationFrame(() => {
@@ -122,29 +140,33 @@ export default function AccountMenu({
 
   if (!open) return null;
 
-  async function setStatus(next: ProfileStatus) {
+  const displayChoice: PresenceChoice | "in_game" =
+    remoteStatus === "in_game" ? "in_game" : choice;
+
+  async function applyChoice(next: PresenceChoice) {
     const clients = getAppwrite();
     if (!clients || !profile) return;
+    setPresencePreference(session.user.$id, next);
+    setChoice(next);
     try {
-      const updated = await updateProfileStatus(clients, profile.id, next);
+      const updated = await updateProfileStatus(
+        clients,
+        profile.id,
+        choiceToStatus(next),
+      );
       onSessionChange({ user: session.user, profile: updated });
       setStatusOpen(false);
     } catch {
       // Presence is best-effort.
+      setStatusOpen(false);
     }
-  }
-
-  async function handleSignOut() {
-    const clients = getAppwrite();
-    if (!clients) {
-      onSessionChange(null);
-      return;
-    }
-    await signOut(clients);
-    onSessionChange(null);
   }
 
   const avatarSrc = profile?.avatar_url || avatarFallbackSrc || null;
+  const statusLabel =
+    displayChoice === "in_game"
+      ? "In Game"
+      : CHOICE_LABEL[displayChoice];
 
   return (
     <div
@@ -156,8 +178,8 @@ export default function AccountMenu({
     >
       <header className="account-menu-header">
         <VxProfileHeader
-          displayName={tag.replace(/^@/, "") || display || "Player"}
-          username={realName || display}
+          displayName={tag.replace(/^@/, "") || display}
+          username={`VX ${profile?.vx_score ?? 0} · Sync ${profile?.sync_level ?? 1}`}
           avatarUrl={avatarSrc}
           vxScore={profile?.vx_score ?? 0}
           syncLevel={profile?.sync_level ?? 1}
@@ -190,7 +212,7 @@ export default function AccountMenu({
             onClose();
           }}
         >
-          My account
+          Settings
         </button>
         <button
           type="button"
@@ -199,30 +221,38 @@ export default function AccountMenu({
           data-console-focus="account-status-toggle"
           className={`account-menu-item account-menu-item-expand ${statusOpen ? "is-expanded" : ""}`}
           aria-expanded={statusOpen}
-          onClick={() => setStatusOpen((v) => !v)}
+          disabled={remoteStatus === "in_game"}
+          onClick={() => {
+            if (remoteStatus === "in_game") return;
+            setStatusOpen((v) => !v);
+          }}
         >
-          <span>{STATUS_LABEL[status]}</span>
+          <span>
+            {remoteStatus === "in_game"
+              ? "In Game (auto)"
+              : statusLabel}
+          </span>
           <span className="account-menu-chevron" aria-hidden>
             {statusOpen ? "▴" : "▾"}
           </span>
         </button>
 
-        {statusOpen && (
+        {statusOpen && remoteStatus !== "in_game" && (
           <div className="account-menu-status-list" role="group">
-            {(["online", "in_game", "offline"] as ProfileStatus[]).map((s) => (
+            {(["online", "away", "offline"] as PresenceChoice[]).map((s) => (
               <button
                 key={s}
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
                 data-console-focus={`account-status-${s}`}
-                className={`account-menu-item is-nested ${status === s ? "is-active" : ""}`}
-                onClick={() => void setStatus(s)}
+                className={`account-menu-item is-nested ${choice === s ? "is-active" : ""}`}
+                onClick={() => void applyChoice(s)}
               >
-                <span className={`console-status-dot status-${s}`} />
-                {s === "in_game"
-                  ? "In game"
-                  : s.charAt(0).toUpperCase() + s.slice(1)}
+                <span
+                  className={`console-status-dot status-${s === "away" ? "online" : s}`}
+                />
+                {CHOICE_LABEL[s]}
               </button>
             ))}
           </div>
@@ -230,16 +260,21 @@ export default function AccountMenu({
 
         <div className="account-menu-divider" />
 
-        <button
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          data-console-focus="account-signout"
-          className="account-menu-item"
-          onClick={() => void handleSignOut()}
-        >
-          Sign out
-        </button>
+        {onSwitchProfile ? (
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            data-console-focus="account-switch-profile"
+            className="account-menu-item"
+            onClick={() => {
+              onClose();
+              onSwitchProfile();
+            }}
+          >
+            Switch profile
+          </button>
+        ) : null}
       </div>
     </div>
   );

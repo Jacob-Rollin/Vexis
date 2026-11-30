@@ -118,7 +118,11 @@ function applyFullscreenOnLaunch(win: BrowserWindow, want: boolean) {
   setTimeout(apply, 250);
 }
 
-/** Bring Vexis back to the foreground (after RetroArch exits / Guide). */
+/**
+ * Bring Vexis back to the foreground (after RetroArch exits / Guide).
+ * Best-effort vs Steam BPM / Game Bar stealing focus — flash always-on-top
+ * briefly so we don't land minimized behind Steam after a Guide press.
+ */
 function restoreVexisShell(): void {
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
@@ -128,7 +132,16 @@ function restoreVexisShell(): void {
 
   if (win.isMinimized()) win.restore();
   win.show();
+  win.moveTop();
   win.focus();
+  try {
+    win.setAlwaysOnTop(true, "screen-saver");
+    setTimeout(() => {
+      if (!win.isDestroyed()) win.setAlwaysOnTop(false);
+    }, 400);
+  } catch {
+    // Some hosts reject always-on-top levels — focus/show still help.
+  }
   if (wantFullscreen) {
     applyFullscreenOnLaunch(win, true);
   }
@@ -184,7 +197,7 @@ function createWindow() {
     height: 800,
     minWidth: 960,
     minHeight: 600,
-    backgroundColor: "#070a0f",
+    backgroundColor: "#09090b",
     title: "Vexis",
     icon: loadAppIcon(),
     autoHideMenuBar: true,

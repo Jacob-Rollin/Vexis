@@ -1,16 +1,16 @@
 import { useMemo, useState } from "react";
 import {
+  MedalBadge,
   MedalsShowcase,
   SYSTEM_MEDALS_SEED,
+  medalById,
   signOut,
-  updateProfile,
-  updateProfileStatus,
   uploadAvatar,
   VxProfileHeader,
   type AuthSession,
-  type ProfileStatus,
 } from "@retro-gaming/shared";
 import AvatarPicker from "../components/AvatarPicker";
+import ProfileEditModal from "../components/ProfileEditModal";
 import {
   avatarById,
   avatarFileFromPool,
@@ -20,30 +20,30 @@ import {
 } from "../lib/avatars";
 import { getAppwrite } from "../lib/appwrite";
 import { copyText, formatGamertag } from "../lib/identity";
+import {
+  getPresencePreference,
+} from "../lib/presencePreference";
 
 type Props = {
   session: AuthSession;
   onSessionChange: (session: AuthSession | null) => void;
   friendsCount?: number;
   onMedalUnlock?: (medalId: string) => void;
+  onSwitchProfile?: () => void;
 };
-
-const STATUSES: ProfileStatus[] = ["online", "in_game", "offline"];
 
 export default function AccountScreen({
   session,
   onSessionChange,
   friendsCount = 0,
   onMedalUnlock,
+  onSwitchProfile,
 }: Props) {
   const { user, profile } = session;
   const [localProfile, setLocalProfile] = useState(profile);
-  const [displayName, setDisplayName] = useState(
-    profile?.display_name || profile?.username || "",
-  );
-  const [bio, setBio] = useState(profile?.bio || "");
   const [poolId, setPoolId] = useState<string | null>(getSavedAvatarId());
   const [showPicker, setShowPicker] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,15 +53,12 @@ export default function AccountScreen({
     localProfile?.display_name ||
     localProfile?.username ||
     user.name ||
-    user.email;
+    "Player";
   const tag = formatGamertag(localProfile?.username || display, user.$id);
   const poolAvatar = avatarById(poolId);
   const avatarSrc = localProfile?.avatar_url || poolAvatar?.src || null;
 
   const unlockedIds = useMemo(() => {
-    // Showcase uses local seed until listUserMedals refresh is wired into shell;
-    // unlocked set is inferred from VX progress events via session profile medals toast.
-    // For now show empty unlocked unless we track via a soft local cache.
     try {
       const raw = window.localStorage.getItem(`vexis.medals.unlocked.${user.$id}`);
       if (!raw) return new Set<string>();
@@ -71,6 +68,19 @@ export default function AccountScreen({
       return new Set<string>();
     }
   }, [user.$id, localProfile?.vx_score]);
+
+  const pinnedMedals = (localProfile?.pinned_medals ?? [])
+    .map((id) => medalById(id))
+    .filter(Boolean);
+
+  const presenceLabel = (() => {
+    const status = localProfile?.status ?? "offline";
+    if (status === "in_game") return "In Game";
+    const choice = getPresencePreference(user.$id, status);
+    if (choice === "away") return "Away";
+    if (choice === "offline") return "Appear Offline";
+    return "Online";
+  })();
 
   function rememberUnlock(medalId: string) {
     try {
@@ -94,48 +104,6 @@ export default function AccountScreen({
     try {
       await signOut(clients);
       onSessionChange(null);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleStatus(status: ProfileStatus) {
-    const clients = getAppwrite();
-    if (!clients || !localProfile) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await updateProfileStatus(clients, localProfile.id, status);
-      setLocalProfile(next);
-      onSessionChange({ user, profile: next });
-    } catch (err) {
-      setError(formatErr(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSaveIdentity() {
-    const clients = getAppwrite();
-    if (!clients || !localProfile) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await updateProfile(clients, localProfile.id, {
-        display_name: displayName.trim() || null,
-        bio: bio.trim() || null,
-      });
-      setLocalProfile(next);
-      onSessionChange({ user, profile: next });
-      setNotice("Profile saved.");
-      const customName =
-        Boolean(next.display_name?.trim()) &&
-        next.display_name !== next.username;
-      if (customName || next.bio?.trim()) {
-        rememberUnlock("sys_profile_bio");
-      }
-    } catch (err) {
-      setError(formatErr(err));
     } finally {
       setBusy(false);
     }
@@ -194,7 +162,7 @@ export default function AccountScreen({
   }
 
   return (
-    <div className="screen-pad animate-fade-up">
+    <div className="screen-pad animate-fade-up account-profile-screen">
       <VxProfileHeader
         displayName={display || "Player"}
         username={copied ? "Copied!" : tag}
@@ -203,6 +171,15 @@ export default function AccountScreen({
         syncLevel={localProfile?.sync_level ?? 1}
       >
         <div className="vx-profile-actions">
+          <button
+            type="button"
+            className="console-cta"
+            data-console-focus="account-edit-profile"
+            onClick={() => setEditOpen(true)}
+            disabled={busy || !localProfile}
+          >
+            Edit profile
+          </button>
           <button
             type="button"
             className="console-ghost-btn"
@@ -215,15 +192,28 @@ export default function AccountScreen({
           <button
             type="button"
             className="console-ghost-btn"
+            data-console-focus="account-copy-id"
             onClick={() => void copyTag()}
             title="Copy Vexis ID"
           >
             Copy ID
           </button>
+          {onSwitchProfile ? (
+            <button
+              type="button"
+              className="console-ghost-btn"
+              data-console-focus="account-switch"
+              onClick={onSwitchProfile}
+              disabled={busy}
+            >
+              Switch profile
+            </button>
+          ) : null}
           <button
             type="button"
             className="console-ghost-btn"
-            onClick={handleSignOut}
+            data-console-focus="account-signout"
+            onClick={() => void handleSignOut()}
             disabled={busy}
           >
             Sign out
@@ -232,9 +222,51 @@ export default function AccountScreen({
       </VxProfileHeader>
 
       <p className="mt-3 text-sm text-console-muted">
-        {friendsCount} friend{friendsCount === 1 ? "" : "s"} · status{" "}
-        {(localProfile?.status ?? "offline").replace("_", " ")}
+        {friendsCount} friend{friendsCount === 1 ? "" : "s"} · {presenceLabel}
       </p>
+
+      {localProfile?.bio ? (
+        <section className="account-bio-block mt-6">
+          <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+            Bio
+          </h2>
+          <p className="account-bio-text">{localProfile.bio}</p>
+        </section>
+      ) : (
+        <p className="mt-6 text-sm text-console-dim">
+          No bio yet — Edit profile to add one.
+        </p>
+      )}
+
+      <section className="mt-8">
+        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+          Pinned Medals
+        </h2>
+        {pinnedMedals.length === 0 ? (
+          <p className="text-sm text-console-muted">
+            Pin up to 3 Medals from Edit profile.
+          </p>
+        ) : (
+          <ul className="account-pinned-medals">
+            {pinnedMedals.map((medal) =>
+              medal ? (
+                <li key={medal.id} className="account-pinned-medal">
+                  <MedalBadge
+                    medalId={medal.id}
+                    iconName={medal.icon_name}
+                    tier={medal.tier}
+                    size={22}
+                  />
+                  <div>
+                    <p className="account-pinned-title">{medal.title}</p>
+                    <p className="account-pinned-meta">+{medal.vx_value} VX</p>
+                  </div>
+                </li>
+              ) : null,
+            )}
+          </ul>
+        )}
+      </section>
 
       {showPicker && (
         <section className="mb-10 mt-6 rounded-[var(--console-radius-lg)] border border-[var(--console-border)] bg-[rgba(24,27,33,0.85)] p-5">
@@ -266,71 +298,12 @@ export default function AccountScreen({
         </section>
       )}
 
-      <section className="mb-10 mt-8">
-        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-          Presence
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          {STATUSES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              disabled={busy || !localProfile}
-              className={`console-status-chip ${localProfile?.status === s ? "is-active" : ""}`}
-              onClick={() => handleStatus(s)}
-            >
-              <span className={`console-status-dot status-${s}`} />
-              {s.replace("_", " ")}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="mb-10 max-w-lg">
-        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-          Identity
-        </h2>
-        <div className="flex flex-col gap-3">
-          <label className="console-field">
-            <span className="mb-1 block text-xs text-console-muted">
-              Display name
-            </span>
-            <input
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={64}
-              disabled={!localProfile || busy}
-              data-console-focus="account-display-name"
-            />
-          </label>
-          <label className="console-field">
-            <span className="mb-1 block text-xs text-console-muted">Bio</span>
-            <textarea
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              maxLength={280}
-              rows={3}
-              disabled={!localProfile || busy}
-              data-console-focus="account-bio"
-              className="w-full resize-y rounded-[var(--console-radius-md)] border border-[var(--console-border)] bg-[rgba(11,13,16,0.65)] px-3 py-2 text-sm"
-            />
-          </label>
-          <button
-            type="button"
-            className="console-cta self-start"
-            onClick={() => void handleSaveIdentity()}
-            disabled={busy || !localProfile}
-            data-console-focus="account-save-identity"
-          >
-            Save
-          </button>
-        </div>
-      </section>
-
-      <MedalsShowcase
-        catalog={[...SYSTEM_MEDALS_SEED]}
-        unlockedIds={unlockedIds}
-      />
+      <div className="mt-10">
+        <MedalsShowcase
+          catalog={[...SYSTEM_MEDALS_SEED]}
+          unlockedIds={unlockedIds}
+        />
+      </div>
 
       {notice && (
         <p className="mt-4 text-sm text-console-brand-bright" role="status">
@@ -348,6 +321,17 @@ export default function AccountScreen({
           on sign-up.
         </p>
       )}
+
+      <ProfileEditModal
+        open={editOpen}
+        session={{ user, profile: localProfile }}
+        onClose={() => setEditOpen(false)}
+        onSessionChange={(next) => {
+          setLocalProfile(next.profile);
+          onSessionChange(next);
+        }}
+        onMedalUnlock={(id) => rememberUnlock(id)}
+      />
     </div>
   );
 }
