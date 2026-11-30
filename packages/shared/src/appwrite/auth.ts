@@ -37,6 +37,9 @@ type ProfileDoc = Models.Document & {
   vx_score?: number | null;
   sync_level?: number | null;
   pinned_medals?: string[] | null;
+  banner_theme?: string | null;
+  favorite_system?: string | null;
+  is_founder?: boolean | null;
 };
 
 function mapPinnedMedals(raw: unknown): string[] {
@@ -49,6 +52,10 @@ function mapPinnedMedals(raw: unknown): string[] {
 
 function mapProfile(doc: Models.Document): Profile {
   const d = doc as ProfileDoc;
+  const banner =
+    typeof d.banner_theme === "string" && d.banner_theme.trim()
+      ? d.banner_theme.trim()
+      : "indigo-horizon";
   return {
     id: d.$id,
     username: String(d.username ?? ""),
@@ -63,6 +70,12 @@ function mapProfile(doc: Models.Document): Profile {
     vx_score: Number(d.vx_score ?? 0),
     sync_level: Math.max(1, Number(d.sync_level ?? 1)),
     pinned_medals: mapPinnedMedals(d.pinned_medals),
+    banner_theme: banner,
+    favorite_system:
+      typeof d.favorite_system === "string" && d.favorite_system.trim()
+        ? d.favorite_system.trim()
+        : null,
+    is_founder: Boolean(d.is_founder),
     created_at: d.$createdAt,
     updated_at: d.$updatedAt,
   };
@@ -140,7 +153,11 @@ export async function signOut(clients: AppwriteClients): Promise<void> {
         clients.databaseId,
         APPWRITE_COLLECTIONS.profiles,
         profile.id,
-        { status: "offline" },
+        {
+          status: "offline",
+          current_game_title: null,
+          current_console: null,
+        },
       );
     }
   } catch {
