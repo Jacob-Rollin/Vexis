@@ -66,6 +66,7 @@ export {
   sendDirectMessage,
   createGameSession,
   endGameSession,
+  deactivateActiveSessionsForHost,
   searchGamesLibrary,
   listGamesLibrary,
 } from "./appwrite/social";
@@ -137,11 +138,35 @@ export {
   PIONEER_MEDAL_ID,
   MEDAL_TIER_COLORS,
   MEDAL_TIER_VX,
+  MEDAL_TIER_SHORT,
   MEDAL_INDIGO,
   CATALOG_ONLY_MEDAL_IDS,
   medalById,
   computeSyncLevel,
+  computeVxFromMedals,
 } from "./medals/catalog";
+
+export {
+  IN_GAME_STALE_MS,
+  resolvePresence,
+} from "./presence";
+export type { ResolvedPresence } from "./presence";
+
+export {
+  PROFILE_BANNER_THEMES,
+  DEFAULT_BANNER_THEME,
+  normalizeBannerTheme,
+} from "./profile/bannerThemes";
+export type { ProfileBannerThemeId } from "./profile/bannerThemes";
+
+export {
+  discriminatorFromId,
+  formatFriendTag,
+  formatGamertag,
+  copyText,
+  isVexisFounder,
+  FAVORITE_SYSTEM_OPTIONS,
+} from "./profile/identity";
 
 export {
   listMedalsCatalog,

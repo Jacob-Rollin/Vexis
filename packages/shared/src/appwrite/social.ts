@@ -26,6 +26,9 @@ type ProfileDoc = Models.Document & {
   vx_score?: number | null;
   sync_level?: number | null;
   pinned_medals?: string[] | null;
+  banner_theme?: string | null;
+  favorite_system?: string | null;
+  is_founder?: boolean | null;
 };
 
 type FriendshipDoc = Models.Document & {
@@ -68,6 +71,10 @@ function mapPinnedMedals(raw: unknown): string[] {
 
 function mapProfile(doc: Models.Document): Profile {
   const d = doc as ProfileDoc;
+  const banner =
+    typeof d.banner_theme === "string" && d.banner_theme.trim()
+      ? d.banner_theme.trim()
+      : "indigo-horizon";
   return {
     id: d.$id,
     username: String(d.username ?? ""),
@@ -82,6 +89,12 @@ function mapProfile(doc: Models.Document): Profile {
     vx_score: Number(d.vx_score ?? 0),
     sync_level: Math.max(1, Number(d.sync_level ?? 1)),
     pinned_medals: mapPinnedMedals(d.pinned_medals),
+    banner_theme: banner,
+    favorite_system:
+      typeof d.favorite_system === "string" && d.favorite_system.trim()
+        ? d.favorite_system.trim()
+        : null,
+    is_founder: Boolean(d.is_founder),
     created_at: d.$createdAt,
     updated_at: d.$updatedAt,
   };
@@ -149,6 +162,9 @@ export type ProfilePatch = {
   ra_username?: string | null;
   /** Up to 3 Medal catalog ids for the public showcase. */
   pinned_medals?: string[];
+  banner_theme?: string | null;
+  favorite_system?: string | null;
+  is_founder?: boolean;
 };
 
 /** Patch owner profile fields (presence, avatar URL, display name, RA username). */
@@ -277,7 +293,9 @@ export async function listVxLeaderboard(
   }
 }
 
-/** Active party stubs from `game_sessions` (empty if collection unavailable). */
+const STALE_SESSION_MS = 4 * 60 * 60 * 1000;
+
+/** Active lobbies from `game_sessions` — newest per host, drop stale (>4h). */
 export async function listActiveGameSessions(
   clients: AppwriteClients,
   limit = 24,
@@ -289,12 +307,59 @@ export async function listActiveGameSessions(
       [
         Query.equal("is_active", true),
         Query.orderDesc("$createdAt"),
-        Query.limit(limit),
+        // Over-fetch so host dedupe still fills `limit`.
+        Query.limit(Math.min(100, Math.max(limit * 4, limit))),
       ],
     );
-    return list.documents.map(mapSession);
+    const cutoff = Date.now() - STALE_SESSION_MS;
+    const seenHosts = new Set<string>();
+    const fresh: GameSession[] = [];
+    for (const doc of list.documents) {
+      const session = mapSession(doc);
+      const created = session.created_at
+        ? Date.parse(session.created_at)
+        : NaN;
+      if (Number.isFinite(created) && created < cutoff) continue;
+      if (!session.host_id || seenHosts.has(session.host_id)) continue;
+      seenHosts.add(session.host_id);
+      fresh.push(session);
+      if (fresh.length >= limit) break;
+    }
+    return fresh;
   } catch {
     return [];
+  }
+}
+
+/** Mark every active session for a host inactive (avoids duplicate lobbies). */
+export async function deactivateActiveSessionsForHost(
+  clients: AppwriteClients,
+  hostId: string,
+): Promise<void> {
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.game_sessions,
+      [
+        Query.equal("host_id", hostId),
+        Query.equal("is_active", true),
+        Query.limit(50),
+      ],
+    );
+    await Promise.all(
+      list.documents.map((doc) =>
+        clients.databases
+          .updateDocument(
+            clients.databaseId,
+            APPWRITE_COLLECTIONS.game_sessions,
+            doc.$id,
+            { is_active: false },
+          )
+          .catch(() => null),
+      ),
+    );
+  } catch {
+    // Best-effort — create still proceeds.
   }
 }
 
@@ -456,11 +521,12 @@ export type CreateGameSessionInput = {
   maxPlayers?: number;
 };
 
-/** Record a local launch as an active game_session (party stub). */
+/** Record a local launch as an active lobby (closes any prior lobbies for host). */
 export async function createGameSession(
   clients: AppwriteClients,
   input: CreateGameSessionInput,
 ): Promise<GameSession> {
+  await deactivateActiveSessionsForHost(clients, input.hostId);
   const doc = await clients.databases.createDocument(
     clients.databaseId,
     APPWRITE_COLLECTIONS.game_sessions,

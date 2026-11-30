@@ -28,8 +28,7 @@ type Props = {
 };
 
 /**
- * Translucent Xbox/PS-style button-prompt bar.
- * Glyphs follow the connected pad family; labels update by shell screen.
+ * Persistent BPM-style prompt bar: Guide/MENU left, face buttons right.
  */
 export default function ButtonPromptFooter({
   screen,
@@ -40,19 +39,31 @@ export default function ButtonPromptFooter({
   if (hidden) return null;
 
   const keys = padHintLabels(padFamily);
-  const prompts = promptsForScreen(screen, keys);
+  const { left, right } = promptsForScreen(screen, keys);
 
   return (
-    <footer className="button-prompt-footer" aria-label="Controller prompts">
-      <div className="button-prompt-bar">
-        {prompts.map((p) => (
-          <span key={`${p.glyph}-${p.label}`} className="button-prompt-item">
-            <kbd className="button-prompt-glyph" data-pad={padFamily}>
-              {p.glyph}
-            </kbd>
-            <span className="button-prompt-label">{p.label}</span>
-          </span>
-        ))}
+    <footer className="button-prompt-footer is-bpm" aria-label="Controller prompts">
+      <div className="button-prompt-bar is-bpm">
+        <div className="button-prompt-cluster is-left">
+          {left.map((p) => (
+            <span key={`${p.glyph}-${p.label}`} className="button-prompt-item">
+              <kbd className="button-prompt-glyph" data-pad={padFamily}>
+                {p.glyph}
+              </kbd>
+              <span className="button-prompt-label">{p.label}</span>
+            </span>
+          ))}
+        </div>
+        <div className="button-prompt-cluster is-right">
+          {right.map((p) => (
+            <span key={`${p.glyph}-${p.label}`} className="button-prompt-item">
+              <kbd className="button-prompt-glyph" data-pad={padFamily}>
+                {p.glyph}
+              </kbd>
+              <span className="button-prompt-label">{p.label}</span>
+            </span>
+          ))}
+        </div>
       </div>
       {status ? (
         <p className="sr-only" aria-live="polite">
@@ -66,86 +77,99 @@ export default function ButtonPromptFooter({
 function promptsForScreen(
   screen: PromptScreen,
   keys: ReturnType<typeof padHintLabels>,
-): Prompt[] {
+): { left: Prompt[]; right: Prompt[] } {
+  const menu: Prompt = { glyph: keys.guide, label: "Menu" };
+
   switch (screen) {
     case "detail":
-      return [
-        { glyph: keys.confirm, label: "Launch" },
-        { glyph: keys.back, label: "Back" },
-        { glyph: keys.shoulders, label: "Tabs" },
-        { glyph: keys.guide, label: "Guide" },
-      ];
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.confirm, label: "Launch" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
     case "library":
-      return [
-        { glyph: keys.confirm, label: "Open" },
-        { glyph: keys.back, label: "Back" },
-        { glyph: keys.shoulders, label: "Tabs" },
-        { glyph: keys.guide, label: "Guide" },
-      ];
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.shoulders, label: "Tabs" },
+          { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
     case "guide":
-      return [
-        { glyph: keys.confirm, label: "Select" },
-        { glyph: keys.back, label: "Close" },
-        { glyph: keys.guide, label: "Close" },
-      ];
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
     case "friends":
-      return [
-        { glyph: keys.confirm, label: "Chat" },
-        { glyph: keys.back, label: "Close" },
-        { glyph: keys.shoulders, label: "Tabs" },
-        { glyph: keys.guide, label: "Guide" },
-      ];
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.confirm, label: "Chat" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
     case "settings":
-      return [
-        { glyph: keys.confirm, label: "Toggle" },
-        { glyph: keys.back, label: "Close" },
-        { glyph: keys.shoulders, label: "Tabs" },
-      ];
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
     case "chat":
-      return [
-        { glyph: keys.confirm, label: "Select" },
-        { glyph: keys.back, label: "Home" },
-        { glyph: keys.shoulders, label: "Tabs" },
-        { glyph: keys.guide, label: "Guide" },
-      ];
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.confirm, label: "Send" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
     case "account":
-      return [
-        { glyph: keys.confirm, label: "Select" },
-        { glyph: keys.back, label: "Home" },
-        { glyph: keys.shoulders, label: "Tabs" },
-        { glyph: keys.guide, label: "Guide" },
-      ];
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
     case "playing":
-      return [
-        { glyph: keys.guide, label: "Guide menu" },
-        { glyph: "Select+Start", label: "Exit game" },
-      ];
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.guide, label: "Quick Access" },
+          { glyph: "Ctrl+Shift+G", label: "Exit game" },
+        ],
+      };
     case "wizard":
-      return [
-        { glyph: keys.confirm, label: "Continue" },
-        { glyph: keys.back, label: "Back" },
-      ];
+      return {
+        left: [],
+        right: [
+          { glyph: keys.confirm, label: "Next" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
     case "osk":
-      return [
-        { glyph: keys.confirm, label: "Key" },
-        { glyph: keys.back, label: "Close" },
-      ];
-    case "home":
+      return {
+        left: [],
+        right: [
+          { glyph: keys.confirm, label: "Type" },
+          { glyph: keys.back, label: "Close" },
+        ],
+      };
     default:
-      return [
-        { glyph: keys.confirm, label: "Select" },
-        { glyph: keys.back, label: "Back" },
-        { glyph: faceY(keys), label: "Friends" },
-        { glyph: keys.shoulders, label: "Tabs" },
-        { glyph: keys.guide, label: "Guide" },
-      ];
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.shoulders, label: "Tabs" },
+          { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
   }
-}
-
-/** Y / △ face label (Guide fallback also opens Friends via Guide). */
-function faceY(keys: ReturnType<typeof padHintLabels>): string {
-  // padHintLabels.guide is "Guide / Y" or "PS / △" — extract the face glyph.
-  if (keys.guide.includes("△")) return "△";
-  if (keys.guide.includes("Y")) return "Y";
-  return "Y";
 }

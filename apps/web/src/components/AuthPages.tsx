@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -8,6 +8,7 @@ import {
   DEFAULT_AVATAR_SRC,
   VexisAvatar,
   VexisLogo,
+  getSession,
   requestMedalAward,
   resolveAvatarSrc,
   signIn,
@@ -57,6 +58,25 @@ export default function AuthPages({ mode }: Props) {
     AVATAR_POOL.find((a) => a.id === avatarId) ?? AVATAR_POOL[0] ?? null;
   const previewSrc = selected?.src ?? DEFAULT_AVATAR_SRC;
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const clients = getAppwrite();
+      if (!clients) return;
+      try {
+        const session = await getSession(clients);
+        if (!cancelled && session?.user) {
+          router.replace("/profile");
+        }
+      } catch {
+        /* not signed in */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const clients = getAppwrite();
@@ -100,14 +120,19 @@ export default function AuthPages({ mode }: Props) {
     <SiteChrome active="none" tone="light">
       <main className="auth-page">
         <div className="auth-page-panel">
-          <div className="auth-page-brand">
-            <VexisLogo variant="light" layout="mark" size="md" />
+          <div className="auth-page-brand flex flex-col items-center">
+            <VexisLogo
+              variant="light"
+              layout="mark"
+              size="md"
+              className="mx-auto"
+            />
             <h1 style={{ fontFamily: "var(--font-display)" }}>
               {isSignup ? "Join Vexis" : "Welcome back"}
             </h1>
             <p>
               {isSignup
-                ? "Pick a starter avatar, create your Appwrite profile, and sync Medals to the Windows console."
+                ? "Pick a starter avatar, create your Vexis profile, and sync Medals to your Windows console."
                 : "Sign in with your Appwrite account to open your profile, Medals, and friends."}
             </p>
           </div>
@@ -127,7 +152,7 @@ export default function AuthPages({ mode }: Props) {
                     </div>
                   </div>
                   <div
-                    className="avatar-pool-grid auth-avatar-grid"
+                    className="avatar-pool-grid auth-avatar-grid max-h-60 gap-2.5 overflow-y-auto p-2"
                     role="listbox"
                     aria-label="Starter avatar"
                   >

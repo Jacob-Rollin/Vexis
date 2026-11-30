@@ -28,7 +28,21 @@ jobs:
         run: |
           pnpm --filter @retro-gaming/shared typecheck
           pnpm --filter @retro-gaming/web typecheck
+      # next/font Google loader can flake (null CSS parse after fonts.google.com retry).
       - name: Build Next static export
-        run: pnpm --filter @retro-gaming/web build
+        run: |
+          set -euo pipefail
+          attempts=3
+          for i in $(seq 1 "$attempts"); do
+            if pnpm --filter @retro-gaming/web build; then
+              exit 0
+            fi
+            if [ "$i" -eq "$attempts" ]; then
+              echo "Build failed after ${attempts} attempts" >&2
+              exit 1
+            fi
+            echo "Build attempt ${i}/${attempts} failed — retrying in $((i * 8))s…" >&2
+            sleep $((i * 8))
+          done
       - name: Assert export output
         run: test -f apps/web/out/index.html

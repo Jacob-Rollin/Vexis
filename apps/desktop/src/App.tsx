@@ -131,6 +131,12 @@ export default function App() {
     setSession(next);
   }
 
+  /** Soft switch — Who's Playing without deleting the Appwrite session. */
+  function handleSwitchProfile() {
+    setConsoleActive(false);
+    setAuthView(null);
+  }
+
   function onSelectProfile(profile: LocalProfile) {
     if (session?.user.$id === profile.userId) {
       touchLocalProfile(profile.userId);
@@ -173,7 +179,11 @@ export default function App() {
           </p>
         </div>
       ) : consoleActive && session ? (
-        <ConsoleShell session={session} onSessionChange={handleSessionChange} />
+        <ConsoleShell
+          session={session}
+          onSessionChange={handleSessionChange}
+          onSwitchProfile={handleSwitchProfile}
+        />
       ) : authView ? (
         <AuthScreen
           key={`${authView.mode}-${authView.email || ""}`}

@@ -26,6 +26,12 @@ export interface Profile {
   sync_level: number;
   /** Up to 3 featured Medal catalog ids on the public gamer card. */
   pinned_medals: string[];
+  /** Public banner theme id (see PROFILE_BANNER_THEMES). */
+  banner_theme: string;
+  /** Optional favorite console flair under the bio. */
+  favorite_system: string | null;
+  /** Hardware flair: Vexis Founder badge when true. */
+  is_founder: boolean;
   created_at?: string;
   updated_at?: string;
 }

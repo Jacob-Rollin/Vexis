@@ -208,6 +208,30 @@ export function computeSyncLevel(vxScore: number): number {
   return Math.floor(Math.max(0, vxScore) / 250) + 1;
 }
 
+/** Short labels for profile Medal tier counts (Std / Enh / Elite / Apex). */
+export const MEDAL_TIER_SHORT: Record<MedalTier, string> = {
+  standard: "Std",
+  enhanced: "Enh",
+  elite: "Elite",
+  apex: "Apex",
+};
+
+/**
+ * Display / heal helper: sum catalog.vx_value for unlocked medal ids.
+ * Prefer this over a stale profiles.vx_score when the catalog is loaded.
+ */
+export function computeVxFromMedals(
+  catalog: readonly Pick<MedalCatalogEntry, "id" | "vx_value">[],
+  unlockedIds: Iterable<string>,
+): number {
+  const vxById = new Map(catalog.map((m) => [m.id, Number(m.vx_value ?? 0)]));
+  let total = 0;
+  for (const id of unlockedIds) {
+    total += vxById.get(id) ?? 0;
+  }
+  return total;
+}
+
 /** Medals that are catalog-only until product features exist. */
 export const CATALOG_ONLY_MEDAL_IDS = [
   "sys_dj_mode",

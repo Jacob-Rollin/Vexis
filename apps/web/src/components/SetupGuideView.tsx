@@ -84,8 +84,8 @@ export default function SetupGuideView() {
           <ul className="setup-tips-list">
             <li>Own the dumps you load — Vexis never hosts ROMs, ISOs, or BIOS.</li>
             <li>
-              First Light (<code>sys_first_boot</code>) awards when you boot the
-              console; Face Forward when you set an avatar.
+              First Light awards when you boot the console; Face Forward
+              unlocks when you set your avatar.
             </li>
             <li>
               Stuck? Check{" "}

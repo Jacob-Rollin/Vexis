@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { ProfileStatus } from "../types";
 
 const SIZE_PX = {
@@ -83,8 +83,13 @@ function poolSrc(n: number): string {
  */
 export function resolveAvatarSrc(raw: string | null | undefined): string {
   if (raw == null) return DEFAULT_AVATAR_SRC;
-  const s = String(raw).trim();
+  let s = String(raw).trim();
   if (!s) return DEFAULT_AVATAR_SRC;
+
+  // Protocol-relative CDN / Appwrite view URLs
+  if (s.startsWith("//")) {
+    s = `https:${s}`;
+  }
 
   if (/^(https?:|data:)/i.test(s)) return s;
 
@@ -96,12 +101,19 @@ export function resolveAvatarSrc(raw: string | null | undefined): string {
   const digits = s.match(/^(\d{1,2})$/);
   if (digits?.[1]) return poolSrc(Number(digits[1]));
 
+  // Absolute site paths (pool or other public assets)
   if (s.startsWith("/")) return s;
 
   // Relative pool filename (`avatar-04.png`) → absolute public path
   if (/^avatar-\d{1,2}(?:\.png)?$/i.test(s)) {
     const n = Number(s.match(/(\d{1,2})/)?.[1] ?? 1);
     return poolSrc(n);
+  }
+
+  // Relative Appwrite storage path — keep as-is only if it looks like a path;
+  // otherwise fall back so mobile never sticks on a broken relative URL.
+  if (s.includes("/storage/buckets/") || s.includes("/avatars/")) {
+    return s.startsWith("/") ? s : `/${s.replace(/^\/+/, "")}`;
   }
 
   return DEFAULT_AVATAR_SRC;
@@ -124,16 +136,26 @@ export function VexisAvatar({
   alt = "",
 }: VexisAvatarProps) {
   const px = resolveSize(size);
-  const primary = resolveAvatarSrc(src || fallbackSrc);
+  // Prefer explicit src; only use fallback when src is empty so Appwrite /
+  // pool URLs are not shadowed by a stale DEFAULT_POOL path on mobile.
+  const primary = resolveAvatarSrc(src?.trim() ? src : fallbackSrc);
   const [failedPrimary, setFailedPrimary] = useState(false);
   const [failedFallback, setFailedFallback] = useState(false);
 
+  useEffect(() => {
+    setFailedPrimary(false);
+    setFailedFallback(false);
+  }, [primary]);
+
   let imageSrc = primary;
   if (failedPrimary) {
+    const resolvedFallback = resolveAvatarSrc(fallbackSrc);
     imageSrc =
-      primary === DEFAULT_AVATAR_SRC
-        ? AVATAR_SILHOUETTE_SRC
-        : DEFAULT_AVATAR_SRC;
+      resolvedFallback && resolvedFallback !== primary
+        ? resolvedFallback
+        : primary === DEFAULT_AVATAR_SRC
+          ? AVATAR_SILHOUETTE_SRC
+          : DEFAULT_AVATAR_SRC;
   }
   if (failedPrimary && failedFallback) {
     imageSrc = AVATAR_SILHOUETTE_SRC;
@@ -157,11 +179,13 @@ export function VexisAvatar({
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
+        key={imageSrc}
         src={imageSrc}
         alt={alt}
         className="vexis-avatar-img"
         loading="eager"
         decoding="async"
+        referrerPolicy="no-referrer"
         onError={() => {
           if (!failedPrimary) {
             setFailedPrimary(true);

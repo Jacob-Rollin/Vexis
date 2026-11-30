@@ -99,7 +99,7 @@ export default function ProfilePickerScreen({
         </header>
 
         <div
-          className="profile-picker-row"
+          className="profile-picker-row is-bpm"
           data-console-scroll-row
           role="list"
           aria-label="Profiles"
@@ -108,21 +108,26 @@ export default function ProfilePickerScreen({
             const pool = avatarById(profile.avatarPoolId);
             const src = profile.avatarUrl || pool?.src || null;
             const initial = (profile.displayName || "?").slice(0, 1).toUpperCase();
+            const warm =
+              session?.user.$id === profile.userId ? "Session ready" : null;
             return (
               <button
                 key={profile.userId}
                 type="button"
                 role="listitem"
-                className="profile-picker-tile"
+                className="profile-picker-tile is-bpm"
                 data-console-focus={`picker-profile-${profile.userId}`}
                 onClick={() => handleSelect(profile)}
               >
-                <span className="profile-picker-avatar" aria-hidden>
+                <span className="profile-picker-avatar is-bpm" aria-hidden>
                   {src ? <img src={src} alt="" /> : <span>{initial}</span>}
                 </span>
                 <span className="profile-picker-name">{profile.displayName}</span>
                 {profile.username ? (
                   <span className="profile-picker-tag">{profile.username}</span>
+                ) : null}
+                {warm ? (
+                  <span className="profile-picker-warm">{warm}</span>
                 ) : null}
                 {session?.user.$id === profile.userId ? (
                   <VxProfileHeader
@@ -140,11 +145,11 @@ export default function ProfilePickerScreen({
           <button
             type="button"
             role="listitem"
-            className="profile-picker-tile is-add"
+            className="profile-picker-tile is-bpm is-add"
             data-console-focus="picker-add"
             onClick={onAddNew}
           >
-            <span className="profile-picker-avatar is-add" aria-hidden>
+            <span className="profile-picker-avatar is-bpm is-add" aria-hidden>
               +
             </span>
             <span className="profile-picker-name">Add new</span>

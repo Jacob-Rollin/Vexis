@@ -8,7 +8,9 @@ import {
   MEDAL_TIER_VX,
   SYSTEM_MEDALS_SEED,
   VexisAvatar,
+  getSession,
   listMedalsCatalog,
+  listUserMedals,
   listVxLeaderboard,
   type MedalCatalogEntry,
   type MedalTier,
@@ -43,13 +45,15 @@ const TIERS: { id: MedalTier; label: string; blurb: string }[] = [
 ];
 
 /**
- * Full Medals & VX hub — expands the #37 marketing stub into tier cards,
- * filterable Appwrite catalog, and VX leaderboard.
+ * Full Medals & VX hub — tier cards, filterable catalog with unlock status,
+ * and VX leaderboard.
  */
 export default function MedalsHubView() {
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([
     ...SYSTEM_MEDALS_SEED,
   ]);
+  const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
+  const [signedIn, setSignedIn] = useState(false);
   const [leaders, setLeaders] = useState<Profile[]>([]);
   const [tier, setTier] = useState<TierFilter>("all");
   const [query, setQuery] = useState("");
@@ -64,13 +68,18 @@ export default function MedalsHubView() {
         return;
       }
       try {
-        const [cats, board] = await Promise.all([
+        const session = await getSession(clients).catch(() => null);
+        const userId = session?.user?.$id ?? null;
+        const [cats, board, owned] = await Promise.all([
           listMedalsCatalog(clients),
           listVxLeaderboard(clients, 20),
+          userId ? listUserMedals(clients, userId).catch(() => []) : Promise.resolve([]),
         ]);
         if (!cancelled) {
           if (cats.length) setCatalog(cats);
           setLeaders(board);
+          setSignedIn(Boolean(userId));
+          setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
         }
       } catch {
         /* seed + empty board */
@@ -88,13 +97,24 @@ export default function MedalsHubView() {
     return catalog.filter((m) => {
       if (tier !== "all" && m.tier !== tier) return false;
       if (!q) return true;
+      const owned = unlockedIds.has(m.id);
+      const secretLocked = m.is_secret && !owned;
+      const title = secretLocked ? "secret medal" : m.title.toLowerCase();
+      const desc = secretLocked
+        ? "keep playing"
+        : m.description.toLowerCase();
       return (
-        m.title.toLowerCase().includes(q) ||
-        m.description.toLowerCase().includes(q) ||
+        title.includes(q) ||
+        desc.includes(q) ||
         m.id.toLowerCase().includes(q)
       );
     });
-  }, [catalog, tier, query]);
+  }, [catalog, tier, query, unlockedIds]);
+
+  const unlockedCount = useMemo(
+    () => catalog.filter((m) => unlockedIds.has(m.id)).length,
+    [catalog, unlockedIds],
+  );
 
   return (
     <SiteChrome active="medals" tone="light">
@@ -103,8 +123,8 @@ export default function MedalsHubView() {
           <p className="hub-eyebrow">Medals &amp; VX</p>
           <h1>Earn Medals. Bank VX. Climb Sync.</h1>
           <p className="hub-lede">
-            Console progress chrome — Electric Indigo Medals, VX score, and Sync
-            Level — synced through Appwrite with your Windows profile.
+            Earn Electric Indigo Medals, bank VX points, and climb Sync Levels
+            across your Windows console and web profile.
           </p>
           <div className="hub-cta-row">
             <Link href="/profile" className="vx-cta">
@@ -143,10 +163,17 @@ export default function MedalsHubView() {
         <section className="hub-section" aria-labelledby="catalog-heading">
           <div className="hub-section-head">
             <div>
-              <h2 id="catalog-heading">Catalog</h2>
+              <div className="medal-catalog-heading-row">
+                <h2 id="catalog-heading">Catalog</h2>
+                {signedIn && loadState === "ready" ? (
+                  <span className="medal-catalog-progress">
+                    {unlockedCount} / {catalog.length} Unlocked
+                  </span>
+                ) : null}
+              </div>
               <p className="hub-section-lede">
                 {loadState === "loading"
-                  ? "Loading from Appwrite…"
+                  ? "Loading catalog…"
                   : `${filtered.length} Medal${filtered.length === 1 ? "" : "s"}`}
                 {tier !== "all" ? ` · ${tier}` : ""}
               </p>
@@ -172,40 +199,60 @@ export default function MedalsHubView() {
           </div>
 
           <ul className="medal-catalog-grid">
-            {filtered.map((medal) => (
-              <li key={medal.id} className="medal-catalog-card">
-                <MedalBadge
-                  medalId={medal.id}
-                  iconName={medal.icon_name}
-                  tier={medal.tier}
-                  size={22}
-                />
-                <div className="medal-catalog-body">
-                  <div className="medal-catalog-title-row">
-                    <strong>{medal.is_secret ? "Secret Medal" : medal.title}</strong>
-                    <span
-                      className="medal-catalog-tier"
-                      style={{ color: MEDAL_TIER_COLORS[medal.tier] }}
-                    >
-                      {medal.tier}
-                    </span>
+            {filtered.map((medal) => {
+              const owned = unlockedIds.has(medal.id);
+              const secretLocked = medal.is_secret && !owned;
+              return (
+                <li
+                  key={medal.id}
+                  className={`medal-catalog-card${owned ? " is-unlocked" : ""}`}
+                >
+                  <MedalBadge
+                    medalId={medal.id}
+                    iconName={medal.icon_name}
+                    tier={medal.tier}
+                    size={22}
+                    secretLocked={secretLocked}
+                  />
+                  <div className="medal-catalog-body">
+                    <div className="medal-catalog-title-row">
+                      <strong>
+                        {secretLocked ? "Secret Medal" : medal.title}
+                      </strong>
+                      <span
+                        className="medal-catalog-tier"
+                        style={{ color: MEDAL_TIER_COLORS[medal.tier] }}
+                      >
+                        {medal.tier}
+                      </span>
+                    </div>
+                    <p>
+                      {secretLocked
+                        ? "Keep playing — details unlock when you earn it."
+                        : medal.description}
+                    </p>
+                    <div className="medal-catalog-meta-row">
+                      <span className="medal-catalog-vx">
+                        +{medal.vx_value} VX
+                      </span>
+                      {owned ? (
+                        <span className="medal-catalog-unlocked-pill">
+                          Unlocked ✓
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
-                  <p>
-                    {medal.is_secret
-                      ? "Keep playing — details unlock when you earn it."
-                      : medal.description}
-                  </p>
-                  <span className="medal-catalog-vx">+{medal.vx_value} VX</span>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         </section>
 
         <section className="hub-section" aria-labelledby="vx-board-heading">
           <h2 id="vx-board-heading">VX Leaderboard</h2>
           <p className="hub-section-lede">
-            Top VX from Appwrite profiles. Sync Level = floor(VX ÷ 250) + 1.
+            Top players ranked by total VX Score. Every 250 VX advances your Sync
+            Level.
           </p>
           {leaders.length === 0 ? (
             <div className="hub-empty">
