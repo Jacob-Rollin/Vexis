@@ -93,6 +93,9 @@ export function resolveAvatarSrc(raw: string | null | undefined): string {
 
   if (/^(https?:|data:)/i.test(s)) return s;
 
+  // Desktop Vite `assetUrl` / relative pool paths (`./avatars/avatar-04.png`)
+  s = s.replace(/^\.\//, "");
+
   const bare = s.match(
     /^(?:\/?avatars\/)?avatar-?(\d{1,2})(?:\.png)?$/i,
   );
@@ -110,9 +113,9 @@ export function resolveAvatarSrc(raw: string | null | undefined): string {
     return poolSrc(n);
   }
 
-  // Relative Appwrite storage path — keep as-is only if it looks like a path;
-  // otherwise fall back so mobile never sticks on a broken relative URL.
-  if (s.includes("/storage/buckets/") || s.includes("/avatars/")) {
+  // Relative Appwrite storage / pool path — force a root-absolute URL so
+  // mobile never resolves against `/profile/...` as the base.
+  if (s.includes("/storage/buckets/") || s.includes("avatars/")) {
     return s.startsWith("/") ? s : `/${s.replace(/^\/+/, "")}`;
   }
 
