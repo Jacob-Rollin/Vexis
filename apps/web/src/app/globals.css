@@ -691,22 +691,193 @@ body {
   font-weight: 700;
 }
 
-/* ——— Controller graphic ——— */
-.pad-graphic {
+/* ——— Controller Command HUD ——— */
+.cmd-hud {
+  position: relative;
   margin-top: 1.75rem;
   border-radius: 14px;
-  /* Obsidian card — no indigo wash so ABXY colors read cleanly */
-  background: linear-gradient(145deg, #1a1b22, #09090b 55%, #121216);
-  padding: 1.1rem 0.75rem 0.65rem;
+  background:
+    radial-gradient(
+      ellipse 70% 55% at 50% 42%,
+      rgba(99, 102, 241, 0.18) 0%,
+      rgba(99, 102, 241, 0.05) 42%,
+      transparent 70%
+    ),
+    #09090b;
+  padding: 1rem 1rem 1.15rem;
   overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.pad-graphic-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 12.5rem;
-  margin: 0 auto;
+.cmd-hud-layout-toggle {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  z-index: 2;
+  display: inline-flex;
+  gap: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(18, 18, 22, 0.85);
+  padding: 2px;
+}
+
+.cmd-hud-toggle {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.28rem 0.55rem;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.2;
+  transition: color 160ms ease, background 160ms ease;
+}
+
+.cmd-hud-toggle.is-active {
+  background: rgba(99, 102, 241, 0.28);
+  color: #e0e7ff;
+}
+
+.cmd-hud-toggle:hover {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.cmd-hud-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 1.65rem 0 0.35rem;
+}
+
+.cmd-hud-bumpers {
+  display: flex;
+  gap: 2.4rem;
+}
+
+.cmd-hud-bumper {
+  appearance: none;
+  min-width: 3.1rem;
+  padding: 0.32rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: #16161d;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.06),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.55);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: box-shadow 220ms ease, border-color 220ms ease, color 220ms ease,
+    transform 160ms ease;
+}
+
+.cmd-hud-bumper.is-active {
+  color: #fff;
+  border-color: rgba(99, 102, 241, 0.85);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.08),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(99, 102, 241, 0.45),
+    0 0 18px rgba(99, 102, 241, 0.55);
+}
+
+.cmd-hud-diamond {
+  position: relative;
+  width: 7.5rem;
+  height: 7.5rem;
+}
+
+.cmd-hud-face {
+  appearance: none;
+  position: absolute;
+  width: 2.55rem;
+  height: 2.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: #16161d;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.07),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.65);
+  color: rgba(255, 255, 255, 0.82);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition: box-shadow 220ms ease, border-color 220ms ease, color 220ms ease,
+    transform 160ms ease;
+}
+
+.cmd-hud-face--top {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.cmd-hud-face--left {
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+}
+
+.cmd-hud-face--right {
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+}
+
+.cmd-hud-face--bottom {
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.cmd-hud-face.is-active {
+  color: #fff;
+  border-color: rgba(99, 102, 241, 0.9);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.1),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(99, 102, 241, 0.5),
+    0 0 22px rgba(99, 102, 241, 0.65);
+}
+
+.cmd-hud-face.is-active.cmd-hud-face--top,
+.cmd-hud-face.is-active.cmd-hud-face--bottom {
+  transform: translateX(-50%) scale(1.04);
+}
+
+.cmd-hud-face.is-active.cmd-hud-face--left,
+.cmd-hud-face.is-active.cmd-hud-face--right {
+  transform: translateY(-50%) scale(1.04);
+}
+
+.cmd-hud-face-label {
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  user-select: none;
+}
+
+.cmd-hud-readout {
+  margin: 0.85rem auto 0;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.38rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  background: rgba(18, 18, 22, 0.9);
+  color: #c7d2fe;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 /* ——— Squad Online widget ——— */
