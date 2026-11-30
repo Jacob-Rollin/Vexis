@@ -9,7 +9,9 @@ import {
   createGameSession,
   endGameSession,
   padHintLabels,
+  playUiSfx,
   searchGamesLibrary,
+  setUiSfxMuted,
   updateProfile,
   useGamepadNavigation,
   type AuthSession,
@@ -115,6 +117,17 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   const refreshLibrary = useCallback(async () => {
     const list = (await window.retroConsole?.library?.list()) ?? [];
     setGames(list);
+  }, []);
+
+  // Share mute with boot Sound A (`muteBootSound` / Display → Mute UI sounds).
+  useEffect(() => {
+    let cancelled = false;
+    void window.retroConsole?.settings?.get().then((s) => {
+      if (!cancelled) setUiSfxMuted(Boolean(s?.muteBootSound));
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -273,9 +286,22 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
 
   const openSettings = useCallback((category: SettingsCategory = "account") => {
     setSettingsCategory(category);
-    setSettingsOpen(true);
+    setSettingsOpen((wasOpen) => {
+      if (!wasOpen) playUiSfx("modalOpen");
+      return true;
+    });
     setMenuOpen(false);
-    setFriendsOpen(false);
+    setFriendsOpen((wasOpen) => {
+      if (wasOpen) playUiSfx("guideClose");
+      return false;
+    });
+  }, []);
+
+  const closeSettings = useCallback(() => {
+    setSettingsOpen((wasOpen) => {
+      if (wasOpen) playUiSfx("modalClose");
+      return false;
+    });
   }, []);
 
   const goNav = useCallback((id: NavId) => {
@@ -287,7 +313,10 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     setSelected(null);
     setFriendsOpen(false);
     setMenuOpen(false);
-    setSettingsOpen(false);
+    setSettingsOpen((wasOpen) => {
+      if (wasOpen) playUiSfx("modalClose");
+      return false;
+    });
   }, []);
 
   const addFolder = useCallback(async () => {
@@ -315,22 +344,34 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
 
       setMenuOpen(false);
       if (id === "friends") {
-        setSettingsOpen(false);
+        setSettingsOpen((wasOpen) => {
+          if (wasOpen) playUiSfx("modalClose");
+          return false;
+        });
         setSelected(null);
-        setFriendsOpen(true);
+        setFriendsOpen((wasOpen) => {
+          if (!wasOpen) playUiSfx("guideOpen");
+          return true;
+        });
         setHint("Friends");
         return;
       }
       if (id === "settings") {
-        setFriendsOpen(false);
         setSelected(null);
+        // openSettings closes Guide + plays modalOpen / guideClose as needed.
         openSettings("account");
         setHint("Settings");
         return;
       }
       if (id === "scan") {
-        setFriendsOpen(false);
-        setSettingsOpen(false);
+        setFriendsOpen((wasOpen) => {
+          if (wasOpen) playUiSfx("guideClose");
+          return false;
+        });
+        setSettingsOpen((wasOpen) => {
+          if (wasOpen) playUiSfx("modalClose");
+          return false;
+        });
         setSelected(null);
         setHint("Scan library folder");
         void addFolder();
@@ -388,6 +429,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     },
     onBack: () => {
       if (wizardOpen || oskTarget) return;
+      // B already plays "back" in useGamepadNavigation — don't stack close cues.
       if (friendsOpen) {
         setFriendsOpen(false);
         setHint("Closed friends");
@@ -418,6 +460,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
       if (wizardOpen || settingsOpen || oskTarget) return;
       setFriendsOpen((v) => {
         const next = !v;
+        playUiSfx(next ? "guideOpen" : "guideClose");
         if (next) {
           const idx = PRIMARY_MENU.findIndex((item) => item.id === "friends");
           if (idx >= 0) menuIndexRef.current = idx;
@@ -590,8 +633,15 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
               aria-label="Account"
               aria-expanded={menuOpen}
               onClick={() => {
-                setMenuOpen((v) => !v);
-                setFriendsOpen(false);
+                setMenuOpen((v) => {
+                  const next = !v;
+                  playUiSfx(next ? "modalOpen" : "modalClose");
+                  return next;
+                });
+                setFriendsOpen((wasOpen) => {
+                  if (wasOpen) playUiSfx("guideClose");
+                  return false;
+                });
               }}
             >
               <span className="console-avatar is-circle is-sm">
@@ -612,7 +662,10 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
             <AccountMenu
               open={menuOpen}
               session={session}
-              onClose={() => setMenuOpen(false)}
+              onClose={() => {
+                setMenuOpen(false);
+                playUiSfx("modalClose");
+              }}
               onSessionChange={onSessionChange}
               onOpenProfile={() => goNav("account")}
               onOpenSettings={() => openSettings("account")}
@@ -710,7 +763,10 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
             type="button"
             className="friends-overlay-backdrop"
             aria-label="Close friends"
-            onClick={() => setFriendsOpen(false)}
+            onClick={() => {
+              setFriendsOpen(false);
+              playUiSfx("guideClose");
+            }}
           />
           <div className="friends-overlay-panel">
             <div className="friends-overlay-top">
@@ -723,7 +779,10 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
                 className="settings-close"
                 data-console-focus="friends-close"
                 aria-label="Close"
-                onClick={() => setFriendsOpen(false)}
+                onClick={() => {
+                  setFriendsOpen(false);
+                  playUiSfx("guideClose");
+                }}
               >
                 ×
               </button>
@@ -763,7 +822,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
 
       <SettingsScreen
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={closeSettings}
         session={session}
         fullscreen={fullscreen}
         onToggleFullscreen={() => {

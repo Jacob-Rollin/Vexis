@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { playUiSfx, playUiSfxForMove } from "../audio/uiSfx";
 import type { GamepadFocusTarget } from "../types";
 
 export type GamepadNavigationState = {
@@ -52,6 +53,11 @@ export type UseGamepadNavigationOptions = {
    * `index` uses flat list + columns (legacy sidebar lists).
    */
   mode?: "index" | "spatial";
+  /**
+   * Play console UI SFX on focus move / confirm / back / guide (default true).
+   * Mute + reduced-motion are handled inside `playUiSfx`.
+   */
+  uiSfx?: boolean;
 };
 
 const REPEAT_MS = 220;
@@ -243,6 +249,7 @@ export function useGamepadNavigation(
     wrap = true,
     columns = 1,
     mode = "index",
+    uiSfx = true,
   } = options;
 
   const [connected, setConnected] = useState(isGamepadConnected);
@@ -262,6 +269,7 @@ export function useGamepadNavigation(
   const modeRef = useRef(mode);
   const wrapRef = useRef(wrap);
   const columnsRef = useRef(columns);
+  const uiSfxRef = useRef(uiSfx);
 
   targetsRef.current = targets;
   onConfirmRef.current = onConfirm;
@@ -273,6 +281,7 @@ export function useGamepadNavigation(
   modeRef.current = mode;
   wrapRef.current = wrap;
   columnsRef.current = columns;
+  uiSfxRef.current = uiSfx;
 
   const focusSetKey = targets.map((t) => t.id).join("|");
 
@@ -334,16 +343,28 @@ export function useGamepadNavigation(
     const moveIndex = (delta: number, action: GamepadAction) => {
       const list = targetsRef.current;
       if (list.length === 0) return;
-      setActiveIndex((current) => {
-        let next = current + delta;
-        if (wrapRef.current) {
-          next = ((next % list.length) + list.length) % list.length;
-        } else {
-          next = Math.max(0, Math.min(list.length - 1, next));
-        }
-        return next;
-      });
+      const current = Math.min(activeIndexRef.current, list.length - 1);
+      let next = current + delta;
+      if (wrapRef.current) {
+        next = ((next % list.length) + list.length) % list.length;
+      } else {
+        next = Math.max(0, Math.min(list.length - 1, next));
+      }
+      if (next === current) {
+        setLastAction(action);
+        return;
+      }
+      setActiveIndex(next);
       setLastAction(action);
+      if (
+        uiSfxRef.current &&
+        (action === "up" ||
+          action === "down" ||
+          action === "left" ||
+          action === "right")
+      ) {
+        playUiSfxForMove(action);
+      }
     };
 
     const moveSpatial = (action: GamepadAction) => {
@@ -354,6 +375,15 @@ export function useGamepadNavigation(
       if (next !== current) {
         setActiveIndex(next);
         setLastAction(action);
+        if (
+          uiSfxRef.current &&
+          (action === "up" ||
+            action === "down" ||
+            action === "left" ||
+            action === "right")
+        ) {
+          playUiSfxForMove(action);
+        }
       }
     };
 
@@ -408,6 +438,7 @@ export function useGamepadNavigation(
           const target = list[idx];
           if (target) {
             setLastAction("confirm");
+            if (uiSfxRef.current) playUiSfx("confirm");
             const allowClick = onConfirmRef.current?.(target, idx);
             if (allowClick === false) return;
             target.element?.click();
@@ -415,10 +446,12 @@ export function useGamepadNavigation(
         });
         edge("back", state.back, () => {
           setLastAction("back");
+          if (uiSfxRef.current) playUiSfx("back");
           onBackRef.current?.();
         });
         edge("guide", state.guide, () => {
           setLastAction("guide");
+          // Open/close timbre is chosen by the shell via playUiSfx(guide*).
           onGuideRef.current?.();
         });
         edge("shoulderLeft", state.shoulderLeft, () => {

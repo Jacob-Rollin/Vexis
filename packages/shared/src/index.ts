@@ -83,3 +83,12 @@ export type {
   UseGamepadNavigationOptions,
   PadFamily,
 } from "./hooks/useGamepad";
+
+export {
+  playUiSfx,
+  playUiSfxForMove,
+  setUiSfxMuted,
+  getUiSfxMuted,
+  setUiSfxRespectReducedMotion,
+} from "./audio/uiSfx";
+export type { UiSfxKind } from "./audio/uiSfx";

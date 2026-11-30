@@ -13,7 +13,8 @@
     "./appwrite/auth": "./src/appwrite/auth.ts",
     "./appwrite/social": "./src/appwrite/social.ts",
     "./supabase": "./src/supabase/client.ts",
-    "./hooks/useGamepad": "./src/hooks/useGamepad.ts"
+    "./hooks/useGamepad": "./src/hooks/useGamepad.ts",
+    "./audio/uiSfx": "./src/audio/uiSfx.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

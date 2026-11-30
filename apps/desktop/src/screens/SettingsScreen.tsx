@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AuthSession } from "@retro-gaming/shared";
+import { setUiSfxMuted, type AuthSession } from "@retro-gaming/shared";
 import { formatGamertag } from "../lib/identity";
 import ControllersPanel from "../components/ControllersPanel";
 
@@ -10,6 +10,7 @@ type DesktopSettings = {
   emulatorArgs: string;
   libraryFolders: string[];
   setupComplete: boolean;
+  muteBootSound: boolean;
 };
 
 type DetectedEmulator = {
@@ -79,7 +80,12 @@ export default function SettingsScreen({
     setNotice(null);
     try {
       const next = await window.retroConsole?.settings?.set(partial);
-      if (next) setSettings(next);
+      if (next) {
+        setSettings(next);
+        if (typeof next.muteBootSound === "boolean") {
+          setUiSfxMuted(next.muteBootSound);
+        }
+      }
       setNotice("Saved.");
     } finally {
       setBusy(false);
@@ -214,10 +220,23 @@ export default function SettingsScreen({
                   />
                   <span>Fullscreen on launch</span>
                 </label>
+                <label className="settings-toggle mt-3">
+                  <input
+                    type="checkbox"
+                    checked={settings.muteBootSound}
+                    disabled={busy}
+                    onChange={(e) =>
+                      void patch({ muteBootSound: e.target.checked })
+                    }
+                  />
+                  <span>Mute UI sounds</span>
+                </label>
                 <p className="mt-2 text-xs text-console-dim">
                   Default is on for a console-style experience. B / Circle and Esc
                   are Back within the UI only — they never leave fullscreen.
                   Use this screen (or F11 on keyboard) if you need windowed.
+                  UI sounds cover boot hum/chime and navigation cues (move,
+                  confirm, back, Guide/modals).
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button

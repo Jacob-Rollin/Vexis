@@ -21,6 +21,11 @@ export type DesktopSettings = {
    * Cleared when the user resets setup from Settings.
    */
   setupComplete: boolean;
+  /**
+   * Mute console UI audio: boot Sound A (hum/chime) + navigation SFX.
+   * Display → Mute UI sounds.
+   */
+  muteBootSound: boolean;
 };
 
 const DEFAULTS: DesktopSettings = {
@@ -30,6 +35,7 @@ const DEFAULTS: DesktopSettings = {
   emulatorArgs: '"{rom}"',
   libraryFolders: [],
   setupComplete: false,
+  muteBootSound: false,
 };
 
 function settingsPath(): string {
@@ -73,6 +79,10 @@ export function loadSettings(): DesktopSettings {
                 (Array.isArray(parsed.libraryFolders) &&
                   parsed.libraryFolders.length > 0),
             ),
+      muteBootSound:
+        typeof parsed.muteBootSound === "boolean"
+          ? parsed.muteBootSound
+          : DEFAULTS.muteBootSound,
     };
   } catch {
     return { ...DEFAULTS };
@@ -92,6 +102,9 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
   }
   if (typeof next.setupComplete !== "boolean") {
     next.setupComplete = DEFAULTS.setupComplete;
+  }
+  if (typeof next.muteBootSound !== "boolean") {
+    next.muteBootSound = DEFAULTS.muteBootSound;
   }
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
   fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2), "utf8");
