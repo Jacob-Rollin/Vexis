@@ -36,3 +36,103 @@
 .animate-pulse-glow {
   animation: console-pulse-glow 2.8s ease-in-out infinite;
 }
+
+.console-tab {
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--console-radius-sm);
+  border: 1px solid transparent;
+  font-family: var(--console-font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+}
+
+.console-tab.is-active {
+  color: var(--console-accent-bright);
+  border-color: var(--console-border-strong);
+  background: rgba(0, 212, 170, 0.08);
+}
+
+.console-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--console-text-muted);
+}
+
+.console-field input {
+  border-radius: var(--console-radius-md);
+  border: 1px solid var(--console-border);
+  background: var(--console-bg-elevated);
+  color: var(--console-text);
+  padding: 0.7rem 0.85rem;
+  font-family: var(--console-font-body);
+  font-size: 0.95rem;
+  outline: none;
+}
+
+.console-field input:focus {
+  box-shadow: var(--console-focus-ring);
+  border-color: var(--console-accent-dim);
+}
+
+.console-avatar {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: var(--console-radius-lg);
+  border: 1px solid var(--console-border-strong);
+  background: var(--console-bg-panel);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  font-family: var(--console-font-display);
+  font-size: 1.5rem;
+  color: var(--console-accent-bright);
+  flex-shrink: 0;
+}
+
+.console-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.console-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--console-radius-sm);
+  border: 1px solid var(--console-border);
+  background: var(--console-bg-elevated);
+  color: var(--console-text-muted);
+  font-size: 0.8rem;
+  text-transform: capitalize;
+}
+
+.console-status-chip.is-active {
+  border-color: var(--console-border-strong);
+  color: var(--console-text);
+  box-shadow: var(--console-focus-ring);
+}
+
+.console-status-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--console-text-dim);
+}
+
+.console-status-dot.status-online {
+  background: var(--console-online);
+}
+
+.console-status-dot.status-in_game {
+  background: var(--console-accent);
+}
+
+.console-status-dot.status-offline {
+  background: var(--console-text-dim);
+}

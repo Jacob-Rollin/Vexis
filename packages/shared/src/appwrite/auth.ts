@@ -1,0 +1,244 @@
+import { ID, Query, type Models } from "appwrite";
+import type { AppwriteClients } from "./client";
+import { APPWRITE_BUCKETS, APPWRITE_COLLECTIONS } from "./constants";
+import type { Profile, ProfileStatus } from "../types";
+
+const USERNAME_RE = /^[a-zA-Z0-9_]{3,32}$/;
+
+export type SignUpInput = {
+  email: string;
+  password: string;
+  username: string;
+  displayName?: string;
+};
+
+export type SignInInput = {
+  email: string;
+  password: string;
+};
+
+export type AuthSession = {
+  user: Models.User<Models.Preferences>;
+  profile: Profile | null;
+};
+
+type ProfileDoc = Models.Document & {
+  username?: string;
+  display_name?: string | null;
+  avatar_url?: string | null;
+  status?: ProfileStatus;
+  current_game_title?: string | null;
+  current_console?: string | null;
+  ra_username?: string | null;
+  is_pro?: boolean;
+};
+
+function mapProfile(doc: Models.Document): Profile {
+  const d = doc as ProfileDoc;
+  return {
+    id: d.$id,
+    username: String(d.username ?? ""),
+    display_name: d.display_name ?? null,
+    avatar_url: d.avatar_url ?? null,
+    status: d.status ?? "offline",
+    current_game_title: d.current_game_title ?? null,
+    current_console: d.current_console ?? null,
+    ra_username: d.ra_username ?? null,
+    is_pro: Boolean(d.is_pro),
+    created_at: d.$createdAt,
+    updated_at: d.$updatedAt,
+  };
+}
+
+export function validateUsername(username: string): string | null {
+  if (!USERNAME_RE.test(username)) {
+    return "Username must be 3–32 characters: letters, numbers, underscore.";
+  }
+  return null;
+}
+
+/** Create email account, session, and matching `profiles` document. */
+export async function signUp(
+  clients: AppwriteClients,
+  input: SignUpInput,
+): Promise<AuthSession> {
+  const username = input.username.trim();
+  const usernameError = validateUsername(username);
+  if (usernameError) {
+    throw new Error(usernameError);
+  }
+
+  const displayName = (input.displayName ?? username).trim() || username;
+
+  await clients.account.create(
+    ID.unique(),
+    input.email.trim(),
+    input.password,
+    displayName,
+  );
+
+  await clients.account.createEmailPasswordSession(
+    input.email.trim(),
+    input.password,
+  );
+
+  const user = await clients.account.get();
+
+  const profileDoc = await clients.databases.createDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.profiles,
+    user.$id,
+    {
+      user_id: user.$id,
+      username,
+      display_name: displayName,
+      status: "online",
+      is_pro: false,
+    },
+  );
+
+  return { user, profile: mapProfile(profileDoc) };
+}
+
+export async function signIn(
+  clients: AppwriteClients,
+  input: SignInInput,
+): Promise<AuthSession> {
+  await clients.account.createEmailPasswordSession(
+    input.email.trim(),
+    input.password,
+  );
+  return getSession(clients);
+}
+
+export async function signOut(clients: AppwriteClients): Promise<void> {
+  try {
+    const profile = await getProfileForCurrentUser(clients);
+    if (profile) {
+      await clients.databases.updateDocument(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.profiles,
+        profile.id,
+        { status: "offline" },
+      );
+    }
+  } catch {
+    // Best-effort status flip; always clear the session.
+  }
+  await clients.account.deleteSession("current");
+}
+
+export async function getSession(
+  clients: AppwriteClients,
+): Promise<AuthSession> {
+  const user = await clients.account.get();
+  const profile = await getProfileForCurrentUser(clients);
+  if (profile && profile.status === "offline") {
+    try {
+      await clients.databases.updateDocument(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.profiles,
+        profile.id,
+        { status: "online" },
+      );
+      profile.status = "online";
+    } catch {
+      // Ignore — profile may lack update permission mid-bootstrap.
+    }
+  }
+  return { user, profile };
+}
+
+export async function getProfileForCurrentUser(
+  clients: AppwriteClients,
+): Promise<Profile | null> {
+  try {
+    const user = await clients.account.get();
+    try {
+      const byId = await clients.databases.getDocument(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.profiles,
+        user.$id,
+      );
+      return mapProfile(byId);
+    } catch {
+      const list = await clients.databases.listDocuments(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.profiles,
+        [Query.equal("user_id", user.$id), Query.limit(1)],
+      );
+      if (list.documents.length === 0) return null;
+      return mapProfile(list.documents[0]!);
+    }
+  } catch {
+    return null;
+  }
+}
+
+export async function ensureProfile(
+  clients: AppwriteClients,
+  opts: { username: string; displayName?: string },
+): Promise<Profile> {
+  const existing = await getProfileForCurrentUser(clients);
+  if (existing) return existing;
+
+  const user = await clients.account.get();
+  const username = opts.username.trim();
+  const usernameError = validateUsername(username);
+  if (usernameError) throw new Error(usernameError);
+
+  const displayName = (opts.displayName ?? username).trim() || username;
+  const doc = await clients.databases.createDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.profiles,
+    user.$id,
+    {
+      user_id: user.$id,
+      username,
+      display_name: displayName,
+      status: "online",
+      is_pro: false,
+    },
+  );
+  return mapProfile(doc);
+}
+
+export async function updateProfileStatus(
+  clients: AppwriteClients,
+  profileId: string,
+  status: ProfileStatus,
+): Promise<Profile> {
+  const doc = await clients.databases.updateDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.profiles,
+    profileId,
+    { status },
+  );
+  return mapProfile(doc);
+}
+
+/** Optional avatar upload into the `avatars` bucket; updates `profiles.avatar_url`. */
+export async function uploadAvatar(
+  clients: AppwriteClients,
+  profileId: string,
+  file: File,
+): Promise<Profile> {
+  const uploaded = await clients.storage.createFile(
+    APPWRITE_BUCKETS.avatars,
+    ID.unique(),
+    file,
+  );
+
+  const avatarUrl = clients.storage.getFileView(
+    APPWRITE_BUCKETS.avatars,
+    uploaded.$id,
+  );
+
+  const doc = await clients.databases.updateDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.profiles,
+    profileId,
+    { avatar_url: avatarUrl.toString() },
+  );
+  return mapProfile(doc);
+}

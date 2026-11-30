@@ -18,6 +18,8 @@ const config: Config = {
           "accent-bright": "var(--console-accent-bright)",
           secondary: "var(--console-accent-secondary)",
           online: "var(--console-online)",
+          warn: "var(--console-warn)",
+          danger: "var(--console-danger)",
           text: "var(--console-text)",
           muted: "var(--console-text-muted)",
           dim: "var(--console-text-dim)",

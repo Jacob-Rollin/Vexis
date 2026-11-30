@@ -24,9 +24,9 @@ const mono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Retro Console OS",
+  title: "Vexis",
   description:
-    "Companion web app for the Retro Console OS — bring-your-own files only.",
+    "Companion web app for Vexis — bring-your-own files only.",
 };
 
 export default function RootLayout({
