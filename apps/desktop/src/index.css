@@ -489,10 +489,6 @@ body,
   flex: 1;
 }
 
-.console-body.is-rail-shell {
-  gap: 0;
-}
-
 .console-main {
   min-width: 0;
   min-height: 0;
@@ -501,32 +497,66 @@ body,
   scroll-behavior: smooth;
 }
 
-.console-topbar.is-rail-shell {
-  grid-template-columns: 1fr auto;
+/* Guide / Y left flyout — replaces permanent left rail */
+.guide-menu-flyout {
+  position: absolute;
+  inset: 0;
+  z-index: 72;
+  display: flex;
+  justify-content: flex-start;
 }
 
-/* Xbox-style left rail — Home / Library / Friends / Settings / System */
-.console-left-rail {
+.guide-menu-flyout-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+}
+
+.guide-menu-flyout-panel {
   position: relative;
-  z-index: 2;
+  z-index: 1;
+  width: min(16.5rem, 88vw);
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  flex-shrink: 0;
-  width: 13.5rem;
-  padding: 0.85rem 0.55rem 1rem;
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(9, 9, 11, 0.55);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  padding: 1.15rem 0.65rem 1.25rem;
+  background: rgba(12, 14, 18, 0.96);
+  border-right: 1px solid var(--console-border);
+  box-shadow: 18px 0 48px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  animation: quick-access-slide 280ms var(--console-ease) both;
+  overflow: hidden;
 }
 
-.console-left-rail-item {
+.guide-menu-flyout-kicker {
+  margin: 0 0 0.75rem;
+  padding: 0 0.55rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--console-brand-bright);
+}
+
+.guide-menu-flyout-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.15rem;
+  overflow: auto;
+}
+
+.guide-menu-flyout-item {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   width: 100%;
-  padding: 0.72rem 0.85rem;
+  padding: 0.78rem 0.85rem;
   border: 1px solid transparent;
   border-radius: var(--console-radius-md);
   background: transparent;
@@ -542,26 +572,28 @@ body,
     border-color 160ms var(--console-ease);
 }
 
-.console-left-rail-item:hover {
+.guide-menu-flyout-item:hover {
   color: var(--console-text);
   background: rgba(255, 255, 255, 0.04);
 }
 
-.console-left-rail-item.is-active {
+.guide-menu-flyout-item.is-active {
   color: var(--console-text);
   background: rgba(99, 102, 241, 0.16);
   box-shadow: inset 3px 0 0 var(--console-brand);
 }
 
-.console-left-rail-item.is-focused,
-.console-left-rail-item:focus-visible {
+.guide-menu-flyout-item.is-focused,
+.guide-menu-flyout-item:focus-visible {
   outline: none;
   color: var(--console-text);
   border-color: rgba(184, 77, 255, 0.55);
   box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 1;
 }
 
-.console-left-rail-icon {
+.guide-menu-flyout-icon {
   width: 1.35rem;
   text-align: center;
   font-size: 1.05rem;
@@ -569,7 +601,7 @@ body,
   opacity: 0.9;
 }
 
-.console-left-rail-label {
+.guide-menu-flyout-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -712,12 +744,15 @@ body,
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   justify-content: stretch;
-  gap: 0.75rem 1rem;
-  padding: 0.65rem 1.35rem;
+  gap: 0.85rem 1.1rem;
+  /* Slightly taller so legends + centered mark read clearly */
+  min-height: 3.35rem;
+  padding: 0.9rem 1.45rem;
   background: rgba(9, 9, 11, 0.92);
   border: 0;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   box-shadow: none;
+  font-size: 0.74rem;
 }
 
 .button-prompt-cluster {
@@ -745,30 +780,30 @@ body,
 
 .button-prompt-brand img {
   display: block;
-  width: 1.55rem;
-  height: 1.55rem;
+  width: 1.9rem;
+  height: 1.9rem;
   object-fit: contain;
 }
 
 .button-prompt-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.5rem;
 }
 
 .button-prompt-glyph {
   display: inline-grid;
   place-items: center;
-  min-width: 1.45rem;
-  min-height: 1.35rem;
-  padding: 0.12rem 0.4rem;
+  min-width: 1.55rem;
+  min-height: 1.45rem;
+  padding: 0.16rem 0.45rem;
   border-radius: 0.4rem;
   border: 1px solid rgba(184, 77, 255, 0.42);
   background: rgba(184, 77, 255, 0.12);
   color: #e9d5ff;
   font-weight: 700;
   letter-spacing: 0.04em;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   text-transform: none;
 }
 
@@ -780,7 +815,9 @@ body,
 }
 
 .button-prompt-label {
-  color: rgba(226, 232, 240, 0.78);
+  color: rgba(226, 232, 240, 0.86);
+  font-size: 0.74rem;
+  letter-spacing: 0.09em;
 }
 
 .guide-volume {
@@ -1072,6 +1109,370 @@ body,
   z-index: 2;
 }
 
+/* Dialogs / side panels — no scale float; keep rings inside padded cards */
+.system-power-panel [data-console-focus].is-focused,
+.system-power-panel [data-console-focus]:focus-visible,
+.friends-chat-panel [data-console-focus].is-focused,
+.friends-chat-panel [data-console-focus]:focus-visible,
+.guide-menu-flyout [data-console-focus].is-focused,
+.guide-menu-flyout [data-console-focus]:focus-visible {
+  transform: none;
+}
+
+/* Friends & Chat — Xbox-style right extended panel */
+.friends-chat-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.friends-chat-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  cursor: pointer;
+}
+
+.friends-chat-panel {
+  position: relative;
+  z-index: 1;
+  width: min(34rem, 94vw);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: rgba(12, 14, 18, 0.96);
+  border-left: 1px solid var(--console-border);
+  box-shadow: -18px 0 48px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  animation: notifications-side-slide 280ms var(--console-ease) both;
+  overflow: hidden;
+}
+
+.friends-chat-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.05rem 1.15rem 0.55rem;
+  flex-shrink: 0;
+}
+
+.friends-chat-kicker {
+  margin: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--console-brand-bright);
+}
+
+.friends-chat-title {
+  margin: 0.2rem 0 0;
+  font-family: var(--console-font-display);
+  font-size: 1.45rem;
+  font-weight: 600;
+}
+
+.friends-chat-close {
+  border: 1px solid var(--console-border);
+  border-radius: var(--console-radius-md);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--console-text-muted);
+  padding: 0.45rem 0.75rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.friends-chat-close.is-focused,
+.friends-chat-close:focus-visible {
+  outline: none;
+  color: var(--console-text);
+  border-color: rgba(184, 77, 255, 0.55);
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+}
+
+.friends-chat-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.15rem;
+  padding: 0.35rem 0.85rem 0.55rem;
+  overflow-x: auto;
+  flex-shrink: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.friends-chat-tab {
+  position: relative;
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--console-text-muted);
+  font-family: var(--console-font-display);
+  font-size: 0.92rem;
+  font-weight: 600;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--console-radius-md);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.friends-chat-tab:hover {
+  color: var(--console-text);
+}
+
+.friends-chat-tab.is-active {
+  color: var(--console-text);
+}
+
+.friends-chat-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0.8rem;
+  right: 0.8rem;
+  bottom: 0.15rem;
+  height: 3px;
+  border-radius: 2px;
+  background: #6366f1;
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.55);
+}
+
+.friends-chat-tab.is-focused,
+.friends-chat-tab:focus-visible {
+  outline: none;
+  color: var(--console-text);
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 1;
+}
+
+.friends-chat-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 1rem 1.05rem 1.35rem;
+}
+
+.friends-chat-friends {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Invite row — keep focus rings from clipping / overlapping neighbors */
+.friends-invite-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 0.85rem;
+  padding: 0.45rem 0.35rem;
+  margin: 0 -0.15rem;
+  overflow: visible;
+}
+
+.friends-invite-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex: 1 1 12rem;
+  min-width: 10rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
+  font-family: var(--console-font-mono);
+}
+
+.friends-invite-field input {
+  width: 100%;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid var(--console-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--console-text);
+  font-family: var(--console-font-body);
+  font-size: 0.95rem;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.friends-invite-field input.is-focused,
+.friends-invite-field input:focus-visible {
+  outline: none;
+  border-color: rgba(184, 77, 255, 0.65);
+  box-shadow:
+    0 0 0 2px rgba(9, 9, 11, 0.95),
+    0 0 0 4px #b84dff;
+  transform: none;
+  z-index: 1;
+}
+
+.friends-invite-send,
+.friends-invite-refresh {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 0;
+}
+
+.friends-invite-send.is-focused,
+.friends-invite-send:focus-visible,
+.friends-invite-refresh.is-focused,
+.friends-invite-refresh:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px rgba(9, 9, 11, 0.95),
+    0 0 0 4px #b84dff;
+  transform: none;
+  z-index: 2;
+}
+
+.friends-chat-msg {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.friends-chat-msg.is-error {
+  color: #ff8f9a;
+}
+
+.friends-chat-msg.is-notice {
+  color: var(--console-brand-bright);
+}
+
+.friends-chat-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.friends-chat-section-title {
+  margin: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
+}
+
+.friends-chat-section-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.friends-chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.friends-chat-pending {
+  font-size: 0.72rem;
+  color: var(--console-text-dim);
+}
+
+.friends-chat-empty {
+  min-height: 10rem;
+}
+
+.friends-chat-notify-list,
+.friends-chat-game-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.friends-chat-notify-row,
+.friends-chat-game-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: var(--console-radius-md);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--console-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.friends-chat-game-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.friends-chat-notify-row.is-focused,
+.friends-chat-notify-row:focus-visible,
+.friends-chat-game-row.is-focused,
+.friends-chat-game-row:focus-visible {
+  outline: none;
+  border-color: rgba(184, 77, 255, 0.55);
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 1;
+}
+
+.friends-chat-notify-kind {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--console-brand-bright);
+}
+
+.friends-chat-notify-title {
+  font-family: var(--console-font-display);
+  font-weight: 600;
+}
+
+.friends-chat-notify-body {
+  font-size: 0.8rem;
+  color: var(--console-text-muted);
+}
+
+.friends-chat-rule {
+  height: 1px;
+  margin: 0.2rem 0;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.friends-chat-game-cover {
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 0.4rem;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  flex-shrink: 0;
+}
+
+.friends-chat-game-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.friends-chat-game-title {
+  font-family: var(--console-font-display);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
 /* Quick Access / Guide overlay — BPM slides from the left */
 .friends-overlay {
   position: absolute;
@@ -1119,17 +1520,19 @@ body,
   position: relative;
   z-index: 1;
   width: min(26rem, 92vw);
-  padding: 1.15rem 0 0.55rem;
+  /* Horizontal inset so the purple focus ring stays inside the card */
+  padding: 1.15rem 0.75rem 0.7rem;
   border-radius: var(--console-radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(22, 24, 30, 0.96);
   box-shadow: 0 28px 64px rgba(0, 0, 0, 0.55);
   animation: console-fade-up 240ms var(--console-ease) both;
+  overflow: hidden;
 }
 
 .system-power-title {
   margin: 0 0 0.65rem;
-  padding: 0 1.25rem;
+  padding: 0 0.75rem;
   text-align: center;
   font-family: var(--console-font-display);
   font-size: 1.35rem;
@@ -1139,6 +1542,8 @@ body,
 .system-power-list {
   display: flex;
   flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.15rem 0.2rem 0.25rem;
 }
 
 .system-power-item {
@@ -1147,9 +1552,9 @@ body,
   align-items: flex-start;
   gap: 0.15rem;
   width: 100%;
-  padding: 0.85rem 1.35rem;
-  border: 0;
-  border-radius: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--console-radius-md);
   background: transparent;
   color: var(--console-text);
   text-align: left;
@@ -1157,11 +1562,22 @@ body,
   transition: background 140ms var(--console-ease);
 }
 
-.system-power-item:hover,
+.system-power-item:hover {
+  outline: none;
+  background: rgba(99, 102, 241, 0.16);
+}
+
 .system-power-item.is-focused,
 .system-power-item:focus-visible {
   outline: none;
   background: rgba(99, 102, 241, 0.22);
+  border-color: rgba(184, 77, 255, 0.65);
+  /* Override global [data-console-focus] scale + outer ring bleed */
+  box-shadow:
+    0 0 0 2px rgba(9, 9, 11, 0.95),
+    0 0 0 4px #b84dff;
+  transform: none;
+  z-index: 1;
 }
 
 .system-power-item-label {
@@ -1186,7 +1602,7 @@ body,
 }
 
 .system-power-about {
-  padding: 0.35rem 1.35rem 0.85rem;
+  padding: 0.35rem 0.85rem 0.85rem;
   text-align: center;
 }
 
@@ -1485,27 +1901,17 @@ body,
     padding-inline: 0.75rem;
   }
 
-  .console-topbar.is-rail-shell {
-    grid-template-columns: 1fr auto;
-  }
-
-  .console-left-rail {
-    width: 3.65rem;
-    padding-inline: 0.35rem;
-  }
-
-  .console-left-rail-label {
-    display: none;
-  }
-
-  .console-left-rail-item {
-    justify-content: center;
-    padding: 0.75rem 0.35rem;
+  .guide-menu-flyout-panel {
+    width: min(14.5rem, 90vw);
   }
 
   .console-primary-item {
     font-size: 0.9rem;
     padding: 0.45rem 0.7rem;
+  }
+
+  .friends-chat-panel {
+    width: min(100%, 100vw);
   }
 
   .console-profile-text {
