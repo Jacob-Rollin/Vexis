@@ -15,30 +15,40 @@ import {
   type AvatarOption,
 } from "../lib/avatars";
 import { getAppwrite } from "../lib/appwrite";
+import { copyText, formatGamertag } from "../lib/identity";
 
 type Props = {
   session: AuthSession;
   onSessionChange: (session: AuthSession | null) => void;
+  friendsCount?: number;
 };
 
 const STATUSES: ProfileStatus[] = ["online", "in_game", "offline"];
 
-export default function AccountScreen({ session, onSessionChange }: Props) {
+export default function AccountScreen({
+  session,
+  onSessionChange,
+  friendsCount = 0,
+}: Props) {
   const { user, profile } = session;
   const [localProfile, setLocalProfile] = useState(profile);
   const [displayName, setDisplayName] = useState(
     profile?.display_name || profile?.username || "",
   );
   const [poolId, setPoolId] = useState<string | null>(getSavedAvatarId());
+  const [showPicker, setShowPicker] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const display =
     localProfile?.display_name ||
     localProfile?.username ||
     user.name ||
     user.email;
+  const tag = formatGamertag(localProfile?.username || display, user.$id);
+  const scoreStub = localProfile?.is_pro ? "Pro" : "—";
 
   async function handleSignOut() {
     const clients = getAppwrite();
@@ -101,6 +111,7 @@ export default function AccountScreen({ session, onSessionChange }: Props) {
       setLocalProfile(next);
       onSessionChange({ user, profile: next });
       setNotice(`Avatar set to ${avatar.name}.`);
+      setShowPicker(false);
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -118,6 +129,7 @@ export default function AccountScreen({ session, onSessionChange }: Props) {
       setLocalProfile(next);
       onSessionChange({ user, profile: next });
       setNotice("Custom avatar uploaded.");
+      setShowPicker(false);
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -125,37 +137,114 @@ export default function AccountScreen({ session, onSessionChange }: Props) {
     }
   }
 
+  async function copyTag() {
+    try {
+      await copyText(tag);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setError("Could not copy Vexis ID");
+    }
+  }
+
   return (
     <div className="screen-pad animate-fade-up">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="console-avatar !h-16 !w-16 !text-2xl">
+      <header className="profile-hero">
+        <div className="profile-hero-avatar-wrap">
+          <div className="console-avatar is-circle is-xl">
             {localProfile?.avatar_url ? (
               <img src={localProfile.avatar_url} alt="" />
             ) : (
               <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
             )}
           </div>
-          <div>
-            <p className="font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
-              Account
-            </p>
-            <h1 className="font-display text-3xl font-semibold">{display}</h1>
-            <p className="mt-1 text-sm text-console-muted">{user.email}</p>
+          <button
+            type="button"
+            className="console-ghost-btn profile-change-avatar"
+            onClick={() => setShowPicker((v) => !v)}
+            disabled={busy || !localProfile}
+          >
+            Change avatar
+          </button>
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <p className="font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+            Profile
+          </p>
+          <h1 className="mt-1 font-display text-4xl font-semibold tracking-tight">
+            {display}
+          </h1>
+          <button
+            type="button"
+            className="profile-tag"
+            onClick={() => void copyTag()}
+            title="Copy Vexis ID"
+          >
+            {copied ? "Copied!" : tag}
+          </button>
+
+          <div className="profile-stats">
+            <div className="profile-stat">
+              <span className="profile-stat-value">{scoreStub}</span>
+              <span className="profile-stat-label">Score</span>
+            </div>
+            <div className="profile-stat">
+              <span className="profile-stat-value">{friendsCount}</span>
+              <span className="profile-stat-label">Friends</span>
+            </div>
+            <div className="profile-stat">
+              <span className="profile-stat-value capitalize">
+                {(localProfile?.status ?? "offline").replace("_", " ")}
+              </span>
+              <span className="profile-stat-label">Status</span>
+            </div>
           </div>
         </div>
+
         <button
           type="button"
-          className="console-ghost-btn"
+          className="console-ghost-btn self-start"
           onClick={handleSignOut}
           disabled={busy}
         >
           Sign out
         </button>
-      </div>
+      </header>
+
+      {showPicker && (
+        <section className="mb-10 rounded-[var(--console-radius-lg)] border border-[var(--console-border)] bg-[rgba(24,27,33,0.85)] p-5">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+                Choose gamerpic
+              </h2>
+              <p className="mt-1 text-sm text-console-muted">
+                Generic pool only — no trademarked characters. Uploads to Appwrite
+                avatars.
+              </p>
+            </div>
+            <label className="console-ghost-btn cursor-pointer">
+              Upload custom
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                className="hidden"
+                disabled={busy || !localProfile}
+                onChange={(e) => handleCustomUpload(e.target.files?.[0])}
+              />
+            </label>
+          </div>
+          <AvatarPicker
+            selectedId={poolId}
+            onSelect={handlePoolSelect}
+            disabled={busy || !localProfile}
+          />
+        </section>
+      )}
 
       <section className="mb-10">
-        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
+        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
           Presence
         </h2>
         <div className="flex flex-wrap gap-2">
@@ -175,7 +264,7 @@ export default function AccountScreen({ session, onSessionChange }: Props) {
       </section>
 
       <section className="mb-10 max-w-md">
-        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
+        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
           Display name
         </h2>
         <div className="flex flex-wrap gap-2">
@@ -197,35 +286,6 @@ export default function AccountScreen({ session, onSessionChange }: Props) {
             Save
           </button>
         </div>
-      </section>
-
-      <section className="mb-10">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
-              Avatar pool
-            </h2>
-            <p className="mt-1 text-sm text-console-muted">
-              Pick a generic console-style avatar (no trademarked characters).
-              Selection uploads to the Appwrite `avatars` bucket.
-            </p>
-          </div>
-          <label className="console-ghost-btn cursor-pointer">
-            Upload custom
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
-              className="hidden"
-              disabled={busy || !localProfile}
-              onChange={(e) => handleCustomUpload(e.target.files?.[0])}
-            />
-          </label>
-        </div>
-        <AvatarPicker
-          selectedId={poolId}
-          onSelect={handlePoolSelect}
-          disabled={busy || !localProfile}
-        />
       </section>
 
       {notice && (

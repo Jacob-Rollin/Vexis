@@ -1,20 +1,20 @@
 /** Theme constants mirroring `tokens.css` for JS consumers. */
 export const consoleTheme = {
   colors: {
-    bgDeep: "#070a0f",
-    bg: "#0c1118",
-    bgElevated: "#141b26",
-    bgPanel: "#1a2332",
-    accent: "#00d4aa",
-    accentDim: "#00a884",
-    accentBright: "#5dffd4",
+    bgDeep: "#0b0d10",
+    bg: "#101216",
+    bgElevated: "#181b21",
+    bgPanel: "#1f232b",
+    accent: "#b84dff",
+    accentDim: "#8b2fd9",
+    accentBright: "#d4a0ff",
     accentSecondary: "#3d9eff",
     warn: "#ffb020",
     danger: "#ff4d6a",
     online: "#3dff9a",
-    text: "#e8eef7",
-    textMuted: "#8b9bb4",
-    textDim: "#5a6a82",
+    text: "#f2f2f2",
+    textMuted: "#a0a4ad",
+    textDim: "#6b707a",
   },
   fonts: {
     display: '"Chakra Petch", "Segoe UI", sans-serif',
@@ -22,9 +22,9 @@ export const consoleTheme = {
     mono: '"IBM Plex Mono", ui-monospace, monospace',
   },
   radii: {
-    sm: "4px",
-    md: "8px",
-    lg: "14px",
+    sm: "6px",
+    md: "10px",
+    lg: "16px",
   },
 } as const;
 

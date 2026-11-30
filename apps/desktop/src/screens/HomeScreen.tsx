@@ -37,13 +37,13 @@ export default function HomeScreen({
 
   return (
     <div className="screen-pad animate-fade-up">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
+          <p className="font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
             Home
           </p>
-          <h1 className="mt-1 font-display text-3xl font-semibold tracking-wide">
-            Console
+          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight">
+            Jump back in
           </h1>
           <p className="mt-2 max-w-xl text-sm text-console-muted">
             Bring-your-own ROMs. Scan a folder, pick a title, launch with your
