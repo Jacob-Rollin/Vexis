@@ -421,7 +421,8 @@ export default function FriendsChatPanel({
               {activeSessionId && onInviteToSession ? (
                 <p className="friends-chat-msg is-notice" role="status">
                   Playing{activeGameTitle ? ` ${activeGameTitle}` : ""} — invite
-                  a friend to join your netplay lobby. A/Confirm · B/Back
+                  a friend to join your netplay lobby. A/Confirm · B/Back.
+                  N64 delay netplay can desync more than NES/SNES/Genesis.
                 </p>
               ) : null}
 

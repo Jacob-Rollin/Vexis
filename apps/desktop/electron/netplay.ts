@@ -58,8 +58,12 @@ export function resolveRelayPresetId(
   return DEFAULT_RELAY;
 }
 
-/** Systems known-good for delay netplay in v1. */
-export const NETPLAY_ALLOWLIST = new Set(["NES", "SNES", "Genesis"]);
+/**
+ * Systems enabled for party netplay host/invite.
+ * N64 uses mupen64plus_next (same as Play core map) — functional but flakier
+ * than NES/SNES/Genesis delay netplay.
+ */
+export const NETPLAY_ALLOWLIST = new Set(["NES", "SNES", "Genesis", "N64"]);
 
 export function isNetplayAllowlisted(consoleSystem: string | null | undefined): boolean {
   return Boolean(consoleSystem && NETPLAY_ALLOWLIST.has(consoleSystem.trim()));

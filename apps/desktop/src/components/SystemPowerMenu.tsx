@@ -272,7 +272,7 @@ export default function SystemPowerMenu({
                 >
                   <span className="system-power-item-label">Invite friends</span>
                   <span className="system-power-item-meta">
-                    Send a party invite to the current netplay lobby
+                    Party invite to this relay lobby (N64 netplay can be flaky)
                   </span>
                 </button>
               ) : null}

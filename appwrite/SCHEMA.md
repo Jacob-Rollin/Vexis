@@ -152,7 +152,7 @@ Indexes: `user_id`, `game_id`, key `(user_id, ra_achievement_id)`.
 | `rom_crc` | string(16) | no | ROM content CRC32 hex |
 | `rom_sha1` | string(64) | no | ROM content SHA-1 hex |
 | `rom_filename` | string(256) | no | basename hint only — never a download URL |
-| `console_system` | string(64) | no | e.g. `NES` / `SNES` / `Genesis` |
+| `console_system` | string(64) | no | e.g. `NES` / `SNES` / `Genesis` / `N64` |
 
 Indexes: `host_id`, `is_active`. Voice = WebRTC later, not Appwrite.  
 **Additive migrate:** `./appwrite/add-netplay-session-attrs.sh` (existing Cloud projects).

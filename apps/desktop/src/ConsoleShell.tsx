@@ -1292,9 +1292,11 @@ export default function ConsoleShell({
             : `Exit to Vexis: Guide → System → Close game · ${guideHotkeyHint}`,
         );
       }
+      const n64Note =
+        game.consoleSystem === "N64" ? " · N64 netplay can be flaky" : "";
       setHint(
         netplayHost
-          ? `Hosting ${game.title} (relay) · Guide → Invite friends`
+          ? `Hosting ${game.title} (relay) · Guide → Invite friends${n64Note}`
           : `Playing ${game.title} · Guide → Close game · ${guideHotkeyHint}`,
       );
     } finally {

@@ -5,8 +5,17 @@
 
 import type { NetplayMode } from "./types";
 
-/** Systems with known-good delay netplay for v1 (GBA later). */
-export const NETPLAY_ALLOWLIST_SYSTEMS = ["NES", "SNES", "Genesis"] as const;
+/**
+ * Systems enabled for party netplay host/invite.
+ * NES/SNES/Genesis are the stable delay-netplay set; N64 (mupen64plus_next)
+ * is allowlisted for testing but can be flaky vs 16-bit cores.
+ */
+export const NETPLAY_ALLOWLIST_SYSTEMS = [
+  "NES",
+  "SNES",
+  "Genesis",
+  "N64",
+] as const;
 
 export type NetplayAllowlistSystem =
   (typeof NETPLAY_ALLOWLIST_SYSTEMS)[number];
