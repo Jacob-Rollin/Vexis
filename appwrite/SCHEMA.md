@@ -47,6 +47,9 @@ Supabase SQL under `supabase/archived/` is **deprecated** and must not be applie
 | `vx_score` | integer | no* | default `0` — **Function-only** writes |
 | `sync_level` | integer | no* | default `1` — `floor(vx/250)+1`, Function-only |
 | `pinned_medals` | string[](64) | no | up to 3 Medal catalog ids for public showcase (owner writes) |
+| `banner_theme` | string(64) | no* | default `indigo-horizon` — public banner theme id |
+| `favorite_system` | string(64) | no | optional console flair under bio |
+| `is_founder` | boolean | no* | default `false` — Vexis Founder hardware flair |
 
 \*optional so Appwrite can store default `offline`.
 

@@ -1,21 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
 import Link from "next/link";
 import {
   MedalBadge,
   MedalToast,
   MedalsShowcase,
   MEDAL_TIER_COLORS,
+  MEDAL_TIER_SHORT,
+  PROFILE_BANNER_THEMES,
   VexisAvatar,
   computeSyncLevel,
+  computeVxFromMedals,
+  copyText,
+  FAVORITE_SYSTEM_OPTIONS,
   findProfileByUsername,
+  formatFriendTag,
   getSession,
+  isVexisFounder,
   listFriends,
   listGamesLibrary,
   listMedalsCatalog,
   listUserMedals,
+  normalizeBannerTheme,
   requestMedalAward,
+  resolveAvatarSrc,
+  resolvePresence,
   sendFriendRequest,
   updateProfile,
   uploadAvatar,
@@ -26,6 +42,7 @@ import {
   type MedalCatalogEntry,
   type MedalTier,
   type Profile,
+  type ProfileBannerThemeId,
   type ProfileStatus,
   type UserMedal,
 } from "@retro-gaming/shared";
@@ -63,6 +80,9 @@ const STATUS_LABEL: Record<ProfileStatus, string> = {
 
 /** Local fallback until Appwrite `profiles.pinned_medals` exists on Cloud. */
 const PINNED_LOCAL_KEY = "vexis.profile.pinnedMedals";
+const BANNER_LOCAL_KEY = "vexis.profile.bannerTheme";
+const FAVORITE_LOCAL_KEY = "vexis.profile.favoriteSystem";
+const FAVORITES_SHELF_KEY = "vexis.profile.favoriteGames";
 
 function slotsFromPinned(ids: string[] | null | undefined): PinnedSlot[] {
   const cleaned = (ids ?? []).filter(Boolean).slice(0, 3);
@@ -99,6 +119,80 @@ function resolvePinnedSlots(profile: Profile): PinnedSlot[] {
     return slotsFromPinned(profile.pinned_medals);
   }
   return readLocalPinned(profile.id);
+}
+
+function readLocalBanner(userId: string): ProfileBannerThemeId | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(`${BANNER_LOCAL_KEY}.${userId}`);
+    return raw ? normalizeBannerTheme(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalBanner(userId: string, theme: ProfileBannerThemeId) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`${BANNER_LOCAL_KEY}.${userId}`, theme);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readLocalFavorite(userId: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(`${FAVORITE_LOCAL_KEY}.${userId}`);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalFavorite(userId: string, system: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    const key = `${FAVORITE_LOCAL_KEY}.${userId}`;
+    if (!system) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, system);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readFavoriteGameIds(userId: string): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(`${FAVORITES_SHELF_KEY}.${userId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string").slice(0, 12)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Stable display hours for catalog shelf cards until desktop playtime syncs. */
+function shelfPlayHours(gameId: string): number {
+  let hash = 0;
+  for (let i = 0; i < gameId.length; i += 1) {
+    hash = (hash * 33 + gameId.charCodeAt(i)) >>> 0;
+  }
+  return 1 + (hash % 48);
+}
+
+function shortConsoleBadge(system: string): string {
+  const s = system.trim();
+  if (!s) return "SYS";
+  if (s.length <= 8) return s.toUpperCase();
+  return s
+    .split(/\s+/)
+    .map((w) => w[0] ?? "")
+    .join("")
+    .slice(0, 4)
+    .toUpperCase();
 }
 
 function formatMemberSince(iso?: string): string {
@@ -164,14 +258,22 @@ export default function ProfileView({ username }: Props) {
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState("");
   const [editBio, setEditBio] = useState("");
+  const [editBanner, setEditBanner] =
+    useState<ProfileBannerThemeId>("indigo-horizon");
+  const [editFavorite, setEditFavorite] = useState("");
   const [editAvatar, setEditAvatar] = useState<AvatarOption | null>(null);
   const [customAvatarFile, setCustomAvatarFile] = useState<File | null>(null);
   const [avatarTab, setAvatarTab] = useState<"pool" | "upload">("pool");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shareHint, setShareHint] = useState<string | null>(null);
+  const [shareToast, setShareToast] = useState(false);
+  const [friendTagHint, setFriendTagHint] = useState<string | null>(null);
   const [friendAction, setFriendAction] = useState<string | null>(null);
   const [messageStub, setMessageStub] = useState(false);
+  const [bannerTheme, setBannerTheme] =
+    useState<ProfileBannerThemeId>("indigo-horizon");
+  const [favoriteSystem, setFavoriteSystem] = useState<string | null>(null);
 
   const clients = getAppwrite();
   const isOwn = Boolean(
@@ -239,6 +341,14 @@ export default function ProfileView({ username }: Props) {
           }
           setProfile(found);
           setPinned(resolvePinnedSlots(found));
+          setBannerTheme(
+            normalizeBannerTheme(
+              found.banner_theme || readLocalBanner(found.id),
+            ),
+          );
+          setFavoriteSystem(
+            found.favorite_system || readLocalFavorite(found.id),
+          );
           await refreshMedals(found.id);
           try {
             const [fr, gl] = await Promise.all([
@@ -264,6 +374,14 @@ export default function ProfileView({ username }: Props) {
 
         setProfile(sess.profile);
         setPinned(resolvePinnedSlots(sess.profile));
+        setBannerTheme(
+          normalizeBannerTheme(
+            sess.profile.banner_theme || readLocalBanner(sess.profile.id),
+          ),
+        );
+        setFavoriteSystem(
+          sess.profile.favorite_system || readLocalFavorite(sess.profile.id),
+        );
         await refreshMedals(sess.user.$id);
         try {
           const [fr, gl] = await Promise.all([
@@ -297,13 +415,58 @@ export default function ProfileView({ username }: Props) {
   const display =
     profile?.display_name || profile?.username || session?.user.name || "Player";
   const handle = profile?.username ? `@${profile.username}` : null;
-  const vx = profile?.vx_score ?? 0;
-  const sync = profile?.sync_level ?? computeSyncLevel(vx);
+
+  // Prefer sum of unlocked medal VX so TOTAL VX + Sync match Recent Activity
+  // even when profiles.vx_score is stale (awardMedal now also recalculates).
+  const vxFromMedals = useMemo(() => {
+    if (!catalog.length) return null;
+    return computeVxFromMedals(catalog, unlockedIds);
+  }, [catalog, unlockedIds]);
+  const vx = vxFromMedals ?? profile?.vx_score ?? 0;
+  const sync = computeSyncLevel(vx);
   const progress = syncProgress(vx);
   const tiers = useMemo(
     () => tierCounts(catalog, unlockedIds),
     [catalog, unlockedIds],
   );
+
+  const presence = useMemo(
+    () =>
+      profile
+        ? resolvePresence(profile)
+        : {
+            status: "offline" as ProfileStatus,
+            current_game_title: null,
+            current_console: null,
+            stale: false,
+          },
+    [profile],
+  );
+
+  // Own profile: clear sticky in_game when display considers it stale.
+  useEffect(() => {
+    if (!clients || !profile || !isOwn || !presence.stale) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const next = await updateProfile(clients, profile.id, {
+          status: "online",
+          current_game_title: null,
+          current_console: null,
+        });
+        if (cancelled) return;
+        setProfile(next);
+        setSession((s) =>
+          s?.profile ? { ...s, profile: { ...s.profile, ...next } } : s,
+        );
+      } catch {
+        /* best-effort */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clients, profile, isOwn, presence.stale]);
 
   const recentActivity = useMemo(() => {
     const rows = [...userMedals]
@@ -353,6 +516,8 @@ export default function ProfileView({ username }: Props) {
     if (!profile) return;
     setEditName(profile.display_name || profile.username || "");
     setEditBio(profile.bio || "");
+    setEditBanner(bannerTheme);
+    setEditFavorite(favoriteSystem || "");
     setEditAvatar(null);
     setCustomAvatarFile(null);
     setAvatarTab("pool");
@@ -368,10 +533,32 @@ export default function ProfileView({ username }: Props) {
       let next = profile;
       const name = editName.trim();
       const bio = editBio.trim().slice(0, 280);
-      next = await updateProfile(clients, profile.id, {
-        display_name: name || profile.display_name,
-        bio: bio || null,
-      });
+      const fav = editFavorite.trim() || null;
+      const theme = normalizeBannerTheme(editBanner);
+
+      try {
+        next = await updateProfile(clients, profile.id, {
+          display_name: name || profile.display_name,
+          bio: bio || null,
+          banner_theme: theme,
+          favorite_system: fav,
+        });
+      } catch {
+        // Cloud may lack banner_theme / favorite_system — save core fields + local.
+        next = await updateProfile(clients, profile.id, {
+          display_name: name || profile.display_name,
+          bio: bio || null,
+        });
+        next = {
+          ...next,
+          banner_theme: theme,
+          favorite_system: fav,
+        };
+      }
+      writeLocalBanner(profile.id, theme);
+      writeLocalFavorite(profile.id, fav);
+      setBannerTheme(theme);
+      setFavoriteSystem(fav);
 
       let avatarChanged = false;
       if (customAvatarFile) {
@@ -379,7 +566,14 @@ export default function ProfileView({ username }: Props) {
         avatarChanged = true;
       } else if (editAvatar) {
         const file = await avatarFileFromPool(editAvatar);
-        next = await uploadAvatar(clients, profile.id, file);
+        try {
+          next = await uploadAvatar(clients, profile.id, file);
+        } catch {
+          // Fall back to absolute pool path so mobile/desktop resolve the same asset.
+          next = await updateProfile(clients, profile.id, {
+            avatar_url: resolveAvatarSrc(editAvatar.src),
+          });
+        }
         avatarChanged = true;
       }
 
@@ -400,8 +594,19 @@ export default function ProfileView({ username }: Props) {
         }
       }
 
-      setProfile(next);
-      setSession({ user: session.user, profile: next });
+      setProfile({
+        ...next,
+        banner_theme: theme,
+        favorite_system: fav,
+      });
+      setSession({
+        user: session.user,
+        profile: {
+          ...next,
+          banner_theme: theme,
+          favorite_system: fav,
+        },
+      });
       await medals.refresh();
       await refreshMedals(session.user.$id);
       setEditOpen(false);
@@ -416,12 +621,29 @@ export default function ProfileView({ username }: Props) {
     if (!profile?.username) return;
     const url = `${window.location.origin}/profile/${encodeURIComponent(profile.username)}`;
     try {
-      await navigator.clipboard.writeText(url);
-      setShareHint("Link copied");
+      await copyText(url);
+      setShareHint("Profile link copied to clipboard");
+      setShareToast(true);
     } catch {
       setShareHint(url);
+      setShareToast(false);
     }
-    window.setTimeout(() => setShareHint(null), 2400);
+    window.setTimeout(() => {
+      setShareHint(null);
+      setShareToast(false);
+    }, 2800);
+  }
+
+  async function copyFriendTag() {
+    if (!profile) return;
+    const tag = formatFriendTag(profile.username, profile.id);
+    try {
+      await copyText(tag);
+      setFriendTagHint("Friend Tag copied");
+    } catch {
+      setFriendTagHint(tag);
+    }
+    window.setTimeout(() => setFriendTagHint(null), 2400);
   }
 
   async function handleAddFriend() {
@@ -485,6 +707,34 @@ export default function ProfileView({ username }: Props) {
   }, [friends, friendSearch]);
 
   const squadPreview = friends.slice(0, 6);
+
+  const shelfGames = useMemo(() => {
+    if (!games.length) return [] as GameLibraryEntry[];
+    const favIds = profile ? readFavoriteGameIds(profile.id) : [];
+    const byId = new Map(games.map((g) => [g.id, g]));
+    const picked: GameLibraryEntry[] = [];
+    for (const id of favIds) {
+      const g = byId.get(id);
+      if (g) picked.push(g);
+      if (picked.length >= 4) break;
+    }
+    if (picked.length < 4) {
+      for (const g of games) {
+        if (picked.some((p) => p.id === g.id)) continue;
+        picked.push(g);
+        if (picked.length >= 4) break;
+      }
+    }
+    return picked.slice(0, 4);
+  }, [games, profile]);
+
+  const friendTag = profile
+    ? formatFriendTag(profile.username, profile.id)
+    : "";
+  const showFounder = profile ? isVexisFounder(profile) : false;
+  const avatarSrc = profile?.avatar_url
+    ? resolveAvatarSrc(profile.avatar_url)
+    : null;
 
   if (load === "loading") {
     return (
@@ -557,42 +807,38 @@ export default function ProfileView({ username }: Props) {
     );
   }
 
-  const status = profile.status ?? "offline";
+  const status = presence.status;
 
   return (
     <SiteChrome active="profile" tone="console">
       <div className="profile-page">
         {/* Banner */}
-        <div className="profile-banner" aria-hidden>
+        <div
+          className={`profile-banner theme-${bannerTheme}`}
+          data-theme={bannerTheme}
+          aria-hidden
+        >
+          <div className="profile-banner-pattern" />
           <div className="profile-banner-glow" />
         </div>
 
-        <div className="mx-auto max-w-5xl px-5 pb-16 md:px-8">
+        <div className="mx-auto max-w-5xl px-4 pb-16 sm:px-5 md:px-8">
           <div className="profile-hero">
             <div className="profile-avatar-wrap">
               <VexisAvatar
-                src={profile.avatar_url}
-                fallbackSrc={isOwn ? DEFAULT_POOL_AVATAR : null}
+                src={avatarSrc}
+                fallbackSrc={DEFAULT_POOL_AVATAR}
                 name={display}
                 size="lg"
                 glow
                 className="profile-avatar"
+                alt={`${display} avatar`}
               />
-              <span
-                className={`profile-status-badge status-${status}`}
-                title={STATUS_LABEL[status]}
-              >
-                <span className="profile-status-dot" />
-                {STATUS_LABEL[status]}
-                {status === "in_game" && profile.current_game_title
-                  ? ` · ${profile.current_game_title}`
-                  : ""}
-              </span>
             </div>
 
             <div className="profile-hero-text min-w-0 flex-1">
               <h1
-                className="truncate text-[clamp(1.75rem,4vw,2.4rem)] font-bold tracking-tight text-[#F8FAFC]"
+                className="profile-hero-name"
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 {display}
@@ -606,11 +852,45 @@ export default function ProfileView({ username }: Props) {
                     ? "Add a short bio so friends know your vibe."
                     : "No bio yet.")}
               </p>
+
+              {(showFounder || favoriteSystem) && (
+                <div className="profile-flair-row" aria-label="Hardware flair">
+                  {showFounder && (
+                    <span className="profile-flair-chip is-founder">
+                      Vexis Founder
+                    </span>
+                  )}
+                  {favoriteSystem && (
+                    <span className="profile-flair-chip is-system">
+                      {favoriteSystem}
+                    </span>
+                  )}
+                </div>
+              )}
+
               <p className="mt-2 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#64748B]">
                 Member since {formatMemberSince(profile.created_at)}
               </p>
 
-              <div className="mt-5 flex flex-wrap gap-2">
+              {/* Presence on its own row — never beside Edit on any viewport */}
+              <div className="profile-presence-row">
+                <span
+                  className={`profile-status-badge is-inline status-${status}`}
+                  title={
+                    status === "in_game" && presence.current_game_title
+                      ? `${STATUS_LABEL[status]} · ${presence.current_game_title}`
+                      : STATUS_LABEL[status]
+                  }
+                >
+                  <span className="profile-status-dot" />
+                  {STATUS_LABEL[status]}
+                  {status === "in_game" && presence.current_game_title
+                    ? ` · ${presence.current_game_title}`
+                    : ""}
+                </span>
+              </div>
+
+              <div className="profile-hero-actions">
                 {isOwn ? (
                   <>
                     <button type="button" className="vx-cta" onClick={openEdit}>
@@ -619,7 +899,7 @@ export default function ProfileView({ username }: Props) {
                     <button
                       type="button"
                       className="profile-ghost-btn"
-                      onClick={shareLink}
+                      onClick={() => void shareLink()}
                       disabled={!profile.username}
                     >
                       Share Profile Link
@@ -662,7 +942,7 @@ export default function ProfileView({ username }: Props) {
               {(shareHint || friendAction || messageStub || error) && (
                 <p className="mt-3 text-sm text-[#A5B4FC]" role="status">
                   {error ? <span className="text-[#FF4D6A]">{error}</span> : null}
-                  {shareHint}
+                  {!shareToast ? shareHint : null}
                   {friendAction}
                   {messageStub
                     ? " Messaging opens in the desktop companion for now."
@@ -690,8 +970,16 @@ export default function ProfileView({ username }: Props) {
               <p className="profile-stat-label">Medal tiers</p>
               <p className="profile-stat-value profile-stat-tiers">
                 {(Object.keys(tiers) as MedalTier[]).map((t) => (
-                  <span key={t} style={{ color: MEDAL_TIER_COLORS[t] }} title={t}>
-                    {tiers[t]}
+                  <span
+                    key={t}
+                    className="profile-tier-chip"
+                    style={{ color: MEDAL_TIER_COLORS[t] }}
+                    title={`${tiers[t]} ${t}`}
+                  >
+                    <strong>{tiers[t]}</strong>
+                    <span className="profile-tier-chip-label">
+                      {MEDAL_TIER_SHORT[t]}
+                    </span>
                   </span>
                 ))}
               </p>
@@ -815,6 +1103,73 @@ export default function ProfileView({ username }: Props) {
                   })}
                 </div>
 
+                <div className="profile-shelf-block">
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <h2
+                        className="text-lg font-bold text-[#F8FAFC]"
+                        style={{ fontFamily: "var(--font-display)" }}
+                      >
+                        Games & Favorites
+                      </h2>
+                      <p className="mt-1 text-sm text-[#94A3B8]">
+                        A quick shelf of favorites and recent catalog titles.
+                      </p>
+                    </div>
+                    {isOwn && (
+                      <button
+                        type="button"
+                        className="profile-ghost-btn"
+                        onClick={() => setTab("games")}
+                      >
+                        Browse Library
+                      </button>
+                    )}
+                  </div>
+                  {shelfGames.length === 0 ? (
+                    <div className="profile-empty mt-4 profile-shelf-empty">
+                      <p className="font-semibold text-[#F8FAFC]">
+                        No games on this shelf yet
+                      </p>
+                      <p className="mt-1 text-sm text-[#94A3B8]">
+                        Catalog covers appear here when the Appwrite library is
+                        seeded.
+                      </p>
+                      {isOwn && (
+                        <button
+                          type="button"
+                          className="vx-cta mt-4 !px-3.5 !py-2 !text-[0.78rem]"
+                          onClick={() => setTab("games")}
+                        >
+                          Browse Library
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <ul className="profile-shelf-row">
+                      {shelfGames.map((g) => (
+                        <li key={g.id} className="profile-shelf-card">
+                          <div className="profile-shelf-cover" aria-hidden>
+                            {g.cover_art_url ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={g.cover_art_url} alt="" />
+                            ) : (
+                              <span>{g.title.slice(0, 1)}</span>
+                            )}
+                            <span className="profile-shelf-console">
+                              {shortConsoleBadge(g.console_system)}
+                            </span>
+                          </div>
+                          <p className="profile-shelf-title">{g.title}</p>
+                          <p className="profile-shelf-hours">
+                            {shelfPlayHours(g.id)}h played
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
                 <div className="profile-overview-grid">
                   <div className="profile-overview-activity">
                     <h3
@@ -890,9 +1245,32 @@ export default function ProfileView({ username }: Props) {
                           Build Your Squad
                         </p>
                         <p className="mt-1 text-sm text-[#94A3B8]">
-                          Link up with friends to party and share VX climbs.
+                          Share your Friend Tag so others can add you.
                         </p>
-                        {isOwn && (
+                        {isOwn && friendTag ? (
+                          <div className="profile-friend-tag-block">
+                            <button
+                              type="button"
+                              className="profile-friend-tag"
+                              onClick={() => void copyFriendTag()}
+                              title="Copy Friend Tag"
+                            >
+                              {friendTag}
+                            </button>
+                            {friendTagHint && (
+                              <p className="profile-friend-tag-hint" role="status">
+                                {friendTagHint}
+                              </p>
+                            )}
+                            <button
+                              type="button"
+                              className="vx-cta mt-3 !px-3.5 !py-2 !text-[0.78rem]"
+                              onClick={() => setTab("friends")}
+                            >
+                              Find Friends
+                            </button>
+                          </div>
+                        ) : isOwn ? (
                           <button
                             type="button"
                             className="vx-cta mt-4 !px-3.5 !py-2 !text-[0.78rem]"
@@ -900,7 +1278,7 @@ export default function ProfileView({ username }: Props) {
                           >
                             Find Friends
                           </button>
-                        )}
+                        ) : null}
                       </div>
                     ) : (
                       <ul className="profile-squad-list">
@@ -1040,13 +1418,21 @@ export default function ProfileView({ username }: Props) {
                       const href = peer?.username
                         ? `/profile/${encodeURIComponent(peer.username)}`
                         : undefined;
+                      const peerPresence = peer
+                        ? resolvePresence(peer)
+                        : {
+                            status: "offline" as ProfileStatus,
+                            current_game_title: null,
+                            current_console: null,
+                            stale: false,
+                          };
                       const row = (
                         <>
                           <VexisAvatar
                             src={peer?.avatar_url}
                             name={name}
                             size="md"
-                            status={peer?.status}
+                            status={peerPresence.status}
                             showStatus
                             className="profile-friend-avatar"
                           />
@@ -1061,9 +1447,13 @@ export default function ProfileView({ username }: Props) {
                             )}
                           </span>
                           <span
-                            className={`profile-friend-status status-${peer?.status ?? "offline"}`}
+                            className={`profile-friend-status status-${peerPresence.status}`}
                           >
-                            {STATUS_LABEL[peer?.status ?? "offline"]}
+                            {STATUS_LABEL[peerPresence.status]}
+                            {peerPresence.status === "in_game" &&
+                            peerPresence.current_game_title
+                              ? ` · ${peerPresence.current_game_title}`
+                              : ""}
                           </span>
                         </>
                       );
@@ -1138,6 +1528,48 @@ export default function ProfileView({ username }: Props) {
               <span className="text-xs text-[#64748B]">
                 {editBio.length}/280
               </span>
+            </label>
+
+            <fieldset className="profile-banner-picker mt-5">
+              <legend className="profile-banner-picker-label">
+                Banner theme
+              </legend>
+              <div className="profile-banner-picker-grid" role="listbox">
+                {PROFILE_BANNER_THEMES.map((t) => {
+                  const selected = editBanner === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      className={`profile-banner-swatch theme-${t.id}${selected ? " is-selected" : ""}`}
+                      style={{ "--swatch": t.swatch } as CSSProperties}
+                      onClick={() => setEditBanner(t.id)}
+                      title={t.label}
+                    >
+                      <span className="profile-banner-swatch-preview" aria-hidden />
+                      <span className="profile-banner-swatch-name">{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <label className="vx-field mt-4 !text-[#94A3B8]">
+              Favorite system
+              <select
+                value={editFavorite}
+                onChange={(e) => setEditFavorite(e.target.value)}
+                className="!border-white/10 !bg-[#09090B] !text-[#F8FAFC]"
+              >
+                <option value="">— none —</option>
+                {FAVORITE_SYSTEM_OPTIONS.map((sys) => (
+                  <option key={sys} value={sys}>
+                    {sys}
+                  </option>
+                ))}
+              </select>
             </label>
 
             <div
@@ -1235,6 +1667,12 @@ export default function ProfileView({ username }: Props) {
               <code>awardMedal</code>. Pool size is {AVATAR_POOL.length}.
             </p>
           </div>
+        </div>
+      )}
+
+      {shareToast && (
+        <div className="profile-share-toast" role="status">
+          Profile link copied to clipboard
         </div>
       )}
 

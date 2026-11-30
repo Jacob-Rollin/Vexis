@@ -229,14 +229,18 @@ mk_index() {
 }
 
 extend_profiles() {
-  log "Extending profiles with vx_score / sync_level / bio / pinned_medals"
+  log "Extending profiles with vx_score / sync_level / bio / pinned_medals / banner + flair"
   # CLI requires explicit --required true|false; defaults need optional attrs
   int_attr profiles vx_score --required false --min 0 --xdefault 0
   int_attr profiles sync_level --required false --min 1 --xdefault 1
   str_attr profiles bio 280 --required false
   # Array of Medal catalog ids (max 3 enforced in app) for public showcase
   str_attr profiles pinned_medals 64 --required false --array true
-  wait_attrs profiles vx_score sync_level bio pinned_medals
+  str_attr profiles banner_theme 64 --required false --xdefault indigo-horizon
+  str_attr profiles favorite_system 64 --required false
+  # Boolean CLI --xdefault is true-only; omit default — clients treat missing as false.
+  bool_attr profiles is_founder --required false
+  wait_attrs profiles vx_score sync_level bio pinned_medals banner_theme favorite_system is_founder
 }
 
 bootstrap_medals_catalog() {

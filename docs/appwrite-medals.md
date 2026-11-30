@@ -25,6 +25,8 @@ sync_level = Math.floor(vx_score / 250) + 1
 
 Defaults: `vx_score = 0`, `sync_level = 1`. Only the `awardMedal` Function mutates these fields.
 
+**Invariant:** `profiles.vx_score` must equal the sum of `medals_catalog.vx_value` for every unlocked `user_medals` row. The Function recalculates that sum on every award (including idempotent re-awards) so incremental drift cannot stick. Web profile UI also prefers the medal-sum when the catalog is loaded.
+
 ## Tiers
 
 | Tier | Color | VX per Medal |
@@ -44,6 +46,9 @@ Defaults: `vx_score = 0`, `sync_level = 1`. Only the `awardMedal` Function mutat
 | `sync_level` | integer | no | `1` | Derived in Function |
 | `bio` | string(280) | no | — | Optional profile bio (Identity Sync Medal) |
 | `pinned_medals` | string[] (size 64) | no | — | Up to 3 Medal catalog ids on the public gamer card (owner writes) |
+| `banner_theme` | string(64) | no | `indigo-horizon` | Public banner theme (Electric Indigo Horizon, Obsidian Carbon Grid, …) |
+| `favorite_system` | string(64) | no | — | Optional favorite console flair |
+| `is_founder` | boolean | no | `false` | Vexis Founder hardware flair |
 
 ---
 

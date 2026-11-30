@@ -388,6 +388,63 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     setHint("Closed guide");
   }, []);
 
+  const nowPlayingRef = useRef(nowPlaying);
+  nowPlayingRef.current = nowPlaying;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+
+  const clearPresence = useCallback(
+    async (opts?: { hint?: string | null }) => {
+      const clients = getAppwrite();
+      const profile = sessionRef.current.profile;
+      const playing = nowPlayingRef.current;
+      if (clients && profile) {
+        try {
+          if (playing?.sessionId) {
+            await endGameSession(clients, playing.sessionId).catch(() => null);
+          }
+          // Always clear sticky in_game even if local nowPlaying was already null.
+          if (
+            profile.status === "in_game" ||
+            profile.current_game_title ||
+            playing
+          ) {
+            const next = await updateProfile(clients, profile.id, {
+              status: "online",
+              current_game_title: null,
+              current_console: null,
+            });
+            onSessionChange({
+              user: sessionRef.current.user,
+              profile: next,
+            });
+          }
+        } catch {
+          // ignore
+        }
+      }
+      setNowPlaying(null);
+      if (opts?.hint !== null) {
+        setHint(opts?.hint ?? "Presence cleared");
+      }
+    },
+    [onSessionChange],
+  );
+
+  const clearPresenceRef = useRef(clearPresence);
+  clearPresenceRef.current = clearPresence;
+
+  // Heal sticky in_game left from a prior crash / missing exit clear.
+  useEffect(() => {
+    const profile = session.profile;
+    if (!profile) return;
+    if (profile.status === "in_game" || profile.current_game_title) {
+      void clearPresenceRef.current({ hint: null });
+    }
+    // Only on shell mount — launch path re-sets presence after spawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount heal only
+  }, []);
+
   useEffect(() => {
     const unsub = window.retroConsole?.emulator?.onSession?.((payload) => {
       if (payload.type === "started") {
@@ -401,14 +458,17 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
       }
       if (payload.type === "exited") {
         setEmulatorRunning(false);
-        setHint(
-          payload.reason === "guide"
-            ? "Guide — returned from game"
-            : `Left ${payload.title}`,
-        );
-        if (payload.openGuide || payload.reason === "guide") {
-          openGuide();
-        }
+        void (async () => {
+          await clearPresenceRef.current({ hint: null });
+          setHint(
+            payload.reason === "guide"
+              ? "Guide — returned from game"
+              : `Left ${payload.title}`,
+          );
+          if (payload.openGuide || payload.reason === "guide") {
+            openGuide();
+          }
+        })();
       }
     });
     return () => {
@@ -693,28 +753,6 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     }
   }
 
-  async function clearPresence() {
-    const clients = getAppwrite();
-    const profile = session.profile;
-    if (clients && profile) {
-      try {
-        if (nowPlaying?.sessionId) {
-          await endGameSession(clients, nowPlaying.sessionId).catch(() => null);
-        }
-        const next = await updateProfile(clients, profile.id, {
-          status: "online",
-          current_game_title: null,
-          current_console: null,
-        });
-        onSessionChange({ user: session.user, profile: next });
-      } catch {
-        // ignore
-      }
-    }
-    setNowPlaying(null);
-    setHint("Presence cleared");
-  }
-
   async function closeGameFromGuide() {
     setBusy(true);
     try {
@@ -722,8 +760,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         await window.retroConsole?.emulator?.quit("quit");
         setEmulatorRunning(false);
       }
-      await clearPresence();
-      setHint("Game closed");
+      await clearPresence({ hint: "Game closed" });
     } finally {
       setBusy(false);
     }
@@ -736,7 +773,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         await window.retroConsole?.emulator?.quit("quit");
         setEmulatorRunning(false);
       }
-      await clearPresence();
+      await clearPresence({ hint: null });
       closeGuide();
       const clients = getAppwrite();
       if (clients) {
@@ -754,7 +791,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
       if (emulatorRunning) {
         await window.retroConsole?.emulator?.quit("quit");
       }
-      await clearPresence();
+      await clearPresence({ hint: null });
       await window.retroConsole?.shell?.quitApp();
     } finally {
       setBusy(false);

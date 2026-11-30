@@ -67,6 +67,8 @@ Guide menu actions:
 - **Log out** — sign out to profile picker (pad-friendly; no keyboard required)
 - **Quit app** — close Vexis entirely
 
+**Presence:** Any emulator `exited` event (natural close, Guide quit, Select+Start / F12, Ctrl+Shift+G) ends the `game_sessions` row and clears `profiles.status` / `current_game_title`. Shell mount also heals sticky `in_game` left from a crash. Web profile display treats `in_game` older than 15 minutes (no fresh profile update) as online.
+
 ## Legal
 
 Bring-your-own ROMs and BIOS only. Do not commit, ship, download, or link copyrighted game files in this repo or in releases.

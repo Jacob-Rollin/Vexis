@@ -1,6 +1,9 @@
 # Function: `awardMedal`
 
-Idempotent Medal unlock. Awards VX, recomputes Sync Level, and auto-grants Apex `sys_vexis_pioneer` when all other system Medals are unlocked.
+Idempotent Medal unlock. Recalculates `profiles.vx_score` as the sum of unlocked
+`user_medals` catalog `vx_value` (not a blind increment), recomputes Sync Level,
+and auto-grants Apex `sys_vexis_pioneer` when all other system Medals are unlocked.
+Idempotent re-awards also heal a drifted `vx_score`.
 
 ## Deploy (Appwrite Cloud)
 

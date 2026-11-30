@@ -82,46 +82,106 @@ async function loadProfile(databases, userId) {
   }
 }
 
-async function countSystemUnlocked(databases, userId) {
-  // Count non-pioneer system medals unlocked for this user.
+async function listUserMedalDocs(databases, userId) {
   const list = await databases.listDocuments(DATABASE_ID, COL_USER_MEDALS, [
     Query.equal("user_id", userId),
-    Query.limit(100),
+    Query.limit(500),
   ]);
-  return list.documents.filter((d) => d.medal_id !== PIONEER_ID).length;
+  return list.documents;
 }
 
-async function countNonApexSystemCatalog(databases) {
+async function loadCatalogMap(databases) {
   const all = await databases.listDocuments(DATABASE_ID, COL_CATALOG, [
-    Query.equal("unlock_type", "system"),
-    Query.limit(100),
+    Query.limit(500),
   ]);
-  return all.documents.filter((d) => d.$id !== PIONEER_ID && d.tier !== "apex")
-    .length;
+  const map = new Map();
+  for (const doc of all.documents) {
+    map.set(doc.$id, doc);
+  }
+  return map;
+}
+
+/** Sum catalog.vx_value for every unlocked user_medal (source of truth). */
+async function sumUnlockedVx(databases, userId, catalogMap) {
+  const owned = await listUserMedalDocs(databases, userId);
+  const map = catalogMap ?? (await loadCatalogMap(databases));
+  let total = 0;
+  for (const doc of owned) {
+    const cat = map.get(doc.medal_id);
+    if (cat) total += Number(cat.vx_value ?? 0);
+  }
+  return total;
+}
+
+async function writeVxFromMedals(databases, profile, userId, catalogMap) {
+  if (!profile) return profile;
+  const nextVx = await sumUnlockedVx(databases, userId, catalogMap);
+  const nextSync = syncLevel(nextVx);
+  if (
+    Number(profile.vx_score ?? 0) === nextVx &&
+    Number(profile.sync_level ?? 1) === nextSync
+  ) {
+    return profile;
+  }
+  return databases.updateDocument(DATABASE_ID, COL_PROFILES, profile.$id, {
+    vx_score: nextVx,
+    sync_level: nextSync,
+  });
+}
+
+async function countSystemUnlocked(databases, userId) {
+  // Count non-pioneer system medals unlocked for this user.
+  const docs = await listUserMedalDocs(databases, userId);
+  return docs.filter((d) => d.medal_id !== PIONEER_ID).length;
+}
+
+async function countNonApexSystemCatalog(databases, catalogMap) {
+  const map = catalogMap ?? (await loadCatalogMap(databases));
+  let n = 0;
+  for (const doc of map.values()) {
+    if (
+      doc.unlock_type === "system" &&
+      doc.$id !== PIONEER_ID &&
+      doc.tier !== "apex"
+    ) {
+      n += 1;
+    }
+  }
+  return n;
 }
 
 /**
  * Award one medal. Returns { awarded, alreadyHad, medal, userMedal, profile, pioneer? }
+ * Always recalculates profiles.vx_score from the sum of unlocked medal vx_value.
  */
 async function awardOne(databases, userId, medalId, opts = {}) {
-  const { skipPioneerCheck = false } = opts;
+  const { skipPioneerCheck = false, catalogMap: catalogMapOpt } = opts;
+  const catalogMap = catalogMapOpt ?? (await loadCatalogMap(databases));
 
-  const catalog = await loadCatalog(databases, medalId);
+  const catalog = catalogMap.get(medalId) ?? (await loadCatalog(databases, medalId));
   if (!catalog) {
     const err = new Error(`Unknown medal: ${medalId}`);
     err.code = 404;
     throw err;
   }
+  if (!catalogMap.has(medalId)) catalogMap.set(medalId, catalog);
 
   const existing = await findExisting(databases, userId, medalId);
   if (existing) {
     const profile = await loadProfile(databases, userId);
+    // Heal stale vx_score even on idempotent re-award.
+    const healed = await writeVxFromMedals(
+      databases,
+      profile,
+      userId,
+      catalogMap,
+    );
     return {
       awarded: false,
       alreadyHad: true,
       medal: catalog,
       userMedal: existing,
-      profile,
+      profile: healed,
     };
   }
 
@@ -139,20 +199,12 @@ async function awardOne(databases, userId, medalId, opts = {}) {
   );
 
   const profile = await loadProfile(databases, userId);
-  let updatedProfile = profile;
-  if (profile) {
-    const nextVx = Number(profile.vx_score ?? 0) + Number(catalog.vx_value ?? 0);
-    const nextSync = syncLevel(nextVx);
-    updatedProfile = await databases.updateDocument(
-      DATABASE_ID,
-      COL_PROFILES,
-      profile.$id,
-      {
-        vx_score: nextVx,
-        sync_level: nextSync,
-      },
-    );
-  }
+  const updatedProfile = await writeVxFromMedals(
+    databases,
+    profile,
+    userId,
+    catalogMap,
+  );
 
   const result = {
     awarded: true,
@@ -163,11 +215,12 @@ async function awardOne(databases, userId, medalId, opts = {}) {
   };
 
   if (!skipPioneerCheck && medalId !== PIONEER_ID) {
-    const needed = await countNonApexSystemCatalog(databases);
+    const needed = await countNonApexSystemCatalog(databases, catalogMap);
     const have = await countSystemUnlocked(databases, userId);
     if (needed > 0 && have >= needed) {
       const pioneer = await awardOne(databases, userId, PIONEER_ID, {
         skipPioneerCheck: true,
+        catalogMap,
       });
       result.pioneer = pioneer;
     }
