@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  cancelFriendRequest,
   listFriends,
   respondToFriendRequest,
   sendFriendRequest,
@@ -42,6 +43,14 @@ type Props = {
   onNotificationsOpened?: () => void;
   /** Refresh shell notification inbox after Accept / Deny. */
   onNotificationsRefresh?: () => void;
+  /**
+   * Optional shell-owned Accept / Deny (medals, SFX, hints).
+   * When set, replaces the panel’s local respondToFriendRequest path.
+   */
+  onRespondFriendRequest?: (
+    friendshipId: string,
+    status: "accepted" | "blocked",
+  ) => Promise<void>;
   games?: LocalGameLite[];
   onOpenGame?: (gameId: string) => void;
 };
@@ -69,6 +78,7 @@ export default function FriendsChatPanel({
   notifications,
   onNotificationsOpened,
   onNotificationsRefresh,
+  onRespondFriendRequest,
   games = [],
   onOpenGame,
 }: Props) {
@@ -160,17 +170,38 @@ export default function FriendsChatPanel({
     friendshipId: string,
     status: "accepted" | "blocked",
   ) {
+    setBusy(true);
+    setError(null);
+    try {
+      if (onRespondFriendRequest) {
+        await onRespondFriendRequest(friendshipId, status);
+      } else {
+        const clients = getAppwrite();
+        if (!clients) return;
+        await respondToFriendRequest(clients, friendshipId, status);
+        onNotificationsRefresh?.();
+      }
+      await refresh();
+      setNotice(
+        status === "accepted" ? "Friend request accepted." : "Request denied.",
+      );
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCancel(friendshipId: string) {
     const clients = getAppwrite();
     if (!clients) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      await respondToFriendRequest(clients, friendshipId, status);
+      await cancelFriendRequest(clients, friendshipId, userId);
+      setNotice("Friend request cancelled.");
       await refresh();
-      onNotificationsRefresh?.();
-      setNotice(
-        status === "accepted" ? "Friend request accepted." : "Request denied.",
-      );
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -350,7 +381,18 @@ export default function FriendsChatPanel({
                       key={row.friendship.id}
                       row={row}
                       trailing={
-                        <span className="friends-chat-pending">Pending</span>
+                        <div className="friends-chat-actions">
+                          <span className="friends-chat-pending">Pending</span>
+                          <button
+                            type="button"
+                            className="console-ghost-btn"
+                            disabled={busy}
+                            data-console-focus={`friends-panel-cancel-${row.friendship.id}`}
+                            onClick={() => void onCancel(row.friendship.id)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
                       }
                     />
                   ))}

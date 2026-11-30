@@ -7,6 +7,7 @@ import {
   computeVxFromMedals,
   listMedalsCatalog,
   listUserMedals,
+  resolveAvatarSrc,
   signOut,
   VexisAvatar,
   type AuthSession,
@@ -55,7 +56,9 @@ export default function AccountPill({
     session.user.email ||
     "Account";
 
-  const avatarUrl = session.profile?.avatar_url;
+  const avatarUrl = session.profile?.avatar_url
+    ? resolveAvatarSrc(session.profile.avatar_url)
+    : null;
   const storedVx = session.profile?.vx_score ?? 0;
   const liveVx = useMemo(() => {
     if (!catalog.length || !unlockedIds) return null;

@@ -20,38 +20,59 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "0.2.9",
-  title: "About, picker glow, smoother updates",
+  version: "0.2.11",
+  title: "Friends cancel, mobile chrome, Obsidian profiles",
   summary:
-    "Check your installed version and updates from System → About. Who’s Playing focus rings stay fully visible, and the Vexis mark sits cleanly in the bottom prompt bar.",
+    "Combined #67–#69: Obsidian profile bodies, cancel outgoing friend requests, and mobile Get App / avatar harden — plus everything already in 0.2.10.",
   groups: [
     {
-      label: "Console polish",
+      label: "Social",
       items: [
-        "System → About shows your version and a Check for updates action",
-        "Who’s Playing focus glow no longer clips at the edges",
-        "Centered brand mark in the bottom prompt bar (no extra top-left button)",
+        "Cancel outgoing friend requests (web + desktop)",
+        "Pending invites deduped — no double outbound rows",
+      ],
+    },
+    {
+      label: "Companion",
+      items: [
+        "Profile pages on Obsidian console bodies (banner/HUD kept)",
+        "Mobile header Get App / Get Vexis CTAs hidden; download stays in hero/footer",
+        "Profile avatars hardened against crop / relative-path breakage",
       ],
     },
     {
       label: "Staying current",
       items: [
-        "In-app updates pull from the official Windows release feed",
-        "Clear “you’re up to date” status when there’s nothing new",
-        "v0.2.9 gives 0.2.8 installs a real update path",
-      ],
-    },
-    {
-      label: "Also in this era",
-      items: [
-        "Guide overlay, Settings, and Xbox-style shell chrome",
-        "Official Vexis icon on Start Menu, desktop, and taskbar",
+        "Windows NSIS installs update via latest.yml to 0.2.11",
+        "System → About → Check for updates picks up this feed",
       ],
     },
   ],
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.10",
+    title: "Ambient, Guide, Play/About, auto cores",
+    summary:
+      "Post-#66 console era on Windows: ambient menu pad, Guide/Friends, Play→About, auto cores, plus companion profile Obsidian polish.",
+    highlights: [
+      "Ambient menu pad that ducks when a game launches",
+      "Guide overlay + Friends flow improvements",
+      "Profile Obsidian bodies + navbar search chrome",
+    ],
+  },
+  {
+    version: "0.2.9",
+    title: "About, picker glow, smoother updates",
+    summary:
+      "Check your installed version and updates from System → About. Who’s Playing focus rings stay fully visible, and the Vexis mark sits cleanly in the bottom prompt bar.",
+    highlights: [
+      "System → About with Check for updates",
+      "Who’s Playing focus glow no longer clips",
+      "v0.2.9 update path for 0.2.8 installs",
+    ],
+  },
   {
     version: "0.2.8",
     title: "Desktop icon + auto-update",

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
+  cancelFriendRequest,
   listFriends,
   respondToFriendRequest,
   sendFriendRequest,
@@ -82,6 +83,23 @@ export default function FriendsScreen({
     setBusy(true);
     try {
       await respondToFriendRequest(clients, friendshipId, status);
+      await refresh();
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCancel(friendshipId: string) {
+    const clients = getAppwrite();
+    if (!clients) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await cancelFriendRequest(clients, friendshipId, userId);
+      setNotice("Friend request cancelled.");
       await refresh();
     } catch (err) {
       setError(formatErr(err));
@@ -189,7 +207,24 @@ export default function FriendsScreen({
       {outgoing.length > 0 && (
         <Section title="Outgoing" className="mt-6">
           {outgoing.map((row) => (
-            <FriendCard key={row.friendship.id} row={row} trailing={<span className="text-xs text-console-dim">Pending</span>} />
+            <FriendCard
+              key={row.friendship.id}
+              row={row}
+              trailing={
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-console-dim">Pending</span>
+                  <button
+                    type="button"
+                    className="console-ghost-btn"
+                    disabled={busy}
+                    data-console-focus={`friends-cancel-${row.friendship.id}`}
+                    onClick={() => void onCancel(row.friendship.id)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              }
+            />
           ))}
         </Section>
       )}

@@ -127,57 +127,62 @@ body {
   background: var(--vx-soft);
 }
 
-.vx-cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  padding: 0.75rem 1.2rem;
-  border-radius: var(--radius);
-  border: none;
-  background: var(--vx);
-  color: #fff;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.9rem;
-  letter-spacing: 0.01em;
-  transition:
-    transform 200ms var(--ease),
-    box-shadow 200ms var(--ease),
-    background 200ms var(--ease);
-}
+/* Components layer so Tailwind utilities (`hidden`, `md:inline-flex`, …)
+   can override display — otherwise `.vx-cta { display: inline-flex }` after
+   `@tailwind utilities` keeps Get App / Sign in visible on mobile. */
+@layer components {
+  .vx-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.75rem 1.2rem;
+    border-radius: var(--radius);
+    border: none;
+    background: var(--vx);
+    color: #fff;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.9rem;
+    letter-spacing: 0.01em;
+    transition:
+      transform 200ms var(--ease),
+      box-shadow 200ms var(--ease),
+      background 200ms var(--ease);
+  }
 
-.vx-cta:hover {
-  transform: translateY(-1px);
-  background: var(--vx-deep);
-  box-shadow: 0 10px 28px rgba(99, 102, 241, 0.28);
-}
+  .vx-cta:hover {
+    transform: translateY(-1px);
+    background: var(--vx-deep);
+    box-shadow: 0 10px 28px rgba(99, 102, 241, 0.28);
+  }
 
-.vx-cta:disabled {
-  opacity: 0.65;
-  transform: none;
-  box-shadow: none;
-}
+  .vx-cta:disabled {
+    opacity: 0.65;
+    transform: none;
+    box-shadow: none;
+  }
 
-.vx-ghost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.55rem 0.95rem;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--surf);
-  color: var(--ink);
-  font-size: 0.8rem;
-  font-weight: 600;
-  transition:
-    border-color 180ms var(--ease),
-    color 180ms var(--ease);
-}
+  .vx-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.55rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surf);
+    color: var(--ink);
+    font-size: 0.8rem;
+    font-weight: 600;
+    transition:
+      border-color 180ms var(--ease),
+      color 180ms var(--ease);
+  }
 
-.vx-ghost:hover {
-  border-color: rgba(99, 102, 241, 0.45);
-  color: var(--text);
+  .vx-ghost:hover {
+    border-color: rgba(99, 102, 241, 0.45);
+    color: var(--text);
+  }
 }
 
 .vx-avatar {
@@ -395,8 +400,17 @@ body {
 
 .profile-pill-avatar.vexis-avatar,
 .vexis-avatar.profile-pill-avatar {
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 1.75rem !important;
+  height: 1.75rem !important;
+  min-width: 1.75rem !important;
+  min-height: 1.75rem !important;
+  overflow: hidden;
+}
+.profile-pill-avatar .vexis-avatar-img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  object-position: center;
 }
 
 .profile-pill-online {
@@ -1177,9 +1191,14 @@ body {
 }
 
 .profile-page {
-  background: var(--bg);
-  color: var(--text);
+  background: #09090b;
+  color: #f8fafc;
   min-height: 100%;
+}
+/* Keep chrome body Obsidian when hosting a profile page (no white flash). */
+.site-chrome:has(.profile-page) .site-chrome-body {
+  background: #09090b;
+  color: #f8fafc;
 }
 
 .profile-banner {
@@ -1318,11 +1337,16 @@ body {
   height: 112px !important;
   min-width: 112px !important;
   min-height: 112px !important;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
 }
 .profile-avatar .vexis-avatar-img {
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
   object-fit: cover;
+  object-position: center;
   border-radius: 999px;
   display: block;
 }
@@ -1462,9 +1486,9 @@ body {
     flex: 0 0 auto;
     white-space: nowrap;
   }
-  .profile-page {
-    overflow-x: clip;
-  }
+  /* Intentionally no overflow-x:clip on .profile-page — when overflow-x ≠
+     visible, CSS forces overflow-y to auto and crops the negative-margin
+     hero avatar on mobile. Shelves/tabs manage their own overflow. */
 }
 
 .profile-ghost-btn {
@@ -1473,16 +1497,16 @@ body {
   justify-content: center;
   padding: 0.55rem 0.95rem;
   border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--surf);
-  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #121216;
+  color: #e2e8f0;
   font-size: 0.8rem;
   font-weight: 600;
   transition: border-color 180ms var(--ease), color 180ms var(--ease);
 }
 .profile-ghost-btn:hover {
   border-color: rgba(99, 102, 241, 0.55);
-  color: var(--vx-deep);
+  color: #fff;
 }
 .profile-ghost-btn.is-static {
   cursor: default;
@@ -1503,7 +1527,7 @@ body {
   flex-wrap: wrap;
   gap: 0.35rem;
   margin-top: 1.75rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   padding-bottom: 0.35rem;
 }
 .profile-tab {
@@ -1517,8 +1541,8 @@ body {
   cursor: pointer;
 }
 .profile-tab.is-active {
-  color: var(--vx-deep);
-  background: rgba(99, 102, 241, 0.12);
+  color: #f8fafc;
+  background: rgba(99, 102, 241, 0.15);
   box-shadow: inset 0 -2px 0 #6366f1;
 }
 .profile-tab-badge {
@@ -1568,8 +1592,8 @@ body {
 .profile-shelf-card {
   min-width: 0;
   border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--surf);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #121216;
   padding: 0.55rem;
 }
 .profile-shelf-cover {
@@ -1577,7 +1601,7 @@ body {
   aspect-ratio: 3 / 4;
   border-radius: 8px;
   overflow: hidden;
-  background: #e2e8f0;
+  background: #16161d;
   display: grid;
   place-items: center;
   color: #64748b;
@@ -1606,18 +1630,18 @@ body {
   bottom: 0.35rem;
   padding: 0.12rem 0.35rem;
   border-radius: 4px;
-  background: rgba(9, 9, 11, 0.72);
-  border: 1px solid var(--line);
+  background: rgba(9, 9, 11, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   font-family: var(--font-mono);
   font-size: 0.58rem;
   letter-spacing: 0.06em;
-  color: var(--text);
+  color: #e2e8f0;
 }
 .profile-shelf-title {
   margin: 0.45rem 0 0;
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--text);
+  color: #f8fafc;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1684,9 +1708,9 @@ body {
   text-align: left;
   padding: 0.4rem;
   border-radius: 10px;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   background: #09090b;
-  color: var(--text);
+  color: #e2e8f0;
   cursor: pointer;
 }
 .profile-banner-swatch.is-selected {
@@ -1714,9 +1738,9 @@ body {
   max-width: calc(100vw - 2rem);
   padding: 0.7rem 1.05rem;
   border-radius: 10px;
-  background: var(--surf);
+  background: #121216;
   border: 1px solid rgba(99, 102, 241, 0.45);
-  color: var(--text);
+  color: #e2e8f0;
   font-size: 0.85rem;
   font-weight: 600;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
@@ -1754,20 +1778,20 @@ body {
   min-height: 8rem;
   padding: 1rem;
   border-radius: 12px;
-  background: var(--surf);
-  border: 1px solid var(--line);
+  background: #121216;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
   overflow: hidden;
 }
 .profile-pinned-slot:not(.is-empty) {
-  border-color: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 55%, var(--line));
+  border-color: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 55%, rgba(255, 255, 255, 0.08));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 22%, transparent);
 }
 .profile-pinned-slot.is-empty {
   border: 1px dashed rgba(99, 102, 241, 0.45);
-  background: #f8fafc;
+  background: rgba(9, 9, 11, 0.45);
 }
 .profile-pinned-add {
   display: flex;
@@ -1785,7 +1809,7 @@ body {
   cursor: pointer;
 }
 .profile-pinned-add:hover {
-  color: var(--text);
+  color: #e2e8f0;
 }
 .profile-pinned-plus {
   display: grid;
@@ -1822,8 +1846,8 @@ body {
 .profile-overview-squad {
   padding: 1rem;
   border-radius: 14px;
-  background: var(--surf);
-  border: 1px solid var(--line);
+  background: #121216;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .profile-activity-list,
 .profile-squad-list {
@@ -1841,8 +1865,8 @@ body {
   gap: 0.7rem;
   padding: 0.55rem 0.65rem;
   border-radius: 10px;
-  background: #f8fafc;
-  border: 1px solid var(--line);
+  background: rgba(9, 9, 11, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   text-decoration: none;
   color: inherit;
 }
@@ -1863,7 +1887,7 @@ body {
 .profile-squad-empty {
   text-align: left;
 }
-.profile-pinned-title { margin: 0; font-weight: 600; color: var(--text); }
+.profile-pinned-title { margin: 0; font-weight: 600; color: #f8fafc; }
 .profile-pinned-meta {
   margin: 0;
   font-size: 0.7rem;
@@ -1875,9 +1899,9 @@ body {
   margin-top: auto;
   width: 100%;
   border-radius: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   background: #09090b;
-  color: var(--text);
+  color: #e2e8f0;
   padding: 0.4rem 0.5rem;
   font-size: 0.75rem;
 }
@@ -1885,8 +1909,8 @@ body {
 .profile-empty {
   padding: 1.5rem;
   border-radius: 12px;
-  background: var(--surf);
-  border: 1px solid var(--line);
+  background: #121216;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   color: #94a3b8;
   font-size: 0.9rem;
 }
@@ -1904,8 +1928,8 @@ body {
   gap: 0.75rem;
   padding: 0.75rem;
   border-radius: 12px;
-  background: var(--surf);
-  border: 1px solid var(--line);
+  background: #121216;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .profile-game-cover {
   width: 3rem;
@@ -1920,20 +1944,21 @@ body {
   flex-shrink: 0;
 }
 .profile-game-cover img { width: 100%; height: 100%; object-fit: cover; }
-.profile-game-title { margin: 0; font-weight: 600; font-size: 0.9rem; color: var(--text); }
+.profile-game-title { margin: 0; font-weight: 600; font-size: 0.9rem; color: #f8fafc; }
 .profile-game-sys { margin: 0.2rem 0 0; font-size: 0.72rem; color: #64748b; font-family: var(--font-mono); }
 
-.profile-search {
+/* Friend-list / invite inputs only — do not style the navbar ProfileSearch wrapper. */
+input.profile-search {
   border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surf);
-  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #121216;
+  color: #f8fafc;
   padding: 0.45rem 0.9rem;
   font-size: 0.8rem;
   outline: none;
   min-width: 12rem;
 }
-.profile-search:focus {
+input.profile-search:focus {
   border-color: #6366f1;
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
 }
@@ -1952,8 +1977,8 @@ body {
   gap: 0.75rem;
   padding: 0.7rem 0.85rem;
   border-radius: 12px;
-  background: var(--surf);
-  border: 1px solid var(--line);
+  background: #121216;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   text-decoration: none;
   color: inherit;
   transition: border-color 160ms var(--ease);
@@ -1965,8 +1990,17 @@ body {
 a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .profile-friend-avatar.vexis-avatar,
 .vexis-avatar.profile-friend-avatar {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.5rem !important;
+  height: 2.5rem !important;
+  min-width: 2.5rem !important;
+  min-height: 2.5rem !important;
+  overflow: hidden;
+}
+.profile-friend-avatar .vexis-avatar-img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  object-position: center;
 }
 .profile-friend-status {
   font-size: 0.68rem;
@@ -2019,8 +2053,8 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 
 .profile-edit-drawer {
   border-radius: 16px;
-  border: 1px solid var(--line);
-  background: var(--surf);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #121216;
   padding: 1.35rem;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
 }
@@ -2034,7 +2068,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .profile-avatar-tab {
   padding: 0.4rem 0.75rem;
   border-radius: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   background: #09090b;
   color: #94a3b8;
   font-size: 0.72rem;
@@ -2044,7 +2078,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .profile-avatar-tab.is-active {
   border-color: rgba(99, 102, 241, 0.55);
   background: rgba(99, 102, 241, 0.15);
-  color: var(--text);
+  color: #e2e8f0;
 }
 
 .avatar-crop {
@@ -2058,7 +2092,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   border-radius: 12px;
   overflow: hidden;
   background: #09090b;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 .avatar-crop-zoom {
   display: flex;
@@ -2098,29 +2132,29 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
 }
 
-/* Light MedalsShowcase overrides inside airy profile body */
-.profile-page .medals-showcase-title { color: var(--text); }
-.profile-page .medals-showcase-sub { color: var(--muted); }
+/* Dark MedalsShowcase overrides inside Obsidian profile body */
+.profile-page .medals-showcase-title { color: #f8fafc; }
+.profile-page .medals-showcase-sub { color: #64748b; }
 .profile-page .medals-showcase-tab {
-  background: var(--surf);
-  border-color: var(--line);
-  color: var(--muted);
+  background: #121216;
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
 }
 .profile-page .medals-showcase-tab.is-active {
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(99, 102, 241, 0.18);
   border-color: #6366f1;
-  color: var(--vx-deep);
+  color: #e0e7ff;
 }
 .profile-page .medals-showcase-card {
-  background: var(--surf);
-  border-color: color-mix(in srgb, var(--medal-tier, var(--line)) 45%, var(--line));
+  background: #121216;
+  border-color: color-mix(in srgb, var(--medal-tier, rgba(255, 255, 255, 0.08)) 45%, rgba(255, 255, 255, 0.08));
 }
-.profile-page .medals-showcase-name { color: var(--text); }
-.profile-page .medals-showcase-desc { color: var(--muted); }
+.profile-page .medals-showcase-name { color: #f8fafc; }
+.profile-page .medals-showcase-desc { color: #94a3b8; }
 .profile-page .medals-showcase-icon,
 .profile-page .medal-badge.medals-showcase-icon {
-  background: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 16%, #ffffff);
-  color: var(--text);
+  background: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 18%, #121216);
+  color: #f8fafc;
 }
 .profile-page .medals-showcase-empty { color: #94a3b8; }
 
@@ -3004,6 +3038,10 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .profile-search-input:focus {
   border-color: var(--vx);
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+}
+.profile-search-input.is-console:focus {
+  border-color: rgba(129, 140, 248, 0.65);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.28);
 }
 .profile-search-results {
   position: absolute;
