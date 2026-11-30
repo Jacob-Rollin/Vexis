@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   getSession,
+  VexisFooter,
   VexisLogo,
   type AuthSession,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
-import { DESKTOP_DOWNLOAD_URL } from "../lib/downloads";
+import { DESKTOP_DOWNLOAD_URL, DESKTOP_VERSION } from "../lib/downloads";
 import AccountPill from "./AccountPill";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
 
@@ -189,40 +190,11 @@ export default function SiteChrome({
 
       <div className="flex-1">{children}</div>
 
-      <footer
-        className={`border-t px-5 py-10 md:px-8 ${
-          consoleTone
-            ? "border-white/10 bg-[#09090B]"
-            : "border-[var(--line)] bg-[var(--surf)]"
-        }`}
-      >
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 md:flex-row md:items-start md:justify-between">
-          <div className="flex items-center gap-2.5">
-            <VexisLogo
-              variant={consoleTone ? "dark" : "light"}
-              layout="mark"
-              size="sm"
-            />
-            <span
-              className={`font-bold tracking-tight ${
-                consoleTone ? "text-[#F8FAFC]" : ""
-              }`}
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              Vexis
-            </span>
-          </div>
-          <p
-            className={`max-w-xl text-[0.75rem] leading-relaxed ${
-              consoleTone ? "text-[#64748B]" : "text-[var(--muted)]"
-            }`}
-          >
-            Legal: Vexis is a bring-your-own-files platform. Do not upload, link
-            to, or distribute copyrighted ROMs, ISOs, or BIOS files. Emulators
-            and game dumps must be provided by you on your own machine.
-          </p>
-        </div>
-      </footer>
+      <VexisFooter
+        variant={consoleTone ? "dark" : "light"}
+        version={DESKTOP_VERSION}
+        downloadHref={DESKTOP_DOWNLOAD_URL}
+      />
 
       {authOpen && (
         <div

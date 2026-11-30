@@ -98,6 +98,18 @@ export type {
   VexisLogoSize,
 } from "./components/VexisLogo";
 
+export { VexisFooter } from "./components/VexisFooter";
+export type {
+  VexisFooterProps,
+  VexisFooterVariant,
+} from "./components/VexisFooter";
+
+export { LegalPageLayout } from "./components/LegalPageLayout";
+export type {
+  LegalPageLayoutProps,
+  LegalSection,
+} from "./components/LegalPageLayout";
+
 export { VexisAvatar } from "./components/VexisAvatar";
 export type {
   VexisAvatarProps,

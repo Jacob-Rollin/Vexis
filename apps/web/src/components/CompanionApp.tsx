@@ -7,6 +7,7 @@ import {
   MedalBadge,
   medalById,
   getSession,
+  VexisFooter,
   VexisLogo,
   type AuthSession,
 } from "@retro-gaming/shared";
@@ -397,27 +398,12 @@ export default function CompanionApp() {
         </section>
       </main>
 
-      <footer
+      <VexisFooter
         id="legal"
-        className="border-t border-[var(--line)] bg-[var(--surf)] px-5 py-10 md:px-8"
-      >
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 md:flex-row md:items-start md:justify-between">
-          <div className="flex items-center gap-2.5">
-            <VexisLogo variant="light" layout="mark" size="sm" />
-            <span
-              className="font-bold tracking-tight"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              Vexis
-            </span>
-          </div>
-          <p className="max-w-xl text-[0.75rem] leading-relaxed text-[var(--muted)]">
-            Legal: Vexis is a bring-your-own-files platform. Do not upload, link
-            to, or distribute copyrighted ROMs, ISOs, or BIOS files. Emulators
-            and game dumps must be provided by you on your own machine.
-          </p>
-        </div>
-      </footer>
+        variant="light"
+        version={VEXIS_DESKTOP_VERSION}
+        downloadHref={DESKTOP_DOWNLOAD_URL}
+      />
 
       {authOpen && (
         <div
