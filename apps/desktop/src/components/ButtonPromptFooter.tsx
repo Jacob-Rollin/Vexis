@@ -8,11 +8,13 @@ export type PromptScreen =
   | "guide"
   | "friends"
   | "settings"
+  | "system"
   | "chat"
   | "account"
   | "playing"
   | "wizard"
-  | "osk";
+  | "osk"
+  | "notifications";
 
 type Prompt = {
   glyph: string;
@@ -93,12 +95,22 @@ function promptsForScreen(
       return {
         left: [menu],
         right: [
-          { glyph: keys.shoulders, label: "Tabs" },
+          { glyph: keys.faceWest, label: "Filter" },
+          { glyph: keys.faceNorth, label: "Sort by" },
           { glyph: keys.confirm, label: "Select" },
           { glyph: keys.back, label: "Back" },
         ],
       };
+    case "system":
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.back, label: "Cancel" },
+        ],
+      };
     case "guide":
+    case "notifications":
       return {
         left: [menu],
         right: [
@@ -167,8 +179,8 @@ function promptsForScreen(
       return {
         left: [menu],
         right: [
-          { glyph: keys.shoulders, label: "Tabs" },
           { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.faceWest, label: "Open" },
           { glyph: keys.back, label: "Back" },
         ],
       };

@@ -504,6 +504,10 @@ body,
   flex: 1;
 }
 
+.console-body.is-rail-shell {
+  gap: 0;
+}
+
 .console-main {
   min-width: 0;
   min-height: 0;
@@ -512,7 +516,82 @@ body,
   scroll-behavior: smooth;
 }
 
-/* Xbox Home–style primary tabs — top center */
+.console-topbar.is-rail-shell {
+  grid-template-columns: 1fr auto;
+}
+
+/* Xbox-style left rail — Home / Library / Friends / Settings / System */
+.console-left-rail {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  flex-shrink: 0;
+  width: 13.5rem;
+  padding: 0.85rem 0.55rem 1rem;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(9, 9, 11, 0.55);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.console-left-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.72rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: var(--console-radius-md);
+  background: transparent;
+  color: var(--console-text-muted);
+  font-family: var(--console-font-body);
+  font-size: 0.92rem;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 160ms var(--console-ease),
+    color 160ms var(--console-ease),
+    border-color 160ms var(--console-ease);
+}
+
+.console-left-rail-item:hover {
+  color: var(--console-text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.console-left-rail-item.is-active {
+  color: var(--console-text);
+  background: rgba(99, 102, 241, 0.16);
+  box-shadow: inset 3px 0 0 var(--console-brand);
+}
+
+.console-left-rail-item.is-focused,
+.console-left-rail-item:focus-visible {
+  outline: none;
+  color: var(--console-text);
+  border-color: rgba(184, 77, 255, 0.55);
+  box-shadow: var(--console-focus-ring);
+}
+
+.console-left-rail-icon {
+  width: 1.35rem;
+  text-align: center;
+  font-size: 1.05rem;
+  line-height: 1;
+  opacity: 0.9;
+}
+
+.console-left-rail-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Xbox Home–style primary tabs — top center (legacy) */
 .console-primary-menu {
   justify-self: center;
   display: flex;
@@ -998,8 +1077,100 @@ body,
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   cursor: pointer;
+}
+
+/* BPM-style centered System / Power menu */
+.system-power-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 75;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+
+.system-power-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  cursor: pointer;
+}
+
+.system-power-panel {
+  position: relative;
+  z-index: 1;
+  width: min(26rem, 92vw);
+  padding: 1.15rem 0 0.55rem;
+  border-radius: var(--console-radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(22, 24, 30, 0.96);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.55);
+  animation: console-fade-up 240ms var(--console-ease) both;
+}
+
+.system-power-title {
+  margin: 0 0 0.65rem;
+  padding: 0 1.25rem;
+  text-align: center;
+  font-family: var(--console-font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.system-power-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.system-power-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.85rem 1.35rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--console-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms var(--console-ease);
+}
+
+.system-power-item:hover,
+.system-power-item.is-focused,
+.system-power-item:focus-visible {
+  outline: none;
+  background: rgba(99, 102, 241, 0.22);
+}
+
+.system-power-item-label {
+  font-family: var(--console-font-body);
+  font-size: 1.02rem;
+  font-weight: 550;
+}
+
+.system-power-item-meta {
+  font-size: 0.75rem;
+  color: var(--console-text-muted);
+}
+
+.system-power-item.is-danger .system-power-item-label {
+  color: #ff8f9a;
+}
+
+.system-power-rule {
+  height: 1px;
+  margin: 0.25rem 0;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .friends-overlay-panel {
@@ -1262,6 +1433,24 @@ body,
     grid-template-columns: auto 1fr auto;
     gap: 0.45rem;
     padding-inline: 0.75rem;
+  }
+
+  .console-topbar.is-rail-shell {
+    grid-template-columns: 1fr auto;
+  }
+
+  .console-left-rail {
+    width: 3.65rem;
+    padding-inline: 0.35rem;
+  }
+
+  .console-left-rail-label {
+    display: none;
+  }
+
+  .console-left-rail-item {
+    justify-content: center;
+    padding: 0.75rem 0.35rem;
   }
 
   .console-primary-item {
@@ -2195,6 +2384,130 @@ body,
 .library-tab.is-active {
   background: rgba(99, 102, 241, 0.2);
   color: var(--console-text);
+}
+
+/* Xbox library — LB/RB filter chips with counts */
+.library-xbox-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.1rem;
+}
+
+.library-search.is-xbox input {
+  min-width: 14rem;
+}
+
+.library-lb-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.85rem;
+}
+
+.library-lb-hint {
+  flex-shrink: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--console-text-dim);
+  padding: 0.35rem 0.45rem;
+  border-radius: var(--console-radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.library-lb-tabs-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 0.15rem 0.1rem;
+  scroll-behavior: smooth;
+}
+
+.library-lb-tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  flex-shrink: 0;
+  padding: 0.5rem 0.95rem;
+  border: 0;
+  border-radius: var(--console-radius-pill);
+  background: transparent;
+  color: var(--console-text);
+  font-family: var(--console-font-body);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.library-lb-tab-count {
+  font-weight: 600;
+  color: var(--console-text-muted);
+  letter-spacing: 0.02em;
+}
+
+.library-lb-tab.is-active {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.library-lb-tab.is-focused,
+.library-lb-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--console-focus-ring);
+}
+
+.library-sort-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.95rem;
+}
+
+.library-sort-chip {
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--console-radius-pill);
+  border: 1px solid var(--console-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--console-text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.library-sort-chip.is-focused,
+.library-sort-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--console-focus-ring);
+  color: var(--console-text);
+}
+
+.library-sort-meta {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--console-text-dim);
+}
+
+.library-grid.is-xbox-covers {
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.library-card.is-cover-first .library-card-body.is-compact {
+  padding: 0.4rem 0.45rem 0.55rem;
+}
+
+.library-card.is-cover-first .library-card-title {
+  font-size: 0.82rem;
 }
 
 .library-filters {
@@ -4496,6 +4809,93 @@ body,
   position: relative;
 }
 
+/* Notifications — right side panel (not a centered popup) */
+.notifications-side-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.notifications-side-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+
+.notifications-side-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: row;
+  width: min(28rem, 94vw);
+  height: 100%;
+  background: rgba(12, 14, 18, 0.92);
+  border-left: 1px solid var(--console-border);
+  box-shadow: -18px 0 48px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  animation: notifications-side-slide 280ms var(--console-ease) both;
+}
+
+@keyframes notifications-side-slide {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.notifications-icon-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 3.5rem;
+  flex-shrink: 0;
+  padding: 1rem 0.35rem;
+  border-right: 1px solid var(--console-border);
+  background: rgba(9, 9, 11, 0.55);
+}
+
+.notifications-rail-btn {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid transparent;
+  border-radius: var(--console-radius-md);
+  background: transparent;
+  color: var(--console-text-muted);
+  cursor: pointer;
+  font-size: 1.1rem;
+}
+
+.notifications-rail-btn.is-active,
+.notifications-rail-btn.is-focused,
+.notifications-rail-btn:focus-visible {
+  outline: none;
+  color: var(--console-text);
+  background: rgba(99, 102, 241, 0.2);
+  border-color: rgba(99, 102, 241, 0.4);
+}
+
+.notifications-side-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.05rem 1.1rem;
+  overflow: hidden;
+}
+
 .notifications-panel {
   position: absolute;
   top: calc(100% + 0.55rem);
@@ -4527,6 +4927,13 @@ body,
   gap: 0.55rem;
   max-height: min(40vh, 18rem);
   overflow-y: auto;
+}
+
+.notifications-list.is-side {
+  flex: 1;
+  max-height: none;
+  min-height: 0;
+  margin: 0;
 }
 
 .notifications-item {

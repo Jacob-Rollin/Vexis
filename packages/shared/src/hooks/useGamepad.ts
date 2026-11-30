@@ -23,7 +23,9 @@ export type GamepadAction =
   | "back"
   | "guide"
   | "shoulderLeft"
-  | "shoulderRight";
+  | "shoulderRight"
+  | "faceWest"
+  | "faceNorth";
 
 export type UseGamepadNavigationOptions = {
   targets?: GamepadFocusTarget[];
@@ -40,7 +42,8 @@ export type UseGamepadNavigationOptions = {
   onBack?: () => void;
   /**
    * Called when the system Guide / PS button is pressed (buttons[16]),
-   * or Y / Triangle as a fallback when the OS hides the Guide button.
+   * or Y / Triangle as a fallback when the OS hides the Guide button
+   * and `onFaceNorth` is not provided.
    * Opens the console Guide menu (Close game, Invite friends, Log out, Quit app).
    */
   onGuide?: () => void;
@@ -48,6 +51,13 @@ export type UseGamepadNavigationOptions = {
   onShoulderLeft?: () => void;
   /** RB / R1 — Gamepad API button 5. */
   onShoulderRight?: () => void;
+  /** X / □ — Gamepad API button 2 (e.g. Library Filter). */
+  onFaceWest?: () => void;
+  /**
+   * Y / △ — Gamepad API button 3 (e.g. Library Sort).
+   * When set, Y no longer acts as Guide fallback.
+   */
+  onFaceNorth?: () => void;
   /** Wrap focus at row ends (default true). Index mode only. */
   wrap?: boolean;
   /** Columns for 2D grid navigation (default 1 = vertical list). Index mode only. */
@@ -79,6 +89,8 @@ type PadButtons = {
   guideSystem: boolean;
   shoulderLeft: boolean;
   shoulderRight: boolean;
+  faceWest: boolean;
+  faceNorth: boolean;
 };
 
 function readPad(pad: Gamepad): PadButtons {
@@ -92,8 +104,8 @@ function readPad(pad: Gamepad): PadButtons {
   const stickY = axes[1] ?? 0;
   // Standard mapping: 16 = Xbox Guide / PlayStation button (often OS-reserved).
   const guideSystem = Boolean(buttons[16]?.pressed);
-  // Y / Triangle (3) is the living-room fallback when the OS hides Guide.
-  const guideFallback = Boolean(buttons[3]?.pressed);
+  const faceNorth = Boolean(buttons[3]?.pressed); // Y / Triangle
+  const faceWest = Boolean(buttons[2]?.pressed); // X / Square
 
   return {
     up: dpadUp || stickY < -DEADZONE,
@@ -102,10 +114,13 @@ function readPad(pad: Gamepad): PadButtons {
     right: dpadRight || stickX > DEADZONE,
     confirm: Boolean(buttons[0]?.pressed), // A / Cross
     back: Boolean(buttons[1]?.pressed), // B / Circle
-    guide: guideSystem || guideFallback,
+    // guideFallback applied in the poll loop when onFaceNorth is absent.
+    guide: guideSystem,
     guideSystem,
     shoulderLeft: Boolean(buttons[4]?.pressed), // LB / L1
     shoulderRight: Boolean(buttons[5]?.pressed), // RB / R1
+    faceWest,
+    faceNorth,
   };
 }
 
@@ -121,6 +136,8 @@ function emptyPad(): PadButtons {
     guideSystem: false,
     shoulderLeft: false,
     shoulderRight: false,
+    faceWest: false,
+    faceNorth: false,
   };
 }
 
@@ -157,6 +174,8 @@ export function padHintLabels(family: PadFamily): {
   shoulderLeft: string;
   shoulderRight: string;
   shoulders: string;
+  faceWest: string;
+  faceNorth: string;
 } {
   if (family === "playstation") {
     return {
@@ -166,6 +185,8 @@ export function padHintLabels(family: PadFamily): {
       shoulderLeft: "L1",
       shoulderRight: "R1",
       shoulders: "L1/R1",
+      faceWest: "□",
+      faceNorth: "△",
     };
   }
   // Xbox + generic (Standard Gamepad)
@@ -176,6 +197,8 @@ export function padHintLabels(family: PadFamily): {
     shoulderLeft: "LB",
     shoulderRight: "RB",
     shoulders: "LB/RB",
+    faceWest: "X",
+    faceNorth: "Y",
   };
 }
 
@@ -258,6 +281,8 @@ export function useGamepadNavigation(
     onGuide,
     onShoulderLeft,
     onShoulderRight,
+    onFaceWest,
+    onFaceNorth,
     wrap = true,
     columns = 1,
     mode = "index",
@@ -275,6 +300,8 @@ export function useGamepadNavigation(
   const onGuideRef = useRef(onGuide);
   const onShoulderLeftRef = useRef(onShoulderLeft);
   const onShoulderRightRef = useRef(onShoulderRight);
+  const onFaceWestRef = useRef(onFaceWest);
+  const onFaceNorthRef = useRef(onFaceNorth);
   const activeIndexRef = useRef(activeIndex);
   const prevRef = useRef<PadButtons>(emptyPad());
   const lastFireRef = useRef<Record<string, number>>({});
@@ -289,6 +316,8 @@ export function useGamepadNavigation(
   onGuideRef.current = onGuide;
   onShoulderLeftRef.current = onShoulderLeft;
   onShoulderRightRef.current = onShoulderRight;
+  onFaceWestRef.current = onFaceWest;
+  onFaceNorthRef.current = onFaceNorth;
   activeIndexRef.current = activeIndex;
   modeRef.current = mode;
   wrapRef.current = wrap;
@@ -315,7 +344,7 @@ export function useGamepadNavigation(
     // Previous node left the tree (e.g. Library tab swap). Stay in content —
     // never snap back to top-left chrome (brand logo) after a selection.
     const chrome =
-      /^(brand-home|menu-|notifications-bell|account-avatar|console-clock)/;
+      /^(brand-home|rail-|menu-|notifications-bell|account-avatar|console-clock|profile)/;
     const contentIdx = targets.findIndex((t) => !chrome.test(t.id));
     setActiveIndex((current) => {
       if (current >= 0 && current < targets.length) {
@@ -499,6 +528,22 @@ export function useGamepadNavigation(
           }
           // Open/close timbre is chosen by the shell via playUiSfx(guide*).
           onGuideRef.current?.();
+        }
+        if (state.faceWest && !prevRef.current.faceWest) {
+          setLastAction("faceWest");
+          if (uiSfxRef.current) playUiSfx("confirm");
+          onFaceWestRef.current?.();
+        }
+        if (state.faceNorth && !prevRef.current.faceNorth) {
+          setLastAction("faceNorth");
+          if (onFaceNorthRef.current) {
+            if (uiSfxRef.current) playUiSfx("confirm");
+            onFaceNorthRef.current();
+          } else {
+            // Y / △ living-room Guide fallback when OS hides buttons[16].
+            setLastAction("guide");
+            onGuideRef.current?.();
+          }
         }
         if (state.shoulderLeft && !prevRef.current.shoulderLeft) {
           setLastAction("shoulderLeft");
