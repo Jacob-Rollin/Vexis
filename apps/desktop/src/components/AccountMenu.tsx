@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   signOut,
   updateProfileStatus,
@@ -19,6 +19,12 @@ type Props = {
   avatarFallbackSrc?: string | null;
 };
 
+const STATUS_LABEL: Record<ProfileStatus, string> = {
+  online: "Appear online",
+  in_game: "Appear in game",
+  offline: "Appear offline",
+};
+
 export default function AccountMenu({
   open,
   session,
@@ -29,6 +35,7 @@ export default function AccountMenu({
   avatarFallbackSrc = null,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const [statusOpen, setStatusOpen] = useState(false);
   const profile = session.profile;
   const display =
     profile?.display_name ||
@@ -37,26 +44,48 @@ export default function AccountMenu({
     session.user.email;
   const tag = formatGamertag(profile?.username || display, session.user.$id);
   const status = profile?.status ?? "offline";
+  const scoreStub = profile?.is_pro ? "Pro" : "—";
+  const realName =
+    profile?.display_name &&
+    profile.username &&
+    profile.display_name !== profile.username
+      ? profile.display_name
+      : session.user.email || null;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setStatusOpen(false);
+      return;
+    }
     function onDoc(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
+        if (statusOpen) {
+          setStatusOpen(false);
+          return;
+        }
         onClose();
         return;
       }
-      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") {
+      if (
+        e.key !== "ArrowDown" &&
+        e.key !== "ArrowUp" &&
+        e.key !== "Home" &&
+        e.key !== "End"
+      ) {
         return;
       }
       const root = ref.current;
       if (!root) return;
       const items = Array.from(
         root.querySelectorAll<HTMLElement>('[role="menuitem"]'),
-      );
+      ).filter((el) => {
+        if (statusOpen) return Boolean(el.closest(".account-menu-status-list"));
+        return !el.closest(".account-menu-status-list");
+      });
       if (items.length === 0) return;
       e.preventDefault();
       const active = document.activeElement as HTMLElement | null;
@@ -66,7 +95,8 @@ export default function AccountMenu({
       else if (e.key === "ArrowDown") {
         idx = idx < 0 ? 0 : (idx + 1) % items.length;
       } else {
-        idx = idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length;
+        idx =
+          idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length;
       }
       items[idx]?.focus();
     }
@@ -76,13 +106,15 @@ export default function AccountMenu({
       document.removeEventListener("mousedown", onDoc);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose]);
+  }, [open, onClose, statusOpen]);
 
   // Focus first menuitem when the menu opens (console + keyboard).
   useEffect(() => {
     if (!open) return;
     const id = window.requestAnimationFrame(() => {
-      const first = ref.current?.querySelector<HTMLElement>('[role="menuitem"]');
+      const first = ref.current?.querySelector<HTMLElement>(
+        '.account-menu-list > [role="menuitem"]',
+      );
       first?.focus();
     });
     return () => window.cancelAnimationFrame(id);
@@ -96,6 +128,7 @@ export default function AccountMenu({
     try {
       const updated = await updateProfileStatus(clients, profile.id, next);
       onSessionChange({ user: session.user, profile: updated });
+      setStatusOpen(false);
     } catch {
       // Presence is best-effort.
     }
@@ -103,93 +136,135 @@ export default function AccountMenu({
 
   async function handleSignOut() {
     const clients = getAppwrite();
-    if (!clients) return;
+    if (!clients) {
+      onSessionChange(null);
+      return;
+    }
     await signOut(clients);
     onSessionChange(null);
   }
+
+  const avatarSrc = profile?.avatar_url || avatarFallbackSrc || null;
 
   return (
     <div
       className="account-menu"
       ref={ref}
       role="menu"
-      aria-label="Account"
+      aria-label="Account guide"
       data-account-menu="true"
     >
-      <div className="account-menu-header">
-        <div className="console-avatar is-circle is-md">
-          {profile?.avatar_url || avatarFallbackSrc ? (
-            <img src={profile?.avatar_url || avatarFallbackSrc || ""} alt="" />
+      <header className="account-menu-header">
+        <div className="account-menu-score-row">
+          <span className="account-menu-score" title="Score">
+            <span className="account-menu-score-g" aria-hidden>
+              G
+            </span>
+            {scoreStub}
+          </span>
+        </div>
+
+        <div className="account-menu-avatar-wrap">
+          <div className="console-avatar is-circle is-lg account-menu-avatar">
+            {avatarSrc ? (
+              <img src={avatarSrc} alt="" />
+            ) : (
+              <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="account-menu-identity">
+          <p className="account-menu-name">
+            {tag.replace(/^@/, "") || display}
+            {profile?.is_pro ? (
+              <span className="account-menu-badge">Pro</span>
+            ) : null}
+          </p>
+          {realName ? (
+            <p className="account-menu-realname">{realName}</p>
           ) : (
-            <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
+            <p className="account-menu-realname">{display}</p>
           )}
         </div>
-        <div className="min-w-0">
-          <p className="account-menu-name">{display}</p>
-          <p className="account-menu-tag">{tag}</p>
-          <p className="account-menu-status">
-            <span className={`console-status-dot status-${status}`} />
-            {status.replace("_", " ")}
-          </p>
-        </div>
+      </header>
+
+      <div className="account-menu-list">
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          data-console-focus="account-profile"
+          className="account-menu-item"
+          onClick={() => {
+            onOpenProfile();
+            onClose();
+          }}
+        >
+          My profile
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          data-console-focus="account-settings"
+          className="account-menu-item"
+          onClick={() => {
+            onOpenSettings();
+            onClose();
+          }}
+        >
+          My account
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          data-console-focus="account-status-toggle"
+          className={`account-menu-item account-menu-item-expand ${statusOpen ? "is-expanded" : ""}`}
+          aria-expanded={statusOpen}
+          onClick={() => setStatusOpen((v) => !v)}
+        >
+          <span>{STATUS_LABEL[status]}</span>
+          <span className="account-menu-chevron" aria-hidden>
+            {statusOpen ? "▴" : "▾"}
+          </span>
+        </button>
+
+        {statusOpen && (
+          <div className="account-menu-status-list" role="group">
+            {(["online", "in_game", "offline"] as ProfileStatus[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                data-console-focus={`account-status-${s}`}
+                className={`account-menu-item is-nested ${status === s ? "is-active" : ""}`}
+                onClick={() => void setStatus(s)}
+              >
+                <span className={`console-status-dot status-${s}`} />
+                {s === "in_game"
+                  ? "In game"
+                  : s.charAt(0).toUpperCase() + s.slice(1)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="account-menu-divider" />
+
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          data-console-focus="account-signout"
+          className="account-menu-item"
+          onClick={() => void handleSignOut()}
+        >
+          Sign out
+        </button>
       </div>
-
-      <div className="account-menu-section">
-        <p className="account-menu-label">Status</p>
-        {(["online", "in_game", "offline"] as ProfileStatus[]).map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            data-console-focus={`account-status-${s}`}
-            className={`account-menu-item ${status === s ? "is-active" : ""}`}
-            onClick={() => void setStatus(s)}
-          >
-            <span className={`console-status-dot status-${s}`} />
-            {s === "in_game" ? "In game" : s.charAt(0).toUpperCase() + s.slice(1)}
-          </button>
-        ))}
-      </div>
-
-      <div className="account-menu-divider" />
-
-      <button
-        type="button"
-        role="menuitem"
-        tabIndex={-1}
-        data-console-focus="account-profile"
-        className="account-menu-item"
-        onClick={() => {
-          onOpenProfile();
-          onClose();
-        }}
-      >
-        Profile
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        tabIndex={-1}
-        data-console-focus="account-settings"
-        className="account-menu-item"
-        onClick={() => {
-          onOpenSettings();
-          onClose();
-        }}
-      >
-        Settings
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        tabIndex={-1}
-        data-console-focus="account-signout"
-        className="account-menu-item is-danger"
-        onClick={() => void handleSignOut()}
-      >
-        Sign out
-      </button>
     </div>
   );
 }

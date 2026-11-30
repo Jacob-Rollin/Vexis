@@ -951,100 +951,193 @@ body,
 }
 
 /* —— Account menu —— */
+/* Xbox Guide–style profile panel (opens under top-left profile chip) */
 .account-menu {
   position: absolute;
-  top: calc(100% + 0.45rem);
-  right: 0;
-  left: auto;
-  width: 16.5rem;
-  padding: 0.65rem;
-  border-radius: var(--console-radius-lg);
-  border: 1px solid var(--console-border);
-  background: var(--console-bg-panel);
-  box-shadow: var(--console-shadow-panel);
+  top: calc(100% + 0.55rem);
+  left: 0;
+  right: auto;
+  width: 18.5rem;
+  padding: 0.85rem 0.75rem 0.75rem;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(22, 24, 28, 0.92);
+  backdrop-filter: blur(22px) saturate(1.15);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  box-shadow:
+    0 28px 64px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.35);
   z-index: 60;
 }
 
 .account-menu-header {
   display: flex;
-  gap: 0.75rem;
+  flex-direction: column;
   align-items: center;
-  padding: 0.45rem 0.45rem 0.75rem;
+  text-align: center;
+  gap: 0.55rem;
+  padding: 0.15rem 0.55rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  margin-bottom: 0.45rem;
+}
+
+.account-menu-score-row {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 0.15rem;
+}
+
+.account-menu-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--console-font-display);
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--console-text);
+}
+
+.account-menu-score-g {
+  display: inline-grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.account-menu-avatar-wrap {
+  padding: 0.15rem 0 0.1rem;
+}
+
+.account-menu-avatar {
+  width: 5.25rem;
+  height: 5.25rem;
+  font-size: 1.75rem;
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.account-menu-identity {
+  min-width: 0;
+  width: 100%;
 }
 
 .account-menu-name {
   margin: 0;
   font-family: var(--console-font-display);
-  font-weight: 600;
-  font-size: 0.98rem;
+  font-weight: 650;
+  font-size: 1.15rem;
+  line-height: 1.2;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
 }
 
-.account-menu-tag {
-  margin: 0.15rem 0 0;
-  font-family: var(--console-font-mono);
-  font-size: 0.7rem;
-  color: var(--console-text-dim);
-}
-
-.account-menu-status {
+.account-menu-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  margin: 0.35rem 0 0;
-  font-size: 0.75rem;
-  text-transform: capitalize;
-  color: var(--console-text-muted);
-}
-
-.account-menu-section {
-  padding: 0.25rem 0;
-}
-
-.account-menu-label {
-  margin: 0 0 0.25rem;
-  padding: 0 0.55rem;
+  padding: 0.12rem 0.4rem;
+  border-radius: 4px;
+  background: #f2f2f2;
+  color: #111;
   font-family: var(--console-font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.14em;
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--console-text-dim);
+}
+
+.account-menu-realname {
+  margin: 0.3rem 0 0;
+  font-size: 0.82rem;
+  color: var(--console-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.15rem 0.1rem 0.25rem;
 }
 
 .account-menu-item {
   display: flex;
   width: 100%;
   align-items: center;
+  justify-content: space-between;
   gap: 0.55rem;
-  padding: 0.6rem 0.65rem;
-  border: 0;
-  border-radius: var(--console-radius-sm);
+  padding: 0.72rem 0.85rem;
+  border: 2px solid transparent;
+  border-radius: 10px;
   background: transparent;
   color: var(--console-text);
-  font-size: 0.9rem;
+  font-family: var(--console-font-body);
+  font-size: 0.95rem;
+  font-weight: 500;
   text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--console-duration) var(--console-ease),
+    border-color var(--console-duration) var(--console-ease),
+    box-shadow var(--console-duration) var(--console-ease);
 }
 
-.account-menu-item:hover,
-.account-menu-item.is-active,
+.account-menu-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.account-menu-item.is-active {
+  background: rgba(184, 77, 255, 0.1);
+}
+
+/* Xbox guide focus — thick purple ring on the selected row */
 .account-menu-item.is-focused,
 .account-menu-item:focus-visible {
-  background: rgba(184, 77, 255, 0.12);
   outline: none;
+  background: rgba(184, 77, 255, 0.12);
+  border-color: #b84dff;
+  box-shadow:
+    0 0 0 1px #b84dff,
+    0 0 22px rgba(184, 77, 255, 0.45);
 }
 
-.account-menu-item.is-focused,
-.account-menu-item:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--console-accent, #b84dff);
+.account-menu-item-expand {
+  justify-content: space-between;
 }
 
-.account-menu-item.is-danger {
-  color: var(--console-danger);
+.account-menu-chevron {
+  color: var(--console-text-dim);
+  font-size: 0.75rem;
+}
+
+.account-menu-status-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.1rem 0 0.25rem 0.35rem;
+}
+
+.account-menu-item.is-nested {
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+  color: var(--console-text-muted);
 }
 
 .account-menu-divider {
   height: 1px;
-  margin: 0.35rem 0.4rem;
-  background: var(--console-border);
+  margin: 0.35rem 0.55rem;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 /* —— Friends rail —— */
