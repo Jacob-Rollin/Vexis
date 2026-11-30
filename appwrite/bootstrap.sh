@@ -385,6 +385,7 @@ bootstrap_avatars_bucket() {
     --encryption \
     --antivirus \
     --permissions 'create("users")' \
+    --permissions 'read("any")' \
     --permissions 'read("users")' \
     --permissions 'update("users")' \
     --permissions 'delete("users")'

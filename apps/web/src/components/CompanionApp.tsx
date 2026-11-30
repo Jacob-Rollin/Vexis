@@ -7,6 +7,7 @@ import {
   MedalBadge,
   medalById,
   getSession,
+  VexisFooter,
   VexisLogo,
   type AuthSession,
 } from "@retro-gaming/shared";
@@ -26,8 +27,9 @@ type LoadState = "loading" | "ready";
 
 const NAV_LINKS = [
   { href: "#features", label: "Features" },
-  { href: "#medals", label: "Medals & VX" },
-  { href: "#multiplayer", label: "Multiplayer" },
+  { href: "/medals", label: "Medals & VX" },
+  { href: "/multiplayer", label: "Multiplayer" },
+  { href: "/setup", label: "Setup Guide" },
   { href: "/updates", label: "Updates" },
 ] as const;
 
@@ -182,7 +184,7 @@ export default function CompanionApp() {
       </header>
 
       <main className="flex-1">
-        <section className="relative isolate min-h-[min(88vh,820px)] overflow-hidden bg-[var(--medal-obsidian)]">
+        <section className="relative isolate overflow-hidden bg-[var(--medal-obsidian)]">
           <div
             className="hero-media-motion absolute inset-0 -z-10"
             aria-hidden
@@ -195,7 +197,7 @@ export default function CompanionApp() {
             }}
           />
 
-          <div className="mx-auto grid min-h-[min(88vh,820px)] max-w-6xl items-center gap-10 px-5 pb-20 pt-14 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] md:gap-8 md:px-8 md:pb-20 md:pt-14">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 pt-12 pb-16 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] md:gap-8 md:px-8 lg:pt-16 lg:pb-20">
             <div className="relative z-10 max-w-xl text-white">
               <div className="brand-mark-settle mb-5 flex items-center gap-3">
                 <VexisLogo
@@ -284,23 +286,13 @@ export default function CompanionApp() {
                 <SquadOnline />
               </div>
               <div className="mt-6 flex flex-wrap gap-2">
+                <Link href="/multiplayer" className="vx-cta">
+                  Multiplayer hub
+                </Link>
                 {!session ? (
-                  <>
-                    <button
-                      type="button"
-                      className="vx-cta"
-                      onClick={() => openAuth("sign-up")}
-                    >
-                      Create account
-                    </button>
-                    <button
-                      type="button"
-                      className="vx-ghost"
-                      onClick={() => openAuth("sign-in")}
-                    >
-                      Sign in
-                    </button>
-                  </>
+                  <Link href="/signup" className="vx-ghost">
+                    Create account
+                  </Link>
                 ) : (
                   <Link href="/profile" className="vx-ghost">
                     Open profile
@@ -334,24 +326,29 @@ export default function CompanionApp() {
                 built for the living room, not a desktop trophy shelf.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2.5" aria-label="Sample Medals">
-              {LANDING_MEDAL_STRIP.map((item) => {
-                const medal = medalById(item.id);
-                if (!medal) return null;
-                return (
-                  <span key={medal.id} className="medal-chip">
-                    <MedalBadge
-                      medalId={medal.id}
-                      iconName={medal.icon_name}
-                      tier={medal.tier}
-                      size={14}
-                      className="medal-chip-badge"
-                    />
-                    <span className="medal-chip-label">{item.label}</span>
-                    <span className="medal-chip-vx">+{medal.vx_value} VX</span>
-                  </span>
-                );
-              })}
+            <div className="flex flex-col items-start gap-4 md:items-end">
+              <div className="flex flex-wrap gap-2.5" aria-label="Sample Medals">
+                {LANDING_MEDAL_STRIP.map((item) => {
+                  const medal = medalById(item.id);
+                  if (!medal) return null;
+                  return (
+                    <span key={medal.id} className="medal-chip">
+                      <MedalBadge
+                        medalId={medal.id}
+                        iconName={medal.icon_name}
+                        tier={medal.tier}
+                        size={14}
+                        className="medal-chip-badge"
+                      />
+                      <span className="medal-chip-label">{item.label}</span>
+                      <span className="medal-chip-vx">+{medal.vx_value} VX</span>
+                    </span>
+                  );
+                })}
+              </div>
+              <Link href="/medals" className="vx-cta">
+                Open Medals hub
+              </Link>
             </div>
           </div>
         </section>
@@ -397,27 +394,12 @@ export default function CompanionApp() {
         </section>
       </main>
 
-      <footer
+      <VexisFooter
         id="legal"
-        className="border-t border-[var(--line)] bg-[var(--surf)] px-5 py-10 md:px-8"
-      >
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 md:flex-row md:items-start md:justify-between">
-          <div className="flex items-center gap-2.5">
-            <VexisLogo variant="light" layout="mark" size="sm" />
-            <span
-              className="font-bold tracking-tight"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              Vexis
-            </span>
-          </div>
-          <p className="max-w-xl text-[0.75rem] leading-relaxed text-[var(--muted)]">
-            Legal: Vexis is a bring-your-own-files platform. Do not upload, link
-            to, or distribute copyrighted ROMs, ISOs, or BIOS files. Emulators
-            and game dumps must be provided by you on your own machine.
-          </p>
-        </div>
-      </footer>
+        variant="light"
+        version={VEXIS_DESKTOP_VERSION}
+        downloadHref={DESKTOP_DOWNLOAD_URL}
+      />
 
       {authOpen && (
         <div
