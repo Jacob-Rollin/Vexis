@@ -1,3 +1,5 @@
+import { assetUrl } from "./assets";
+
 export type AvatarOption = {
   id: string;
   name: string;
@@ -6,26 +8,26 @@ export type AvatarOption = {
 
 /** Static professional avatar pool shipped with the desktop app. */
 export const AVATAR_POOL: AvatarOption[] = [
-  { id: "01", name: "Teal Orbit", src: "/avatars/avatar-01.svg" },
-  { id: "02", name: "Cyan Pulse", src: "/avatars/avatar-02.svg" },
-  { id: "03", name: "Steel Arc", src: "/avatars/avatar-03.svg" },
-  { id: "04", name: "Amber Core", src: "/avatars/avatar-04.svg" },
-  { id: "05", name: "Rose Signal", src: "/avatars/avatar-05.svg" },
-  { id: "06", name: "Lime Node", src: "/avatars/avatar-06.svg" },
-  { id: "07", name: "Violet Mark", src: "/avatars/avatar-07.svg" },
-  { id: "08", name: "Sky Frame", src: "/avatars/avatar-08.svg" },
-  { id: "09", name: "Coral Beam", src: "/avatars/avatar-09.svg" },
-  { id: "10", name: "Mint Lattice", src: "/avatars/avatar-10.svg" },
-  { id: "11", name: "Indigo Ring", src: "/avatars/avatar-11.svg" },
-  { id: "12", name: "Gold Crest", src: "/avatars/avatar-12.svg" },
-  { id: "13", name: "Slate Pilot", src: "/avatars/avatar-13.svg" },
-  { id: "14", name: "Magenta Drift", src: "/avatars/avatar-14.svg" },
-  { id: "15", name: "Emerald Path", src: "/avatars/avatar-15.svg" },
-  { id: "16", name: "Ice Vector", src: "/avatars/avatar-16.svg" },
-  { id: "17", name: "Copper Bit", src: "/avatars/avatar-17.svg" },
-  { id: "18", name: "Neon Strip", src: "/avatars/avatar-18.svg" },
-  { id: "19", name: "Crimson Dot", src: "/avatars/avatar-19.svg" },
-  { id: "20", name: "Azure Grid", src: "/avatars/avatar-20.svg" },
+  { id: "01", name: "Teal Orbit", src: assetUrl("avatars/avatar-01.svg") },
+  { id: "02", name: "Cyan Pulse", src: assetUrl("avatars/avatar-02.svg") },
+  { id: "03", name: "Steel Arc", src: assetUrl("avatars/avatar-03.svg") },
+  { id: "04", name: "Amber Core", src: assetUrl("avatars/avatar-04.svg") },
+  { id: "05", name: "Rose Signal", src: assetUrl("avatars/avatar-05.svg") },
+  { id: "06", name: "Lime Node", src: assetUrl("avatars/avatar-06.svg") },
+  { id: "07", name: "Violet Mark", src: assetUrl("avatars/avatar-07.svg") },
+  { id: "08", name: "Sky Frame", src: assetUrl("avatars/avatar-08.svg") },
+  { id: "09", name: "Coral Beam", src: assetUrl("avatars/avatar-09.svg") },
+  { id: "10", name: "Mint Lattice", src: assetUrl("avatars/avatar-10.svg") },
+  { id: "11", name: "Indigo Ring", src: assetUrl("avatars/avatar-11.svg") },
+  { id: "12", name: "Gold Crest", src: assetUrl("avatars/avatar-12.svg") },
+  { id: "13", name: "Slate Pilot", src: assetUrl("avatars/avatar-13.svg") },
+  { id: "14", name: "Magenta Drift", src: assetUrl("avatars/avatar-14.svg") },
+  { id: "15", name: "Emerald Path", src: assetUrl("avatars/avatar-15.svg") },
+  { id: "16", name: "Ice Vector", src: assetUrl("avatars/avatar-16.svg") },
+  { id: "17", name: "Copper Bit", src: assetUrl("avatars/avatar-17.svg") },
+  { id: "18", name: "Neon Strip", src: assetUrl("avatars/avatar-18.svg") },
+  { id: "19", name: "Crimson Dot", src: assetUrl("avatars/avatar-19.svg") },
+  { id: "20", name: "Azure Grid", src: assetUrl("avatars/avatar-20.svg") },
 ];
 
 const STORAGE_KEY = "vexis.avatarPoolId";
@@ -57,6 +59,9 @@ export function avatarById(id: string | null | undefined): AvatarOption | null {
  */
 export async function avatarFileFromPool(option: AvatarOption): Promise<File> {
   const res = await fetch(option.src);
+  if (!res.ok) {
+    throw new Error(`Avatar asset missing (${res.status}): ${option.src}`);
+  }
   const svgText = await res.text();
   const svgBlob = new Blob([svgText], { type: "image/svg+xml" });
   const url = URL.createObjectURL(svgBlob);

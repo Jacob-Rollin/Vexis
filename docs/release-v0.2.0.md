@@ -1,5 +1,7 @@
 # Cutting GitHub Release `v0.2.0`
 
+> Superseded by [`release-v0.2.1.md`](./release-v0.2.1.md) for current dogfood.
+
 Desktop version is `0.2.0` in `apps/desktop/package.json`. Auto-update reads **GitHub Releases** (`latest.yml` + NSIS).
 
 Installed **v0.1.0** NSIS builds will quiet-check this feed and prompt Update when assets are published.

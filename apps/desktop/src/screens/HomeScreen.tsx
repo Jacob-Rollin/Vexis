@@ -21,6 +21,7 @@ type Props = {
   onGoLibrary: () => void;
   onOpenSetup?: () => void;
   onOpenEmulatorSettings?: () => void;
+  onPlayGame?: (game: LocalGame) => void;
   busy?: boolean;
 };
 
@@ -31,76 +32,138 @@ export default function HomeScreen({
   onGoLibrary,
   onOpenSetup,
   onOpenEmulatorSettings,
+  onPlayGame,
   busy,
 }: Props) {
   const recent = [...games]
     .filter((g) => g.lastPlayedAt)
     .sort((a, b) => (b.lastPlayedAt ?? "").localeCompare(a.lastPlayedAt ?? ""))
     .slice(0, 8);
-  const libraryPreview = games.slice(0, 12);
+  const continueGame = recent[0] ?? games[0] ?? null;
+  const recentRow = (recent.length > 0 ? recent : games).slice(0, 8);
+  const featured = games
+    .filter((g) => !recentRow.some((r) => r.id === g.id))
+    .slice(0, 8);
+  const featuredRow =
+    featured.length > 0 ? featured : games.slice(0, 6);
+
+  const heroBg = continueGame?.coverArtUrl ?? null;
 
   return (
-    <div className="screen-pad animate-fade-up">
-      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-            Home
-          </p>
-          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight">
-            Jump back in
-          </h1>
-          <p className="mt-2 max-w-xl text-sm text-console-muted">
-            Bring-your-own ROMs. Scan a folder, pick a title, launch with your
-            emulator.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="console-cta"
-            onClick={onAddFolder}
-            disabled={busy}
-          >
-            Add ROM folder
-          </button>
-          {onOpenEmulatorSettings && (
-            <button
-              type="button"
-              className="console-ghost-btn"
-              onClick={onOpenEmulatorSettings}
-            >
-              Emulator settings
-            </button>
-          )}
-          <button type="button" className="console-ghost-btn" onClick={onGoLibrary}>
-            Full library
-          </button>
-        </div>
-      </div>
+    <div className="home-console animate-fade-up">
+      <div
+        className="home-console-bg"
+        aria-hidden
+        style={heroBg ? { backgroundImage: `url(${heroBg})` } : undefined}
+      />
+      <div className="home-console-scrim" aria-hidden />
 
-      {games.length === 0 ? (
-        <EmptyLibrary
-          onAddFolder={onAddFolder}
-          onOpenSetup={onOpenSetup}
-          onOpenEmulatorSettings={onOpenEmulatorSettings}
-          busy={busy}
-        />
-      ) : (
-        <>
-          {recent.length > 0 && (
-            <Row label="Continue">
-              {recent.map((game) => (
-                <GameTile key={game.id} game={game} onOpen={onOpenGame} meta={formatRelative(game.lastPlayedAt)} />
-              ))}
-            </Row>
-          )}
-          <Row label="Library" className={recent.length > 0 ? "mt-10" : undefined}>
-            {libraryPreview.map((game) => (
-              <GameTile key={game.id} game={game} onOpen={onOpenGame} meta={game.consoleSystem} />
-            ))}
-          </Row>
-        </>
-      )}
+      <div className="home-console-content">
+        {games.length === 0 ? (
+          <EmptyLibrary
+            onAddFolder={onAddFolder}
+            onOpenSetup={onOpenSetup}
+            onOpenEmulatorSettings={onOpenEmulatorSettings}
+            busy={busy}
+          />
+        ) : (
+          <>
+            {continueGame && (
+              <section className="home-continue">
+                <p className="home-continue-label">Continue</p>
+                <h1 className="home-continue-title">{continueGame.title}</h1>
+                <p className="home-continue-meta">
+                  {continueGame.consoleSystem}
+                  {continueGame.lastPlayedAt
+                    ? ` · last played ${formatRelative(continueGame.lastPlayedAt)}`
+                    : ""}
+                </p>
+                <div className="home-continue-actions">
+                  <button
+                    type="button"
+                    className="console-cta home-resume"
+                    data-console-focus="home-resume"
+                    disabled={busy}
+                    onClick={() =>
+                      onPlayGame
+                        ? onPlayGame(continueGame)
+                        : onOpenGame(continueGame)
+                    }
+                  >
+                    Resume
+                  </button>
+                  <button
+                    type="button"
+                    className="console-ghost-btn"
+                    data-console-focus="home-open-detail"
+                    onClick={() => onOpenGame(continueGame)}
+                  >
+                    Details
+                  </button>
+                </div>
+              </section>
+            )}
+
+            <div className="home-rows">
+              <Row label="Jump back in">
+                {recentRow.map((game, i) => (
+                  <GameTile
+                    key={game.id}
+                    game={game}
+                    onOpen={onOpenGame}
+                    meta={
+                      game.lastPlayedAt
+                        ? formatRelative(game.lastPlayedAt)
+                        : game.consoleSystem
+                    }
+                    size="lg"
+                    focusId={`home-recent-${game.id}`}
+                    preferred={i === 0}
+                  />
+                ))}
+                <button
+                  type="button"
+                  className="home-tile home-tile-action console-focusable"
+                  data-console-focus="home-full-library"
+                  onClick={onGoLibrary}
+                >
+                  <span className="home-tile-glyph" aria-hidden>
+                    ▦
+                  </span>
+                  <span className="home-tile-title">Full library</span>
+                </button>
+              </Row>
+
+              {featuredRow.length > 0 && (
+                <Row label="Library" className="mt-6">
+                  {featuredRow.map((game) => (
+                    <GameTile
+                      key={game.id}
+                      game={game}
+                      onOpen={onOpenGame}
+                      meta={game.consoleSystem}
+                      size="md"
+                      focusId={`home-feat-${game.id}`}
+                    />
+                  ))}
+                  <button
+                    type="button"
+                    className="home-tile home-tile-md home-tile-action console-focusable"
+                    data-console-focus="home-add-roms"
+                    onClick={onAddFolder}
+                    disabled={busy}
+                  >
+                    <span className="home-tile-glyph" aria-hidden>
+                      +
+                    </span>
+                    <span className="home-tile-title">Add ROMs</span>
+                  </button>
+                </Row>
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -117,26 +180,29 @@ function EmptyLibrary({
   busy?: boolean;
 }) {
   return (
-    <div className="console-empty">
-      <p className="font-display text-xl text-console-text">No games yet</p>
-      <p className="mt-2 max-w-md text-sm text-console-muted">
+    <div className="home-empty">
+      <p className="home-continue-label">Get started</p>
+      <h1 className="home-continue-title">No games yet</h1>
+      <p className="home-continue-meta max-w-md">
         Vexis never ships ROMs. Run Setup to find RetroArch and scan a folder of
-        files you own — or jump straight to Browse in Settings.
+        files you own.
       </p>
-      <div className="mt-6 flex flex-wrap justify-center gap-2">
+      <div className="home-continue-actions">
         {onOpenSetup && (
           <button
             type="button"
-            className="console-cta"
+            className="console-cta home-resume"
+            data-console-focus="home-setup"
             onClick={onOpenSetup}
             disabled={busy}
           >
-            Open setup wizard
+            Open setup
           </button>
         )}
         <button
           type="button"
           className="console-ghost-btn"
+          data-console-focus="home-scan"
           onClick={onAddFolder}
           disabled={busy}
         >
@@ -146,9 +212,10 @@ function EmptyLibrary({
           <button
             type="button"
             className="console-ghost-btn"
+            data-console-focus="home-emu"
             onClick={onOpenEmulatorSettings}
           >
-            Set emulator path
+            Emulator path
           </button>
         )}
       </div>
@@ -166,11 +233,9 @@ function Row({
   className?: string;
 }) {
   return (
-    <section className={className}>
-      <h2 className="mb-4 font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
-        {label}
-      </h2>
-      <div className="flex gap-4 overflow-x-auto pb-2">{children}</div>
+    <section className={`home-row ${className}`}>
+      <h2 className="home-row-label">{label}</h2>
+      <div className="home-row-track">{children}</div>
     </section>
   );
 }
@@ -179,22 +244,34 @@ function GameTile({
   game,
   onOpen,
   meta,
+  size,
+  focusId,
+  preferred,
 }: {
   game: LocalGame;
   onOpen: (g: LocalGame) => void;
   meta: string;
+  size: "lg" | "md";
+  focusId: string;
+  preferred?: boolean;
 }) {
   return (
     <button
       type="button"
-      className="console-tile console-focusable"
+      className={`home-tile home-tile-${size} console-focusable ${preferred ? "is-preferred" : ""}`}
+      data-console-focus={focusId}
       onClick={() => onOpen(game)}
     >
-      <span className="console-tile-art" aria-hidden>
+      <span className="home-tile-art" aria-hidden>
         {game.coverArtUrl ? <img src={game.coverArtUrl} alt="" /> : null}
+        {!game.coverArtUrl && (
+          <span className="home-tile-fallback">{game.extension}</span>
+        )}
       </span>
-      <span className="console-tile-title">{game.title}</span>
-      <span className="console-tile-meta">{meta}</span>
+      <span className="home-tile-caption">
+        <span className="home-tile-title">{game.title}</span>
+        <span className="home-tile-meta">{meta}</span>
+      </span>
     </button>
   );
 }

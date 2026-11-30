@@ -13,12 +13,15 @@ type Props = {
   session: AuthSession;
   onOpenChat: (peerUserId: string, label: string) => void;
   onFriendsCount?: (count: number) => void;
+  /** When true, render as Guide overlay body (no permanent left rail chrome). */
+  overlay?: boolean;
 };
 
 export default function FriendsRail({
   session,
   onOpenChat,
   onFriendsCount,
+  overlay = false,
 }: Props) {
   const [rows, setRows] = useState<FriendRow[]>([]);
   const [username, setUsername] = useState("");
@@ -123,12 +126,16 @@ export default function FriendsRail({
   );
 
   return (
-    <aside className="friends-rail" aria-label="Friends">
+    <aside
+      className={`friends-rail ${overlay ? "is-overlay" : ""}`}
+      aria-label="Friends"
+    >
       <div className="friends-rail-head">
-        <h2>Friends</h2>
+        {!overlay && <h2>Friends</h2>}
         <button
           type="button"
           className="friends-rail-id"
+          data-console-focus="friends-copy-id"
           onClick={() => void copyId()}
           title="Copy Vexis ID"
         >
@@ -145,8 +152,14 @@ export default function FriendsRail({
           required
           disabled={busy}
           aria-label="Add friend by username"
+          data-console-focus="friends-add-input"
         />
-        <button type="submit" className="console-cta friends-rail-add-btn" disabled={busy}>
+        <button
+          type="submit"
+          className="console-cta friends-rail-add-btn"
+          data-console-focus="friends-add-submit"
+          disabled={busy}
+        >
           +
         </button>
       </form>
@@ -157,6 +170,7 @@ export default function FriendsRail({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search friends"
+          data-console-focus="friends-search"
         />
       </label>
 
@@ -179,6 +193,7 @@ export default function FriendsRail({
                     <div className="friends-rail-actions">
                       <button
                         type="button"
+                        data-console-focus={`friends-accept-${row.friendship.id}`}
                         onClick={() => onRespond(row.friendship.id, "accepted")}
                         disabled={busy}
                       >
@@ -186,6 +201,7 @@ export default function FriendsRail({
                       </button>
                       <button
                         type="button"
+                        data-console-focus={`friends-block-${row.friendship.id}`}
                         onClick={() => onRespond(row.friendship.id, "blocked")}
                         disabled={busy}
                       >
@@ -268,6 +284,7 @@ function FriendRowButton({
     <button
       type="button"
       className="friends-rail-row is-button"
+      data-console-focus={`friends-row-${row.friendship.id}`}
       onClick={() => onOpenChat(row.peerUserId, name)}
     >
       <FriendAvatar row={row} name={name} />

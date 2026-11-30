@@ -13,6 +13,7 @@ type PressedMap = Record<string, boolean>;
 const DEFAULT_MAP = [
   { action: "Confirm / Play", binding: "A / Cross (button 0)" },
   { action: "Back", binding: "B / Circle (button 1)" },
+  { action: "Friends guide", binding: "Y / Triangle (button 3)" },
   { action: "Navigate", binding: "D-pad or left stick" },
   { action: "Fullscreen", binding: "F11 (keyboard)" },
 ];

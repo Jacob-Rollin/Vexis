@@ -5,6 +5,7 @@ import {
   type AuthSession,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "./lib/appwrite";
+import { VEXIS_MARK_SRC } from "./lib/assets";
 
 type Mode = "sign-in" | "sign-up";
 
@@ -59,7 +60,7 @@ export default function AuthScreen({ onAuthed }: Props) {
     <section className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-8 py-10">
       <div className="mb-8 flex items-center gap-4">
         <img
-          src="/vexis-1-purple.png"
+          src={VEXIS_MARK_SRC}
           alt=""
           width={56}
           height={56}

@@ -9,7 +9,14 @@ export type GamepadNavigationState = {
   lastAction: GamepadAction | null;
 };
 
-export type GamepadAction = "up" | "down" | "left" | "right" | "confirm" | "back";
+export type GamepadAction =
+  | "up"
+  | "down"
+  | "left"
+  | "right"
+  | "confirm"
+  | "back"
+  | "guide";
 
 export type UseGamepadNavigationOptions = {
   targets?: GamepadFocusTarget[];
@@ -18,10 +25,17 @@ export type UseGamepadNavigationOptions = {
   onConfirm?: (target: GamepadFocusTarget, index: number) => void;
   /** Called when B / back is pressed. */
   onBack?: () => void;
-  /** Wrap focus at row ends (default true). */
+  /** Called when Y is pressed (Xbox Guide-style overlay — Friends). */
+  onGuide?: () => void;
+  /** Wrap focus at row ends (default true). Index mode only. */
   wrap?: boolean;
-  /** Columns for 2D grid navigation (default 1 = vertical list). */
+  /** Columns for 2D grid navigation (default 1 = vertical list). Index mode only. */
   columns?: number;
+  /**
+   * `spatial` picks the nearest visible neighbor by bounding box (console home).
+   * `index` uses flat list + columns (legacy sidebar lists).
+   */
+  mode?: "index" | "spatial";
 };
 
 const REPEAT_MS = 220;
@@ -34,6 +48,7 @@ type PadButtons = {
   right: boolean;
   confirm: boolean;
   back: boolean;
+  guide: boolean;
 };
 
 function readPad(pad: Gamepad): PadButtons {
@@ -53,6 +68,7 @@ function readPad(pad: Gamepad): PadButtons {
     right: dpadRight || stickX > DEADZONE,
     confirm: Boolean(buttons[0]?.pressed), // A / Cross
     back: Boolean(buttons[1]?.pressed), // B / Circle
+    guide: Boolean(buttons[3]?.pressed), // Y / Triangle — Friends guide
   };
 }
 
@@ -64,6 +80,7 @@ function emptyPad(): PadButtons {
     right: false,
     confirm: false,
     back: false,
+    guide: false,
   };
 }
 
@@ -74,6 +91,70 @@ export function isGamepadConnected(): boolean {
   }
   const pads = navigator.getGamepads();
   return Array.from(pads).some((pad) => pad != null);
+}
+
+function findSpatialNeighbor(
+  list: GamepadFocusTarget[],
+  currentIndex: number,
+  direction: GamepadAction,
+): number {
+  const current = list[currentIndex]?.element;
+  if (!current) return currentIndex;
+  const cr = current.getBoundingClientRect();
+  const cx = cr.left + cr.width / 2;
+  const cy = cr.top + cr.height / 2;
+
+  let best = -1;
+  let bestScore = Infinity;
+
+  for (let i = 0; i < list.length; i++) {
+    if (i === currentIndex) continue;
+    const el = list[i]?.element;
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const dx = x - cx;
+    const dy = y - cy;
+
+    let ok = false;
+    if (direction === "left" && dx < -8 && Math.abs(dx) >= Math.abs(dy) * 0.45) {
+      ok = true;
+    } else if (
+      direction === "right" &&
+      dx > 8 &&
+      Math.abs(dx) >= Math.abs(dy) * 0.45
+    ) {
+      ok = true;
+    } else if (
+      direction === "up" &&
+      dy < -8 &&
+      Math.abs(dy) >= Math.abs(dx) * 0.45
+    ) {
+      ok = true;
+    } else if (
+      direction === "down" &&
+      dy > 8 &&
+      Math.abs(dy) >= Math.abs(dx) * 0.45
+    ) {
+      ok = true;
+    }
+    if (!ok) continue;
+
+    const dist = Math.hypot(dx, dy);
+    const axisPenalty =
+      direction === "left" || direction === "right"
+        ? Math.abs(dy) * 0.4
+        : Math.abs(dx) * 0.4;
+    const score = dist + axisPenalty;
+    if (score < bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+
+  return best >= 0 ? best : currentIndex;
 }
 
 /**
@@ -88,8 +169,10 @@ export function useGamepadNavigation(
     enabled = true,
     onConfirm,
     onBack,
+    onGuide,
     wrap = true,
     columns = 1,
+    mode = "index",
   } = options;
 
   const [connected, setConnected] = useState(isGamepadConnected);
@@ -99,14 +182,22 @@ export function useGamepadNavigation(
   const targetsRef = useRef(targets);
   const onConfirmRef = useRef(onConfirm);
   const onBackRef = useRef(onBack);
+  const onGuideRef = useRef(onGuide);
   const activeIndexRef = useRef(activeIndex);
   const prevRef = useRef<PadButtons>(emptyPad());
   const lastFireRef = useRef<Record<string, number>>({});
+  const modeRef = useRef(mode);
+  const wrapRef = useRef(wrap);
+  const columnsRef = useRef(columns);
 
   targetsRef.current = targets;
   onConfirmRef.current = onConfirm;
   onBackRef.current = onBack;
+  onGuideRef.current = onGuide;
   activeIndexRef.current = activeIndex;
+  modeRef.current = mode;
+  wrapRef.current = wrap;
+  columnsRef.current = columns;
 
   useEffect(() => {
     if (targets.length === 0) {
@@ -120,12 +211,19 @@ export function useGamepadNavigation(
     const list = targetsRef.current;
     const target = list[activeIndex];
     if (!target?.element) return;
+    target.element.classList.add("is-focused");
+    for (const t of list) {
+      if (t !== target) t.element?.classList.remove("is-focused");
+    }
     target.element.focus({ preventScroll: false });
     target.element.scrollIntoView({
       block: "nearest",
       inline: "nearest",
       behavior: "smooth",
     });
+    return () => {
+      target.element?.classList.remove("is-focused");
+    };
   }, [activeIndex, targets]);
 
   useEffect(() => {
@@ -138,12 +236,12 @@ export function useGamepadNavigation(
 
     let raf = 0;
 
-    const move = (delta: number, action: GamepadAction) => {
+    const moveIndex = (delta: number, action: GamepadAction) => {
       const list = targetsRef.current;
       if (list.length === 0) return;
       setActiveIndex((current) => {
         let next = current + delta;
-        if (wrap) {
+        if (wrapRef.current) {
           next = ((next % list.length) + list.length) % list.length;
         } else {
           next = Math.max(0, Math.min(list.length - 1, next));
@@ -151,6 +249,17 @@ export function useGamepadNavigation(
         return next;
       });
       setLastAction(action);
+    };
+
+    const moveSpatial = (action: GamepadAction) => {
+      const list = targetsRef.current;
+      if (list.length === 0) return;
+      const current = Math.min(activeIndexRef.current, list.length - 1);
+      const next = findSpatialNeighbor(list, current, action);
+      if (next !== current) {
+        setActiveIndex(next);
+        setLastAction(action);
+      }
     };
 
     const edge = (
@@ -179,12 +288,21 @@ export function useGamepadNavigation(
 
       if (pad) {
         const state = readPad(pad);
-        const cols = Math.max(1, columns);
+        const spatial = modeRef.current === "spatial";
+        const cols = Math.max(1, columnsRef.current);
 
-        edge("up", state.up, () => move(-cols, "up"));
-        edge("down", state.down, () => move(cols, "down"));
-        edge("left", state.left, () => move(-1, "left"));
-        edge("right", state.right, () => move(1, "right"));
+        if (spatial) {
+          edge("up", state.up, () => moveSpatial("up"));
+          edge("down", state.down, () => moveSpatial("down"));
+          edge("left", state.left, () => moveSpatial("left"));
+          edge("right", state.right, () => moveSpatial("right"));
+        } else {
+          edge("up", state.up, () => moveIndex(-cols, "up"));
+          edge("down", state.down, () => moveIndex(cols, "down"));
+          edge("left", state.left, () => moveIndex(-1, "left"));
+          edge("right", state.right, () => moveIndex(1, "right"));
+        }
+
         edge("confirm", state.confirm, () => {
           const list = targetsRef.current;
           const idx =
@@ -202,6 +320,10 @@ export function useGamepadNavigation(
           setLastAction("back");
           onBackRef.current?.();
         });
+        edge("guide", state.guide, () => {
+          setLastAction("guide");
+          onGuideRef.current?.();
+        });
 
         prevRef.current = state;
       } else {
@@ -218,7 +340,7 @@ export function useGamepadNavigation(
       window.removeEventListener("gamepadconnected", onConnect);
       window.removeEventListener("gamepaddisconnected", onDisconnect);
     };
-  }, [enabled, wrap, columns]);
+  }, [enabled]);
 
   return {
     connected,

@@ -24,10 +24,13 @@
   --console-text-muted: #a0a4ad;
   --console-text-dim: #6b707a;
 
-  /* Borders / focus */
+  /* Borders / focus — thick Xbox-console-style purple ring */
   --console-border: rgba(242, 242, 242, 0.08);
   --console-border-strong: rgba(184, 77, 255, 0.4);
-  --console-focus-ring: 0 0 0 2px var(--console-bg-deep), 0 0 0 4px var(--console-accent);
+  --console-focus-ring:
+    0 0 0 3px rgba(11, 13, 16, 0.95),
+    0 0 0 7px #b84dff,
+    0 0 28px rgba(184, 77, 255, 0.55);
 
   /* Typography — Xbox-adjacent geometric sans */
   --console-font-display: "Chakra Petch", "Segoe UI", sans-serif;

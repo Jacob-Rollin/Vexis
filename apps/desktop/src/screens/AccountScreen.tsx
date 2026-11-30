@@ -9,6 +9,7 @@ import {
 } from "@retro-gaming/shared";
 import AvatarPicker from "../components/AvatarPicker";
 import {
+  avatarById,
   avatarFileFromPool,
   getSavedAvatarId,
   saveAvatarId,
@@ -49,6 +50,8 @@ export default function AccountScreen({
     user.email;
   const tag = formatGamertag(localProfile?.username || display, user.$id);
   const scoreStub = localProfile?.is_pro ? "Pro" : "—";
+  const poolAvatar = avatarById(poolId);
+  const avatarSrc = localProfile?.avatar_url || poolAvatar?.src || null;
 
   async function handleSignOut() {
     const clients = getAppwrite();
@@ -152,8 +155,8 @@ export default function AccountScreen({
       <header className="profile-hero">
         <div className="profile-hero-avatar-wrap">
           <div className="console-avatar is-circle is-xl">
-            {localProfile?.avatar_url ? (
-              <img src={localProfile.avatar_url} alt="" />
+            {avatarSrc ? (
+              <img src={avatarSrc} alt="" />
             ) : (
               <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
             )}
@@ -161,6 +164,7 @@ export default function AccountScreen({
           <button
             type="button"
             className="console-ghost-btn profile-change-avatar"
+            data-console-focus="account-change-avatar"
             onClick={() => setShowPicker((v) => !v)}
             disabled={busy || !localProfile}
           >

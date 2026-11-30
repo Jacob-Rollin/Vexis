@@ -15,6 +15,8 @@ type Props = {
   onSessionChange: (session: AuthSession | null) => void;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
+  /** Local pool avatar when Appwrite avatar_url is empty. */
+  avatarFallbackSrc?: string | null;
 };
 
 export default function AccountMenu({
@@ -24,6 +26,7 @@ export default function AccountMenu({
   onSessionChange,
   onOpenProfile,
   onOpenSettings,
+  avatarFallbackSrc = null,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const profile = session.profile;
@@ -75,8 +78,8 @@ export default function AccountMenu({
     <div className="account-menu" ref={ref} role="menu" aria-label="Account">
       <div className="account-menu-header">
         <div className="console-avatar is-circle is-md">
-          {profile?.avatar_url ? (
-            <img src={profile.avatar_url} alt="" />
+          {profile?.avatar_url || avatarFallbackSrc ? (
+            <img src={profile?.avatar_url || avatarFallbackSrc || ""} alt="" />
           ) : (
             <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
           )}
