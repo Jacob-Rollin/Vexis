@@ -83,7 +83,19 @@ type LaunchResult = {
   game: LocalGame | null;
   needsSetup?: boolean;
   needsCore?: boolean;
+  coreDownloadFailed?: boolean;
   pid?: number;
+};
+
+type CoreDownloadProgressPayload = {
+  phase: "checking" | "downloading" | "extracting" | "ready" | "error";
+  coreName: string;
+  percent?: number;
+  message: string;
+};
+
+type CoresApi = {
+  onProgress: (cb: (payload: CoreDownloadProgressPayload) => void) => () => void;
 };
 
 type EmulatorSessionPayload =
@@ -216,6 +228,7 @@ declare global {
       emulator?: EmulatorApi;
       shell?: ShellApi;
       guide?: GuideApi;
+      cores?: CoresApi;
       library?: LibraryApi;
       dialog?: DialogApi;
       updater?: UpdaterApi;

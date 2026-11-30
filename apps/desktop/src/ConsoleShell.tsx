@@ -128,6 +128,8 @@ export default function ConsoleShell({
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState("Confirm · Back · Guide · LB/RB menu");
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
+  /** Soft progress while auto-fetching a libretro core (0–100). */
+  const [coreProgress, setCoreProgress] = useState<number | null>(null);
   /** Short on-screen exit tip after launching a game. */
   const [exitTip, setExitTip] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -539,6 +541,24 @@ export default function ConsoleShell({
   }, []);
 
   useEffect(() => {
+    const unsub = window.retroConsole?.cores?.onProgress?.((payload) => {
+      setLaunchStatus(payload.message);
+      if (payload.phase === "downloading" && typeof payload.percent === "number") {
+        setCoreProgress(payload.percent);
+      } else if (payload.phase === "ready") {
+        setCoreProgress(100);
+      } else if (payload.phase === "error") {
+        setCoreProgress(null);
+      } else if (payload.phase === "extracting" || payload.phase === "checking") {
+        setCoreProgress((prev) => (prev == null ? 0 : prev));
+      }
+    });
+    return () => {
+      unsub?.();
+    };
+  }, []);
+
+  useEffect(() => {
     const unsub = window.retroConsole?.emulator?.onSession?.((payload) => {
       if (payload.type === "started") {
         setEmulatorRunning(true);
@@ -836,6 +856,7 @@ export default function ConsoleShell({
   async function playGame(game: LocalGame) {
     setBusy(true);
     setLaunchStatus(null);
+    setCoreProgress(null);
     try {
       const result = await window.retroConsole?.library?.launch(game.id);
       if (!result) {
@@ -848,9 +869,15 @@ export default function ConsoleShell({
         return;
       }
       if (result.needsCore) {
-        openSettings("emulator");
+        // Soft failure: stay on the game — Play again retries download.
+        // Never dump into RetroArch core picker / Settings for auto-core misses.
+        setCoreProgress(null);
+        if (!result.coreDownloadFailed && /ambiguous|Arguments/i.test(result.message)) {
+          openSettings("emulator");
+        }
         return;
       }
+      setCoreProgress(null);
       if (result.game) {
         setGames((prev) =>
           prev.map((g) => (g.id === result.game!.id ? result.game! : g)),
@@ -1151,6 +1178,7 @@ export default function ConsoleShell({
               onMedalUnlock={awardMedal}
               busy={busy}
               status={launchStatus}
+              coreProgress={coreProgress}
             />
           ) : nav === "home" ? (
             <HomeScreen

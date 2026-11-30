@@ -74,7 +74,15 @@ export type LaunchResult = {
   game: LocalGame | null;
   needsSetup?: boolean;
   needsCore?: boolean;
+  coreDownloadFailed?: boolean;
   pid?: number;
+};
+
+export type CoreDownloadProgressPayload = {
+  phase: "checking" | "downloading" | "extracting" | "ready" | "error";
+  coreName: string;
+  percent?: number;
+  message: string;
 };
 
 export type EmulatorSessionPayload =
@@ -163,6 +171,16 @@ contextBridge.exposeInMainWorld("retroConsole", {
     /** Notify main that Gamepad buttons[16] (Guide/PS) was pressed. */
     notifyPressed: () => {
       ipcRenderer.send("guide:pressed");
+    },
+  },
+  cores: {
+    onProgress: (cb: (payload: CoreDownloadProgressPayload) => void) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        payload: CoreDownloadProgressPayload,
+      ) => cb(payload);
+      ipcRenderer.on("cores:progress", listener);
+      return () => ipcRenderer.removeListener("cores:progress", listener);
     },
   },
   library: {

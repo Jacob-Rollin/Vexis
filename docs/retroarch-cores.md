@@ -1,29 +1,45 @@
 # RetroArch cores + seamless launch (BYO)
 
-Vexis **never** bundles RetroArch, libretro cores, BIOS, or ROMs. You install RetroArch yourself, download cores inside it, and point Vexis at your own game files.
+Vexis **never** bundles RetroArch, libretro cores, BIOS, or ROMs in the repo or installers. You install RetroArch yourself and bring your own game files. Cores are downloaded at **runtime** from the official Libretro buildbot when missing.
 
-## Core paths
+## Drop ROM → play
 
-Play resolves cores next to the emulator executable:
-
-| Platform | Directory | Extension |
-|----------|-----------|-----------|
-| Windows | `<RetroArch>/cores/` | `.dll` |
-| Linux | `<RetroArch>/cores/` | `.so` |
-| macOS | `<RetroArch>/cores/` | `.dylib` (or `.so`) |
-
-Install cores with **RetroArch → Online Updater → Core Downloader**. BIOS (when required) goes in RetroArch’s `system/` folder — still bring-your-own.
-
-## Auto `-L` map
-
-With default launch args (`"{rom}"`), Vexis picks the first existing core for the ROM extension and launches:
+1. Point Setup / Settings at `retroarch.exe` (detect, browse, or [download RetroArch](https://www.retroarch.com/?page=platforms)).
+2. Add your ROM folder or files.
+3. Press **Play**. Vexis maps the extension → preferred core, downloads it if needed (thin progress under the status line — not a wizard), then launches:
 
 ```text
 retroarch -f -L <core> <rom> --appendconfig <userData>/retroarch-session/vexis-seamless.cfg
 ```
 
-| Extension | Preferred cores (first match wins) |
-|-----------|--------------------------------------|
+If the download fails, the game detail screen shows a clear message — press **Play** again to retry. You are not sent into RetroArch’s Core Downloader menus.
+
+## Download source
+
+| Item | Value |
+|------|--------|
+| Origin | `https://buildbot.libretro.com` |
+| Path | `/nightly/{platform}/latest/{core}{ext}.zip` |
+| Windows x64 example | `…/nightly/windows/x86_64/latest/nestopia_libretro.dll.zip` |
+| macOS / Linux | `apple/osx/arm64`, `apple/osx/x86_64`, `linux/x86_64`, … |
+
+Source of truth: `apps/desktop/electron/core-download.ts`.
+
+## Cache location
+
+| Priority | Directory |
+|----------|-----------|
+| 1 (preferred) | `<RetroArch>/cores/` next to the emulator executable |
+| 2 (fallback) | Electron `userData/libretro-cores/` when RetroArch’s folder isn’t writable (e.g. Program Files) |
+
+Windows cores use `.dll`; Linux `.so`; macOS `.dylib`. Ambiguous archives (`.zip` / `.7z`) are **not** auto-mapped — set `-L` in Settings → Emulator.
+
+## Auto `-L` map
+
+With default launch args (`"{rom}"`), Vexis picks the first existing preferred core (local or freshly downloaded):
+
+| Extension | Preferred cores (first match / download wins) |
+|-----------|-----------------------------------------------|
 | `.nes` `.fds` `.unf` | nestopia, fceumm, mesen |
 | `.smc` `.sfc` `.fig` `.swc` | snes9x, bsnes |
 | `.n64` `.z64` `.v64` | mupen64plus_next, parallel_n64 |
@@ -33,11 +49,29 @@ retroarch -f -L <core> <rom> --appendconfig <userData>/retroarch-session/vexis-s
 | `.3ds` `.cia` | citra, lime3ds |
 | `.md` `.gen` `.smd` `.sms` `.gg` | genesis_plus_gx, picodrive |
 | `.iso` `.cue` `.chd` `.pbp` `.cso` | pcsx_rearmed / swanstation / ppsspp / flycast (by type) |
-| `.zip` `.7z` | ambiguous — set `-L` manually in Settings → Emulator |
+| `.zip` `.7z` | ambiguous — set `-L` manually |
 
 Override in **Settings → Emulator → Arguments**, e.g. `-L "{core}" "{rom}"` or a full core path.
 
-Source of truth: `apps/desktop/electron/cores.ts` (`CORE_CANDIDATES`).
+Map source of truth: `apps/desktop/electron/cores.ts` (`CORE_CANDIDATES`).
+
+### Curated prefetch
+
+When Setup marks `setupComplete`, Vexis quietly prefetches a small curated set (NES, SNES, GB, GBA, Genesis, N64, DS) into the cache. Failures are ignored — Play still downloads on demand.
+
+## RetroArch missing
+
+If no emulator path is set or the path is gone, Play opens the Setup wizard (detect common install locations, Browse, or open the official RetroArch download page). Same pattern as before — one clear path, not a core picker.
+
+## Verify (fresh machine / missing core)
+
+1. Install RetroArch (empty or no cores for your system).
+2. Install Vexis; finish Setup (emulator + ROM folder).
+3. Remove any matching `*_libretro.*` under `<RetroArch>/cores/` and `%APPDATA%`-style Vexis `userData/libretro-cores/` if present.
+4. Open a mapped ROM (e.g. `.nes`) → **Play**.
+5. Expect a short “Getting nestopia…” status + thin progress bar, then fullscreen launch with `-L`.
+6. Quit (Guide / Select+Start / F12). Play again should skip download (core cached).
+7. Optional: disconnect network, delete the core, Play → soft error message; reconnect and Play retries successfully.
 
 ## Seamless session cfg
 
@@ -62,17 +96,6 @@ When the process exits, Vexis restores fullscreen focus.
 
 See `docs/seamless-guide-exit.md` for OS/Steam limits and the ownership stack.
 
-Guide menu actions:
-
-- **Close game** — quit emulator + clear in-game presence + restore Vexis fullscreen
-- **Invite friends** — friends list in the Guide panel
-- **Switch profile** — Who's Playing (session stays warm; no full re-auth)
-- **Quit app** — close Vexis entirely
-
-In-game chords when Guide is swallowed: **Ctrl+Shift+G**, hold **Select+Start**, or **F12**.
-
-**Presence:** Any emulator `exited` event (natural close, Guide quit, Select+Start / F12, Ctrl+Shift+G) ends the `game_sessions` row and clears `profiles.status` / `current_game_title`. Shell mount also heals sticky `in_game` left from a crash. Web profile display treats `in_game` older than 15 minutes (no fresh profile update) as online.
-
 ## Legal
 
-Bring-your-own ROMs and BIOS only. Do not commit, ship, download, or link copyrighted game files in this repo or in releases.
+Bring-your-own ROMs and BIOS only. Do not commit, ship, download, or link copyrighted game files in this repo or in releases. Libretro **cores** (emulator plugins) from buildbot.libretro.com are fetched at runtime only.
