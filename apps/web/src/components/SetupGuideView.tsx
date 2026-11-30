@@ -16,7 +16,7 @@ const STEPS = [
   {
     title: "Sign in",
     time: "~1 min",
-    body: "Use the same Appwrite account you create on the web so Medals, VX, and friends sync to your console profile.",
+    body: "Use the same Vexis account you create on the web so Medals, VX, and friends sync to your console profile.",
   },
   {
     title: "Point at your emulator",

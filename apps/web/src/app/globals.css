@@ -1287,6 +1287,11 @@ body {
   z-index: 1;
   align-items: flex-end;
 }
+@media (min-width: 768px) {
+  .profile-hero {
+    align-items: center;
+  }
+}
 
 .profile-avatar-wrap {
   position: relative;
@@ -1502,18 +1507,23 @@ body {
   color: #f8fafc;
 }
 .profile-stat-tiers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem 0.65rem;
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  grid-template-rows: repeat(2, auto);
+  gap: 0.35rem 0.75rem;
+  width: max-content;
+  max-width: 100%;
   font-family: var(--font-mono);
   font-size: 0.95rem;
   align-items: baseline;
+  flex-wrap: nowrap;
 }
 .profile-tier-chip {
   display: inline-flex;
   align-items: baseline;
   gap: 0.28rem;
   line-height: 1.2;
+  white-space: nowrap;
 }
 .profile-tier-chip strong {
   font-size: 1.2rem;
@@ -1612,7 +1622,16 @@ body {
   font-size: 1.5rem;
   font-weight: 700;
 }
+.profile-shelf-letter {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
 .profile-shelf-cover img {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1758,7 +1777,7 @@ body {
     grid-template-columns: 1fr;
   }
   .profile-stat-tiers {
-    gap: 0.35rem 0.5rem;
+    gap: 0.3rem 0.55rem;
   }
   .profile-tier-chip strong {
     font-size: 1.05rem;
@@ -2051,8 +2070,9 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(3.25rem, 1fr));
   gap: 0.45rem;
-  max-height: 14rem;
-  overflow-y: auto;
+  /* Edit Profile modal: no nested scrollbar — drawer scrolls as one. */
+  max-height: none;
+  overflow: visible;
   padding: 0.25rem;
 }
 .avatar-pool-item {
@@ -3160,6 +3180,23 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
+}
+.auth-password-match {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.auth-password-match.is-match {
+  color: #059669;
+}
+.auth-password-match.is-mismatch {
+  color: var(--danger, #d92d20);
+}
+.site-chrome--console .auth-password-match.is-match {
+  color: #34d399;
+}
+.site-chrome--console .auth-password-match.is-mismatch {
+  color: #ff4d6a;
 }
 .auth-avatar-picker {
   display: flex;

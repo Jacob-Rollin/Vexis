@@ -364,7 +364,8 @@ export default function SetupWizard({
               <h2>2 · Emulator &amp; library</h2>
               <p className="mb-4 text-sm text-console-muted">
                 Point Vexis at RetroArch (or another emulator) and a folder of
-                ROMs you already own. Nothing is uploaded or bundled.
+                ROMs you already own. Matching cores download automatically on
+                Play — nothing copyrighted is uploaded or bundled.
               </p>
 
               {detected.length > 0 ? (

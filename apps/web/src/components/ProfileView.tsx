@@ -25,8 +25,8 @@ import {
   getSession,
   isVexisFounder,
   listFriends,
-  listGamesLibrary,
   listMedalsCatalog,
+  listUserGameShelf,
   listUserMedals,
   normalizeBannerTheme,
   requestMedalAward,
@@ -38,12 +38,12 @@ import {
   useMedalUnlock,
   type AuthSession,
   type FriendRow,
-  type GameLibraryEntry,
   type MedalCatalogEntry,
   type MedalTier,
   type Profile,
   type ProfileBannerThemeId,
   type ProfileStatus,
+  type UserGameShelfItem,
   type UserMedal,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
@@ -82,7 +82,6 @@ const STATUS_LABEL: Record<ProfileStatus, string> = {
 const PINNED_LOCAL_KEY = "vexis.profile.pinnedMedals";
 const BANNER_LOCAL_KEY = "vexis.profile.bannerTheme";
 const FAVORITE_LOCAL_KEY = "vexis.profile.favoriteSystem";
-const FAVORITES_SHELF_KEY = "vexis.profile.favoriteGames";
 
 function slotsFromPinned(ids: string[] | null | undefined): PinnedSlot[] {
   const cleaned = (ids ?? []).filter(Boolean).slice(0, 3);
@@ -160,27 +159,23 @@ function writeLocalFavorite(userId: string, system: string | null) {
   }
 }
 
-function readFavoriteGameIds(userId: string): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(`${FAVORITES_SHELF_KEY}.${userId}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed)
-      ? parsed.filter((id): id is string => typeof id === "string").slice(0, 12)
-      : [];
-  } catch {
-    return [];
-  }
+function formatPlayHours(playSeconds: number | null): string | null {
+  if (playSeconds == null || playSeconds <= 0) return null;
+  const hours = playSeconds / 3600;
+  if (hours < 0.1) return "<0.1h played";
+  return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)}h played`;
 }
 
-/** Stable display hours for catalog shelf cards until desktop playtime syncs. */
-function shelfPlayHours(gameId: string): number {
-  let hash = 0;
-  for (let i = 0; i < gameId.length; i += 1) {
-    hash = (hash * 33 + gameId.charCodeAt(i)) >>> 0;
+function formatLastPlayed(iso: string | null): string | null {
+  if (!iso) return null;
+  try {
+    return `Last played ${new Date(iso).toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    })}`;
+  } catch {
+    return null;
   }
-  return 1 + (hash % 48);
 }
 
 function shortConsoleBadge(system: string): string {
@@ -250,7 +245,7 @@ export default function ProfileView({ username }: Props) {
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
   const [userMedals, setUserMedals] = useState<UserMedal[]>([]);
   const [friends, setFriends] = useState<FriendRow[]>([]);
-  const [games, setGames] = useState<GameLibraryEntry[]>([]);
+  const [shelfGames, setShelfGames] = useState<UserGameShelfItem[]>([]);
   const [friendSearch, setFriendSearch] = useState("");
   const [pinned, setPinned] = useState<PinnedSlot[]>([null, null, null]);
   const [editShowcase, setEditShowcase] = useState(false);
@@ -351,13 +346,15 @@ export default function ProfileView({ username }: Props) {
           );
           await refreshMedals(found.id);
           try {
-            const [fr, gl] = await Promise.all([
+            const [fr, shelf] = await Promise.all([
               listFriends(aw, found.id).catch(() => [] as FriendRow[]),
-              listGamesLibrary(aw, 24).catch(() => [] as GameLibraryEntry[]),
+              listUserGameShelf(aw, found.id, 24).catch(
+                () => [] as UserGameShelfItem[],
+              ),
             ]);
             if (!cancelled) {
               setFriends(fr.filter((f) => f.friendship.status === "accepted"));
-              setGames(gl);
+              setShelfGames(shelf);
             }
           } catch {
             /* empty ok */
@@ -384,13 +381,15 @@ export default function ProfileView({ username }: Props) {
         );
         await refreshMedals(sess.user.$id);
         try {
-          const [fr, gl] = await Promise.all([
+          const [fr, shelf] = await Promise.all([
             listFriends(aw!, sess.user.$id).catch(() => [] as FriendRow[]),
-            listGamesLibrary(aw!, 24).catch(() => [] as GameLibraryEntry[]),
+            listUserGameShelf(aw!, sess.user.$id, 24).catch(
+              () => [] as UserGameShelfItem[],
+            ),
           ]);
           if (!cancelled) {
             setFriends(fr.filter((f) => f.friendship.status === "accepted"));
-            setGames(gl);
+            setShelfGames(shelf);
           }
         } catch {
           /* empty ok */
@@ -525,6 +524,16 @@ export default function ProfileView({ username }: Props) {
     setEditOpen(true);
   }
 
+  // Lock page scroll while Edit Profile modal is open (drawer owns the only scroll).
+  useEffect(() => {
+    if (!editOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [editOpen]);
+
   async function saveEdit() {
     if (!clients || !profile || !session) return;
     setBusy(true);
@@ -544,16 +553,24 @@ export default function ProfileView({ username }: Props) {
           favorite_system: fav,
         });
       } catch {
-        // Cloud may lack banner_theme / favorite_system — save core fields + local.
+        // Save core fields, then retry flair alone so banner_theme still persists
+        // once Cloud attrs exist (partial Unknown attribute failures).
         next = await updateProfile(clients, profile.id, {
           display_name: name || profile.display_name,
           bio: bio || null,
         });
-        next = {
-          ...next,
-          banner_theme: theme,
-          favorite_system: fav,
-        };
+        try {
+          next = await updateProfile(clients, profile.id, {
+            banner_theme: theme,
+            favorite_system: fav,
+          });
+        } catch {
+          next = {
+            ...next,
+            banner_theme: theme,
+            favorite_system: fav,
+          };
+        }
       }
       writeLocalBanner(profile.id, theme);
       writeLocalFavorite(profile.id, fav);
@@ -708,25 +725,23 @@ export default function ProfileView({ username }: Props) {
 
   const squadPreview = friends.slice(0, 6);
 
-  const shelfGames = useMemo(() => {
-    if (!games.length) return [] as GameLibraryEntry[];
-    const favIds = profile ? readFavoriteGameIds(profile.id) : [];
-    const byId = new Map(games.map((g) => [g.id, g]));
-    const picked: GameLibraryEntry[] = [];
-    for (const id of favIds) {
-      const g = byId.get(id);
-      if (g) picked.push(g);
-      if (picked.length >= 4) break;
-    }
-    if (picked.length < 4) {
-      for (const g of games) {
-        if (picked.some((p) => p.id === g.id)) continue;
-        picked.push(g);
-        if (picked.length >= 4) break;
-      }
-    }
-    return picked.slice(0, 4);
-  }, [games, profile]);
+  const overviewShelf = useMemo(
+    () => shelfGames.slice(0, 4),
+    [shelfGames],
+  );
+  const favoriteShelf = useMemo(
+    () => shelfGames.filter((g) => g.favorite),
+    [shelfGames],
+  );
+  const recentShelf = useMemo(
+    () =>
+      shelfGames
+        .filter((g) => g.last_played_at)
+        .sort((a, b) =>
+          (b.last_played_at ?? "").localeCompare(a.last_played_at ?? ""),
+        ),
+    [shelfGames],
+  );
 
   const friendTag = profile
     ? formatFriendTag(profile.username, profile.id)
@@ -823,7 +838,7 @@ export default function ProfileView({ username }: Props) {
         </div>
 
         <div className="mx-auto max-w-5xl px-4 pb-16 sm:px-5 md:px-8">
-          <div className="profile-hero">
+          <div className="profile-hero md:items-center">
             <div className="profile-avatar-wrap">
               <VexisAvatar
                 src={avatarSrc}
@@ -989,8 +1004,8 @@ export default function ProfileView({ username }: Props) {
               <p className="profile-stat-value">{friends.length}</p>
             </div>
             <div className="profile-stat">
-              <p className="profile-stat-label">Catalog games</p>
-              <p className="profile-stat-value">{games.length}</p>
+              <p className="profile-stat-label">Synced games</p>
+              <p className="profile-stat-value">{shelfGames.length}</p>
             </div>
           </div>
 
@@ -1113,7 +1128,7 @@ export default function ProfileView({ username }: Props) {
                         Games & Favorites
                       </h2>
                       <p className="mt-1 text-sm text-[#94A3B8]">
-                        A quick shelf of favorites and recent catalog titles.
+                        Favorites first, then recent plays synced from desktop.
                       </p>
                     </div>
                     {isOwn && (
@@ -1122,18 +1137,19 @@ export default function ProfileView({ username }: Props) {
                         className="profile-ghost-btn"
                         onClick={() => setTab("games")}
                       >
-                        Browse Library
+                        View all
                       </button>
                     )}
                   </div>
-                  {shelfGames.length === 0 ? (
+                  {overviewShelf.length === 0 ? (
                     <div className="profile-empty mt-4 profile-shelf-empty">
                       <p className="font-semibold text-[#F8FAFC]">
-                        No games on this shelf yet
+                        No favorites or recent plays yet
                       </p>
                       <p className="mt-1 text-sm text-[#94A3B8]">
-                        Catalog covers appear here when the Appwrite library is
-                        seeded.
+                        {isOwn
+                          ? "Favorite or play a catalog-matched game in the desktop app to fill this shelf."
+                          : "This player has not synced favorites or recent plays."}
                       </p>
                       {isOwn && (
                         <button
@@ -1141,31 +1157,44 @@ export default function ProfileView({ username }: Props) {
                           className="vx-cta mt-4 !px-3.5 !py-2 !text-[0.78rem]"
                           onClick={() => setTab("games")}
                         >
-                          Browse Library
+                          Open Games & Favorites
                         </button>
                       )}
                     </div>
                   ) : (
                     <ul className="profile-shelf-row">
-                      {shelfGames.map((g) => (
-                        <li key={g.id} className="profile-shelf-card">
-                          <div className="profile-shelf-cover" aria-hidden>
-                            {g.cover_art_url ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={g.cover_art_url} alt="" />
-                            ) : (
-                              <span>{g.title.slice(0, 1)}</span>
-                            )}
-                            <span className="profile-shelf-console">
-                              {shortConsoleBadge(g.console_system)}
-                            </span>
-                          </div>
-                          <p className="profile-shelf-title">{g.title}</p>
-                          <p className="profile-shelf-hours">
-                            {shelfPlayHours(g.id)}h played
-                          </p>
-                        </li>
-                      ))}
+                      {overviewShelf.map((g) => {
+                        const hours = formatPlayHours(g.play_seconds);
+                        const last = formatLastPlayed(g.last_played_at);
+                        return (
+                          <li key={g.id} className="profile-shelf-card">
+                            <div className="profile-shelf-cover" aria-hidden>
+                              <span className="profile-shelf-letter">
+                                {g.title.slice(0, 1)}
+                              </span>
+                              {g.cover_art_url ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={g.cover_art_url}
+                                  alt=""
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = "none";
+                                  }}
+                                />
+                              ) : null}
+                              <span className="profile-shelf-console">
+                                {shortConsoleBadge(g.console_system)}
+                              </span>
+                            </div>
+                            <p className="profile-shelf-title">{g.title}</p>
+                            <p className="profile-shelf-hours">
+                              {g.favorite
+                                ? hours || last || "Favorite"
+                                : hours || last || "Recently played"}
+                            </p>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -1345,33 +1374,99 @@ export default function ProfileView({ username }: Props) {
                   Games & Favorites
                 </h2>
                 <p className="mt-1 text-sm text-[#94A3B8]">
-                  Shared catalog from Appwrite. Personal ROM libraries stay on
-                  desktop.
+                  Cloud favorites and recent plays from desktop, with scraped
+                  covers when available. Personal ROM files stay on desktop.
                 </p>
-                {games.length === 0 ? (
+                {shelfGames.length === 0 ? (
                   <div className="profile-empty mt-6">
-                    No catalog games yet. Favorites sync from the desktop app
-                    when available.
+                    {isOwn
+                      ? "Nothing synced yet. Favorite or play a catalog-matched game in the desktop app."
+                      : "No favorites or recent plays synced for this player."}
                   </div>
                 ) : (
-                  <ul className="profile-games-grid">
-                    {games.map((g) => (
-                      <li key={g.id} className="profile-game-card">
-                        <div className="profile-game-cover" aria-hidden>
-                          {g.cover_art_url ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={g.cover_art_url} alt="" />
-                          ) : (
-                            <span>{g.title.slice(0, 1)}</span>
-                          )}
+                  <div className="mt-6 space-y-8">
+                    <div>
+                      <h3
+                        className="text-base font-bold text-[#F8FAFC]"
+                        style={{ fontFamily: "var(--font-display)" }}
+                      >
+                        Favorites
+                      </h3>
+                      {favoriteShelf.length === 0 ? (
+                        <div className="profile-empty mt-3">
+                          {isOwn
+                            ? "No favorites synced yet."
+                            : "No favorites on this profile."}
                         </div>
-                        <div>
-                          <p className="profile-game-title">{g.title}</p>
-                          <p className="profile-game-sys">{g.console_system}</p>
+                      ) : (
+                        <ul className="profile-games-grid mt-3">
+                          {favoriteShelf.map((g) => (
+                            <li key={`fav-${g.id}`} className="profile-game-card">
+                              <div className="profile-game-cover" aria-hidden>
+                                {g.cover_art_url ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={g.cover_art_url} alt="" />
+                                ) : (
+                                  <span>{g.title.slice(0, 1)}</span>
+                                )}
+                              </div>
+                              <div>
+                                <p className="profile-game-title">{g.title}</p>
+                                <p className="profile-game-sys">
+                                  {g.console_system}
+                                  {formatPlayHours(g.play_seconds)
+                                    ? ` · ${formatPlayHours(g.play_seconds)}`
+                                    : ""}
+                                </p>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div>
+                      <h3
+                        className="text-base font-bold text-[#F8FAFC]"
+                        style={{ fontFamily: "var(--font-display)" }}
+                      >
+                        Recent
+                      </h3>
+                      {recentShelf.length === 0 ? (
+                        <div className="profile-empty mt-3">
+                          {isOwn
+                            ? "No recent plays synced yet."
+                            : "No recent plays on this profile."}
                         </div>
-                      </li>
-                    ))}
-                  </ul>
+                      ) : (
+                        <ul className="profile-games-grid mt-3">
+                          {recentShelf.map((g) => (
+                            <li
+                              key={`recent-${g.id}`}
+                              className="profile-game-card"
+                            >
+                              <div className="profile-game-cover" aria-hidden>
+                                {g.cover_art_url ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={g.cover_art_url} alt="" />
+                                ) : (
+                                  <span>{g.title.slice(0, 1)}</span>
+                                )}
+                              </div>
+                              <div>
+                                <p className="profile-game-title">{g.title}</p>
+                                <p className="profile-game-sys">
+                                  {g.console_system}
+                                  {formatLastPlayed(g.last_played_at)
+                                    ? ` · ${formatLastPlayed(g.last_played_at)}`
+                                    : ""}
+                                </p>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
                 )}
               </section>
             )}
@@ -1388,7 +1483,7 @@ export default function ProfileView({ username }: Props) {
                     </h2>
                     <p className="mt-1 text-sm text-[#94A3B8]">
                       {isOwn
-                        ? "Accepted friends from Appwrite."
+                        ? "Your accepted friends."
                         : "Public friend count; list shown when readable."}
                     </p>
                   </div>
@@ -1662,9 +1757,8 @@ export default function ProfileView({ username }: Props) {
               {busy ? "Saving…" : "Save changes"}
             </button>
             <p className="mt-3 text-xs text-[#64748B]">
-              Saving a name/bio awards Identity Sync; pool or custom avatars
-              award Face Forward via Appwrite Storage <code>avatars</code> +{" "}
-              <code>awardMedal</code>. Pool size is {AVATAR_POOL.length}.
+              Saving a name or bio unlocks Identity Sync. Choosing an avatar
+              unlocks Face Forward.
             </p>
           </div>
         </div>

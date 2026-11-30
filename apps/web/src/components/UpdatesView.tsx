@@ -20,38 +20,49 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "0.2.8",
-  title: "Desktop icon + auto-update",
+  version: "0.2.9",
+  title: "About, picker glow, update feed",
   summary:
-    "Windows Start Menu, desktop shortcut, and taskbar now use the locked Vexis mark. GitHub Releases auto-update hardened for published NSIS builds — install once, update in-app.",
+    "System → About shows installed version and Check for updates. Who's Playing focus glow no longer clips. Auto-update feed uses canonical Jacob-Rollin/Vexis + not-available status. Brand mark moves to the bottom prompt bar.",
   groups: [
     {
-      label: "Desktop packaging",
+      label: "Console polish",
       items: [
-        "Vexis.exe embeds the official mark (resedit afterPack — no Wine rcedit)",
-        "NSIS installer / uninstaller icons stay on the same locked raster",
-        "electron-updater: explicit GitHub feed, latest channel, unsigned dogfood",
+        "System Power → About (app.getVersion + update status / Check for updates)",
+        "Who's Playing focus ring/glow padding so the outline is fully visible",
+        "Remove redundant top-left brand button; centered non-interactive mark in prompt bar",
       ],
     },
     {
-      label: "Also on main since 0.2.7",
+      label: "Auto-update",
       items: [
-        "Big Picture living-room shell, multiplayer lobbies polish, medals catalog",
-        "Flagship profile (VX / banners / presence), PS Command HUD L1/R1",
-        "Auth pages polish + companion Controllers pad fixes",
+        "GitHub feed owner/repo casing aligned to Jacob-Rollin/Vexis",
+        "updater:not-available surfaced for About / dogfood clarity",
+        "v0.2.9 published so NSIS 0.2.8 installs have a real update path",
       ],
     },
     {
-      label: "Install",
+      label: "Also on main since 0.2.8",
       items: [
-        "Published GitHub Release feed for NSIS auto-update (latest.yml)",
-        "One-time reinstall recommended if shortcuts still show the old Electron icon",
+        "Combined Guide, Settings, Xbox shell (#53)",
+        "Desktop icon embed + updater harden from 0.2.8",
       ],
     },
   ],
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.8",
+    title: "Desktop icon + auto-update",
+    summary:
+      "Windows Start Menu, desktop shortcut, and taskbar now use the locked Vexis mark. GitHub Releases auto-update hardened for published NSIS builds.",
+    highlights: [
+      "Vexis.exe embeds the official mark (resedit afterPack)",
+      "electron-updater: explicit GitHub feed, latest channel",
+      "One-time reinstall if shortcuts still showed the Electron icon",
+    ],
+  },
   {
     version: "0.2.7",
     title: "Landing, profile, day-one console",

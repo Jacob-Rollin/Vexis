@@ -19,6 +19,10 @@ export type UpdateErrorPayload = {
   message: string;
 };
 
+export type UpdateNotAvailablePayload = {
+  version: string;
+};
+
 export type DesktopSettings = {
   fullscreenOnLaunch: boolean;
   zoomFactor: number;
@@ -48,8 +52,13 @@ export type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  coverRemoteUrl: string | null;
+  bannerArtUrl: string | null;
+  bannerRemoteUrl: string | null;
+  raGameId: number | null;
   contentCrc32: string | null;
   contentSha1: string | null;
+  contentMd5: string | null;
   developer: string | null;
   publisher: string | null;
   genre: string | null;
@@ -65,7 +74,15 @@ export type LaunchResult = {
   game: LocalGame | null;
   needsSetup?: boolean;
   needsCore?: boolean;
+  coreDownloadFailed?: boolean;
   pid?: number;
+};
+
+export type CoreDownloadProgressPayload = {
+  phase: "checking" | "downloading" | "extracting" | "ready" | "error";
+  coreName: string;
+  percent?: number;
+  message: string;
 };
 
 export type EmulatorSessionPayload =
@@ -147,11 +164,23 @@ contextBridge.exposeInMainWorld("retroConsole", {
     openRetroArchDownload: () =>
       ipcRenderer.invoke("shell:retroarch-download") as Promise<string>,
     quitApp: () => ipcRenderer.invoke("shell:quit-app") as Promise<boolean>,
+    getVersion: () =>
+      ipcRenderer.invoke("shell:get-version") as Promise<string>,
   },
   guide: {
     /** Notify main that Gamepad buttons[16] (Guide/PS) was pressed. */
     notifyPressed: () => {
       ipcRenderer.send("guide:pressed");
+    },
+  },
+  cores: {
+    onProgress: (cb: (payload: CoreDownloadProgressPayload) => void) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        payload: CoreDownloadProgressPayload,
+      ) => cb(payload);
+      ipcRenderer.on("cores:progress", listener);
+      return () => ipcRenderer.removeListener("cores:progress", listener);
     },
   },
   library: {
@@ -175,6 +204,10 @@ contextBridge.exposeInMainWorld("retroConsole", {
           LocalGame,
           | "remoteGameId"
           | "coverArtUrl"
+          | "coverRemoteUrl"
+          | "bannerArtUrl"
+          | "bannerRemoteUrl"
+          | "raGameId"
           | "title"
           | "consoleSystem"
           | "developer"
@@ -193,10 +226,16 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("library:launch", gameId) as Promise<LaunchResult>,
     enrichCover: (gameId: string) =>
       ipcRenderer.invoke("library:enrich-cover", gameId) as Promise<LocalGame | null>,
+    enrichMedia: (gameId: string) =>
+      ipcRenderer.invoke("library:enrich-media", gameId) as Promise<
+        LocalGame | null
+      >,
     enrichMetadata: (gameId: string) =>
       ipcRenderer.invoke("library:enrich-metadata", gameId) as Promise<
         LocalGame | null
       >,
+    queueScrape: (gameId: string) =>
+      ipcRenderer.invoke("library:queue-scrape", gameId) as Promise<boolean>,
     pickCover: (gameId: string) =>
       ipcRenderer.invoke("library:pick-cover", gameId) as Promise<
         | { cancelled: true }
@@ -207,6 +246,20 @@ contextBridge.exposeInMainWorld("retroConsole", {
             message?: string;
           }
       >,
+    onGameUpdated: (cb: (game: LocalGame) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, game: LocalGame) => {
+        cb(game);
+      };
+      ipcRenderer.on("library:game-updated", handler);
+      return () => ipcRenderer.removeListener("library:game-updated", handler);
+    },
+    onLibraryChanged: (cb: (games: LocalGame[]) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, games: LocalGame[]) => {
+        cb(games);
+      };
+      ipcRenderer.on("library:changed", handler);
+      return () => ipcRenderer.removeListener("library:changed", handler);
+    },
   },
   dialog: {
     pickEmulator: () =>
@@ -243,6 +296,15 @@ contextBridge.exposeInMainWorld("retroConsole", {
         cb(payload);
       ipcRenderer.on("updater:error", listener);
       return () => ipcRenderer.removeListener("updater:error", listener);
+    },
+    onNotAvailable: (cb: (payload: UpdateNotAvailablePayload) => void) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        payload: UpdateNotAvailablePayload,
+      ) => cb(payload);
+      ipcRenderer.on("updater:not-available", listener);
+      return () =>
+        ipcRenderer.removeListener("updater:not-available", listener);
     },
     download: () => ipcRenderer.invoke("updater:download") as Promise<boolean>,
     install: () => ipcRenderer.invoke("updater:install") as Promise<boolean>,

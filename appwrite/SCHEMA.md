@@ -51,6 +51,13 @@ Supabase SQL under `supabase/archived/` is **deprecated** and must not be applie
 | `favorite_system` | string(64) | no | optional console flair under bio |
 | `is_founder` | boolean | no* | default `false` — Vexis Founder hardware flair |
 
+If Cloud is missing `banner_theme` / `favorite_system` / `is_founder`, run (API key in env only):
+
+```bash
+export APPWRITE_API_KEY='…'
+./appwrite/medals/add-profile-banner-flair.sh
+```
+
 \*optional so Appwrite can store default `offline`.
 
 Indexes: unique `username`, unique `user_id`, key `status`.
@@ -82,6 +89,32 @@ Indexes: `requester_id`, `addressee_id`, `status`, key `(requester_id, addressee
 
 Indexes: `console_system`, `title`, `ra_game_id`.  
 Collection perms: `read("users")` only — writes via API key / admin.
+
+### `user_games`
+
+Desktop favorites + last played, synced for the web profile shelf / Games tab.  
+`game_id` is usually a `games_library` document id; BYO ROMs without a catalog row use `loc_<localId>` plus denormalized title/cover/banner from the desktop scraper.
+
+| Attribute | Type | Required | Notes |
+|-----------|------|----------|-------|
+| `user_id` | string(36) | yes | Auth user `$id` |
+| `game_id` | string(36) | yes | `games_library.$id` or `loc_<id>` |
+| `ra_game_id` | integer | no | catalog and/or RA MD5 lookup |
+| `favorite` | boolean | yes | app sends `true` / `false` |
+| `last_played_at` | datetime | no | ISO from desktop play / exit |
+| `play_seconds` | integer | no* | default `0`, min `0` — cumulative |
+| `title` | string(256) | no | denormalized display title |
+| `console_system` | string(64) | no | denormalized system label |
+| `cover_art_url` | string(2048) | no | public cover (Libretro raw) for shelf 3:4 |
+| `banner_art_url` | string(2048) | no | public title/banner art |
+
+\*optional so Appwrite can store default `0`.
+
+Indexes: `user_id`, `game_id`, `favorite`, `last_played_at`, unique `(user_id, game_id)`.
+
+Collection perms (dogfood): `create/read/update/delete("users")` + document security.
+
+**Additive setup (existing Cloud):** `./appwrite/setup-user-games.sh` then `./appwrite/setup-user-games-metadata.sh` (API key via env).
 
 ### `user_trophies`
 
@@ -150,6 +183,7 @@ App rule: `receiver_id` **or** `session_id` required.
 | Trophies (RA cache) | `user_trophies` |
 | Medals / VX / Sync | `medals_catalog`, `user_medals`, Function `awardMedal` — see docs/appwrite-medals.md |
 | Games metadata | `games_library` |
+| Favorites / last played | `user_games` |
 | Settings | `profiles` |
 | Party stubs | `game_sessions` |
 | Voice / stream | WebRTC (Phase 4) |

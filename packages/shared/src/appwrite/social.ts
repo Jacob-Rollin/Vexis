@@ -10,6 +10,8 @@ import type {
   Message,
   Profile,
   ProfileStatus,
+  UserGame,
+  UserGameShelfItem,
 } from "../types";
 
 type ProfileDoc = Models.Document & {
@@ -59,6 +61,19 @@ type GameLibraryDoc = Models.Document & {
   console_system?: string;
   cover_art_url?: string | null;
   ra_game_id?: number | null;
+};
+
+type UserGameDoc = Models.Document & {
+  user_id?: string;
+  game_id?: string;
+  ra_game_id?: number | null;
+  favorite?: boolean;
+  last_played_at?: string | null;
+  play_seconds?: number | null;
+  title?: string | null;
+  console_system?: string | null;
+  cover_art_url?: string | null;
+  banner_art_url?: string | null;
 };
 
 function mapPinnedMedals(raw: unknown): string[] {
@@ -149,6 +164,41 @@ function mapGame(doc: Models.Document): GameLibraryEntry {
     cover_art_url: d.cover_art_url ?? null,
     ra_game_id: typeof d.ra_game_id === "number" ? d.ra_game_id : null,
     created_at: d.$createdAt,
+  };
+}
+
+function mapUserGame(doc: Models.Document): UserGame {
+  const d = doc as UserGameDoc;
+  return {
+    id: d.$id,
+    user_id: String(d.user_id ?? ""),
+    game_id: String(d.game_id ?? ""),
+    ra_game_id: typeof d.ra_game_id === "number" ? d.ra_game_id : null,
+    favorite: Boolean(d.favorite),
+    last_played_at:
+      typeof d.last_played_at === "string" && d.last_played_at
+        ? d.last_played_at
+        : null,
+    title:
+      typeof d.title === "string" && d.title.trim() ? d.title.trim() : null,
+    console_system:
+      typeof d.console_system === "string" && d.console_system.trim()
+        ? d.console_system.trim()
+        : null,
+    cover_art_url:
+      typeof d.cover_art_url === "string" && d.cover_art_url.trim()
+        ? d.cover_art_url.trim()
+        : null,
+    banner_art_url:
+      typeof d.banner_art_url === "string" && d.banner_art_url.trim()
+        ? d.banner_art_url.trim()
+        : null,
+    play_seconds:
+      typeof d.play_seconds === "number" && Number.isFinite(d.play_seconds)
+        ? Math.max(0, Math.floor(d.play_seconds))
+        : null,
+    created_at: d.$createdAt,
+    updated_at: d.$updatedAt,
   };
 }
 
@@ -611,4 +661,269 @@ export async function listGamesLibrary(
   } catch {
     return [];
   }
+}
+
+/** Fetch catalog rows by document id (chunked `Query.equal`). */
+export async function listGamesLibraryByIds(
+  clients: AppwriteClients,
+  ids: string[],
+): Promise<GameLibraryEntry[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (unique.length === 0) return [];
+  const out: GameLibraryEntry[] = [];
+  for (let i = 0; i < unique.length; i += 25) {
+    const chunk = unique.slice(i, i + 25);
+    try {
+      const list = await clients.databases.listDocuments(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.games_library,
+        [Query.equal("$id", chunk), Query.limit(chunk.length)],
+      );
+      out.push(...list.documents.map(mapGame));
+    } catch {
+      // Missing collection / perms — skip chunk.
+    }
+  }
+  return out;
+}
+
+export type UpsertUserGameInput = {
+  userId: string;
+  /** `games_library` document id, or `loc_<localId>` for BYO ROMs. */
+  gameId: string;
+  raGameId?: number | null;
+  favorite?: boolean;
+  lastPlayedAt?: string | null;
+  /** Seconds to add to cumulative `play_seconds`. */
+  playSecondsAdd?: number;
+  /** Denormalized display fields for web shelf when catalog is missing. */
+  title?: string | null;
+  consoleSystem?: string | null;
+  coverArtUrl?: string | null;
+  bannerArtUrl?: string | null;
+};
+
+async function findUserGameDoc(
+  clients: AppwriteClients,
+  userId: string,
+  gameId: string,
+): Promise<Models.Document | null> {
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.user_games,
+      [
+        Query.equal("user_id", userId),
+        Query.equal("game_id", gameId),
+        Query.limit(1),
+      ],
+    );
+    return list.documents[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Create or patch a `user_games` row. Desktop syncs favorites + last played here.
+ * Best-effort: callers should catch / ignore when Cloud is down.
+ */
+export async function upsertUserGame(
+  clients: AppwriteClients,
+  input: UpsertUserGameInput,
+): Promise<UserGame> {
+  const userId = input.userId.trim();
+  const gameId = input.gameId.trim();
+  if (!userId || !gameId) {
+    throw new Error("userId and gameId are required.");
+  }
+
+  const existing = await findUserGameDoc(clients, userId, gameId);
+  const patch: Record<string, unknown> = {};
+  if (input.favorite !== undefined) patch.favorite = Boolean(input.favorite);
+  if (input.lastPlayedAt !== undefined) {
+    patch.last_played_at = input.lastPlayedAt;
+  }
+  if (input.raGameId !== undefined && input.raGameId !== null) {
+    patch.ra_game_id = input.raGameId;
+  }
+  if (input.title !== undefined && input.title !== null) {
+    patch.title = String(input.title).slice(0, 256);
+  }
+  if (input.consoleSystem !== undefined && input.consoleSystem !== null) {
+    patch.console_system = String(input.consoleSystem).slice(0, 64);
+  }
+  if (input.coverArtUrl !== undefined && input.coverArtUrl !== null) {
+    patch.cover_art_url = String(input.coverArtUrl).slice(0, 2048);
+  }
+  if (input.bannerArtUrl !== undefined && input.bannerArtUrl !== null) {
+    patch.banner_art_url = String(input.bannerArtUrl).slice(0, 2048);
+  }
+  if (
+    typeof input.playSecondsAdd === "number" &&
+    Number.isFinite(input.playSecondsAdd) &&
+    input.playSecondsAdd > 0
+  ) {
+    const prev =
+      existing && typeof (existing as UserGameDoc).play_seconds === "number"
+        ? Math.max(0, Math.floor((existing as UserGameDoc).play_seconds!))
+        : 0;
+    patch.play_seconds = prev + Math.floor(input.playSecondsAdd);
+  }
+
+  if (existing) {
+    if (Object.keys(patch).length === 0) return mapUserGame(existing);
+    try {
+      const doc = await clients.databases.updateDocument(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.user_games,
+        existing.$id,
+        patch,
+      );
+      return mapUserGame(doc);
+    } catch {
+      // Cloud may lack denormalized attrs yet — retry without them.
+      const slim = { ...patch };
+      delete slim.title;
+      delete slim.console_system;
+      delete slim.cover_art_url;
+      delete slim.banner_art_url;
+      if (Object.keys(slim).length === 0) return mapUserGame(existing);
+      const doc = await clients.databases.updateDocument(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.user_games,
+        existing.$id,
+        slim,
+      );
+      return mapUserGame(doc);
+    }
+  }
+
+  const createPayload: Record<string, unknown> = {
+    user_id: userId,
+    game_id: gameId,
+    favorite: Boolean(input.favorite ?? false),
+    play_seconds:
+      typeof input.playSecondsAdd === "number" &&
+      Number.isFinite(input.playSecondsAdd) &&
+      input.playSecondsAdd > 0
+        ? Math.floor(input.playSecondsAdd)
+        : 0,
+  };
+  if (input.lastPlayedAt) {
+    createPayload.last_played_at = input.lastPlayedAt;
+  }
+  if (typeof input.raGameId === "number") {
+    createPayload.ra_game_id = input.raGameId;
+  }
+  if (input.title) createPayload.title = String(input.title).slice(0, 256);
+  if (input.consoleSystem) {
+    createPayload.console_system = String(input.consoleSystem).slice(0, 64);
+  }
+  if (input.coverArtUrl) {
+    createPayload.cover_art_url = String(input.coverArtUrl).slice(0, 2048);
+  }
+  if (input.bannerArtUrl) {
+    createPayload.banner_art_url = String(input.bannerArtUrl).slice(0, 2048);
+  }
+
+  try {
+    const doc = await clients.databases.createDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.user_games,
+      ID.unique(),
+      createPayload,
+    );
+    return mapUserGame(doc);
+  } catch {
+    const slim = { ...createPayload };
+    delete slim.title;
+    delete slim.console_system;
+    delete slim.cover_art_url;
+    delete slim.banner_art_url;
+    const doc = await clients.databases.createDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.user_games,
+      ID.unique(),
+      slim,
+    );
+    return mapUserGame(doc);
+  }
+}
+
+/** All `user_games` rows for a player (favorites + recents). */
+export async function listUserGames(
+  clients: AppwriteClients,
+  userId: string,
+  limit = 100,
+): Promise<UserGame[]> {
+  const id = userId.trim();
+  if (!id) return [];
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.user_games,
+      [Query.equal("user_id", id), Query.limit(Math.min(100, Math.max(1, limit)))],
+    );
+    return list.documents.map(mapUserGame);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Favorites first (most recently updated), then recent plays by `last_played_at`.
+ * Joins `games_library` when present; otherwise uses denormalized title/cover
+ * scraped on desktop (local-only ROMs).
+ */
+export async function listUserGameShelf(
+  clients: AppwriteClients,
+  userId: string,
+  limit = 24,
+): Promise<UserGameShelfItem[]> {
+  const rows = await listUserGames(clients, userId, 100);
+  if (rows.length === 0) return [];
+
+  const favorites = rows
+    .filter((r) => r.favorite && r.game_id)
+    .sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""));
+  const recent = rows
+    .filter((r) => r.last_played_at && r.game_id)
+    .sort((a, b) =>
+      (b.last_played_at ?? "").localeCompare(a.last_played_at ?? ""),
+    );
+
+  const ordered: UserGame[] = [];
+  const seen = new Set<string>();
+  for (const row of [...favorites, ...recent]) {
+    if (seen.has(row.game_id)) continue;
+    seen.add(row.game_id);
+    ordered.push(row);
+    if (ordered.length >= limit) break;
+  }
+  if (ordered.length === 0) return [];
+
+  const catalogIds = ordered
+    .map((r) => r.game_id)
+    .filter((id) => !id.startsWith("loc_"));
+  const catalog = await listGamesLibraryByIds(clients, catalogIds);
+  const byId = new Map(catalog.map((g) => [g.id, g]));
+  const shelf: UserGameShelfItem[] = [];
+  for (const row of ordered) {
+    const game = byId.get(row.game_id);
+    const title = game?.title || row.title;
+    if (!title) continue;
+    shelf.push({
+      id: row.game_id,
+      title,
+      console_system: game?.console_system || row.console_system || "",
+      cover_art_url: game?.cover_art_url || row.cover_art_url || null,
+      ra_game_id: game?.ra_game_id ?? row.ra_game_id ?? null,
+      banner_art_url: row.banner_art_url ?? null,
+      favorite: row.favorite,
+      last_played_at: row.last_played_at,
+      play_seconds: row.play_seconds,
+    });
+  }
+  return shelf;
 }

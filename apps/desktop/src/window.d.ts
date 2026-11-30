@@ -17,11 +17,18 @@ type UpdateErrorPayload = {
   message: string;
 };
 
+type UpdateNotAvailablePayload = {
+  version: string;
+};
+
 type UpdaterApi = {
   onAvailable: (cb: (payload: UpdateAvailablePayload) => void) => () => void;
   onProgress: (cb: (payload: UpdateProgressPayload) => void) => () => void;
   onDownloaded: (cb: (payload: UpdateDownloadedPayload) => void) => () => void;
   onError: (cb: (payload: UpdateErrorPayload) => void) => () => void;
+  onNotAvailable?: (
+    cb: (payload: UpdateNotAvailablePayload) => void,
+  ) => () => void;
   download: () => Promise<boolean>;
   install: () => Promise<boolean>;
   dismiss: () => Promise<boolean>;
@@ -54,8 +61,13 @@ type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  coverRemoteUrl?: string | null;
+  bannerArtUrl?: string | null;
+  bannerRemoteUrl?: string | null;
+  raGameId?: number | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
+  contentMd5?: string | null;
   developer?: string | null;
   publisher?: string | null;
   genre?: string | null;
@@ -71,7 +83,19 @@ type LaunchResult = {
   game: LocalGame | null;
   needsSetup?: boolean;
   needsCore?: boolean;
+  coreDownloadFailed?: boolean;
   pid?: number;
+};
+
+type CoreDownloadProgressPayload = {
+  phase: "checking" | "downloading" | "extracting" | "ready" | "error";
+  coreName: string;
+  percent?: number;
+  message: string;
+};
+
+type CoresApi = {
+  onProgress: (cb: (payload: CoreDownloadProgressPayload) => void) => () => void;
 };
 
 type EmulatorSessionPayload =
@@ -128,6 +152,8 @@ type ShellApi = {
   openExternal: (url: string) => Promise<boolean>;
   openRetroArchDownload: () => Promise<string>;
   quitApp: () => Promise<boolean>;
+  /** Packaged / Electron `app.getVersion()` (from desktop package.json). */
+  getVersion?: () => Promise<string>;
 };
 
 type GuideApi = {
@@ -152,6 +178,10 @@ type LibraryApi = {
         LocalGame,
         | "remoteGameId"
         | "coverArtUrl"
+        | "coverRemoteUrl"
+        | "bannerArtUrl"
+        | "bannerRemoteUrl"
+        | "raGameId"
         | "title"
         | "consoleSystem"
         | "developer"
@@ -165,7 +195,9 @@ type LibraryApi = {
   ) => Promise<LocalGame | null>;
   launch: (gameId: string) => Promise<LaunchResult>;
   enrichCover: (gameId: string) => Promise<LocalGame | null>;
+  enrichMedia: (gameId: string) => Promise<LocalGame | null>;
   enrichMetadata: (gameId: string) => Promise<LocalGame | null>;
+  queueScrape: (gameId: string) => Promise<boolean>;
   pickCover: (gameId: string) => Promise<
     | { cancelled: true }
     | {
@@ -175,6 +207,8 @@ type LibraryApi = {
         message?: string;
       }
   >;
+  onGameUpdated: (cb: (game: LocalGame) => void) => () => void;
+  onLibraryChanged: (cb: (games: LocalGame[]) => void) => () => void;
 };
 
 type DialogApi = {
@@ -194,6 +228,7 @@ declare global {
       emulator?: EmulatorApi;
       shell?: ShellApi;
       guide?: GuideApi;
+      cores?: CoresApi;
       library?: LibraryApi;
       dialog?: DialogApi;
       updater?: UpdaterApi;

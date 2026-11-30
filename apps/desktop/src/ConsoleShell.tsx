@@ -18,12 +18,11 @@ import {
   stopAmbientPad,
   updateProfile,
   useGamepadNavigation,
-  VexisLogo,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "./lib/appwrite";
-import { VEXIS_BRAND_BASE } from "./lib/assets";
+import { syncPlayedToCloud } from "./lib/userGamesSync";
 import { avatarById, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
 import AccountMenu from "./components/AccountMenu";
@@ -66,8 +65,13 @@ type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  coverRemoteUrl?: string | null;
+  bannerArtUrl?: string | null;
+  bannerRemoteUrl?: string | null;
+  raGameId?: number | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
+  contentMd5?: string | null;
   developer?: string | null;
   publisher?: string | null;
   genre?: string | null;
@@ -86,6 +90,8 @@ type NowPlaying = {
   game: LocalGame;
   mode: string;
   sessionId: string | null;
+  /** epoch ms when play presence started — for `user_games.play_seconds`. */
+  startedAt: number;
 };
 
 type SettingsCategory =
@@ -122,6 +128,8 @@ export default function ConsoleShell({
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState("Confirm · Back · Guide · LB/RB menu");
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
+  /** Soft progress while auto-fetching a libretro core (0–100). */
+  const [coreProgress, setCoreProgress] = useState<number | null>(null);
   /** Short on-screen exit tip after launching a game. */
   const [exitTip, setExitTip] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -259,45 +267,55 @@ export default function ConsoleShell({
     };
   }, []);
 
+  // Quiet background scrape: main-process queue pushes art/RA updates via IPC.
+  useEffect(() => {
+    const unsubUpdated = window.retroConsole?.library?.onGameUpdated?.(
+      (game) => {
+        setGames((prev) => {
+          const idx = prev.findIndex((g) => g.id === game.id);
+          if (idx < 0) return prev;
+          const next = prev.slice();
+          next[idx] = game;
+          return next;
+        });
+        setSelected((cur) => (cur?.id === game.id ? game : cur));
+      },
+    );
+    const unsubChanged = window.retroConsole?.library?.onLibraryChanged?.(
+      (next) => {
+        setGames(next);
+        setSelected((cur) => {
+          if (!cur) return cur;
+          return next.find((g) => g.id === cur.id) ?? cur;
+        });
+      },
+    );
+    return () => {
+      unsubUpdated?.();
+      unsubChanged?.();
+    };
+  }, []);
+
   useEffect(() => {
     const clients = getAppwrite();
     if (games.length === 0) return;
     let cancelled = false;
     (async () => {
-      for (const game of games.slice(0, 24)) {
+      for (const game of games.slice(0, 48)) {
         if (cancelled) continue;
-        // Hash / sidecar metadata (DAT stub offline-safe).
-        if (
-          !game.developer &&
-          !game.publisher &&
-          !game.genre &&
-          !game.year &&
-          !game.description
-        ) {
+        // Queue cover / banner / RA scrape in main (no modal spam).
+        const needsScrape =
+          !game.coverArtUrl ||
+          !game.bannerArtUrl ||
+          game.raGameId == null ||
+          (!game.developer &&
+            !game.publisher &&
+            !game.genre &&
+            !game.year &&
+            !game.description);
+        if (needsScrape) {
           try {
-            const meta = await window.retroConsole?.library?.enrichMetadata(
-              game.id,
-            );
-            if (meta && !cancelled) {
-              setGames((prev) =>
-                prev.map((g) => (g.id === meta.id ? meta : g)),
-              );
-            }
-          } catch {
-            // ignore
-          }
-        }
-        // Local sidecar / libretro Named_Boxarts when still placeholder.
-        if (!game.coverArtUrl) {
-          try {
-            const enriched = await window.retroConsole?.library?.enrichCover(
-              game.id,
-            );
-            if (enriched?.coverArtUrl && !cancelled) {
-              setGames((prev) =>
-                prev.map((g) => (g.id === enriched.id ? enriched : g)),
-              );
-            }
+            await window.retroConsole?.library?.queueScrape?.(game.id);
           } catch {
             // ignore
           }
@@ -314,7 +332,13 @@ export default function ConsoleShell({
           const patched = await window.retroConsole?.library?.patchMeta(game.id, {
             remoteGameId: hit.id,
             coverArtUrl: current.coverArtUrl || hit.cover_art_url,
+            coverRemoteUrl:
+              current.coverRemoteUrl ||
+              (hit.cover_art_url?.startsWith("http")
+                ? hit.cover_art_url
+                : current.coverRemoteUrl),
             consoleSystem: hit.console_system || game.consoleSystem,
+            raGameId: current.raGameId ?? hit.ra_game_id,
           });
           if (patched && !cancelled) {
             setGames((prev) =>
@@ -457,8 +481,19 @@ export default function ConsoleShell({
       const clients = getAppwrite();
       const profile = sessionRef.current.profile;
       const playing = nowPlayingRef.current;
+      const authUserId = sessionRef.current.user.$id;
       if (clients && profile) {
         try {
+          if (playing?.game) {
+            const elapsedSec = Math.max(
+              0,
+              Math.floor((Date.now() - playing.startedAt) / 1000),
+            );
+            await syncPlayedToCloud(clients, authUserId, playing.game, {
+              lastPlayedAt: new Date().toISOString(),
+              playSecondsAdd: elapsedSec > 0 ? elapsedSec : undefined,
+            });
+          }
           if (playing?.sessionId) {
             // End the lobby / game session whenever presence clears.
             await endGameSession(clients, playing.sessionId).catch(() => null);
@@ -503,6 +538,24 @@ export default function ConsoleShell({
     }
     // Only on shell mount — launch path re-sets presence after spawn.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount heal only
+  }, []);
+
+  useEffect(() => {
+    const unsub = window.retroConsole?.cores?.onProgress?.((payload) => {
+      setLaunchStatus(payload.message);
+      if (payload.phase === "downloading" && typeof payload.percent === "number") {
+        setCoreProgress(payload.percent);
+      } else if (payload.phase === "ready") {
+        setCoreProgress(100);
+      } else if (payload.phase === "error") {
+        setCoreProgress(null);
+      } else if (payload.phase === "extracting" || payload.phase === "checking") {
+        setCoreProgress((prev) => (prev == null ? 0 : prev));
+      }
+    });
+    return () => {
+      unsub?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -803,6 +856,7 @@ export default function ConsoleShell({
   async function playGame(game: LocalGame) {
     setBusy(true);
     setLaunchStatus(null);
+    setCoreProgress(null);
     try {
       const result = await window.retroConsole?.library?.launch(game.id);
       if (!result) {
@@ -815,9 +869,15 @@ export default function ConsoleShell({
         return;
       }
       if (result.needsCore) {
-        openSettings("emulator");
+        // Soft failure: stay on the game — Play again retries download.
+        // Never dump into RetroArch core picker / Settings for auto-core misses.
+        setCoreProgress(null);
+        if (!result.coreDownloadFailed && /ambiguous|Arguments/i.test(result.message)) {
+          openSettings("emulator");
+        }
         return;
       }
+      setCoreProgress(null);
       if (result.game) {
         setGames((prev) =>
           prev.map((g) => (g.id === result.game!.id ? result.game! : g)),
@@ -831,8 +891,12 @@ export default function ConsoleShell({
       let sessionId: string | null = null;
       const clients = getAppwrite();
       const profile = session.profile;
+      const playedGame = result.game ?? game;
       if (clients && profile) {
         try {
+          void syncPlayedToCloud(clients, session.user.$id, playedGame, {
+            lastPlayedAt: new Date().toISOString(),
+          });
           const gs = await createGameSession(clients, {
             hostId: session.user.$id,
             title: game.title,
@@ -854,9 +918,10 @@ export default function ConsoleShell({
       }
 
       setNowPlaying({
-        game: result.game ?? game,
+        game: playedGame,
         mode: result.mode,
         sessionId,
+        startedAt: Date.now(),
       });
       if (result.mode === "emulator") {
         setEmulatorRunning(true);
@@ -990,21 +1055,6 @@ export default function ConsoleShell({
       />
       <header className="console-topbar is-rail-shell">
         <div className="console-topbar-left">
-          <button
-            type="button"
-            className="console-brand-mark"
-            data-console-focus="brand-home"
-            aria-label="Vexis home"
-            onClick={() => goNav("home")}
-          >
-            <VexisLogo
-              variant="dark"
-              layout="mark"
-              size="sm"
-              basePath={VEXIS_BRAND_BASE}
-              alt=""
-            />
-          </button>
           <div className="console-profile-wrap">
             <button
               type="button"
@@ -1128,6 +1178,7 @@ export default function ConsoleShell({
               onMedalUnlock={awardMedal}
               busy={busy}
               status={launchStatus}
+              coreProgress={coreProgress}
             />
           ) : nav === "home" ? (
             <HomeScreen

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { formatBytes, formatRelative } from "../lib/format";
-import { isFavorite, toggleFavorite } from "../lib/favorites";
+import { getAppwrite } from "../lib/appwrite";
+import { isFavorite, toggleFavoriteAndSync } from "../lib/favorites";
 
 type LocalGame = {
   id: string;
@@ -13,8 +14,13 @@ type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  coverRemoteUrl?: string | null;
+  bannerArtUrl?: string | null;
+  bannerRemoteUrl?: string | null;
+  raGameId?: number | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
+  contentMd5?: string | null;
   developer?: string | null;
   publisher?: string | null;
   genre?: string | null;
@@ -33,6 +39,8 @@ type Props = {
   onMedalUnlock?: (medalId: string) => void;
   busy?: boolean;
   status?: string | null;
+  /** Soft 0–100 while a missing libretro core downloads. */
+  coreProgress?: number | null;
 };
 
 export default function GameDetailScreen({
@@ -45,6 +53,7 @@ export default function GameDetailScreen({
   onMedalUnlock,
   busy,
   status,
+  coreProgress = null,
 }: Props) {
   const [coverBusy, setCoverBusy] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -57,44 +66,24 @@ export default function GameDetailScreen({
     setFavorited(isFavorite(userId, game.id));
   }, [userId, game.id]);
 
-  // Best-effort: sidecar / libretro Named_Boxarts when still on placeholder.
+  // Quiet background: cover / banner / RA / sidecar metadata.
   useEffect(() => {
-    if (game.coverArtUrl) return;
-    let cancelled = false;
-    (async () => {
-      const next = await window.retroConsole?.library?.enrichCover(game.id);
-      if (!cancelled && next?.coverArtUrl) {
-        onCoverChange?.(next);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [game.id, game.coverArtUrl]); // onCoverChange omitted — enrich until cover exists
-
-  // Hash / sidecar metadata slots (stub DAT offline-safe).
-  useEffect(() => {
-    if (
-      game.developer ||
-      game.publisher ||
-      game.genre ||
-      game.year ||
-      game.description
-    ) {
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      const next = await window.retroConsole?.library?.enrichMetadata(game.id);
-      if (!cancelled && next) {
-        onCoverChange?.(next);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    const needs =
+      !game.coverArtUrl ||
+      !game.bannerArtUrl ||
+      game.raGameId == null ||
+      (!game.developer &&
+        !game.publisher &&
+        !game.genre &&
+        !game.year &&
+        !game.description);
+    if (!needs) return;
+    void window.retroConsole?.library?.queueScrape?.(game.id);
   }, [
     game.id,
+    game.coverArtUrl,
+    game.bannerArtUrl,
+    game.raGameId,
     game.developer,
     game.publisher,
     game.genre,
@@ -127,8 +116,10 @@ export default function GameDetailScreen({
         className="game-hero-bg"
         aria-hidden
         style={
-          game.coverArtUrl
-            ? { backgroundImage: `url(${game.coverArtUrl})` }
+          game.bannerArtUrl || game.coverArtUrl
+            ? {
+                backgroundImage: `url(${game.bannerArtUrl || game.coverArtUrl})`,
+              }
             : undefined
         }
       />
@@ -214,9 +205,15 @@ export default function GameDetailScreen({
                 disabled={!userId}
                 onClick={() => {
                   if (!userId) return;
-                  const next = toggleFavorite(userId, game.id);
-                  setFavorited(next.includes(game.id));
-                  if (next.length >= 5) onMedalUnlock?.("sys_favorites_5");
+                  void (async () => {
+                    const next = await toggleFavoriteAndSync(
+                      getAppwrite(),
+                      userId,
+                      game,
+                    );
+                    setFavorited(next.includes(game.id));
+                    if (next.length >= 5) onMedalUnlock?.("sys_favorites_5");
+                  })();
                 }}
               >
                 {favorited ? "Favorited" : "Favorite"}
@@ -241,10 +238,26 @@ export default function GameDetailScreen({
               </button>
             </div>
 
-            {status && (
-              <p className="mt-4 text-sm text-console-muted" role="status">
-                {status}
-              </p>
+            {(status || coreProgress != null) && (
+              <div className="mt-4" role="status">
+                {status && (
+                  <p className="text-sm text-console-muted">{status}</p>
+                )}
+                {coreProgress != null && (
+                  <div
+                    className="core-download-bar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={coreProgress}
+                    aria-label="Core download progress"
+                  >
+                    <div
+                      className="core-download-bar-fill"
+                      style={{ width: `${Math.max(2, coreProgress)}%` }}
+                    />
+                  </div>
+                )}
+              </div>
             )}
 
             <details

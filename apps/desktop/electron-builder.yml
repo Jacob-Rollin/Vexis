@@ -29,7 +29,8 @@ afterPack: ./scripts/after-pack.cjs
 publish:
   - provider: github
     owner: Jacob-Rollin
-    repo: vexis
+    # Canonical GitHub repo casing (Jacob-Rollin/Vexis) — feed + app-update.yml
+    repo: Vexis
     releaseType: release
 # Windows installer + portable (unsigned Phase 1 packaging; code signing comes later)
 # Prefer NSIS for auto-update; portable is a one-shot sideload option.

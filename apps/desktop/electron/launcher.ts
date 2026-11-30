@@ -3,6 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { shell } from "electron";
 import {
+  ensureCoreForRom,
+  managedCoresDirectory,
+  resolveInstalledCore,
+} from "./core-download";
+import {
   expectedCoreNames,
   isRetroArchPath,
   LEGACY_DEFAULT_ARGS,
@@ -25,8 +30,13 @@ export type LaunchResult = {
   game: LocalGame | null;
   /** True when Play needs the setup wizard / Settings → Emulator. */
   needsSetup?: boolean;
-  /** True when RetroArch needs a core path / `-L` for this system. */
+  /**
+   * True when a core could not be resolved/downloaded.
+   * Soft failure — UI should show the message + let Play retry (no RetroArch menus).
+   */
   needsCore?: boolean;
+  /** True when the failure is likely network/download — Play again retries. */
+  coreDownloadFailed?: boolean;
   /** PID when emulator is tracked (for Guide / Close game). */
   pid?: number;
 };
@@ -241,23 +251,29 @@ function buildArgv(
     isRetroArchPath(emulatorPath) &&
     (isLegacyDefaultArgs(template) || wantsCoreToken);
 
+  const coreSearchDirs = [
+    path.join(path.dirname(path.resolve(emulatorPath)), "cores"),
+    managedCoresDirectory(),
+  ];
+
   let corePath: string | null = null;
   if (autoCore || wantsCoreToken) {
-    corePath = resolveCoreForRom(emulatorPath, romExt);
+    corePath =
+      resolveInstalledCore(emulatorPath, romExt) ??
+      resolveCoreForRom(emulatorPath, romExt, coreSearchDirs);
   }
 
   if (isRetroArchPath(emulatorPath) && isLegacyDefaultArgs(template)) {
     if (!corePath) {
       const names = expectedCoreNames(romExt);
-      const coresDir = path.join(path.dirname(emulatorPath), "cores");
       const hint =
         names.length > 0
-          ? `Install one of: ${names.map((n) => n + " (libretro)").join(", ")} via RetroArch Online Updater → Core Downloader, or set Arguments to -L "{core}" "{rom}" / a full core path in Settings → Emulator.`
-          : `Set Arguments in Settings → Emulator to include -L "path\\to\\core.dll" "{rom}".`;
+          ? `Vexis will try to download one of: ${names.join(", ")}. Press Play again to retry.`
+          : `Set Arguments in Settings → Emulator to include -L "path\\to\\core" "{rom}".`;
       return {
         ok: false,
         needsCore: true,
-        message: `No libretro core found for ${romExt || "this ROM"} under ${coresDir}. ${hint}`,
+        message: `No libretro core ready for ${romExt || "this ROM"}. ${hint}`,
       };
     }
     // Prefer argv array (no shell) — correct for paths with spaces.
@@ -273,7 +289,7 @@ function buildArgv(
     return {
       ok: false,
       needsCore: true,
-      message: `Arguments use {core} but no matching core was found next to the emulator for ${romExt}. Install a core or replace {core} with a full .dll path.`,
+      message: `Arguments use {core} but no matching core was found for ${romExt}. Press Play to retry download, or replace {core} with a full core path.`,
     };
   }
 
@@ -353,6 +369,25 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
   }
 
   if (emu && fs.existsSync(emu)) {
+    // Drop ROM → play: silently fetch a preferred core when RetroArch + auto args.
+    if (
+      isRetroArchPath(emu) &&
+      (isLegacyDefaultArgs(settings.emulatorArgs) ||
+        settings.emulatorArgs.includes("{core}"))
+    ) {
+      const ensured = await ensureCoreForRom(emu, game.extension);
+      if (!ensured.ok) {
+        return {
+          ok: false,
+          mode: "error",
+          needsCore: true,
+          coreDownloadFailed: ensured.retryable,
+          message: ensured.message,
+          game,
+        };
+      }
+    }
+
     const built = buildArgv(
       emu,
       game.filePath,

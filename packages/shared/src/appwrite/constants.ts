@@ -13,6 +13,7 @@ export const APPWRITE_COLLECTIONS = {
   profiles: "profiles",
   friendships: "friendships",
   games_library: "games_library",
+  user_games: "user_games",
   user_trophies: "user_trophies",
   game_sessions: "game_sessions",
   messages: "messages",

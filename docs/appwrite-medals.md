@@ -160,3 +160,13 @@ curl -sX POST "$APPWRITE_ENDPOINT/databases/vexis/collections/profiles/attribute
 ```
 
 Until the attribute is available, the web client keeps showcase pins in `localStorage` and does not show a red error.
+
+**Banner theme / favorite system / founder flair:** if Cloud returns `Unknown attribute: "banner_theme"` (or `favorite_system` / `is_founder`), Jacob must run (API key via env only — never argv):
+
+```bash
+export APPWRITE_API_KEY='…'   # databases.write on project 6b0cc6c7002339fafca8
+./appwrite/medals/add-profile-banner-flair.sh
+# or: ./appwrite/medals/setup-medals.sh
+```
+
+Until `banner_theme` / `favorite_system` are available, the web Edit Profile Save still attempts those fields, then falls back to core name/bio + `localStorage` for the flair values.

@@ -381,10 +381,11 @@ export default function SettingsScreen({
                 <p className="mb-3 text-sm text-console-muted">
                   Point at RetroArch (<code className="setup-code">retroarch.exe</code>
                   ) or another emulator. With the default args, Vexis auto-adds{" "}
-                  <code className="setup-code">-L</code> for a matching core under
-                  the emulator&apos;s <code className="setup-code">cores</code>{" "}
-                  folder. Placeholders: {"{rom}"}, {"{core}"}. Cores are installed
-                  inside RetroArch — Vexis does not bundle emulators.
+                  <code className="setup-code">-L</code> and downloads a matching
+                  libretro core on first Play (Libretro buildbot → emulator{" "}
+                  <code className="setup-code">cores</code> or Vexis cache).
+                  Placeholders: {"{rom}"}, {"{core}"}. Vexis does not bundle
+                  RetroArch or copyrighted game files.
                 </p>
 
                 {detected.length > 0 && (
@@ -473,15 +474,12 @@ export default function SettingsScreen({
                 </label>
                 <p className="mt-2 text-xs text-console-dim">
                   Default <code className="setup-code">{`"{rom}"`}</code> auto-resolves
-                  cores (e.g. melonDS for .nds). Manual:{" "}
+                  and fetches cores (e.g. melonDS for .nds) from the Libretro
+                  buildbot. Manual:{" "}
                   <code className="setup-code">
                     {`-L "{core}" "{rom}"`}
                   </code>{" "}
-                  or{" "}
-                  <code className="setup-code">
-                    {`-L "C:\\RetroArch\\cores\\melonds_libretro.dll" "{rom}"`}
-                  </code>
-                  . cwd is the emulator folder; spawn uses shell:false. Play adds{" "}
+                  or a full core path. Play adds{" "}
                   <code className="setup-code">-f</code> (fullscreen) and a temporary
                   appendconfig. See <code className="setup-code">docs/retroarch-cores.md</code>.
                 </p>
