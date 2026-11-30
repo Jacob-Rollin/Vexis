@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["node"],
+    "noEmit": false,
+    "declaration": false,
+    "outDir": "dist-electron"
+  },
+  "include": ["electron/**/*.ts", "vite.config.ts"]
+}

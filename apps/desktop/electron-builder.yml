@@ -1,0 +1,46 @@
+appId: com.jacobrollin.vexis
+productName: Vexis
+copyright: Copyright © Jacob Rollin
+directories:
+  output: release
+  buildResources: build
+# Locked Vexis purple mark → icon.ico (resized only; see build/README.md)
+icon: build/icon.ico
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+  - build/icon.png
+  - build/icon.ico
+asar: true
+publish:
+  - provider: github
+    owner: Jacob-Rollin
+    repo: retro-gaming-ui
+# Windows installer + portable (unsigned Phase 1 packaging; code signing comes later)
+# Prefer NSIS for auto-update; portable is a one-shot sideload option.
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  artifactName: "${productName}-${version}-${os}-${arch}.${ext}"
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Vexis
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+portable:
+  artifactName: "${productName}-${version}-portable.${ext}"
+# Skip native rebuild noise in the monorepo scaffold
+npmRebuild: false
+nodeGypRebuild: false

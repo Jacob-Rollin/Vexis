@@ -1,0 +1,38 @@
+@import "@retro-gaming/shared/theme/tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@keyframes console-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes console-pulse-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 12px rgba(0, 212, 170, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(0, 212, 170, 0.45);
+  }
+}
+
+.animate-fade-up {
+  animation: console-fade-up 600ms var(--console-ease) both;
+}
+
+.animate-fade-up-delay {
+  animation: console-fade-up 700ms var(--console-ease) 120ms both;
+}
+
+.animate-pulse-glow {
+  animation: console-pulse-glow 2.8s ease-in-out infinite;
+}

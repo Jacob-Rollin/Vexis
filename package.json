@@ -1,0 +1,26 @@
+{
+  "name": "retro-gaming-ui",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Unified Retro Console OS & Social Gaming Platform",
+  "packageManager": "pnpm@10.33.4",
+  "scripts": {
+    "dev:web": "pnpm --filter @retro-gaming/web dev",
+    "dev:desktop": "pnpm --filter @retro-gaming/desktop dev",
+    "build": "pnpm -r --filter=./packages/* build && pnpm -r --filter=./apps/* build",
+    "build:web": "pnpm --filter @retro-gaming/web build",
+    "build:desktop": "pnpm --filter @retro-gaming/desktop build",
+    "dist:desktop": "pnpm --filter @retro-gaming/desktop dist",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
+  }
+}
