@@ -3,7 +3,13 @@
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { getSession, VexisLogo, type AuthSession } from "@retro-gaming/shared";
+import {
+  MedalBadge,
+  medalById,
+  getSession,
+  VexisLogo,
+  type AuthSession,
+} from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import {
   DEFAULT_POOL_AVATAR,
@@ -22,6 +28,13 @@ const NAV_LINKS = [
   { href: "#medals", label: "Medals & VX" },
   { href: "#multiplayer", label: "Multiplayer" },
   { href: "/updates", label: "Updates" },
+] as const;
+
+/** Landing strip samples — catalog medals with short gamer labels. */
+const LANDING_MEDAL_STRIP = [
+  { id: "sys_vexis_pioneer", label: "Pioneer" },
+  { id: "sys_dual_pads", label: "Couch Co-Op" },
+  { id: "sys_controller_nav", label: "Pad Master" },
 ] as const;
 
 export default function CompanionApp() {
@@ -204,7 +217,7 @@ export default function CompanionApp() {
             }}
           />
 
-          <div className="mx-auto grid min-h-[min(88vh,820px)] max-w-6xl items-center gap-10 px-5 pb-16 pt-20 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] md:gap-8 md:px-8 md:pb-20 md:pt-24">
+          <div className="mx-auto grid min-h-[min(88vh,820px)] max-w-6xl items-center gap-10 px-5 pb-20 pt-14 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] md:gap-8 md:px-8 md:pb-20 md:pt-14">
             <div className="relative z-10 max-w-xl text-white">
               <div className="brand-mark-settle mb-5 flex items-center gap-3">
                 <VexisLogo
@@ -343,12 +356,24 @@ export default function CompanionApp() {
                 built for the living room, not a desktop trophy shelf.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2" aria-hidden>
-              {["Pioneer", "Couch Co-Op", "Pad Master"].map((label) => (
-                <span key={label} className="medal-chip">
-                  {label}
-                </span>
-              ))}
+            <div className="flex flex-wrap gap-2.5" aria-label="Sample Medals">
+              {LANDING_MEDAL_STRIP.map((item) => {
+                const medal = medalById(item.id);
+                if (!medal) return null;
+                return (
+                  <span key={medal.id} className="medal-chip">
+                    <MedalBadge
+                      medalId={medal.id}
+                      iconName={medal.icon_name}
+                      tier={medal.tier}
+                      size={14}
+                      className="medal-chip-badge"
+                    />
+                    <span className="medal-chip-label">{item.label}</span>
+                    <span className="medal-chip-vx">+{medal.vx_value} VX</span>
+                  </span>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -366,14 +391,13 @@ export default function CompanionApp() {
                 className="mt-3 text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                Install Vexis for Windows
+                Get Vexis for Windows
               </h2>
               <p className="mt-3 text-[0.95rem] leading-relaxed text-[var(--muted)]">
-                Free Windows installer from the official GitHub Release. Same
-                account works in the browser companion and the desktop app.
-                Installed 0.2.x builds auto-update once the release is{" "}
-                <strong className="font-semibold text-[var(--text)]">published</strong>{" "}
-                (drafts stay invisible to the updater).
+                Built for Windows 10 and 11. One free install puts the living-room
+                OS on your PC — friends, Medals, and VX sync with your web
+                profile, and new builds drop over the air so you stay current
+                without hunting installers.
               </p>
             </div>
             <div className="flex shrink-0 flex-col items-start gap-2 md:items-end">
