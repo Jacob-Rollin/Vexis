@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { getSession, type AuthSession } from "@retro-gaming/shared";
+import { getSession, VexisLogo, type AuthSession } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ProfileStub from "./ProfileStub";
@@ -12,10 +12,6 @@ type Panel = null | "auth" | "profile";
 /** NSIS installer on GitHub Release v0.2.5 (electron-updater feed). */
 const DESKTOP_DOWNLOAD_URL =
   "https://github.com/Jacob-Rollin/vexis/releases/download/v0.2.5/Vexis-0.2.5-win-x64.exe";
-
-/** Official triad: boot mark on dark hero; light mark on sticky header. */
-const MARK_BOOT = "/vexis-mark-purple.png";
-const MARK_LIGHT = "/vexis-mark-light.png";
 
 export default function CompanionApp() {
   const [load, setLoad] = useState<LoadState>("loading");
@@ -82,14 +78,7 @@ export default function CompanionApp() {
       <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[rgba(255,255,255,0.92)] backdrop-blur-md">
         <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
           <a href="/" className="flex items-center gap-2.5" aria-label="Vexis home">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={MARK_LIGHT}
-              alt=""
-              width={32}
-              height={32}
-              className="h-8 w-8 object-contain"
-            />
+            <VexisLogo variant="light" layout="mark" size="sm" />
             <span
               className="text-[1.05rem] font-bold tracking-tight text-[var(--vx)]"
               style={{ fontFamily: "var(--font-display)" }}
@@ -214,13 +203,11 @@ export default function CompanionApp() {
           <div className="mx-auto flex min-h-[min(78vh,720px)] max-w-6xl flex-col justify-end px-5 pb-14 pt-24 md:px-8 md:pb-16">
             <div className="max-w-xl text-white">
               <div className="brand-mark-settle mb-5 flex items-center gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={MARK_BOOT}
-                  alt="Vexis"
-                  width={48}
-                  height={48}
-                  className="h-12 w-12 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
+                <VexisLogo
+                  variant="dark"
+                  layout="mark"
+                  size="md"
+                  className="drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
                 />
               </div>
               <h1
@@ -357,8 +344,7 @@ export default function CompanionApp() {
       >
         <div className="mx-auto flex max-w-6xl flex-col gap-6 md:flex-row md:items-start md:justify-between">
           <div className="flex items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={MARK_LIGHT} alt="" width={28} height={28} className="h-7 w-7 object-contain" />
+            <VexisLogo variant="light" layout="mark" size="sm" />
             <span
               className="font-bold tracking-tight"
               style={{ fontFamily: "var(--font-display)" }}

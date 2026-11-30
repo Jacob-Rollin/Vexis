@@ -28,8 +28,12 @@ export const metadata: Metadata = {
   description:
     "Vexis — your library, couch-ready. Companion for the Windows console app.",
   icons: {
-    icon: [{ url: "/vexis-mark-purple.png", type: "image/png" }],
-    apple: [{ url: "/vexis-mark-purple.png", type: "image/png" }],
+    icon: [
+      { url: "/brand/favicon-32.png", type: "image/png", sizes: "32x32" },
+      { url: "/brand/favicon-16.png", type: "image/png", sizes: "16x16" },
+      { url: "/brand/icon-192.png", type: "image/png", sizes: "192x192" },
+    ],
+    apple: [{ url: "/brand/icon-512.png", type: "image/png" }],
   },
 };
 

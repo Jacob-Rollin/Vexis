@@ -83,3 +83,11 @@ export type {
   UseGamepadNavigationOptions,
   PadFamily,
 } from "./hooks/useGamepad";
+
+export { VexisLogo } from "./components/VexisLogo";
+export type {
+  VexisLogoProps,
+  VexisLogoVariant,
+  VexisLogoLayout,
+  VexisLogoSize,
+} from "./components/VexisLogo";
