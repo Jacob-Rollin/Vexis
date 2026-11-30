@@ -60,9 +60,18 @@ let guideShortcutRegistered = false;
  * Packaged builds prefer extraResources (outside asar) so Windows can load it.
  */
 function resolveAppIcon(): string {
+  // Prefer ICO on Windows (taskbar / alt-tab); PNG everywhere else / fallback.
+  const packagedIco = app.isPackaged
+    ? path.join(process.resourcesPath, "icon.ico")
+    : null;
+  const packagedPng = app.isPackaged
+    ? path.join(process.resourcesPath, "icon.png")
+    : null;
   const candidates = [
-    app.isPackaged
-      ? path.join(process.resourcesPath, "icon.png")
+    process.platform === "win32" ? packagedIco : null,
+    packagedPng,
+    process.platform === "win32"
+      ? path.join(__dirname, "../build/icon.ico")
       : null,
     path.join(__dirname, "../build/icon.png"),
     path.join(__dirname, "../build/icon-512.png"),
