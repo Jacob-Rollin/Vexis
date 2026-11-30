@@ -872,6 +872,74 @@ body,
   padding-top: 0;
 }
 
+.guide-overlay-panel {
+  width: min(24rem, 94vw);
+}
+
+.guide-overlay-game {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: var(--console-text-muted);
+}
+
+.guide-overlay-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem 1rem 0.75rem;
+}
+
+.guide-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: var(--console-radius-md);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--console-text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 160ms var(--console-ease),
+    background 160ms var(--console-ease);
+}
+
+.guide-action:hover,
+.guide-action.is-focused,
+.guide-action:focus-visible {
+  outline: none;
+  border-color: rgba(184, 77, 255, 0.55);
+  background: rgba(184, 77, 255, 0.12);
+  box-shadow: 0 0 0 2px rgba(184, 77, 255, 0.25);
+}
+
+.guide-action-label {
+  font-family: var(--console-font-display);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.guide-action-meta {
+  font-size: 0.72rem;
+  color: var(--console-text-muted);
+}
+
+.guide-action-danger .guide-action-label {
+  color: #ff8f9a;
+}
+
+.guide-overlay-hint {
+  margin: 0 1rem 0.75rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  color: var(--console-dim, var(--console-text-muted));
+  line-height: 1.4;
+}
+
 @media (max-width: 900px) {
   .console-topbar {
     grid-template-columns: auto 1fr auto;

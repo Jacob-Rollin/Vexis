@@ -316,7 +316,13 @@ export default function SetupWizard({
               </p>
               <p className="mt-3 text-sm text-console-dim">
                 BIOS files (when a core needs them) stay in your RetroArch
-                system folder — never bundled by Vexis.
+                system folder — never bundled by Vexis. Core path map:{" "}
+                <code className="setup-code">docs/retroarch-cores.md</code>.
+              </p>
+              <p className="mt-3 text-sm text-console-dim">
+                After Play, Guide / Y (or Ctrl+Shift+G) returns to Vexis with Close
+                game, Invite friends, Log out, and Quit app — no keyboard required
+                to leave the console.
               </p>
               <div className="setup-nav mt-6">
                 <button

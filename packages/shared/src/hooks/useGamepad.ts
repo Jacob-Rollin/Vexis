@@ -37,7 +37,11 @@ export type UseGamepadNavigationOptions = {
   ) => void | boolean;
   /** Called when B / back is pressed. */
   onBack?: () => void;
-  /** Called when Y is pressed (Xbox Guide-style overlay — Friends). */
+  /**
+   * Called when the system Guide / PS button is pressed (buttons[16]),
+   * or Y / Triangle as a fallback when the OS hides the Guide button.
+   * Opens the console Guide menu (Close game, Invite friends, Log out, Quit app).
+   */
   onGuide?: () => void;
   /** LB / L1 — Gamepad API button 4. */
   onShoulderLeft?: () => void;
@@ -86,7 +90,10 @@ function readPad(pad: Gamepad): PadButtons {
     right: dpadRight || stickX > DEADZONE,
     confirm: Boolean(buttons[0]?.pressed), // A / Cross
     back: Boolean(buttons[1]?.pressed), // B / Circle
-    guide: Boolean(buttons[3]?.pressed), // Y / Triangle — Friends guide
+    // Standard mapping: 16 = Xbox Guide / PlayStation button.
+    // Y / Triangle (3) is the fallback when the OS swallows the Guide button.
+    guide:
+      Boolean(buttons[16]?.pressed) || Boolean(buttons[3]?.pressed),
     shoulderLeft: Boolean(buttons[4]?.pressed), // LB / L1
     shoulderRight: Boolean(buttons[5]?.pressed), // RB / R1
   };
@@ -144,7 +151,7 @@ export function padHintLabels(family: PadFamily): {
     return {
       confirm: "×",
       back: "○",
-      guide: "△",
+      guide: "PS / △",
       shoulderLeft: "L1",
       shoulderRight: "R1",
       shoulders: "L1/R1",
@@ -154,7 +161,7 @@ export function padHintLabels(family: PadFamily): {
   return {
     confirm: "A",
     back: "B",
-    guide: "Y",
+    guide: "Guide / Y",
     shoulderLeft: "LB",
     shoulderRight: "RB",
     shoulders: "LB/RB",
@@ -413,22 +420,23 @@ export function useGamepadNavigation(
             target.element?.click();
           }
         });
-        edge("back", state.back, () => {
+        // Back / Guide / shoulders: rising edge only (no hold-repeat).
+        if (state.back && !prevRef.current.back) {
           setLastAction("back");
           onBackRef.current?.();
-        });
-        edge("guide", state.guide, () => {
+        }
+        if (state.guide && !prevRef.current.guide) {
           setLastAction("guide");
           onGuideRef.current?.();
-        });
-        edge("shoulderLeft", state.shoulderLeft, () => {
+        }
+        if (state.shoulderLeft && !prevRef.current.shoulderLeft) {
           setLastAction("shoulderLeft");
           onShoulderLeftRef.current?.();
-        });
-        edge("shoulderRight", state.shoulderRight, () => {
+        }
+        if (state.shoulderRight && !prevRef.current.shoulderRight) {
           setLastAction("shoulderRight");
           onShoulderRightRef.current?.();
-        });
+        }
 
         prevRef.current = state;
       } else {

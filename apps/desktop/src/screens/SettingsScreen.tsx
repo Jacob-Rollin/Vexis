@@ -344,7 +344,14 @@ export default function SettingsScreen({
                   <code className="setup-code">
                     {`-L "C:\\RetroArch\\cores\\melonds_libretro.dll" "{rom}"`}
                   </code>
-                  . cwd is the emulator folder; spawn uses shell:false.
+                  . cwd is the emulator folder; spawn uses shell:false. Play adds{" "}
+                  <code className="setup-code">-f</code> (fullscreen) and a temporary
+                  appendconfig. See <code className="setup-code">docs/retroarch-cores.md</code>.
+                </p>
+                <p className="mt-3 text-xs text-console-dim">
+                  Guide: Xbox Guide / PS button (or Y) opens Close game, Invite friends,
+                  Log out, Quit app. In-game: Ctrl+Shift+G, or Hold Select+Start / F12
+                  inside RetroArch. BYO ROMs/BIOS only — nothing copyrighted is bundled.
                 </p>
               </section>
             ) : category === "library" ? (
