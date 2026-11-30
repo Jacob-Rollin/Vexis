@@ -20,31 +20,30 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "0.2.10",
-  title: "Ambient, Guide, Play/About, auto cores",
+  version: "0.2.11",
+  title: "Friends cancel, mobile chrome, Obsidian profiles",
   summary:
-    "Post-#66 console era on Windows: ambient menu pad, Guide/Friends, Play→About, auto cores, plus companion profile Obsidian polish.",
+    "Combined #67–#69: Obsidian profile bodies, cancel outgoing friend requests, and mobile Get App / avatar harden — plus everything already in 0.2.10.",
   groups: [
     {
-      label: "Console (#66)",
+      label: "Social",
       items: [
-        "Ambient menu pad that ducks when a game launches",
-        "Guide overlay + Friends flow improvements",
-        "Play opens About; auto core download path",
-        "Cover scraper + user_games sync from earlier stack",
+        "Cancel outgoing friend requests (web + desktop)",
+        "Pending invites deduped — no double outbound rows",
       ],
     },
     {
       label: "Companion",
       items: [
-        "Profile pages back on Obsidian console bodies (banner/HUD kept)",
-        "Navbar Search players field matches the dark Obsidian bar",
+        "Profile pages on Obsidian console bodies (banner/HUD kept)",
+        "Mobile header Get App / Get Vexis CTAs hidden; download stays in hero/footer",
+        "Profile avatars hardened against crop / relative-path breakage",
       ],
     },
     {
       label: "Staying current",
       items: [
-        "Windows NSIS installs update via latest.yml to 0.2.10",
+        "Windows NSIS installs update via latest.yml to 0.2.11",
         "System → About → Check for updates picks up this feed",
       ],
     },
@@ -52,6 +51,17 @@ const FEATURED: ReleaseNote = {
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.10",
+    title: "Ambient, Guide, Play/About, auto cores",
+    summary:
+      "Post-#66 console era on Windows: ambient menu pad, Guide/Friends, Play→About, auto cores, plus companion profile Obsidian polish.",
+    highlights: [
+      "Ambient menu pad that ducks when a game launches",
+      "Guide overlay + Friends flow improvements",
+      "Profile Obsidian bodies + navbar search chrome",
+    ],
+  },
   {
     version: "0.2.9",
     title: "About, picker glow, smoother updates",
