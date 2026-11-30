@@ -1,0 +1,15 @@
+# Workers Builds auto-creates a non-main trigger with root `/` + `npx wrangler preview`
+# (ignores apps/web Root directory). This file exists so that GitHub check can pass.
+#
+# Production / intentional previews MUST use Root directory = `apps/web` and
+# `apps/web/wrangler.toml` (static Next export → `./out`). See docs/cloudflare-pages.md.
+#
+# Do NOT `wrangler deploy` from repo root for production.
+
+name = "vexis"
+compatibility_date = "2025-11-01"
+previews = {}
+
+[assets]
+directory = "./.cf-preview-assets"
+not_found_handling = "404-page"
