@@ -351,6 +351,8 @@ function registerIpc() {
     return true;
   });
 
+  ipcMain.handle("shell:get-version", () => app.getVersion());
+
   ipcMain.handle("shell:open-external", async (_e, url: string) => {
     if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
       return false;

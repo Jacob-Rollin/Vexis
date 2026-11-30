@@ -344,7 +344,7 @@ export function useGamepadNavigation(
     // Previous node left the tree (e.g. Library tab swap). Stay in content —
     // never snap back to top-left chrome (brand logo) after a selection.
     const chrome =
-      /^(brand-home|rail-|menu-|notifications-bell|account-avatar|console-clock|profile)/;
+      /^(rail-|menu-|notifications-bell|account-avatar|console-clock|profile)/;
     const contentIdx = targets.findIndex((t) => !chrome.test(t.id));
     setActiveIndex((current) => {
       if (current >= 0 && current < targets.length) {

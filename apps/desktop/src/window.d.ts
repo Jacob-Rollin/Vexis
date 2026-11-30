@@ -17,11 +17,18 @@ type UpdateErrorPayload = {
   message: string;
 };
 
+type UpdateNotAvailablePayload = {
+  version: string;
+};
+
 type UpdaterApi = {
   onAvailable: (cb: (payload: UpdateAvailablePayload) => void) => () => void;
   onProgress: (cb: (payload: UpdateProgressPayload) => void) => () => void;
   onDownloaded: (cb: (payload: UpdateDownloadedPayload) => void) => () => void;
   onError: (cb: (payload: UpdateErrorPayload) => void) => () => void;
+  onNotAvailable?: (
+    cb: (payload: UpdateNotAvailablePayload) => void,
+  ) => () => void;
   download: () => Promise<boolean>;
   install: () => Promise<boolean>;
   dismiss: () => Promise<boolean>;
@@ -128,6 +135,8 @@ type ShellApi = {
   openExternal: (url: string) => Promise<boolean>;
   openRetroArchDownload: () => Promise<string>;
   quitApp: () => Promise<boolean>;
+  /** Packaged / Electron `app.getVersion()` (from desktop package.json). */
+  getVersion?: () => Promise<string>;
 };
 
 type GuideApi = {

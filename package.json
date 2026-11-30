@@ -1,7 +1,7 @@
 {
   "name": "vexis",
   "private": true,
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "Unified Retro Console OS & Social Gaming Platform",
   "packageManager": "pnpm@10.33.4",
   "scripts": {

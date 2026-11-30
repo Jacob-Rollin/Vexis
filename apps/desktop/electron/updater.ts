@@ -1,10 +1,11 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import { autoUpdater, NsisUpdater } from "electron-updater";
 
+/** Match GitHub canonical owner/repo casing (public Jacob-Rollin/Vexis). */
 const FEED = {
   provider: "github" as const,
   owner: "Jacob-Rollin",
-  repo: "vexis",
+  repo: "Vexis",
 };
 
 /** Quiet re-check while the console is open (living-room / always-on). */
@@ -18,10 +19,23 @@ const INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
  * see `latest.yml` + NSIS. Unsigned dogfood matches electron-builder
  * (`signAndEditExecutable: false`) — prefer the NSIS install over portable.
  *
- * Feed: GitHub `Jacob-Rollin/vexis` · channel `latest` · no Authenticode gate.
+ * Feed: GitHub `Jacob-Rollin/Vexis` · channel `latest` · no Authenticode gate.
  */
 export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   if (!app.isPackaged) {
+    ipcMain.handle("updater:check", () => {
+      const win = getMainWindow();
+      if (win && !win.isDestroyed()) {
+        win.webContents.send("updater:error", {
+          message:
+            "Update checks run only in packaged NSIS installs (not portable / not `pnpm dev`).",
+        });
+      }
+      return false;
+    });
+    ipcMain.handle("updater:download", async () => false);
+    ipcMain.handle("updater:install", () => false);
+    ipcMain.handle("updater:dismiss", () => true);
     return;
   }
 
@@ -58,8 +72,10 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
     });
   });
 
-  autoUpdater.on("update-not-available", () => {
-    // Quiet — no UI when already current
+  autoUpdater.on("update-not-available", (info) => {
+    send("updater:not-available", {
+      version: info?.version ?? app.getVersion(),
+    });
   });
 
   autoUpdater.on("download-progress", (progress) => {
