@@ -193,6 +193,23 @@ type GuideApi = {
   notifyPressed: () => void;
 };
 
+type GameOverlayStatePayload = {
+  gameTitle: string;
+  netplay: boolean;
+  canInvite: boolean;
+  sessionId: string | null;
+  partyHint: string | null;
+};
+
+type OverlayApi = {
+  setSession: (state: GameOverlayStatePayload | null) => Promise<boolean>;
+  getState: () => Promise<GameOverlayStatePayload | null>;
+  show: () => Promise<boolean>;
+  resume: () => Promise<boolean>;
+  closeGame: () => Promise<boolean>;
+  onState: (cb: (state: GameOverlayStatePayload) => void) => () => void;
+};
+
 type LibraryApi = {
   list: () => Promise<LocalGame[]>;
   pickFolder: () => Promise<
@@ -264,6 +281,7 @@ declare global {
       settings?: SettingsApi;
       emulator?: EmulatorApi;
       shell?: ShellApi;
+      overlay?: OverlayApi;
       guide?: GuideApi;
       cores?: CoresApi;
       library?: LibraryApi;

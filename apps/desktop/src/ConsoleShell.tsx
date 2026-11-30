@@ -551,10 +551,17 @@ export default function ConsoleShell({
             startedAt: Date.now(),
           });
           setSelected(local);
+          void window.retroConsole?.overlay?.setSession?.({
+            gameTitle: local.title,
+            netplay: true,
+            canInvite: false,
+            sessionId: playedGame.id,
+            partyHint: "Netplay guest · Pass controller for turn-taking",
+          });
         }
         setEmulatorRunning(true);
         playUiSfx("launch");
-        setHint(`Joined ${outcome.gameTitle} · netplay`);
+        setHint(`Joined ${outcome.gameTitle} · netplay · Guide opens overlay`);
         setLaunchStatus(outcome.message);
         setFriendsPanelOpen(false);
         setSystemOpen(false);
@@ -749,6 +756,7 @@ export default function ConsoleShell({
         }
       }
       setNowPlaying(null);
+      void window.retroConsole?.overlay?.setSession?.(null);
       if (opts?.hint !== null) {
         setHint(opts?.hint ?? "Presence cleared");
       }
@@ -1071,6 +1079,14 @@ export default function ConsoleShell({
       if (wizardOpen || oskTarget) return;
       if (settingsOpen) closeSettings();
       if (friendsPanelOpen) setFriendsPanelOpen(false);
+      // In-game: prefer Steam-style overlay over borderless RA (not shell menus).
+      if (emulatorRunning) {
+        playUiSfx("guideOpen");
+        void window.retroConsole?.overlay?.show?.().then((ok) => {
+          if (!ok) openSystemMenu({ force: true });
+        });
+        return;
+      }
       if (systemOpen) {
         playUiSfx("guideClose");
         closeSystemMenu();
@@ -1290,10 +1306,19 @@ export default function ConsoleShell({
       if (result.mode === "emulator") {
         setEmulatorRunning(true);
         playUiSfx("launch");
+        void window.retroConsole?.overlay?.setSession?.({
+          gameTitle: playedGame.title,
+          netplay: netplayHost,
+          canInvite: Boolean(netplayHost && sessionId),
+          sessionId,
+          partyHint: netplayHost
+            ? "Netplay host · Invite / Pass controller from Guide overlay"
+            : null,
+        });
         setExitTip(
           netplayHost
-            ? `Netplay host · Guide → Invite / Pass controller · Close game · ${guideHotkeyHint}`
-            : `Exit to Vexis: Guide → System → Close game · ${guideHotkeyHint}`,
+            ? `Netplay · Guide overlay · Invite / Pass controller · ${guideHotkeyHint}`
+            : `Guide overlay over game · Close game · ${guideHotkeyHint}`,
         );
       }
       const n64Note =
@@ -1302,8 +1327,8 @@ export default function ConsoleShell({
           : "";
       setHint(
         netplayHost
-          ? `Hosting ${game.title} (relay) · Guide → Invite friends${n64Note}`
-          : `Playing ${game.title} · Guide → Close game · ${guideHotkeyHint}`,
+          ? `Hosting ${game.title} (relay) · Guide opens overlay${n64Note}`
+          : `Playing ${game.title} · Guide opens overlay · ${guideHotkeyHint}`,
       );
     } finally {
       setBusy(false);

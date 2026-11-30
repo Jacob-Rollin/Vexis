@@ -123,6 +123,14 @@ export type EmulatorSessionPayload =
     }
   | { type: "open-guide" };
 
+export type GameOverlayStatePayload = {
+  gameTitle: string;
+  netplay: boolean;
+  canInvite: boolean;
+  sessionId: string | null;
+  partyHint: string | null;
+};
+
 export type GuideHotkeys = {
   electronLabel: string;
   retroarchKeyLabel: string;
@@ -207,6 +215,27 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.on("shell:join-session", listener);
       return () =>
         ipcRenderer.removeListener("shell:join-session", listener);
+    },
+  },
+  /** Steam-style always-on-top Guide overlay over borderless RetroArch. */
+  overlay: {
+    setSession: (state: GameOverlayStatePayload | null) =>
+      ipcRenderer.invoke("overlay:set-session", state) as Promise<boolean>,
+    getState: () =>
+      ipcRenderer.invoke(
+        "overlay:get-state",
+      ) as Promise<GameOverlayStatePayload | null>,
+    show: () => ipcRenderer.invoke("overlay:show") as Promise<boolean>,
+    resume: () => ipcRenderer.invoke("overlay:resume") as Promise<boolean>,
+    closeGame: () =>
+      ipcRenderer.invoke("overlay:close-game") as Promise<boolean>,
+    onState: (cb: (state: GameOverlayStatePayload) => void) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        state: GameOverlayStatePayload,
+      ) => cb(state);
+      ipcRenderer.on("overlay:state", listener);
+      return () => ipcRenderer.removeListener("overlay:state", listener);
     },
   },
   guide: {

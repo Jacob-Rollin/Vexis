@@ -1,10 +1,10 @@
 /**
  * Party “Pass controller” — toggle RetroArch netplay play ↔ spectate.
  *
- * Overlay-over-fullscreen RA is unreliable on Windows (Game Bar / Steam), so
- * Vexis uses the existing Guide minimize-reclaim pattern: Guide brings the
- * shell forward → System → Pass controller → focus RetroArch → inject the
- * session hotkey (`input_netplay_game_watch` = F9) → leave RA in the foreground.
+ * Primary UX: Steam-style always-on-top Guide overlay over borderless RA
+ * (video_windowed_fullscreen) → Pass controller. Fallback: shell reclaim
+ * System menu → Pass controller. Both focus RetroArch and inject F9
+ * (`input_netplay_game_watch`).
  *
  * Peer must also Pass controller (or press F9 in-game) to take / release P1.
  */

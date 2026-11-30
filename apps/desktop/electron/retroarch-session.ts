@@ -70,16 +70,20 @@ export function writeSeamlessAppendConfig(
 # BYO ROMs/BIOS/cores only — Vexis never bundles copyrighted game files.
 # Safe to delete; rewritten on each Play.
 
+# Borderless windowed fullscreen (NOT exclusive) so the Vexis Guide overlay
+# can sit always-on-top. Covers the full monitor bounds (taskbar hidden).
 video_fullscreen = "true"
+video_windowed_fullscreen = "true"
+video_window_show_decor = "false"
 menu_show_start_screen = "false"
 config_save_on_exit = "false"
 notification_show_autoconfig = "false"
 
-# Keyboard exit → process ends → Vexis restores fullscreen focus.
+# Keyboard exit → process ends → Vexis restores shell focus.
 input_exit_emulator = "${GUIDE_EXIT.retroarchKey}"
 
 # Controller: hold Select (Back), press Start to quit (common RetroArch pattern).
-# Xbox Guide itself is often reserved by Windows — use ${GUIDE_EXIT.electronLabel} from Vexis instead.
+# Xbox Guide itself is often reserved by Windows — use ${GUIDE_EXIT.electronLabel} / Guide overlay.
 input_enable_hotkey_btn = "${GUIDE_EXIT.selectBtn}"
 input_exit_emulator_btn = "${GUIDE_EXIT.startBtn}"
 `;
