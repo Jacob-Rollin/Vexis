@@ -16,10 +16,10 @@ import {
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "./lib/appwrite";
-import { VEXIS_MARK_SRC } from "./lib/assets";
 import { avatarById, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
 import AccountMenu from "./components/AccountMenu";
+import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
 import FriendsRail from "./components/FriendsRail";
 import NowPlayingOverlay from "./components/NowPlayingOverlay";
 import OnScreenKeyboard, {
@@ -47,6 +47,12 @@ type LocalGame = {
   coverArtUrl: string | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
+  developer?: string | null;
+  publisher?: string | null;
+  genre?: string | null;
+  year?: string | null;
+  description?: string | null;
+  metadataSource?: string | null;
 };
 
 type NavId = "home" | "library" | "chat" | "account";
@@ -92,7 +98,6 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     id: string;
     label: string;
   } | null>(null);
-  const [padConnected, setPadConnected] = useState(false);
   const [clock, setClock] = useState(() => formatClock());
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -154,6 +159,27 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     (async () => {
       for (const game of games.slice(0, 24)) {
         if (cancelled) continue;
+        // Hash / sidecar metadata (DAT stub offline-safe).
+        if (
+          !game.developer &&
+          !game.publisher &&
+          !game.genre &&
+          !game.year &&
+          !game.description
+        ) {
+          try {
+            const meta = await window.retroConsole?.library?.enrichMetadata(
+              game.id,
+            );
+            if (meta && !cancelled) {
+              setGames((prev) =>
+                prev.map((g) => (g.id === meta.id ? meta : g)),
+              );
+            }
+          } catch {
+            // ignore
+          }
+        }
         // Local sidecar / libretro Named_Boxarts when still placeholder.
         if (!game.coverArtUrl) {
           try {
@@ -386,10 +412,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         setHint("Home");
         return;
       }
-      if (fullscreen) {
-        void window.retroConsole?.display?.setFullscreen(false);
-        setHint("Exited fullscreen");
-      }
+      // B / Circle is Back within UI only — never exit fullscreen / windowed.
     },
     onGuide: () => {
       if (wizardOpen || settingsOpen || oskTarget) return;
@@ -413,10 +436,6 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
       cyclePrimaryMenu(1);
     },
   });
-
-  useEffect(() => {
-    setPadConnected(gamepad.connected);
-  }, [gamepad.connected]);
 
   const hintKeys = padHintLabels(gamepad.padFamily);
 
@@ -560,17 +579,46 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
 
   return (
     <div className="xbox-shell console-home" ref={shellRef}>
+      <ConsoleAtmosphere />
       <header className="console-topbar">
         <div className="console-topbar-left">
-          <button
-            type="button"
-            className="console-mark"
-            data-console-focus="brand-home"
-            onClick={() => onPrimaryMenu("home")}
-            aria-label="Vexis home"
-          >
-            <img src={VEXIS_MARK_SRC} alt="" width={40} height={40} />
-          </button>
+          <div className="console-profile-wrap">
+            <button
+              type="button"
+              className="console-profile-chip"
+              data-console-focus="profile"
+              aria-label="Account"
+              aria-expanded={menuOpen}
+              onClick={() => {
+                setMenuOpen((v) => !v);
+                setFriendsOpen(false);
+              }}
+            >
+              <span className="console-avatar is-circle is-sm">
+                {avatarSrc ? (
+                  <img src={avatarSrc} alt="" />
+                ) : (
+                  <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
+                )}
+              </span>
+              <span className="console-profile-text">
+                <span className="console-profile-name">{display}</span>
+                <span className="console-profile-meta">
+                  <span className="console-profile-tag">{tag}</span>
+                  <span className="console-profile-score">{scoreStub}</span>
+                </span>
+              </span>
+            </button>
+            <AccountMenu
+              open={menuOpen}
+              session={session}
+              onClose={() => setMenuOpen(false)}
+              onSessionChange={onSessionChange}
+              onOpenProfile={() => goNav("account")}
+              onOpenSettings={() => openSettings("account")}
+              avatarFallbackSrc={poolAvatar?.src ?? null}
+            />
+          </div>
         </div>
 
         <nav className="console-primary-menu" aria-label="Console navigation">
@@ -595,67 +643,9 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         </nav>
 
         <div className="console-topbar-right">
-          <div className="console-status-strip">
-            {friendsCount > 0 && (
-              <button
-                type="button"
-                className="console-online-chip"
-                data-console-focus="friends-status"
-                onClick={() => onPrimaryMenu("friends")}
-              >
-                <span className="console-status-dot status-online" />
-                {friendsCount} friends
-              </button>
-            )}
-            <span
-              className={`console-pad-chip ${padConnected ? "is-on" : ""}`}
-              title={
-                padConnected
-                  ? `Controller connected (${gamepad.padFamily})`
-                  : "No controller"
-              }
-            >
-              ⌖
-            </span>
-            <span className="console-clock">{clock}</span>
-          </div>
-
-          <div className="console-profile-wrap">
-            <button
-              type="button"
-              className="console-profile-chip"
-              data-console-focus="profile"
-              aria-label="Account"
-              aria-expanded={menuOpen}
-              onClick={() => {
-                setMenuOpen((v) => !v);
-                setFriendsOpen(false);
-              }}
-            >
-              <span className="console-avatar is-circle is-sm">
-                {avatarSrc ? (
-                  <img src={avatarSrc} alt="" />
-                ) : (
-                  <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
-                )}
-              </span>
-              <span className="console-profile-text">
-                <span className="console-profile-name">{display}</span>
-                <span className="console-profile-meta">
-                  {tag} · {scoreStub}
-                </span>
-              </span>
-            </button>
-            <AccountMenu
-              open={menuOpen}
-              session={session}
-              onClose={() => setMenuOpen(false)}
-              onSessionChange={onSessionChange}
-              onOpenProfile={() => goNav("account")}
-              onOpenSettings={() => openSettings("account")}
-              avatarFallbackSrc={poolAvatar?.src ?? null}
-            />
-          </div>
+          <span className="console-clock" aria-label="Current time">
+            {clock}
+          </span>
         </div>
       </header>
 
@@ -765,11 +755,6 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
           <HintBadge keys={hintKeys.back} label="Back" />
           <HintBadge keys={hintKeys.guide} label="Friends" />
           <HintBadge keys={hintKeys.shoulders} label="Menu" />
-          <HintBadge keys="F11" label="Fullscreen" />
-          <span className="text-console-dim">
-            {fullscreen ? "Fullscreen" : "Windowed"}
-            {padConnected ? ` · Pad (${gamepad.padFamily})` : ""}
-          </span>
         </div>
         <p className="sr-only" aria-live="polite">
           {hint}

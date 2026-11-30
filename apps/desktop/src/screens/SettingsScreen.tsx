@@ -215,8 +215,9 @@ export default function SettingsScreen({
                   <span>Fullscreen on launch</span>
                 </label>
                 <p className="mt-2 text-xs text-console-dim">
-                  Default is on. Persists in local settings. F11 toggles the live
-                  window; Esc exits fullscreen.
+                  Default is on for a console-style experience. B / Circle and Esc
+                  are Back within the UI only — they never leave fullscreen.
+                  Use this screen (or F11 on keyboard) if you need windowed.
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button

@@ -293,12 +293,29 @@ export function useGamepadNavigation(
     for (const t of list) {
       if (t !== target) t.element?.classList.remove("is-focused");
     }
-    target.element.focus({ preventScroll: false });
+    // Keep focused tile/row in view without jumping the whole page (console feel).
+    target.element.focus({ preventScroll: true });
     target.element.scrollIntoView({
       block: "nearest",
       inline: "nearest",
       behavior: "smooth",
     });
+    // Horizontal carousels (home rows, library strips): center when possible.
+    const row = target.element.closest(
+      ".home-row-track, .library-grid, .console-primary-menu, [data-console-scroll-row]",
+    );
+    if (row instanceof HTMLElement && row !== target.element) {
+      const rowRect = row.getBoundingClientRect();
+      const elRect = target.element.getBoundingClientRect();
+      const overflowX = row.scrollWidth > row.clientWidth + 4;
+      if (overflowX) {
+        const delta =
+          elRect.left +
+          elRect.width / 2 -
+          (rowRect.left + rowRect.width / 2);
+        row.scrollBy({ left: delta, behavior: "smooth" });
+      }
+    }
     return () => {
       target.element?.classList.remove("is-focused");
     };

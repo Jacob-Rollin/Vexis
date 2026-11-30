@@ -18,6 +18,7 @@ import {
 import {
   addRomFiles,
   enrichCoverArt,
+  enrichMetadata,
   loadLibrary,
   patchGameMeta,
   removeGame,
@@ -154,16 +155,11 @@ function createWindow() {
     if (!mainWindow) return;
     if (input.type !== "keyDown") return;
 
+    // F11 remains a keyboard-only power-user toggle (not advertised in chrome).
+    // Escape must NOT leave fullscreen — Back is handled in the renderer UI.
     if (input.key === "F11") {
       event.preventDefault();
       setFullscreen(mainWindow, !mainWindow.isFullScreen());
-      return;
-    }
-
-    if (input.key === "Escape" && mainWindow.isFullScreen()) {
-      // Exit fullscreen first; renderer may also handle Esc for overlays.
-      event.preventDefault();
-      setFullscreen(mainWindow, false);
     }
   });
 
@@ -273,7 +269,19 @@ function registerIpc() {
       _e,
       gameId: string,
       patch: Partial<
-        Pick<LocalGame, "remoteGameId" | "coverArtUrl" | "title" | "consoleSystem">
+        Pick<
+          LocalGame,
+          | "remoteGameId"
+          | "coverArtUrl"
+          | "title"
+          | "consoleSystem"
+          | "developer"
+          | "publisher"
+          | "genre"
+          | "year"
+          | "description"
+          | "metadataSource"
+        >
       >,
     ) => patchGameMeta(gameId, patch),
   );
@@ -282,6 +290,10 @@ function registerIpc() {
 
   ipcMain.handle("library:enrich-cover", (_e, gameId: string) =>
     enrichCoverArt(gameId),
+  );
+
+  ipcMain.handle("library:enrich-metadata", (_e, gameId: string) =>
+    enrichMetadata(gameId),
   );
 
   ipcMain.handle("library:pick-cover", async (_e, gameId: string) => {

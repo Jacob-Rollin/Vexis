@@ -49,6 +49,12 @@ type LocalGame = {
   coverArtUrl: string | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
+  developer?: string | null;
+  publisher?: string | null;
+  genre?: string | null;
+  year?: string | null;
+  description?: string | null;
+  metadataSource?: string | null;
 };
 
 type LaunchResult = {
@@ -102,11 +108,24 @@ type LibraryApi = {
   patchMeta: (
     gameId: string,
     patch: Partial<
-      Pick<LocalGame, "remoteGameId" | "coverArtUrl" | "title" | "consoleSystem">
+      Pick<
+        LocalGame,
+        | "remoteGameId"
+        | "coverArtUrl"
+        | "title"
+        | "consoleSystem"
+        | "developer"
+        | "publisher"
+        | "genre"
+        | "year"
+        | "description"
+        | "metadataSource"
+      >
     >,
   ) => Promise<LocalGame | null>;
   launch: (gameId: string) => Promise<LaunchResult>;
   enrichCover: (gameId: string) => Promise<LocalGame | null>;
+  enrichMetadata: (gameId: string) => Promise<LocalGame | null>;
   pickCover: (gameId: string) => Promise<
     | { cancelled: true }
     | {
