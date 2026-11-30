@@ -47,6 +47,11 @@ import {
   RETROARCH_DOWNLOAD_URL,
   type DetectedEmulator,
 } from "./detect-emulator";
+import {
+  prefetchCuratedCores,
+  setCoreDownloadProgressHandler,
+  type CoreDownloadProgress,
+} from "./core-download";
 import { attachGuideOwnership } from "./guide-ownership";
 
 // Custom cover protocol must be registered before ready.
@@ -310,12 +315,23 @@ function registerIpc() {
   ipcMain.handle(
     "settings:set",
     (_e, partial: Partial<DesktopSettings>): DesktopSettings => {
+      const prev = loadSettings();
       const next = saveSettings(partial ?? {});
       if (mainWindow && typeof partial?.zoomFactor === "number") {
         applyZoom(mainWindow, next.zoomFactor);
       }
       if (typeof partial?.vexisOwnsGuide === "boolean") {
         guideOwnership?.setEnabled(next.vexisOwnsGuide);
+      }
+      // First-run / setup complete: quietly prefetch a curated core set.
+      if (
+        next.setupComplete &&
+        !prev.setupComplete &&
+        next.emulatorPath.trim()
+      ) {
+        void prefetchCuratedCores(next.emulatorPath).catch(() => {
+          // Soft — Play downloads on demand.
+        });
       }
       return next;
     },
@@ -490,6 +506,10 @@ if (process.platform === "win32") {
 app.whenReady().then(() => {
   installCoverArtProtocol();
   setEmulatorSessionHandler(onEmulatorSessionEvent);
+  setCoreDownloadProgressHandler((event: CoreDownloadProgress) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send("cores:progress", event);
+  });
   registerIpc();
   createWindow();
   setupAutoUpdater(() => mainWindow);

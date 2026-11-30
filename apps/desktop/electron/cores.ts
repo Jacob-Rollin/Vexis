@@ -3,9 +3,10 @@ import path from "node:path";
 
 /**
  * Preferred libretro core basenames (no extension) per ROM extension.
- * First existing file under RetroArch's `cores/` wins.
- * Paths: `<RetroArch>/cores/<name>.dll` (Windows) / `.so` / `.dylib`.
- * Cores are installed via RetroArch Online Updater — never bundled by Vexis.
+ * First existing file under RetroArch's `cores/` (or Vexis-managed cache) wins.
+ * Paths: `<name>.dll` (Windows) / `.so` / `.dylib`.
+ * Missing cores are downloaded at Play time from the Libretro buildbot —
+ * never bundled or committed by Vexis.
  */
 export const CORE_CANDIDATES: Record<string, string[]> = {
   ".nes": ["nestopia_libretro", "fceumm_libretro", "mesen_libretro"],
@@ -33,7 +34,11 @@ export const CORE_CANDIDATES: Record<string, string[]> = {
   ".md": ["genesis_plus_gx_libretro", "picodrive_libretro"],
   ".gen": ["genesis_plus_gx_libretro", "picodrive_libretro"],
   ".smd": ["genesis_plus_gx_libretro", "picodrive_libretro"],
-  ".bin": ["genesis_plus_gx_libretro", "picodrive_libretro", "pcsx_rearmed_libretro"],
+  ".bin": [
+    "genesis_plus_gx_libretro",
+    "picodrive_libretro",
+    "pcsx_rearmed_libretro",
+  ],
   ".sms": ["genesis_plus_gx_libretro", "picodrive_libretro"],
   ".gg": ["genesis_plus_gx_libretro"],
   ".pce": ["mednafen_pce_fast_libretro", "mednafen_pce_libretro"],
@@ -67,10 +72,24 @@ const CORE_EXTS =
       ? [".dylib", ".so"]
       : [".so"];
 
+/** Primary native extension for this host (buildbot zip naming). */
+export function platformCoreExtension(): string {
+  return CORE_EXTS[0]!;
+}
+
+export function normalizeRomExt(romExtension: string): string {
+  const e = romExtension.toLowerCase();
+  return e.startsWith(".") ? e : `.${e}`;
+}
+
 /** True when the executable looks like RetroArch. */
 export function isRetroArchPath(exePath: string): boolean {
   const base = path.basename(exePath).toLowerCase();
-  return base === "retroarch.exe" || base === "retroarch" || base.startsWith("retroarch");
+  return (
+    base === "retroarch.exe" ||
+    base === "retroarch" ||
+    base.startsWith("retroarch")
+  );
 }
 
 export function coresDirectory(emulatorPath: string): string {
@@ -78,38 +97,38 @@ export function coresDirectory(emulatorPath: string): string {
 }
 
 /**
- * Resolve an installed libretro core for this ROM extension next to RetroArch.
- * Returns absolute path or null.
+ * Resolve an installed libretro core for this ROM extension.
+ * Searches `searchDirs` when provided; otherwise RetroArch's `cores/` only.
  */
 export function resolveCoreForRom(
   emulatorPath: string,
   romExtension: string,
+  searchDirs?: string[],
 ): string | null {
-  const ext = romExtension.toLowerCase().startsWith(".")
-    ? romExtension.toLowerCase()
-    : `.${romExtension.toLowerCase()}`;
-  const dir = coresDirectory(emulatorPath);
-  if (!fs.existsSync(dir)) return null;
+  const ext = normalizeRomExt(romExtension);
+  const dirs =
+    searchDirs && searchDirs.length > 0
+      ? searchDirs
+      : [coresDirectory(emulatorPath)];
 
   const preferred = CORE_CANDIDATES[ext] ?? [];
   for (const name of preferred) {
-    for (const coreExt of CORE_EXTS) {
-      const full = path.join(dir, `${name}${coreExt}`);
-      if (fs.existsSync(full)) return full;
+    for (const dir of dirs) {
+      if (!fs.existsSync(dir)) continue;
+      for (const coreExt of CORE_EXTS) {
+        const full = path.join(dir, `${name}${coreExt}`);
+        if (fs.existsSync(full)) return full;
+      }
     }
   }
 
   // Ambiguous archives / unknown: do not guess a random core.
-  if (preferred.length === 0) return null;
-
   return null;
 }
 
-/** Human-readable list of cores we look for (for error messages). */
+/** Human-readable list of cores we look for (for error messages / download). */
 export function expectedCoreNames(romExtension: string): string[] {
-  const ext = romExtension.toLowerCase().startsWith(".")
-    ? romExtension.toLowerCase()
-    : `.${romExtension.toLowerCase()}`;
+  const ext = normalizeRomExt(romExtension);
   return CORE_CANDIDATES[ext] ?? [];
 }
 

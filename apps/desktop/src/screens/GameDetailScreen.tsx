@@ -33,6 +33,8 @@ type Props = {
   onMedalUnlock?: (medalId: string) => void;
   busy?: boolean;
   status?: string | null;
+  /** Soft 0–100 while a missing libretro core downloads. */
+  coreProgress?: number | null;
 };
 
 export default function GameDetailScreen({
@@ -45,6 +47,7 @@ export default function GameDetailScreen({
   onMedalUnlock,
   busy,
   status,
+  coreProgress = null,
 }: Props) {
   const [coverBusy, setCoverBusy] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -241,10 +244,26 @@ export default function GameDetailScreen({
               </button>
             </div>
 
-            {status && (
-              <p className="mt-4 text-sm text-console-muted" role="status">
-                {status}
-              </p>
+            {(status || coreProgress != null) && (
+              <div className="mt-4" role="status">
+                {status && (
+                  <p className="text-sm text-console-muted">{status}</p>
+                )}
+                {coreProgress != null && (
+                  <div
+                    className="core-download-bar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={coreProgress}
+                    aria-label="Core download progress"
+                  >
+                    <div
+                      className="core-download-bar-fill"
+                      style={{ width: `${Math.max(2, coreProgress)}%` }}
+                    />
+                  </div>
+                )}
+              </div>
             )}
 
             <details

@@ -2895,6 +2895,22 @@ body,
   align-items: center;
 }
 
+.core-download-bar {
+  margin-top: 0.55rem;
+  height: 3px;
+  max-width: 16rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.core-download-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--console-accent, #b84dff);
+  transition: width 120ms ease-out;
+}
+
 .game-detail-advanced {
   margin-top: 1.75rem;
   max-width: 36rem;
