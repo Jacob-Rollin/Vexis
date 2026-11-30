@@ -3,15 +3,27 @@
 import { useEffect, useId, useState } from "react";
 import { getSession, VexisLogo, type AuthSession } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import {
+  DEFAULT_POOL_AVATAR,
+  DESKTOP_DOWNLOAD_URL,
+  DESKTOP_RELEASE_NOTES_URL,
+  VEXIS_DESKTOP_VERSION,
+} from "../lib/version";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
+import ControllerGraphic from "./landing/ControllerGraphic";
+import SquadOnline from "./landing/SquadOnline";
+import TvDashboardMock from "./landing/TvDashboardMock";
 import ProfileStub from "./ProfileStub";
 
 type LoadState = "loading" | "ready";
 type Panel = null | "auth" | "profile";
 
-/** NSIS installer on GitHub Release v0.2.6 (electron-updater feed). */
-const DESKTOP_DOWNLOAD_URL =
-  "https://github.com/Jacob-Rollin/vexis/releases/download/v0.2.6/Vexis-0.2.6-win-x64.exe";
+const NAV_LINKS = [
+  { href: "#features", label: "Features" },
+  { href: "#medals", label: "Medals & VX" },
+  { href: "#multiplayer", label: "Multiplayer" },
+  { href: "#updates", label: "Updates" },
+] as const;
 
 export default function CompanionApp() {
   const [load, setLoad] = useState<LoadState>("loading");
@@ -73,11 +85,16 @@ export default function CompanionApp() {
     session?.user.email ||
     "Account";
 
+  const avatarUrl = session?.profile?.avatar_url || DEFAULT_POOL_AVATAR;
+  const vxScore = session?.profile?.vx_score;
+  const showVx =
+    typeof vxScore === "number" && Number.isFinite(vxScore) && vxScore > 0;
+
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
-      <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[rgba(255,255,255,0.92)] backdrop-blur-md">
-        <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
-          <a href="/" className="flex items-center gap-2.5" aria-label="Vexis home">
+      <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[rgba(248,250,252,0.92)] backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-5 md:gap-5 md:px-8">
+          <a href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Vexis home">
             <VexisLogo variant="light" layout="mark" size="sm" />
             <span
               className="text-[1.05rem] font-bold tracking-tight text-[var(--vx)]"
@@ -87,49 +104,41 @@ export default function CompanionApp() {
             </span>
           </a>
 
-          <label className="hidden w-full max-w-md justify-self-center sm:flex">
-            <span className="sr-only">Search</span>
-            <input
-              type="search"
-              readOnly
-              placeholder="Search for games, people, and more"
-              className="w-full rounded-full border border-[var(--line)] bg-[#f3f4f6] px-4 py-2 text-[0.82rem] text-[var(--muted)] outline-none focus:border-[var(--vx)] focus:ring-2 focus:ring-[rgba(99,102,241,0.2)]"
-              title="Desktop app search — web companion is download + account"
-            />
-          </label>
+          <nav
+            className="ml-auto hidden items-center gap-5 text-[0.78rem] font-semibold text-[var(--muted)] lg:flex"
+            aria-label="Primary"
+          >
+            {NAV_LINKS.map((link) => (
+              <a key={link.href} href={link.href} className="hover:text-[var(--text)]">
+                {link.label}
+              </a>
+            ))}
+          </nav>
 
-          <div className="flex items-center justify-end gap-2 sm:gap-3">
-            <nav
-              className="hidden items-center gap-4 text-[0.78rem] font-semibold text-[var(--muted)] md:flex"
-              aria-label="Primary"
-            >
-              <a href="#download" className="hover:text-[var(--text)]">
-                Download
-              </a>
-              <a href="#features" className="hover:text-[var(--text)]">
-                Features
-              </a>
-            </nav>
+          <div className="ml-auto flex items-center justify-end gap-2 sm:gap-3 lg:ml-4">
             <a
-              href={DESKTOP_DOWNLOAD_URL}
-              className="vx-cta hidden !px-3.5 !py-2 !text-[0.78rem] lg:inline-flex"
+              href="#download"
+              className="vx-cta !px-3.5 !py-2 !text-[0.78rem]"
             >
-              Get app
+              Get Vexis
             </a>
             {load === "ready" && session ? (
               <button
                 type="button"
-                className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-white py-1 pl-1 pr-3 text-[0.8rem] font-semibold text-[var(--text)] shadow-sm hover:border-[var(--vx)]"
+                className="profile-pill"
                 onClick={() => setPanel("profile")}
                 aria-label="Account"
               >
-                <span
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--vx-soft)] text-[0.75rem] font-bold text-[var(--vx-deep)]"
-                  aria-hidden
-                >
-                  {displayName.slice(0, 1).toUpperCase()}
+                <span className="profile-pill-avatar">
+                  <img src={avatarUrl} alt="" width={28} height={28} />
+                  <span className="profile-pill-online" title="Online" />
                 </span>
-                <span className="max-w-[7rem] truncate">{displayName}</span>
+                <span className="profile-pill-name">{displayName}</span>
+                {showVx ? (
+                  <span className="profile-pill-vx" title="VX score">
+                    <span>VX</span> {vxScore}
+                  </span>
+                ) : null}
               </button>
             ) : (
               <>
@@ -143,7 +152,7 @@ export default function CompanionApp() {
                 </button>
                 <button
                   type="button"
-                  className="vx-cta !px-3.5 !py-2 !text-[0.78rem]"
+                  className="vx-ghost hidden !border-[var(--vx)] !text-[var(--vx-deep)] md:inline-flex"
                   onClick={() => openAuth("sign-up")}
                   disabled={load === "loading"}
                 >
@@ -153,55 +162,34 @@ export default function CompanionApp() {
             )}
           </div>
         </div>
+        <nav
+          className="flex gap-4 overflow-x-auto border-t border-[var(--line)] px-5 py-2 text-[0.72rem] font-semibold text-[var(--muted)] lg:hidden"
+          aria-label="Sections"
+        >
+          {NAV_LINKS.map((link) => (
+            <a key={link.href} href={link.href} className="shrink-0 hover:text-[var(--text)]">
+              {link.label}
+            </a>
+          ))}
+        </nav>
       </header>
 
       <main className="flex-1">
-        {/* One-composition hero — brand, headline, support, CTA, media */}
-        <section
-          id="download"
-          className="relative isolate min-h-[min(78vh,720px)] overflow-hidden"
-        >
+        <section className="relative isolate min-h-[min(88vh,820px)] overflow-hidden bg-[var(--medal-obsidian)]">
           <div
             className="hero-media-motion absolute inset-0 -z-10"
             aria-hidden
             style={{
               background: `
-                radial-gradient(ellipse at 78% 42%, rgba(126,200,255,0.35) 0%, transparent 32%),
-                radial-gradient(circle at 62% 70%, rgba(99,102,241,0.2) 0%, transparent 40%),
-                linear-gradient(115deg, #09090b 0%, #121216 38%, #1a1b22 100%)
+                radial-gradient(ellipse at 72% 40%, rgba(99,102,241,0.28) 0%, transparent 42%),
+                radial-gradient(circle at 18% 78%, rgba(99,102,241,0.12) 0%, transparent 38%),
+                linear-gradient(125deg, #09090b 0%, #0c0c10 45%, #121216 100%)
               `,
-            }}
-          />
-          <div
-            className="pointer-events-none absolute inset-0 -z-10"
-            aria-hidden
-            style={{
-              background: `
-                radial-gradient(1.5px 1.5px at 12% 22%, #fff, transparent),
-                radial-gradient(1px 1px at 28% 48%, #cde, transparent),
-                radial-gradient(2px 2px at 55% 18%, #fff, transparent),
-                radial-gradient(1px 1px at 72% 35%, #9cf, transparent),
-                radial-gradient(1.5px 1.5px at 88% 60%, #fff, transparent),
-                linear-gradient(90deg, rgba(7,11,20,0.92) 0%, rgba(7,11,20,0.55) 42%, rgba(7,11,20,0.15) 68%, transparent 82%)
-              `,
-            }}
-          />
-          <div
-            className="pointer-events-none absolute -right-[4%] top-[6%] -z-10 h-[78%] w-[58%] opacity-95"
-            aria-hidden
-            style={{
-              background: `
-                radial-gradient(ellipse at 40% 35%, rgba(154,212,255,0.55) 0%, transparent 45%),
-                linear-gradient(200deg, transparent 20%, rgba(26,64,104,0.55) 50%, rgba(10,24,40,0.93) 85%),
-                linear-gradient(160deg, #2a6090 0%, #102038 60%)
-              `,
-              clipPath:
-                "polygon(8% 100%, 22% 42%, 38% 18%, 52% 8%, 68% 22%, 82% 48%, 95% 100%)",
             }}
           />
 
-          <div className="mx-auto flex min-h-[min(78vh,720px)] max-w-6xl flex-col justify-end px-5 pb-14 pt-24 md:px-8 md:pb-16">
-            <div className="max-w-xl text-white">
+          <div className="mx-auto grid min-h-[min(88vh,820px)] max-w-6xl items-center gap-10 px-5 pb-16 pt-20 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] md:gap-8 md:px-8 md:pb-20 md:pt-24">
+            <div className="relative z-10 max-w-xl text-white">
               <div className="brand-mark-settle mb-5 flex items-center gap-3">
                 <VexisLogo
                   variant="dark"
@@ -209,79 +197,86 @@ export default function CompanionApp() {
                   size="md"
                   className="drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
                 />
+                <span
+                  className="hero-eyebrow"
+                  style={{ fontFamily: "var(--font-mono)" }}
+                >
+                  VEXIS OS FOR WINDOWS • v{VEXIS_DESKTOP_VERSION}
+                </span>
               </div>
               <h1
-                className="animate-fade-up text-[clamp(2rem,5vw,3.15rem)] font-bold leading-[1.05] tracking-tight"
+                className="animate-fade-up text-[clamp(2.05rem,4.6vw,3.25rem)] font-bold leading-[1.08] tracking-tight"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                Your library.
+                Every classic console.
                 <br />
-                Couch-ready.
+                One living-room OS.
               </h1>
-              <p className="animate-fade-up-delay mt-4 max-w-[36ch] text-[1.02rem] leading-relaxed text-white/85">
-                The Vexis companion for Windows — map a pad, play on the big
-                screen, and stay online with friends.
+              <p className="animate-fade-up-delay mt-4 max-w-[38ch] text-[1.02rem] leading-relaxed text-white/85">
+                Pick up a controller, browse your library from the couch, drop
+                into co-op with friends, and chase VX Medals — all in one sleek
+                console shell for Windows.
               </p>
               <div className="animate-fade-up-late mt-7 flex flex-wrap items-center gap-3">
                 <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta">
-                  Download for Windows
+                  Get Vexis
                 </a>
                 <a
-                  href="https://github.com/Jacob-Rollin/vexis/releases/tag/v0.2.6"
+                  href={DESKTOP_RELEASE_NOTES_URL}
                   className="inline-flex items-center rounded-[10px] border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/16"
                 >
                   Release notes
                 </a>
               </div>
             </div>
+
+            <div className="animate-fade-up-late relative mt-4 min-h-[240px] md:mt-0 md:min-h-[280px]">
+              <TvDashboardMock />
+            </div>
           </div>
         </section>
 
-        {/* Media-led asymmetric features — one job each, no equal card grid */}
         <section id="features" className="border-t border-[var(--line)] bg-[var(--surf)]">
-          <div className="mx-auto grid max-w-6xl gap-0 md:grid-cols-[1.15fr_0.85fr]">
+          <div className="mx-auto grid max-w-6xl gap-0 md:grid-cols-2">
             <article className="border-b border-[var(--line)] px-5 py-14 md:border-b-0 md:border-r md:px-8 md:py-16">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--vx-deep)]">
                 Controllers
               </p>
               <h2
-                className="mt-3 max-w-[18ch] text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
+                className="mt-3 text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                Map a pad. Play from the couch.
+                Plug in. Play from the couch.
               </h2>
               <p className="mt-3 max-w-[42ch] text-[0.95rem] leading-relaxed text-[var(--muted)]">
-                First-party focus on XInput and dual-stick layouts — remaps that
-                feel native on a 10-foot UI, not a desktop settings maze.
+                Xbox and PlayStation pads feel native — remap once, then navigate
+                tiles, launch games, and hit Guide without leaving the living
+                room.
               </p>
-              <div
-                className="mt-8 h-40 overflow-hidden rounded-[14px] md:h-48"
-                aria-hidden
-                style={{
-                  background: `
-                    radial-gradient(circle at 30% 40%, rgba(99,102,241,0.2), transparent 45%),
-                    linear-gradient(145deg, #1a1b22, #09090b 55%, #121216)
-                  `,
-                }}
-              />
+              <ControllerGraphic />
             </article>
 
-            <article className="px-5 py-14 md:px-8 md:py-16">
+            <article
+              id="multiplayer"
+              className="scroll-mt-20 px-5 py-14 md:px-8 md:py-16"
+            >
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--vx-deep)]">
                 Friends
               </p>
               <h2
-                className="mt-3 max-w-[16ch] text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
+                className="mt-3 text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                Presence without the noise.
+                Your squad, always on screen.
               </h2>
               <p className="mt-3 max-w-[36ch] text-[0.95rem] leading-relaxed text-[var(--muted)]">
-                Sign in here to sync your profile across the companion and
-                desktop console — status, avatar, and online friends stay light
-                and secondary to play.
+                See who&apos;s online, jump into co-op, and keep VX medals in
+                view — presence that stays secondary to play.
               </p>
-              <div className="mt-8 flex flex-wrap gap-2">
+              <div className="mt-8">
+                <SquadOnline />
+              </div>
+              <div className="mt-6 flex flex-wrap gap-2">
                 {!session ? (
                   <>
                     <button
@@ -313,7 +308,43 @@ export default function CompanionApp() {
           </div>
         </section>
 
-        <section className="border-t border-[var(--line)] bg-[var(--bg)]">
+        <section
+          id="medals"
+          className="scroll-mt-20 border-t border-[var(--line)] bg-[var(--medal-obsidian)] text-white"
+        >
+          <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-14 md:flex-row md:items-center md:justify-between md:px-8 md:py-16">
+            <div className="max-w-xl">
+              <p
+                className="text-xs font-semibold uppercase tracking-[0.18em] text-[#a5b4fc]"
+                style={{ fontFamily: "var(--font-mono)" }}
+              >
+                Medals &amp; VX
+              </p>
+              <h2
+                className="mt-3 text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Progress that feels like a console.
+              </h2>
+              <p className="mt-3 text-[0.95rem] leading-relaxed text-white/75">
+                Unlock Medals, bank VX, and climb Sync Level — indigo chrome
+                built for the living room, not a desktop trophy shelf.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2" aria-hidden>
+              {["Pioneer", "Couch Co-Op", "Pad Master"].map((label) => (
+                <span key={label} className="medal-chip">
+                  {label}
+                </span>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="updates"
+          className="scroll-mt-20 border-t border-[var(--line)] bg-[var(--bg)]"
+        >
           <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-14 md:flex-row md:items-center md:justify-between md:px-8 md:py-16">
             <div className="max-w-xl">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--vx-deep)]">
@@ -323,17 +354,31 @@ export default function CompanionApp() {
                 className="mt-3 text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                Install Vexis 0.2.6 for Windows
+                Install Vexis for Windows
               </h2>
               <p className="mt-3 text-[0.95rem] leading-relaxed text-[var(--muted)]">
-                Grab the NSIS installer from the official GitHub Release. Same
+                Free Windows installer from the official GitHub Release. Same
                 account works in the browser companion and the desktop app.
-                Installed 0.2.x builds can auto-update once this release is live.
+                Installed 0.2.x builds auto-update once the release is{" "}
+                <strong className="font-semibold text-[var(--text)]">published</strong>{" "}
+                (drafts stay invisible to the updater).
               </p>
             </div>
-            <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta shrink-0 self-start md:self-center">
-              Download Vexis-0.2.6-win-x64.exe
-            </a>
+            <div className="flex shrink-0 flex-col items-start gap-2 md:items-end">
+              <a
+                id="download"
+                href={DESKTOP_DOWNLOAD_URL}
+                className="vx-cta scroll-mt-24"
+              >
+                Download for Windows
+              </a>
+              <p
+                className="text-[0.72rem] text-[var(--muted)]"
+                style={{ fontFamily: "var(--font-mono)" }}
+              >
+                Version {VEXIS_DESKTOP_VERSION} • Windows 10/11 (64-bit) • Free
+              </p>
+            </div>
           </div>
         </section>
       </main>
@@ -379,7 +424,11 @@ export default function CompanionApp() {
                 className="text-xl font-bold tracking-tight"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                {panel === "profile" ? "Your profile" : authMode === "sign-up" ? "Sign up" : "Sign in"}
+                {panel === "profile"
+                  ? "Your profile"
+                  : authMode === "sign-up"
+                    ? "Sign up"
+                    : "Sign in"}
               </h2>
               <button
                 type="button"
