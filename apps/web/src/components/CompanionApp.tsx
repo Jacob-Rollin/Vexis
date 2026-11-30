@@ -9,9 +9,9 @@ import ProfileStub from "./ProfileStub";
 type LoadState = "loading" | "ready";
 type Panel = null | "auth" | "profile";
 
-/** NSIS installer on GitHub Release v0.2.2 (electron-updater feed). */
+/** NSIS installer on GitHub Release v0.2.3 (electron-updater feed). */
 const DESKTOP_DOWNLOAD_URL =
-  "https://github.com/Jacob-Rollin/vexis/releases/download/v0.2.2/Vexis-0.2.2-win-x64.exe";
+  "https://github.com/Jacob-Rollin/vexis/releases/download/v0.2.3/Vexis-0.2.3-win-x64.exe";
 
 const MARK = "/vexis-mark-purple.png";
 
@@ -238,7 +238,7 @@ export default function CompanionApp() {
                   Download for Windows
                 </a>
                 <a
-                  href="https://github.com/Jacob-Rollin/vexis/releases/tag/v0.2.2"
+                  href="https://github.com/Jacob-Rollin/vexis/releases/tag/v0.2.3"
                   className="inline-flex items-center rounded-[10px] border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/16"
                 >
                   Release notes
@@ -334,7 +334,7 @@ export default function CompanionApp() {
                 className="mt-3 text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                Install Vexis 0.2.2 for Windows
+                Install Vexis 0.2.3 for Windows
               </h2>
               <p className="mt-3 text-[0.95rem] leading-relaxed text-[var(--muted)]">
                 Grab the NSIS installer from the official GitHub Release. Same
@@ -343,7 +343,7 @@ export default function CompanionApp() {
               </p>
             </div>
             <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta shrink-0 self-start md:self-center">
-              Download Vexis-0.2.2-win-x64.exe
+              Download Vexis-0.2.3-win-x64.exe
             </a>
           </div>
         </section>
