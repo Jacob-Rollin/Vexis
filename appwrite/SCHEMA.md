@@ -46,6 +46,7 @@ Supabase SQL under `supabase/archived/` is **deprecated** and must not be applie
 | `is_pro` | boolean | yes | app sends `false` if unset |
 | `vx_score` | integer | no* | default `0` — **Function-only** writes |
 | `sync_level` | integer | no* | default `1` — `floor(vx/250)+1`, Function-only |
+| `pinned_medals` | string[](64) | no | up to 3 Medal catalog ids for public showcase (owner writes) |
 
 \*optional so Appwrite can store default `offline`.
 

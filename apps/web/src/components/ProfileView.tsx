@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
+  MedalBadge,
   MedalToast,
   MedalsShowcase,
   MEDAL_TIER_COLORS,
@@ -16,7 +16,6 @@ import {
   listUserMedals,
   requestMedalAward,
   sendFriendRequest,
-  signOut,
   updateProfile,
   uploadAvatar,
   useMedalUnlock,
@@ -27,6 +26,7 @@ import {
   type MedalTier,
   type Profile,
   type ProfileStatus,
+  type UserMedal,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import {
@@ -45,7 +45,6 @@ type Props = {
 
 type PinnedSlot = string | null;
 
-const PINNED_KEY = "vexis.profile.pinnedMedals";
 const TABS: { id: TabId; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "medals", label: "Medals" },
@@ -59,23 +58,9 @@ const STATUS_LABEL: Record<ProfileStatus, string> = {
   offline: "Offline",
 };
 
-function readPinned(userId: string): PinnedSlot[] {
-  try {
-    const raw = localStorage.getItem(`${PINNED_KEY}.${userId}`);
-    if (!raw) return [null, null, null];
-    const parsed = JSON.parse(raw) as PinnedSlot[];
-    return [parsed[0] ?? null, parsed[1] ?? null, parsed[2] ?? null];
-  } catch {
-    return [null, null, null];
-  }
-}
-
-function writePinned(userId: string, slots: PinnedSlot[]) {
-  try {
-    localStorage.setItem(`${PINNED_KEY}.${userId}`, JSON.stringify(slots));
-  } catch {
-    // ignore
-  }
+function slotsFromPinned(ids: string[] | null | undefined): PinnedSlot[] {
+  const cleaned = (ids ?? []).filter(Boolean).slice(0, 3);
+  return [cleaned[0] ?? null, cleaned[1] ?? null, cleaned[2] ?? null];
 }
 
 function formatMemberSince(iso?: string): string {
@@ -87,6 +72,19 @@ function formatMemberSince(iso?: string): string {
     });
   } catch {
     return "—";
+  }
+}
+
+function formatActivityWhen(iso?: string): string {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  } catch {
+    return "";
   }
 }
 
@@ -112,17 +110,19 @@ function tierCounts(
 }
 
 export default function ProfileView({ username }: Props) {
-  const router = useRouter();
   const [load, setLoad] = useState<"loading" | "ready" | "missing">("loading");
   const [session, setSession] = useState<AuthSession | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [tab, setTab] = useState<TabId>("overview");
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
+  const [userMedals, setUserMedals] = useState<UserMedal[]>([]);
   const [friends, setFriends] = useState<FriendRow[]>([]);
   const [games, setGames] = useState<GameLibraryEntry[]>([]);
   const [friendSearch, setFriendSearch] = useState("");
   const [pinned, setPinned] = useState<PinnedSlot[]>([null, null, null]);
+  const [editShowcase, setEditShowcase] = useState(false);
+  const [pinBusy, setPinBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState("");
   const [editBio, setEditBio] = useState("");
@@ -161,6 +161,7 @@ export default function ProfileView({ username }: Props) {
           listUserMedals(clients, userId),
         ]);
         setCatalog(cat);
+        setUserMedals(owned);
         setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
       } catch {
         setCatalog(medals.catalog.length ? medals.catalog : []);
@@ -197,7 +198,7 @@ export default function ProfileView({ username }: Props) {
             return;
           }
           setProfile(found);
-          setPinned(readPinned(found.id));
+          setPinned(slotsFromPinned(found.pinned_medals));
           await refreshMedals(found.id);
           try {
             const [fr, gl] = await Promise.all([
@@ -222,7 +223,7 @@ export default function ProfileView({ username }: Props) {
         }
 
         setProfile(sess.profile);
-        setPinned(readPinned(sess.profile.id));
+        setPinned(slotsFromPinned(sess.profile.pinned_medals));
         await refreshMedals(sess.user.$id);
         try {
           const [fr, gl] = await Promise.all([
@@ -263,6 +264,22 @@ export default function ProfileView({ username }: Props) {
     () => tierCounts(catalog, unlockedIds),
     [catalog, unlockedIds],
   );
+
+  const recentActivity = useMemo(() => {
+    const rows = [...userMedals]
+      .sort((a, b) => {
+        const ta = Date.parse(a.unlocked_at || "") || 0;
+        const tb = Date.parse(b.unlocked_at || "") || 0;
+        return tb - ta;
+      })
+      .slice(0, 8)
+      .map((um) => {
+        const medal = catalog.find((c) => c.id === um.medal_id);
+        return { um, medal };
+      })
+      .filter((row) => row.medal);
+    return rows;
+  }, [userMedals, catalog]);
 
   // Friendship relative to the signed-in viewer (for Add Friend / Friends ✓).
   const [viewerFriends, setViewerFriends] = useState<FriendRow[]>([]);
@@ -317,7 +334,6 @@ export default function ProfileView({ username }: Props) {
       if (editAvatar) {
         const file = await avatarFileFromPool(editAvatar);
         next = await uploadAvatar(clients, profile.id, file);
-        // Signature Look / Face Forward
         try {
           await requestMedalAward(clients, "sys_set_avatar");
         } catch {
@@ -325,7 +341,6 @@ export default function ProfileView({ username }: Props) {
         }
       }
 
-      // New Identity / Identity Sync
       if (name || bio) {
         try {
           await requestMedalAward(clients, "sys_profile_bio");
@@ -381,26 +396,33 @@ export default function ProfileView({ username }: Props) {
     }
   }
 
-  async function handleSignOut() {
-    if (!clients) return;
-    setBusy(true);
-    try {
-      await signOut(clients);
-      setSession(null);
-      router.push("/");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-out failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function setPinnedSlot(index: number, medalId: string | null) {
-    if (!profile || !isOwn) return;
+  async function setPinnedSlot(index: number, medalId: string | null) {
+    if (!profile || !isOwn || !clients || !session) return;
     const next = [...pinned] as PinnedSlot[];
     next[index] = medalId;
+    // Avoid duplicates across slots
+    for (let i = 0; i < next.length; i++) {
+      if (i !== index && next[i] && next[i] === medalId) next[i] = null;
+    }
     setPinned(next);
-    writePinned(profile.id, next);
+    const ids = next.filter((id): id is string => Boolean(id)).slice(0, 3);
+    setPinBusy(true);
+    try {
+      const updated = await updateProfile(clients, profile.id, {
+        pinned_medals: ids,
+      });
+      setProfile(updated);
+      setSession({ user: session.user, profile: updated });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not save pinned Medals — ensure Appwrite pinned_medals exists",
+      );
+      setPinned(slotsFromPinned(profile.pinned_medals));
+    } finally {
+      setPinBusy(false);
+    }
   }
 
   const filteredFriends = useMemo(() => {
@@ -412,6 +434,8 @@ export default function ProfileView({ username }: Props) {
       return name.toLowerCase().includes(q);
     });
   }, [friends, friendSearch]);
+
+  const squadPreview = friends.slice(0, 6);
 
   if (load === "loading") {
     return (
@@ -497,14 +521,20 @@ export default function ProfileView({ username }: Props) {
         <div className="mx-auto max-w-5xl px-5 pb-16 md:px-8">
           <div className="profile-hero">
             <div className="profile-avatar-wrap">
-              {profile.avatar_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={profile.avatar_url} alt="" className="profile-avatar" />
-              ) : (
-                <div className="profile-avatar profile-avatar--fallback">
-                  {display.slice(0, 1).toUpperCase()}
-                </div>
-              )}
+              <div className="profile-avatar-backdrop">
+                {profile.avatar_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={profile.avatar_url}
+                    alt=""
+                    className="profile-avatar"
+                  />
+                ) : (
+                  <div className="profile-avatar profile-avatar--fallback">
+                    {display.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+              </div>
               <span
                 className={`profile-status-badge status-${status}`}
                 title={STATUS_LABEL[status]}
@@ -551,14 +581,6 @@ export default function ProfileView({ username }: Props) {
                     >
                       Share Profile Link
                     </button>
-                    <button
-                      type="button"
-                      className="profile-ghost-btn"
-                      onClick={handleSignOut}
-                      disabled={busy}
-                    >
-                      Sign out
-                    </button>
                   </>
                 ) : session ? (
                   <>
@@ -594,8 +616,9 @@ export default function ProfileView({ username }: Props) {
                   </Link>
                 )}
               </div>
-              {(shareHint || friendAction || messageStub) && (
+              {(shareHint || friendAction || messageStub || error) && (
                 <p className="mt-3 text-sm text-[#A5B4FC]" role="status">
+                  {error ? <span className="text-[#FF4D6A]">{error}</span> : null}
                   {shareHint}
                   {friendAction}
                   {messageStub
@@ -659,15 +682,29 @@ export default function ProfileView({ username }: Props) {
           <div className="profile-tab-panel" role="tabpanel">
             {tab === "overview" && (
               <section>
-                <h2
-                  className="text-lg font-bold text-[#F8FAFC]"
-                  style={{ fontFamily: "var(--font-display)" }}
-                >
-                  Pinned showcase
-                </h2>
-                <p className="mt-1 text-sm text-[#94A3B8]">
-                  Three Medal slots{isOwn ? " — pick from your unlocks (stored locally until a profile field lands)." : "."}
-                </p>
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h2
+                      className="text-lg font-bold text-[#F8FAFC]"
+                      style={{ fontFamily: "var(--font-display)" }}
+                    >
+                      Pinned showcase
+                    </h2>
+                    <p className="mt-1 text-sm text-[#94A3B8]">
+                      Feature your proudest unlocks on your public Vexis card.
+                    </p>
+                  </div>
+                  {isOwn && (
+                    <button
+                      type="button"
+                      className="profile-ghost-btn"
+                      onClick={() => setEditShowcase((v) => !v)}
+                      disabled={pinBusy}
+                    >
+                      {editShowcase ? "Done" : "Edit Showcase"}
+                    </button>
+                  )}
+                </div>
                 <div className="profile-pinned-grid">
                   {pinned.map((medalId, i) => {
                     const medal = medalId
@@ -677,14 +714,13 @@ export default function ProfileView({ username }: Props) {
                       <div key={i} className="profile-pinned-slot">
                         {medal ? (
                           <>
-                            <div
+                            <MedalBadge
+                              medalId={medal.id}
+                              iconName={medal.icon_name}
+                              tier={medal.tier}
+                              size={22}
                               className="profile-pinned-icon"
-                              style={{
-                                borderColor: MEDAL_TIER_COLORS[medal.tier],
-                              }}
-                            >
-                              {medal.icon_name.slice(0, 1).toUpperCase()}
-                            </div>
+                            />
                             <p className="profile-pinned-title">{medal.title}</p>
                             <p className="profile-pinned-meta">
                               {medal.vx_value} VX · {medal.tier}
@@ -693,14 +729,15 @@ export default function ProfileView({ username }: Props) {
                         ) : (
                           <p className="text-sm text-[#64748B]">Empty slot</p>
                         )}
-                        {isOwn && (
+                        {isOwn && editShowcase && (
                           <select
                             className="profile-pinned-select"
                             value={medalId ?? ""}
                             onChange={(e) =>
-                              setPinnedSlot(i, e.target.value || null)
+                              void setPinnedSlot(i, e.target.value || null)
                             }
                             aria-label={`Pinned Medal slot ${i + 1}`}
+                            disabled={pinBusy}
                           >
                             <option value="">— empty —</option>
                             {[...unlockedIds].map((id) => {
@@ -717,6 +754,143 @@ export default function ProfileView({ username }: Props) {
                       </div>
                     );
                   })}
+                </div>
+
+                <div className="profile-overview-grid">
+                  <div className="profile-overview-activity">
+                    <h3
+                      className="text-base font-bold text-[#F8FAFC]"
+                      style={{ fontFamily: "var(--font-display)" }}
+                    >
+                      Recent Activity
+                    </h3>
+                    <p className="mt-1 text-sm text-[#94A3B8]">
+                      Latest Medal unlocks and milestones.
+                    </p>
+                    {recentActivity.length === 0 ? (
+                      <div className="profile-empty mt-4">
+                        No unlocks yet
+                        {isOwn ? " — boot the console or set an avatar." : "."}
+                      </div>
+                    ) : (
+                      <ul className="profile-activity-list">
+                        {recentActivity.map(({ um, medal }) => (
+                          <li key={um.id} className="profile-activity-row">
+                            <MedalBadge
+                              medalId={medal!.id}
+                              iconName={medal!.icon_name}
+                              tier={medal!.tier}
+                              size={16}
+                              className="profile-activity-badge"
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-semibold text-[#F8FAFC]">
+                                Unlocked {medal!.title}
+                              </span>
+                              <span className="font-mono text-xs text-[#64748B]">
+                                +{medal!.vx_value} VX
+                                {um.unlocked_at
+                                  ? ` · ${formatActivityWhen(um.unlocked_at)}`
+                                  : ""}
+                              </span>
+                            </span>
+                          </li>
+                        ))}
+                        {profile.created_at && (
+                          <li className="profile-activity-row is-milestone">
+                            <span className="profile-activity-milestone" aria-hidden>
+                              ◆
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-semibold text-[#F8FAFC]">
+                                Joined Vexis
+                              </span>
+                              <span className="font-mono text-xs text-[#64748B]">
+                                {formatActivityWhen(profile.created_at)}
+                              </span>
+                            </span>
+                          </li>
+                        )}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="profile-overview-squad">
+                    <h3
+                      className="text-base font-bold text-[#F8FAFC]"
+                      style={{ fontFamily: "var(--font-display)" }}
+                    >
+                      Squad
+                    </h3>
+                    <p className="mt-1 text-sm text-[#94A3B8]">
+                      Friends on this card.
+                    </p>
+                    {squadPreview.length === 0 ? (
+                      <div className="profile-empty mt-4 profile-squad-empty">
+                        <p className="font-semibold text-[#F8FAFC]">
+                          Build Your Squad
+                        </p>
+                        <p className="mt-1 text-sm text-[#94A3B8]">
+                          Link up with friends to party and share VX climbs.
+                        </p>
+                        {isOwn && (
+                          <button
+                            type="button"
+                            className="vx-cta mt-4 !px-3.5 !py-2 !text-[0.78rem]"
+                            onClick={() => setTab("friends")}
+                          >
+                            Find Friends
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <ul className="profile-squad-list">
+                        {squadPreview.map((f) => {
+                          const peer = f.peer;
+                          const name =
+                            peer?.display_name || peer?.username || "Player";
+                          const href = peer?.username
+                            ? `/profile/${encodeURIComponent(peer.username)}`
+                            : undefined;
+                          const row = (
+                            <>
+                              <span className="profile-friend-avatar" aria-hidden>
+                                {peer?.avatar_url ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={peer.avatar_url} alt="" />
+                                ) : (
+                                  name.slice(0, 1).toUpperCase()
+                                )}
+                              </span>
+                              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#F8FAFC]">
+                                {name}
+                              </span>
+                            </>
+                          );
+                          return (
+                            <li key={f.friendship.id}>
+                              {href ? (
+                                <Link href={href} className="profile-squad-row">
+                                  {row}
+                                </Link>
+                              ) : (
+                                <div className="profile-squad-row">{row}</div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {isOwn && squadPreview.length > 0 && (
+                      <button
+                        type="button"
+                        className="profile-ghost-btn mt-3 w-full"
+                        onClick={() => setTab("friends")}
+                      >
+                        Find Friends
+                      </button>
+                    )}
+                  </div>
                 </div>
               </section>
             )}

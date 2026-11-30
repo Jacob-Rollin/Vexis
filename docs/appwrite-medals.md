@@ -43,6 +43,7 @@ Defaults: `vx_score = 0`, `sync_level = 1`. Only the `awardMedal` Function mutat
 | `vx_score` | integer | no | `0` | Cumulative VX; Function-only writes |
 | `sync_level` | integer | no | `1` | Derived in Function |
 | `bio` | string(280) | no | — | Optional profile bio (Identity Sync Medal) |
+| `pinned_medals` | string[] (size 64) | no | — | Up to 3 Medal catalog ids on the public gamer card (owner writes) |
 
 ---
 
@@ -123,7 +124,7 @@ Game-tied Medals (`unlock_type: game`) are schema-ready; out of v1 until stable 
 ## Setup
 
 ```bash
-# Extend profiles + create collections (idempotent)
+# Extend profiles (vx_score / sync_level / bio / pinned_medals) + collections
 ./appwrite/medals/setup-medals.sh
 
 # Seed catalog documents
@@ -134,3 +135,5 @@ Game-tied Medals (`unlock_type: game`) are schema-ready; out of v1 until stable 
 ```
 
 Requires `APPWRITE_API_KEY` with databases + functions scopes (or `appwrite login`).
+
+**Pinned showcase:** re-run `setup-medals.sh` (no `--seed` needed) to add `profiles.pinned_medals` string-array if the project already had Medals schema.

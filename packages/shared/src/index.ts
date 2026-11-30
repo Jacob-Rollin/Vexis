@@ -126,6 +126,9 @@ export type { AwardMedalResult } from "./medals/api";
 export { MedalToast } from "./components/MedalToast";
 export type { MedalToastProps } from "./components/MedalToast";
 
+export { MedalBadge, resolveMedalIcon } from "./components/MedalBadge";
+export type { MedalBadgeProps } from "./components/MedalBadge";
+
 export { VxProfileHeader } from "./components/VxProfileHeader";
 export type { VxProfileHeaderProps } from "./components/VxProfileHeader";
 

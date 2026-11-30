@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Vexis — Medals & VX schema + optional seed (idempotent)
 #
-# Extends profiles with vx_score / sync_level / bio, creates medals_catalog +
-# user_medals, and optionally seeds the 16 system Medals from seed.json.
+# Extends profiles with vx_score / sync_level / bio / pinned_medals, creates
+# medals_catalog + user_medals, and optionally seeds the 16 system Medals.
 #
 # Usage:
 #   ./appwrite/medals/setup-medals.sh
@@ -229,12 +229,14 @@ mk_index() {
 }
 
 extend_profiles() {
-  log "Extending profiles with vx_score / sync_level / bio"
+  log "Extending profiles with vx_score / sync_level / bio / pinned_medals"
   # CLI requires explicit --required true|false; defaults need optional attrs
   int_attr profiles vx_score --required false --min 0 --xdefault 0
   int_attr profiles sync_level --required false --min 1 --xdefault 1
   str_attr profiles bio 280 --required false
-  wait_attrs profiles vx_score sync_level bio
+  # Array of Medal catalog ids (max 3 enforced in app) for public showcase
+  str_attr profiles pinned_medals 64 --required false --array true
+  wait_attrs profiles vx_score sync_level bio pinned_medals
 }
 
 bootstrap_medals_catalog() {

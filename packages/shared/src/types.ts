@@ -24,6 +24,8 @@ export interface Profile {
   vx_score: number;
   /** Math.floor(vx_score / 250) + 1 — Function-maintained. */
   sync_level: number;
+  /** Up to 3 featured Medal catalog ids on the public gamer card. */
+  pinned_medals: string[];
   created_at?: string;
   updated_at?: string;
 }

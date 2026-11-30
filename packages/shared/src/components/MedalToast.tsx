@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import type { MedalCatalogEntry, MedalTier } from "../types";
 import { MEDAL_INDIGO, MEDAL_TIER_COLORS } from "../medals/catalog";
+import { MedalBadge } from "./MedalBadge";
 
 export type MedalToastProps = {
   medal: MedalCatalogEntry;
@@ -110,12 +111,13 @@ export function MedalToast({
       }
     >
       <div className="medal-toast-glow" aria-hidden />
-      <div
+      <MedalBadge
+        medalId={medal.id}
+        iconName={medal.icon_name}
+        tier={medal.tier}
+        size={20}
         className={`medal-toast-icon${medal.tier === "apex" ? " is-apex" : ""}`}
-        aria-hidden
-      >
-        <span className="medal-toast-glyph">{medal.icon_name.slice(0, 1).toUpperCase()}</span>
-      </div>
+      />
       <div className="medal-toast-body">
         <p className="medal-toast-kicker">Medal unlocked · {TIER_LABEL[medal.tier]}</p>
         <p className="medal-toast-title">{medal.title}</p>
