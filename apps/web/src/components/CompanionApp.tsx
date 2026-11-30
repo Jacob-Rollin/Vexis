@@ -91,12 +91,12 @@ export default function CompanionApp() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
-      <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-white/90 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(9,9,11,0.92)] backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-5 md:gap-5 md:px-8">
           <a href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Vexis home">
-            <VexisLogo variant="light" layout="mark" size="sm" />
+            <VexisLogo variant="dark" layout="mark" size="sm" />
             <span
-              className="text-[1.05rem] font-bold tracking-tight text-[var(--vx)]"
+              className="text-[1.05rem] font-bold tracking-tight text-[#F8FAFC]"
               style={{ fontFamily: "var(--font-display)" }}
             >
               Vexis
@@ -104,14 +104,14 @@ export default function CompanionApp() {
           </a>
 
           <nav
-            className="ml-auto hidden items-center gap-5 text-[0.78rem] font-semibold text-[var(--muted)] lg:flex"
+            className="ml-auto hidden items-center gap-5 text-[0.78rem] font-semibold text-[#94A3B8] lg:flex"
             aria-label="Primary"
           >
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="transition hover:text-[var(--text)]"
+                className="transition hover:text-[#F8FAFC]"
               >
                 {link.label}
               </Link>
@@ -130,13 +130,13 @@ export default function CompanionApp() {
                 session={session}
                 onSessionChange={setSession}
                 avatarFallbackSrc={DEFAULT_POOL_AVATAR}
-                tone="light"
+                tone="console"
               />
             ) : (
               <>
                 <button
                   type="button"
-                  className="vx-ghost"
+                  className="vx-ghost !border-white/20 !text-[#E2E8F0] hover:!border-indigo-400/55 hover:!text-white"
                   onClick={() => openAuth("sign-in")}
                   disabled={load === "loading"}
                 >
@@ -144,7 +144,7 @@ export default function CompanionApp() {
                 </button>
                 <button
                   type="button"
-                  className="vx-ghost hidden !border-[var(--vx)] !text-[var(--vx-deep)] md:inline-flex"
+                  className="vx-ghost hidden !border-indigo-400/55 !text-[#C7D2FE] md:inline-flex"
                   onClick={() => openAuth("sign-up")}
                   disabled={load === "loading"}
                 >
@@ -155,14 +155,14 @@ export default function CompanionApp() {
           </div>
         </div>
         <nav
-          className="flex gap-4 overflow-x-auto border-t border-[var(--line)] px-5 py-2 text-[0.72rem] font-semibold text-[var(--muted)] lg:hidden"
+          className="flex gap-4 overflow-x-auto border-t border-white/10 px-5 py-2 text-[0.72rem] font-semibold text-[#94A3B8] lg:hidden"
           aria-label="Sections"
         >
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
               href={link.href}
-              className="shrink-0 transition hover:text-[var(--text)]"
+              className="shrink-0 transition hover:text-[#F8FAFC]"
             >
               {link.label}
             </Link>
@@ -383,7 +383,7 @@ export default function CompanionApp() {
 
       <VexisFooter
         id="legal"
-        variant="light"
+        variant="dark"
         version={VEXIS_DESKTOP_VERSION}
         downloadHref={DESKTOP_DOWNLOAD_URL}
         signedIn={Boolean(session?.user)}
