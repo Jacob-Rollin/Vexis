@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AuthSession } from "@retro-gaming/shared";
+import { setUiSfxMuted, type AuthSession } from "@retro-gaming/shared";
 import { formatGamertag } from "../lib/identity";
 import ControllersPanel from "../components/ControllersPanel";
 
@@ -82,7 +82,12 @@ export default function SettingsScreen({
     setNotice(null);
     try {
       const next = await window.retroConsole?.settings?.set(partial);
-      if (next) setSettings(next);
+      if (next) {
+        setSettings(next);
+        if (typeof next.muteBootSound === "boolean") {
+          setUiSfxMuted(next.muteBootSound);
+        }
+      }
       setNotice("Saved.");
       if (partial.emulatorPath?.trim()) {
         onMedalUnlock?.("sys_emulator_path");
@@ -231,13 +236,14 @@ export default function SettingsScreen({
                       void patch({ muteBootSound: e.target.checked })
                     }
                   />
-                  <span>Mute boot sound</span>
+                  <span>Mute UI sounds</span>
                 </label>
                 <p className="mt-2 text-xs text-console-dim">
                   Default is on for a console-style experience. B / Circle and Esc
                   are Back within the UI only — they never leave fullscreen.
                   Use this screen (or F11 on keyboard) if you need windowed.
-                  Boot splash uses a soft hum/chime (Sound A); mute it here.
+                  UI sounds cover boot hum/chime and navigation cues (move,
+                  confirm, back, Guide/modals).
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button

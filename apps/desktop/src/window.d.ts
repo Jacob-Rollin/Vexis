@@ -34,6 +34,7 @@ type DesktopSettings = {
   emulatorArgs: string;
   libraryFolders: string[];
   setupComplete: boolean;
+  /** Mute boot Sound A + navigation UI SFX (Display). */
   muteBootSound: boolean;
 };
 

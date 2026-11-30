@@ -14,7 +14,8 @@
     "./appwrite/social": "./src/appwrite/social.ts",
     "./supabase": "./src/supabase/client.ts",
     "./hooks/useGamepad": "./src/hooks/useGamepad.ts",
-    "./components/VexisLogo": "./src/components/VexisLogo.tsx"
+    "./components/VexisLogo": "./src/components/VexisLogo.tsx",
+    "./audio/uiSfx": "./src/audio/uiSfx.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

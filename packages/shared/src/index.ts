@@ -134,3 +134,12 @@ export type {
   MedalsShowcaseProps,
   MedalsFilter,
 } from "./components/MedalsShowcase";
+
+export {
+  playUiSfx,
+  playUiSfxForMove,
+  setUiSfxMuted,
+  getUiSfxMuted,
+  setUiSfxRespectReducedMotion,
+} from "./audio/uiSfx";
+export type { UiSfxKind } from "./audio/uiSfx";

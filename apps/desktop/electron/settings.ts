@@ -21,7 +21,10 @@ export type DesktopSettings = {
    * Cleared when the user resets setup from Settings.
    */
   setupComplete: boolean;
-  /** Mute boot Sound A (soft hum/chime) on splash. */
+  /**
+   * Mute console UI audio: boot Sound A (hum/chime) + navigation SFX.
+   * Display → Mute UI sounds.
+   */
   muteBootSound: boolean;
 };
 
@@ -99,6 +102,9 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
   }
   if (typeof next.setupComplete !== "boolean") {
     next.setupComplete = DEFAULTS.setupComplete;
+  }
+  if (typeof next.muteBootSound !== "boolean") {
+    next.muteBootSound = DEFAULTS.muteBootSound;
   }
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
   fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2), "utf8");

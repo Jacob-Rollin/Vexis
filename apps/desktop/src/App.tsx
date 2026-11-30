@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { getSession, VexisLogo, type AuthSession } from "@retro-gaming/shared";
+import {
+  getSession,
+  setUiSfxMuted,
+  VexisLogo,
+  type AuthSession,
+} from "@retro-gaming/shared";
 import AuthScreen from "./AuthScreen";
 import ConsoleShell from "./ConsoleShell";
 import UpdatePrompt from "./UpdatePrompt";
@@ -74,6 +79,10 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
+    // Apply Display mute before profile picker / shell pad SFX fire.
+    void window.retroConsole?.settings?.get().then((s) => {
+      if (!cancelled) setUiSfxMuted(Boolean(s?.muteBootSound));
+    });
     (async () => {
       const clients = getAppwrite();
       if (!clients) {

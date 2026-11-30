@@ -9,8 +9,10 @@ import {
   createGameSession,
   endGameSession,
   padHintLabels,
+  playUiSfx,
   searchGamesLibrary,
   signOut,
+  setUiSfxMuted,
   updateProfile,
   useGamepadNavigation,
   VexisLogo,
@@ -125,6 +127,17 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   const refreshLibrary = useCallback(async () => {
     const list = (await window.retroConsole?.library?.list()) ?? [];
     setGames(list);
+  }, []);
+
+  // Share mute with boot Sound A (`muteBootSound` / Display → Mute UI sounds).
+  useEffect(() => {
+    let cancelled = false;
+    void window.retroConsole?.settings?.get().then((s) => {
+      if (!cancelled) setUiSfxMuted(Boolean(s?.muteBootSound));
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -302,18 +315,37 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
 
   const openSettings = useCallback((category: SettingsCategory = "account") => {
     setSettingsCategory(category);
-    setSettingsOpen(true);
+    setSettingsOpen((wasOpen) => {
+      if (!wasOpen) playUiSfx("modalOpen");
+      return true;
+    });
     setMenuOpen(false);
-    setGuideOpen(false);
+    setGuideOpen((wasOpen) => {
+      if (wasOpen) playUiSfx("guideClose");
+      return false;
+    });
     setGuideShowFriends(false);
   }, []);
 
+  const closeSettings = useCallback(() => {
+    setSettingsOpen((wasOpen) => {
+      if (wasOpen) playUiSfx("modalClose");
+      return false;
+    });
+  }, []);
+
   const openGuide = useCallback((opts?: { friends?: boolean }) => {
-    setSettingsOpen(false);
+    setSettingsOpen((wasOpen) => {
+      if (wasOpen) playUiSfx("modalClose");
+      return false;
+    });
     setMenuOpen(false);
     setSelected(null);
     setGuideShowFriends(Boolean(opts?.friends));
-    setGuideOpen(true);
+    setGuideOpen((wasOpen) => {
+      if (!wasOpen) playUiSfx("guideOpen");
+      return true;
+    });
     const idx = PRIMARY_MENU.findIndex((item) => item.id === "friends");
     if (idx >= 0) menuIndexRef.current = idx;
     setHint(opts?.friends ? "Friends" : "Guide");
@@ -363,7 +395,10 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     setGuideOpen(false);
     setGuideShowFriends(false);
     setMenuOpen(false);
-    setSettingsOpen(false);
+    setSettingsOpen((wasOpen) => {
+      if (wasOpen) playUiSfx("modalClose");
+      return false;
+    });
   }, []);
 
   const addFolder = useCallback(async () => {
@@ -396,17 +431,27 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         return;
       }
       if (id === "settings") {
-        setGuideOpen(false);
+        setGuideOpen((wasOpen) => {
+          if (wasOpen) playUiSfx("guideClose");
+          return false;
+        });
         setGuideShowFriends(false);
         setSelected(null);
+        // openSettings closes Guide + plays modalOpen / guideClose as needed.
         openSettings("account");
         setHint("Settings");
         return;
       }
       if (id === "scan") {
-        setGuideOpen(false);
+        setGuideOpen((wasOpen) => {
+          if (wasOpen) playUiSfx("guideClose");
+          return false;
+        });
         setGuideShowFriends(false);
-        setSettingsOpen(false);
+        setSettingsOpen((wasOpen) => {
+          if (wasOpen) playUiSfx("modalClose");
+          return false;
+        });
         setSelected(null);
         setHint("Scan library folder");
         void addFolder();
@@ -464,6 +509,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     },
     onBack: () => {
       if (wizardOpen || oskTarget) return;
+      // B already plays "back" in useGamepadNavigation — don't stack close cues.
       if (guideOpen) {
         closeGuide();
         return;
@@ -492,9 +538,11 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     onGuide: () => {
       if (wizardOpen || settingsOpen || oskTarget) return;
       if (guideOpen) {
+        playUiSfx("guideClose");
         closeGuide();
         return;
       }
+      // openGuide plays guideOpen when transitioning closed → open.
       openGuide();
     },
     onShoulderLeft: () => {
@@ -746,8 +794,15 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
               aria-label="Account"
               aria-expanded={menuOpen}
               onClick={() => {
-                setMenuOpen((v) => !v);
-                setGuideOpen(false);
+                setMenuOpen((v) => {
+                  const next = !v;
+                  playUiSfx(next ? "modalOpen" : "modalClose");
+                  return next;
+                });
+                setGuideOpen((wasOpen) => {
+                  if (wasOpen) playUiSfx("guideClose");
+                  return false;
+                });
                 setGuideShowFriends(false);
               }}
             >
@@ -771,7 +826,10 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
             <AccountMenu
               open={menuOpen}
               session={session}
-              onClose={() => setMenuOpen(false)}
+              onClose={() => {
+                setMenuOpen(false);
+                playUiSfx("modalClose");
+              }}
               onSessionChange={onSessionChange}
               onOpenProfile={() => goNav("account")}
               onOpenSettings={() => openSettings("account")}
@@ -870,7 +928,10 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         hasNowPlaying={Boolean(nowPlaying)}
         hotkeyHint={guideHotkeyHint}
         showFriends={guideShowFriends}
-        onClose={closeGuide}
+        onClose={() => {
+          playUiSfx("guideClose");
+          closeGuide();
+        }}
         onCloseGame={() => void closeGameFromGuide()}
         onInviteFriends={() => {
           setGuideShowFriends(true);
@@ -908,7 +969,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
 
       <SettingsScreen
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={closeSettings}
         session={session}
         fullscreen={fullscreen}
         onToggleFullscreen={() => {
