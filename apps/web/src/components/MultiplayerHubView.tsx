@@ -4,9 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   VexisAvatar,
+  getSession,
   listActiveGameSessions,
   listProfilesByIds,
+  type AuthSession,
   type GameSession,
+  type JoinMethod,
   type Profile,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
@@ -17,12 +20,12 @@ const STEPS = [
   {
     n: "01",
     title: "Sign in",
-    body: "Use the same Appwrite account on web and Windows so friends and presence stay in sync.",
+    body: "Use the same Vexis account on web and Windows so friends, avatars, and live status stay in sync.",
   },
   {
     n: "02",
     title: "Launch on desktop",
-    body: "Open a game in Vexis for Windows — party stubs register as active game sessions.",
+    body: "Open any game in Vexis for Windows and start a co-op session directly from the Guide overlay.",
   },
   {
     n: "03",
@@ -31,17 +34,23 @@ const STEPS = [
   },
 ] as const;
 
+const JOIN_METHOD_LABEL: Record<JoinMethod, string> = {
+  webrtc_stream: "WebRTC Stream",
+  parsec: "Parsec Room",
+  retroarch_netplay: "RetroArch Netplay",
+};
+
 type LobbyRow = {
   session: GameSession;
   host: Profile | null;
 };
 
 /**
- * Multiplayer hub — 3-step flow + live Appwrite lobbies when `game_sessions`
- * has active rows; otherwise a polished empty state (no broken UI).
+ * Multiplayer hub — 3-step flow + live open lobbies when sessions exist.
  */
 export default function MultiplayerHubView() {
   const [rows, setRows] = useState<LobbyRow[]>([]);
+  const [session, setSession] = useState<AuthSession | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "unavailable">(
     "loading",
   );
@@ -55,8 +64,12 @@ export default function MultiplayerHubView() {
         return;
       }
       try {
-        const sessions = await listActiveGameSessions(clients, 24);
+        const [sessions, auth] = await Promise.all([
+          listActiveGameSessions(clients, 24),
+          getSession(clients).catch(() => null),
+        ]);
         if (cancelled) return;
+        if (!cancelled) setSession(auth);
         if (sessions.length === 0) {
           setRows([]);
           setLoadState("ready");
@@ -69,9 +82,9 @@ export default function MultiplayerHubView() {
         const byId = new Map(hosts.map((p) => [p.id, p]));
         if (!cancelled) {
           setRows(
-            sessions.map((session) => ({
-              session,
-              host: byId.get(session.host_id) ?? null,
+            sessions.map((lobby) => ({
+              session: lobby,
+              host: byId.get(lobby.host_id) ?? null,
             })),
           );
           setLoadState("ready");
@@ -95,16 +108,22 @@ export default function MultiplayerHubView() {
           <p className="hub-eyebrow">Multiplayer</p>
           <h1>Couch co-op that stays on screen.</h1>
           <p className="hub-lede">
-            Presence, invites, and party stubs ride Appwrite — the living-room
-            session still launches from the Windows console.
+            See when friends go live, send instant co-op invites from your
+            console overlay, and jump into shared sessions from anywhere.
           </p>
           <div className="hub-cta-row">
             <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta">
               Get Vexis
             </a>
-            <Link href="/signup" className="vx-ghost">
-              Create account
-            </Link>
+            {session ? (
+              <Link href="/profile" className="vx-ghost">
+                My Profile
+              </Link>
+            ) : (
+              <Link href="/signup" className="vx-ghost">
+                Create account
+              </Link>
+            )}
           </div>
         </header>
 
@@ -126,20 +145,19 @@ export default function MultiplayerHubView() {
         <section className="hub-section" aria-labelledby="mp-lobbies">
           <h2 id="mp-lobbies">Open lobbies</h2>
           <p className="hub-section-lede">
-            Active rows from Appwrite <code>game_sessions</code>. Host a party
-            from the desktop Guide to appear here.
+            Live co-op sessions hosted by players across Vexis right now.
           </p>
 
           {loadState === "loading" ? (
             <div className="hub-empty">
-              <p>Checking Appwrite for live sessions…</p>
+              <p>Checking for live sessions…</p>
             </div>
           ) : loadState === "unavailable" ? (
             <div className="hub-empty hub-empty--stub">
               <p className="hub-empty-title">Companion not linked</p>
               <p>
-                Set <code>NEXT_PUBLIC_APPWRITE_*</code> env vars to list lobbies.
-                Meanwhile, download the Windows build and host from Guide.
+                Connect the companion backend to list lobbies. Meanwhile,
+                download the Windows build and host from Guide.
               </p>
               <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta">
                 Download for Windows
@@ -149,9 +167,8 @@ export default function MultiplayerHubView() {
             <div className="hub-empty hub-empty--stub">
               <p className="hub-empty-title">No open lobbies right now</p>
               <p>
-                Party Host medals unlock when you host from the console. Lobbies
-                will show title, host, and join method as soon as a session is
-                active.
+                Host from the console Guide to appear here. Lobbies show title,
+                host, system, and join method as soon as a session is live.
               </p>
               <div className="hub-cta-row">
                 <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta">
@@ -164,47 +181,68 @@ export default function MultiplayerHubView() {
             </div>
           ) : (
             <ul className="mp-lobby-grid">
-              {rows.map(({ session, host }) => (
-                <li key={session.id} className="mp-lobby-card">
-                  <div className="mp-lobby-top">
-                    <VexisAvatar
-                      src={host?.avatar_url}
-                      name={host?.display_name || host?.username || "Host"}
-                      size="sm"
-                      showStatus
-                      status="in_game"
-                      alt=""
-                    />
-                    <div>
-                      <strong>{session.title || "Party session"}</strong>
-                      <p>
-                        {host ? (
-                          <Link
-                            href={`/profile/${encodeURIComponent(host.username)}`}
-                          >
-                            @{host.username}
-                          </Link>
-                        ) : (
-                          "Host online"
-                        )}
-                      </p>
+              {rows.map(({ session: lobby, host }) => {
+                const consoleLabel =
+                  host?.current_console?.trim() || null;
+                const joinLabel =
+                  JOIN_METHOD_LABEL[lobby.join_method] ??
+                  lobby.join_method.replace(/_/g, " ");
+                return (
+                  <li key={lobby.id} className="mp-lobby-card">
+                    <div className="mp-lobby-badges">
+                      {consoleLabel ? (
+                        <span className="mp-lobby-system">{consoleLabel}</span>
+                      ) : null}
+                      <span className="mp-lobby-live" aria-label="Live">
+                        <span className="mp-lobby-live-dot" aria-hidden>
+                          ●
+                        </span>{" "}
+                        LIVE
+                      </span>
                     </div>
-                  </div>
-                  <dl className="mp-lobby-meta">
-                    <div>
-                      <dt>Join</dt>
-                      <dd>{session.join_method.replace(/_/g, " ")}</dd>
+                    <div className="mp-lobby-top">
+                      <VexisAvatar
+                        src={host?.avatar_url}
+                        name={host?.display_name || host?.username || "Host"}
+                        size="sm"
+                        showStatus
+                        status="in_game"
+                        alt=""
+                      />
+                      <div>
+                        <strong>{lobby.title || "Party session"}</strong>
+                        <p>
+                          {host ? (
+                            <Link
+                              href={`/profile/${encodeURIComponent(host.username)}`}
+                            >
+                              @{host.username}
+                            </Link>
+                          ) : (
+                            "Host online"
+                          )}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <dt>Seats</dt>
-                      <dd>{session.max_players}</dd>
-                    </div>
-                  </dl>
-                  <p className="mp-lobby-hint">
-                    Join from the Vexis desktop Guide — web is discovery only.
-                  </p>
-                </li>
-              ))}
+                    <dl className="mp-lobby-meta">
+                      <div>
+                        <dt>Join</dt>
+                        <dd>{joinLabel}</dd>
+                      </div>
+                      <div>
+                        <dt>Seats</dt>
+                        <dd>{lobby.max_players}</dd>
+                      </div>
+                    </dl>
+                    <a
+                      href={`vexis://join/${lobby.id}`}
+                      className="vx-cta mp-lobby-join"
+                    >
+                      Open in Vexis
+                    </a>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
