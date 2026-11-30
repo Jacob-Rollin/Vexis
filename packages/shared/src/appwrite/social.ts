@@ -508,6 +508,36 @@ export async function listFriends(
   });
 }
 
+/** Existing friendship between two users (either direction), if any. */
+async function findFriendshipBetween(
+  clients: AppwriteClients,
+  userA: string,
+  userB: string,
+): Promise<Friendship | null> {
+  const [aAsRequester, bAsRequester] = await Promise.all([
+    clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.friendships,
+      [
+        Query.equal("requester_id", userA),
+        Query.equal("addressee_id", userB),
+        Query.limit(1),
+      ],
+    ),
+    clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.friendships,
+      [
+        Query.equal("requester_id", userB),
+        Query.equal("addressee_id", userA),
+        Query.limit(1),
+      ],
+    ),
+  ]);
+  const doc = aAsRequester.documents[0] ?? bAsRequester.documents[0];
+  return doc ? mapFriendship(doc) : null;
+}
+
 export async function sendFriendRequest(
   clients: AppwriteClients,
   requesterId: string,
@@ -517,6 +547,19 @@ export async function sendFriendRequest(
   if (!peer) throw new Error("No player found with that username.");
   if (peer.id === requesterId) {
     throw new Error("You cannot friend yourself.");
+  }
+
+  // Guard duplicates — reuse existing pending instead of a second row.
+  const existing = await findFriendshipBetween(clients, requesterId, peer.id);
+  if (existing) {
+    if (existing.status === "accepted") {
+      throw new Error("You are already friends with this player.");
+    }
+    if (existing.status === "blocked") {
+      throw new Error("Unable to send a friend request to this player.");
+    }
+    // pending — return the existing row (outgoing or incoming).
+    return existing;
   }
 
   const doc = await clients.databases.createDocument(
@@ -544,6 +587,34 @@ export async function respondToFriendRequest(
     { status },
   );
   return mapFriendship(doc);
+}
+
+/**
+ * Cancel an outgoing pending friend request (sender only).
+ * Deletes the friendship doc so a later invite can create a fresh pending row.
+ */
+export async function cancelFriendRequest(
+  clients: AppwriteClients,
+  friendshipId: string,
+  requesterId: string,
+): Promise<void> {
+  const doc = await clients.databases.getDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.friendships,
+    friendshipId,
+  );
+  const friendship = mapFriendship(doc);
+  if (friendship.requester_id !== requesterId) {
+    throw new Error("Only the sender can cancel this request.");
+  }
+  if (friendship.status !== "pending") {
+    throw new Error("Only pending requests can be cancelled.");
+  }
+  await clients.databases.deleteDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.friendships,
+    friendshipId,
+  );
 }
 
 export async function listDirectMessages(

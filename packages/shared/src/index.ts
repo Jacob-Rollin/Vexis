@@ -64,6 +64,7 @@ export {
   listFriends,
   sendFriendRequest,
   respondToFriendRequest,
+  cancelFriendRequest,
   listDirectMessages,
   listInboxMessages,
   sendDirectMessage,

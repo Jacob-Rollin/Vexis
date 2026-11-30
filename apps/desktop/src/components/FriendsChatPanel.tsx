@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  cancelFriendRequest,
   listFriends,
   respondToFriendRequest,
   sendFriendRequest,
@@ -191,6 +192,23 @@ export default function FriendsChatPanel({
     }
   }
 
+  async function onCancel(friendshipId: string) {
+    const clients = getAppwrite();
+    if (!clients) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await cancelFriendRequest(clients, friendshipId, userId);
+      setNotice("Friend request cancelled.");
+      await refresh();
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!open) return null;
 
   const pending = rows.filter(
@@ -363,7 +381,18 @@ export default function FriendsChatPanel({
                       key={row.friendship.id}
                       row={row}
                       trailing={
-                        <span className="friends-chat-pending">Pending</span>
+                        <div className="friends-chat-actions">
+                          <span className="friends-chat-pending">Pending</span>
+                          <button
+                            type="button"
+                            className="console-ghost-btn"
+                            disabled={busy}
+                            data-console-focus={`friends-panel-cancel-${row.friendship.id}`}
+                            onClick={() => void onCancel(row.friendship.id)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
                       }
                     />
                   ))}

@@ -34,6 +34,7 @@ import {
   requestMedalAward,
   resolveAvatarSrc,
   resolvePresence,
+  cancelFriendRequest,
   respondToFriendRequest,
   sendFriendRequest,
   updateProfile,
@@ -783,6 +784,23 @@ export default function ProfileView({ username }: Props) {
     }
   }
 
+  async function handleCancelFriend(friendshipId: string) {
+    if (!clients || !session?.user.$id) return;
+    setBusy(true);
+    setFriendAction(null);
+    try {
+      await cancelFriendRequest(clients, friendshipId, session.user.$id);
+      setFriendAction("Friend request cancelled");
+      await refreshOwnFriendLists(session.user.$id);
+    } catch (err) {
+      setFriendAction(
+        err instanceof Error ? err.message : "Could not cancel friend request",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleInviteByUsername(e: FormEvent) {
     e.preventDefault();
     if (!clients || !session?.user.$id || !isOwn) return;
@@ -1083,6 +1101,18 @@ export default function ProfileView({ username }: Props) {
                           Decline
                         </button>
                       </>
+                    ) : relation?.friendship.status === "pending" &&
+                      relation.friendship.requester_id === session.user.$id ? (
+                      <button
+                        type="button"
+                        className="profile-ghost-btn"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleCancelFriend(relation.friendship.id)
+                        }
+                      >
+                        Cancel request
+                      </button>
                     ) : relation?.friendship.status === "pending" ? (
                       <span className="profile-ghost-btn is-static">
                         Request pending
@@ -1880,7 +1910,7 @@ export default function ProfileView({ username }: Props) {
                           peer?.display_name || peer?.username || "Player";
                         return (
                           <li key={f.friendship.id}>
-                            <div className="profile-friend-row">
+                            <div className="profile-friend-row is-request">
                               <VexisAvatar
                                 src={peer?.avatar_url}
                                 name={name}
@@ -1899,9 +1929,21 @@ export default function ProfileView({ username }: Props) {
                                   </span>
                                 )}
                               </span>
-                              <span className="profile-friend-status">
-                                Pending
-                              </span>
+                              <div className="profile-friend-actions">
+                                <span className="profile-friend-status">
+                                  Pending
+                                </span>
+                                <button
+                                  type="button"
+                                  className="profile-ghost-btn"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleCancelFriend(f.friendship.id)
+                                  }
+                                >
+                                  Cancel
+                                </button>
+                              </div>
                             </div>
                           </li>
                         );
