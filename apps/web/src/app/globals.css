@@ -2633,9 +2633,11 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   line-height: 1.4;
 }
 .auth-avatar-grid {
-  max-height: 12.5rem;
-  overflow: auto;
-  padding: 0.25rem;
+  /* max-h-60 / gap-2.5 / p-2 — keep bottom row of circles fully visible */
+  max-height: 15rem;
+  gap: 0.625rem;
+  overflow-y: auto;
+  padding: 0.5rem;
 }
 .auth-page-switch {
   margin: 1.1rem 0 0;

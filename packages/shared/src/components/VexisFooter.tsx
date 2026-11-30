@@ -10,6 +10,8 @@ export type VexisFooterProps = {
   version: string;
   /** Windows download CTA (NSIS). */
   downloadHref: string;
+  /** When true, ACCOUNT shows Profile / My Medals / Get Vexis (no Sign in / Sign up). */
+  signedIn?: boolean;
   /** Copyright year (default 2026). */
   year?: number;
   /** Optional anchor id (e.g. landing `#legal`). */
@@ -33,7 +35,17 @@ function platformLinks(downloadHref: string): FooterLink[] {
   ];
 }
 
-function accountLinks(downloadHref: string): FooterLink[] {
+function accountLinks(
+  downloadHref: string,
+  signedIn: boolean,
+): FooterLink[] {
+  if (signedIn) {
+    return [
+      { label: "Profile", href: "/profile" },
+      { label: "My Medals", href: "/medals" },
+      { label: "Get Vexis", href: downloadHref, external: true },
+    ];
+  }
   return [
     { label: "Profile", href: "/profile" },
     { label: "Sign in", href: "/login" },
@@ -56,6 +68,7 @@ export function VexisFooter({
   variant = "light",
   version,
   downloadHref,
+  signedIn = false,
   year = 2026,
   id,
   className = "",
@@ -64,7 +77,7 @@ export function VexisFooter({
   const dark = variant === "dark";
   const logoVariant: VexisLogoVariant = dark ? "dark" : "light";
   const platform = platformLinks(downloadHref);
-  const account = accountLinks(downloadHref);
+  const account = accountLinks(downloadHref, signedIn);
 
   return (
     <footer
