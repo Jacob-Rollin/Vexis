@@ -2,7 +2,7 @@
 
 Unified Retro Console OS & Social Gaming Platform — companion web app (Next.js) + Windows desktop launcher (Electron) + **Appwrite Cloud** backend.
 
-**Desktop console slice (v0.2.2):** RetroArch Play launch fix (`-L` core + early-exit detection), account menu pad focus, cover art (sidecar / Set cover / CRC stub), Xbox-style Home, Friends guide (Y), first-run setup, BYO-ROM library, Appwrite social, Cloudflare Pages for `apps/web`.
+**Desktop console slice (v0.2.3):** Xbox Home top-center menu (Home / Library / Scan / Friends / Settings) with LB/RB · L1/R1 shoulder cycling, pad-type hint labels, RetroArch Play launch, cover art, Friends guide (Y), first-run setup, BYO-ROM library, Appwrite social, Cloudflare Pages for `apps/web`.
 
 | | |
 |--|--|

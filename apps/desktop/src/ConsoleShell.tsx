@@ -8,6 +8,7 @@ import {
 import {
   createGameSession,
   endGameSession,
+  padHintLabels,
   searchGamesLibrary,
   updateProfile,
   useGamepadNavigation,
@@ -28,7 +29,6 @@ import ChatScreen from "./screens/ChatScreen";
 import AccountScreen from "./screens/AccountScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import SetupWizard from "./screens/SetupWizard";
-import ControllersScreen from "./screens/ControllersScreen";
 
 type LocalGame = {
   id: string;
@@ -45,7 +45,9 @@ type LocalGame = {
   contentSha1?: string | null;
 };
 
-type NavId = "home" | "library" | "controllers" | "chat" | "account";
+type NavId = "home" | "library" | "chat" | "account";
+
+type PrimaryMenuId = "home" | "library" | "scan" | "friends" | "settings";
 
 type NowPlaying = {
   game: LocalGame;
@@ -65,21 +67,21 @@ type Props = {
   onSessionChange: (session: AuthSession | null) => void;
 };
 
-const DOCK: { id: NavId | "friends" | "settings"; label: string; glyph: string }[] =
-  [
-    { id: "home", label: "Home", glyph: "⌂" },
-    { id: "library", label: "Library", glyph: "▦" },
-    { id: "controllers", label: "Pads", glyph: "⌖" },
-    { id: "friends", label: "Friends", glyph: "☺" },
-    { id: "settings", label: "Settings", glyph: "⚙" },
-  ];
+/** Xbox Home–style primary tabs (top center). Scan = BYO library folder pick. */
+const PRIMARY_MENU: { id: PrimaryMenuId; label: string }[] = [
+  { id: "home", label: "Home" },
+  { id: "library", label: "Library" },
+  { id: "scan", label: "Scan" },
+  { id: "friends", label: "Friends" },
+  { id: "settings", label: "Settings" },
+];
 
 export default function ConsoleShell({ session, onSessionChange }: Props) {
   const [nav, setNav] = useState<NavId>("home");
   const [games, setGames] = useState<LocalGame[]>([]);
   const [selected, setSelected] = useState<LocalGame | null>(null);
   const [busy, setBusy] = useState(false);
-  const [hint, setHint] = useState("A confirm · B back · Y friends");
+  const [hint, setHint] = useState("Confirm · Back · Friends · LB/RB menu");
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [chatPeer, setChatPeer] = useState<{
@@ -233,8 +235,101 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     busy,
   ]);
 
-  // Settings / wizard block pad; account menu keeps pad for vertical list.
-  const overlaysBlockPad = settingsOpen || wizardOpen;
+  const menuIndexRef = useRef(0);
+
+  const openSettings = useCallback((category: SettingsCategory = "account") => {
+    setSettingsCategory(category);
+    setSettingsOpen(true);
+    setMenuOpen(false);
+    setFriendsOpen(false);
+  }, []);
+
+  const goNav = useCallback((id: NavId) => {
+    if (id === "home" || id === "library") {
+      const idx = PRIMARY_MENU.findIndex((item) => item.id === id);
+      if (idx >= 0) menuIndexRef.current = idx;
+    }
+    setNav(id);
+    setSelected(null);
+    setFriendsOpen(false);
+    setMenuOpen(false);
+    setSettingsOpen(false);
+  }, []);
+
+  const addFolder = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await window.retroConsole?.library?.pickFolder();
+      if (result && !result.cancelled) {
+        setGames(result.games);
+        setHint(`Added ${result.added} from ${result.folder}`);
+        setNav("library");
+        setSelected(null);
+        setFriendsOpen(false);
+        setSettingsOpen(false);
+        setMenuOpen(false);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const onPrimaryMenu = useCallback(
+    (id: PrimaryMenuId) => {
+      const idx = PRIMARY_MENU.findIndex((item) => item.id === id);
+      if (idx >= 0) menuIndexRef.current = idx;
+
+      setMenuOpen(false);
+      if (id === "friends") {
+        setSettingsOpen(false);
+        setSelected(null);
+        setFriendsOpen(true);
+        setHint("Friends");
+        return;
+      }
+      if (id === "settings") {
+        setFriendsOpen(false);
+        setSelected(null);
+        openSettings("account");
+        setHint("Settings");
+        return;
+      }
+      if (id === "scan") {
+        setFriendsOpen(false);
+        setSettingsOpen(false);
+        setSelected(null);
+        setHint("Scan library folder");
+        void addFolder();
+        return;
+      }
+      goNav(id);
+      setHint(id === "home" ? "Home" : "Library");
+    },
+    [addFolder, goNav, openSettings],
+  );
+
+  const activePrimaryId = ((): PrimaryMenuId => {
+    if (settingsOpen) return "settings";
+    if (friendsOpen) return "friends";
+    if (nav === "library") return "library";
+    return "home";
+  })();
+
+  const cyclePrimaryMenu = useCallback(
+    (direction: -1 | 1) => {
+      if (wizardOpen || menuOpen) return;
+      const next =
+        (menuIndexRef.current + direction + PRIMARY_MENU.length) %
+        PRIMARY_MENU.length;
+      const item = PRIMARY_MENU[next];
+      if (!item) return;
+      onPrimaryMenu(item.id);
+    },
+    [menuOpen, onPrimaryMenu, wizardOpen],
+  );
+
+  // Wizard blocks pad; settings stays closed via shoulders / B. Account menu keeps index pad.
+  const overlaysBlockPad = wizardOpen;
 
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
@@ -276,29 +371,26 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     },
     onGuide: () => {
       if (wizardOpen || settingsOpen) return;
-      setFriendsOpen((v) => !v);
+      setFriendsOpen((v) => {
+        const next = !v;
+        if (next) {
+          const idx = PRIMARY_MENU.findIndex((item) => item.id === "friends");
+          if (idx >= 0) menuIndexRef.current = idx;
+        }
+        return next;
+      });
       setMenuOpen(false);
       setHint("Friends guide");
     },
+    onShoulderLeft: () => cyclePrimaryMenu(-1),
+    onShoulderRight: () => cyclePrimaryMenu(1),
   });
 
   useEffect(() => {
     setPadConnected(gamepad.connected);
   }, [gamepad.connected]);
 
-  async function addFolder() {
-    setBusy(true);
-    try {
-      const result = await window.retroConsole?.library?.pickFolder();
-      if (result && !result.cancelled) {
-        setGames(result.games);
-        setHint(`Added ${result.added} from ${result.folder}`);
-        setNav("library");
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
+  const hintKeys = padHintLabels(gamepad.padFamily);
 
   async function addFiles() {
     setBusy(true);
@@ -423,33 +515,6 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     setFriendsOpen(false);
   }
 
-  function openSettings(category: SettingsCategory = "account") {
-    setSettingsCategory(category);
-    setSettingsOpen(true);
-    setMenuOpen(false);
-    setFriendsOpen(false);
-  }
-
-  function goNav(id: NavId) {
-    setNav(id);
-    setSelected(null);
-    setFriendsOpen(false);
-    setMenuOpen(false);
-  }
-
-  function onDock(id: (typeof DOCK)[number]["id"]) {
-    if (id === "friends") {
-      setFriendsOpen(true);
-      setMenuOpen(false);
-      return;
-    }
-    if (id === "settings") {
-      openSettings("account");
-      return;
-    }
-    goNav(id);
-  }
-
   const display =
     session.profile?.display_name ||
     session.profile?.username ||
@@ -468,72 +533,101 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   return (
     <div className="xbox-shell console-home" ref={shellRef}>
       <header className="console-topbar">
-        <div className="console-profile-wrap">
+        <div className="console-topbar-left">
           <button
             type="button"
-            className="console-profile-chip"
-            data-console-focus="profile"
-            aria-label="Account"
-            aria-expanded={menuOpen}
-            onClick={() => {
-              setMenuOpen((v) => !v);
-              setFriendsOpen(false);
-            }}
+            className="console-mark"
+            data-console-focus="brand-home"
+            onClick={() => onPrimaryMenu("home")}
+            aria-label="Vexis home"
           >
-            <span className="console-avatar is-circle is-sm">
-              {avatarSrc ? (
-                <img src={avatarSrc} alt="" />
-              ) : (
-                <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
-              )}
-            </span>
-            <span className="console-profile-text">
-              <span className="console-profile-name">{display}</span>
-              <span className="console-profile-meta">
-                {tag} · {scoreStub}
-              </span>
-            </span>
+            <img src={VEXIS_MARK_SRC} alt="" width={40} height={40} />
           </button>
-          <AccountMenu
-            open={menuOpen}
-            session={session}
-            onClose={() => setMenuOpen(false)}
-            onSessionChange={onSessionChange}
-            onOpenProfile={() => goNav("account")}
-            onOpenSettings={() => openSettings("account")}
-            avatarFallbackSrc={poolAvatar?.src ?? null}
-          />
         </div>
 
-        <button
-          type="button"
-          className="console-mark"
-          data-console-focus="brand-home"
-          onClick={() => goNav("home")}
-          aria-label="Vexis home"
-        >
-          <img src={VEXIS_MARK_SRC} alt="" width={40} height={40} />
-        </button>
+        <nav className="console-primary-menu" aria-label="Console navigation">
+          {PRIMARY_MENU.map((item) => {
+            const active =
+              item.id === "scan"
+                ? false
+                : item.id === activePrimaryId && !selected;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`console-primary-item ${active ? "is-active" : ""}`}
+                data-console-focus={`menu-${item.id}`}
+                aria-current={active ? "page" : undefined}
+                onClick={() => onPrimaryMenu(item.id)}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
 
-        <div className="console-status-strip">
-          {friendsCount > 0 && (
+        <div className="console-topbar-right">
+          <div className="console-status-strip">
+            {friendsCount > 0 && (
+              <button
+                type="button"
+                className="console-online-chip"
+                data-console-focus="friends-status"
+                onClick={() => onPrimaryMenu("friends")}
+              >
+                <span className="console-status-dot status-online" />
+                {friendsCount} friends
+              </button>
+            )}
+            <span
+              className={`console-pad-chip ${padConnected ? "is-on" : ""}`}
+              title={
+                padConnected
+                  ? `Controller connected (${gamepad.padFamily})`
+                  : "No controller"
+              }
+            >
+              ⌖
+            </span>
+            <span className="console-clock">{clock}</span>
+          </div>
+
+          <div className="console-profile-wrap">
             <button
               type="button"
-              className="console-online-chip"
-              data-console-focus="friends-status"
-              onClick={() => setFriendsOpen(true)}
+              className="console-profile-chip"
+              data-console-focus="profile"
+              aria-label="Account"
+              aria-expanded={menuOpen}
+              onClick={() => {
+                setMenuOpen((v) => !v);
+                setFriendsOpen(false);
+              }}
             >
-              <span className="console-status-dot status-online" />
-              {friendsCount} friends
+              <span className="console-avatar is-circle is-sm">
+                {avatarSrc ? (
+                  <img src={avatarSrc} alt="" />
+                ) : (
+                  <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
+                )}
+              </span>
+              <span className="console-profile-text">
+                <span className="console-profile-name">{display}</span>
+                <span className="console-profile-meta">
+                  {tag} · {scoreStub}
+                </span>
+              </span>
             </button>
-          )}
-          <span
-            className={`console-pad-chip ${padConnected ? "is-on" : ""}`}
-            title={padConnected ? "Controller connected" : "No controller"}
-          >
-            ⌖
-          </span>
-          <span className="console-clock">{clock}</span>
+            <AccountMenu
+              open={menuOpen}
+              session={session}
+              onClose={() => setMenuOpen(false)}
+              onSessionChange={onSessionChange}
+              onOpenProfile={() => goNav("account")}
+              onOpenSettings={() => openSettings("account")}
+              avatarFallbackSrc={poolAvatar?.src ?? null}
+            />
+          </div>
         </div>
       </header>
 
@@ -571,8 +665,6 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
               onAddFiles={() => void addFiles()}
               busy={busy}
             />
-          ) : nav === "controllers" ? (
-            <ControllersScreen />
           ) : nav === "chat" ? (
             <ChatScreen
               session={session}
@@ -588,33 +680,6 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
           )}
         </div>
       </div>
-
-      {!selected && nav !== "chat" && (
-        <nav className="console-dock" aria-label="Console navigation">
-          {DOCK.map((item) => {
-            const active =
-              item.id === "friends"
-                ? friendsOpen
-                : item.id === "settings"
-                  ? settingsOpen
-                  : nav === item.id && !friendsOpen;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`console-dock-item ${active ? "is-active" : ""}`}
-                data-console-focus={`dock-${item.id}`}
-                onClick={() => onDock(item.id)}
-              >
-                <span className="console-dock-glyph" aria-hidden>
-                  {item.glyph}
-                </span>
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      )}
 
       {friendsOpen && (
         <div
@@ -668,13 +733,14 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
 
       <footer className="console-hints">
         <div className="console-hint-row">
-          <HintBadge keys="A" label="Confirm" />
-          <HintBadge keys="B" label="Back" />
-          <HintBadge keys="Y" label="Friends" />
+          <HintBadge keys={hintKeys.confirm} label="Confirm" />
+          <HintBadge keys={hintKeys.back} label="Back" />
+          <HintBadge keys={hintKeys.guide} label="Friends" />
+          <HintBadge keys={hintKeys.shoulders} label="Menu" />
           <HintBadge keys="F11" label="Fullscreen" />
           <span className="text-console-dim">
             {fullscreen ? "Fullscreen" : "Windowed"}
-            {padConnected ? " · Pad" : ""}
+            {padConnected ? ` · Pad (${gamepad.padFamily})` : ""}
           </span>
         </div>
         <p className="sr-only" aria-live="polite">

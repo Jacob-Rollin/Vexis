@@ -7,7 +7,11 @@ export type GamepadNavigationState = {
   targets: GamepadFocusTarget[];
   /** Last discrete action (for UI hints). */
   lastAction: GamepadAction | null;
+  /** Detected pad family for face/shoulder button labels. */
+  padFamily: PadFamily;
 };
+
+export type PadFamily = "xbox" | "playstation" | "generic";
 
 export type GamepadAction =
   | "up"
@@ -16,7 +20,9 @@ export type GamepadAction =
   | "right"
   | "confirm"
   | "back"
-  | "guide";
+  | "guide"
+  | "shoulderLeft"
+  | "shoulderRight";
 
 export type UseGamepadNavigationOptions = {
   targets?: GamepadFocusTarget[];
@@ -27,6 +33,10 @@ export type UseGamepadNavigationOptions = {
   onBack?: () => void;
   /** Called when Y is pressed (Xbox Guide-style overlay — Friends). */
   onGuide?: () => void;
+  /** LB / L1 — Gamepad API button 4. */
+  onShoulderLeft?: () => void;
+  /** RB / R1 — Gamepad API button 5. */
+  onShoulderRight?: () => void;
   /** Wrap focus at row ends (default true). Index mode only. */
   wrap?: boolean;
   /** Columns for 2D grid navigation (default 1 = vertical list). Index mode only. */
@@ -49,6 +59,8 @@ type PadButtons = {
   confirm: boolean;
   back: boolean;
   guide: boolean;
+  shoulderLeft: boolean;
+  shoulderRight: boolean;
 };
 
 function readPad(pad: Gamepad): PadButtons {
@@ -69,6 +81,8 @@ function readPad(pad: Gamepad): PadButtons {
     confirm: Boolean(buttons[0]?.pressed), // A / Cross
     back: Boolean(buttons[1]?.pressed), // B / Circle
     guide: Boolean(buttons[3]?.pressed), // Y / Triangle — Friends guide
+    shoulderLeft: Boolean(buttons[4]?.pressed), // LB / L1
+    shoulderRight: Boolean(buttons[5]?.pressed), // RB / R1
   };
 }
 
@@ -81,6 +95,8 @@ function emptyPad(): PadButtons {
     confirm: false,
     back: false,
     guide: false,
+    shoulderLeft: false,
+    shoulderRight: false,
   };
 }
 
@@ -91,6 +107,52 @@ export function isGamepadConnected(): boolean {
   }
   const pads = navigator.getGamepads();
   return Array.from(pads).some((pad) => pad != null);
+}
+
+/** Infer Xbox vs PlayStation from Gamepad.id / vendor hints. */
+export function detectPadFamily(pad: Gamepad | null | undefined): PadFamily {
+  if (!pad) return "generic";
+  const id = pad.id.toLowerCase();
+  if (
+    /playstation|dualshock|dualsense|sony|054c|09cc|0ce6|05c4/.test(id)
+  ) {
+    return "playstation";
+  }
+  if (/xbox|xinput|microsoft|045e|028e|02ea|02fd|0b12|0b13/.test(id)) {
+    return "xbox";
+  }
+  // Standard Gamepad mapping is Xbox-ordered; default labels to Xbox.
+  return "generic";
+}
+
+/** Face / shoulder hint labels for the connected pad family. */
+export function padHintLabels(family: PadFamily): {
+  confirm: string;
+  back: string;
+  guide: string;
+  shoulderLeft: string;
+  shoulderRight: string;
+  shoulders: string;
+} {
+  if (family === "playstation") {
+    return {
+      confirm: "×",
+      back: "○",
+      guide: "△",
+      shoulderLeft: "L1",
+      shoulderRight: "R1",
+      shoulders: "L1/R1",
+    };
+  }
+  // Xbox + generic (Standard Gamepad)
+  return {
+    confirm: "A",
+    back: "B",
+    guide: "Y",
+    shoulderLeft: "LB",
+    shoulderRight: "RB",
+    shoulders: "LB/RB",
+  };
 }
 
 function findSpatialNeighbor(
@@ -159,7 +221,7 @@ function findSpatialNeighbor(
 
 /**
  * Gamepad API focus navigation for the desktop console shell.
- * D-pad / left stick moves focus; A confirms; B backs.
+ * D-pad / left stick moves focus; A confirms; B backs; LB/RB cycle primary menu.
  */
 export function useGamepadNavigation(
   options: UseGamepadNavigationOptions = {},
@@ -170,6 +232,8 @@ export function useGamepadNavigation(
     onConfirm,
     onBack,
     onGuide,
+    onShoulderLeft,
+    onShoulderRight,
     wrap = true,
     columns = 1,
     mode = "index",
@@ -178,11 +242,14 @@ export function useGamepadNavigation(
   const [connected, setConnected] = useState(isGamepadConnected);
   const [activeIndex, setActiveIndex] = useState(0);
   const [lastAction, setLastAction] = useState<GamepadAction | null>(null);
+  const [padFamily, setPadFamily] = useState<PadFamily>("generic");
 
   const targetsRef = useRef(targets);
   const onConfirmRef = useRef(onConfirm);
   const onBackRef = useRef(onBack);
   const onGuideRef = useRef(onGuide);
+  const onShoulderLeftRef = useRef(onShoulderLeft);
+  const onShoulderRightRef = useRef(onShoulderRight);
   const activeIndexRef = useRef(activeIndex);
   const prevRef = useRef<PadButtons>(emptyPad());
   const lastFireRef = useRef<Record<string, number>>({});
@@ -194,6 +261,8 @@ export function useGamepadNavigation(
   onConfirmRef.current = onConfirm;
   onBackRef.current = onBack;
   onGuideRef.current = onGuide;
+  onShoulderLeftRef.current = onShoulderLeft;
+  onShoulderRightRef.current = onShoulderRight;
   activeIndexRef.current = activeIndex;
   modeRef.current = mode;
   wrapRef.current = wrap;
@@ -288,6 +357,7 @@ export function useGamepadNavigation(
       const pads = navigator.getGamepads?.() ?? [];
       const pad = Array.from(pads).find((p) => p != null) ?? null;
       setConnected(pad != null);
+      setPadFamily(detectPadFamily(pad));
 
       if (pad) {
         const state = readPad(pad);
@@ -327,10 +397,19 @@ export function useGamepadNavigation(
           setLastAction("guide");
           onGuideRef.current?.();
         });
+        edge("shoulderLeft", state.shoulderLeft, () => {
+          setLastAction("shoulderLeft");
+          onShoulderLeftRef.current?.();
+        });
+        edge("shoulderRight", state.shoulderRight, () => {
+          setLastAction("shoulderRight");
+          onShoulderRightRef.current?.();
+        });
 
         prevRef.current = state;
       } else {
         prevRef.current = emptyPad();
+        setPadFamily("generic");
       }
 
       raf = window.requestAnimationFrame(tick);
@@ -350,5 +429,6 @@ export function useGamepadNavigation(
     activeIndex,
     targets,
     lastAction,
+    padFamily,
   };
 }
