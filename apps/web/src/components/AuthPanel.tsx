@@ -26,30 +26,42 @@ export default function AuthPanel({ onAuthed, initialMode = "sign-in" }: Props) 
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isSignup = mode === "sign-up";
+  const passwordsMatch =
+    !isSignup ||
+    (password.length > 0 &&
+      confirmPassword.length > 0 &&
+      password === confirmPassword);
+  const showConfirmHint = isSignup && confirmPassword.length > 0;
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (isSignup && password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
     const clients = getAppwrite();
     if (!clients) {
-      setError("Appwrite is not configured. Check NEXT_PUBLIC_APPWRITE_* env.");
+      setError("Sign-in is not configured. Check NEXT_PUBLIC_APPWRITE_* env.");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const session =
-        mode === "sign-up"
-          ? await signUp(clients, {
-              email,
-              password,
-              username,
-              displayName: displayName || undefined,
-            })
-          : await signIn(clients, { email, password });
+      const session = isSignup
+        ? await signUp(clients, {
+            email,
+            password,
+            username,
+            displayName: displayName || undefined,
+          })
+        : await signIn(clients, { email, password });
       onAuthed(session);
     } catch (err) {
       setError(formatError(err));
@@ -120,12 +132,41 @@ export default function AuthPanel({ onAuthed, initialMode = "sign-in" }: Props) 
           <input
             required
             type="password"
-            autoComplete={mode === "sign-up" ? "new-password" : "current-password"}
+            autoComplete={isSignup ? "new-password" : "current-password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             minLength={8}
           />
         </label>
+        {isSignup && (
+          <label className="vx-field">
+            <span>Confirm password</span>
+            <input
+              required
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              minLength={8}
+              aria-invalid={showConfirmHint && !passwordsMatch}
+              aria-describedby={
+                showConfirmHint ? "auth-panel-password-match" : undefined
+              }
+            />
+            {showConfirmHint && (
+              <span
+                id="auth-panel-password-match"
+                className={`auth-password-match${
+                  passwordsMatch ? " is-match" : " is-mismatch"
+                }`}
+                role="status"
+                aria-live="polite"
+              >
+                {passwordsMatch ? "Passwords match" : "Passwords do not match"}
+              </span>
+            )}
+          </label>
+        )}
 
         {error && (
           <p
@@ -136,8 +177,12 @@ export default function AuthPanel({ onAuthed, initialMode = "sign-in" }: Props) 
           </p>
         )}
 
-        <button type="submit" className="vx-cta w-full" disabled={busy}>
-          {busy ? "Working…" : mode === "sign-up" ? "Create account" : "Sign in"}
+        <button
+          type="submit"
+          className="vx-cta w-full"
+          disabled={busy || (isSignup && !passwordsMatch)}
+        >
+          {busy ? "Working…" : isSignup ? "Create account" : "Sign in"}
         </button>
       </form>
     </section>

@@ -1,9 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signOut, VexisAvatar, type AuthSession } from "@retro-gaming/shared";
+import {
+  computeVxFromMedals,
+  listMedalsCatalog,
+  listUserMedals,
+  signOut,
+  VexisAvatar,
+  type AuthSession,
+  type MedalCatalogEntry,
+} from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 
 type Props = {
@@ -22,7 +30,8 @@ type Props = {
 
 /**
  * Circular avatar + name + VX badge. Click opens glass menu:
- * Profile → /profile, Sign Out → Appwrite session delete → /.
+ * Profile → /profile, Sign Out → session delete → /.
+ * VX matches profile Total VX (medal-sum when catalog is loaded).
  */
 export default function AccountPill({
   session,
@@ -36,6 +45,8 @@ export default function AccountPill({
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
+  const [unlockedIds, setUnlockedIds] = useState<Set<string> | null>(null);
 
   const displayName =
     session.profile?.display_name ||
@@ -45,8 +56,36 @@ export default function AccountPill({
     "Account";
 
   const avatarUrl = session.profile?.avatar_url;
-  const vxScore = session.profile?.vx_score ?? 0;
+  const storedVx = session.profile?.vx_score ?? 0;
+  const liveVx = useMemo(() => {
+    if (!catalog.length || !unlockedIds) return null;
+    return computeVxFromMedals(catalog, unlockedIds);
+  }, [catalog, unlockedIds]);
+  const vxScore = liveVx ?? storedVx;
   const showVx = showZeroVx || vxScore > 0;
+
+  useEffect(() => {
+    let cancelled = false;
+    const clients = getAppwrite();
+    const userId = session.user.$id;
+    if (!clients || !userId) return;
+    (async () => {
+      try {
+        const [cat, owned] = await Promise.all([
+          listMedalsCatalog(clients),
+          listUserMedals(clients, userId),
+        ]);
+        if (cancelled) return;
+        setCatalog(cat);
+        setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
+      } catch {
+        /* keep stored profile VX */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session.user.$id]);
 
   useEffect(() => {
     if (!menuOpen) return;
