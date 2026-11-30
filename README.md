@@ -2,7 +2,7 @@
 
 Unified Retro Console OS & Social Gaming Platform — companion web app (Next.js) + Windows desktop launcher (Electron) + **Appwrite Cloud** backend.
 
-**Phase 1:** monorepo scaffold, shared dark console theme, Appwrite schema docs + client stubs. Desktop gamepad nav / emulator launcher and full social UI land in later phases.
+**Phase 2 (minimum):** email auth + profile stub (web + desktop), desktop gamepad focus shell with mock library tiles, Cloudflare Pages static export for `apps/web`. Emulator / ROM launcher and full social UI land later.
 
 | | |
 |--|--|
@@ -63,9 +63,11 @@ pnpm build:web
 pnpm build:desktop
 ```
 
+`pnpm build:web` writes a **static export** to `apps/web/out` for Cloudflare Pages. Setup: [`docs/cloudflare-pages.md`](docs/cloudflare-pages.md).
+
 ## Windows desktop installer (electron-builder)
 
-Produces an NSIS `.exe` installer and a portable Windows build under `apps/desktop/release/` (unsigned in Phase 1):
+Produces an NSIS `.exe` installer and a portable Windows build under `apps/desktop/release/` (unsigned):
 
 ```bash
 pnpm dist:desktop
@@ -74,15 +76,17 @@ pnpm dist:desktop
 
 Linux hosts need Wine to cross-build Windows targets. Prefer a Windows box or `windows-latest` CI for releases.
 
-**Auto-update:** packaged NSIS builds quietly check GitHub Releases (`Jacob-Rollin/retro-gaming-ui`) and prompt Update / Later. See project store `docs/vexis-downloadable-app.md`.
+**First Release (`v0.1.0`):** [`docs/release-v0.1.0.md`](docs/release-v0.1.0.md).
+
+**Auto-update:** packaged NSIS builds quietly check GitHub Releases (`Jacob-Rollin/vexis`) and prompt Update / Later. See project store `docs/vexis-downloadable-app.md`.
 
 ## Monorepo layout
 
 | Path | Role |
 |------|------|
-| `apps/web` | Next.js companion (auth, friends, chat — later phases) |
-| `apps/desktop` | Electron console launcher (gamepad / emulator — Phase 2+) |
-| `packages/shared` | Types, theme tokens, Appwrite client stub, gamepad hook stubs |
+| `apps/web` | Next.js companion (auth + profile stub; friends/chat later) |
+| `apps/desktop` | Electron console home (auth, profile, gamepad shell; emulator later) |
+| `packages/shared` | Types, theme, Appwrite client + auth helpers, gamepad nav |
 | `appwrite/` | Schema + collection ID constants |
 | `supabase/archived/` | **Deprecated** Supabase SQL (reference only) |
 
@@ -109,4 +113,6 @@ appwrite login   # or export APPWRITE_API_KEY=…
 ./appwrite/bootstrap.sh
 ```
 
-Creates database `vexis`, all collections/attrs/indexes from `appwrite/SCHEMA.md`, and the `avatars` bucket. Enable Auth email/password in the console after. Full steps: project store `docs/vexis-appwrite-setup.md`. App features that consume the schema arrive in Phases 2–4.
+Creates database `vexis`, all collections/attrs/indexes from `appwrite/SCHEMA.md`, and the `avatars` bucket. Enable Auth email/password in the console after. Full steps: project store `docs/vexis-appwrite-setup.md`.
+
+Phase 2 uses Auth + `profiles` (+ optional `avatars` upload). Friends, trophies, sessions, and emulation arrive in later phases.

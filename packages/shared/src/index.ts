@@ -29,6 +29,23 @@ export type {
   AppwriteBucketName,
 } from "./appwrite/constants";
 
+export {
+  signUp,
+  signIn,
+  signOut,
+  getSession,
+  getProfileForCurrentUser,
+  ensureProfile,
+  updateProfileStatus,
+  uploadAvatar,
+  validateUsername,
+} from "./appwrite/auth";
+export type {
+  SignUpInput,
+  SignInInput,
+  AuthSession,
+} from "./appwrite/auth";
+
 /** @deprecated Use createAppwriteClient — Supabase backend retired. */
 export { createSupabaseClient } from "./supabase/client";
 /** @deprecated */
@@ -40,5 +57,6 @@ export {
 } from "./hooks/useGamepad";
 export type {
   GamepadNavigationState,
+  GamepadAction,
   UseGamepadNavigationOptions,
 } from "./hooks/useGamepad";

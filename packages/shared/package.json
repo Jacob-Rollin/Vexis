@@ -10,6 +10,7 @@
     "./theme/tokens.css": "./src/theme/tokens.css",
     "./theme": "./src/theme/tokens.ts",
     "./appwrite": "./src/appwrite/client.ts",
+    "./appwrite/auth": "./src/appwrite/auth.ts",
     "./supabase": "./src/supabase/client.ts",
     "./hooks/useGamepad": "./src/hooks/useGamepad.ts"
   },

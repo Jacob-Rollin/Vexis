@@ -1,0 +1,11 @@
+# Cloudflare Pages — companion web (static export of apps/web).
+# Jacob: connect the Git repo in the Cloudflare dashboard, or:
+#   pnpm build:web && npx wrangler pages deploy apps/web/out --project-name=vexis-web
+#
+# Build output directory for dashboard / CI: apps/web/out
+# Required env (dashboard): NEXT_PUBLIC_APPWRITE_ENDPOINT,
+#   NEXT_PUBLIC_APPWRITE_PROJECT_ID, NEXT_PUBLIC_APPWRITE_DATABASE_ID
+
+name = "vexis-web"
+compatibility_date = "2025-11-01"
+pages_build_output_dir = "apps/web/out"

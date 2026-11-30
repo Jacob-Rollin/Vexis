@@ -4,7 +4,7 @@ import { autoUpdater } from "electron-updater";
 const FEED = {
   provider: "github" as const,
   owner: "Jacob-Rollin",
-  repo: "retro-gaming-ui",
+  repo: "vexis",
 };
 
 /**
