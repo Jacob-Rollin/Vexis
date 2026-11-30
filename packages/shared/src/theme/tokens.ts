@@ -9,6 +9,8 @@ export const consoleTheme = {
     accentDim: "#8b2fd9",
     accentBright: "#d4a0ff",
     accentSecondary: "#3d9eff",
+    /** Medals / VX chrome — keep focus rings on accent (#B84DFF). */
+    medalIndigo: "#6366F1",
     warn: "#ffb020",
     danger: "#ff4d6a",
     online: "#3dff9a",

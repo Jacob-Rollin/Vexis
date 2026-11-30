@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  VxProfileHeader,
   signOut,
   updateProfileStatus,
   type AuthSession,
@@ -44,7 +45,6 @@ export default function AccountMenu({
     session.user.email;
   const tag = formatGamertag(profile?.username || display, session.user.$id);
   const status = profile?.status ?? "offline";
-  const scoreStub = profile?.is_pro ? "Pro" : "—";
   const realName =
     profile?.display_name &&
     profile.username &&
@@ -155,38 +155,14 @@ export default function AccountMenu({
       data-account-menu="true"
     >
       <header className="account-menu-header">
-        <div className="account-menu-score-row">
-          <span className="account-menu-score" title="Score">
-            <span className="account-menu-score-g" aria-hidden>
-              G
-            </span>
-            {scoreStub}
-          </span>
-        </div>
-
-        <div className="account-menu-avatar-wrap">
-          <div className="console-avatar is-circle is-lg account-menu-avatar">
-            {avatarSrc ? (
-              <img src={avatarSrc} alt="" />
-            ) : (
-              <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
-            )}
-          </div>
-        </div>
-
-        <div className="account-menu-identity">
-          <p className="account-menu-name">
-            {tag.replace(/^@/, "") || display}
-            {profile?.is_pro ? (
-              <span className="account-menu-badge">Pro</span>
-            ) : null}
-          </p>
-          {realName ? (
-            <p className="account-menu-realname">{realName}</p>
-          ) : (
-            <p className="account-menu-realname">{display}</p>
-          )}
-        </div>
+        <VxProfileHeader
+          displayName={tag.replace(/^@/, "") || display || "Player"}
+          username={realName || display}
+          avatarUrl={avatarSrc}
+          vxScore={profile?.vx_score ?? 0}
+          syncLevel={profile?.sync_level ?? 1}
+          className="account-menu-vx"
+        />
       </header>
 
       <div className="account-menu-list">

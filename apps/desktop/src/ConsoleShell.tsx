@@ -21,6 +21,7 @@ import { formatGamertag } from "./lib/identity";
 import AccountMenu from "./components/AccountMenu";
 import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
 import FriendsRail from "./components/FriendsRail";
+import MedalRuntime from "./components/MedalRuntime";
 import NowPlayingOverlay from "./components/NowPlayingOverlay";
 import OnScreenKeyboard, {
   isOskField,
@@ -111,6 +112,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   const [oskTarget, setOskTarget] = useState<OskTarget | null>(null);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const shellRef = useRef<HTMLDivElement>(null);
+  const medalUnlockRef = useRef<((medalId: string) => void) | null>(null);
 
   const refreshLibrary = useCallback(async () => {
     const list = (await window.retroConsole?.library?.list()) ?? [];
@@ -575,11 +577,32 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
 
   const poolAvatar = avatarById(getSavedAvatarId());
   const avatarSrc = session.profile?.avatar_url || poolAvatar?.src || null;
-  const scoreStub = session.profile?.is_pro ? "Pro" : "—";
+  const vxScore = session.profile?.vx_score ?? 0;
+  const syncLevel = session.profile?.sync_level ?? 1;
+
+  function awardMedal(medalId: string) {
+    medalUnlockRef.current?.(medalId);
+  }
 
   return (
     <div className="xbox-shell console-home" ref={shellRef}>
       <ConsoleAtmosphere />
+      <MedalRuntime
+        session={session}
+        fullscreen={fullscreen}
+        unlockRef={medalUnlockRef}
+        onProgress={(vx, sync) => {
+          if (!session.profile) return;
+          onSessionChange({
+            user: session.user,
+            profile: {
+              ...session.profile,
+              vx_score: vx,
+              sync_level: sync,
+            },
+          });
+        }}
+      />
       <header className="console-topbar">
         <div className="console-topbar-left">
           <div className="console-profile-wrap">
@@ -605,7 +628,9 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
                 <span className="console-profile-name">{display}</span>
                 <span className="console-profile-meta">
                   <span className="console-profile-tag">{tag}</span>
-                  <span className="console-profile-score">{scoreStub}</span>
+                  <span className="console-profile-score">
+                    VX {vxScore} · Sync {syncLevel}
+                  </span>
                 </span>
               </span>
             </button>
@@ -654,6 +679,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
           {selected ? (
             <GameDetailScreen
               game={selected}
+              userId={session.user.$id}
               onBack={() => setSelected(null)}
               onPlay={() => void playGame(selected)}
               onRemove={() => void removeGame(selected)}
@@ -661,6 +687,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
                 setSelected(g);
                 setGames((prev) => prev.map((x) => (x.id === g.id ? g : x)));
               }}
+              onMedalUnlock={awardMedal}
               busy={busy}
               status={launchStatus}
             />
@@ -688,12 +715,14 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
               session={session}
               initialPeerId={chatPeer?.id}
               initialPeerLabel={chatPeer?.label}
+              onMedalUnlock={awardMedal}
             />
           ) : (
             <AccountScreen
               session={session}
               onSessionChange={onSessionChange}
               friendsCount={friendsCount}
+              onMedalUnlock={awardMedal}
             />
           )}
         </div>
@@ -732,6 +761,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
               session={session}
               onOpenChat={openChat}
               onFriendsCount={setFriendsCount}
+              onMedalUnlock={awardMedal}
               overlay
             />
           </div>
@@ -768,12 +798,14 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
         fullscreen={fullscreen}
         onToggleFullscreen={() => {
           void window.retroConsole?.display?.toggleFullscreen();
+          awardMedal("sys_fullscreen");
         }}
         onOpenProfile={() => {
           goNav("account");
         }}
         onRerunSetup={() => setWizardOpen(true)}
         initialCategory={settingsCategory}
+        onMedalUnlock={awardMedal}
       />
 
       {oskTarget && (
@@ -806,6 +838,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
             setHint("Setup complete — pick a game and Play");
           }}
           onLibraryChange={() => void refreshLibrary()}
+          onMedalUnlock={awardMedal}
         />
       )}
     </div>

@@ -29,6 +29,7 @@ type Props = {
   onOpenProfile: () => void;
   onRerunSetup: () => void;
   initialCategory?: Category;
+  onMedalUnlock?: (medalId: string) => void;
 };
 
 const CATEGORIES: { id: Category; label: string }[] = [
@@ -48,6 +49,7 @@ export default function SettingsScreen({
   onOpenProfile,
   onRerunSetup,
   initialCategory = "account",
+  onMedalUnlock,
 }: Props) {
   const [category, setCategory] = useState<Category>(initialCategory);
   const [settings, setSettings] = useState<DesktopSettings | null>(null);
@@ -81,6 +83,9 @@ export default function SettingsScreen({
       const next = await window.retroConsole?.settings?.set(partial);
       if (next) setSettings(next);
       setNotice("Saved.");
+      if (partial.emulatorPath?.trim()) {
+        onMedalUnlock?.("sys_emulator_path");
+      }
     } finally {
       setBusy(false);
     }
@@ -93,6 +98,7 @@ export default function SettingsScreen({
       if (result && !result.cancelled) {
         setSettings(result.settings);
         setNotice(`Emulator set: ${result.emulatorPath}`);
+        onMedalUnlock?.("sys_emulator_path");
       }
     } finally {
       setBusy(false);
@@ -110,6 +116,7 @@ export default function SettingsScreen({
       if (next) {
         setSettings(next);
         setNotice(`Using detected path: ${path}`);
+        onMedalUnlock?.("sys_emulator_path");
       }
     } finally {
       setBusy(false);
