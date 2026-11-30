@@ -25,7 +25,7 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "./lib/appwrite";
 import { syncPlayedToCloud } from "./lib/userGamesSync";
-import { avatarById, getSavedAvatarId } from "./lib/avatars";
+import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
 import AccountMenu from "./components/AccountMenu";
 import ButtonPromptFooter, {
@@ -1212,7 +1212,8 @@ export default function ConsoleShell({
   );
 
   const poolAvatar = avatarById(getSavedAvatarId());
-  const avatarSrc = session.profile?.avatar_url || poolAvatar?.src || null;
+  const avatarSrc =
+    displayAvatarSrc(session.profile?.avatar_url) || poolAvatar?.src || null;
   const vxScore = session.profile?.vx_score ?? 0;
   const syncLevel = session.profile?.sync_level ?? 1;
 

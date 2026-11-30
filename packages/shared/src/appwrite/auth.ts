@@ -1,7 +1,53 @@
-import { ID, Query, type Models } from "appwrite";
+import { ID, Permission, Query, Role, type Models } from "appwrite";
 import type { AppwriteClients } from "./client";
 import { APPWRITE_BUCKETS, APPWRITE_COLLECTIONS } from "./constants";
 import type { Profile, ProfileStatus } from "../types";
+
+/**
+ * Parse an Appwrite Storage view/preview/download URL into bucket + file ids.
+ * Used to heal file ACLs so `<img src>` works without session cookies.
+ */
+export function parseAvatarStorageRef(
+  url: string | null | undefined,
+): { bucketId: string; fileId: string } | null {
+  if (!url) return null;
+  const raw = String(url).trim();
+  if (!raw) return null;
+  try {
+    const href = raw.startsWith("//") ? `https:${raw}` : raw;
+    const u = new URL(href, "https://placeholder.local");
+    const m = u.pathname.match(
+      /\/storage\/buckets\/([^/]+)\/files\/([^/]+)\//i,
+    );
+    if (!m?.[1] || !m?.[2]) return null;
+    return { bucketId: decodeURIComponent(m[1]), fileId: decodeURIComponent(m[2]) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Grant `read("any")` on an avatar file so mobile Safari / Chrome can load the
+ * getFileView URL in an `<img>` without third-party Appwrite session cookies.
+ * Best-effort — no-ops when the caller is not the file owner.
+ */
+export async function ensureAvatarFilePublic(
+  clients: AppwriteClients,
+  avatarUrl: string | null | undefined,
+): Promise<void> {
+  const ref = parseAvatarStorageRef(avatarUrl);
+  if (!ref) return;
+  try {
+    const user = await clients.account.get();
+    await clients.storage.updateFile(ref.bucketId, ref.fileId, undefined, [
+      Permission.read(Role.any()),
+      Permission.update(Role.user(user.$id)),
+      Permission.delete(Role.user(user.$id)),
+    ]);
+  } catch {
+    /* not owner / already public / missing */
+  }
+}
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,32}$/;
 
@@ -184,6 +230,10 @@ export async function getSession(
       // Ignore — profile may lack update permission mid-bootstrap.
     }
   }
+  // Heal legacy private avatar files so mobile <img> loads succeed.
+  if (profile?.avatar_url) {
+    void ensureAvatarFilePublic(clients, profile.avatar_url);
+  }
   return { user, profile };
 }
 
@@ -261,10 +311,20 @@ export async function uploadAvatar(
   profileId: string,
   file: File,
 ): Promise<Profile> {
+  const user = await clients.account.get();
+  // Public read is required: <img src={getFileView}> cannot send Appwrite
+  // session headers, and mobile browsers block third-party cookies to
+  // *.cloud.appwrite.io — private files 401 and VexisAvatar falls back to
+  // avatar-01 (wrong portrait vs desktop).
   const uploaded = await clients.storage.createFile(
     APPWRITE_BUCKETS.avatars,
     ID.unique(),
     file,
+    [
+      Permission.read(Role.any()),
+      Permission.update(Role.user(user.$id)),
+      Permission.delete(Role.user(user.$id)),
+    ],
   );
 
   const avatarUrl = clients.storage.getFileView(

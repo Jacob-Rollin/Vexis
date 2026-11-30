@@ -6,6 +6,7 @@ import {
   type ProfileStatus,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import { displayAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
 import {
   getPresencePreference,
@@ -165,7 +166,8 @@ export default function AccountMenu({
     }
   }
 
-  const avatarSrc = profile?.avatar_url || avatarFallbackSrc || null;
+  const avatarSrc =
+    displayAvatarSrc(profile?.avatar_url) || avatarFallbackSrc || null;
   const statusLabel =
     displayChoice === "in_game"
       ? "In Game"

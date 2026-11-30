@@ -11,6 +11,7 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { DESKTOP_DOWNLOAD_URL, DESKTOP_VERSION } from "../lib/downloads";
+import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AccountPill from "./AccountPill";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ProfileSearch from "./ProfileSearch";
@@ -182,6 +183,7 @@ export default function SiteChrome({
                 onSessionChange={setSession}
                 active={active === "profile"}
                 tone="console"
+                avatarFallbackSrc={DEFAULT_POOL_AVATAR}
               />
             ) : (
               <>

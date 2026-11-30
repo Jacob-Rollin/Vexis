@@ -46,6 +46,8 @@ export {
   ensureProfile,
   updateProfileStatus,
   uploadAvatar,
+  ensureAvatarFilePublic,
+  parseAvatarStorageRef,
   validateUsername,
 } from "./appwrite/auth";
 export type {
