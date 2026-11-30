@@ -23,7 +23,9 @@ Repo: https://github.com/Jacob-Rollin/vexis
 
 `--config wrangler.toml` is required. It forces the checked-in assets config and **skips** Wrangler auto-config (bare `npx wrangler deploy` detects Next.js, tries OpenNext migrate, then fails on pnpm `workspace:*`).
 
-`apps/web/wrangler.toml` includes `previews = {}` so PR branch builds that run `wrangler preview` succeed (assets-only Worker; no separate preview bindings).
+`apps/web/wrangler.toml` includes `previews = {}` for intentional previews (Root = `apps/web`).
+
+Workers Builds also auto-spawns a root `/` + `npx wrangler preview` trigger on non-main branches that ignores the dashboard Root directory. Repo-root `wrangler.toml` + `.cf-preview-assets/` exist only so that check can pass — **do not** production-deploy from the monorepo root.
 
 Equivalent production upload: `pnpm deploy:cf` (runs `wrangler deploy --config wrangler.toml` from `apps/web`).
 
