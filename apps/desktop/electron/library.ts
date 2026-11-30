@@ -8,6 +8,7 @@ import {
   storeCoverImage,
   tryLibretroBoxartUrl,
 } from "./cover-art";
+import { resolveGameMetadata } from "./metadata";
 import { loadSettings, saveSettings } from "./settings";
 
 /** Common homebrew / dump extensions — user-supplied files only. */
@@ -128,6 +129,13 @@ export type LocalGame = {
   contentCrc32: string | null;
   /** ROM content SHA-1 (hex). */
   contentSha1: string | null;
+  /** Best-effort metadata (hash DAT / sidecar .nfo|.txt). */
+  developer: string | null;
+  publisher: string | null;
+  genre: string | null;
+  year: string | null;
+  description: string | null;
+  metadataSource: string | null;
 };
 
 type LibraryFile = {
@@ -175,12 +183,58 @@ function applySidecarCover(gameId: string, romPath: string): string | null {
   }
 }
 
+function emptyMeta(): Pick<
+  LocalGame,
+  | "developer"
+  | "publisher"
+  | "genre"
+  | "year"
+  | "description"
+  | "metadataSource"
+> {
+  return {
+    developer: null,
+    publisher: null,
+    genre: null,
+    year: null,
+    description: null,
+    metadataSource: null,
+  };
+}
+
 function normalizeGame(g: LocalGame): LocalGame {
   return {
     ...g,
     contentCrc32: g.contentCrc32 ?? null,
     contentSha1: g.contentSha1 ?? null,
     coverArtUrl: g.coverArtUrl ?? null,
+    developer: g.developer ?? null,
+    publisher: g.publisher ?? null,
+    genre: g.genre ?? null,
+    year: g.year ?? null,
+    description: g.description ?? null,
+    metadataSource: g.metadataSource ?? null,
+  };
+}
+
+/** Apply sidecar / local hash-index metadata onto a freshly scanned game. */
+function applyResolvedMetadata(game: LocalGame): LocalGame {
+  const meta = resolveGameMetadata({
+    romPath: game.filePath,
+    crc32: game.contentCrc32,
+    sha1: game.contentSha1,
+    currentTitle: game.title,
+  });
+  if (!meta) return game;
+  return {
+    ...game,
+    title: meta.title || game.title,
+    developer: meta.developer ?? game.developer,
+    publisher: meta.publisher ?? game.publisher,
+    genre: meta.genre ?? game.genre,
+    year: meta.year ?? game.year,
+    description: meta.description ?? game.description,
+    metadataSource: meta.metadataSource ?? game.metadataSource,
   };
 }
 
@@ -252,7 +306,7 @@ export function scanRomFolder(folder: string): ScanResult {
     const title = titleFromFilename(filePath);
     const hashes = hashFields(filePath);
     const coverArtUrl = applySidecarCover(id, filePath);
-    const game: LocalGame = {
+    const game = applyResolvedMetadata({
       id,
       title,
       filePath,
@@ -265,7 +319,8 @@ export function scanRomFolder(folder: string): ScanResult {
       coverArtUrl,
       contentCrc32: hashes.contentCrc32,
       contentSha1: hashes.contentSha1,
-    };
+      ...emptyMeta(),
+    });
     byId.set(id, game);
     added += 1;
   }
@@ -306,20 +361,24 @@ export function addRomFiles(filePaths: string[]): LocalGame[] {
     const title = titleFromFilename(abs);
     const hashes = hashFields(abs);
     const coverArtUrl = applySidecarCover(id, abs);
-    byId.set(id, {
+    byId.set(
       id,
-      title,
-      filePath: abs,
-      extension: ext,
-      consoleSystem: EXT_SYSTEM[ext] ?? "Unknown",
-      fileSize,
-      addedAt: now,
-      lastPlayedAt: null,
-      remoteGameId: null,
-      coverArtUrl,
-      contentCrc32: hashes.contentCrc32,
-      contentSha1: hashes.contentSha1,
-    });
+      applyResolvedMetadata({
+        id,
+        title,
+        filePath: abs,
+        extension: ext,
+        consoleSystem: EXT_SYSTEM[ext] ?? "Unknown",
+        fileSize,
+        addedAt: now,
+        lastPlayedAt: null,
+        remoteGameId: null,
+        coverArtUrl,
+        contentCrc32: hashes.contentCrc32,
+        contentSha1: hashes.contentSha1,
+        ...emptyMeta(),
+      }),
+    );
   }
 
   const games = [...byId.values()].sort((a, b) =>
@@ -357,6 +416,12 @@ export function patchGameMeta(
       | "consoleSystem"
       | "contentCrc32"
       | "contentSha1"
+      | "developer"
+      | "publisher"
+      | "genre"
+      | "year"
+      | "description"
+      | "metadataSource"
     >
   >,
 ): LocalGame | null {
@@ -382,7 +447,7 @@ export function setCoverFromFile(
 /**
  * Best-effort cover fill: sidecar (already applied on scan), then libretro
  * Named_Boxarts by title. Full CRC→DAT indexes are too large to ship — CRC is
- * stored for a future matcher; manual Set cover always works.
+ * stored for hash metadata lookup; manual Set cover always works.
  */
 export async function enrichCoverArt(gameId: string): Promise<LocalGame | null> {
   const games = loadLibrary();
@@ -395,17 +460,63 @@ export async function enrichCoverArt(gameId: string): Promise<LocalGame | null> 
     return patchGameMeta(game.id, { coverArtUrl: sidecar });
   }
 
-  // Ensure hashes exist for future DAT matching.
+  // Ensure hashes exist for DAT / metadata matching.
   if (!game.contentCrc32) {
     const hashes = hashFields(game.filePath);
     patchGameMeta(game.id, hashes);
   }
 
-  const remote = await tryLibretroBoxartUrl(game.title, game.extension);
+  const current =
+    loadLibrary().find((g) => g.id === gameId) ?? game;
+  const remote = await tryLibretroBoxartUrl(current.title, current.extension);
   if (remote) {
     // Hotlink libretro CDN for display (personal library). Prefer local cache later.
-    return patchGameMeta(game.id, { coverArtUrl: remote });
+    return patchGameMeta(current.id, { coverArtUrl: remote });
   }
 
   return loadLibrary().find((g) => g.id === gameId) ?? game;
+}
+
+/**
+ * Best-effort metadata: ensure hashes, then sidecar .nfo/.txt + local hash
+ * index (OpenVGDB / libretro DAT–shaped JSON under userData). Stub is empty
+ * offline — UI still shows slots when fields appear.
+ */
+export function enrichMetadata(gameId: string): LocalGame | null {
+  const games = loadLibrary();
+  const game = games.find((g) => g.id === gameId) ?? null;
+  if (!game) return null;
+
+  let current = game;
+  if (!current.contentCrc32 || !current.contentSha1) {
+    const hashes = hashFields(current.filePath);
+    current =
+      patchGameMeta(current.id, hashes) ??
+      ({ ...current, ...hashes } as LocalGame);
+  }
+
+  const resolved = applyResolvedMetadata(current);
+  if (
+    resolved.title === current.title &&
+    resolved.developer === current.developer &&
+    resolved.publisher === current.publisher &&
+    resolved.genre === current.genre &&
+    resolved.year === current.year &&
+    resolved.description === current.description &&
+    resolved.metadataSource === current.metadataSource
+  ) {
+    return current;
+  }
+
+  return (
+    patchGameMeta(current.id, {
+      title: resolved.title,
+      developer: resolved.developer,
+      publisher: resolved.publisher,
+      genre: resolved.genre,
+      year: resolved.year,
+      description: resolved.description,
+      metadataSource: resolved.metadataSource,
+    }) ?? resolved
+  );
 }

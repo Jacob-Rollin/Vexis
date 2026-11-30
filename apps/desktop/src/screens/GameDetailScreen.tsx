@@ -14,6 +14,12 @@ type LocalGame = {
   coverArtUrl: string | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
+  developer?: string | null;
+  publisher?: string | null;
+  genre?: string | null;
+  year?: string | null;
+  description?: string | null;
+  metadataSource?: string | null;
 };
 
 type Props = {
@@ -36,8 +42,9 @@ export default function GameDetailScreen({
   status,
 }: Props) {
   const [coverBusy, setCoverBusy] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
-  // Best-effort: sidecar / libretro Named_Boxarts when still on .NDS placeholder.
+  // Best-effort: sidecar / libretro Named_Boxarts when still on placeholder.
   useEffect(() => {
     if (game.coverArtUrl) return;
     let cancelled = false;
@@ -52,6 +59,36 @@ export default function GameDetailScreen({
     };
   }, [game.id, game.coverArtUrl]); // onCoverChange omitted — enrich until cover exists
 
+  // Hash / sidecar metadata slots (stub DAT offline-safe).
+  useEffect(() => {
+    if (
+      game.developer ||
+      game.publisher ||
+      game.genre ||
+      game.year ||
+      game.description
+    ) {
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const next = await window.retroConsole?.library?.enrichMetadata(game.id);
+      if (!cancelled && next) {
+        onCoverChange?.(next);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    game.id,
+    game.developer,
+    game.publisher,
+    game.genre,
+    game.year,
+    game.description,
+  ]);
+
   async function setCover() {
     setCoverBusy(true);
     try {
@@ -63,6 +100,13 @@ export default function GameDetailScreen({
       setCoverBusy(false);
     }
   }
+
+  const metaBits = [
+    game.developer,
+    game.publisher,
+    game.genre,
+    game.year,
+  ].filter(Boolean) as string[];
 
   return (
     <div className="game-hero animate-fade-up">
@@ -99,24 +143,51 @@ export default function GameDetailScreen({
             )}
           </div>
 
-          <div className="min-w-0 flex-1">
-            <p className="font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-              {game.consoleSystem}
-            </p>
-            <h1 className="mt-2 font-display text-4xl font-semibold leading-tight md:text-5xl">
-              {game.title}
-            </h1>
-            <p className="mt-3 max-w-xl text-sm text-console-muted">
-              Last played {formatRelative(game.lastPlayedAt)} ·{" "}
-              {formatBytes(game.fileSize)} · Added{" "}
-              {formatRelative(game.addedAt)}
-              {game.contentCrc32 ? ` · CRC ${game.contentCrc32}` : ""}
-            </p>
+          <div className="game-detail-copy">
+            <p className="game-detail-system">{game.consoleSystem}</p>
+            <h1 className="game-detail-title">{game.title}</h1>
 
-            <div className="mt-8 flex flex-wrap gap-3">
+            {metaBits.length > 0 ? (
+              <ul className="game-detail-meta" aria-label="Game info">
+                {game.developer && (
+                  <li>
+                    <span className="game-detail-meta-label">Developer</span>
+                    <span>{game.developer}</span>
+                  </li>
+                )}
+                {game.publisher && (
+                  <li>
+                    <span className="game-detail-meta-label">Publisher</span>
+                    <span>{game.publisher}</span>
+                  </li>
+                )}
+                {game.genre && (
+                  <li>
+                    <span className="game-detail-meta-label">Genre</span>
+                    <span>{game.genre}</span>
+                  </li>
+                )}
+                {game.year && (
+                  <li>
+                    <span className="game-detail-meta-label">Year</span>
+                    <span>{game.year}</span>
+                  </li>
+                )}
+              </ul>
+            ) : (
+              <p className="game-detail-meta-empty">
+                Last played {formatRelative(game.lastPlayedAt)}
+              </p>
+            )}
+
+            {game.description ? (
+              <p className="game-detail-synopsis">{game.description}</p>
+            ) : null}
+
+            <div className="game-detail-actions">
               <button
                 type="button"
-                className="console-cta text-lg !px-8 !py-3"
+                className="console-cta text-lg !px-10 !py-3.5"
                 data-console-focus="detail-play"
                 onClick={onPlay}
                 disabled={busy}
@@ -139,7 +210,7 @@ export default function GameDetailScreen({
                 onClick={onRemove}
                 disabled={busy}
               >
-                Remove from library
+                Remove
               </button>
             </div>
 
@@ -149,15 +220,57 @@ export default function GameDetailScreen({
               </p>
             )}
 
-            <p className="mt-6 break-all font-mono text-[0.65rem] text-console-dim">
-              {game.filePath}
-            </p>
+            <details
+              className="game-detail-advanced"
+              open={advancedOpen}
+              onToggle={(e) =>
+                setAdvancedOpen((e.target as HTMLDetailsElement).open)
+              }
+            >
+              <summary
+                data-console-focus="detail-advanced"
+                className="game-detail-advanced-summary"
+              >
+                Advanced
+              </summary>
+              <dl className="game-detail-advanced-body">
+                <div>
+                  <dt>Path</dt>
+                  <dd className="break-all font-mono">{game.filePath}</dd>
+                </div>
+                <div>
+                  <dt>Size</dt>
+                  <dd>
+                    {formatBytes(game.fileSize)} · Added{" "}
+                    {formatRelative(game.addedAt)}
+                  </dd>
+                </div>
+                {game.contentCrc32 && (
+                  <div>
+                    <dt>CRC32</dt>
+                    <dd className="font-mono">{game.contentCrc32}</dd>
+                  </div>
+                )}
+                {game.contentSha1 && (
+                  <div>
+                    <dt>SHA-1</dt>
+                    <dd className="font-mono">{game.contentSha1}</dd>
+                  </div>
+                )}
+                {game.metadataSource && (
+                  <div>
+                    <dt>Metadata</dt>
+                    <dd>{game.metadataSource}</dd>
+                  </div>
+                )}
+              </dl>
+            </details>
 
             <p className="console-legal-stub mt-8">
               BYO files only — Vexis does not bundle, download, or host ROMs,
               ISOs, or BIOS. Cover art: sidecar image beside the ROM, optional
-              libretro Named_Boxarts match, or Set cover. Launch uses your
-              emulator + core.
+              libretro Named_Boxarts match, or Set cover. Title metadata from
+              hash index / sidecar .nfo|.txt when available.
             </p>
           </div>
         </div>

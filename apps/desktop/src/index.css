@@ -11,6 +11,18 @@ body,
   margin: 0;
 }
 
+/* Console UI — no PC scrollbars; focus / stick scrolls content */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
 @keyframes console-fade-up {
   from {
     opacity: 0;
@@ -44,6 +56,105 @@ body,
   position: relative;
   overflow: hidden;
   background: var(--console-bg-deep);
+  isolation: isolate;
+}
+
+/* Soft topographic / gradient atmosphere (slow drift) */
+.console-atmosphere {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.console-atmosphere-wash {
+  position: absolute;
+  inset: -12%;
+  background:
+    radial-gradient(
+      ellipse 75% 55% at 18% 8%,
+      rgba(61, 120, 180, 0.22),
+      transparent 58%
+    ),
+    radial-gradient(
+      ellipse 60% 50% at 88% 78%,
+      rgba(40, 90, 70, 0.14),
+      transparent 55%
+    ),
+    radial-gradient(
+      ellipse 50% 40% at 55% 40%,
+      rgba(184, 77, 255, 0.06),
+      transparent 60%
+    ),
+    linear-gradient(165deg, #0c1218 0%, #0a0e12 48%, #080b0f 100%);
+  animation: console-atmosphere-drift 48s var(--console-ease) infinite alternate;
+}
+
+.console-atmosphere-topo {
+  position: absolute;
+  inset: -20%;
+  opacity: 0.35;
+  background:
+    repeating-radial-gradient(
+      circle at 30% 40%,
+      transparent 0,
+      transparent 38px,
+      rgba(140, 190, 220, 0.035) 39px,
+      transparent 42px
+    ),
+    repeating-radial-gradient(
+      circle at 72% 58%,
+      transparent 0,
+      transparent 52px,
+      rgba(120, 170, 150, 0.03) 53px,
+      transparent 58px
+    );
+  filter: blur(0.5px);
+  animation: console-atmosphere-topo 64s linear infinite;
+}
+
+.console-atmosphere-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 90% 40% at 50% 110%,
+      rgba(0, 0, 0, 0.55),
+      transparent 55%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(8, 10, 14, 0.15) 0%,
+      transparent 28%,
+      transparent 72%,
+      rgba(6, 8, 11, 0.45) 100%
+    );
+}
+
+@keyframes console-atmosphere-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-2.5%, 1.5%, 0) scale(1.04);
+  }
+}
+
+@keyframes console-atmosphere-topo {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(3%, -2%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console-atmosphere-wash,
+  .console-atmosphere-topo {
+    animation: none;
+  }
 }
 
 .console-topbar {
@@ -53,7 +164,7 @@ body,
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 1rem;
-  padding: 0.75rem 1.35rem 0.55rem;
+  padding: 0.85rem 1.5rem 0.65rem;
 }
 
 .console-topbar-left {
@@ -74,102 +185,94 @@ body,
   position: relative;
 }
 
+/* Xbox-style frosted profile plate — light glass, not a heavy card */
 .console-profile-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
-  border: 0;
-  background: transparent;
+  gap: 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
   color: var(--console-text);
-  padding: 0.25rem;
+  padding: 0.35rem 0.85rem 0.35rem 0.35rem;
   cursor: pointer;
-  border-radius: var(--console-radius-md);
+  border-radius: var(--console-radius-pill);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  transition:
+    background var(--console-duration) var(--console-ease),
+    border-color var(--console-duration) var(--console-ease);
+}
+
+.console-profile-chip:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 .console-profile-chip.is-focused,
 .console-profile-chip:focus-visible {
   box-shadow: var(--console-focus-ring);
+  outline: none;
 }
 
 .console-profile-text {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.1rem;
+  gap: 0.08rem;
   text-align: left;
+  padding-right: 0.25rem;
 }
 
 .console-profile-name {
   font-family: var(--console-font-display);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 0.98rem;
+  line-height: 1.15;
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .console-profile-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.55rem;
   font-family: var(--console-font-mono);
-  font-size: 0.65rem;
-  letter-spacing: 0.06em;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
   color: var(--console-text-dim);
 }
 
-.console-mark {
-  border: 0;
-  background: transparent;
-  padding: 0.2rem;
-  border-radius: var(--console-radius-md);
-  cursor: pointer;
+.console-profile-tag {
+  max-width: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.console-mark img {
-  width: 2.5rem;
-  height: 2.5rem;
-  object-fit: contain;
-  filter: drop-shadow(0 0 12px rgba(184, 77, 255, 0.35));
-}
-
-.console-mark.is-focused,
-.console-mark:focus-visible {
-  box-shadow: var(--console-focus-ring);
-}
-
-.console-status-strip {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
+.console-profile-score {
   color: var(--console-text-muted);
-  font-family: var(--console-font-mono);
-  font-size: 0.75rem;
-}
-
-.console-online-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  border: 0;
-  background: rgba(0, 0, 0, 0.35);
-  color: var(--console-text);
-  padding: 0.35rem 0.7rem;
-  border-radius: var(--console-radius-pill);
-  cursor: pointer;
-}
-
-.console-pad-chip {
-  opacity: 0.45;
-}
-
-.console-pad-chip.is-on {
-  opacity: 1;
-  color: var(--console-accent-bright);
+  letter-spacing: 0.08em;
 }
 
 .console-clock {
-  min-width: 4.5rem;
+  min-width: 5.5rem;
   text-align: right;
   color: var(--console-text);
-  font-size: 0.85rem;
+  font-family: var(--console-font-display);
+  font-weight: 600;
+  font-size: 1.35rem;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  justify-self: end;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
 }
 
 .console-body {
+  position: relative;
+  z-index: 1;
   display: flex;
   min-height: 0;
   flex: 1;
@@ -180,6 +283,7 @@ body,
   min-height: 0;
   flex: 1;
   overflow-y: auto;
+  scroll-behavior: smooth;
 }
 
 /* Xbox Home–style primary tabs — top center */
@@ -598,8 +702,9 @@ body,
     display: none;
   }
 
-  .console-status-strip .console-clock {
-    display: none;
+  .console-clock {
+    min-width: 4.25rem;
+    font-size: 1.1rem;
   }
 
   .home-tile-lg {
@@ -1582,7 +1687,7 @@ body,
   color: var(--console-text-dim);
 }
 
-/* —— Game detail hero —— */
+/* —— Game detail hub (Xbox / PS style) —— */
 .game-hero {
   position: relative;
   min-height: 100%;
@@ -1594,9 +1699,9 @@ body,
   inset: 0;
   background-size: cover;
   background-position: center;
-  filter: blur(28px) saturate(1.1);
-  transform: scale(1.12);
-  opacity: 0.35;
+  filter: blur(36px) saturate(1.15);
+  transform: scale(1.14);
+  opacity: 0.4;
 }
 
 .game-hero-scrim {
@@ -1604,34 +1709,37 @@ body,
   inset: 0;
   background: linear-gradient(
     105deg,
-    rgba(11, 13, 16, 0.94) 20%,
-    rgba(11, 13, 16, 0.72) 55%,
-    rgba(11, 13, 16, 0.55) 100%
+    rgba(11, 13, 16, 0.96) 18%,
+    rgba(11, 13, 16, 0.78) 52%,
+    rgba(11, 13, 16, 0.5) 100%
   );
 }
 
 .game-hero-content {
   position: relative;
   z-index: 1;
-  padding: 1.5rem 1.75rem 2rem;
+  padding: 1.5rem 1.75rem 2.5rem;
+  max-width: 72rem;
 }
 
 .game-detail {
   display: flex;
   flex-wrap: wrap;
-  gap: 2rem;
+  gap: 2.25rem;
   align-items: flex-start;
 }
 
 .game-detail-art {
-  width: min(100%, 16rem);
+  width: min(100%, 18rem);
   aspect-ratio: 3 / 4;
   border-radius: var(--console-radius-lg);
   overflow: hidden;
   border: 1px solid var(--console-border);
   background: var(--console-bg-elevated);
   flex-shrink: 0;
-  box-shadow: var(--console-shadow-panel);
+  box-shadow:
+    0 24px 48px rgba(0, 0, 0, 0.45),
+    var(--console-shadow-panel);
 }
 
 .game-detail-art img {
@@ -1655,6 +1763,131 @@ body,
     radial-gradient(circle at 30% 20%, rgba(184, 77, 255, 0.28), transparent 45%),
     radial-gradient(circle at 70% 80%, rgba(61, 158, 255, 0.16), transparent 50%),
     var(--console-bg-deep);
+}
+
+.game-detail-copy {
+  min-width: 0;
+  flex: 1;
+  max-width: 38rem;
+}
+
+.game-detail-system {
+  font-family: var(--console-font-mono);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  color: var(--console-text-muted);
+}
+
+.game-detail-title {
+  margin-top: 0.45rem;
+  font-family: var(--console-font-display);
+  font-size: clamp(2.1rem, 4vw, 3.15rem);
+  font-weight: 650;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.game-detail-meta {
+  margin-top: 1.15rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.65rem 1.25rem;
+  list-style: none;
+  padding: 0;
+}
+
+.game-detail-meta li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.game-detail-meta-label {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+}
+
+.game-detail-meta-empty {
+  margin-top: 0.85rem;
+  font-size: 0.9rem;
+  color: var(--console-text-muted);
+}
+
+.game-detail-synopsis {
+  margin-top: 1.15rem;
+  max-width: 36rem;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: var(--console-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.game-detail-actions {
+  margin-top: 1.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.game-detail-advanced {
+  margin-top: 1.75rem;
+  max-width: 36rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 0.85rem;
+}
+
+.game-detail-advanced-summary {
+  cursor: pointer;
+  list-style: none;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+  padding: 0.35rem 0.15rem;
+  border-radius: var(--console-radius-md);
+}
+
+.game-detail-advanced-summary::-webkit-details-marker {
+  display: none;
+}
+
+.game-detail-advanced-summary.is-focused,
+.game-detail-advanced-summary:focus-visible {
+  box-shadow: var(--console-focus-ring);
+  outline: none;
+  color: var(--console-text);
+}
+
+.game-detail-advanced-body {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  font-size: 0.75rem;
+  color: var(--console-text-muted);
+}
+
+.game-detail-advanced-body dt {
+  font-family: var(--console-font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+  margin-bottom: 0.15rem;
+}
+
+.game-detail-advanced-body dd {
+  margin: 0;
+  word-break: break-word;
 }
 
 .friend-row {

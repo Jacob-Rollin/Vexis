@@ -41,6 +41,12 @@ export type LocalGame = {
   coverArtUrl: string | null;
   contentCrc32: string | null;
   contentSha1: string | null;
+  developer: string | null;
+  publisher: string | null;
+  genre: string | null;
+  year: string | null;
+  description: string | null;
+  metadataSource: string | null;
 };
 
 export type LaunchResult = {
@@ -110,7 +116,19 @@ contextBridge.exposeInMainWorld("retroConsole", {
     patchMeta: (
       gameId: string,
       patch: Partial<
-        Pick<LocalGame, "remoteGameId" | "coverArtUrl" | "title" | "consoleSystem">
+        Pick<
+          LocalGame,
+          | "remoteGameId"
+          | "coverArtUrl"
+          | "title"
+          | "consoleSystem"
+          | "developer"
+          | "publisher"
+          | "genre"
+          | "year"
+          | "description"
+          | "metadataSource"
+        >
       >,
     ) =>
       ipcRenderer.invoke("library:patch-meta", gameId, patch) as Promise<
@@ -120,6 +138,10 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("library:launch", gameId) as Promise<LaunchResult>,
     enrichCover: (gameId: string) =>
       ipcRenderer.invoke("library:enrich-cover", gameId) as Promise<LocalGame | null>,
+    enrichMetadata: (gameId: string) =>
+      ipcRenderer.invoke("library:enrich-metadata", gameId) as Promise<
+        LocalGame | null
+      >,
     pickCover: (gameId: string) =>
       ipcRenderer.invoke("library:pick-cover", gameId) as Promise<
         | { cancelled: true }

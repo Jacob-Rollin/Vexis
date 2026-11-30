@@ -235,7 +235,9 @@ function Row({
   return (
     <section className={`home-row ${className}`}>
       <h2 className="home-row-label">{label}</h2>
-      <div className="home-row-track">{children}</div>
+      <div className="home-row-track" data-console-scroll-row>
+        {children}
+      </div>
     </section>
   );
 }
