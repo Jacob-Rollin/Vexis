@@ -136,7 +136,7 @@ export default function CompanionApp() {
               <>
                 <button
                   type="button"
-                  className="vx-ghost !border-white/20 !text-[#E2E8F0] hover:!border-indigo-400/55 hover:!text-white"
+                  className="vx-ghost"
                   onClick={() => openAuth("sign-in")}
                   disabled={load === "loading"}
                 >
@@ -144,7 +144,7 @@ export default function CompanionApp() {
                 </button>
                 <button
                   type="button"
-                  className="vx-ghost hidden !border-indigo-400/55 !text-[#C7D2FE] md:inline-flex"
+                  className="vx-ghost hidden !border-[var(--vx)] !text-[var(--vx-deep)] md:inline-flex"
                   onClick={() => openAuth("sign-up")}
                   disabled={load === "loading"}
                 >
