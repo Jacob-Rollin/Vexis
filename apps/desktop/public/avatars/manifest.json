@@ -2,123 +2,197 @@
   "avatars": [
     {
       "id": "01",
-      "name": "Teal Orbit",
-      "file": "avatar-01.svg",
-      "src": "/avatars/avatar-01.svg"
+      "name": "Neon Visor Cat",
+      "file": "avatar-01.png",
+      "src": "/avatars/avatar-01.png"
     },
     {
       "id": "02",
-      "name": "Cyan Pulse",
-      "file": "avatar-02.svg",
-      "src": "/avatars/avatar-02.svg"
+      "name": "Pixel Shade Bandit",
+      "file": "avatar-02.png",
+      "src": "/avatars/avatar-02.png"
     },
     {
       "id": "03",
-      "name": "Steel Arc",
-      "file": "avatar-03.svg",
-      "src": "/avatars/avatar-03.svg"
+      "name": "Smile CRT",
+      "file": "avatar-03.png",
+      "src": "/avatars/avatar-03.png"
     },
     {
       "id": "04",
-      "name": "Amber Core",
-      "file": "avatar-04.svg",
-      "src": "/avatars/avatar-04.svg"
+      "name": "Synth Cassette",
+      "file": "avatar-04.png",
+      "src": "/avatars/avatar-04.png"
     },
     {
       "id": "05",
-      "name": "Rose Signal",
-      "file": "avatar-05.svg",
-      "src": "/avatars/avatar-05.svg"
+      "name": "Orange Mecha",
+      "file": "avatar-05.png",
+      "src": "/avatars/avatar-05.png"
     },
     {
       "id": "06",
-      "name": "Lime Node",
-      "file": "avatar-06.svg",
-      "src": "/avatars/avatar-06.svg"
+      "name": "Void Hood",
+      "file": "avatar-06.png",
+      "src": "/avatars/avatar-06.png"
     },
     {
       "id": "07",
-      "name": "Violet Mark",
-      "file": "avatar-07.svg",
-      "src": "/avatars/avatar-07.svg"
+      "name": "Arcade Stick",
+      "file": "avatar-07.png",
+      "src": "/avatars/avatar-07.png"
     },
     {
       "id": "08",
-      "name": "Sky Frame",
-      "file": "avatar-08.svg",
-      "src": "/avatars/avatar-08.svg"
+      "name": "Headset Slime",
+      "file": "avatar-08.png",
+      "src": "/avatars/avatar-08.png"
     },
     {
       "id": "09",
-      "name": "Coral Beam",
-      "file": "avatar-09.svg",
-      "src": "/avatars/avatar-09.svg"
+      "name": "Pixel Trophy",
+      "file": "avatar-09.png",
+      "src": "/avatars/avatar-09.png"
     },
     {
       "id": "10",
-      "name": "Mint Lattice",
-      "file": "avatar-10.svg",
-      "src": "/avatars/avatar-10.svg"
+      "name": "Astro Pup",
+      "file": "avatar-10.png",
+      "src": "/avatars/avatar-10.png"
     },
     {
       "id": "11",
-      "name": "Indigo Ring",
-      "file": "avatar-11.svg",
-      "src": "/avatars/avatar-11.svg"
+      "name": "Mech Owl",
+      "file": "avatar-11.png",
+      "src": "/avatars/avatar-11.png"
     },
     {
       "id": "12",
-      "name": "Gold Crest",
-      "file": "avatar-12.svg",
-      "src": "/avatars/avatar-12.svg"
+      "name": "Frog Mage",
+      "file": "avatar-12.png",
+      "src": "/avatars/avatar-12.png"
     },
     {
       "id": "13",
-      "name": "Slate Pilot",
-      "file": "avatar-13.svg",
-      "src": "/avatars/avatar-13.svg"
+      "name": "Vexis Mark",
+      "file": "avatar-13.png",
+      "src": "/avatars/avatar-13.png"
     },
     {
       "id": "14",
-      "name": "Magenta Drift",
-      "file": "avatar-14.svg",
-      "src": "/avatars/avatar-14.svg"
+      "name": "Handheld Buddy",
+      "file": "avatar-14.png",
+      "src": "/avatars/avatar-14.png"
     },
     {
       "id": "15",
-      "name": "Emerald Path",
-      "file": "avatar-15.svg",
-      "src": "/avatars/avatar-15.svg"
+      "name": "Soft Ghost",
+      "file": "avatar-15.png",
+      "src": "/avatars/avatar-15.png"
     },
     {
       "id": "16",
-      "name": "Ice Vector",
-      "file": "avatar-16.svg",
-      "src": "/avatars/avatar-16.svg"
+      "name": "Samurai Panda",
+      "file": "avatar-16.png",
+      "src": "/avatars/avatar-16.png"
     },
     {
       "id": "17",
-      "name": "Copper Bit",
-      "file": "avatar-17.svg",
-      "src": "/avatars/avatar-17.svg"
+      "name": "Mecha Shark",
+      "file": "avatar-17.png",
+      "src": "/avatars/avatar-17.png"
     },
     {
       "id": "18",
-      "name": "Neon Strip",
-      "file": "avatar-18.svg",
-      "src": "/avatars/avatar-18.svg"
+      "name": "Cosmic Dragon",
+      "file": "avatar-18.png",
+      "src": "/avatars/avatar-18.png"
     },
     {
       "id": "19",
-      "name": "Crimson Dot",
-      "file": "avatar-19.svg",
-      "src": "/avatars/avatar-19.svg"
+      "name": "Winged Heart",
+      "file": "avatar-19.png",
+      "src": "/avatars/avatar-19.png"
     },
     {
       "id": "20",
-      "name": "Azure Grid",
-      "file": "avatar-20.svg",
-      "src": "/avatars/avatar-20.svg"
+      "name": "Arcade Cab",
+      "file": "avatar-20.png",
+      "src": "/avatars/avatar-20.png"
+    },
+    {
+      "id": "21",
+      "name": "Cool Pizza",
+      "file": "avatar-21.png",
+      "src": "/avatars/avatar-21.png"
+    },
+    {
+      "id": "22",
+      "name": "Ramen Bowl",
+      "file": "avatar-22.png",
+      "src": "/avatars/avatar-22.png"
+    },
+    {
+      "id": "23",
+      "name": "Cyber Rabbit",
+      "file": "avatar-23.png",
+      "src": "/avatars/avatar-23.png"
+    },
+    {
+      "id": "24",
+      "name": "Neon Knight",
+      "file": "avatar-24.png",
+      "src": "/avatars/avatar-24.png"
+    },
+    {
+      "id": "25",
+      "name": "Neon Boombox",
+      "file": "avatar-25.png",
+      "src": "/avatars/avatar-25.png"
+    },
+    {
+      "id": "26",
+      "name": "Star Wizard Hat",
+      "file": "avatar-26.png",
+      "src": "/avatars/avatar-26.png"
+    },
+    {
+      "id": "27",
+      "name": "Controller Cactus",
+      "file": "avatar-27.png",
+      "src": "/avatars/avatar-27.png"
+    },
+    {
+      "id": "28",
+      "name": "Headset Duck",
+      "file": "avatar-28.png",
+      "src": "/avatars/avatar-28.png"
+    },
+    {
+      "id": "29",
+      "name": "Flaming D20",
+      "file": "avatar-29.png",
+      "src": "/avatars/avatar-29.png"
+    },
+    {
+      "id": "30",
+      "name": "Cat Ninja",
+      "file": "avatar-30.png",
+      "src": "/avatars/avatar-30.png"
+    },
+    {
+      "id": "31",
+      "name": "Neon Rocket",
+      "file": "avatar-31.png",
+      "src": "/avatars/avatar-31.png"
+    },
+    {
+      "id": "32",
+      "name": "DJ Bear",
+      "file": "avatar-32.png",
+      "src": "/avatars/avatar-32.png"
     }
-  ]
+  ],
+  "legacyIdFallback": "01",
+  "notes": "Old SVG pool IDs 01-20 map to first new avatar (01) when unresolved."
 }
