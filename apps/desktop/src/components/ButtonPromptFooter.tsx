@@ -1,5 +1,6 @@
 import type { PadFamily } from "@retro-gaming/shared";
-import { padHintLabels } from "@retro-gaming/shared";
+import { padHintLabels, VexisLogo } from "@retro-gaming/shared";
+import { VEXIS_BRAND_BASE } from "../lib/assets";
 
 export type PromptScreen =
   | "home"
@@ -30,7 +31,8 @@ type Props = {
 };
 
 /**
- * Persistent BPM-style prompt bar: Guide/MENU left, face buttons right.
+ * Persistent BPM-style prompt bar: Guide/MENU left, brand mark center,
+ * face buttons right. Mark is branding only (not interactive).
  */
 export default function ButtonPromptFooter({
   screen,
@@ -55,6 +57,15 @@ export default function ButtonPromptFooter({
               <span className="button-prompt-label">{p.label}</span>
             </span>
           ))}
+        </div>
+        <div className="button-prompt-brand" aria-hidden="true">
+          <VexisLogo
+            variant="dark"
+            layout="mark"
+            size="sm"
+            basePath={VEXIS_BRAND_BASE}
+            alt=""
+          />
         </div>
         <div className="button-prompt-cluster is-right">
           {right.map((p) => (

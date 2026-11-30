@@ -18,12 +18,10 @@ import {
   stopAmbientPad,
   updateProfile,
   useGamepadNavigation,
-  VexisLogo,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "./lib/appwrite";
-import { VEXIS_BRAND_BASE } from "./lib/assets";
 import { avatarById, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
 import AccountMenu from "./components/AccountMenu";
@@ -990,21 +988,6 @@ export default function ConsoleShell({
       />
       <header className="console-topbar is-rail-shell">
         <div className="console-topbar-left">
-          <button
-            type="button"
-            className="console-brand-mark"
-            data-console-focus="brand-home"
-            aria-label="Vexis home"
-            onClick={() => goNav("home")}
-          >
-            <VexisLogo
-              variant="dark"
-              layout="mark"
-              size="sm"
-              basePath={VEXIS_BRAND_BASE}
-              alt=""
-            />
-          </button>
           <div className="console-profile-wrap">
             <button
               type="button"

@@ -19,6 +19,10 @@ export type UpdateErrorPayload = {
   message: string;
 };
 
+export type UpdateNotAvailablePayload = {
+  version: string;
+};
+
 export type DesktopSettings = {
   fullscreenOnLaunch: boolean;
   zoomFactor: number;
@@ -147,6 +151,8 @@ contextBridge.exposeInMainWorld("retroConsole", {
     openRetroArchDownload: () =>
       ipcRenderer.invoke("shell:retroarch-download") as Promise<string>,
     quitApp: () => ipcRenderer.invoke("shell:quit-app") as Promise<boolean>,
+    getVersion: () =>
+      ipcRenderer.invoke("shell:get-version") as Promise<string>,
   },
   guide: {
     /** Notify main that Gamepad buttons[16] (Guide/PS) was pressed. */
@@ -243,6 +249,15 @@ contextBridge.exposeInMainWorld("retroConsole", {
         cb(payload);
       ipcRenderer.on("updater:error", listener);
       return () => ipcRenderer.removeListener("updater:error", listener);
+    },
+    onNotAvailable: (cb: (payload: UpdateNotAvailablePayload) => void) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        payload: UpdateNotAvailablePayload,
+      ) => cb(payload);
+      ipcRenderer.on("updater:not-available", listener);
+      return () =>
+        ipcRenderer.removeListener("updater:not-available", listener);
     },
     download: () => ipcRenderer.invoke("updater:download") as Promise<boolean>,
     install: () => ipcRenderer.invoke("updater:install") as Promise<boolean>,
