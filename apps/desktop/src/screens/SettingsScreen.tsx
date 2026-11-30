@@ -547,13 +547,36 @@ export default function SettingsScreen({
                   <span>Vexis owns Guide</span>
                 </label>
                 <p className="mb-4 text-xs text-console-dim">
-                  Best-effort: while Vexis is open, Xbox Guide opens Quick Access
-                  and reclaim focus if Steam Big Picture or Windows Game Bar steals
-                  it. Windows may still reserve Guide — disable Steam&apos;s
-                  &quot;Xbox button opens Big Picture&quot; and Game Bar shortcuts
-                  for the cleanest result. Y / △ remains a fallback. In-game chords:
-                  Ctrl+Shift+G · Hold Select+Start · F12.
+                  Best-effort: while Vexis is open, Xbox Guide opens the System
+                  menu and reclaims focus if Steam Big Picture or Windows Game Bar
+                  steals it. Y / △ remains a Guide fallback when the OS hides Guide.
                 </p>
+                <div className="mb-4 rounded-lg border border-console-border bg-black/25 px-3 py-2.5 text-xs text-console-dim">
+                  <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-console-brand-bright">
+                    Living-room tips
+                  </p>
+                  <ul className="mt-2 list-disc space-y-1 pl-4">
+                    <li>
+                      Steam → disable &quot;Xbox button opens Big Picture&quot;
+                    </li>
+                    <li>
+                      Steam → disable overlay for Vexis (right-click Vexis →
+                      Properties → disable Steam Overlay)
+                    </li>
+                    <li>
+                      Windows → Settings → Gaming → Xbox Game Bar → Off
+                    </li>
+                    <li>
+                      In-game exit chords: Ctrl+Shift+G · Hold Select+Start · F12
+                      (appendconfig; does not rewrite your retroarch.cfg)
+                    </li>
+                  </ul>
+                  <p className="mt-2">
+                    Residual OS limit: no app can exclusively own Guide. If Steam
+                    or Game Bar still steals focus, use a chord — Vexis restores
+                    fullscreen and clears presence when the emulator exits.
+                  </p>
+                </div>
                 <ControllersPanel compact />
               </section>
             )}

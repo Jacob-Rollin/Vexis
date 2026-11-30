@@ -9,10 +9,13 @@
  *   minimize is our strongest reclaim signal.
  *
  * Stack (when `vexisOwnsGuide` is on):
- * 1. Renderer Gamepad `buttons[16]` → toggles Quick Access; notifies main
- * 2. Main-process minimize while focused shell → restore + open Quick Access
+ * 1. Renderer Gamepad `buttons[16]` → toggles System menu; notifies main
+ * 2. Main-process minimize while focused shell → restore + open System
  * 3. Win32 XInput Guide poll (xinput1_4) via PowerShell — open only if focus lost
  * 4. Ctrl+Shift+G / Select+Start / F12 remain reliable chords (documented)
+ *
+ * Tips for living-room: disable Steam “Xbox button opens Big Picture”, turn off
+ * Xbox Game Bar, optionally disable Steam overlay for Vexis.
  */
 
 import { BrowserWindow, ipcMain } from "electron";
@@ -30,8 +33,9 @@ type RestoreFn = () => void;
 type OpenGuideFn = () => void;
 
 const RECLAIM_COOLDOWN_MS = 900;
-const FOCUS_BURST_MS = [0, 80, 200, 450] as const;
+const FOCUS_BURST_MS = [0, 80, 200, 450, 900] as const;
 const XINPUT_FOCUS_GRACE_MS = 60;
+const GUIDE_EDGE_MS = 900;
 
 type XInputPoller = {
   stop: () => void;
@@ -159,7 +163,7 @@ export function attachGuideOwnership(options: {
   let guideEdgeUntil = 0;
 
   const markGuideEdge = () => {
-    guideEdgeUntil = Date.now() + 700;
+    guideEdgeUntil = Date.now() + GUIDE_EDGE_MS;
   };
 
   const reclaim = (_reason: string) => {
@@ -224,7 +228,7 @@ export function attachGuideOwnership(options: {
   bindWindow(options.getWindow());
 
   /**
-   * Renderer already toggled Quick Access for buttons[16].
+   * Renderer already toggled System for buttons[16].
    * Only reclaim focus if Steam/Game Bar already stole it.
    */
   const onRendererGuide = () => {

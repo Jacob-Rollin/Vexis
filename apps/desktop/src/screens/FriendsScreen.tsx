@@ -11,9 +11,14 @@ import { getAppwrite } from "../lib/appwrite";
 type Props = {
   session: AuthSession;
   onOpenChat: (peerUserId: string, label: string) => void;
+  onFriendsCount?: (count: number) => void;
 };
 
-export default function FriendsScreen({ session, onOpenChat }: Props) {
+export default function FriendsScreen({
+  session,
+  onOpenChat,
+  onFriendsCount,
+}: Props) {
   const [rows, setRows] = useState<FriendRow[]>([]);
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
@@ -33,9 +38,12 @@ export default function FriendsScreen({ session, onOpenChat }: Props) {
     try {
       const list = await listFriends(clients, userId);
       setRows(list);
+      const accepted = list.filter((r) => r.friendship.status === "accepted");
+      onFriendsCount?.(accepted.length);
     } catch (err) {
       setError(formatErr(err));
       setRows([]);
+      onFriendsCount?.(0);
     } finally {
       setBusy(false);
     }
@@ -100,31 +108,43 @@ export default function FriendsScreen({ session, onOpenChat }: Props) {
         <p className="font-mono text-xs uppercase tracking-[0.28em] text-console-muted">
           Social
         </p>
-        <h1 className="mt-1 font-display text-3xl font-semibold">Friends</h1>
+        <h1 className="mt-1 font-display text-3xl font-semibold">
+          Friends &amp; Chat
+        </h1>
+        <p className="mt-2 max-w-xl text-sm text-console-muted">
+          Invite friends by username, accept requests, and open chat — invite
+          lives here, not under System.
+        </p>
       </div>
 
       <form className="mb-8 flex flex-wrap items-end gap-3" onSubmit={onAdd}>
         <label className="console-field min-w-[12rem] flex-1">
-          <span>Add by username</span>
+          <span>Invite by username</span>
           <input
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="player_two"
             minLength={3}
             required
-            aria-label="Add friend by username"
+            aria-label="Invite friend by username"
             data-console-focus="friends-screen-add"
             data-osk="friends-screen-add"
           />
         </label>
-        <button type="submit" className="console-cta" disabled={busy}>
-          Send request
+        <button
+          type="submit"
+          className="console-cta"
+          disabled={busy}
+          data-console-focus="friends-screen-send"
+        >
+          Invite friends
         </button>
         <button
           type="button"
           className="console-ghost-btn"
           onClick={() => void refresh()}
           disabled={busy}
+          data-console-focus="friends-screen-refresh"
         >
           Refresh
         </button>
@@ -145,6 +165,7 @@ export default function FriendsScreen({ session, onOpenChat }: Props) {
                     type="button"
                     className="console-cta"
                     disabled={busy}
+                    data-console-focus={`friends-accept-${row.friendship.id}`}
                     onClick={() => onRespond(row.friendship.id, "accepted")}
                   >
                     Accept
@@ -153,6 +174,7 @@ export default function FriendsScreen({ session, onOpenChat }: Props) {
                     type="button"
                     className="console-ghost-btn"
                     disabled={busy}
+                    data-console-focus={`friends-block-${row.friendship.id}`}
                     onClick={() => onRespond(row.friendship.id, "blocked")}
                   >
                     Block
@@ -195,6 +217,7 @@ export default function FriendsScreen({ session, onOpenChat }: Props) {
                   <button
                     type="button"
                     className="console-ghost-btn"
+                    data-console-focus={`friends-chat-${row.friendship.id}`}
                     onClick={() => onOpenChat(row.peerUserId, label)}
                   >
                     Message
