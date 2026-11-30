@@ -47,6 +47,8 @@ import ChatScreen from "./screens/ChatScreen";
 import AccountScreen from "./screens/AccountScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import SetupWizard from "./screens/SetupWizard";
+import { useIdlePresence } from "./hooks/useIdlePresence";
+import { useNotifications } from "./hooks/useNotifications";
 
 type LocalGame = {
   id: string;
@@ -112,6 +114,8 @@ export default function ConsoleShell({
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState("Confirm · Back · Guide · LB/RB menu");
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
+  /** Short on-screen exit tip after launching a game. */
+  const [exitTip, setExitTip] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [chatPeer, setChatPeer] = useState<{
     id: string;
@@ -146,6 +150,20 @@ export default function ConsoleShell({
   sessionRef.current = session;
   const onSessionChangeRef = useRef(onSessionChange);
   onSessionChangeRef.current = onSessionChange;
+
+  useIdlePresence({
+    userId: session.user.$id,
+    profileId: session.profile?.id,
+    remoteStatus: session.profile?.status ?? "offline",
+    enabled: !emulatorRunning,
+    session,
+    onSessionChange,
+  });
+
+  const notifications = useNotifications({
+    session,
+    enabled: true,
+  });
 
   const refreshLibrary = useCallback(async () => {
     const list = (await window.retroConsole?.library?.list()) ?? [];
@@ -784,12 +802,23 @@ export default function ConsoleShell({
       if (result.mode === "emulator") {
         setEmulatorRunning(true);
         playUiSfx("launch");
+        setExitTip(
+          "Exit to Vexis: Guide → Close game · Ctrl+Shift+G · Hold Select+Start / F12",
+        );
       }
-      setHint(`Playing ${game.title} · Guide to exit`);
+      setHint(
+        `Playing ${game.title} · Guide → Close game · Ctrl+Shift+G · Select+Start / F12`,
+      );
     } finally {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (!exitTip) return;
+    const t = window.setTimeout(() => setExitTip(null), 9000);
+    return () => window.clearTimeout(t);
+  }, [exitTip]);
 
   async function closeGameFromGuide() {
     setBusy(true);
@@ -798,7 +827,8 @@ export default function ConsoleShell({
         await window.retroConsole?.emulator?.quit("quit");
         setEmulatorRunning(false);
       }
-      await clearPresence({ hint: "Game closed" });
+      setExitTip(null);
+      await clearPresence({ hint: "Game closed · back in Vexis" });
     } finally {
       setBusy(false);
     }
@@ -990,9 +1020,15 @@ export default function ConsoleShell({
           <div className="console-topbar-avatar-wrap">
             <button
               type="button"
-              className="console-topbar-icon"
+              className={`console-topbar-icon notifications-bell ${
+                notifications.unread > 0 ? "has-unread" : ""
+              }`}
               data-console-focus="notifications-bell"
-              aria-label="Notifications"
+              aria-label={
+                notifications.unread > 0
+                  ? `Notifications, ${notifications.unread} unread`
+                  : "Notifications"
+              }
               aria-expanded={notificationsOpen}
               onClick={() => {
                 setMenuOpen(false);
@@ -1005,9 +1041,16 @@ export default function ConsoleShell({
               }}
             >
               <span aria-hidden>🔔</span>
+              {notifications.unread > 0 ? (
+                <span className="notifications-bell-dot" aria-hidden />
+              ) : null}
             </button>
             <NotificationsPanel
               open={notificationsOpen}
+              items={notifications.items}
+              onOpened={() => {
+                notifications.markAllSeen();
+              }}
               onClose={() => {
                 setNotificationsOpen(false);
                 playUiSfx("modalClose");
@@ -1144,7 +1187,22 @@ export default function ConsoleShell({
         initialCategory={settingsCategory}
         onMedalUnlock={awardMedal}
         onAddGames={() => void addFolder()}
+        onSwitchProfile={() => void switchProfileFromGuide()}
       />
+
+      {exitTip ? (
+        <div className="launch-exit-tip" role="status" aria-live="polite">
+          <p className="launch-exit-tip-title">Playing</p>
+          <p className="launch-exit-tip-body">{exitTip}</p>
+          <button
+            type="button"
+            className="launch-exit-tip-dismiss"
+            onClick={() => setExitTip(null)}
+          >
+            Got it
+          </button>
+        </div>
+      ) : null}
 
       {oskTarget && (
         <OnScreenKeyboard

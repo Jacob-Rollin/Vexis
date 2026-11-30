@@ -1,0 +1,76 @@
+/** Desktop notification inbox — local medals + remote social signals. */
+
+export type NotificationKind =
+  | "friend_request"
+  | "chat"
+  | "invite"
+  | "medal";
+
+export type ShellNotification = {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  createdAt: string;
+};
+
+const SEEN_KEY = (userId: string) => `vexis.notifications.seen.${userId}`;
+const LOCAL_KEY = (userId: string) => `vexis.notifications.local.${userId}`;
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore
+  }
+}
+
+export function listLocalNotifications(userId: string): ShellNotification[] {
+  const list = readJson<ShellNotification[]>(LOCAL_KEY(userId), []);
+  return Array.isArray(list) ? list : [];
+}
+
+/** Push a local notification (e.g. Medal unlock). Newest first, capped. */
+export function pushLocalNotification(
+  userId: string,
+  item: Omit<ShellNotification, "createdAt"> & { createdAt?: string },
+): void {
+  const next: ShellNotification = {
+    ...item,
+    createdAt: item.createdAt ?? new Date().toISOString(),
+  };
+  const prev = listLocalNotifications(userId).filter((n) => n.id !== next.id);
+  writeJson(LOCAL_KEY(userId), [next, ...prev].slice(0, 40));
+}
+
+export function getSeenNotificationIds(userId: string): Set<string> {
+  const list = readJson<string[]>(SEEN_KEY(userId), []);
+  return new Set(Array.isArray(list) ? list : []);
+}
+
+export function markNotificationsSeen(
+  userId: string,
+  ids: string[],
+): void {
+  const seen = getSeenNotificationIds(userId);
+  for (const id of ids) seen.add(id);
+  writeJson(SEEN_KEY(userId), [...seen]);
+}
+
+export function countUnread(
+  items: ShellNotification[],
+  userId: string,
+): number {
+  const seen = getSeenNotificationIds(userId);
+  return items.reduce((n, item) => (seen.has(item.id) ? n : n + 1), 0);
+}

@@ -64,10 +64,12 @@ See `docs/seamless-guide-exit.md` for OS/Steam limits and the ownership stack.
 
 Guide menu actions:
 
-- **Close game** — quit emulator + clear in-game presence (when a session is active)
+- **Close game** — quit emulator + clear in-game presence + restore Vexis fullscreen
 - **Invite friends** — friends list in the Guide panel
-- **Log out** — sign out to profile picker (pad-friendly; no keyboard required)
+- **Switch profile** — Who's Playing (session stays warm; no full re-auth)
 - **Quit app** — close Vexis entirely
+
+In-game chords when Guide is swallowed: **Ctrl+Shift+G**, hold **Select+Start**, or **F12**.
 
 **Presence:** Any emulator `exited` event (natural close, Guide quit, Select+Start / F12, Ctrl+Shift+G) ends the `game_sessions` row and clears `profiles.status` / `current_game_title`. Shell mount also heals sticky `in_game` left from a crash. Web profile display treats `in_game` older than 15 minutes (no fresh profile update) as online.
 

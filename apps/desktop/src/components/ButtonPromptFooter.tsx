@@ -119,7 +119,7 @@ function promptsForScreen(
         left: [menu],
         right: [
           { glyph: keys.confirm, label: "Select" },
-          { glyph: keys.back, label: "Back" },
+          { glyph: keys.back, label: "Close" },
         ],
       };
     case "chat":
@@ -142,8 +142,9 @@ function promptsForScreen(
       return {
         left: [menu],
         right: [
-          { glyph: keys.guide, label: "Quick Access" },
-          { glyph: "Ctrl+Shift+G", label: "Exit game" },
+          { glyph: keys.guide, label: "Close game" },
+          { glyph: "Ctrl+Shift+G", label: "Exit" },
+          { glyph: "Select+Start", label: "Exit" },
         ],
       };
     case "wizard":

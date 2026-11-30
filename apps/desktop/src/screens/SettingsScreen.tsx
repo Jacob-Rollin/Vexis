@@ -39,6 +39,8 @@ type Props = {
   onMedalUnlock?: (medalId: string) => void;
   /** BYO folder pick — replaces the old top-bar Scan action. */
   onAddGames?: () => void;
+  /** Soft switch — Who's Playing, session stays warm. */
+  onSwitchProfile?: () => void;
 };
 
 const CATEGORIES: { id: Category; label: string }[] = [
@@ -60,12 +62,15 @@ export default function SettingsScreen({
   initialCategory = "account",
   onMedalUnlock,
   onAddGames,
+  onSwitchProfile,
 }: Props) {
   const [category, setCategory] = useState<Category>(initialCategory);
   const [settings, setSettings] = useState<DesktopSettings | null>(null);
   const [detected, setDetected] = useState<DetectedEmulator[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Close X is controller-hidden until a mouse/pen move is seen. */
+  const [pointerVisible, setPointerVisible] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -73,6 +78,7 @@ export default function SettingsScreen({
     void window.retroConsole?.emulator?.detect().then(setDetected);
     setCategory(initialCategory);
     setNotice(null);
+    setPointerVisible(false);
   }, [open, initialCategory]);
 
   useEffect(() => {
@@ -80,8 +86,17 @@ export default function SettingsScreen({
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
+    function onPointer(e: PointerEvent) {
+      if (e.pointerType === "mouse" || e.pointerType === "pen") {
+        setPointerVisible(true);
+      }
+    }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("pointermove", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointermove", onPointer);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -165,22 +180,29 @@ export default function SettingsScreen({
   );
 
   return (
-    <div className="settings-overlay" role="presentation" onClick={onClose}>
+    <div
+      className="settings-overlay"
+      role="presentation"
+      /* Fullscreen settings — no backdrop click-to-dismiss (B / Esc close). */
+    >
       <div
         className="settings-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
-        onClick={(e) => e.stopPropagation()}
       >
         <header className="settings-modal-top">
           <h1 id="settings-title">Settings</h1>
           <button
             type="button"
-            className="settings-close"
-            data-console-focus="settings-close"
+            className={`settings-close ${pointerVisible ? "is-pointer-visible" : ""}`}
+            {...(pointerVisible
+              ? { "data-console-focus": "settings-close" }
+              : {})}
             onClick={onClose}
             aria-label="Close"
+            tabIndex={pointerVisible ? 0 : -1}
+            aria-hidden={!pointerVisible}
           >
             ×
           </button>
@@ -221,21 +243,40 @@ export default function SettingsScreen({
                     <p className="mt-1 text-xs text-console-dim">{session.user.email}</p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="console-cta mt-4"
-                  onClick={() => {
-                    onOpenProfile();
-                    onClose();
-                  }}
-                >
-                  Manage profile & avatar
-                </button>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="console-cta"
+                    data-console-focus="settings-manage-profile"
+                    onClick={() => {
+                      onOpenProfile();
+                      onClose();
+                    }}
+                  >
+                    Manage profile & avatar
+                  </button>
+                  {onSwitchProfile ? (
+                    <button
+                      type="button"
+                      className="console-ghost-btn"
+                      data-console-focus="settings-switch-profile"
+                      onClick={() => {
+                        onClose();
+                        onSwitchProfile();
+                      }}
+                    >
+                      Switch profile
+                    </button>
+                  ) : null}
+                </div>
               </section>
             ) : category === "display" ? (
               <section className="settings-block">
                 <h2>Display</h2>
-                <label className="settings-toggle">
+                <label
+                  className="settings-toggle"
+                  data-console-focus="settings-fullscreen-launch"
+                >
                   <input
                     type="checkbox"
                     checked={settings.fullscreenOnLaunch}
@@ -246,7 +287,10 @@ export default function SettingsScreen({
                   />
                   <span>Fullscreen on launch</span>
                 </label>
-                <label className="settings-toggle mt-3">
+                <label
+                  className="settings-toggle mt-3"
+                  data-console-focus="settings-mute-ui"
+                >
                   <input
                     type="checkbox"
                     checked={settings.muteBootSound}
@@ -270,6 +314,7 @@ export default function SettingsScreen({
                     disabled={busy || settings.muteBootSound}
                     value={Math.round((settings.uiVolume ?? 1) * 100)}
                     aria-label="UI volume"
+                    data-console-focus="settings-ui-volume"
                     onChange={(e) => {
                       const v = Number(e.target.value) / 100;
                       setUiVolume(v);
@@ -305,6 +350,7 @@ export default function SettingsScreen({
                   <button
                     type="button"
                     className="console-cta"
+                    data-console-focus="settings-toggle-fullscreen"
                     onClick={onToggleFullscreen}
                   >
                     {fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
@@ -322,6 +368,7 @@ export default function SettingsScreen({
                     step={5}
                     value={Math.round(settings.zoomFactor * 100)}
                     disabled={busy}
+                    data-console-focus="settings-zoom"
                     onChange={(e) =>
                       void patch({ zoomFactor: Number(e.target.value) / 100 })
                     }
@@ -345,11 +392,12 @@ export default function SettingsScreen({
                     <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
                       Detected
                     </p>
-                    {detected.map((d) => (
+                    {detected.map((d, i) => (
                       <button
                         key={d.path}
                         type="button"
                         className="setup-detect-item mb-2"
+                        data-console-focus={`settings-detected-${i}`}
                         disabled={busy}
                         onClick={() => void useDetected(d.path)}
                       >
@@ -364,6 +412,8 @@ export default function SettingsScreen({
                   <span>Emulator path</span>
                   <input
                     value={settings.emulatorPath}
+                    data-console-focus="settings-emu-path"
+                    data-osk="settings-emu-path"
                     onChange={(e) =>
                       setSettings({ ...settings, emulatorPath: e.target.value })
                     }
@@ -378,6 +428,7 @@ export default function SettingsScreen({
                   <button
                     type="button"
                     className="console-cta"
+                    data-console-focus="settings-browse-emu"
                     onClick={() => void pickEmulator()}
                     disabled={busy}
                   >
@@ -386,6 +437,7 @@ export default function SettingsScreen({
                   <button
                     type="button"
                     className="console-ghost-btn"
+                    data-console-focus="settings-ra-download"
                     disabled={busy}
                     onClick={() =>
                       void window.retroConsole?.shell?.openRetroArchDownload()
@@ -396,6 +448,7 @@ export default function SettingsScreen({
                   <button
                     type="button"
                     className="console-ghost-btn"
+                    data-console-focus="settings-clear-setup"
                     disabled={busy}
                     onClick={() => void clearSetup()}
                   >
@@ -406,6 +459,8 @@ export default function SettingsScreen({
                   <span>Arguments</span>
                   <input
                     value={settings.emulatorArgs}
+                    data-console-focus="settings-emu-args"
+                    data-osk="settings-emu-args"
                     onChange={(e) =>
                       setSettings({ ...settings, emulatorArgs: e.target.value })
                     }
@@ -431,11 +486,10 @@ export default function SettingsScreen({
                   appendconfig. See <code className="setup-code">docs/retroarch-cores.md</code>.
                 </p>
                 <p className="mt-3 text-xs text-console-dim">
-                  Quick Access (Guide / PS / Y) slides in from the left — System,
-                  Friends, Medals. With &quot;Vexis owns Guide&quot; on, Vexis reclaims
-                  focus when Steam/Game Bar steals Guide; residual OS limits remain —
-                  see Controllers. In-game chords: Ctrl+Shift+G · Hold Select+Start ·
-                  F12. Vexis restores fullscreen when the emulator exits. BYO ROMs/BIOS only.
+                  Exit a game: Guide → <strong>Close game</strong>, or{" "}
+                  <strong>Ctrl+Shift+G</strong>, or hold <strong>Select+Start</strong>{" "}
+                  / <strong>F12</strong> in RetroArch. Vexis clears presence and
+                  restores fullscreen. See Controllers for Guide ownership.
                 </p>
               </section>
             ) : category === "library" ? (
@@ -478,7 +532,10 @@ export default function SettingsScreen({
             ) : (
               <section className="settings-block">
                 <h2>Controllers</h2>
-                <label className="settings-toggle mb-4">
+                <label
+                  className="settings-toggle mb-4"
+                  data-console-focus="settings-owns-guide"
+                >
                   <input
                     type="checkbox"
                     checked={settings.vexisOwnsGuide !== false}
