@@ -3,9 +3,9 @@
  * Shares mute + volume with UI SFX / boot via `uiSfx` bus.
  * Ducks to silence on game launch; fades back when returning to the shell.
  *
- * Seamless loop: a pre-rendered AudioBuffer with equal-power edge crossfade,
- * played via BufferSourceNode.loop. Gain only ducks/rises — we never hard-stop
- * the source mid-loop (avoids clicks / buzz on restart).
+ * Seamless loop: pre-render slightly longer than the loop, then equal-power
+ * overlap-add the tail onto the head so BufferSource.loop has no audible seam.
+ * Gain only ducks/rises — we never hard-stop the source mid-loop.
  */
 
 import {
@@ -17,13 +17,14 @@ import {
   resumeUiAudio,
 } from "./uiSfx";
 
-const PAD_GAIN = 0.038;
+/** Soft console bed — keep low; content is noise-led, not a sine drone. */
+const PAD_GAIN = 0.026;
 const DUCK_SECONDS = 0.5;
 const RISE_SECONDS = 1.0;
-/** Loop length — long enough that the bed feels continuous, short enough to build fast. */
-const LOOP_SECONDS = 12;
-/** Equal-power crossfade at the loop seam (seconds). */
-const SEAM_SECONDS = 0.55;
+/** Loop length (seconds). Longer = fewer seams; keep build cost modest. */
+const LOOP_SECONDS = 16;
+/** Overlap used to splice the loop (seconds). Noise beds need ~1s+. */
+const SEAM_SECONDS = 1.25;
 
 let running = false;
 let ducked = false;
@@ -89,103 +90,172 @@ function tearDownNodes(): void {
   padGain = null;
 }
 
+/** Deterministic xorshift32 — stable across rebuilds, no Math.random pops. */
+function makeNoise(seed: number): () => number {
+  let state = seed | 0;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state | 0) / 0x80000000;
+  };
+}
+
 /**
- * Soft living-room bed: layered sines + gentle filtered noise, with an
- * equal-power crossfade at the ends so BufferSource.loop is click-free.
+ * Warm living-room bed: soft filtered noise layers + barely-there mid pads,
+ * with gentle stereo drift. Built via overlap-add so the loop point is
+ * continuous (no double-ended splice, no phase cliff).
  */
 function buildLoopBuffer(ctx: AudioContext): AudioBuffer {
   const sampleRate = ctx.sampleRate;
-  const total = Math.max(1, Math.floor(LOOP_SECONDS * sampleRate));
+  const loopLen = Math.max(1, Math.floor(LOOP_SECONDS * sampleRate));
   const seam = Math.min(
-    Math.floor(SEAM_SECONDS * sampleRate),
-    Math.floor(total / 4),
+    Math.max(2, Math.floor(SEAM_SECONDS * sampleRate)),
+    Math.floor(loopLen / 4),
   );
-  const buffer = ctx.createBuffer(2, total, sampleRate);
-  const L = buffer.getChannelData(0);
-  const R = buffer.getChannelData(1);
+  const genLen = loopLen + seam;
 
-  // Soft harmonic stack (sines only — triangles buzz on TV speakers).
-  const voices: { freq: number; amp: number; phase: number; pan: number }[] = [
-    { freq: 82.41, amp: 0.42, phase: 0.1, pan: -0.15 }, // E2
-    { freq: 123.47, amp: 0.28, phase: 1.3, pan: 0.12 }, // B2
-    { freq: 164.81, amp: 0.22, phase: 0.7, pan: -0.05 }, // E3
-    { freq: 196.0, amp: 0.1, phase: 2.1, pan: 0.2 }, // G3
-    { freq: 246.94, amp: 0.06, phase: 0.4, pan: -0.25 }, // B3 (air)
+  const genL = new Float32Array(genLen);
+  const genR = new Float32Array(genLen);
+
+  const noiseL = makeNoise(0x5f3759df);
+  const noiseR = makeNoise(0x9e3779b9);
+
+  // Multi-pole lowpass state for a brownish deep bed.
+  let deepL1 = 0;
+  let deepL2 = 0;
+  let deepL3 = 0;
+  let deepR1 = 0;
+  let deepR2 = 0;
+  let deepR3 = 0;
+  const deepCoef = 0.0048;
+
+  // Mid air (softer pink-ish).
+  let midL1 = 0;
+  let midL2 = 0;
+  let midR1 = 0;
+  let midR2 = 0;
+  const midCoef = 0.018;
+
+  // High dust (very quiet).
+  let hiL = 0;
+  let hiR = 0;
+  const hiCoef = 0.08;
+
+  // Soft mid pad voices — quiet, detuned pairs for slow beating (not a buzz drone).
+  // Amplitudes stay well under the noise bed so TV speakers don't hum.
+  const pads: {
+    freq: number;
+    amp: number;
+    phase: number;
+    pan: number;
+    amHz: number;
+    amDepth: number;
+  }[] = [
+    { freq: 146.83, amp: 0.055, phase: 0.2, pan: -0.35, amHz: 0.0625, amDepth: 0.22 }, // D3
+    { freq: 147.1, amp: 0.045, phase: 1.1, pan: -0.2, amHz: 0.0625, amDepth: 0.18 }, // D3 detune
+    { freq: 220.0, amp: 0.04, phase: 0.6, pan: 0.3, amHz: 0.125, amDepth: 0.25 }, // A3
+    { freq: 220.35, amp: 0.032, phase: 2.4, pan: 0.45, amHz: 0.125, amDepth: 0.2 }, // A3 detune
+    { freq: 329.63, amp: 0.018, phase: 0.9, pan: -0.1, amHz: 0.0625, amDepth: 0.3 }, // E4 air
   ];
 
-  // Deterministic soft noise (no Math.random pops between builds).
-  let noiseState = 0x12345678;
-  const nextNoise = () => {
-    noiseState ^= noiseState << 13;
-    noiseState ^= noiseState >>> 17;
-    noiseState ^= noiseState << 5;
-    return (noiseState | 0) / 0x80000000;
-  };
-
-  // One-pole lowpass on noise for a soft bed.
-  let noiseLpL = 0;
-  let noiseLpR = 0;
-  const noiseCoef = 0.012;
-
-  for (let i = 0; i < total; i++) {
+  for (let i = 0; i < genLen; i++) {
     const t = i / sampleRate;
-    // Slow amplitude breath (period = loop) — continuous at seam via crossfade.
-    const breath = 0.92 + 0.08 * Math.sin((t / LOOP_SECONDS) * Math.PI * 2);
 
-    let sampleL = 0;
-    let sampleR = 0;
-    for (const v of voices) {
-      // Tiny detuned shimmer via slow FM (sub-audio) — no scheduled ramp cliffs.
-      const vibr =
-        1 + 0.0018 * Math.sin(2 * Math.PI * (0.07 + v.phase * 0.01) * t + v.phase);
-      const s = Math.sin(2 * Math.PI * v.freq * vibr * t + v.phase) * v.amp;
-      const panL = 0.5 * (1 - v.pan);
-      const panR = 0.5 * (1 + v.pan);
+    // Motion periods divide LOOP_SECONDS evenly → continuous after overlap-add.
+    const breath =
+      0.94 +
+      0.06 * Math.sin((t / LOOP_SECONDS) * Math.PI * 2) +
+      0.025 * Math.sin((t / (LOOP_SECONDS / 2)) * Math.PI * 2 + 0.8);
+    const drift =
+      0.12 * Math.sin((t / LOOP_SECONDS) * Math.PI * 2 + 1.2) +
+      0.06 * Math.sin((t / (LOOP_SECONDS / 2)) * Math.PI * 2 + 0.3);
+
+    // --- Deep brownish bed ---
+    const nL = noiseL();
+    const nR = noiseR();
+    deepL1 += deepCoef * (nL - deepL1);
+    deepL2 += deepCoef * (deepL1 - deepL2);
+    deepL3 += deepCoef * (deepL2 - deepL3);
+    deepR1 += deepCoef * (nR - deepR1);
+    deepR2 += deepCoef * (deepR1 - deepR2);
+    deepR3 += deepCoef * (deepR2 - deepR3);
+
+    // --- Mid air ---
+    midL1 += midCoef * (nL - midL1);
+    midL2 += midCoef * (midL1 - midL2);
+    midR1 += midCoef * (nR - midR1);
+    midR2 += midCoef * (midR1 - midR2);
+    // Highpassed-ish mid = mid1 - mid2 residue kept soft.
+    const airL = midL1 - midL2 * 0.85;
+    const airR = midR1 - midR2 * 0.85;
+
+    // --- High dust ---
+    hiL += hiCoef * (nL - hiL);
+    hiR += hiCoef * (nR - hiR);
+    const dustL = nL - hiL;
+    const dustR = nR - hiR;
+
+    let sampleL =
+      deepL3 * 0.55 + airL * 0.22 + dustL * 0.035;
+    let sampleR =
+      deepR3 * 0.55 + airR * 0.22 + dustR * 0.035;
+
+    // --- Soft tonal pads (supporting, not the main texture) ---
+    for (const p of pads) {
+      const am =
+        1 -
+        p.amDepth * 0.5 +
+        p.amDepth * 0.5 * Math.sin(2 * Math.PI * p.amHz * t + p.phase);
+      const s = Math.sin(2 * Math.PI * p.freq * t + p.phase) * p.amp * am;
+      const panL = 0.5 * (1 - p.pan);
+      const panR = 0.5 * (1 + p.pan);
       sampleL += s * panL;
       sampleR += s * panR;
     }
 
-    const n = nextNoise();
-    noiseLpL += noiseCoef * (n - noiseLpL);
-    noiseLpR += noiseCoef * (nextNoise() - noiseLpR);
-    sampleL = (sampleL + noiseLpL * 0.045) * breath;
-    sampleR = (sampleR + noiseLpR * 0.045) * breath;
-
-    L[i] = sampleL;
-    R[i] = sampleR;
+    // Gentle stereo drift + breath.
+    const panL = (1 - drift) * breath;
+    const panR = (1 + drift) * breath;
+    genL[i] = sampleL * panL;
+    genR[i] = sampleR * panR;
   }
 
-  // Equal-power crossfade: mix end into start so loop point is continuous.
-  if (seam > 1) {
-    for (let i = 0; i < seam; i++) {
-      const x = i / (seam - 1);
-      // Equal-power: cos/sin keep energy flat across the splice.
+  // Overlap-add: blend gen[loopLen .. loopLen+seam) onto the head so
+  // sample loopLen-1 → sample 0 is the natural continuation (true seamless).
+  const out = ctx.createBuffer(2, loopLen, sampleRate);
+  const L = out.getChannelData(0);
+  const R = out.getChannelData(1);
+
+  for (let i = 0; i < loopLen; i++) {
+    if (i < seam) {
+      const x = seam === 1 ? 1 : i / (seam - 1);
       const fadeIn = Math.sin((x * Math.PI) / 2);
       const fadeOut = Math.cos((x * Math.PI) / 2);
-      const end = total - seam + i;
-      const startL = L[i]!;
-      const startR = R[i]!;
-      const endL = L[end]!;
-      const endR = R[end]!;
-      L[i] = startL * fadeIn + endL * fadeOut;
-      R[i] = startR * fadeIn + endR * fadeOut;
-      L[end] = endL * fadeIn + startL * fadeOut;
-      R[end] = endR * fadeIn + startR * fadeOut;
+      const headL = genL[i]!;
+      const headR = genR[i]!;
+      const tailL = genL[loopLen + i]!;
+      const tailR = genR[loopLen + i]!;
+      L[i] = headL * fadeIn + tailL * fadeOut;
+      R[i] = headR * fadeIn + tailR * fadeOut;
+    } else {
+      L[i] = genL[i]!;
+      R[i] = genR[i]!;
     }
   }
 
-  // Soft normalize to avoid clipping after mix.
+  // Soft normalize — leave headroom; live filter + PAD_GAIN do the rest.
   let peak = 0.0001;
-  for (let i = 0; i < total; i++) {
+  for (let i = 0; i < loopLen; i++) {
     peak = Math.max(peak, Math.abs(L[i]!), Math.abs(R[i]!));
   }
-  const norm = 0.85 / peak;
-  for (let i = 0; i < total; i++) {
+  const norm = 0.72 / peak;
+  for (let i = 0; i < loopLen; i++) {
     L[i]! *= norm;
     R[i]! *= norm;
   }
 
-  return buffer;
+  return out;
 }
 
 function ensureLoopBuffer(ctx: AudioContext): AudioBuffer {
@@ -206,10 +276,11 @@ function buildPad(): void {
   padGain = ctx.createGain();
   padGain.gain.value = 0.0001;
 
+  // Warmth shelf — cut brightness so the bed stays console-soft on TV speakers.
   filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
-  filter.frequency.value = 1400;
-  filter.Q.value = 0.7;
+  filter.frequency.value = 980;
+  filter.Q.value = 0.55;
 
   const buf = ensureLoopBuffer(ctx);
   source = ctx.createBufferSource();
