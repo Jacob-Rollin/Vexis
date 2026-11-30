@@ -24,6 +24,11 @@ compatibility_date = "2025-11-01"
 previews = {}
 
 # Serve Next static export from the edge — no Worker script, no OpenNext.
+# html_handling = "none" is required so `_redirects` 200 proxies (e.g.
+# /profile/:user → /profile-shell.html) keep the browser URL. The default
+# auto-trailing-slash turns those into 307s to /profile-shell and drops the
+# username (or loops when the destination was under /profile/:segment).
 [assets]
 directory = "./out"
+html_handling = "none"
 not_found_handling = "404-page"

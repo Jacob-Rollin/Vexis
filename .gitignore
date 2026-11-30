@@ -28,3 +28,7 @@ apps/desktop/dist-electron
 # Appwrite CLI local overrides / secrets (never commit keys)
 .appwrite/
 *.appwrite.key
+
+# Wrangler local state
+.wrangler/
+apps/web/.wrangler/
