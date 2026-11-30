@@ -15,6 +15,7 @@ the user into Steam Big Picture.
 | **F12** | RetroArch keyboard exit (same appendconfig). |
 | **Guide / PS / Y** while Vexis has pad focus | Opens left Quick Access (System \| Friends \| Medals). |
 | **Any natural emulator exit** | Restores Vexis (`show` / `focus` / brief always-on-top / fullscreen). |
+| **Any tracked `exited` event** | Clears Appwrite presence (`online`, null `current_game_title` / `current_console`) so web `/profile` does not stay “In Game”. |
 
 ## Limits (OS / Steam)
 

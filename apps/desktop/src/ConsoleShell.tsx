@@ -425,6 +425,28 @@ export default function ConsoleShell({
     setHint("Closed Quick Access");
   }, []);
 
+  /** Drop Appwrite in_game / current_game_* + local Now Playing (Close game + any exit). */
+  const clearPresence = useCallback(async () => {
+    const clients = getAppwrite();
+    const profile = session.profile;
+    if (clients && profile) {
+      try {
+        if (nowPlaying?.sessionId) {
+          await endGameSession(clients, nowPlaying.sessionId).catch(() => null);
+        }
+        const next = await updateProfile(clients, profile.id, {
+          status: "online",
+          current_game_title: null,
+          current_console: null,
+        });
+        onSessionChange({ user: session.user, profile: next });
+      } catch {
+        // ignore
+      }
+    }
+    setNowPlaying(null);
+  }, [nowPlaying, onSessionChange, session.profile, session.user]);
+
   useEffect(() => {
     const unsub = window.retroConsole?.emulator?.onSession?.((payload) => {
       if (payload.type === "started") {
@@ -438,20 +460,23 @@ export default function ConsoleShell({
       }
       if (payload.type === "exited") {
         setEmulatorRunning(false);
-        setHint(
-          payload.reason === "guide"
-            ? "Guide — returned from game"
-            : `Left ${payload.title}`,
-        );
-        if (payload.openGuide || payload.reason === "guide") {
-          openGuide();
-        }
+        // Always clear presence when RetroArch dies (chord, Select+Start, natural).
+        void clearPresence().finally(() => {
+          setHint(
+            payload.reason === "guide"
+              ? "Guide — returned from game"
+              : `Left ${payload.title}`,
+          );
+          if (payload.openGuide || payload.reason === "guide") {
+            openGuide();
+          }
+        });
       }
     });
     return () => {
       unsub?.();
     };
-  }, [openGuide]);
+  }, [clearPresence, openGuide]);
 
   const goNav = useCallback((id: NavId) => {
     if (id === "home" || id === "library") {
@@ -728,32 +753,11 @@ export default function ConsoleShell({
     }
   }
 
-  async function clearPresence() {
-    const clients = getAppwrite();
-    const profile = session.profile;
-    if (clients && profile) {
-      try {
-        if (nowPlaying?.sessionId) {
-          await endGameSession(clients, nowPlaying.sessionId).catch(() => null);
-        }
-        const next = await updateProfile(clients, profile.id, {
-          status: "online",
-          current_game_title: null,
-          current_console: null,
-        });
-        onSessionChange({ user: session.user, profile: next });
-      } catch {
-        // ignore
-      }
-    }
-    setNowPlaying(null);
-    setHint("Presence cleared");
-  }
-
   async function closeGameFromGuide() {
     setBusy(true);
     try {
       if (emulatorRunning) {
+        // quit → exited handler also clearPresence; still await here for Close game UX.
         await window.retroConsole?.emulator?.quit("quit");
         setEmulatorRunning(false);
       }
