@@ -1,10 +1,9 @@
 # Deploy `apps/web` to Cloudflare Pages
 
-**Pages only — not Workers.** Do **not** run `npx wrangler deploy` (or any Workers deploy) at the monorepo root. That hits pnpm workspace detection and fails with:
+**Pages only — not Workers.** Do **not** create a Workers “Hello World” app, and do **not** run `npx wrangler deploy` at the monorepo root. That path serves the default Hello World (or fails pnpm workspace detection) instead of the Next static export.
 
-> Cloudflare application detection logic has been run in the root of a workspace instead of targeting a specific project.
-
-There is **no** root `wrangler.toml` on purpose. Phase 2 uses a **static export** of the Next.js companion (`output: "export"` → `apps/web/out`). Auth is browser → Appwrite; no Next server on Pages.
+Repo config: `apps/web/wrangler.toml` sets `pages_build_output_dir = "./out"` (Pages, not Workers).  
+Next: `apps/web/next.config.ts` has `output: "export"` → build writes **`apps/web/out`**.
 
 Repo: https://github.com/Jacob-Rollin/vexis
 
@@ -12,21 +11,23 @@ Repo: https://github.com/Jacob-Rollin/vexis
 
 ## Exact settings to paste (dashboard)
 
-[Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Pages** → **Connect to Git** → `Jacob-Rollin/vexis`.
+[Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → open your **Pages** project (or **Create** → **Pages** → **Connect to Git** → `Jacob-Rollin/vexis`).
 
-Use a **Pages** project (Git integration). If the UI offers “Workers” / `wrangler deploy`, skip that path.
+If the live URL still shows **Hello World**, the project is almost certainly a **Workers** starter or the build output directory is wrong. Fix: use a **Pages** Git project with the table below, then **Retry deployment**.
 
-### Recommended (root directory = `apps/web`)
+### Required build fields (root directory = `apps/web`)
 
 | Setting | Paste this |
 |---------|------------|
-| **Project name** | `vexis-web` (or any unique name) |
-| **Production branch** | `main` (or `cursor/phase-2-min-dogfood-a40a` for a preview project) |
+| **Project name** | `vexis-web` (must match `name` in `apps/web/wrangler.toml` if you use Wrangler deploy) |
+| **Production branch** | `main` |
 | **Framework preset** | **None** |
 | **Root directory** | `apps/web` |
 | **Build command** | `cd ../.. && corepack enable && pnpm install --filter @retro-gaming/web... && pnpm --filter @retro-gaming/web build` |
 | **Build output directory** | `out` |
-| **Deploy command** | *(leave empty — Pages uploads `out` automatically)* |
+| **Deploy command** | *(leave empty)* — Pages uploads `out` automatically. Do **not** set `echo …` or `wrangler deploy`. |
+
+`wrangler.toml` in `apps/web` pins `pages_build_output_dir = "./out"` so Wrangler/`pages deploy` also publish that folder.
 
 ### Alternative (root directory = repo `/`)
 
@@ -39,6 +40,8 @@ Only if the dashboard won’t accept `apps/web` as root:
 | **Build command** | `corepack enable && pnpm install --filter @retro-gaming/web... && pnpm --filter @retro-gaming/web build` |
 | **Build output directory** | `apps/web/out` |
 | **Deploy command** | *(leave empty)* |
+
+If you use this alternative, either keep dashboard output as `apps/web/out`, or move/copy `wrangler.toml` accordingly — the in-repo file under `apps/web` expects **Root directory = `apps/web`**.
 
 ### Environment variables (Production + Preview)
 
@@ -59,6 +62,7 @@ Do **not** set `APPWRITE_API_KEY` on Pages.
 
 1. Copy the `*.pages.dev` hostname (**no** `https://`).
 2. Appwrite → **Auth** → **Settings** → **Platforms** → **Web** → add that hostname (keep `localhost` for local).
+3. Confirm the site shows the **Vexis** companion (sign-in), not Cloudflare Hello World.
 
 ---
 
@@ -84,7 +88,7 @@ From a machine where Jacob is logged into Cloudflare:
 
 ```bash
 pnpm --filter @retro-gaming/web build
-npx wrangler pages deploy apps/web/out --project-name=vexis-web
+cd apps/web && npx wrangler pages deploy out --project-name=vexis-web
 ```
 
-Never: `npx wrangler deploy` at the repo root.
+Never: `npx wrangler deploy` at the repo root (Workers / Hello World path).

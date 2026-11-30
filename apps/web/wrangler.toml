@@ -1,0 +1,16 @@
+# Cloudflare Pages — static export of this Next.js companion (`output: "export"` → `./out`).
+# Place this file in apps/web so Pages root directory = apps/web finds it.
+#
+# Dashboard (Workers & Pages → your Pages project → Settings → Builds):
+#   Framework preset:        None
+#   Root directory:          apps/web
+#   Build command:           cd ../.. && corepack enable && pnpm install --filter @retro-gaming/web... && pnpm --filter @retro-gaming/web build
+#   Build output directory:  out
+#   Deploy command:          (leave EMPTY — do not use Workers "Hello World" deploy)
+#
+# Manual: pnpm --filter @retro-gaming/web build && npx wrangler pages deploy out --project-name=vexis-web
+# Never:  npx wrangler deploy  (Workers path; causes monorepo workspace errors / Hello World)
+
+name = "vexis-web"
+compatibility_date = "2025-11-01"
+pages_build_output_dir = "./out"
