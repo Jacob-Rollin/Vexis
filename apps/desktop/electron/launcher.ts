@@ -8,6 +8,10 @@ import {
   LEGACY_DEFAULT_ARGS,
   resolveCoreForRom,
 } from "./cores";
+import {
+  clearSeamlessAppendConfig,
+  writeSeamlessAppendConfig,
+} from "./retroarch-session";
 import { loadSettings } from "./settings";
 import { markPlayed, type LocalGame, loadLibrary } from "./library";
 
@@ -23,7 +27,146 @@ export type LaunchResult = {
   needsSetup?: boolean;
   /** True when RetroArch needs a core path / `-L` for this system. */
   needsCore?: boolean;
+  /** PID when emulator is tracked (for Guide / Close game). */
+  pid?: number;
 };
+
+export type EmulatorSessionEvent =
+  | {
+      type: "started";
+      gameId: string;
+      title: string;
+      pid: number;
+    }
+  | {
+      type: "exited";
+      gameId: string;
+      title: string;
+      code: number | null;
+      reason: "natural" | "quit" | "guide";
+    };
+
+type ActiveLaunch = {
+  gameId: string;
+  title: string;
+  pid: number;
+  child: ChildProcess;
+  appendConfigPath: string | null;
+  quitReason: "natural" | "quit" | "guide";
+};
+
+let activeLaunch: ActiveLaunch | null = null;
+let sessionHandler: ((event: EmulatorSessionEvent) => void) | null = null;
+
+export function setEmulatorSessionHandler(
+  handler: ((event: EmulatorSessionEvent) => void) | null,
+): void {
+  sessionHandler = handler;
+}
+
+export function getActiveEmulatorSession(): {
+  gameId: string;
+  title: string;
+  pid: number;
+} | null {
+  if (!activeLaunch) return null;
+  return {
+    gameId: activeLaunch.gameId,
+    title: activeLaunch.title,
+    pid: activeLaunch.pid,
+  };
+}
+
+export function isEmulatorRunning(): boolean {
+  return activeLaunch != null && activeLaunch.child.exitCode == null;
+}
+
+function emit(event: EmulatorSessionEvent): void {
+  try {
+    sessionHandler?.(event);
+  } catch {
+    // Renderer handlers must not break main.
+  }
+}
+
+function clearActive(reason: ActiveLaunch["quitReason"], code: number | null): void {
+  const prev = activeLaunch;
+  if (!prev) return;
+  activeLaunch = null;
+  clearSeamlessAppendConfig(prev.appendConfigPath);
+  emit({
+    type: "exited",
+    gameId: prev.gameId,
+    title: prev.title,
+    code,
+    reason: prev.quitReason !== "natural" ? prev.quitReason : reason,
+  });
+}
+
+function attachExitTracking(launch: ActiveLaunch): void {
+  const { child } = launch;
+  child.once("exit", (code) => {
+    if (activeLaunch?.pid !== launch.pid) return;
+    clearActive(launch.quitReason, code ?? 0);
+  });
+  child.once("error", () => {
+    if (activeLaunch?.pid !== launch.pid) return;
+    clearActive(launch.quitReason, null);
+  });
+}
+
+/** Force-quit the running emulator (Close game / Guide). */
+export async function quitActiveEmulator(
+  reason: "quit" | "guide" = "quit",
+): Promise<boolean> {
+  const launch = activeLaunch;
+  if (!launch) return false;
+  launch.quitReason = reason;
+
+  const { child, pid } = launch;
+  try {
+    if (process.platform === "win32") {
+      await new Promise<void>((resolve) => {
+        const killer = spawn("taskkill", ["/pid", String(pid), "/t", "/f"], {
+          stdio: "ignore",
+          windowsHide: true,
+        });
+        killer.once("exit", () => resolve());
+        killer.once("error", () => {
+          try {
+            child.kill();
+          } catch {
+            // ignore
+          }
+          resolve();
+        });
+        setTimeout(resolve, 2500);
+      });
+    } else {
+      child.kill("SIGTERM");
+      setTimeout(() => {
+        try {
+          if (child.exitCode == null) child.kill("SIGKILL");
+        } catch {
+          // ignore
+        }
+      }, 1500);
+    }
+  } catch {
+    try {
+      child.kill();
+    } catch {
+      // ignore
+    }
+  }
+
+  // If exit event already fired, activeLaunch is null.
+  if (activeLaunch?.pid === pid) {
+    // Fallback if exit listener missed (detached edge cases).
+    clearActive(reason, null);
+  }
+  return true;
+}
 
 /**
  * Quote-aware `{rom}` / `{core}` expansion.
@@ -52,13 +195,46 @@ function isLegacyDefaultArgs(args: string): boolean {
   return t.length === 0 || t === LEGACY_DEFAULT_ARGS || t === "{rom}";
 }
 
+function injectSeamlessFlags(
+  args: string[],
+  emulatorPath: string,
+  appendConfigPath: string | null,
+): string[] {
+  if (!isRetroArchPath(emulatorPath)) return args;
+
+  const next = [...args];
+  const hasFullscreen = next.some(
+    (a) => a === "-f" || a === "--fullscreen",
+  );
+  if (!hasFullscreen) {
+    next.unshift("-f");
+  }
+
+  if (appendConfigPath) {
+    const hasAppend = next.some(
+      (a, i) =>
+        a === "--appendconfig" ||
+        (a.startsWith("--appendconfig=") && i >= 0),
+    );
+    if (!hasAppend) {
+      next.push("--appendconfig", appendConfigPath);
+    }
+  }
+  return next;
+}
+
 function buildArgv(
   emulatorPath: string,
   romPath: string,
   romExt: string,
   template: string,
 ):
-  | { ok: true; args: string[]; corePath: string | null; usedAutoCore: boolean }
+  | {
+      ok: true;
+      args: string[];
+      corePath: string | null;
+      usedAutoCore: boolean;
+    }
   | { ok: false; needsCore: true; message: string } {
   const wantsCoreToken = template.includes("{core}");
   const autoCore =
@@ -193,9 +369,24 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
       };
     }
 
+    // One active session — close prior game before launching another.
+    if (isEmulatorRunning()) {
+      await quitActiveEmulator("quit");
+    }
+
+    let appendConfigPath: string | null = null;
+    if (isRetroArchPath(emu)) {
+      try {
+        appendConfigPath = writeSeamlessAppendConfig();
+      } catch {
+        appendConfigPath = null;
+      }
+    }
+
+    const args = injectSeamlessFlags(built.args, emu, appendConfigPath);
     const cwd = path.dirname(path.resolve(emu));
     try {
-      const child = spawn(emu, built.args, {
+      const child = spawn(emu, args, {
         detached: true,
         stdio: "ignore",
         windowsHide: false,
@@ -205,6 +396,7 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
 
       const stable = await waitForStableProcess(child, STABLE_MS);
       if (!stable.alive) {
+        clearSeamlessAppendConfig(appendConfigPath);
         const detail = stable.err
           ? stable.err.message
           : `process exited immediately (code ${stable.code ?? "?"})`;
@@ -212,13 +404,42 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
           ok: false,
           mode: "error",
           needsCore: isRetroArchPath(emu),
-          message: `Emulator failed to stay running: ${detail}. RetroArch usually needs -L <core> plus the ROM. Current args: ${built.args.join(" ")}. Check Settings → Emulator (core path / Online Updater cores).`,
+          message: `Emulator failed to stay running: ${detail}. RetroArch usually needs -L <core> plus the ROM. Current args: ${args.join(" ")}. Check Settings → Emulator (core path / Online Updater cores).`,
           game,
         };
       }
 
-      // Keep the emulator process after Electron quits.
+      const pid = child.pid;
+      if (pid == null) {
+        clearSeamlessAppendConfig(appendConfigPath);
+        return {
+          ok: false,
+          mode: "error",
+          message: "Emulator spawned without a PID.",
+          game,
+        };
+      }
+
+      const launch: ActiveLaunch = {
+        gameId: game.id,
+        title: game.title,
+        pid,
+        child,
+        appendConfigPath,
+        quitReason: "natural",
+      };
+      activeLaunch = launch;
+      attachExitTracking(launch);
+
+      // Detach from Electron lifetime but keep our ChildProcess handle for tracking.
       child.unref();
+
+      emit({
+        type: "started",
+        gameId: game.id,
+        title: game.title,
+        pid,
+      });
 
       const updated = markPlayed(gameId);
       const coreNote = built.corePath
@@ -227,10 +448,12 @@ export async function launchGame(gameId: string): Promise<LaunchResult> {
       return {
         ok: true,
         mode: "emulator",
-        message: `Launched with ${emu}${coreNote}`,
+        message: `Launched fullscreen with ${emu}${coreNote}`,
         game: updated ?? game,
+        pid,
       };
     } catch (err) {
+      clearSeamlessAppendConfig(appendConfigPath);
       const message =
         err && typeof err === "object" && "message" in err
           ? String((err as { message: string }).message)

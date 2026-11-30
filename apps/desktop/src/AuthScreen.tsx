@@ -2,10 +2,12 @@ import { useState, type FormEvent } from "react";
 import {
   signIn,
   signUp,
+  VexisLogo,
   type AuthSession,
 } from "@retro-gaming/shared";
 import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
 import { getAppwrite } from "./lib/appwrite";
+import { VEXIS_BRAND_BASE } from "./lib/assets";
 
 type Mode = "sign-in" | "sign-up";
 
@@ -79,6 +81,14 @@ export default function AuthScreen({
           </button>
         )}
 
+        <div className="mb-3 flex justify-center">
+          <VexisLogo
+            variant="dark"
+            layout="mark"
+            size="md"
+            basePath={VEXIS_BRAND_BASE}
+          />
+        </div>
         <p className="auth-panel-kicker">Vexis</p>
         <h1 className="auth-panel-title">
           {mode === "sign-up" ? "Add new" : "Sign in"}

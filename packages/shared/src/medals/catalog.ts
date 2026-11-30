@@ -1,0 +1,216 @@
+import type { MedalCatalogEntry, MedalTier } from "../types";
+
+/** Apex Medal auto-awarded when all other system Medals are unlocked. */
+export const PIONEER_MEDAL_ID = "sys_vexis_pioneer" as const;
+
+export const MEDAL_TIER_COLORS: Record<MedalTier, string> = {
+  standard: "#94A3B8",
+  enhanced: "#3B82F6",
+  elite: "#F59E0B",
+  apex: "#6366F1",
+};
+
+export const MEDAL_TIER_VX: Record<MedalTier, number> = {
+  standard: 15,
+  enhanced: 30,
+  elite: 90,
+  apex: 250,
+};
+
+/** Electric Indigo — Medals / VX chrome (focus rings stay #B84DFF). */
+export const MEDAL_INDIGO = "#6366F1" as const;
+
+/** Local offline-safe copy of the v1 system catalog (matches seed.json). */
+export const SYSTEM_MEDALS_SEED: readonly MedalCatalogEntry[] = [
+  {
+    id: "sys_first_boot",
+    unlock_type: "system",
+    game_id: null,
+    title: "First Light",
+    description: "Boot into Vexis for the first time.",
+    tier: "standard",
+    vx_value: 15,
+    icon_name: "boot",
+    is_secret: false,
+  },
+  {
+    id: "sys_set_avatar",
+    unlock_type: "system",
+    game_id: null,
+    title: "Face Forward",
+    description: "Choose a profile avatar.",
+    tier: "standard",
+    vx_value: 15,
+    icon_name: "avatar",
+    is_secret: false,
+  },
+  {
+    id: "sys_profile_bio",
+    unlock_type: "system",
+    game_id: null,
+    title: "Identity Sync",
+    description: "Set a display name or bio on your profile.",
+    tier: "standard",
+    vx_value: 15,
+    icon_name: "identity",
+    is_secret: false,
+  },
+  {
+    id: "sys_controller_nav",
+    unlock_type: "system",
+    game_id: null,
+    title: "Pad Pilot",
+    description: "Navigate the console with a controller.",
+    tier: "standard",
+    vx_value: 15,
+    icon_name: "pad",
+    is_secret: false,
+  },
+  {
+    id: "sys_emulator_path",
+    unlock_type: "system",
+    game_id: null,
+    title: "Core Linked",
+    description: "Point Vexis at your emulator executable.",
+    tier: "enhanced",
+    vx_value: 30,
+    icon_name: "core",
+    is_secret: false,
+  },
+  {
+    id: "sys_favorites_5",
+    unlock_type: "system",
+    game_id: null,
+    title: "Collector",
+    description: "Favorite five or more games in your library.",
+    tier: "enhanced",
+    vx_value: 30,
+    icon_name: "star",
+    is_secret: false,
+  },
+  {
+    id: "sys_first_dm",
+    unlock_type: "system",
+    game_id: null,
+    title: "Signal Sent",
+    description: "Send your first direct message or quick chat.",
+    tier: "standard",
+    vx_value: 15,
+    icon_name: "chat",
+    is_secret: false,
+  },
+  {
+    id: "sys_first_friend",
+    unlock_type: "system",
+    game_id: null,
+    title: "Linked Up",
+    description: "Add your first friend on Vexis.",
+    tier: "standard",
+    vx_value: 15,
+    icon_name: "friends",
+    is_secret: false,
+  },
+  {
+    id: "sys_dual_pads",
+    unlock_type: "system",
+    game_id: null,
+    title: "Couch Co-Op",
+    description: "Connect two or more controllers at once.",
+    tier: "enhanced",
+    vx_value: 30,
+    icon_name: "dual-pad",
+    is_secret: false,
+  },
+  {
+    id: "sys_fullscreen",
+    unlock_type: "system",
+    game_id: null,
+    title: "Living Room",
+    description: "Enter fullscreen console mode.",
+    tier: "standard",
+    vx_value: 15,
+    icon_name: "fullscreen",
+    is_secret: false,
+  },
+  {
+    id: "sys_night_owl",
+    unlock_type: "system",
+    game_id: null,
+    title: "Night Owl",
+    description: "Use Vexis between midnight and 5 AM local time.",
+    tier: "enhanced",
+    vx_value: 30,
+    icon_name: "moon",
+    is_secret: true,
+  },
+  {
+    id: "sys_konami",
+    unlock_type: "system",
+    game_id: null,
+    title: "Code Breaker",
+    description: "Enter the classic Konami code on the console.",
+    tier: "elite",
+    vx_value: 90,
+    icon_name: "konami",
+    is_secret: true,
+  },
+  {
+    id: "sys_dj_mode",
+    unlock_type: "system",
+    game_id: null,
+    title: "DJ Mode",
+    description: "Connect Spotify and run DJ Mode while you play.",
+    tier: "enhanced",
+    vx_value: 30,
+    icon_name: "music",
+    is_secret: false,
+  },
+  {
+    id: "sys_party_host",
+    unlock_type: "system",
+    game_id: null,
+    title: "Party Host",
+    description: "Host a multiplayer party session.",
+    tier: "elite",
+    vx_value: 90,
+    icon_name: "party",
+    is_secret: false,
+  },
+  {
+    id: "sys_ra_linked",
+    unlock_type: "system",
+    game_id: null,
+    title: "RA Bridge",
+    description: "Link your RetroAchievements account.",
+    tier: "elite",
+    vx_value: 90,
+    icon_name: "ra",
+    is_secret: false,
+  },
+  {
+    id: PIONEER_MEDAL_ID,
+    unlock_type: "system",
+    game_id: null,
+    title: "Vexis Pioneer",
+    description: "Unlock every other system Medal.",
+    tier: "apex",
+    vx_value: 250,
+    icon_name: "pioneer",
+    is_secret: false,
+  },
+] as const;
+
+export function medalById(id: string): MedalCatalogEntry | undefined {
+  return SYSTEM_MEDALS_SEED.find((m) => m.id === id);
+}
+
+export function computeSyncLevel(vxScore: number): number {
+  return Math.floor(Math.max(0, vxScore) / 250) + 1;
+}
+
+/** Medals that are catalog-only until product features exist. */
+export const CATALOG_ONLY_MEDAL_IDS = [
+  "sys_dj_mode",
+  "sys_party_host",
+  "sys_ra_linked",
+] as const;

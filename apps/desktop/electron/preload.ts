@@ -26,6 +26,8 @@ export type DesktopSettings = {
   emulatorArgs: string;
   libraryFolders: string[];
   setupComplete: boolean;
+  /** Mute boot Sound A + navigation UI SFX. */
+  muteBootSound: boolean;
 };
 
 export type LocalGame = {
@@ -56,6 +58,25 @@ export type LaunchResult = {
   game: LocalGame | null;
   needsSetup?: boolean;
   needsCore?: boolean;
+  pid?: number;
+};
+
+export type EmulatorSessionPayload =
+  | { type: "started"; gameId: string; title: string; pid: number }
+  | {
+      type: "exited";
+      gameId: string;
+      title: string;
+      code: number | null;
+      reason: "natural" | "quit" | "guide";
+      openGuide?: boolean;
+    }
+  | { type: "open-guide" };
+
+export type GuideHotkeys = {
+  electronLabel: string;
+  retroarchKeyLabel: string;
+  controllerComboLabel: string;
 };
 
 export type DetectedEmulator = {
@@ -92,12 +113,33 @@ contextBridge.exposeInMainWorld("retroConsole", {
   emulator: {
     detect: () =>
       ipcRenderer.invoke("emulator:detect") as Promise<DetectedEmulator[]>,
+    isRunning: () =>
+      ipcRenderer.invoke("emulator:is-running") as Promise<boolean>,
+    activeSession: () =>
+      ipcRenderer.invoke("emulator:active-session") as Promise<{
+        gameId: string;
+        title: string;
+        pid: number;
+      } | null>,
+    quit: (reason?: "quit" | "guide") =>
+      ipcRenderer.invoke("emulator:quit", reason) as Promise<boolean>,
+    guideHotkeys: () =>
+      ipcRenderer.invoke("emulator:guide-hotkeys") as Promise<GuideHotkeys>,
+    onSession: (cb: (payload: EmulatorSessionPayload) => void) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        payload: EmulatorSessionPayload,
+      ) => cb(payload);
+      ipcRenderer.on("emulator:session", listener);
+      return () => ipcRenderer.removeListener("emulator:session", listener);
+    },
   },
   shell: {
     openExternal: (url: string) =>
       ipcRenderer.invoke("shell:open-external", url) as Promise<boolean>,
     openRetroArchDownload: () =>
       ipcRenderer.invoke("shell:retroarch-download") as Promise<string>,
+    quitApp: () => ipcRenderer.invoke("shell:quit-app") as Promise<boolean>,
   },
   library: {
     list: () => ipcRenderer.invoke("library:list") as Promise<LocalGame[]>,

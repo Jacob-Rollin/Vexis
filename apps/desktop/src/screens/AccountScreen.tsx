@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
+  MedalsShowcase,
+  SYSTEM_MEDALS_SEED,
   signOut,
   updateProfile,
   updateProfileStatus,
   uploadAvatar,
+  VxProfileHeader,
   type AuthSession,
   type ProfileStatus,
 } from "@retro-gaming/shared";
@@ -22,6 +25,7 @@ type Props = {
   session: AuthSession;
   onSessionChange: (session: AuthSession | null) => void;
   friendsCount?: number;
+  onMedalUnlock?: (medalId: string) => void;
 };
 
 const STATUSES: ProfileStatus[] = ["online", "in_game", "offline"];
@@ -30,12 +34,14 @@ export default function AccountScreen({
   session,
   onSessionChange,
   friendsCount = 0,
+  onMedalUnlock,
 }: Props) {
   const { user, profile } = session;
   const [localProfile, setLocalProfile] = useState(profile);
   const [displayName, setDisplayName] = useState(
     profile?.display_name || profile?.username || "",
   );
+  const [bio, setBio] = useState(profile?.bio || "");
   const [poolId, setPoolId] = useState<string | null>(getSavedAvatarId());
   const [showPicker, setShowPicker] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,9 +55,37 @@ export default function AccountScreen({
     user.name ||
     user.email;
   const tag = formatGamertag(localProfile?.username || display, user.$id);
-  const scoreStub = localProfile?.is_pro ? "Pro" : "—";
   const poolAvatar = avatarById(poolId);
   const avatarSrc = localProfile?.avatar_url || poolAvatar?.src || null;
+
+  const unlockedIds = useMemo(() => {
+    // Showcase uses local seed until listUserMedals refresh is wired into shell;
+    // unlocked set is inferred from VX progress events via session profile medals toast.
+    // For now show empty unlocked unless we track via a soft local cache.
+    try {
+      const raw = window.localStorage.getItem(`vexis.medals.unlocked.${user.$id}`);
+      if (!raw) return new Set<string>();
+      const parsed = JSON.parse(raw) as string[];
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      return new Set<string>();
+    }
+  }, [user.$id, localProfile?.vx_score]);
+
+  function rememberUnlock(medalId: string) {
+    try {
+      const key = `vexis.medals.unlocked.${user.$id}`;
+      const raw = window.localStorage.getItem(key);
+      const list: string[] = raw ? (JSON.parse(raw) as string[]) : [];
+      if (!list.includes(medalId)) {
+        list.push(medalId);
+        window.localStorage.setItem(key, JSON.stringify(list));
+      }
+    } catch {
+      // ignore
+    }
+    onMedalUnlock?.(medalId);
+  }
 
   async function handleSignOut() {
     const clients = getAppwrite();
@@ -81,7 +115,7 @@ export default function AccountScreen({
     }
   }
 
-  async function handleSaveName() {
+  async function handleSaveIdentity() {
     const clients = getAppwrite();
     if (!clients || !localProfile) return;
     setBusy(true);
@@ -89,10 +123,17 @@ export default function AccountScreen({
     try {
       const next = await updateProfile(clients, localProfile.id, {
         display_name: displayName.trim() || null,
+        bio: bio.trim() || null,
       });
       setLocalProfile(next);
       onSessionChange({ user, profile: next });
-      setNotice("Display name saved.");
+      setNotice("Profile saved.");
+      const customName =
+        Boolean(next.display_name?.trim()) &&
+        next.display_name !== next.username;
+      if (customName || next.bio?.trim()) {
+        rememberUnlock("sys_profile_bio");
+      }
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -115,6 +156,7 @@ export default function AccountScreen({
       onSessionChange({ user, profile: next });
       setNotice(`Avatar set to ${avatar.name}.`);
       setShowPicker(false);
+      rememberUnlock("sys_set_avatar");
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -133,6 +175,7 @@ export default function AccountScreen({
       onSessionChange({ user, profile: next });
       setNotice("Custom avatar uploaded.");
       setShowPicker(false);
+      rememberUnlock("sys_set_avatar");
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -152,80 +195,56 @@ export default function AccountScreen({
 
   return (
     <div className="screen-pad animate-fade-up">
-      <header className="profile-hero">
-        <div className="profile-hero-avatar-wrap">
-          <div className="console-avatar is-circle is-xl">
-            {avatarSrc ? (
-              <img src={avatarSrc} alt="" />
-            ) : (
-              <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
-            )}
-          </div>
+      <VxProfileHeader
+        displayName={display || "Player"}
+        username={copied ? "Copied!" : tag}
+        avatarUrl={avatarSrc}
+        vxScore={localProfile?.vx_score ?? 0}
+        syncLevel={localProfile?.sync_level ?? 1}
+      >
+        <div className="vx-profile-actions">
           <button
             type="button"
-            className="console-ghost-btn profile-change-avatar"
+            className="console-ghost-btn"
             data-console-focus="account-change-avatar"
             onClick={() => setShowPicker((v) => !v)}
             disabled={busy || !localProfile}
           >
             Change avatar
           </button>
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <p className="font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-            Profile
-          </p>
-          <h1 className="mt-1 font-display text-4xl font-semibold tracking-tight">
-            {display}
-          </h1>
           <button
             type="button"
-            className="profile-tag"
+            className="console-ghost-btn"
             onClick={() => void copyTag()}
             title="Copy Vexis ID"
           >
-            {copied ? "Copied!" : tag}
+            Copy ID
           </button>
-
-          <div className="profile-stats">
-            <div className="profile-stat">
-              <span className="profile-stat-value">{scoreStub}</span>
-              <span className="profile-stat-label">Score</span>
-            </div>
-            <div className="profile-stat">
-              <span className="profile-stat-value">{friendsCount}</span>
-              <span className="profile-stat-label">Friends</span>
-            </div>
-            <div className="profile-stat">
-              <span className="profile-stat-value capitalize">
-                {(localProfile?.status ?? "offline").replace("_", " ")}
-              </span>
-              <span className="profile-stat-label">Status</span>
-            </div>
-          </div>
+          <button
+            type="button"
+            className="console-ghost-btn"
+            onClick={handleSignOut}
+            disabled={busy}
+          >
+            Sign out
+          </button>
         </div>
+      </VxProfileHeader>
 
-        <button
-          type="button"
-          className="console-ghost-btn self-start"
-          onClick={handleSignOut}
-          disabled={busy}
-        >
-          Sign out
-        </button>
-      </header>
+      <p className="mt-3 text-sm text-console-muted">
+        {friendsCount} friend{friendsCount === 1 ? "" : "s"} · status{" "}
+        {(localProfile?.status ?? "offline").replace("_", " ")}
+      </p>
 
       {showPicker && (
-        <section className="mb-10 rounded-[var(--console-radius-lg)] border border-[var(--console-border)] bg-[rgba(24,27,33,0.85)] p-5">
+        <section className="mb-10 mt-6 rounded-[var(--console-radius-lg)] border border-[var(--console-border)] bg-[rgba(24,27,33,0.85)] p-5">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
                 Choose gamerpic
               </h2>
               <p className="mt-1 text-sm text-console-muted">
-                Generic pool only — no trademarked characters. Uploads to Appwrite
-                avatars.
+                Pool avatars upload to Appwrite — BYO art only.
               </p>
             </div>
             <label className="console-ghost-btn cursor-pointer">
@@ -247,7 +266,7 @@ export default function AccountScreen({
         </section>
       )}
 
-      <section className="mb-10">
+      <section className="mb-10 mt-8">
         <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
           Presence
         </h2>
@@ -267,38 +286,59 @@ export default function AccountScreen({
         </div>
       </section>
 
-      <section className="mb-10 max-w-md">
+      <section className="mb-10 max-w-lg">
         <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-          Display name
+          Identity
         </h2>
-        <div className="flex flex-wrap gap-2">
-          <label className="console-field flex-1">
-            <span className="sr-only">Display name</span>
+        <div className="flex flex-col gap-3">
+          <label className="console-field">
+            <span className="mb-1 block text-xs text-console-muted">
+              Display name
+            </span>
             <input
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               maxLength={64}
               disabled={!localProfile || busy}
+              data-console-focus="account-display-name"
+            />
+          </label>
+          <label className="console-field">
+            <span className="mb-1 block text-xs text-console-muted">Bio</span>
+            <textarea
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              maxLength={280}
+              rows={3}
+              disabled={!localProfile || busy}
+              data-console-focus="account-bio"
+              className="w-full resize-y rounded-[var(--console-radius-md)] border border-[var(--console-border)] bg-[rgba(11,13,16,0.65)] px-3 py-2 text-sm"
             />
           </label>
           <button
             type="button"
-            className="console-cta"
-            onClick={handleSaveName}
+            className="console-cta self-start"
+            onClick={() => void handleSaveIdentity()}
             disabled={busy || !localProfile}
+            data-console-focus="account-save-identity"
           >
             Save
           </button>
         </div>
       </section>
 
+      <MedalsShowcase
+        catalog={[...SYSTEM_MEDALS_SEED]}
+        unlockedIds={unlockedIds}
+      />
+
       {notice && (
-        <p className="text-sm text-console-accent-bright" role="status">
+        <p className="mt-4 text-sm text-console-brand-bright" role="status">
           {notice}
         </p>
       )}
       {error && (
-        <p className="text-sm text-console-danger" role="alert">
+        <p className="mt-4 text-sm text-console-danger" role="alert">
           {error}
         </p>
       )}

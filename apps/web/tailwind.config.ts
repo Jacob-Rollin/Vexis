@@ -9,8 +9,9 @@ const config: Config = {
     extend: {
       colors: {
         vx: {
-          DEFAULT: "#B84DFF",
-          deep: "#8B2FD9",
+          DEFAULT: "#6366F1",
+          deep: "#4338CA",
+          focus: "#B84DFF",
         },
       },
       fontFamily: {

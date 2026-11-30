@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AuthSession } from "@retro-gaming/shared";
+import { setUiSfxMuted, type AuthSession } from "@retro-gaming/shared";
 import { formatGamertag } from "../lib/identity";
 import ControllersPanel from "../components/ControllersPanel";
 
@@ -10,6 +10,7 @@ type DesktopSettings = {
   emulatorArgs: string;
   libraryFolders: string[];
   setupComplete: boolean;
+  muteBootSound: boolean;
 };
 
 type DetectedEmulator = {
@@ -29,6 +30,7 @@ type Props = {
   onOpenProfile: () => void;
   onRerunSetup: () => void;
   initialCategory?: Category;
+  onMedalUnlock?: (medalId: string) => void;
 };
 
 const CATEGORIES: { id: Category; label: string }[] = [
@@ -48,6 +50,7 @@ export default function SettingsScreen({
   onOpenProfile,
   onRerunSetup,
   initialCategory = "account",
+  onMedalUnlock,
 }: Props) {
   const [category, setCategory] = useState<Category>(initialCategory);
   const [settings, setSettings] = useState<DesktopSettings | null>(null);
@@ -79,8 +82,16 @@ export default function SettingsScreen({
     setNotice(null);
     try {
       const next = await window.retroConsole?.settings?.set(partial);
-      if (next) setSettings(next);
+      if (next) {
+        setSettings(next);
+        if (typeof next.muteBootSound === "boolean") {
+          setUiSfxMuted(next.muteBootSound);
+        }
+      }
       setNotice("Saved.");
+      if (partial.emulatorPath?.trim()) {
+        onMedalUnlock?.("sys_emulator_path");
+      }
     } finally {
       setBusy(false);
     }
@@ -93,6 +104,7 @@ export default function SettingsScreen({
       if (result && !result.cancelled) {
         setSettings(result.settings);
         setNotice(`Emulator set: ${result.emulatorPath}`);
+        onMedalUnlock?.("sys_emulator_path");
       }
     } finally {
       setBusy(false);
@@ -110,6 +122,7 @@ export default function SettingsScreen({
       if (next) {
         setSettings(next);
         setNotice(`Using detected path: ${path}`);
+        onMedalUnlock?.("sys_emulator_path");
       }
     } finally {
       setBusy(false);
@@ -214,10 +227,23 @@ export default function SettingsScreen({
                   />
                   <span>Fullscreen on launch</span>
                 </label>
+                <label className="settings-toggle mt-3">
+                  <input
+                    type="checkbox"
+                    checked={settings.muteBootSound}
+                    disabled={busy}
+                    onChange={(e) =>
+                      void patch({ muteBootSound: e.target.checked })
+                    }
+                  />
+                  <span>Mute UI sounds</span>
+                </label>
                 <p className="mt-2 text-xs text-console-dim">
                   Default is on for a console-style experience. B / Circle and Esc
                   are Back within the UI only — they never leave fullscreen.
                   Use this screen (or F11 on keyboard) if you need windowed.
+                  UI sounds cover boot hum/chime and navigation cues (move,
+                  confirm, back, Guide/modals).
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button
@@ -344,7 +370,14 @@ export default function SettingsScreen({
                   <code className="setup-code">
                     {`-L "C:\\RetroArch\\cores\\melonds_libretro.dll" "{rom}"`}
                   </code>
-                  . cwd is the emulator folder; spawn uses shell:false.
+                  . cwd is the emulator folder; spawn uses shell:false. Play adds{" "}
+                  <code className="setup-code">-f</code> (fullscreen) and a temporary
+                  appendconfig. See <code className="setup-code">docs/retroarch-cores.md</code>.
+                </p>
+                <p className="mt-3 text-xs text-console-dim">
+                  Guide: Xbox Guide / PS button (or Y) opens Close game, Invite friends,
+                  Log out, Quit app. In-game: Ctrl+Shift+G, or Hold Select+Start / F12
+                  inside RetroArch. BYO ROMs/BIOS only — nothing copyrighted is bundled.
                 </p>
               </section>
             ) : category === "library" ? (
@@ -376,7 +409,7 @@ export default function SettingsScreen({
             )}
 
             {notice && (
-              <p className="mt-6 text-sm text-console-accent-bright" role="status">
+              <p className="mt-6 text-sm text-console-brand-bright" role="status">
                 {notice}
               </p>
             )}

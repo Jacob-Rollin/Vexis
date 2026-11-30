@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { getSession, type AuthSession } from "@retro-gaming/shared";
+import { getSession, VexisLogo, type AuthSession } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ProfileStub from "./ProfileStub";
@@ -9,11 +9,9 @@ import ProfileStub from "./ProfileStub";
 type LoadState = "loading" | "ready";
 type Panel = null | "auth" | "profile";
 
-/** NSIS installer on GitHub Release v0.2.5 (electron-updater feed). */
+/** NSIS installer on GitHub Release v0.2.6 (electron-updater feed). */
 const DESKTOP_DOWNLOAD_URL =
-  "https://github.com/Jacob-Rollin/vexis/releases/download/v0.2.5/Vexis-0.2.5-win-x64.exe";
-
-const MARK = "/vexis-mark-purple.png";
+  "https://github.com/Jacob-Rollin/vexis/releases/download/v0.2.6/Vexis-0.2.6-win-x64.exe";
 
 export default function CompanionApp() {
   const [load, setLoad] = useState<LoadState>("loading");
@@ -80,14 +78,7 @@ export default function CompanionApp() {
       <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[rgba(255,255,255,0.92)] backdrop-blur-md">
         <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
           <a href="/" className="flex items-center gap-2.5" aria-label="Vexis home">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={MARK}
-              alt=""
-              width={32}
-              height={32}
-              className="h-8 w-8 object-contain"
-            />
+            <VexisLogo variant="light" layout="mark" size="sm" />
             <span
               className="text-[1.05rem] font-bold tracking-tight text-[var(--vx)]"
               style={{ fontFamily: "var(--font-display)" }}
@@ -102,7 +93,7 @@ export default function CompanionApp() {
               type="search"
               readOnly
               placeholder="Search for games, people, and more"
-              className="w-full rounded-full border border-[var(--line)] bg-[#f3f4f6] px-4 py-2 text-[0.82rem] text-[var(--muted)] outline-none focus:border-[var(--vx)] focus:ring-2 focus:ring-[rgba(184,77,255,0.2)]"
+              className="w-full rounded-full border border-[var(--line)] bg-[#f3f4f6] px-4 py-2 text-[0.82rem] text-[var(--muted)] outline-none focus:border-[var(--vx)] focus:ring-2 focus:ring-[rgba(99,102,241,0.2)]"
               title="Desktop app search — web companion is download + account"
             />
           </label>
@@ -176,8 +167,8 @@ export default function CompanionApp() {
             style={{
               background: `
                 radial-gradient(ellipse at 78% 42%, rgba(126,200,255,0.35) 0%, transparent 32%),
-                radial-gradient(circle at 62% 70%, rgba(184,77,255,0.18) 0%, transparent 40%),
-                linear-gradient(115deg, #070b14 0%, #101828 38%, #1a2840 100%)
+                radial-gradient(circle at 62% 70%, rgba(99,102,241,0.2) 0%, transparent 40%),
+                linear-gradient(115deg, #09090b 0%, #121216 38%, #1a1b22 100%)
               `,
             }}
           />
@@ -212,13 +203,11 @@ export default function CompanionApp() {
           <div className="mx-auto flex min-h-[min(78vh,720px)] max-w-6xl flex-col justify-end px-5 pb-14 pt-24 md:px-8 md:pb-16">
             <div className="max-w-xl text-white">
               <div className="brand-mark-settle mb-5 flex items-center gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={MARK}
-                  alt="Vexis"
-                  width={48}
-                  height={48}
-                  className="h-12 w-12 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
+                <VexisLogo
+                  variant="dark"
+                  layout="mark"
+                  size="md"
+                  className="drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
                 />
               </div>
               <h1
@@ -238,7 +227,7 @@ export default function CompanionApp() {
                   Download for Windows
                 </a>
                 <a
-                  href="https://github.com/Jacob-Rollin/vexis/releases/tag/v0.2.5"
+                  href="https://github.com/Jacob-Rollin/vexis/releases/tag/v0.2.6"
                   className="inline-flex items-center rounded-[10px] border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/16"
                 >
                   Release notes
@@ -270,8 +259,8 @@ export default function CompanionApp() {
                 aria-hidden
                 style={{
                   background: `
-                    radial-gradient(circle at 30% 40%, rgba(184,77,255,0.18), transparent 45%),
-                    linear-gradient(145deg, #1a2030, #0a1018 55%, #121820)
+                    radial-gradient(circle at 30% 40%, rgba(99,102,241,0.2), transparent 45%),
+                    linear-gradient(145deg, #1a1b22, #09090b 55%, #121216)
                   `,
                 }}
               />
@@ -334,7 +323,7 @@ export default function CompanionApp() {
                 className="mt-3 text-[1.65rem] font-bold tracking-tight md:text-[1.85rem]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                Install Vexis 0.2.5 for Windows
+                Install Vexis 0.2.6 for Windows
               </h2>
               <p className="mt-3 text-[0.95rem] leading-relaxed text-[var(--muted)]">
                 Grab the NSIS installer from the official GitHub Release. Same
@@ -343,7 +332,7 @@ export default function CompanionApp() {
               </p>
             </div>
             <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta shrink-0 self-start md:self-center">
-              Download Vexis-0.2.5-win-x64.exe
+              Download Vexis-0.2.6-win-x64.exe
             </a>
           </div>
         </section>
@@ -355,8 +344,7 @@ export default function CompanionApp() {
       >
         <div className="mx-auto flex max-w-6xl flex-col gap-6 md:flex-row md:items-start md:justify-between">
           <div className="flex items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={MARK} alt="" width={28} height={28} className="h-7 w-7 object-contain" />
+            <VexisLogo variant="light" layout="mark" size="sm" />
             <span
               className="font-bold tracking-tight"
               style={{ fontFamily: "var(--font-display)" }}

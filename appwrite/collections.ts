@@ -12,6 +12,13 @@ export const APPWRITE_COLLECTIONS = {
   user_trophies: "user_trophies",
   game_sessions: "game_sessions",
   messages: "messages",
+  medals_catalog: "medals_catalog",
+  user_medals: "user_medals",
+} as const;
+
+/** Appwrite Function id — server-trusted Medal awards. */
+export const APPWRITE_FUNCTIONS = {
+  awardMedal: "awardMedal",
 } as const;
 
 export type AppwriteCollectionId =

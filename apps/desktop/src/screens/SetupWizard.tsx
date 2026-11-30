@@ -33,6 +33,7 @@ type Props = {
   onSessionChange: (session: AuthSession) => void;
   onComplete: (settings: DesktopSettings) => void;
   onLibraryChange: () => void;
+  onMedalUnlock?: (medalId: string) => void;
 };
 
 const STEPS: Step[] = [
@@ -48,6 +49,7 @@ export default function SetupWizard({
   open,
   session,
   onSessionChange,
+  onMedalUnlock,
   onComplete,
   onLibraryChange,
 }: Props) {
@@ -87,6 +89,7 @@ export default function SetupWizard({
       if (next) {
         setNotice(`Using ${path}`);
         setStep("cores");
+        onMedalUnlock?.("sys_emulator_path");
       }
     } finally {
       setBusy(false);
@@ -102,6 +105,7 @@ export default function SetupWizard({
         setSettings(result.settings);
         setNotice(`Emulator set: ${result.emulatorPath}`);
         setStep("cores");
+        onMedalUnlock?.("sys_emulator_path");
       }
     } finally {
       setBusy(false);
@@ -143,8 +147,10 @@ export default function SetupWizard({
         const next = await uploadAvatar(clients, session.profile.id, file);
         onSessionChange({ user: session.user, profile: next });
         setNotice(`Avatar saved: ${avatar.name}`);
+        onMedalUnlock?.("sys_set_avatar");
       } else {
         setNotice(`Avatar saved locally: ${avatar.name}`);
+        onMedalUnlock?.("sys_set_avatar");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save avatar.");
@@ -230,7 +236,7 @@ export default function SetupWizard({
 
               {detected.length > 0 ? (
                 <div className="setup-detect-list">
-                  <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-accent-bright">
+                  <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-brand-bright">
                     Detected
                   </p>
                   {detected.map((d) => (
@@ -273,7 +279,7 @@ export default function SetupWizard({
               </div>
 
               {settings?.emulatorPath ? (
-                <p className="mt-4 break-all font-mono text-xs text-console-accent-bright">
+                <p className="mt-4 break-all font-mono text-xs text-console-brand-bright">
                   Current: {settings.emulatorPath}
                 </p>
               ) : null}
@@ -316,7 +322,13 @@ export default function SetupWizard({
               </p>
               <p className="mt-3 text-sm text-console-dim">
                 BIOS files (when a core needs them) stay in your RetroArch
-                system folder — never bundled by Vexis.
+                system folder — never bundled by Vexis. Core path map:{" "}
+                <code className="setup-code">docs/retroarch-cores.md</code>.
+              </p>
+              <p className="mt-3 text-sm text-console-dim">
+                After Play, Guide / Y (or Ctrl+Shift+G) returns to Vexis with Close
+                game, Invite friends, Log out, and Quit app — no keyboard required
+                to leave the console.
               </p>
               <div className="setup-nav mt-6">
                 <button
@@ -353,7 +365,7 @@ export default function SetupWizard({
                 Choose ROM folder…
               </button>
               {romCount > 0 && (
-                <p className="mt-3 text-sm text-console-accent-bright">
+                <p className="mt-3 text-sm text-console-brand-bright">
                   {romCount} titles added this scan.
                 </p>
               )}
@@ -459,7 +471,7 @@ export default function SetupWizard({
           )}
 
           {notice && (
-            <p className="mt-4 text-sm text-console-accent-bright" role="status">
+            <p className="mt-4 text-sm text-console-brand-bright" role="status">
               {notice}
             </p>
           )}

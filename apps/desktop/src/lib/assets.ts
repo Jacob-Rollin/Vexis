@@ -12,5 +12,5 @@ export function assetUrl(path: string): string {
   return `${base}/${clean}`;
 }
 
-/** Locked Vexis purple mark — never redraw; animate the PNG only. */
-export const VEXIS_MARK_SRC = assetUrl("vexis-1-purple.png");
+/** Base path for sliced brand PNGs (`public/brand/` from vexis-sheet.png). */
+export const VEXIS_BRAND_BASE = assetUrl("brand").replace(/\/$/, "");

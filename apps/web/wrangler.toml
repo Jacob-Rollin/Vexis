@@ -6,8 +6,9 @@
 #   Root directory:   apps/web
 #   Build command:    cd ../.. && corepack enable && pnpm install --filter @retro-gaming/web... && pnpm --filter @retro-gaming/web build
 #   Deploy command:   npx wrangler deploy --config wrangler.toml
-#   Preview command:  npx wrangler deploy --config wrangler.toml
+#   Preview command:  npx wrangler preview --config wrangler.toml
 #   (NOT bare `npx wrangler deploy` — skips auto-config / OpenNext)
+#   PR branches use wrangler preview → needs previews = {} below.
 #   (NOT `echo …` — that leaves Hello World)
 #
 # Env: NODE_VERSION=20, NEXT_PUBLIC_APPWRITE_ENDPOINT, NEXT_PUBLIC_APPWRITE_PROJECT_ID,
@@ -17,6 +18,10 @@
 
 name = "vexis"
 compatibility_date = "2025-11-01"
+
+# Required for Workers Builds on non-main branches (`npx wrangler preview`).
+# Assets-only Worker: empty previews block is enough; keep [assets] top-level.
+previews = {}
 
 # Serve Next static export from the edge — no Worker script, no OpenNext.
 [assets]

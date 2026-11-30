@@ -34,6 +34,8 @@ type DesktopSettings = {
   emulatorArgs: string;
   libraryFolders: string[];
   setupComplete: boolean;
+  /** Mute boot Sound A + navigation UI SFX (Display). */
+  muteBootSound: boolean;
 };
 
 type LocalGame = {
@@ -64,6 +66,25 @@ type LaunchResult = {
   game: LocalGame | null;
   needsSetup?: boolean;
   needsCore?: boolean;
+  pid?: number;
+};
+
+type EmulatorSessionPayload =
+  | { type: "started"; gameId: string; title: string; pid: number }
+  | {
+      type: "exited";
+      gameId: string;
+      title: string;
+      code: number | null;
+      reason: "natural" | "quit" | "guide";
+      openGuide?: boolean;
+    }
+  | { type: "open-guide" };
+
+type GuideHotkeys = {
+  electronLabel: string;
+  retroarchKeyLabel: string;
+  controllerComboLabel: string;
 };
 
 type DetectedEmulator = {
@@ -87,11 +108,21 @@ type SettingsApi = {
 
 type EmulatorApi = {
   detect: () => Promise<DetectedEmulator[]>;
+  isRunning: () => Promise<boolean>;
+  activeSession: () => Promise<{
+    gameId: string;
+    title: string;
+    pid: number;
+  } | null>;
+  quit: (reason?: "quit" | "guide") => Promise<boolean>;
+  guideHotkeys: () => Promise<GuideHotkeys>;
+  onSession: (cb: (payload: EmulatorSessionPayload) => void) => () => void;
 };
 
 type ShellApi = {
   openExternal: (url: string) => Promise<boolean>;
   openRetroArchDownload: () => Promise<string>;
+  quitApp: () => Promise<boolean>;
 };
 
 type LibraryApi = {

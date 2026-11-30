@@ -1,0 +1,34 @@
+name: Web
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: web-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build static export
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+      - name: Install web workspace
+        run: pnpm install --filter @retro-gaming/web...
+      - name: Typecheck shared + web
+        run: |
+          pnpm --filter @retro-gaming/shared typecheck
+          pnpm --filter @retro-gaming/web typecheck
+      - name: Build Next static export
+        run: pnpm --filter @retro-gaming/web build
+      - name: Assert export output
+        run: test -f apps/web/out/index.html

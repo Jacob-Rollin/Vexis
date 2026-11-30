@@ -12,6 +12,7 @@ export interface Profile {
   username: string;
   display_name: string | null;
   avatar_url: string | null;
+  bio: string | null;
   status: ProfileStatus;
   current_game_title: string | null;
   current_console: string | null;
@@ -19,8 +20,36 @@ export interface Profile {
   /** Never expose to other users — owner-only. */
   ra_api_key?: string | null;
   is_pro: boolean;
+  /** Cumulative VX — mutated only by awardMedal Function. */
+  vx_score: number;
+  /** Math.floor(vx_score / 250) + 1 — Function-maintained. */
+  sync_level: number;
   created_at?: string;
   updated_at?: string;
+}
+
+/** Medal tier — UI chrome colors in medals/tiers. */
+export type MedalTier = "standard" | "enhanced" | "elite" | "apex";
+
+export type MedalUnlockType = "system" | "game";
+
+export interface MedalCatalogEntry {
+  id: string;
+  unlock_type: MedalUnlockType;
+  game_id: string | null;
+  title: string;
+  description: string;
+  tier: MedalTier;
+  vx_value: number;
+  icon_name: string;
+  is_secret: boolean;
+}
+
+export interface UserMedal {
+  id: string;
+  user_id: string;
+  medal_id: string;
+  unlocked_at: string;
 }
 
 export interface Friendship {

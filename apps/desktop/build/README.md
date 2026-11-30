@@ -1,13 +1,15 @@
 # Desktop icon assets
 
-- `vexis-1-purple.png` / `icon.png` — copy of the locked Vexis mark from the project store  
-  `media/logos/brands/vexis-locked/vexis-1-purple.png`
-- `icon.ico` — Windows multi-size ICO **resized only** from that PNG (16–256). Do not redraw or revector the mark.
-
-Regenerate ICO (ImageMagick), if the locked source updates:
+Generated **only** from `scripts/raw/vexis-sheet.png` via:
 
 ```bash
-convert build/vexis-1-purple.png -background black \
-  -define icon:auto-resize=256,128,64,48,32,24,16 \
-  build/icon.ico
+pnpm build:brand
 ```
+
+| File | Source |
+| --- | --- |
+| `icon-512.png` | Dark mark → 512 (transparent) |
+| `icon.png` / `vexis-1-purple.png` | Dark mark → 1024 on `#09090B` |
+| `icon.ico` | Multi-size ICO resized from that mark |
+
+Do not redraw or revector. See `docs/vexis-brand-asset-lock.md`.

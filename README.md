@@ -2,7 +2,7 @@
 
 Unified Retro Console OS & Social Gaming Platform — companion web app (Next.js) + Windows desktop launcher (Electron) + **Appwrite Cloud** backend.
 
-**Desktop console slice (v0.2.3):** Xbox Home top-center menu (Home / Library / Scan / Friends / Settings) with LB/RB · L1/R1 shoulder cycling, pad-type hint labels, RetroArch Play launch, cover art, Friends guide (Y), first-run setup, BYO-ROM library, Appwrite social, Cloudflare Pages for `apps/web`.
+**Desktop console slice:** Xbox Home top-center menu, seamless RetroArch fullscreen Play (`-L` core + appendconfig), Guide menu (Close game / Invite friends / Log out / Quit app) via Xbox Guide · PS · Y or Ctrl+Shift+G, BYO-ROM library, Appwrite social. Core map: `docs/retroarch-cores.md`.
 
 | | |
 |--|--|
@@ -37,6 +37,8 @@ cp apps/desktop/.env.example apps/desktop/.env
 ```
 
 Create the live database / collections / avatars bucket in the Appwrite console — see `appwrite/SCHEMA.md` and the project store doc `vexis-appwrite-setup.md`.
+
+**Medals & VX:** schema + seed + `awardMedal` Function — see `docs/appwrite-medals.md` and run `./appwrite/medals/setup-medals.sh --seed`. UI terms: Medals / VX / Sync Level only (never Trophies / Achievements / Gamerscore).
 
 **Server key:** set `APPWRITE_API_KEY` only in private env (never `NEXT_PUBLIC_*` / `VITE_*`). No key is committed.
 

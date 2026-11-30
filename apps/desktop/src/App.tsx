@@ -1,10 +1,17 @@
-import { useEffect, useState } from "react";
-import { getSession, type AuthSession } from "@retro-gaming/shared";
+import { useCallback, useEffect, useState } from "react";
+import {
+  getSession,
+  setUiSfxMuted,
+  VexisLogo,
+  type AuthSession,
+} from "@retro-gaming/shared";
 import AuthScreen from "./AuthScreen";
 import ConsoleShell from "./ConsoleShell";
 import UpdatePrompt from "./UpdatePrompt";
 import ProfilePickerScreen from "./screens/ProfilePickerScreen";
+import BootSplash from "./components/BootSplash";
 import { getAppwrite } from "./lib/appwrite";
+import { VEXIS_BRAND_BASE } from "./lib/assets";
 import { getSavedAvatarId } from "./lib/avatars";
 import {
   saveLocalProfile,
@@ -36,15 +43,46 @@ function rememberFromSession(session: AuthSession): void {
   });
 }
 
+/**
+ * Cold desktop session: CRT boot splash always plays first (before Who's Playing /
+ * shell). Mute only silences Sound A; reduced-motion shortens settle — neither skips.
+ */
 export default function App() {
   const [load, setLoad] = useState<LoadState>("loading");
   const [session, setSession] = useState<AuthSession | null>(null);
   /** Xbox-style: stay on picker until a profile is chosen. */
   const [consoleActive, setConsoleActive] = useState(false);
   const [authView, setAuthView] = useState<AuthView | null>(null);
+  const [bootDone, setBootDone] = useState(false);
+  /** null until settings resolve so Sound A respects mute from first play. */
+  const [muteBoot, setMuteBoot] = useState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    void (async () => {
+      try {
+        const s = await window.retroConsole?.settings?.get();
+        if (!cancelled) setMuteBoot(Boolean(s?.muteBootSound));
+      } catch {
+        if (!cancelled) setMuteBoot(false);
+      }
+    })();
+    // Browser/dev without preload: don't block boot forever
+    const fallback = window.setTimeout(() => {
+      if (!cancelled) setMuteBoot((m) => (m === null ? false : m));
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(fallback);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    // Apply Display mute before profile picker / shell pad SFX fire.
+    void window.retroConsole?.settings?.get().then((s) => {
+      if (!cancelled) setUiSfxMuted(Boolean(s?.muteBootSound));
+    });
     (async () => {
       const clients = getAppwrite();
       if (!clients) {
@@ -66,6 +104,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  const onBootComplete = useCallback(() => {
+    setBootDone(true);
   }, []);
 
   function enterConsole(next: AuthSession) {
@@ -99,10 +141,30 @@ export default function App() {
     setAuthView({ mode: "sign-in", email: profile.email });
   }
 
+  // Cold open: Obsidian hold until mute pref known, then full CRT settle.
+  if (!bootDone) {
+    return (
+      <main className="console-shell flex h-full flex-col">
+        {muteBoot === null ? (
+          <div className="flex flex-1 bg-[#09090b]" aria-hidden />
+        ) : (
+          <BootSplash muted={muteBoot} onComplete={onBootComplete} />
+        )}
+        <UpdatePrompt />
+      </main>
+    );
+  }
+
   return (
     <main className="console-shell flex h-full flex-col">
       {load === "loading" ? (
-        <div className="flex flex-1 items-center justify-center px-8">
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 bg-[#09090b]">
+          <VexisLogo
+            variant="dark"
+            layout="full"
+            size="hero"
+            basePath={VEXIS_BRAND_BASE}
+          />
           <p className="font-mono text-sm text-console-muted">
             Loading session…
           </p>

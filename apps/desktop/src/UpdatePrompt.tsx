@@ -65,7 +65,7 @@ export default function UpdatePrompt() {
     <div
       role="dialog"
       aria-label="App update"
-      className="fixed bottom-6 right-6 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-[var(--console-radius-lg)] border border-console-accent/30 bg-console-elevated/95 p-4 shadow-panel backdrop-blur-sm"
+      className="fixed bottom-6 right-6 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-[var(--console-radius-lg)] border border-console-brand/30 bg-console-elevated/95 p-4 shadow-panel backdrop-blur-sm"
     >
       {phase === "available" && (
         <>
@@ -98,7 +98,7 @@ export default function UpdatePrompt() {
           <p className="mt-1 font-mono text-xs text-console-dim">{percent}%</p>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
             <div
-              className="h-full bg-console-accent transition-[width] duration-200"
+              className="h-full bg-console-brand transition-[width] duration-200"
               style={{ width: `${percent}%` }}
             />
           </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { playUiSfx, playUiSfxForMove } from "../audio/uiSfx";
 import type { GamepadFocusTarget } from "../types";
 
 export type GamepadNavigationState = {
@@ -37,7 +38,11 @@ export type UseGamepadNavigationOptions = {
   ) => void | boolean;
   /** Called when B / back is pressed. */
   onBack?: () => void;
-  /** Called when Y is pressed (Xbox Guide-style overlay — Friends). */
+  /**
+   * Called when the system Guide / PS button is pressed (buttons[16]),
+   * or Y / Triangle as a fallback when the OS hides the Guide button.
+   * Opens the console Guide menu (Close game, Invite friends, Log out, Quit app).
+   */
   onGuide?: () => void;
   /** LB / L1 — Gamepad API button 4. */
   onShoulderLeft?: () => void;
@@ -52,6 +57,11 @@ export type UseGamepadNavigationOptions = {
    * `index` uses flat list + columns (legacy sidebar lists).
    */
   mode?: "index" | "spatial";
+  /**
+   * Play console UI SFX on focus move / confirm / back / guide (default true).
+   * Mute + reduced-motion are handled inside `playUiSfx`.
+   */
+  uiSfx?: boolean;
 };
 
 const REPEAT_MS = 220;
@@ -86,7 +96,10 @@ function readPad(pad: Gamepad): PadButtons {
     right: dpadRight || stickX > DEADZONE,
     confirm: Boolean(buttons[0]?.pressed), // A / Cross
     back: Boolean(buttons[1]?.pressed), // B / Circle
-    guide: Boolean(buttons[3]?.pressed), // Y / Triangle — Friends guide
+    // Standard mapping: 16 = Xbox Guide / PlayStation button.
+    // Y / Triangle (3) is the fallback when the OS swallows the Guide button.
+    guide:
+      Boolean(buttons[16]?.pressed) || Boolean(buttons[3]?.pressed),
     shoulderLeft: Boolean(buttons[4]?.pressed), // LB / L1
     shoulderRight: Boolean(buttons[5]?.pressed), // RB / R1
   };
@@ -144,7 +157,7 @@ export function padHintLabels(family: PadFamily): {
     return {
       confirm: "×",
       back: "○",
-      guide: "△",
+      guide: "PS / △",
       shoulderLeft: "L1",
       shoulderRight: "R1",
       shoulders: "L1/R1",
@@ -154,7 +167,7 @@ export function padHintLabels(family: PadFamily): {
   return {
     confirm: "A",
     back: "B",
-    guide: "Y",
+    guide: "Guide / Y",
     shoulderLeft: "LB",
     shoulderRight: "RB",
     shoulders: "LB/RB",
@@ -243,6 +256,7 @@ export function useGamepadNavigation(
     wrap = true,
     columns = 1,
     mode = "index",
+    uiSfx = true,
   } = options;
 
   const [connected, setConnected] = useState(isGamepadConnected);
@@ -262,6 +276,7 @@ export function useGamepadNavigation(
   const modeRef = useRef(mode);
   const wrapRef = useRef(wrap);
   const columnsRef = useRef(columns);
+  const uiSfxRef = useRef(uiSfx);
 
   targetsRef.current = targets;
   onConfirmRef.current = onConfirm;
@@ -273,6 +288,7 @@ export function useGamepadNavigation(
   modeRef.current = mode;
   wrapRef.current = wrap;
   columnsRef.current = columns;
+  uiSfxRef.current = uiSfx;
 
   const focusSetKey = targets.map((t) => t.id).join("|");
 
@@ -334,16 +350,28 @@ export function useGamepadNavigation(
     const moveIndex = (delta: number, action: GamepadAction) => {
       const list = targetsRef.current;
       if (list.length === 0) return;
-      setActiveIndex((current) => {
-        let next = current + delta;
-        if (wrapRef.current) {
-          next = ((next % list.length) + list.length) % list.length;
-        } else {
-          next = Math.max(0, Math.min(list.length - 1, next));
-        }
-        return next;
-      });
+      const current = Math.min(activeIndexRef.current, list.length - 1);
+      let next = current + delta;
+      if (wrapRef.current) {
+        next = ((next % list.length) + list.length) % list.length;
+      } else {
+        next = Math.max(0, Math.min(list.length - 1, next));
+      }
+      if (next === current) {
+        setLastAction(action);
+        return;
+      }
+      setActiveIndex(next);
       setLastAction(action);
+      if (
+        uiSfxRef.current &&
+        (action === "up" ||
+          action === "down" ||
+          action === "left" ||
+          action === "right")
+      ) {
+        playUiSfxForMove(action);
+      }
     };
 
     const moveSpatial = (action: GamepadAction) => {
@@ -354,6 +382,15 @@ export function useGamepadNavigation(
       if (next !== current) {
         setActiveIndex(next);
         setLastAction(action);
+        if (
+          uiSfxRef.current &&
+          (action === "up" ||
+            action === "down" ||
+            action === "left" ||
+            action === "right")
+        ) {
+          playUiSfxForMove(action);
+        }
       }
     };
 
@@ -408,27 +445,31 @@ export function useGamepadNavigation(
           const target = list[idx];
           if (target) {
             setLastAction("confirm");
+            if (uiSfxRef.current) playUiSfx("confirm");
             const allowClick = onConfirmRef.current?.(target, idx);
             if (allowClick === false) return;
             target.element?.click();
           }
         });
-        edge("back", state.back, () => {
+        // Back / Guide / shoulders: rising edge only (no hold-repeat).
+        if (state.back && !prevRef.current.back) {
           setLastAction("back");
+          if (uiSfxRef.current) playUiSfx("back");
           onBackRef.current?.();
-        });
-        edge("guide", state.guide, () => {
+        }
+        if (state.guide && !prevRef.current.guide) {
           setLastAction("guide");
+          // Open/close timbre is chosen by the shell via playUiSfx(guide*).
           onGuideRef.current?.();
-        });
-        edge("shoulderLeft", state.shoulderLeft, () => {
+        }
+        if (state.shoulderLeft && !prevRef.current.shoulderLeft) {
           setLastAction("shoulderLeft");
           onShoulderLeftRef.current?.();
-        });
-        edge("shoulderRight", state.shoulderRight, () => {
+        }
+        if (state.shoulderRight && !prevRef.current.shoulderRight) {
           setLastAction("shoulderRight");
           onShoulderRightRef.current?.();
-        });
+        }
 
         prevRef.current = state;
       } else {

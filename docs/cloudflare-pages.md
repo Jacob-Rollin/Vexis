@@ -18,12 +18,16 @@ Repo: https://github.com/Jacob-Rollin/vexis
 | **Root directory** | `apps/web` |
 | **Build command** | `cd ../.. && corepack enable && pnpm install --filter @retro-gaming/web... && pnpm --filter @retro-gaming/web build` |
 | **Deploy command** | `npx wrangler deploy --config wrangler.toml` |
-| **Preview command** | `npx wrangler deploy --config wrangler.toml` |
+| **Preview command** | `npx wrangler preview --config wrangler.toml` |
 | **Build watch paths** (optional) | include `apps/web/**`, `packages/shared/**` |
 
 `--config wrangler.toml` is required. It forces the checked-in assets config and **skips** Wrangler auto-config (bare `npx wrangler deploy` detects Next.js, tries OpenNext migrate, then fails on pnpm `workspace:*`).
 
-Equivalent: `pnpm deploy:cf` (runs `wrangler deploy --config wrangler.toml` from `apps/web`).
+`apps/web/wrangler.toml` includes `previews = {}` for intentional previews (Root = `apps/web`).
+
+Workers Builds also auto-spawns a root `/` + `npx wrangler preview` trigger on non-main branches that ignores the dashboard Root directory. Repo-root `wrangler.toml` + `.cf-preview-assets/` exist only so that check can pass — **do not** production-deploy from the monorepo root.
+
+Equivalent production upload: `pnpm deploy:cf` (runs `wrangler deploy --config wrangler.toml` from `apps/web`).
 
 **Do not** set Deploy to `echo Deploying static Pages output` — that leaves Hello World.  
 **Do not** use bare `npx wrangler deploy` — OpenNext / workspace failure.  
@@ -59,6 +63,18 @@ Do **not** set `APPWRITE_API_KEY` on Cloudflare.
 1. **Hello World:** Deploy was `echo …` (or never uploaded `[assets]`).
 2. **OpenNext / `workspace:*`:** Bare `npx wrangler deploy` auto-detected Next.js and tried OpenNext migrate against the pnpm monorepo.
 3. **Fix:** Root `apps/web`, Build as above, Deploy **`npx wrangler deploy --config wrangler.toml`**, Retry.
+
+### PR branch “Workers Builds: vexis” red while `main` is green
+
+Workers Builds runs **`wrangler deploy` on `main`** and often **`wrangler preview` on other branches**. Preview needs `previews = {}` (already in `apps/web/wrangler.toml` + root stub). If the GitHub check still fails instantly and the dashboard log isn’t reachable from CI agents:
+
+1. Open the Build ID link on the check → copy the failing log line.
+2. Confirm Preview command is `npx wrangler preview --config wrangler.toml` (Root = `apps/web`).
+3. Or disable unwanted PR previews via Builds API:  
+   `PATCH /accounts/{account_id}/builds/workers/{worker_tag}` with `{"previews_enabled": false}`  
+   (production `main` deploys stay intact).
+
+Repo-controlled proof of the web app: GitHub Actions workflow **Web / Build static export** (`.github/workflows/web.yml`).
 
 After a good deploy the site shows the **Vexis** companion (sign-in), not Hello World.
 

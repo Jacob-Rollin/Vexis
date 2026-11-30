@@ -4,7 +4,7 @@ copyright: Copyright © Jacob Rollin
 directories:
   output: release
   buildResources: build
-# Locked Vexis purple mark → icon.ico (resized only; see build/README.md)
+# Locked brand mark from vexis-sheet.png (scripts/build-brand-assets.mjs) — never redraw
 icon: build/icon.ico
 files:
   - dist/**/*
@@ -12,12 +12,15 @@ files:
   - package.json
   - build/icon.png
   - build/icon.ico
+  - build/icon-512.png
 # Unpack mark so BrowserWindow / taskbar can load it outside asar on Windows
 extraResources:
   - from: build/icon.png
     to: icon.png
   - from: build/icon.ico
     to: icon.ico
+  - from: build/icon-512.png
+    to: icon-512.png
 asar: true
 publish:
   - provider: github
@@ -27,6 +30,9 @@ publish:
 # Prefer NSIS for auto-update; portable is a one-shot sideload option.
 win:
   icon: build/icon.ico
+  # Linux CI / cloud agents: skip Wine rcedit (version strings + exe icon embed).
+  # NSIS still uses installerIcon; unsigned Phase 1 packaging.
+  signAndEditExecutable: false
   target:
     - target: nsis
       arch:
