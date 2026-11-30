@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   getSession,
   setUiSfxMuted,
+  setUiVolume,
   VexisLogo,
   type AuthSession,
 } from "@retro-gaming/shared";
@@ -79,9 +80,11 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    // Apply Display mute before profile picker / shell pad SFX fire.
+    // Apply Display mute + volume before profile picker / shell pad SFX fire.
     void window.retroConsole?.settings?.get().then((s) => {
-      if (!cancelled) setUiSfxMuted(Boolean(s?.muteBootSound));
+      if (cancelled) return;
+      setUiSfxMuted(Boolean(s?.muteBootSound));
+      if (typeof s?.uiVolume === "number") setUiVolume(s.uiVolume);
     });
     (async () => {
       const clients = getAppwrite();

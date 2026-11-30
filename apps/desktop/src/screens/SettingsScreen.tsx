@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { setUiSfxMuted, type AuthSession } from "@retro-gaming/shared";
+import {
+  setUiSfxMuted,
+  setUiVolume,
+  type AuthSession,
+} from "@retro-gaming/shared";
 import { formatGamertag } from "../lib/identity";
 import ControllersPanel from "../components/ControllersPanel";
 
@@ -11,6 +15,7 @@ type DesktopSettings = {
   libraryFolders: string[];
   setupComplete: boolean;
   muteBootSound: boolean;
+  uiVolume: number;
 };
 
 type DetectedEmulator = {
@@ -86,6 +91,9 @@ export default function SettingsScreen({
         setSettings(next);
         if (typeof next.muteBootSound === "boolean") {
           setUiSfxMuted(next.muteBootSound);
+        }
+        if (typeof next.uiVolume === "number") {
+          setUiVolume(next.uiVolume);
         }
       }
       setNotice("Saved.");
@@ -238,12 +246,49 @@ export default function SettingsScreen({
                   />
                   <span>Mute UI sounds</span>
                 </label>
+                <label className="mt-4 block">
+                  <span className="mb-1 block font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
+                    UI volume · {Math.round((settings.uiVolume ?? 1) * 100)}%
+                  </span>
+                  <input
+                    type="range"
+                    className="guide-volume-slider w-full"
+                    min={0}
+                    max={100}
+                    step={1}
+                    disabled={busy || settings.muteBootSound}
+                    value={Math.round((settings.uiVolume ?? 1) * 100)}
+                    aria-label="UI volume"
+                    onChange={(e) => {
+                      const v = Number(e.target.value) / 100;
+                      setUiVolume(v);
+                      setSettings((prev) =>
+                        prev ? { ...prev, uiVolume: v } : prev,
+                      );
+                    }}
+                    onPointerUp={(e) => {
+                      const v = Number(e.currentTarget.value) / 100;
+                      void patch({ uiVolume: v });
+                    }}
+                    onKeyUp={(e) => {
+                      if (
+                        e.key === "ArrowLeft" ||
+                        e.key === "ArrowRight" ||
+                        e.key === "Home" ||
+                        e.key === "End"
+                      ) {
+                        const v = Number(e.currentTarget.value) / 100;
+                        void patch({ uiVolume: v });
+                      }
+                    }}
+                  />
+                </label>
                 <p className="mt-2 text-xs text-console-dim">
                   Default is on for a console-style experience. B / Circle and Esc
                   are Back within the UI only — they never leave fullscreen.
                   Use this screen (or F11 on keyboard) if you need windowed.
-                  UI sounds cover boot hum/chime and navigation cues (move,
-                  confirm, back, Guide/modals).
+                  UI sounds cover boot hum/chime, navigation cues (D-pad, LB/RB,
+                  A/B, Guide/modals), and the ambient menu pad. Also in Guide.
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button

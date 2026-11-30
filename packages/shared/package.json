@@ -15,7 +15,8 @@
     "./supabase": "./src/supabase/client.ts",
     "./hooks/useGamepad": "./src/hooks/useGamepad.ts",
     "./components/VexisLogo": "./src/components/VexisLogo.tsx",
-    "./audio/uiSfx": "./src/audio/uiSfx.ts"
+    "./audio/uiSfx": "./src/audio/uiSfx.ts",
+    "./audio/ambientPad": "./src/audio/ambientPad.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

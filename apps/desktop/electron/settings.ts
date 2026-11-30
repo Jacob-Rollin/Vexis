@@ -22,10 +22,15 @@ export type DesktopSettings = {
    */
   setupComplete: boolean;
   /**
-   * Mute console UI audio: boot Sound A (hum/chime) + navigation SFX.
-   * Display → Mute UI sounds.
+   * Mute console UI audio: boot Sound A (hum/chime) + navigation SFX + ambient pad.
+   * Display → Mute UI sounds / Guide mute.
    */
   muteBootSound: boolean;
+  /**
+   * Master UI audio level 0–1 (navigation SFX + ambient menu pad).
+   * Guide volume slider + Display. Independent of mute checkbox.
+   */
+  uiVolume: number;
 };
 
 const DEFAULTS: DesktopSettings = {
@@ -36,6 +41,7 @@ const DEFAULTS: DesktopSettings = {
   libraryFolders: [],
   setupComplete: false,
   muteBootSound: false,
+  uiVolume: 1,
 };
 
 function settingsPath(): string {
@@ -83,6 +89,11 @@ export function loadSettings(): DesktopSettings {
         typeof parsed.muteBootSound === "boolean"
           ? parsed.muteBootSound
           : DEFAULTS.muteBootSound,
+      uiVolume: clampVolume(
+        typeof parsed.uiVolume === "number"
+          ? parsed.uiVolume
+          : DEFAULTS.uiVolume,
+      ),
     };
   } catch {
     return { ...DEFAULTS };
@@ -106,6 +117,11 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
   if (typeof next.muteBootSound !== "boolean") {
     next.muteBootSound = DEFAULTS.muteBootSound;
   }
+  if (typeof next.uiVolume === "number") {
+    next.uiVolume = clampVolume(next.uiVolume);
+  } else {
+    next.uiVolume = DEFAULTS.uiVolume;
+  }
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
   fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2), "utf8");
   return next;
@@ -124,4 +140,9 @@ export function clearSetupSettings(): DesktopSettings {
 function clampZoom(z: number): number {
   if (Number.isNaN(z)) return 1;
   return Math.min(1.5, Math.max(0.75, Math.round(z * 100) / 100));
+}
+
+function clampVolume(v: number): number {
+  if (Number.isNaN(v)) return 1;
+  return Math.min(1, Math.max(0, Math.round(v * 100) / 100));
 }
