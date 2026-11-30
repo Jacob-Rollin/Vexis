@@ -175,6 +175,12 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("emulator:quit", reason) as Promise<boolean>,
     guideHotkeys: () =>
       ipcRenderer.invoke("emulator:guide-hotkeys") as Promise<GuideHotkeys>,
+    /** Netplay turn-taking: focus RA + toggle play/spectate (F9). */
+    passController: () =>
+      ipcRenderer.invoke("emulator:pass-controller") as Promise<{
+        ok: boolean;
+        message: string;
+      }>,
     onSession: (cb: (payload: EmulatorSessionPayload) => void) => {
       const listener = (
         _: Electron.IpcRendererEvent,

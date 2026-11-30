@@ -422,7 +422,8 @@ export default function FriendsChatPanel({
                 <p className="friends-chat-msg is-notice" role="status">
                   Playing{activeGameTitle ? ` ${activeGameTitle}` : ""} — invite
                   a friend to join your netplay lobby. A/Confirm · B/Back.
-                  N64 delay netplay can desync more than NES/SNES/Genesis.
+                  N64 delay netplay can desync more than NES/SNES/Genesis/GB
+                  family; PSP/PS1 stay off the allowlist.
                 </p>
               ) : null}
 

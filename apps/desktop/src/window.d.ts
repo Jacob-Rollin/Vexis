@@ -168,9 +168,12 @@ type EmulatorApi = {
     gameId: string;
     title: string;
     pid: number;
+    netplay?: boolean;
   } | null>;
   quit: (reason?: "quit" | "guide") => Promise<boolean>;
   guideHotkeys: () => Promise<GuideHotkeys>;
+  /** Party turn-taking during netplay (play ↔ spectate). */
+  passController?: () => Promise<{ ok: boolean; message: string }>;
   onSession: (cb: (payload: EmulatorSessionPayload) => void) => () => void;
 };
 

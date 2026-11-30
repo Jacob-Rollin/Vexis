@@ -7,11 +7,14 @@ type Props = {
   canCloseGame?: boolean;
   /** When hosting an allowlisted netplay session — open invite-to-session picker. */
   canInviteToSession?: boolean;
+  /** Active RetroArch netplay — party turn-taking (play ↔ spectate). */
+  canPassController?: boolean;
   uiMuted: boolean;
   onUiMutedChange: (muted: boolean) => void;
   onClose: () => void;
   onCloseGame: () => void;
   onInviteFriends?: () => void;
+  onPassController?: () => void;
   onSwitchProfile: () => void;
   onQuitApp: () => void;
 };
@@ -27,19 +30,22 @@ type AboutStatus =
 
 /**
  * BPM-style centered System / Power menu.
- * Close game (when playing), Invite friends (netplay), UI mute, Switch profile,
- * About, Quit app, Cancel. About → Check for updates uses electron-updater.
+ * Close game (when playing), Invite friends / Pass controller (netplay),
+ * UI mute, Switch profile, About, Quit app, Cancel.
+ * About → Check for updates uses electron-updater.
  */
 export default function SystemPowerMenu({
   open,
   gameTitle = null,
   canCloseGame = false,
   canInviteToSession = false,
+  canPassController = false,
   uiMuted,
   onUiMutedChange,
   onClose,
   onCloseGame,
   onInviteFriends,
+  onPassController,
   onSwitchProfile,
   onQuitApp,
 }: Props) {
@@ -272,7 +278,23 @@ export default function SystemPowerMenu({
                 >
                   <span className="system-power-item-label">Invite friends</span>
                   <span className="system-power-item-meta">
-                    Party invite to this relay lobby (N64 netplay can be flaky)
+                    Party invite to this relay lobby (N64 uses a locked preset; still flakier than 8/16-bit)
+                  </span>
+                </button>
+              ) : null}
+
+              {canPassController && onPassController ? (
+                <button
+                  type="button"
+                  className="system-power-item"
+                  data-console-focus="system-pass-controller"
+                  onClick={onPassController}
+                >
+                  <span className="system-power-item-label">
+                    Pass controller
+                  </span>
+                  <span className="system-power-item-meta">
+                    Toggle play ↔ spectate (friend Pass controller to take over)
                   </span>
                 </button>
               ) : null}

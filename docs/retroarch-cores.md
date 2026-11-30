@@ -97,6 +97,20 @@ Each Play writes a temporary `--appendconfig` under Electron `userData` (`retroa
 
 When the process exits, Vexis restores fullscreen focus.
 
+### Netplay session extras
+
+Allowlisted Play/join also appends RetroArch netplay keys (relay/MITM by default), including `input_netplay_game_watch = f9` for party turn-taking. For **N64** netplay host/guest only, Vexis also writes a temporary locked mupen64plus-next core-options file (`vexis-n64-netplay-core-options.cfg`) and sets `core_options_path` so host and guest share the same plugins and freeze common desync toggles. Single-player N64 launches do **not** use that preset.
+
+### Pass controller (party turn-taking)
+
+Overlay-over-fullscreen RetroArch is unreliable (Windows Game Bar / Steam often own Guide). Vexis uses the existing Guide minimize-reclaim pattern:
+
+1. Guide / Y → System (shell comes forward)
+2. **Pass controller** → focus RetroArch for the tracked PID → inject **F9** (netplay play ↔ spectate) → leave RA in the foreground
+3. Friend does the same (or presses F9 in-game) to take / release player 1
+
+Windows injects the hotkey via Win32; other platforms show a fallback hint to press F9.
+
 ## Guide (leave game / quit app)
 
 | Input | Action |
@@ -105,6 +119,7 @@ When the process exits, Vexis restores fullscreen focus.
 | **Y** / **△** | Same Quick Access (fallback when the OS hides Guide) |
 | **Ctrl+Shift+G** | Global: quit emulator if running, then open Quick Access |
 | Hold **Select+Start** or **F12** in RetroArch | Quit emulator → return to Vexis |
+| System → **Pass controller** (netplay) | Toggle play ↔ spectate (F9); peer Pass controller / F9 to take over |
 
 See `docs/seamless-guide-exit.md` for OS/Steam limits and the ownership stack.
 

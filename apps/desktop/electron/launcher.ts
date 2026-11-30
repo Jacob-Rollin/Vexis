@@ -90,6 +90,8 @@ type ActiveLaunch = {
   child: ChildProcess;
   appendConfigPath: string | null;
   quitReason: "natural" | "quit" | "guide";
+  /** True when this spawn used RetroArch netplay host/client args. */
+  netplay: boolean;
 };
 
 let activeLaunch: ActiveLaunch | null = null;
@@ -105,12 +107,14 @@ export function getActiveEmulatorSession(): {
   gameId: string;
   title: string;
   pid: number;
+  netplay: boolean;
 } | null {
   if (!activeLaunch) return null;
   return {
     gameId: activeLaunch.gameId,
     title: activeLaunch.title,
     pid: activeLaunch.pid,
+    netplay: activeLaunch.netplay,
   };
 }
 
@@ -500,7 +504,13 @@ export async function launchGame(
     if (isRetroArchPath(emu)) {
       try {
         appendConfigPath = writeSeamlessAppendConfig(
-          netplayOpts ? { netplay: netplayOpts } : undefined,
+          netplayOpts
+            ? {
+                netplay: netplayOpts,
+                consoleSystem: game.consoleSystem,
+                coreBasename: coreBasename(built.corePath),
+              }
+            : undefined,
         );
       } catch {
         appendConfigPath = null;
@@ -566,6 +576,7 @@ export async function launchGame(
         child,
         appendConfigPath,
         quitReason: "natural",
+        netplay: Boolean(netplayOpts),
       };
       activeLaunch = launch;
       attachExitTracking(launch);

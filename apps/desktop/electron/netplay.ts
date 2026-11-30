@@ -60,13 +60,36 @@ export function resolveRelayPresetId(
 
 /**
  * Systems enabled for party netplay host/invite.
- * N64 uses mupen64plus_next (same as Play core map) — functional but flakier
- * than NES/SNES/Genesis delay netplay.
+ * Keep in sync with packages/shared NETPLAY_ALLOWLIST_SYSTEMS.
+ * N64 uses mupen64plus_next + a locked netplay core-options preset (see
+ * n64-netplay-preset.ts). Game Boy / GBC / GBA use existing core map.
+ * PSP / PS1 stay out (high desync / BIOS / heavy cores).
  */
-export const NETPLAY_ALLOWLIST = new Set(["NES", "SNES", "Genesis", "N64"]);
+export const NETPLAY_ALLOWLIST = new Set([
+  "NES",
+  "SNES",
+  "Genesis",
+  "N64",
+  "Game Boy",
+  "Game Boy Color",
+  "GBA",
+]);
 
-export function isNetplayAllowlisted(consoleSystem: string | null | undefined): boolean {
-  return Boolean(consoleSystem && NETPLAY_ALLOWLIST.has(consoleSystem.trim()));
+const NETPLAY_ALLOWLIST_ALIASES: Record<string, string> = {
+  GB: "Game Boy",
+  GBC: "Game Boy Color",
+  "Game Boy Advance": "GBA",
+};
+
+export function isNetplayAllowlisted(
+  consoleSystem: string | null | undefined,
+): boolean {
+  if (!consoleSystem) return false;
+  const key = consoleSystem.trim();
+  if (!key) return false;
+  if (NETPLAY_ALLOWLIST.has(key)) return true;
+  const aliased = NETPLAY_ALLOWLIST_ALIASES[key];
+  return Boolean(aliased && NETPLAY_ALLOWLIST.has(aliased));
 }
 
 /**
@@ -112,6 +135,15 @@ export function netplayAppendConfigBody(opts: NetplayLaunchOptions): string {
     `netplay_nickname = "${nick}"`,
     `netplay_ip_port = "${port}"`,
     `netplay_public_announce = "false"`,
+    // Shared freezes for all netplay sessions (safe; single-player unaffected).
+    'rewind_enable = "false"',
+    'run_ahead_enabled = "false"',
+    'video_frame_delay = "0"',
+    'video_threaded = "false"',
+    // Party turn-taking: Guide → Pass controller injects F9 (play ↔ spectate).
+    'input_netplay_game_watch = "f9"',
+    'input_netplay_game_watch_btn = "nul"',
+    'input_netplay_game_watch_axis = "nul"',
   ];
 
   if (password) {

@@ -108,6 +108,8 @@ type NowPlaying = {
   game: LocalGame;
   mode: string;
   sessionId: string | null;
+  /** True when this play used RetroArch netplay host/client. */
+  netplay: boolean;
   /** epoch ms when play presence started — for `user_games.play_seconds`. */
   startedAt: number;
 };
@@ -545,6 +547,7 @@ export default function ConsoleShell({
             game: local,
             mode: "emulator",
             sessionId: playedGame.id,
+            netplay: true,
             startedAt: Date.now(),
           });
           setSelected(local);
@@ -1281,6 +1284,7 @@ export default function ConsoleShell({
         game: playedGame,
         mode: result.mode,
         sessionId,
+        netplay: netplayHost,
         startedAt: Date.now(),
       });
       if (result.mode === "emulator") {
@@ -1288,12 +1292,14 @@ export default function ConsoleShell({
         playUiSfx("launch");
         setExitTip(
           netplayHost
-            ? `Netplay host · Guide → Invite friends · Close game · ${guideHotkeyHint}`
+            ? `Netplay host · Guide → Invite / Pass controller · Close game · ${guideHotkeyHint}`
             : `Exit to Vexis: Guide → System → Close game · ${guideHotkeyHint}`,
         );
       }
       const n64Note =
-        game.consoleSystem === "N64" ? " · N64 netplay can be flaky" : "";
+        game.consoleSystem === "N64"
+          ? " · N64 locked core-options preset (still can desync)"
+          : "";
       setHint(
         netplayHost
           ? `Hosting ${game.title} (relay) · Guide → Invite friends${n64Note}`
@@ -1610,6 +1616,7 @@ export default function ConsoleShell({
           void notifications.refresh();
         }}
         activeSessionId={
+          nowPlaying?.netplay &&
           nowPlaying?.sessionId &&
           isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem)
             ? nowPlaying.sessionId
@@ -1653,9 +1660,11 @@ export default function ConsoleShell({
         gameTitle={nowPlaying?.game.title ?? null}
         canCloseGame={emulatorRunning || Boolean(nowPlaying)}
         canInviteToSession={Boolean(
-          nowPlaying?.sessionId &&
+          nowPlaying?.netplay &&
+            nowPlaying?.sessionId &&
             isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem),
         )}
+        canPassController={Boolean(emulatorRunning && nowPlaying?.netplay)}
         uiMuted={uiMuted}
         onUiMutedChange={(m) => {
           setUiMutedState(m);
@@ -1670,6 +1679,21 @@ export default function ConsoleShell({
           closeSystemMenu();
           openFriendsPanel("friends");
           setHint("Pick a friend · Invite to game");
+        }}
+        onPassController={() => {
+          void (async () => {
+            playUiSfx("confirm");
+            closeSystemMenu();
+            const result =
+              await window.retroConsole?.emulator?.passController?.();
+            const message =
+              result?.message ??
+              "Press F9 in RetroArch to toggle play/spectate.";
+            setHint(message);
+            setLaunchStatus(message);
+            if (result?.ok) playUiSfx("launch");
+            else playUiSfx("back");
+          })();
         }}
         onSwitchProfile={() => void switchProfileFromSystem()}
         onQuitApp={() => void quitAppFromSystem()}

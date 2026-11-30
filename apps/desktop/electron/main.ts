@@ -66,6 +66,7 @@ import {
   type CoreDownloadProgress,
 } from "./core-download";
 import { attachGuideOwnership } from "./guide-ownership";
+import { passControllerToPeer } from "./pass-controller";
 
 // Custom cover protocol must be registered before ready.
 registerCoverArtScheme();
@@ -461,6 +462,15 @@ function registerIpc() {
     retroarchKeyLabel: GUIDE_EXIT.retroarchKeyLabel,
     controllerComboLabel: GUIDE_EXIT.controllerComboLabel,
   }));
+
+  /**
+   * Party Pass controller: Guide shell is already forward — suppress reclaim,
+   * focus RetroArch, inject netplay play/spectate (F9), leave RA in foreground.
+   */
+  ipcMain.handle("emulator:pass-controller", async () => {
+    guideOwnership?.ignoreNextMinimize(4_000);
+    return passControllerToPeer();
+  });
 
   ipcMain.handle("shell:quit-app", async () => {
     guideOwnership?.ignoreNextMinimize();

@@ -14,7 +14,7 @@
     "build:brand": "node scripts/build-brand-assets.mjs",
     "dist:desktop": "pnpm --filter @retro-gaming/desktop dist",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm --filter @retro-gaming/shared test",
+    "test": "pnpm --filter @retro-gaming/shared test && pnpm --filter @retro-gaming/desktop test",
     "lint": "pnpm -r lint --if-present"
   },
   "engines": {

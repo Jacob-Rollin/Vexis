@@ -5,6 +5,11 @@ import {
   netplayAppendConfigBody,
   type NetplayLaunchOptions,
 } from "./netplay";
+import {
+  n64NetplayAppendConfigBody,
+  n64NetplayCoreOptionsBody,
+  shouldApplyN64NetplayPreset,
+} from "./n64-netplay-preset";
 
 /**
  * Documented ways to leave a game and return to Vexis (v1).
@@ -43,6 +48,10 @@ export const GUIDE_EXIT = {
 export type SeamlessAppendOptions = {
   /** When set, enable RetroArch netplay host or client via appendconfig + argv. */
   netplay?: NetplayLaunchOptions | null;
+  /** Library console label (e.g. N64) — used for netplay core-option presets. */
+  consoleSystem?: string | null;
+  /** Libretro core basename without extension (e.g. mupen64plus_next_libretro). */
+  coreBasename?: string | null;
 };
 
 /**
@@ -77,6 +86,19 @@ input_exit_emulator_btn = "${GUIDE_EXIT.startBtn}"
 
   if (opts?.netplay) {
     body += netplayAppendConfigBody(opts.netplay);
+
+    // N64 netplay only: lock mupen64plus-next plugins/options for host/guest parity.
+    // Single-player N64 Play is unchanged (no core_options_path override).
+    if (
+      shouldApplyN64NetplayPreset({
+        consoleSystem: opts.consoleSystem,
+        coreBasename: opts.coreBasename,
+      })
+    ) {
+      const optFile = path.join(dir, "vexis-n64-netplay-core-options.cfg");
+      fs.writeFileSync(optFile, n64NetplayCoreOptionsBody(), "utf8");
+      body += n64NetplayAppendConfigBody(optFile);
+    }
   }
 
   fs.writeFileSync(file, body, "utf8");
