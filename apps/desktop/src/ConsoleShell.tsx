@@ -133,6 +133,12 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   const [uiMuted, setUiMutedState] = useState(false);
   const shellRef = useRef<HTMLDivElement>(null);
   const medalUnlockRef = useRef<((medalId: string) => void) | null>(null);
+  const nowPlayingRef = useRef<NowPlaying | null>(null);
+  nowPlayingRef.current = nowPlaying;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const onSessionChangeRef = useRef(onSessionChange);
+  onSessionChangeRef.current = onSessionChange;
 
   const refreshLibrary = useCallback(async () => {
     const list = (await window.retroConsole?.library?.list()) ?? [];
@@ -388,6 +394,32 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     setHint("Closed guide");
   }, []);
 
+  const clearPresence = useCallback(async () => {
+    const clients = getAppwrite();
+    const profile = sessionRef.current.profile;
+    const playing = nowPlayingRef.current;
+    if (clients && profile) {
+      try {
+        if (playing?.sessionId) {
+          await endGameSession(clients, playing.sessionId).catch(() => null);
+        }
+        const next = await updateProfile(clients, profile.id, {
+          status: "online",
+          current_game_title: null,
+          current_console: null,
+        });
+        onSessionChangeRef.current({
+          user: sessionRef.current.user,
+          profile: next,
+        });
+      } catch {
+        // ignore
+      }
+    }
+    setNowPlaying(null);
+    setHint("Presence cleared");
+  }, []);
+
   useEffect(() => {
     const unsub = window.retroConsole?.emulator?.onSession?.((payload) => {
       if (payload.type === "started") {
@@ -406,15 +438,19 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
             ? "Guide — returned from game"
             : `Left ${payload.title}`,
         );
-        if (payload.openGuide || payload.reason === "guide") {
-          openGuide();
-        }
+        // End the lobby + clear in_game presence whenever the emulator exits.
+        void clearPresence().then(() => {
+          if (payload.openGuide || payload.reason === "guide") {
+            openGuide();
+            setHint("Guide — returned from game");
+          }
+        });
       }
     });
     return () => {
       unsub?.();
     };
-  }, [openGuide]);
+  }, [openGuide, clearPresence]);
 
   const goNav = useCallback((id: NavId) => {
     if (id === "home" || id === "library") {
@@ -691,28 +727,6 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     } finally {
       setBusy(false);
     }
-  }
-
-  async function clearPresence() {
-    const clients = getAppwrite();
-    const profile = session.profile;
-    if (clients && profile) {
-      try {
-        if (nowPlaying?.sessionId) {
-          await endGameSession(clients, nowPlaying.sessionId).catch(() => null);
-        }
-        const next = await updateProfile(clients, profile.id, {
-          status: "online",
-          current_game_title: null,
-          current_console: null,
-        });
-        onSessionChange({ user: session.user, profile: next });
-      } catch {
-        // ignore
-      }
-    }
-    setNowPlaying(null);
-    setHint("Presence cleared");
   }
 
   async function closeGameFromGuide() {

@@ -66,6 +66,7 @@ export {
   sendDirectMessage,
   createGameSession,
   endGameSession,
+  deactivateActiveSessionsForHost,
   searchGamesLibrary,
   listGamesLibrary,
 } from "./appwrite/social";
