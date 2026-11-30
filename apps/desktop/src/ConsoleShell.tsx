@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   createGameSession,
   searchGamesLibrary,
@@ -8,10 +8,11 @@ import {
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "./lib/appwrite";
+import AccountMenu from "./components/AccountMenu";
+import FriendsRail from "./components/FriendsRail";
 import HomeScreen from "./screens/HomeScreen";
 import LibraryScreen from "./screens/LibraryScreen";
 import GameDetailScreen from "./screens/GameDetailScreen";
-import FriendsScreen from "./screens/FriendsScreen";
 import ChatScreen from "./screens/ChatScreen";
 import AccountScreen from "./screens/AccountScreen";
 import SettingsScreen from "./screens/SettingsScreen";
@@ -29,27 +30,12 @@ type LocalGame = {
   coverArtUrl: string | null;
 };
 
-type NavId =
-  | "home"
-  | "library"
-  | "friends"
-  | "chat"
-  | "account"
-  | "settings";
+type NavId = "home" | "library" | "chat" | "account";
 
 type Props = {
   session: AuthSession;
   onSessionChange: (session: AuthSession | null) => void;
 };
-
-const NAV: { id: NavId; label: string }[] = [
-  { id: "home", label: "Home" },
-  { id: "library", label: "Library" },
-  { id: "friends", label: "Friends" },
-  { id: "chat", label: "Chat" },
-  { id: "account", label: "Account" },
-  { id: "settings", label: "Settings" },
-];
 
 const MARK = "/vexis-1-purple.png";
 
@@ -58,7 +44,7 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
   const [games, setGames] = useState<LocalGame[]>([]);
   const [selected, setSelected] = useState<LocalGame | null>(null);
   const [busy, setBusy] = useState(false);
-  const [hint, setHint] = useState("F11 fullscreen · Esc windowed · D-pad navigate");
+  const [hint, setHint] = useState("F11 fullscreen · Esc windowed");
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [chatPeer, setChatPeer] = useState<{
@@ -66,6 +52,12 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     label: string;
   } | null>(null);
   const [padConnected, setPadConnected] = useState(false);
+  const [search, setSearch] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [friendsCount, setFriendsCount] = useState(0);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const refreshLibrary = useCallback(async () => {
     const list = (await window.retroConsole?.library?.list()) ?? [];
@@ -83,7 +75,6 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     return api.onFullscreenChanged(setFullscreen);
   }, []);
 
-  // Soft metadata sync: match local titles against read-only games_library.
   useEffect(() => {
     const clients = getAppwrite();
     if (!clients || games.length === 0) return;
@@ -115,24 +106,32 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     };
   }, [games.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const navTargets: GamepadFocusTarget[] = NAV.map((n) => ({
-    id: `nav-${n.id}`,
-    element: document.getElementById(`nav-${n.id}`),
-  }));
+  const navTargets: GamepadFocusTarget[] = [
+    { id: "nav-home", element: document.getElementById("nav-home") },
+    { id: "nav-library", element: document.getElementById("nav-library") },
+  ];
 
   const gamepad = useGamepadNavigation({
     targets: navTargets,
-    enabled: !selected,
-    columns: NAV.length,
+    enabled: !selected && !settingsOpen && !menuOpen,
+    columns: 1,
     onConfirm: (t) => {
       const id = t.id.replace("nav-", "") as NavId;
-      if (NAV.some((n) => n.id === id)) {
+      if (id === "home" || id === "library") {
         setNav(id);
         setSelected(null);
         setHint(`Opened ${id}`);
       }
     },
     onBack: () => {
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return;
+      }
+      if (menuOpen) {
+        setMenuOpen(false);
+        return;
+      }
       if (selected) {
         setSelected(null);
         setHint("Back to library");
@@ -254,126 +253,258 @@ export default function ConsoleShell({ session, onSessionChange }: Props) {
     session.user.name ||
     session.user.email;
 
+  const searchHits = search.trim()
+    ? games
+        .filter((g) =>
+          g.title.toLowerCase().includes(search.trim().toLowerCase()),
+        )
+        .slice(0, 8)
+    : [];
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="console-topbar">
-        <div className="flex items-center gap-3">
-          <img
-            src={MARK}
-            alt=""
-            width={36}
-            height={36}
-            className="h-9 w-9 object-contain"
-          />
-          <div>
-            <p
-              className="font-display text-lg font-bold leading-none tracking-wide"
-              style={{ color: "#B84DFF" }}
-            >
-              Vexis
-            </p>
-            <p className="mt-1 font-mono text-[0.65rem] uppercase tracking-[0.2em] text-console-dim">
-              {fullscreen ? "Fullscreen" : "Windowed"} ·{" "}
-              {padConnected ? "Pad" : "No pad"}
-            </p>
-          </div>
+    <div className="xbox-shell">
+      <header className="xbox-topbar">
+        <button
+          type="button"
+          className="xbox-brand"
+          onClick={() => {
+            setNav("home");
+            setSelected(null);
+          }}
+          aria-label="Vexis home"
+        >
+          <img src={MARK} alt="" width={32} height={32} />
+          <span>Vexis</span>
+        </button>
+
+        <div className="xbox-search-wrap">
+          <label className="xbox-search">
+            <span className="xbox-search-icon" aria-hidden>
+              ⌕
+            </span>
+            <input
+              ref={searchRef}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search for games, people, and more"
+              aria-label="Search for games, people, and more"
+            />
+          </label>
+          {searchHits.length > 0 && (
+            <div className="xbox-search-results" role="listbox">
+              {searchHits.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  role="option"
+                  onClick={() => {
+                    setSearch("");
+                    openGame(g);
+                  }}
+                >
+                  {g.title}
+                  <span>{g.consoleSystem}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <nav className="console-nav" aria-label="Console">
-          {NAV.map((item) => (
+        <div className="xbox-top-actions">
+          <button
+            type="button"
+            className="xbox-icon-btn"
+            aria-label="Friends"
+            title="Friends"
+            onClick={() => {
+              setNotifOpen(false);
+              setMenuOpen(false);
+              setHint(`${friendsCount} friends`);
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path
+                d="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4ZM8 13a4 4 0 1 0-4-4 4 4 0 0 0 4 4ZM8 15c-2.67 0-8 1.34-8 4v1h10v-1c0-1.1.45-2.1 1.17-2.9A12.3 12.3 0 0 0 8 15Zm8-2c-2.67 0-8 1.34-8 4v1h16v-1c0-2.66-5.33-4-8-4Z"
+                fill="currentColor"
+              />
+            </svg>
+            {friendsCount > 0 && (
+              <span className="xbox-badge">{friendsCount}</span>
+            )}
+          </button>
+
+          <div className="xbox-notif-wrap">
             <button
-              key={item.id}
               type="button"
-              id={`nav-${item.id}`}
-              className={`console-nav-item console-focusable ${nav === item.id && !selected ? "is-active" : ""} ${gamepad.targets[gamepad.activeIndex]?.id === `nav-${item.id}` ? "is-focused" : ""}`}
+              className="xbox-icon-btn"
+              aria-label="Notifications"
+              aria-expanded={notifOpen}
               onClick={() => {
-                setNav(item.id);
+                setNotifOpen((v) => !v);
+                setMenuOpen(false);
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                <path
+                  d="M12 22a2.2 2.2 0 0 0 2.2-2.2h-4.4A2.2 2.2 0 0 0 12 22Zm7-6.2V11a7 7 0 0 0-5.5-6.8V3.5a1.5 1.5 0 0 0-3 0v.7A7 7 0 0 0 5 11v4.8L3 18v1h18v-1l-2-2.2Z"
+                  fill="currentColor"
+                />
+              </svg>
+            </button>
+            {notifOpen && (
+              <div className="xbox-notif-panel" role="dialog">
+                <p className="xbox-notif-title">Notifications</p>
+                <p className="xbox-notif-empty">
+                  No alerts yet. Friend requests appear in the Friends rail.
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="xbox-avatar-wrap">
+            <button
+              type="button"
+              className="console-avatar is-circle is-sm xbox-avatar-btn"
+              aria-label="Account menu"
+              aria-expanded={menuOpen}
+              onClick={() => {
+                setMenuOpen((v) => !v);
+                setNotifOpen(false);
+              }}
+            >
+              {session.profile?.avatar_url ? (
+                <img src={session.profile.avatar_url} alt="" />
+              ) : (
+                <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
+              )}
+            </button>
+            <AccountMenu
+              open={menuOpen}
+              session={session}
+              onClose={() => setMenuOpen(false)}
+              onSessionChange={onSessionChange}
+              onOpenProfile={() => {
+                setNav("account");
+                setSelected(null);
+              }}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          </div>
+        </div>
+      </header>
+
+      <div className="xbox-body">
+        <div className="xbox-rail">
+          <nav className="xbox-rail-nav" aria-label="Primary">
+            <button
+              type="button"
+              id="nav-home"
+              className={`xbox-rail-item ${nav === "home" && !selected ? "is-active" : ""} ${gamepad.targets[gamepad.activeIndex]?.id === "nav-home" ? "is-focused" : ""}`}
+              onClick={() => {
+                setNav("home");
                 setSelected(null);
               }}
             >
-              {item.label}
+              <span className="xbox-rail-glyph" aria-hidden>
+                ⌂
+              </span>
+              Home
             </button>
-          ))}
-        </nav>
+            <button
+              type="button"
+              id="nav-library"
+              className={`xbox-rail-item ${nav === "library" && !selected ? "is-active" : ""} ${gamepad.targets[gamepad.activeIndex]?.id === "nav-library" ? "is-focused" : ""}`}
+              onClick={() => {
+                setNav("library");
+                setSelected(null);
+              }}
+            >
+              <span className="xbox-rail-glyph" aria-hidden>
+                ▦
+              </span>
+              Library
+            </button>
+          </nav>
 
-        <button
-          type="button"
-          className="console-avatar"
-          onClick={() => {
-            setNav("account");
-            setSelected(null);
-          }}
-          aria-label="Account"
-        >
-          {session.profile?.avatar_url ? (
-            <img src={session.profile.avatar_url} alt="" />
-          ) : (
-            <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
-          )}
-        </button>
-      </header>
-
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {selected ? (
-          <GameDetailScreen
-            game={selected}
-            onBack={() => setSelected(null)}
-            onPlay={() => void playGame(selected)}
-            onRemove={() => void removeGame(selected)}
-            busy={busy}
-            status={launchStatus}
-          />
-        ) : nav === "home" ? (
-          <HomeScreen
-            games={games}
-            onOpenGame={openGame}
-            onAddFolder={() => void addFolder()}
-            onGoLibrary={() => setNav("library")}
-            busy={busy}
-          />
-        ) : nav === "library" ? (
-          <LibraryScreen
-            games={games}
-            onOpenGame={openGame}
-            onAddFolder={() => void addFolder()}
-            onAddFiles={() => void addFiles()}
-            busy={busy}
-          />
-        ) : nav === "friends" ? (
-          <FriendsScreen session={session} onOpenChat={openChat} />
-        ) : nav === "chat" ? (
-          <ChatScreen
+          <FriendsRail
             session={session}
-            initialPeerId={chatPeer?.id}
-            initialPeerLabel={chatPeer?.label}
+            onOpenChat={openChat}
+            onFriendsCount={setFriendsCount}
           />
-        ) : nav === "account" ? (
-          <AccountScreen session={session} onSessionChange={onSessionChange} />
-        ) : (
-          <SettingsScreen
-            fullscreen={fullscreen}
-            onToggleFullscreen={() => {
-              void window.retroConsole?.display?.toggleFullscreen();
-            }}
-          />
-        )}
+        </div>
+
+        <div className="xbox-main">
+          {selected ? (
+            <GameDetailScreen
+              game={selected}
+              onBack={() => setSelected(null)}
+              onPlay={() => void playGame(selected)}
+              onRemove={() => void removeGame(selected)}
+              busy={busy}
+              status={launchStatus}
+            />
+          ) : nav === "home" ? (
+            <HomeScreen
+              games={games}
+              onOpenGame={openGame}
+              onAddFolder={() => void addFolder()}
+              onGoLibrary={() => setNav("library")}
+              busy={busy}
+            />
+          ) : nav === "library" ? (
+            <LibraryScreen
+              games={games}
+              onOpenGame={openGame}
+              onAddFolder={() => void addFolder()}
+              onAddFiles={() => void addFiles()}
+              busy={busy}
+            />
+          ) : nav === "chat" ? (
+            <ChatScreen
+              session={session}
+              initialPeerId={chatPeer?.id}
+              initialPeerLabel={chatPeer?.label}
+            />
+          ) : (
+            <AccountScreen
+              session={session}
+              onSessionChange={onSessionChange}
+              friendsCount={friendsCount}
+            />
+          )}
+        </div>
       </div>
 
-      <footer className="console-footer">
+      <footer className="console-footer xbox-footer">
         <p className="console-legal-stub m-0 max-w-xl">
           BYO ROMs only — never bundled. Emulator path in Settings.
         </p>
         <div className="flex shrink-0 items-center gap-3 font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
           <HintBadge keys="F11" label="Fullscreen" />
-          <HintBadge keys="Esc" label="Windowed" />
-          <HintBadge keys="↑↓←→" label="Move" />
-          <HintBadge keys="A" label="Select" />
-          <HintBadge keys="B" label="Back" />
+          <HintBadge keys="Esc" label="Back" />
+          <span className="text-console-dim">
+            {fullscreen ? "Fullscreen" : "Windowed"}
+            {padConnected ? " · Pad" : ""}
+          </span>
         </div>
         <p className="sr-only" aria-live="polite">
           {hint}
         </p>
       </footer>
+
+      <SettingsScreen
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        session={session}
+        fullscreen={fullscreen}
+        onToggleFullscreen={() => {
+          void window.retroConsole?.display?.toggleFullscreen();
+        }}
+        onOpenProfile={() => {
+          setNav("account");
+          setSelected(null);
+        }}
+      />
     </div>
   );
 }

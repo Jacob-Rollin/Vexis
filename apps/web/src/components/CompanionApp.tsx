@@ -77,59 +77,63 @@ export default function CompanionApp() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
-      <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[rgba(255,255,255,0.9)] backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-5 md:px-8">
-          <div className="flex items-center gap-6">
-            <a href="/" className="flex items-center gap-2.5" aria-label="Vexis home">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={MARK}
-                alt=""
-                width={32}
-                height={32}
-                className="h-8 w-8 object-contain"
-              />
-              <span
-                className="text-[1.05rem] font-bold tracking-tight text-[var(--text)]"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                Vexis
-              </span>
-            </a>
+      <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[rgba(255,255,255,0.92)] backdrop-blur-md">
+        <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
+          <a href="/" className="flex items-center gap-2.5" aria-label="Vexis home">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={MARK}
+              alt=""
+              width={32}
+              height={32}
+              className="h-8 w-8 object-contain"
+            />
+            <span
+              className="text-[1.05rem] font-bold tracking-tight text-[var(--vx)]"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Vexis
+            </span>
+          </a>
+
+          <label className="hidden w-full max-w-md justify-self-center sm:flex">
+            <span className="sr-only">Search</span>
+            <input
+              type="search"
+              readOnly
+              placeholder="Search for games, people, and more"
+              className="w-full rounded-full border border-[var(--line)] bg-[#f3f4f6] px-4 py-2 text-[0.82rem] text-[var(--muted)] outline-none focus:border-[var(--vx)] focus:ring-2 focus:ring-[rgba(184,77,255,0.2)]"
+              title="Desktop app search — web companion is download + account"
+            />
+          </label>
+
+          <div className="flex items-center justify-end gap-2 sm:gap-3">
             <nav
-              className="hidden items-center gap-5 text-[0.8rem] font-semibold text-[var(--muted)] sm:flex"
+              className="hidden items-center gap-4 text-[0.78rem] font-semibold text-[var(--muted)] md:flex"
               aria-label="Primary"
             >
-              <a
-                href="#download"
-                className="text-[var(--text)] shadow-[inset_0_-2px_0_var(--vx)]"
-              >
-                Home
+              <a href="#download" className="hover:text-[var(--text)]">
+                Download
               </a>
               <a href="#features" className="hover:text-[var(--text)]">
                 Features
               </a>
-              <a href="#legal" className="hover:text-[var(--text)]">
-                Legal
-              </a>
             </nav>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-3">
             <a
               href={DESKTOP_DOWNLOAD_URL}
-              className="vx-cta hidden !px-3.5 !py-2 !text-[0.78rem] sm:inline-flex"
+              className="vx-cta hidden !px-3.5 !py-2 !text-[0.78rem] lg:inline-flex"
             >
-              Download
+              Get app
             </a>
             {load === "ready" && session ? (
               <button
                 type="button"
-                className="vx-ghost !gap-2"
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-white py-1 pl-1 pr-3 text-[0.8rem] font-semibold text-[var(--text)] shadow-sm hover:border-[var(--vx)]"
                 onClick={() => setPanel("profile")}
+                aria-label="Account"
               >
                 <span
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--line)] bg-[#f0e7ff] text-[0.7rem] font-bold text-[var(--vx-deep)]"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--vx-soft)] text-[0.75rem] font-bold text-[var(--vx-deep)]"
                   aria-hidden
                 >
                   {displayName.slice(0, 1).toUpperCase()}
