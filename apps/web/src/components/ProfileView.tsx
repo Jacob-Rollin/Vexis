@@ -14,6 +14,7 @@ import {
   MedalsShowcase,
   MEDAL_TIER_COLORS,
   MEDAL_TIER_SHORT,
+  PIONEER_MEDAL_ID,
   PROFILE_BANNER_THEMES,
   VexisAvatar,
   computeSyncLevel,
@@ -46,6 +47,7 @@ import {
   type UserGameShelfItem,
   type UserMedal,
 } from "@retro-gaming/shared";
+import { Gamepad2, Gem, Users } from "lucide-react";
 import { getAppwrite } from "../lib/appwrite";
 import {
   AVATAR_POOL,
@@ -55,6 +57,8 @@ import {
 import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AvatarCropUpload from "./AvatarCropUpload";
 import SiteChrome from "./SiteChrome";
+
+const TIER_ORDER: MedalTier[] = ["standard", "enhanced", "elite", "apex"];
 
 type TabId = "overview" | "medals" | "games" | "friends";
 
@@ -967,46 +971,116 @@ export default function ProfileView({ username }: Props) {
             </div>
           </div>
 
-          {/* Stat strip */}
-          <div className="profile-stat-strip" role="group" aria-label="Player stats">
-            <div className="profile-stat">
-              <p className="profile-stat-label">Total VX</p>
-              <p className="profile-stat-value">{vx}</p>
-            </div>
-            <div className="profile-stat profile-stat--wide">
-              <p className="profile-stat-label">
-                Sync Level {sync} · {progress.intoLevel} / 250 to next
-              </p>
-              <div className="profile-sync-bar" aria-hidden>
-                <span style={{ width: `${progress.pct}%` }} />
+          {/* Stat HUD bar */}
+          <div
+            className="profile-stat-strip mt-8 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216]/90 backdrop-blur-md divide-y divide-white/[0.07] md:flex-row md:divide-x md:divide-y-0"
+            role="group"
+            aria-label="Player stats"
+          >
+            <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-4 md:px-5">
+              <div className="flex items-center gap-1.5">
+                <Gem
+                  className="h-3.5 w-3.5 shrink-0 text-[#6366F1]"
+                  aria-hidden
+                />
+                <p className="profile-stat-label !m-0">Total VX</p>
               </div>
+              <p className="text-2xl font-bold tabular-nums text-white">{vx}</p>
+              <p className="text-xs text-[#64748B]">
+                {unlockedIds.has(PIONEER_MEDAL_ID)
+                  ? "Sync Pioneer"
+                  : "Vexis Score"}
+              </p>
             </div>
-            <div className="profile-stat">
-              <p className="profile-stat-label">Medal tiers</p>
-              <p className="profile-stat-value profile-stat-tiers">
-                {(Object.keys(tiers) as MedalTier[]).map((t) => (
+
+            <div className="flex min-w-0 flex-1 flex-col justify-center gap-2 px-4 py-4 md:px-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex rounded-full bg-indigo-500/20 px-2 py-0.5 text-[0.65rem] font-bold tracking-wide text-indigo-300">
+                  LV. {sync}
+                </span>
+                <span className="text-xs tabular-nums text-[#64748B]">
+                  {progress.intoLevel} / 250 VX
+                </span>
+              </div>
+              <div
+                className="h-2.5 overflow-hidden rounded-full bg-white/[0.07]"
+                aria-hidden
+              >
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 shadow-[0_0_12px_rgba(99,102,241,0.45)] transition-[width] duration-300"
+                  style={{ width: `${progress.pct}%` }}
+                />
+              </div>
+              <p className="text-xs text-[#64748B]">
+                {250 - progress.intoLevel} VX to Level {sync + 1}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 flex-col justify-center gap-2 px-4 py-4 text-left transition hover:bg-white/[0.03] cursor-pointer md:px-5"
+              onClick={() => setTab("medals")}
+              aria-label="View Medal tiers"
+            >
+              <p className="profile-stat-label !m-0">Medal tiers</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {TIER_ORDER.map((t) => (
                   <span
                     key={t}
-                    className="profile-tier-chip"
-                    style={{ color: MEDAL_TIER_COLORS[t] }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-2.5 py-1"
                     title={`${tiers[t]} ${t}`}
                   >
-                    <strong>{tiers[t]}</strong>
-                    <span className="profile-tier-chip-label">
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ background: MEDAL_TIER_COLORS[t] }}
+                      aria-hidden
+                    />
+                    <span className="font-mono text-[0.62rem] uppercase tracking-wide text-[#94A3B8]">
                       {MEDAL_TIER_SHORT[t]}
+                    </span>
+                    <span className="ml-auto text-sm font-bold tabular-nums text-white">
+                      {tiers[t]}
                     </span>
                   </span>
                 ))}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-4 text-left transition hover:bg-white/[0.03] cursor-pointer md:px-5"
+              onClick={() => setTab("friends")}
+              aria-label="View Friends"
+            >
+              <div className="flex items-center gap-1.5">
+                <Users
+                  className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]"
+                  aria-hidden
+                />
+                <p className="profile-stat-label !m-0">Friends</p>
+              </div>
+              <p className="text-2xl font-bold tabular-nums text-white">
+                {friends.length}
               </p>
-            </div>
-            <div className="profile-stat">
-              <p className="profile-stat-label">Friends</p>
-              <p className="profile-stat-value">{friends.length}</p>
-            </div>
-            <div className="profile-stat">
-              <p className="profile-stat-label">Synced games</p>
-              <p className="profile-stat-value">{shelfGames.length}</p>
-            </div>
+            </button>
+
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-4 text-left transition hover:bg-white/[0.03] cursor-pointer md:px-5"
+              onClick={() => setTab("games")}
+              aria-label="View Games and Favorites"
+            >
+              <div className="flex items-center gap-1.5">
+                <Gamepad2
+                  className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]"
+                  aria-hidden
+                />
+                <p className="profile-stat-label !m-0">Synced games</p>
+              </div>
+              <p className="text-2xl font-bold tabular-nums text-white">
+                {shelfGames.length}
+              </p>
+            </button>
           </div>
 
           {/* Tabs */}
@@ -1061,6 +1135,15 @@ export default function ProfileView({ username }: Props) {
                       <div
                         key={i}
                         className={`profile-pinned-slot${empty ? " is-empty" : ""}`}
+                        style={
+                          medal
+                            ? {
+                                borderTopColor: MEDAL_TIER_COLORS[medal.tier],
+                                borderTopWidth: 3,
+                                borderTopStyle: "solid",
+                              }
+                            : undefined
+                        }
                       >
                         {medal ? (
                           <>
@@ -1148,17 +1231,16 @@ export default function ProfileView({ username }: Props) {
                       </p>
                       <p className="mt-1 text-sm text-[#94A3B8]">
                         {isOwn
-                          ? "Favorite or play a catalog-matched game in the desktop app to fill this shelf."
+                          ? "Favorite or launch any game in your Vexis Windows console to showcase it here."
                           : "This player has not synced favorites or recent plays."}
                       </p>
                       {isOwn && (
-                        <button
-                          type="button"
-                          className="vx-cta mt-4 !px-3.5 !py-2 !text-[0.78rem]"
-                          onClick={() => setTab("games")}
+                        <Link
+                          href="/setup"
+                          className="vx-cta mt-4 inline-flex !px-3.5 !py-2 !text-[0.78rem]"
                         >
-                          Open Games & Favorites
-                        </button>
+                          Open Setup Guide
+                        </Link>
                       )}
                     </div>
                   ) : (
@@ -1378,10 +1460,25 @@ export default function ProfileView({ username }: Props) {
                   covers when available. Personal ROM files stay on desktop.
                 </p>
                 {shelfGames.length === 0 ? (
-                  <div className="profile-empty mt-6">
-                    {isOwn
-                      ? "Nothing synced yet. Favorite or play a catalog-matched game in the desktop app."
-                      : "No favorites or recent plays synced for this player."}
+                  <div className="profile-empty mt-6 profile-shelf-empty">
+                    <p className="font-semibold text-[#F8FAFC]">
+                      {isOwn
+                        ? "Nothing synced yet"
+                        : "No favorites or recent plays"}
+                    </p>
+                    <p className="mt-1 text-sm text-[#94A3B8]">
+                      {isOwn
+                        ? "Favorite or launch any game in your Vexis Windows console to showcase it here."
+                        : "This player has not synced favorites or recent plays."}
+                    </p>
+                    {isOwn && (
+                      <Link
+                        href="/setup"
+                        className="vx-cta mt-4 inline-flex !px-3.5 !py-2 !text-[0.78rem]"
+                      >
+                        Open Setup Guide
+                      </Link>
+                    )}
                   </div>
                 ) : (
                   <div className="mt-6 space-y-8">

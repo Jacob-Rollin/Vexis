@@ -1430,14 +1430,6 @@ body {
     justify-content: center;
     text-align: center;
   }
-  .profile-stat-strip {
-    grid-template-columns: 1fr 1fr;
-    gap: 0.65rem;
-    padding: 0.85rem;
-  }
-  .profile-stat--wide {
-    grid-column: 1 / -1;
-  }
   .profile-tabs {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
@@ -1477,20 +1469,6 @@ body {
   opacity: 0.9;
 }
 
-.profile-stat-strip {
-  margin-top: 2rem;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
-  gap: 0.75rem;
-  padding: 1rem;
-  border-radius: 14px;
-  background: #121216;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.profile-stat--wide { grid-column: span 2; }
-@media (max-width: 640px) {
-  .profile-stat--wide { grid-column: span 1; }
-}
 .profile-stat-label {
   margin: 0;
   font-size: 0.65rem;
@@ -1498,57 +1476,6 @@ body {
   text-transform: uppercase;
   color: #64748b;
   font-family: var(--font-mono);
-}
-.profile-stat-value {
-  margin: 0.35rem 0 0;
-  font-size: 1.35rem;
-  font-weight: 700;
-  font-family: var(--font-display);
-  color: #f8fafc;
-}
-.profile-stat-tiers {
-  display: grid;
-  grid-template-columns: repeat(2, max-content);
-  grid-template-rows: repeat(2, auto);
-  gap: 0.35rem 0.75rem;
-  width: max-content;
-  max-width: 100%;
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-  align-items: baseline;
-  flex-wrap: nowrap;
-}
-.profile-tier-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.28rem;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.profile-tier-chip strong {
-  font-size: 1.2rem;
-  font-weight: 700;
-  font-family: var(--font-display);
-}
-.profile-tier-chip-label {
-  font-size: 0.62rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  opacity: 0.85;
-}
-.profile-sync-bar {
-  margin-top: 0.55rem;
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-.profile-sync-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #4338ca, #6366f1);
-  transition: width 400ms var(--ease);
 }
 
 .profile-tabs {
@@ -1776,12 +1703,6 @@ body {
   .profile-overview-grid {
     grid-template-columns: 1fr;
   }
-  .profile-stat-tiers {
-    gap: 0.3rem 0.55rem;
-  }
-  .profile-tier-chip strong {
-    font-size: 1.05rem;
-  }
 }
 
 .profile-pinned-grid {
@@ -1802,6 +1723,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  overflow: hidden;
 }
 .profile-pinned-slot.is-empty {
   border: 1px dashed rgba(99, 102, 241, 0.45);
