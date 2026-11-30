@@ -1,6 +1,6 @@
 "use client";
 
-/** Interactive-looking dual-stick pad with Electric Indigo accents + A/B/Y glyphs. */
+/** Xbox-style dual-stick pad with Electric Indigo accents + Y/X/B/A diamond. */
 export default function ControllerGraphic() {
   return (
     <div className="pad-graphic" aria-hidden>
@@ -24,63 +24,194 @@ export default function ControllerGraphic() {
           </filter>
         </defs>
 
-        {/* Body */}
+        {/* Body — Xbox Series silhouette */}
         <path
-          d="M48 72c8-28 28-44 56-44h112c28 0 48 16 56 44l18 52c6 18-4 36-24 40H54c-20-4-30-22-24-40l18-52z"
+          d="M52 70c6-26 26-42 54-42h108c28 0 48 16 54 42l16 48c7 20-3 40-26 44H62c-23-4-33-24-26-44l16-48z"
           fill="url(#pad-body)"
           stroke="#6366F1"
           strokeOpacity="0.45"
           strokeWidth="1.5"
         />
+
         {/* Grip accents */}
         <path
-          d="M54 120c-10 8-18 22-14 34 18 4 36-2 48-14"
+          d="M58 118c-10 8-18 22-14 34 18 4 36-2 48-14"
           fill="none"
           stroke="#6366F1"
           strokeOpacity="0.35"
           strokeWidth="2"
         />
         <path
-          d="M266 120c10 8 18 22 14 34-18 4-36-2-48-14"
+          d="M262 118c10 8 18 22 14 34-18 4-36-2-48-14"
           fill="none"
           stroke="#6366F1"
           strokeOpacity="0.35"
           strokeWidth="2"
         />
 
-        {/* D-pad */}
-        <g transform="translate(78,78)" fill="#121216" stroke="#6366F1" strokeOpacity="0.7">
-          <rect x="10" y="0" width="14" height="34" rx="3" />
-          <rect x="0" y="10" width="34" height="14" rx="3" />
+        {/* LB / RB */}
+        <rect
+          x="82"
+          y="32"
+          width="42"
+          height="9"
+          rx="3.5"
+          fill="#6366F1"
+          fillOpacity="0.35"
+        />
+        <rect
+          x="196"
+          y="32"
+          width="42"
+          height="9"
+          rx="3.5"
+          fill="#6366F1"
+          fillOpacity="0.35"
+        />
+
+        {/* Guide (center) */}
+        <circle
+          cx="160"
+          cy="68"
+          r="8"
+          fill="#121216"
+          stroke="#6366F1"
+          strokeOpacity="0.75"
+          strokeWidth="1.5"
+          filter="url(#pad-glow)"
+        />
+        <circle cx="160" cy="68" r="3.5" fill="#6366F1" fillOpacity="0.85" />
+
+        {/* View / Menu pills */}
+        <rect
+          x="138"
+          y="92"
+          width="14"
+          height="8"
+          rx="2"
+          fill="#121216"
+          stroke="#6366F1"
+          strokeOpacity="0.4"
+        />
+        <rect
+          x="168"
+          y="92"
+          width="14"
+          height="8"
+          rx="2"
+          fill="#121216"
+          stroke="#6366F1"
+          strokeOpacity="0.4"
+        />
+
+        {/* Left stick (upper left — Xbox layout) */}
+        <circle
+          cx="104"
+          cy="86"
+          r="20"
+          fill="#121216"
+          stroke="#6366F1"
+          strokeOpacity="0.55"
+        />
+        <circle
+          cx="104"
+          cy="86"
+          r="11"
+          fill="#1e1f28"
+          stroke="#6366F1"
+          strokeOpacity="0.9"
+          filter="url(#pad-glow)"
+        />
+
+        {/* D-pad (below left stick) */}
+        <g
+          transform="translate(88,118)"
+          fill="#121216"
+          stroke="#6366F1"
+          strokeOpacity="0.7"
+          strokeWidth="1.25"
+        >
+          <rect x="10" y="0" width="12" height="32" rx="2.5" />
+          <rect x="0" y="10" width="32" height="12" rx="2.5" />
         </g>
 
-        {/* Left stick */}
-        <circle cx="128" cy="118" r="18" fill="#121216" stroke="#6366F1" strokeOpacity="0.55" />
-        <circle cx="128" cy="118" r="10" fill="#1e1f28" stroke="#6366F1" strokeOpacity="0.85" filter="url(#pad-glow)" />
+        {/* Right stick (lower inward — Xbox layout) */}
+        <circle
+          cx="204"
+          cy="130"
+          r="17"
+          fill="#121216"
+          stroke="#6366F1"
+          strokeOpacity="0.45"
+        />
+        <circle
+          cx="204"
+          cy="130"
+          r="9"
+          fill="#1e1f28"
+          stroke="#a5b4fc"
+          strokeOpacity="0.65"
+        />
 
-        {/* Right stick */}
-        <circle cx="198" cy="118" r="16" fill="#121216" stroke="#6366F1" strokeOpacity="0.45" />
-        <circle cx="198" cy="118" r="8" fill="#1e1f28" stroke="#a5b4fc" strokeOpacity="0.6" />
-
-        {/* Face buttons — Y / B / A (indigo highlights) */}
-        <g fontFamily="var(--font-mono), monospace" fontSize="11" fontWeight="700" textAnchor="middle">
-          <circle cx="232" cy="72" r="11" fill="#121216" stroke="#6366F1" strokeWidth="1.75" filter="url(#pad-glow)" />
-          <text x="232" y="76" fill="#a5b4fc">
+        {/* Face buttons — diamond: Y top, X left, B right, A bottom */}
+        <g
+          fontFamily="var(--font-mono), monospace"
+          fontSize="10"
+          fontWeight="700"
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          {/* Y */}
+          <circle
+            cx="240"
+            cy="64"
+            r="11"
+            fill="#121216"
+            stroke="#6366F1"
+            strokeWidth="1.75"
+            filter="url(#pad-glow)"
+          />
+          <text x="240" y="64" fill="#a5b4fc">
             Y
           </text>
-          <circle cx="252" cy="92" r="11" fill="#121216" stroke="#6366F1" strokeWidth="1.5" />
-          <text x="252" y="96" fill="#c7d2fe">
+          {/* X */}
+          <circle
+            cx="220"
+            cy="84"
+            r="11"
+            fill="#121216"
+            stroke="#6366F1"
+            strokeWidth="1.5"
+          />
+          <text x="220" y="84" fill="#c7d2fe">
+            X
+          </text>
+          {/* B */}
+          <circle
+            cx="260"
+            cy="84"
+            r="11"
+            fill="#121216"
+            stroke="#6366F1"
+            strokeWidth="1.5"
+          />
+          <text x="260" y="84" fill="#e0e7ff">
             B
           </text>
-          <circle cx="212" cy="92" r="11" fill="#121216" stroke="#6366F1" strokeWidth="1.5" />
-          <text x="212" y="96" fill="#e0e7ff">
+          {/* A */}
+          <circle
+            cx="240"
+            cy="104"
+            r="11"
+            fill="#121216"
+            stroke="#6366F1"
+            strokeWidth="1.75"
+            filter="url(#pad-glow)"
+          />
+          <text x="240" y="104" fill="#a5b4fc">
             A
           </text>
         </g>
-
-        {/* Shoulder hints */}
-        <rect x="86" y="34" width="36" height="8" rx="3" fill="#6366F1" fillOpacity="0.35" />
-        <rect x="198" y="34" width="36" height="8" rx="3" fill="#6366F1" fillOpacity="0.55" />
       </svg>
     </div>
   );
