@@ -20,39 +20,49 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "0.2.6",
-  title: "Brand lock, Medals, seamless play",
+  version: "0.2.7",
+  title: "Landing, profile, day-one console",
   summary:
-    "The console feels finished: official logo boot, 37 neon avatars, Medals & VX, quieter RetroArch launches, and UI sound that respects mute.",
+    "Fresh Windows dogfood build from current main: console-brand landing, gamer profile + System Software updates, day-one polish, and controller landing pad fix — plus everything from the 0.2.6 combined feature set.",
   groups: [
     {
-      label: "UI",
+      label: "Companion web",
       items: [
-        "Official Vexis logo lock — CRT boot settle, Obsidian / Electric Indigo chrome",
-        "Console UI sounds (move, confirm, back, Guide) with Mute UI sounds in Display",
-        "Day-one polish: auto-update prompts, cleaner ROM titles, slimmer first-run wizard",
+        "Console-brand landing revamp with download CTAs at /releases/latest",
+        "Full-page gamer profile + System Software updates surface",
+        "Xbox-style Controllers landing pad SVG fix",
       ],
     },
     {
-      label: "Profile sync",
+      label: "Day-one & console feel",
       items: [
-        "37 neon circular avatar portraits (abstract SVG pool retired)",
-        "Medals & VX Score with Sync Level — Appwrite catalog + trusted award Function",
-        "Identity chrome: VX pills and Medal showcase across companion surfaces",
+        "Auto-update prompts, cleaner ROM titles, slimmer first-run wizard",
+        "Button-prompt footer, ambient menu pad, differentiated D-pad / shoulder SFX",
+        "Official logo boot, 37 neon avatars, Medals & VX, seamless RetroArch + Guide",
       ],
     },
     {
-      label: "OTA & play",
+      label: "Install",
       items: [
         "Published GitHub Release feed for NSIS auto-update (latest.yml)",
-        "Seamless RetroArch fullscreen launch with Guide overlay (Close / Invite / Quit)",
-        "Windows installer + portable builds for dogfood friends",
+        "Windows NSIS installer + portable for fresh installs after uninstall",
       ],
     },
   ],
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.6",
+    title: "Brand lock, Medals, seamless play",
+    summary:
+      "Official logo boot, 37 neon avatars, Medals & VX, quieter RetroArch launches, and UI sound that respects mute.",
+    highlights: [
+      "CRT boot settle + Obsidian / Electric Indigo chrome",
+      "Medals & VX Score with Sync Level",
+      "Seamless RetroArch fullscreen + Guide overlay",
+    ],
+  },
   {
     version: "0.2.5",
     title: "Console game hub",
@@ -90,7 +100,8 @@ const HISTORY: ReleaseNote[] = [
 
 export default function UpdatesView() {
   const [open, setOpen] = useState<Record<string, boolean>>({
-    "0.2.5": true,
+    "0.2.6": true,
+    "0.2.5": false,
     "0.2.0": false,
     "0.1.0": false,
   });
