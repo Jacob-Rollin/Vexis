@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 /**
  * Vexis Controller Command HUD — interactive face/bumper cluster.
@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 
 type Layout = "xbox" | "playstation";
 type ControlId = "y" | "x" | "b" | "a" | "lb" | "rb";
+type FaceId = "y" | "x" | "b" | "a";
 
 const CYCLE_ORDER: readonly ControlId[] = [
   "a",
@@ -21,39 +22,137 @@ const CYCLE_ORDER: readonly ControlId[] = [
 
 const CYCLE_MS = 1800;
 
-const XBOX_LABEL: Record<"y" | "x" | "b" | "a", string> = {
+const XBOX_LABEL: Record<FaceId, string> = {
   y: "Y",
   x: "X",
   b: "B",
   a: "A",
 };
 
-/** Generic geometric glyphs — not Sony trademarks. */
-const PS_LABEL: Record<"y" | "x" | "b" | "a", string> = {
+/** Accessible / string fallbacks — not used as the visual for PS faces. */
+const PS_LABEL: Record<FaceId, string> = {
   y: "△",
   x: "□",
   b: "○",
   a: "✕",
 };
 
-function faceLabel(id: "y" | "x" | "b" | "a", layout: Layout): string {
+function faceLabel(id: FaceId, layout: Layout): string {
   return layout === "xbox" ? XBOX_LABEL[id] : PS_LABEL[id];
 }
 
-function readout(id: ControlId, layout: Layout): string {
-  const face = (key: "y" | "x" | "b" | "a") => faceLabel(key, layout);
+function shoulderLabel(id: "lb" | "rb", layout: Layout): string {
+  if (layout === "playstation") {
+    return id === "lb" ? "L1" : "R1";
+  }
+  return id === "lb" ? "LB" : "RB";
+}
+
+/**
+ * Matched-stroke PS face glyphs. Unicode □ renders thinner/smaller than
+ * △ ○ ✕ in system UI fonts, so square (and siblings) are drawn as SVG.
+ * Square is drawn slightly larger / heavier for optical parity with the
+ * filled-looking cross and triangle.
+ */
+function PsFaceGlyph({ id }: { id: FaceId }) {
+  const common = {
+    viewBox: "0 0 24 24",
+    width: "1em",
+    height: "1em",
+    fill: "none",
+    stroke: "currentColor",
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true as const,
+    focusable: false as const,
+  };
+
+  switch (id) {
+    case "y":
+      return (
+        <svg {...common} strokeWidth={2.45}>
+          <path d="M12 4.1 L19.5 17.9 H4.5 Z" />
+        </svg>
+      );
+    case "x":
+      return (
+        <svg {...common} strokeWidth={2.55} className="cmd-hud-ps-square">
+          <rect x="4.7" y="4.7" width="14.6" height="14.6" rx="0.45" />
+        </svg>
+      );
+    case "b":
+      return (
+        <svg {...common} strokeWidth={2.45}>
+          <circle cx="12" cy="12" r="7.25" />
+        </svg>
+      );
+    case "a":
+      return (
+        <svg {...common} strokeWidth={2.5}>
+          <path d="M7 7 L17 17 M17 7 L7 17" />
+        </svg>
+      );
+  }
+}
+
+function FaceGlyph({
+  id,
+  layout,
+  className,
+}: {
+  id: FaceId;
+  layout: Layout;
+  className?: string;
+}) {
+  if (layout === "playstation") {
+    return (
+      <span className={className}>
+        <PsFaceGlyph id={id} />
+      </span>
+    );
+  }
+  return <span className={className}>{XBOX_LABEL[id]}</span>;
+}
+
+function readout(id: ControlId, layout: Layout): ReactNode {
+  const face = (key: FaceId) => (
+    <FaceGlyph id={key} layout={layout} className="cmd-hud-readout-glyph" />
+  );
+  const shoulders =
+    layout === "playstation" ? "L1 · R1" : "LB · RB";
+
   switch (id) {
     case "a":
-      return `${face("a")}  Launch`;
+      return (
+        <>
+          {face("a")}
+          <span>Launch</span>
+        </>
+      );
     case "y":
-      return `${face("y")}  Favorite`;
+      return (
+        <>
+          {face("y")}
+          <span>Favorite</span>
+        </>
+      );
     case "x":
-      return `${face("x")}  Host Co-Op`;
+      return (
+        <>
+          {face("x")}
+          <span>Host Co-Op</span>
+        </>
+      );
     case "b":
-      return `${face("b")}  Back`;
+      return (
+        <>
+          {face("b")}
+          <span>Back</span>
+        </>
+      );
     case "lb":
     case "rb":
-      return "LB · RB  Cycle Libraries";
+      return `${shoulders}  Cycle Libraries`;
   }
 }
 
@@ -129,12 +228,12 @@ export default function ControllerGraphic() {
               isOn("lb") ? "cmd-hud-bumper is-active" : "cmd-hud-bumper"
             }
             aria-pressed={isOn("lb")}
-            aria-label="LB"
+            aria-label={shoulderLabel("lb", layout)}
             onMouseEnter={() => select("lb")}
             onFocus={() => select("lb")}
             onClick={() => select("lb")}
           >
-            LB
+            {shoulderLabel("lb", layout)}
           </button>
           <button
             type="button"
@@ -142,12 +241,12 @@ export default function ControllerGraphic() {
               isOn("rb") ? "cmd-hud-bumper is-active" : "cmd-hud-bumper"
             }
             aria-pressed={isOn("rb")}
-            aria-label="RB"
+            aria-label={shoulderLabel("rb", layout)}
             onMouseEnter={() => select("rb")}
             onFocus={() => select("rb")}
             onClick={() => select("rb")}
           >
-            RB
+            {shoulderLabel("rb", layout)}
           </button>
         </div>
 
@@ -174,9 +273,11 @@ export default function ControllerGraphic() {
               onFocus={() => select(id)}
               onClick={() => select(id)}
             >
-              <span className="cmd-hud-face-label">
-                {faceLabel(id, layout)}
-              </span>
+              <FaceGlyph
+                id={id}
+                layout={layout}
+                className="cmd-hud-face-label"
+              />
             </button>
           ))}
         </div>
