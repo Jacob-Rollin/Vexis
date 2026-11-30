@@ -5481,10 +5481,29 @@ body,
   line-height: 1.35;
 }
 
+.notifications-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.notifications-item-actions .console-cta,
+.notifications-item-actions .console-ghost-btn {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.78rem;
+}
+
 .notifications-panel-head h2 {
   margin: 0;
   font-family: var(--console-font-display);
   font-size: 1.15rem;
+}
+
+.notifications-panel-error {
+  margin: 0 0 0.65rem;
+  font-size: 0.82rem;
+  color: var(--console-danger, #ff4d6a);
 }
 
 .notifications-panel-empty {

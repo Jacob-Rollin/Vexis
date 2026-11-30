@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ShellNotification } from "../lib/notifications";
 
 type Props = {
@@ -8,6 +8,11 @@ type Props = {
   onOpened?: () => void;
   /** Jump to Friends & Chat page. */
   onOpenFriends?: () => void;
+  /** Accept or deny an incoming friend request from the bell panel. */
+  onRespondFriendRequest?: (
+    friendshipId: string,
+    status: "accepted" | "blocked",
+  ) => Promise<void>;
 };
 
 const KIND_LABEL: Record<ShellNotification["kind"], string> = {
@@ -26,13 +31,18 @@ export default function NotificationsPanel({
   items,
   onOpened,
   onOpenFriends,
+  onRespondFriendRequest,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const openedRef = useRef(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
       openedRef.current = false;
+      setBusyId(null);
+      setActionError(null);
       return;
     }
     if (!openedRef.current) {
@@ -56,6 +66,24 @@ export default function NotificationsPanel({
       window.removeEventListener("keydown", onKey);
     };
   }, [open, onClose, onOpened]);
+
+  async function respond(
+    friendshipId: string,
+    status: "accepted" | "blocked",
+  ) {
+    if (!onRespondFriendRequest) return;
+    setBusyId(friendshipId);
+    setActionError(null);
+    try {
+      await onRespondFriendRequest(friendshipId, status);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Could not update request",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   if (!open) return null;
 
@@ -111,6 +139,12 @@ export default function NotificationsPanel({
             </button>
           </header>
 
+          {actionError ? (
+            <p className="notifications-panel-error" role="alert">
+              {actionError}
+            </p>
+          ) : null}
+
           {items.length === 0 ? (
             <p className="notifications-panel-empty">
               You&apos;re all caught up. Friend requests, chats, invites, and
@@ -118,15 +152,48 @@ export default function NotificationsPanel({
             </p>
           ) : (
             <ul className="notifications-list is-side">
-              {items.slice(0, 16).map((item) => (
-                <li key={item.id} className="notifications-item">
-                  <span className="notifications-item-kind">
-                    {KIND_LABEL[item.kind]}
-                  </span>
-                  <span className="notifications-item-title">{item.title}</span>
-                  <span className="notifications-item-body">{item.body}</span>
-                </li>
-              ))}
+              {items.slice(0, 16).map((item) => {
+                const friendshipId = item.friendshipId;
+                const canRespond =
+                  item.kind === "friend_request" &&
+                  Boolean(friendshipId) &&
+                  Boolean(onRespondFriendRequest);
+                return (
+                  <li key={item.id} className="notifications-item">
+                    <span className="notifications-item-kind">
+                      {KIND_LABEL[item.kind]}
+                    </span>
+                    <span className="notifications-item-title">
+                      {item.title}
+                    </span>
+                    <span className="notifications-item-body">{item.body}</span>
+                    {canRespond && friendshipId ? (
+                      <div className="notifications-item-actions">
+                        <button
+                          type="button"
+                          className="console-cta notifications-accept"
+                          data-console-focus={`notifications-accept-${friendshipId}`}
+                          disabled={busyId === friendshipId}
+                          onClick={() =>
+                            void respond(friendshipId, "accepted")
+                          }
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          className="console-ghost-btn notifications-deny"
+                          data-console-focus={`notifications-deny-${friendshipId}`}
+                          disabled={busyId === friendshipId}
+                          onClick={() => void respond(friendshipId, "blocked")}
+                        >
+                          Deny
+                        </button>
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

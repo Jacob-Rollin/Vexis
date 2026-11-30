@@ -12,7 +12,7 @@ export type ShellNotification = {
   title: string;
   body: string;
   createdAt: string;
-  /** Set for `friend_request` — Appwrite friendships doc id for Accept / Deny. */
+  /** Appwrite `friendships` doc id — set for `friend_request` Accept/Deny. */
   friendshipId?: string;
 };
 
