@@ -44,7 +44,12 @@ export default function GameDetailScreen({
       <div className="game-hero-scrim" aria-hidden />
 
       <div className="game-hero-content">
-        <button type="button" className="console-ghost-btn mb-6" onClick={onBack}>
+        <button
+          type="button"
+          className="console-ghost-btn mb-6"
+          data-console-focus="detail-back"
+          onClick={onBack}
+        >
           ← Back
         </button>
 
@@ -77,6 +82,7 @@ export default function GameDetailScreen({
               <button
                 type="button"
                 className="console-cta text-lg !px-8 !py-3"
+                data-console-focus="detail-play"
                 onClick={onPlay}
                 disabled={busy}
               >
@@ -85,6 +91,7 @@ export default function GameDetailScreen({
               <button
                 type="button"
                 className="console-ghost-btn"
+                data-console-focus="detail-remove"
                 onClick={onRemove}
                 disabled={busy}
               >

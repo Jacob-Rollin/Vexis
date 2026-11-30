@@ -19,6 +19,7 @@ export default function AvatarPicker({ selectedId, onSelect, disabled }: Props) 
             aria-selected={selected}
             disabled={disabled}
             className={`avatar-pool-item console-focusable ${selected ? "is-selected" : ""}`}
+            data-console-focus={`avatar-${avatar.id}`}
             onClick={() => onSelect(avatar)}
             title={avatar.name}
           >

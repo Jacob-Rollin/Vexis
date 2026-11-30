@@ -4,6 +4,9 @@ import electron from "vite-plugin-electron/simple";
 import path from "node:path";
 
 export default defineConfig({
+  // Relative base so public/ assets resolve under file:// packaged Electron
+  // (absolute `/avatars/…` and `/vexis-1-purple.png` otherwise hit FS root).
+  base: "./",
   plugins: [
     react(),
     electron({

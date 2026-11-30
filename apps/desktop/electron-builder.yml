@@ -12,6 +12,12 @@ files:
   - package.json
   - build/icon.png
   - build/icon.ico
+# Unpack mark so BrowserWindow / taskbar can load it outside asar on Windows
+extraResources:
+  - from: build/icon.png
+    to: icon.png
+  - from: build/icon.ico
+    to: icon.ico
 asar: true
 publish:
   - provider: github

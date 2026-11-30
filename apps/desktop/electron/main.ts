@@ -5,8 +5,10 @@ import {
   globalShortcut,
   ipcMain,
   Menu,
+  nativeImage,
   shell,
 } from "electron";
+import fs from "node:fs";
 import path from "node:path";
 import { setupAutoUpdater } from "./updater";
 import {
@@ -34,9 +36,33 @@ import {
 const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
 
-/** Locked Vexis mark (PNG packaged beside main for window/taskbar icon). */
+/**
+ * Locked Vexis purple mark for window/taskbar.
+ * Packaged builds prefer extraResources (outside asar) so Windows can load it.
+ */
 function resolveAppIcon(): string {
-  return path.join(__dirname, "../build/icon.png");
+  const candidates = [
+    app.isPackaged
+      ? path.join(process.resourcesPath, "icon.png")
+      : null,
+    path.join(__dirname, "../build/icon.png"),
+    path.join(__dirname, "../build/vexis-1-purple.png"),
+  ].filter(Boolean) as string[];
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return candidates[candidates.length - 1]!;
+}
+
+function loadAppIcon() {
+  const iconPath = resolveAppIcon();
+  try {
+    const img = nativeImage.createFromPath(iconPath);
+    return img.isEmpty() ? undefined : img;
+  } catch {
+    return undefined;
+  }
 }
 
 function applyZoom(win: BrowserWindow, zoom: number) {
@@ -83,7 +109,7 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: "#070a0f",
     title: "Vexis",
-    icon: resolveAppIcon(),
+    icon: loadAppIcon(),
     autoHideMenuBar: true,
     show: false,
     // Hint at construction time; reinforced after show() (see applyFullscreenOnLaunch).
@@ -262,6 +288,10 @@ function registerIpc() {
     const settings = saveSettings({ emulatorPath });
     return { cancelled: false as const, emulatorPath, settings };
   });
+}
+
+if (process.platform === "win32") {
+  app.setAppUserModelId("com.jacobrollin.vexis");
 }
 
 app.whenReady().then(() => {

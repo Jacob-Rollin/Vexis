@@ -80,6 +80,7 @@ export default function LibraryScreen({
           <button
             type="button"
             className="console-cta"
+            data-console-focus="library-scan"
             onClick={onAddFolder}
             disabled={busy}
           >
@@ -88,6 +89,7 @@ export default function LibraryScreen({
           <button
             type="button"
             className="console-ghost-btn"
+            data-console-focus="library-add-files"
             onClick={onAddFiles}
             disabled={busy}
           >
@@ -180,6 +182,7 @@ export default function LibraryScreen({
               key={game.id}
               type="button"
               className="library-card console-focusable"
+              data-console-focus={`library-card-${game.id}`}
               onClick={() => onOpenGame(game)}
             >
               <span className="library-card-art" aria-hidden>
@@ -208,6 +211,7 @@ export default function LibraryScreen({
               key={game.id}
               type="button"
               className="library-list-row console-focusable"
+              data-console-focus={`library-row-${game.id}`}
               onClick={() => onOpenGame(game)}
             >
               <span className="library-list-art" aria-hidden>
