@@ -28,7 +28,7 @@ const FEATURED: ReleaseNote = {
     {
       label: "Companion web",
       items: [
-        "Console-brand landing revamp with download CTAs at /releases/latest",
+        "Console-brand landing revamp with one-click Windows .exe download CTAs",
         "Full-page gamer profile + System Software updates surface",
         "Xbox-style Controllers landing pad SVG fix",
       ],
