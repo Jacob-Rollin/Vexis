@@ -64,6 +64,18 @@ Do **not** set `APPWRITE_API_KEY` on Cloudflare.
 2. **OpenNext / `workspace:*`:** Bare `npx wrangler deploy` auto-detected Next.js and tried OpenNext migrate against the pnpm monorepo.
 3. **Fix:** Root `apps/web`, Build as above, Deploy **`npx wrangler deploy --config wrangler.toml`**, Retry.
 
+### PR branch “Workers Builds: vexis” red while `main` is green
+
+Workers Builds runs **`wrangler deploy` on `main`** and often **`wrangler preview` on other branches**. Preview needs `previews = {}` (already in `apps/web/wrangler.toml` + root stub). If the GitHub check still fails instantly and the dashboard log isn’t reachable from CI agents:
+
+1. Open the Build ID link on the check → copy the failing log line.
+2. Confirm Preview command is `npx wrangler preview --config wrangler.toml` (Root = `apps/web`).
+3. Or disable unwanted PR previews via Builds API:  
+   `PATCH /accounts/{account_id}/builds/workers/{worker_tag}` with `{"previews_enabled": false}`  
+   (production `main` deploys stay intact).
+
+Repo-controlled proof of the web app: GitHub Actions workflow **Web / Build static export** (`.github/workflows/web.yml`).
+
 After a good deploy the site shows the **Vexis** companion (sign-in), not Hello World.
 
 ---
