@@ -1369,6 +1369,9 @@ export default function ConsoleShell({
         onNotificationsOpened={() => {
           notifications.markAllSeen();
         }}
+        onNotificationsRefresh={() => {
+          void notifications.refresh();
+        }}
         games={games}
         onOpenGame={(gameId) => {
           const g = games.find((x) => x.id === gameId);

@@ -1395,6 +1395,10 @@ body,
   gap: 0.35rem;
 }
 
+.friends-chat-notify-item {
+  list-style: none;
+}
+
 .friends-chat-notify-row,
 .friends-chat-game-row {
   display: flex;
@@ -1408,6 +1412,10 @@ body,
   background: rgba(255, 255, 255, 0.03);
   color: var(--console-text);
   text-align: left;
+}
+
+.friends-chat-notify-row[data-console-focus],
+.friends-chat-game-row {
   cursor: pointer;
 }
 
@@ -1415,6 +1423,32 @@ body,
   flex-direction: row;
   align-items: center;
   gap: 0.75rem;
+}
+
+.friends-chat-notify-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+  padding-top: 0.15rem;
+}
+
+.friends-chat-notify-actions .console-cta,
+.friends-chat-notify-actions .console-ghost-btn {
+  padding: 0.55rem 0.95rem;
+  font-size: 0.88rem;
+}
+
+.friends-chat-notify-actions .console-cta.is-focused,
+.friends-chat-notify-actions .console-cta:focus-visible,
+.friends-chat-notify-actions .console-ghost-btn.is-focused,
+.friends-chat-notify-actions .console-ghost-btn:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px rgba(9, 9, 11, 0.95),
+    0 0 0 4px #b84dff;
+  transform: none;
+  z-index: 2;
 }
 
 .friends-chat-notify-row.is-focused,
@@ -5241,7 +5275,7 @@ body,
   transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
 }
 
-/* Default inactive bell — gold only with unread. */
+/* Default inactive bell — gold only with unread / pending friend requests. */
 .console-topbar-icon.notifications-bell {
   color: var(--console-text-dim);
   filter: grayscale(0.35);
@@ -5275,6 +5309,15 @@ body,
   color: var(--console-text);
   opacity: 1;
   filter: none;
+}
+
+/* Keep gold bell gold while actionable unread remains */
+.console-topbar-icon.notifications-bell.has-unread.is-focused,
+.console-topbar-icon.notifications-bell.has-unread:focus-visible,
+.console-topbar-icon.notifications-bell.has-unread:hover {
+  color: #f5c542;
+  filter: none;
+  text-shadow: 0 0 10px rgba(245, 197, 66, 0.45);
 }
 
 .console-topbar-avatar-wrap {

@@ -40,6 +40,8 @@ type Props = {
   onFriendsCount?: (count: number) => void;
   notifications: ShellNotification[];
   onNotificationsOpened?: () => void;
+  /** Refresh shell notification inbox after Accept / Deny. */
+  onNotificationsRefresh?: () => void;
   games?: LocalGameLite[];
   onOpenGame?: (gameId: string) => void;
 };
@@ -66,6 +68,7 @@ export default function FriendsChatPanel({
   onFriendsCount,
   notifications,
   onNotificationsOpened,
+  onNotificationsRefresh,
   games = [],
   onOpenGame,
 }: Props) {
@@ -160,9 +163,14 @@ export default function FriendsChatPanel({
     const clients = getAppwrite();
     if (!clients) return;
     setBusy(true);
+    setError(null);
     try {
       await respondToFriendRequest(clients, friendshipId, status);
       await refresh();
+      onNotificationsRefresh?.();
+      setNotice(
+        status === "accepted" ? "Friend request accepted." : "Request denied.",
+      );
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -239,7 +247,11 @@ export default function FriendsChatPanel({
 
         <div className="friends-chat-body">
           {tab === "notifications" ? (
-            <NotificationsBody items={notifications} />
+            <NotificationsBody
+              items={notifications}
+              busy={busy}
+              onRespond={onRespond}
+            />
           ) : null}
 
           {tab === "favorites" ? (
@@ -406,7 +418,25 @@ export default function FriendsChatPanel({
   );
 }
 
-function NotificationsBody({ items }: { items: ShellNotification[] }) {
+const KIND_LABEL: Record<ShellNotification["kind"], string> = {
+  friend_request: "Friends",
+  chat: "Chat",
+  invite: "Invite",
+  medal: "Medal",
+};
+
+function NotificationsBody({
+  items,
+  busy,
+  onRespond,
+}: {
+  items: ShellNotification[];
+  busy: boolean;
+  onRespond: (
+    friendshipId: string,
+    status: "accepted" | "blocked",
+  ) => void | Promise<void>;
+}) {
   if (items.length === 0) {
     return (
       <div className="console-empty friends-chat-empty">
@@ -419,25 +449,57 @@ function NotificationsBody({ items }: { items: ShellNotification[] }) {
   }
   return (
     <ul className="friends-chat-notify-list">
-      {items.map((item, i) => (
-        <li key={item.id}>
-          <button
-            type="button"
-            className="friends-chat-notify-row"
-            data-console-focus={`friends-notify-${item.id}`}
-            tabIndex={0}
-          >
-            <span className="friends-chat-notify-kind">{item.kind}</span>
-            <span className="friends-chat-notify-title">{item.title}</span>
-            {item.body ? (
-              <span className="friends-chat-notify-body">{item.body}</span>
-            ) : null}
-          </button>
-          {i < items.length - 1 ? (
-            <div className="friends-chat-rule" aria-hidden />
-          ) : null}
-        </li>
-      ))}
+      {items.map((item) => {
+        const friendshipId =
+          item.friendshipId ||
+          (item.kind === "friend_request" && item.id.startsWith("friend-")
+            ? item.id.slice("friend-".length)
+            : null);
+        const canRespond =
+          item.kind === "friend_request" && Boolean(friendshipId);
+
+        return (
+          <li key={item.id} className="friends-chat-notify-item">
+            <div
+              className="friends-chat-notify-row"
+              data-console-focus={
+                canRespond ? undefined : `friends-notify-${item.id}`
+              }
+              tabIndex={canRespond ? undefined : 0}
+            >
+              <span className="friends-chat-notify-kind">
+                {KIND_LABEL[item.kind]}
+              </span>
+              <span className="friends-chat-notify-title">{item.title}</span>
+              {item.body ? (
+                <span className="friends-chat-notify-body">{item.body}</span>
+              ) : null}
+              {canRespond && friendshipId ? (
+                <div className="friends-chat-notify-actions">
+                  <button
+                    type="button"
+                    className="console-cta"
+                    disabled={busy}
+                    data-console-focus={`friends-notify-accept-${friendshipId}`}
+                    onClick={() => void onRespond(friendshipId, "accepted")}
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="console-ghost-btn"
+                    disabled={busy}
+                    data-console-focus={`friends-notify-deny-${friendshipId}`}
+                    onClick={() => void onRespond(friendshipId, "blocked")}
+                  >
+                    Deny
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
