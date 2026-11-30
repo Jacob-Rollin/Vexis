@@ -182,7 +182,7 @@ export default function CompanionApp() {
       </header>
 
       <main className="flex-1">
-        <section className="relative isolate min-h-[min(88vh,820px)] overflow-hidden bg-[var(--medal-obsidian)]">
+        <section className="relative isolate overflow-hidden bg-[var(--medal-obsidian)]">
           <div
             className="hero-media-motion absolute inset-0 -z-10"
             aria-hidden
@@ -195,7 +195,7 @@ export default function CompanionApp() {
             }}
           />
 
-          <div className="mx-auto grid min-h-[min(88vh,820px)] max-w-6xl items-center gap-10 px-5 pb-20 pt-14 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] md:gap-8 md:px-8 md:pb-20 md:pt-14">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 pt-12 pb-16 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] md:gap-8 md:px-8 lg:pt-16 lg:pb-20">
             <div className="relative z-10 max-w-xl text-white">
               <div className="brand-mark-settle mb-5 flex items-center gap-3">
                 <VexisLogo
