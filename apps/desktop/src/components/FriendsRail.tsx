@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   VxProfileHeader,
+  cancelFriendRequest,
   listFriends,
   respondToFriendRequest,
   sendFriendRequest,
@@ -100,6 +101,21 @@ export default function FriendsRail({
     }
   }
 
+  async function onCancel(friendshipId: string) {
+    const clients = getAppwrite();
+    if (!clients) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await cancelFriendRequest(clients, friendshipId, userId);
+      await refresh();
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function copyId() {
     try {
       await copyText(myTag);
@@ -114,6 +130,11 @@ export default function FriendsRail({
     (r) =>
       r.friendship.status === "pending" &&
       r.friendship.addressee_id === userId,
+  );
+  const outgoing = rows.filter(
+    (r) =>
+      r.friendship.status === "pending" &&
+      r.friendship.requester_id === userId,
   );
   const accepted = rows.filter((r) => r.friendship.status === "accepted");
   const q = query.trim().toLowerCase();
@@ -214,6 +235,37 @@ export default function FriendsRail({
                         disabled={busy}
                       >
                         Block
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {outgoing.length > 0 && (
+          <div className="friends-rail-group">
+            <p className="friends-rail-label">Outgoing</p>
+            {outgoing.map((row) => {
+              const name =
+                row.peer?.display_name ||
+                row.peer?.username ||
+                row.peerUserId.slice(0, 8);
+              return (
+                <div key={row.friendship.id} className="friends-rail-row">
+                  <FriendAvatar row={row} name={name} />
+                  <div className="friends-rail-meta">
+                    <span className="friends-rail-name">{name}</span>
+                    <div className="friends-rail-actions">
+                      <span className="friends-rail-status">Pending</span>
+                      <button
+                        type="button"
+                        data-console-focus={`friends-cancel-${row.friendship.id}`}
+                        onClick={() => void onCancel(row.friendship.id)}
+                        disabled={busy}
+                      >
+                        Cancel
                       </button>
                     </div>
                   </div>
