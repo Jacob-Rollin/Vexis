@@ -125,6 +125,7 @@ export {
   isGamepadConnected,
   detectPadFamily,
   padHintLabels,
+  CONSOLE_CHROME_FOCUS_ID,
 } from "./hooks/useGamepad";
 export type {
   GamepadNavigationState,

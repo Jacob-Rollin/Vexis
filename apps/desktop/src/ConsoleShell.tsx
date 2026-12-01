@@ -1035,6 +1035,8 @@ export default function ConsoleShell({
     // Spatial nearest-neighbor everywhere — Guide/System/Friends/menus included.
     // Index mode forced weird D-pad routes (can't always Up to nearby UI).
     mode: "spatial",
+    // Include primary tab so LB/RB / top-nav switches drop focus off the
+    // previous tab (active = underline only; focus ring is separate).
     focusResetKey: systemOpen
       ? "system"
       : guideMenuOpen
@@ -1045,7 +1047,7 @@ export default function ConsoleShell({
             ? "settings"
             : menuOpen
               ? "account-menu"
-              : "shell",
+              : `shell-${activePrimaryTab}`,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on
