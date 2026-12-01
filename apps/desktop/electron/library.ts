@@ -100,9 +100,11 @@ const EXT_SYSTEM: Record<string, string> = {
   ".ngc": "Neo Geo Pocket",
   ".ws": "WonderSwan",
   ".wsc": "WonderSwan",
-  ".iso": "Disc image",
-  ".cue": "Disc image",
-  ".chd": "Disc image",
+  // Disc dumps — real console pills (never "Binary" / "Disc image").
+  ".iso": "PS1",
+  ".cue": "PS1",
+  ".chd": "PS1",
+  ".bin": "PS1",
   ".gdi": "Dreamcast",
   ".cdi": "Dreamcast",
   ".rvz": "GameCube / Wii",
@@ -115,11 +117,30 @@ const EXT_SYSTEM: Record<string, string> = {
   ".cso": "PSP",
   ".vpk": "PS Vita",
   ".psx": "PS1",
-  ".bin": "Binary / disc",
   ".m3u": "Playlist",
   ".zip": "Archive",
   ".7z": "Archive",
 };
+
+const LEGACY_DISC_SYSTEMS = new Set([
+  "binary / disc",
+  "binary/disc",
+  "binary",
+  "disc",
+  "disc image",
+]);
+
+function migrateConsoleSystem(game: LocalGame): LocalGame {
+  const label = (game.consoleSystem || "").trim();
+  if (!LEGACY_DISC_SYSTEMS.has(label.toLowerCase())) return game;
+  const ext = (game.extension || "").toLowerCase();
+  const next =
+    EXT_SYSTEM[ext] && !LEGACY_DISC_SYSTEMS.has(EXT_SYSTEM[ext]!.toLowerCase())
+      ? EXT_SYSTEM[ext]!
+      : "PS1";
+  if (next === game.consoleSystem) return game;
+  return { ...game, consoleSystem: next };
+}
 
 export type LocalGame = {
   id: string;
@@ -317,15 +338,18 @@ export function loadLibrary(): LocalGame[] {
     if (!parsed || !Array.isArray(parsed.games)) return [];
     let dirty = false;
     const games = parsed.games.map((g) => {
-      const game = normalizeGame(g as LocalGame);
+      let game = migrateConsoleSystem(normalizeGame(g as LocalGame));
       // Re-clean dump-style titles on list so older library rows pick up the
       // shared parser without rewriting user renames or DAT titles.
       if (looksLikeDumpTitle(game.title) && !game.metadataSource) {
         const cleaned = titleFromFilename(game.filePath);
         if (cleaned && cleaned !== game.title) {
           dirty = true;
-          return { ...game, title: cleaned };
+          game = { ...game, title: cleaned };
         }
+      }
+      if (game.consoleSystem !== (g as LocalGame).consoleSystem) {
+        dirty = true;
       }
       return game;
     });

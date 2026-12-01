@@ -5,7 +5,6 @@ import {
   SYSTEM_MEDALS_SEED,
   medalById,
   canonicalPoolAvatarSrc,
-  signOut,
   updateProfile,
   uploadAvatar,
   VxProfileHeader,
@@ -109,18 +108,6 @@ export default function AccountScreen({
     onMedalUnlock?.(medalId);
   }
 
-  async function handleSignOut() {
-    const clients = getAppwrite();
-    if (!clients) return;
-    setBusy(true);
-    try {
-      await signOut(clients);
-      onSessionChange(null);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handlePoolSelect(avatar: AvatarOption) {
     const clients = getAppwrite();
     if (!clients || !localProfile) return;
@@ -176,65 +163,65 @@ export default function AccountScreen({
     }
   }
 
+  const vxScore = localProfile?.vx_score ?? 0;
+  const syncLevel = localProfile?.sync_level ?? 1;
+  const intoLevel = ((vxScore % 250) + 250) % 250;
+  const syncPct = Math.min(100, (intoLevel / 250) * 100);
+  const vxToNext = 250 - intoLevel;
+
   return (
     <div className="screen-pad animate-fade-up account-profile-screen">
-      <VxProfileHeader
-        displayName={display || "Player"}
-        username={copied ? "Copied!" : tag}
-        avatarUrl={avatarSrc}
-        vxScore={localProfile?.vx_score ?? 0}
-        syncLevel={localProfile?.sync_level ?? 1}
-      >
-        <div className="vx-profile-actions">
-          <button
-            type="button"
-            className="console-cta"
-            data-console-focus="account-edit-profile"
-            onClick={() => setEditOpen(true)}
-            disabled={busy || !localProfile}
-          >
-            Edit profile
-          </button>
-          <button
-            type="button"
-            className="console-ghost-btn"
-            data-console-focus="account-change-avatar"
-            onClick={() => setShowPicker((v) => !v)}
-            disabled={busy || !localProfile}
-          >
-            Change avatar
-          </button>
-          <button
-            type="button"
-            className="console-ghost-btn"
-            data-console-focus="account-copy-id"
-            onClick={() => void copyTag()}
-            title="Copy Vexis ID"
-          >
-            Copy ID
-          </button>
-          {onSwitchProfile ? (
+      <div className="account-profile-top">
+        <VxProfileHeader
+          displayName={display || "Player"}
+          username={copied ? "Copied!" : tag}
+          avatarUrl={avatarSrc}
+          vxScore={vxScore}
+          syncLevel={syncLevel}
+        >
+          <div className="vx-profile-actions">
+            <button
+              type="button"
+              className="console-cta"
+              data-console-focus="account-edit-profile"
+              onClick={() => setEditOpen(true)}
+              disabled={busy || !localProfile}
+            >
+              Edit profile
+            </button>
             <button
               type="button"
               className="console-ghost-btn"
-              data-console-focus="account-switch"
-              onClick={onSwitchProfile}
-              disabled={busy}
+              data-console-focus="account-change-avatar"
+              onClick={() => setShowPicker((v) => !v)}
+              disabled={busy || !localProfile}
             >
-              Switch profile
+              Change avatar
             </button>
-          ) : null}
+            <button
+              type="button"
+              className="console-ghost-btn"
+              data-console-focus="account-copy-id"
+              onClick={() => void copyTag()}
+              title="Copy Vexis ID"
+            >
+              Copy ID
+            </button>
+          </div>
+        </VxProfileHeader>
+        {onSwitchProfile ? (
           <button
             type="button"
-            className="console-ghost-btn"
-            data-console-focus="account-signout"
-            onClick={() => void handleSignOut()}
+            className="console-ghost-btn account-switch-profile"
+            data-console-focus="account-switch"
+            onClick={onSwitchProfile}
             disabled={busy}
+            title="Return to Who's Playing — pick another profile or sign in"
           >
-            Sign out
+            Switch Profile
           </button>
-        </div>
-      </VxProfileHeader>
+        ) : null}
+      </div>
 
       <p className="mt-3 text-sm text-console-muted">
         {friendsCount} friend{friendsCount === 1 ? "" : "s"} · {presenceLabel}
@@ -253,35 +240,60 @@ export default function AccountScreen({
         </p>
       )}
 
-      <section className="mt-8">
-        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-          Pinned Medals
-        </h2>
-        {pinnedMedals.length === 0 ? (
-          <p className="text-sm text-console-muted">
-            Pin up to 3 Medals from Edit profile.
+      <div className="account-medals-sync-row mt-8">
+        <section
+          className="account-sync-progress"
+          aria-label="Sync Level progress"
+        >
+          <div className="account-sync-progress-head">
+            <span className="account-sync-level-chip">Level {syncLevel}</span>
+            <span className="account-sync-vx-meta">
+              {intoLevel}/250 VX
+            </span>
+          </div>
+          <div className="account-sync-bar" aria-hidden>
+            <div
+              className="account-sync-bar-fill"
+              style={{ width: `${syncPct}%` }}
+            />
+          </div>
+          <p className="account-sync-progress-hint">
+            {vxToNext === 250
+              ? `Earn VX to reach Level ${syncLevel + 1}`
+              : `${vxToNext} VX to Level ${syncLevel + 1}`}
           </p>
-        ) : (
-          <ul className="account-pinned-medals">
-            {pinnedMedals.map((medal) =>
-              medal ? (
-                <li key={medal.id} className="account-pinned-medal">
-                  <MedalBadge
-                    medalId={medal.id}
-                    iconName={medal.icon_name}
-                    tier={medal.tier}
-                    size={22}
-                  />
-                  <div>
-                    <p className="account-pinned-title">{medal.title}</p>
-                    <p className="account-pinned-meta">+{medal.vx_value} VX</p>
-                  </div>
-                </li>
-              ) : null,
-            )}
-          </ul>
-        )}
-      </section>
+        </section>
+
+        <section className="account-pinned-block">
+          <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+            Pinned Medals
+          </h2>
+          {pinnedMedals.length === 0 ? (
+            <p className="text-sm text-console-muted">
+              Pin up to 3 Medals from Edit profile.
+            </p>
+          ) : (
+            <ul className="account-pinned-medals">
+              {pinnedMedals.map((medal) =>
+                medal ? (
+                  <li key={medal.id} className="account-pinned-medal">
+                    <MedalBadge
+                      medalId={medal.id}
+                      iconName={medal.icon_name}
+                      tier={medal.tier}
+                      size={22}
+                    />
+                    <div>
+                      <p className="account-pinned-title">{medal.title}</p>
+                      <p className="account-pinned-meta">+{medal.vx_value} VX</p>
+                    </div>
+                  </li>
+                ) : null,
+              )}
+            </ul>
+          )}
+        </section>
+      </div>
 
       {showPicker && (
         <section className="mb-10 mt-6 rounded-[var(--console-radius-lg)] border border-[var(--console-border)] bg-[rgba(24,27,33,0.85)] p-5">

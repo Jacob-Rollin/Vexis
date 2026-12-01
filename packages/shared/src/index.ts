@@ -268,4 +268,15 @@ export {
   isAmbientPadRunning,
 } from "./audio/ambientPad";
 
-export { cleanRomTitle, looksLikeDumpTitle } from "./roms/cleanTitle";
+export {
+  cleanRomTitle,
+  formatDisplayTitle,
+  looksLikeDumpTitle,
+  reorderTitleArticle,
+} from "./roms/cleanTitle";
+export {
+  dedupeBinWhenCueExists,
+  displayConsoleSystem,
+  gameDisplayTitle,
+  romBasename,
+} from "./roms/libraryDisplay";

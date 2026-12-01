@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatBytes, formatRelative } from "../lib/format";
+import {
+  dedupeBinWhenCueExists,
+  displayConsoleSystem,
+  gameDisplayTitle,
+} from "../lib/libraryDisplay";
 
 type LocalGame = {
   id: string;
@@ -32,6 +37,8 @@ type Props = {
   /** Controlled sort (shell Y). */
   sortMode?: SortMode;
   onSortModeChange?: (mode: SortMode) => void;
+  medalsUnlocked?: number;
+  medalsTotal?: number;
 };
 
 const SORT_CYCLE: SortMode[] = ["title", "recent", "system"];
@@ -53,7 +60,8 @@ export function buildLibraryFilterTabs(
   const bySystem = new Map<string, number>();
   let recentCount = 0;
   for (const g of games) {
-    bySystem.set(g.consoleSystem, (bySystem.get(g.consoleSystem) ?? 0) + 1);
+    const system = displayConsoleSystem(g);
+    bySystem.set(system, (bySystem.get(system) ?? 0) + 1);
     if (g.lastPlayedAt) recentCount += 1;
   }
   const systems = [...bySystem.keys()].sort((a, b) => a.localeCompare(b));
@@ -93,6 +101,8 @@ export default function LibraryScreen({
   onFilterIdChange,
   sortMode: sortModeProp,
   onSortModeChange,
+  medalsUnlocked = 0,
+  medalsTotal = 0,
 }: Props) {
   const [filterInternal, setFilterInternal] = useState<LibraryFilterId>("all");
   const [sortInternal, setSortInternal] = useState<SortMode>("title");
@@ -112,7 +122,15 @@ export default function LibraryScreen({
     else setSortInternal(mode);
   }
 
-  const tabs = useMemo(() => buildLibraryFilterTabs(games), [games]);
+  const visibleGames = useMemo(
+    () => dedupeBinWhenCueExists(games),
+    [games],
+  );
+
+  const tabs = useMemo(
+    () => buildLibraryFilterTabs(visibleGames),
+    [visibleGames],
+  );
 
   useEffect(() => {
     if (!tabs.some((t) => t.id === filterId)) {
@@ -123,19 +141,22 @@ export default function LibraryScreen({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    let list = [...games];
+    let list = [...visibleGames];
     if (filterId === "recent") {
       list = list.filter((g) => g.lastPlayedAt);
     } else if (filterId !== "all") {
-      list = list.filter((g) => g.consoleSystem === filterId);
+      list = list.filter((g) => displayConsoleSystem(g) === filterId);
     }
     if (q) {
-      list = list.filter(
-        (g) =>
-          g.title.toLowerCase().includes(q) ||
-          g.consoleSystem.toLowerCase().includes(q) ||
-          g.extension.toLowerCase().includes(q),
-      );
+      list = list.filter((g) => {
+        const title = gameDisplayTitle(g.title).toLowerCase();
+        const system = displayConsoleSystem(g).toLowerCase();
+        return (
+          title.includes(q) ||
+          system.includes(q) ||
+          g.extension.toLowerCase().includes(q)
+        );
+      });
     }
     if (sortMode === "recent" || filterId === "recent") {
       list.sort((a, b) =>
@@ -144,19 +165,28 @@ export default function LibraryScreen({
     } else if (sortMode === "system") {
       list.sort(
         (a, b) =>
-          a.consoleSystem.localeCompare(b.consoleSystem) ||
-          a.title.localeCompare(b.title),
+          displayConsoleSystem(a).localeCompare(displayConsoleSystem(b)) ||
+          gameDisplayTitle(a.title).localeCompare(gameDisplayTitle(b.title)),
       );
     } else {
-      list.sort((a, b) => a.title.localeCompare(b.title));
+      list.sort((a, b) =>
+        gameDisplayTitle(a.title).localeCompare(gameDisplayTitle(b.title)),
+      );
     }
     return list;
-  }, [games, query, filterId, sortMode]);
+  }, [visibleGames, query, filterId, sortMode]);
 
-  const ambientCover =
-    filtered.find((g) => g.id === focusedId)?.coverArtUrl ??
-    filtered[0]?.coverArtUrl ??
-    null;
+  const highlighted =
+    filtered.find((g) => g.id === focusedId) ?? filtered[0] ?? null;
+
+  const ambientCover = highlighted?.coverArtUrl ?? null;
+
+  const medalProgress =
+    medalsTotal > 0
+      ? `${medalsUnlocked}/${medalsTotal}`
+      : medalsUnlocked > 0
+        ? String(medalsUnlocked)
+        : "—";
 
   return (
     <div className="library-bpm screen-pad animate-fade-up">
@@ -280,13 +310,13 @@ export default function LibraryScreen({
               {filterId === "recent" ? "Nothing played yet" : "No matches"}
             </p>
             <p className="mt-2 text-sm text-console-muted">
-              {games.length === 0
+              {visibleGames.length === 0
                 ? "Drop ROMs into a watched folder, then Refresh games — or Add games here."
                 : filterId === "recent"
                   ? "Play a title to populate Recently played."
                   : "Try another search or system filter."}
             </p>
-            {games.length === 0 ? (
+            {visibleGames.length === 0 ? (
               <button
                 type="button"
                 className="console-ghost-btn console-focusable mt-4"
@@ -313,15 +343,25 @@ export default function LibraryScreen({
               >
                 <span className="library-card-art" aria-hidden>
                   {game.coverArtUrl ? (
-                    <img src={game.coverArtUrl} alt="" />
+                    <>
+                      <span
+                        className="library-card-art-blur"
+                        style={{
+                          backgroundImage: `url(${game.coverArtUrl})`,
+                        }}
+                      />
+                      <img src={game.coverArtUrl} alt="" />
+                    </>
                   ) : (
                     <span className="library-card-badge">{game.extension}</span>
                   )}
                 </span>
                 <span className="library-card-body is-compact">
-                  <span className="library-card-title">{game.title}</span>
+                  <span className="library-card-title">
+                    {gameDisplayTitle(game.title)}
+                  </span>
                   <span className="library-card-meta">
-                    {game.consoleSystem}
+                    {displayConsoleSystem(game)}
                     {game.lastPlayedAt
                       ? ` · ${formatRelative(game.lastPlayedAt)}`
                       : ""}
@@ -332,6 +372,30 @@ export default function LibraryScreen({
             ))}
           </div>
         )}
+
+        {highlighted ? (
+          <aside className="library-meta-strip" aria-live="polite">
+            <div className="library-meta-strip-copy">
+              <p className="library-meta-strip-title">
+                {gameDisplayTitle(highlighted.title)}
+              </p>
+              <dl className="library-meta-strip-facts">
+                <div>
+                  <dt>Console</dt>
+                  <dd>{displayConsoleSystem(highlighted)}</dd>
+                </div>
+                <div>
+                  <dt>Last played</dt>
+                  <dd>{formatRelative(highlighted.lastPlayedAt)}</dd>
+                </div>
+                <div>
+                  <dt>Medal progress</dt>
+                  <dd>{medalProgress}</dd>
+                </div>
+              </dl>
+            </div>
+          </aside>
+        ) : null}
       </div>
     </div>
   );
