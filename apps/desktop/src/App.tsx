@@ -58,6 +58,8 @@ export default function App() {
   /** Xbox-style: stay on picker until a profile is chosen. */
   const [consoleActive, setConsoleActive] = useState(false);
   const [authView, setAuthView] = useState<AuthView | null>(null);
+  /** Restore Who's Playing focus after B from auth (e.g. stay on Add new). */
+  const [pickerFocusId, setPickerFocusId] = useState<string | null>(null);
   const [bootDone, setBootDone] = useState(false);
   /** null until settings resolve so Sound A respects mute from first play. */
   const [muteBoot, setMuteBoot] = useState<boolean | null>(null);
@@ -126,6 +128,7 @@ export default function App() {
     rememberFromSession(next);
     setSession(next);
     setAuthView(null);
+    setPickerFocusId(null);
     setConsoleActive(true);
   }
 
@@ -134,6 +137,7 @@ export default function App() {
       setSession(null);
       setConsoleActive(false);
       setAuthView(null);
+      setPickerFocusId(null);
       return;
     }
     rememberFromSession(next);
@@ -143,6 +147,7 @@ export default function App() {
   /** Soft switch — Who's Playing without deleting the Appwrite session. */
   function handleSwitchProfile() {
     setAuthView(null);
+    setPickerFocusId(null);
     setConsoleActive(false);
   }
 
@@ -150,14 +155,22 @@ export default function App() {
     // Warm session: enter shell only after an explicit tile pick on Who's Playing.
     if (session?.user.$id === profile.userId) {
       touchLocalProfile(profile.userId);
+      setPickerFocusId(null);
       setConsoleActive(true);
       return;
     }
+    setPickerFocusId(`picker-profile-${profile.userId}`);
     setAuthView({ mode: "sign-in", email: profile.email });
   }
 
   function onSignInExisting(profile: LocalProfile) {
+    setPickerFocusId(`picker-profile-${profile.userId}`);
     setAuthView({ mode: "sign-in", email: profile.email });
+  }
+
+  function openAddNewAccount() {
+    setPickerFocusId("picker-add");
+    setAuthView({ mode: "sign-up" });
   }
 
   // Cold open: Obsidian hold until mute pref known, then full CRT settle.
@@ -206,8 +219,9 @@ export default function App() {
         <ProfilePickerScreen
           session={session}
           onSelectProfile={onSelectProfile}
-          onAddNew={() => setAuthView({ mode: "sign-up" })}
+          onAddNew={openAddNewAccount}
           onSignInExisting={onSignInExisting}
+          initialFocusId={pickerFocusId}
         />
       )}
       <UpdatePrompt />

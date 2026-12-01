@@ -1,10 +1,12 @@
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
 } from "react";
 import {
+  padHintLabels,
   signIn,
   signUp,
   useGamepadNavigation,
@@ -52,6 +54,24 @@ export default function AuthScreen({
   const [error, setError] = useState<string | null>(null);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
+  /**
+   * Ignore residual A from Who's Playing “Add new” / profile Sign in.
+   * Without this, confirm lands on ← Profiles and immediately bounces back.
+   */
+  const confirmArmedRef = useRef(false);
+  const backArmedRef = useRef(false);
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+
+  useEffect(() => {
+    confirmArmedRef.current = false;
+    backArmedRef.current = false;
+    const t = window.setTimeout(() => {
+      confirmArmedRef.current = true;
+      backArmedRef.current = true;
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, []);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -70,18 +90,31 @@ export default function AuthScreen({
     );
   }, [mode, busy, error]);
 
-  useGamepadNavigation({
+  const initialFocusId =
+    mode === "sign-up" ? "auth-username" : "auth-email";
+
+  const gamepad = useGamepadNavigation({
     targets: focusTargets,
     enabled: true,
     mode: "spatial",
+    focusResetKey: mode,
+    initialFocusId,
     onConfirm: (t) => {
+      if (!confirmArmedRef.current) return false;
       if (isOskField(t.element)) {
         // Auth runs outside ConsoleShell OSK — native keyboard / click.
         t.element?.focus();
         return false;
       }
     },
+    onBack: () => {
+      if (!backArmedRef.current) return false;
+      if (!onBackRef.current) return false;
+      onBackRef.current();
+    },
   });
+
+  const hints = padHintLabels(gamepad.padFamily);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -256,6 +289,21 @@ export default function AuthScreen({
           </button>
         </form>
       </section>
+
+      <footer className="console-hints profile-picker-hints">
+        <div className="console-hint-row">
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="console-hint-key">{hints.confirm}</kbd>
+            <span>Select</span>
+          </span>
+          {onBack ? (
+            <span className="inline-flex items-center gap-1.5">
+              <kbd className="console-hint-key">{hints.back}</kbd>
+              <span>Back</span>
+            </span>
+          ) : null}
+        </div>
+      </footer>
     </div>
   );
 }
