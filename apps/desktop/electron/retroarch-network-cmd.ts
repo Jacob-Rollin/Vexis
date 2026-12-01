@@ -94,33 +94,32 @@ export async function getRetroArchStatus(
 
 /**
  * Pause RetroArch for the Guide overlay.
- * Uses PAUSE_TOGGLE only when status is PLAYING so we can resume cleanly.
+ *
+ * Always claims overlay pause ownership while the Guide UI is up so Resume
+ * unpauses — even if RA was already PAUSED (e.g. Quick Menu side-effect from
+ * a residual bind, or a prior user pause). Steam-like: dismiss Guide → play.
+ * Menu dual-open is prevented by unbinding menu_toggle in session appendconfig.
  */
 export async function pauseRetroArchForOverlay(): Promise<boolean> {
   const status = await getRetroArchStatus();
-  if (status === "PAUSED") {
-    // Already paused (user or prior) — do not claim ownership.
+  if (status === "CONTENTLESS") {
     pausedByOverlay = false;
-    return true;
+    return false;
   }
   if (status === "PLAYING" || status === "UNKNOWN") {
     await sendRetroArchCommand("PAUSE_TOGGLE");
-    // Confirm when possible; UNKNOWN still assume we toggled.
     const after = await getRetroArchStatus();
-    if (after === "PAUSED" || status === "UNKNOWN") {
-      pausedByOverlay = true;
-      return true;
+    if (after !== "PAUSED" && status !== "UNKNOWN") {
+      // Retry once — first packet can race session boot.
+      await sendRetroArchCommand("PAUSE_TOGGLE");
     }
-    // Retry once — first packet can race session boot.
-    await sendRetroArchCommand("PAUSE_TOGGLE");
-    pausedByOverlay = true;
-    return true;
   }
-  pausedByOverlay = false;
-  return false;
+  // Already PAUSED: still claim ownership so hide() will unpause.
+  pausedByOverlay = true;
+  return true;
 }
 
-/** Unpause only if we paused for the overlay. */
+/** Unpause only if the overlay claimed pause ownership. */
 export async function resumeRetroArchAfterOverlay(): Promise<void> {
   if (!pausedByOverlay) return;
   const status = await getRetroArchStatus();

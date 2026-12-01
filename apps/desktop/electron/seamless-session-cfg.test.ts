@@ -41,6 +41,14 @@ describe("seamless session appendconfig", () => {
     assert.doesNotMatch(body, /input_exit_emulator_btn = "7"/);
   });
 
+  it("disables RetroArch Quick Menu toggle so Guide chords only open Vexis", () => {
+    const body = buildSeamlessSessionCfgBody();
+    assert.match(body, /input_menu_toggle = "nul"/);
+    assert.match(body, /input_menu_toggle_btn = "nul"/);
+    assert.match(body, /input_menu_toggle_gamepad_combo = "0"/);
+    assert.match(body, /input_quit_gamepad_combo = "0"/);
+  });
+
   it("forces xaudio on Windows and leaves driver alone elsewhere", () => {
     const win = buildSeamlessSessionCfgBody({ platform: "win32" });
     assert.match(win, /audio_driver = "xaudio"/);
