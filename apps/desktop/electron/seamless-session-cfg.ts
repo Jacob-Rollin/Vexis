@@ -91,6 +91,14 @@ ${winAudioDriver}
 input_exit_emulator = "${GUIDE_EXIT.retroarchKey}"
 input_enable_hotkey_btn = "nul"
 input_exit_emulator_btn = "nul"
+input_quit_gamepad_combo = "0"
+
+# Vexis Guide / Close game owns the overlay — do NOT open RetroArch Quick Menu
+# on the same chords. Start+Select is a common input_menu_toggle_gamepad_combo
+# (value 4); leaving it enabled dual-drives Vexis overlay + RA menu.
+input_menu_toggle = "nul"
+input_menu_toggle_btn = "nul"
+input_menu_toggle_gamepad_combo = "0"
 
 # Localhost network commands: Vexis pauses RA while Guide overlay has the pad.
 network_cmd_enable = "true"

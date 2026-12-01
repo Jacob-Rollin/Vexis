@@ -69,6 +69,7 @@ Turn the setting **off** to restore normal minimize / ignore Guide reclaim and r
 
 1. **No shell / other-app leaks** — Guide and Start+Select must not change shell LB/RB tabs or steal focus to browsers on another monitor.
 2. **Pad-navigable overlay every time** — D-pad Up/Down, A select, B close work without a mouse (focus capture + RA pause).
+3. **Vexis overlay only** — Guide / Close-game must not open RetroArch Quick Menu; pad must not drive both UIs. Resume unpauses RA.
 
 ## Limits (OS / Steam)
 
@@ -92,7 +93,7 @@ Prefer the reclaim + overlay stack above over relying only on the chord — the 
 - Multi-monitor: `electron/display-match.ts` + `getProcessWindowBounds` in `overlay-focus.ts`.
 - In-game overlay: `electron/game-overlay.ts` + `overlay-focus.ts` (Win32 foreground) + `retroarch-network-cmd.ts` (pause/unpause).
 - Setting: `vexisOwnsGuide` in `electron/settings.ts` (Controllers toggle).
-- Launch path: RetroArch `-L` + temporary `--appendconfig` (`electron/retroarch-session.ts` / `seamless-session-cfg.ts`); no CLI `-f` when appendconfig is present; localhost `network_cmd`.
+- Launch path: RetroArch `-L` + temporary `--appendconfig` (`electron/retroarch-session.ts` / `seamless-session-cfg.ts`); no CLI `-f` when appendconfig is present; localhost `network_cmd`; session cfg nulls `input_menu_toggle*` / gamepad quit combo so Guide / Start+Select open **only** the Vexis overlay (not RA Quick Menu).
 - Process tracking + `quitActiveEmulator` (`electron/launcher.ts`).
 - Restore + global shortcut (`electron/main.ts` → `restoreVexisShell` — shell only when not emulating).
 - System / Power UI (`apps/desktop/src/components/SystemPowerMenu.tsx`).
