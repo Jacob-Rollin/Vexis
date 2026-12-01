@@ -98,21 +98,40 @@ function getCtx(): AudioContext | null {
 }
 
 export function resumeUiAudio(): void {
-  const ctx = getCtx();
-  if (!ctx) return;
-  if (ctx.state === "suspended") {
-    void ctx.resume().catch(() => {
-      /* autoplay policy */
-    });
-  }
+  void resumeUiAudioAsync();
 }
 
-function resumeCtx(ctx: AudioContext): void {
+/** Awaitable resume — call before scheduling short one-shot cues. */
+export async function resumeUiAudioAsync(): Promise<AudioContext | null> {
+  const ctx = getCtx();
+  if (!ctx) return null;
   if (ctx.state === "suspended") {
-    void ctx.resume().catch(() => {
+    try {
+      await ctx.resume();
+    } catch {
       /* autoplay policy */
-    });
+    }
   }
+  return ctx;
+}
+
+let unlockInstalled = false;
+
+/**
+ * Belts-and-suspenders unlock for environments that still suspend AudioContext
+ * until a real user gesture (gamepad alone does not count). Idempotent.
+ */
+export function installUiAudioUnlock(): void {
+  if (typeof window === "undefined" || unlockInstalled) return;
+  unlockInstalled = true;
+  const unlock = () => {
+    void resumeUiAudioAsync();
+  };
+  window.addEventListener("pointerdown", unlock, { passive: true });
+  window.addEventListener("keydown", unlock, { passive: true });
+  window.addEventListener("touchstart", unlock, { passive: true });
+  // Best-effort immediate resume (Electron autoplayPolicy / already-gestured).
+  unlock();
 }
 
 function tone(
@@ -334,7 +353,27 @@ export function playUiSfx(kind: UiSfxKind): void {
 
   const ctx = getCtx();
   if (!ctx || !sharedMaster) return;
-  resumeCtx(ctx);
+
+  // If still suspended, resume then play — scheduling into a suspended context
+  // drops short cues (they expire before the graph ever runs).
+  if (ctx.state === "suspended") {
+    const master = sharedMaster;
+    void ctx
+      .resume()
+      .then(() => {
+        if (muted || volume <= 0.001 || !sharedMaster) return;
+        try {
+          playPatch(kind, ctx, master);
+        } catch {
+          /* ignore */
+        }
+      })
+      .catch(() => {
+        /* autoplay policy */
+      });
+    return;
+  }
+
   try {
     playPatch(kind, ctx, sharedMaster);
   } catch {

@@ -388,6 +388,9 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Explicit: boot / ambient / pad SFX must play without a click.
+      // Gamepad input alone does not unlock Chromium autoplay.
+      autoplayPolicy: "no-user-gesture-required",
     },
   });
 
