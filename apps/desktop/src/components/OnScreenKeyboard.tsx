@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   padHintLabels,
   useGamepadNavigation,
@@ -14,38 +21,105 @@ export type OskTarget = {
   element: HTMLInputElement | HTMLTextAreaElement;
 };
 
+type KeyAction =
+  | "space"
+  | "backspace"
+  | "clear"
+  | "done"
+  | "close"
+  | "shift"
+  | "caps";
+
+type KeyBadge = "faceWest" | "faceNorth" | "triggerLeft" | "l3" | "start" | "back";
+
 type KeyDef =
-  | { id: string; label: string; char: string; wide?: boolean }
   | {
       id: string;
       label: string;
-      action: "space" | "backspace" | "clear" | "done" | "shift";
-      wide?: boolean;
+      char: string;
+      wide?: boolean | "space" | "mod";
+      flex?: number;
+    }
+  | {
+      id: string;
+      label: string;
+      action: KeyAction;
+      wide?: boolean | "space" | "mod";
+      flex?: number;
+      badge?: KeyBadge;
     };
 
 /**
- * QWERTY-ish grid. Letter labels are lowercase; shift/caps flips display + insert.
- * Backspace sits at the end of the bottom letter row for natural left→⌫.
+ * Steam BPM–density QWERTY: wide Backspace / Caps / Shift / Space / Done,
+ * controller badges painted on the hotkeyed keys.
  */
 const ROWS: KeyDef[][] = [
-  "1234567890".split("").map((c) => ({ id: `n-${c}`, label: c, char: c })),
+  [
+    ..."1234567890".split("").map((c) => ({ id: `n-${c}`, label: c, char: c })),
+    {
+      id: "backspace",
+      label: "Backspace",
+      action: "backspace",
+      wide: "mod",
+      flex: 1.6,
+      badge: "faceWest",
+    },
+  ],
   "qwertyuiop".split("").map((c) => ({ id: `a-${c}`, label: c, char: c })),
   [
+    {
+      id: "caps",
+      label: "Caps",
+      action: "caps",
+      wide: "mod",
+      flex: 1.35,
+      badge: "l3",
+    },
     ..."asdfghjkl".split("").map((c) => ({ id: `b-${c}`, label: c, char: c })),
-    { id: "shift", label: "⇧", action: "shift", wide: true },
+    {
+      id: "done",
+      label: "Done",
+      action: "done",
+      wide: "mod",
+      flex: 1.5,
+      badge: "start",
+    },
   ],
   [
+    {
+      id: "shift",
+      label: "Shift",
+      action: "shift",
+      wide: "mod",
+      flex: 1.5,
+      badge: "triggerLeft",
+    },
     ..."zxcvbnm".split("").map((c) => ({ id: `c-${c}`, label: c, char: c })),
-    { id: "backspace", label: "⌫", action: "backspace", wide: true },
+    { id: "sym-comma", label: ",", char: "," },
+    { id: "sym-dot", label: ".", char: "." },
+    { id: "sym-q", label: "?", char: "?" },
   ],
   [
     { id: "sym-at", label: "@", char: "@" },
-    { id: "sym-dot", label: ".", char: "." },
     { id: "sym-us", label: "_", char: "_" },
     { id: "sym-dash", label: "-", char: "-" },
-    { id: "space", label: "Space", action: "space", wide: true },
-    { id: "clear", label: "Clear", action: "clear", wide: true },
-    { id: "done", label: "Done", action: "done", wide: true },
+    {
+      id: "space",
+      label: "Space",
+      action: "space",
+      wide: "space",
+      flex: 6,
+      badge: "faceNorth",
+    },
+    { id: "clear", label: "Clear", action: "clear", wide: "mod", flex: 1.2 },
+    {
+      id: "close",
+      label: "Close",
+      action: "close",
+      wide: "mod",
+      flex: 1.2,
+      badge: "back",
+    },
   ],
 ];
 
@@ -81,6 +155,28 @@ function setNativeValue(
 
 function clampCaret(value: string, caret: number): number {
   return Math.max(0, Math.min(caret, value.length));
+}
+
+function badgeLabel(
+  badge: KeyBadge,
+  hints: ReturnType<typeof padHintLabels>,
+): string {
+  switch (badge) {
+    case "faceWest":
+      return hints.faceWest;
+    case "faceNorth":
+      return hints.faceNorth;
+    case "triggerLeft":
+      return hints.triggerLeft;
+    case "l3":
+      return "L3";
+    case "start":
+      return hints.start;
+    case "back":
+      return hints.back;
+    default:
+      return "";
+  }
 }
 
 /**
@@ -173,10 +269,6 @@ export default function OnScreenKeyboard({
     const value = draftRef.current;
     const at = caretRef.current;
     commit(value.slice(0, at) + nextChar + value.slice(at), at + nextChar.length);
-    // One-shot ⇧ key: clear momentary shift if LT is not held.
-    if (shiftHeldRef.current && !capsRef.current) {
-      /* LT hold keeps shift; ⇧ key toggle cleared via runAction */
-    }
   }
 
   function doBackspace() {
@@ -198,11 +290,13 @@ export default function OnScreenKeyboard({
     }
   }
 
-  function runAction(
-    action: "space" | "backspace" | "clear" | "done" | "shift",
-  ) {
+  function runAction(action: KeyAction) {
     if (action === "shift") {
       setShiftHeld((v) => !v);
+      return;
+    }
+    if (action === "caps") {
+      setCaps((c) => !c);
       return;
     }
     if (action === "space") {
@@ -217,7 +311,12 @@ export default function OnScreenKeyboard({
       commit("", 0);
       return;
     }
-    onCloseRef.current();
+    if (action === "close") {
+      onCloseRef.current();
+      return;
+    }
+    // Done / Enter — submit compose when tagged, otherwise just close.
+    doSubmit();
   }
 
   function doSubmit() {
@@ -383,12 +482,17 @@ export default function OnScreenKeyboard({
             <p className="osk-kicker">Controller keyboard</p>
             <h2 className="osk-title">{fieldLabel}</h2>
           </div>
-          <p className="osk-hint">
-            <kbd>{hints.confirm}</kbd> type · <kbd>{hints.faceWest}</kbd>{" "}
-            backspace · <kbd>{hints.faceNorth}</kbd> space ·{" "}
-            <kbd>LT</kbd> shift · <kbd>L3</kbd> caps ·{" "}
-            <kbd>{hints.start}</kbd> enter · <kbd>{hints.back}</kbd> close
-          </p>
+          <div className="osk-case-indicator" aria-live="polite">
+            <span
+              className={`osk-case-pill ${upper ? "is-upper" : "is-lower"}`}
+              data-case={upper ? "upper" : "lower"}
+            >
+              {caseHint}
+            </span>
+            <span className="osk-case-caption">
+              {caps ? "Caps on" : upper ? "Shift" : "Lowercase"}
+            </span>
+          </div>
         </header>
 
         <div className="osk-preview" aria-live="polite">
@@ -406,49 +510,58 @@ export default function OnScreenKeyboard({
           )}
         </div>
 
-        <div className="osk-case-indicator" aria-live="polite">
-          <span
-            className={`osk-case-pill ${upper ? "is-upper" : "is-lower"}`}
-            data-case={upper ? "upper" : "lower"}
-          >
-            {caseHint}
-          </span>
-          <span className="osk-case-caption">
-            {caps ? "Caps on" : upper ? "Shift" : "Lowercase"} · Y space · X
-            hold ⌫ · LT shift · L3 caps
-          </span>
-        </div>
-
         <div className="osk-rows">
           {ROWS.map((row, ri) => (
             <div key={`row-${ri}`} className="osk-row">
               {row.map((key) => {
                 const isAction = "action" in key;
-                const isShift = isAction && key.action === "shift";
+                const action = isAction ? key.action : null;
+                const isShift = action === "shift";
+                const isCaps = action === "caps";
+                const isDone = action === "done";
+                const badge = isAction ? key.badge : undefined;
                 let display = key.label;
-                if (!isAction && /^[a-z]$/i.test(key.char)) {
+                if (!isAction && "char" in key && /^[a-z]$/i.test(key.char)) {
                   display = upper
                     ? key.char.toUpperCase()
                     : key.char.toLowerCase();
                 }
+                const wideClass =
+                  key.wide === "space"
+                    ? "is-space"
+                    : key.wide === "mod" || key.wide === true
+                      ? "is-wide"
+                      : "";
+                const active =
+                  (isShift && shiftHeld) || (isCaps && caps);
                 return (
                   <button
                     key={key.id}
                     type="button"
-                    className={`osk-key ${key.wide ? "is-wide" : ""} ${
-                      isAction && key.action === "done" ? "is-done" : ""
-                    } ${isShift && shiftHeld ? "is-active" : ""} ${
-                      caps && isShift ? "is-active" : ""
-                    }`}
+                    className={`osk-key ${wideClass} ${
+                      isDone && key.id === "done" ? "is-done" : ""
+                    } ${active ? "is-active" : ""}`}
+                    style={
+                      key.flex
+                        ? ({ flex: key.flex } as CSSProperties)
+                        : undefined
+                    }
                     data-osk-key={key.id}
                     data-console-focus={`osk-${key.id}`}
-                    aria-pressed={isShift ? shiftHeld || caps : undefined}
+                    aria-pressed={
+                      isShift || isCaps ? Boolean(active) : undefined
+                    }
                     onClick={() => {
                       if (isAction) runAction(key.action);
                       else insertChar(key.char);
                     }}
                   >
-                    {display}
+                    {badge ? (
+                      <span className="osk-key-badge" aria-hidden="true">
+                        {badgeLabel(badge, hints)}
+                      </span>
+                    ) : null}
+                    <span className="osk-key-label">{display}</span>
                   </button>
                 );
               })}
@@ -457,8 +570,8 @@ export default function OnScreenKeyboard({
         </div>
 
         <p className="osk-foot">
-          {flatKeys.length} keys · {hints.faceNorth} space · {hints.faceWest}{" "}
-          hold ⌫ · LT shift · L3 caps · {hints.start} enter
+          {hints.confirm} type · hold {hints.faceWest} ⌫ · {flatKeys.length}{" "}
+          keys
         </p>
       </div>
     </div>

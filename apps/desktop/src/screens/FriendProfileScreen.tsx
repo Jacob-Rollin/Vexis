@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
 import {
   MedalBadge,
+  MedalsShowcase,
   formatSocialError,
+  listMedalsCatalog,
   listProfilesByIds,
+  listUserGameShelf,
+  listUserMedals,
   medalById,
   resolveAvatarSrc,
   resolvePresence,
   VxProfileHeader,
+  type MedalCatalogEntry,
   type Profile,
+  type UserGameShelfItem,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { formatGamertag } from "../lib/identity";
@@ -25,9 +31,29 @@ const STATUS_LABEL: Record<string, string> = {
   offline: "Offline",
 };
 
+function formatPlayHours(playSeconds: number | null): string | null {
+  if (playSeconds == null || playSeconds <= 0) return null;
+  const hours = playSeconds / 3600;
+  if (hours < 0.1) return "<0.1h played";
+  return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)}h played`;
+}
+
+function formatLastPlayed(iso: string | null): string | null {
+  if (!iso) return null;
+  try {
+    return `Last played ${new Date(iso).toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    })}`;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Read-only in-app profile for a friend (Options → View Profile).
- * Mirrors AccountScreen chrome without edit / sign-out controls.
+ * Mirrors web ProfileView data: avatar, name, handle, VX/Sync, status, bio,
+ * pinned medals, recent games shelf, and full unlocked medals set.
  */
 export default function FriendProfileScreen({
   peerUserId,
@@ -36,6 +62,9 @@ export default function FriendProfileScreen({
   onMessage,
 }: Props) {
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
+  const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
+  const [shelfGames, setShelfGames] = useState<UserGameShelfItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -52,10 +81,25 @@ export default function FriendProfileScreen({
       setError(null);
       try {
         const list = await listProfilesByIds(clients, [peerUserId]);
+        const found = list[0] ?? null;
         if (!cancelled) {
-          setProfile(list[0] ?? null);
-          if (!list[0]) setError("Profile not found.");
+          setProfile(found);
+          if (!found) setError("Profile not found.");
         }
+        if (!found) return;
+
+        // Paint header first; medals + shelf hydrate like web ProfileView.
+        const [cat, owned, shelf] = await Promise.all([
+          listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
+          listUserMedals(clients, peerUserId).catch(() => []),
+          listUserGameShelf(clients, peerUserId, 24).catch(
+            () => [] as UserGameShelfItem[],
+          ),
+        ]);
+        if (cancelled) return;
+        setCatalog(cat);
+        setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
+        setShelfGames(shelf);
       } catch (err) {
         if (!cancelled) {
           setError(formatSocialError(err));
@@ -90,10 +134,14 @@ export default function FriendProfileScreen({
       : STATUS_LABEL[presence.status] ?? "Offline";
 
   const pinnedMedals = (profile?.pinned_medals ?? [])
-    .map((id) => medalById(id))
+    .map((id) => medalById(id) ?? catalog.find((c) => c.id === id) ?? null)
     .filter(Boolean);
 
   const favoriteLabel = profile?.favorite_system?.trim() || null;
+
+  const recentGames = shelfGames
+    .filter((g) => g.last_played_at || g.favorite)
+    .slice(0, 8);
 
   return (
     <div
@@ -189,6 +237,67 @@ export default function FriendProfileScreen({
           </ul>
         )}
       </section>
+
+      <section className="mt-8 friend-profile-shelf">
+        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+          Recent Games
+        </h2>
+        {recentGames.length === 0 ? (
+          <p className="text-sm text-console-muted">
+            No favorites or recent plays synced yet.
+          </p>
+        ) : (
+          <ul className="friend-profile-games">
+            {recentGames.map((g) => {
+              const hours = formatPlayHours(g.play_seconds);
+              const last = formatLastPlayed(g.last_played_at);
+              return (
+                <li key={g.id} className="friend-profile-game">
+                  <span className="friend-profile-game-cover" aria-hidden>
+                    {g.cover_art_url ? (
+                      <img
+                        src={g.cover_art_url}
+                        alt=""
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
+                      />
+                    ) : (
+                      <span>{g.title.slice(0, 1)}</span>
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="friend-profile-game-title">{g.title}</p>
+                    <p className="friend-profile-game-meta">
+                      {g.favorite
+                        ? hours || last || "Favorite"
+                        : hours || last || "Recently played"}
+                      {g.console_system ? ` · ${g.console_system}` : ""}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {!loading && catalog.length > 0 ? (
+        <div className="mt-10">
+          <MedalsShowcase
+            catalog={catalog}
+            unlockedIds={unlockedIds}
+            initialFilter="unlocked"
+          />
+        </div>
+      ) : !loading && profile ? (
+        <section className="mt-8">
+          <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+            Unlocked Medals
+          </h2>
+          <p className="text-sm text-console-muted">No medals unlocked yet.</p>
+        </section>
+      ) : null}
     </div>
   );
 }

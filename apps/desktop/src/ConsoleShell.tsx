@@ -456,6 +456,9 @@ export default function ConsoleShell({
       root.querySelectorAll<HTMLElement>("[data-console-focus]"),
     ).filter((el) => {
       if (!isConsoleFocusCandidate(el)) return false;
+      // Home / Library / Friends / Profile — LB/RB only; never D-pad/spatial.
+      const focusId = el.getAttribute("data-console-focus") || "";
+      if (focusId.startsWith("primary-")) return false;
       // OSK owns its own gamepad loop — hide shell targets while open.
       if (oskTarget) return false;
       if (systemOpen) {
@@ -1205,6 +1208,18 @@ export default function ConsoleShell({
         openOskFor(t.element);
         return false;
       }
+      // Friends list: A opens Options popup (not enter chat). Hover/focus
+      // already filled the right pane; click would also open Options.
+      if (
+        friendsPageActive &&
+        friendsPanelTab === "friends" &&
+        friendsFocusCtx === "list" &&
+        t.id.startsWith("friends-row-")
+      ) {
+        setFriendsOptionsKey((n) => n + 1);
+        setHint("Options");
+        return false;
+      }
       setHint(`Selected ${t.id}`);
     },
     onBack: () => {
@@ -1345,8 +1360,8 @@ export default function ConsoleShell({
         return;
       }
 
-      // Options only from friend-list context with an explicit peer selected
-      // (A/confirm already filled chat). Never on tab focus alone.
+      // Options from friend-list context when a peer is previewed (hover/focus).
+      // Never on tab focus alone.
       if (friendsFocusCtx === "list") {
         setFriendsOptionsKey((n) => n + 1);
       }
@@ -1355,12 +1370,15 @@ export default function ConsoleShell({
       if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
         return;
       if (friendsPageActive && friendsFocusCtx === "list" && friendsPanelTab === "friends") {
-        // X / □ Send Message when a friend row is focused — click Message if present.
+        // X / □ opens Options popup (same as A) when a friend row is focused.
         const focused = document.querySelector<HTMLElement>(
           "[data-friends-chat-panel] .friend-row.is-focused, [data-friends-chat-panel] .friend-row.is-selected",
         );
-        focused?.click();
-        return;
+        if (focused) {
+          setFriendsOptionsKey((n) => n + 1);
+          setHint("Options");
+          return;
+        }
       }
       if (libraryActive) {
         cycleLibraryFilters(1);
@@ -1756,8 +1774,8 @@ export default function ConsoleShell({
                 key={tab.id}
                 type="button"
                 className={`console-primary-item ${active ? "is-active" : ""}`}
-                data-console-focus={`primary-${tab.id}`}
                 aria-current={active ? "page" : undefined}
+                tabIndex={-1}
                 onClick={() => goPrimaryTab(tab.id)}
               >
                 {tab.label}
