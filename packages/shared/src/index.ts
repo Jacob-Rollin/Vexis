@@ -130,6 +130,12 @@ export type {
   UseGamepadNavigationOptions,
   PadFamily,
 } from "./hooks/useGamepad";
+export {
+  pickSpatialNeighbor,
+  pickSpatialNeighborFromElements,
+  isInDirection,
+} from "./hooks/spatialNav";
+export type { SpatialRect, SpatialDirection } from "./hooks/spatialNav";
 
 export { VexisLogo } from "./components/VexisLogo";
 export type {

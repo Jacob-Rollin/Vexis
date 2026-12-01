@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { playUiSfx, playUiSfxForMove, playUiSfxForTab } from "../audio/uiSfx";
 import type { GamepadFocusTarget } from "../types";
+import {
+  pickSpatialNeighborFromElements,
+  type SpatialDirection,
+} from "./spatialNav";
 
 export type GamepadNavigationState = {
   connected: boolean;
@@ -27,7 +31,8 @@ export type GamepadAction =
   | "triggerLeft"
   | "triggerRight"
   | "faceWest"
-  | "faceNorth";
+  | "faceNorth"
+  | "start";
 
 export type UseGamepadNavigationOptions = {
   targets?: GamepadFocusTarget[];
@@ -57,20 +62,25 @@ export type UseGamepadNavigationOptions = {
   onTriggerLeft?: () => void;
   /** RT / R2 — Gamepad API button 7 (analog threshold). */
   onTriggerRight?: () => void;
-  /** X / □ — Gamepad API button 2 (e.g. Library Filter). */
+  /** X / □ — Gamepad API button 2 (e.g. Library Filter / OSK backspace). */
   onFaceWest?: () => void;
   /**
    * Y / △ — Gamepad API button 3 (e.g. Library Sort).
    * When set, Y no longer acts as Guide fallback.
    */
   onFaceNorth?: () => void;
+  /**
+   * Start / Options — Gamepad API button 9 (e.g. OSK submit).
+   * Keyboard Enter is handled by the caller when needed.
+   */
+  onStart?: () => void;
   /** Wrap focus at row ends (default true). Index mode only. */
   wrap?: boolean;
   /** Columns for 2D grid navigation (default 1 = vertical list). Index mode only. */
   columns?: number;
   /**
-   * `spatial` picks the nearest visible neighbor by bounding box (console home).
-   * `index` uses flat list + columns (legacy sidebar lists).
+   * `spatial` picks the nearest visible neighbor by bounding box (default —
+   * console shell, overlays, OSK). `index` uses flat list + columns (legacy).
    */
   mode?: "index" | "spatial";
   /**
@@ -84,6 +94,11 @@ export type UseGamepadNavigationOptions = {
    * so a prior visit to About is not restored under residual A.
    */
   focusResetKey?: string | number | null;
+  /**
+   * Preferred target id when the focus set resets / first mounts.
+   * Used by OSK to land on a letter key instead of the leading `1`.
+   */
+  initialFocusId?: string | null;
 };
 
 const REPEAT_MS = 220;
@@ -107,6 +122,8 @@ type PadButtons = {
   triggerRight: boolean;
   faceWest: boolean;
   faceNorth: boolean;
+  /** Start / Options — buttons[9]. */
+  start: boolean;
 };
 
 function triggerPressed(
@@ -130,6 +147,7 @@ function readPad(pad: Gamepad): PadButtons {
   const guideSystem = Boolean(buttons[16]?.pressed);
   const faceNorth = Boolean(buttons[3]?.pressed); // Y / Triangle
   const faceWest = Boolean(buttons[2]?.pressed); // X / Square
+  const start = Boolean(buttons[9]?.pressed); // Start / Options
 
   return {
     up: dpadUp || stickY < -DEADZONE,
@@ -147,6 +165,7 @@ function readPad(pad: Gamepad): PadButtons {
     triggerRight: triggerPressed(buttons[7]), // RT / R2
     faceWest,
     faceNorth,
+    start,
   };
 }
 
@@ -166,6 +185,7 @@ function emptyPad(): PadButtons {
     triggerRight: false,
     faceWest: false,
     faceNorth: false,
+    start: false,
   };
 }
 
@@ -207,6 +227,8 @@ export function padHintLabels(family: PadFamily): {
   triggers: string;
   faceWest: string;
   faceNorth: string;
+  /** Start (Xbox) / Options (PlayStation). */
+  start: string;
 } {
   if (family === "playstation") {
     return {
@@ -221,6 +243,7 @@ export function padHintLabels(family: PadFamily): {
       triggers: "L2/R2",
       faceWest: "□",
       faceNorth: "△",
+      start: "Options",
     };
   }
   // Xbox + generic (Standard Gamepad)
@@ -236,6 +259,7 @@ export function padHintLabels(family: PadFamily): {
     triggers: "LT/RT",
     faceWest: "X",
     faceNorth: "Y",
+    start: "Start",
   };
 }
 
@@ -244,63 +268,19 @@ function findSpatialNeighbor(
   currentIndex: number,
   direction: GamepadAction,
 ): number {
-  const current = list[currentIndex]?.element;
-  if (!current) return currentIndex;
-  const cr = current.getBoundingClientRect();
-  const cx = cr.left + cr.width / 2;
-  const cy = cr.top + cr.height / 2;
-
-  let best = -1;
-  let bestScore = Infinity;
-
-  for (let i = 0; i < list.length; i++) {
-    if (i === currentIndex) continue;
-    const el = list[i]?.element;
-    if (!el) continue;
-    const r = el.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) continue;
-    const x = r.left + r.width / 2;
-    const y = r.top + r.height / 2;
-    const dx = x - cx;
-    const dy = y - cy;
-
-    let ok = false;
-    if (direction === "left" && dx < -8 && Math.abs(dx) >= Math.abs(dy) * 0.45) {
-      ok = true;
-    } else if (
-      direction === "right" &&
-      dx > 8 &&
-      Math.abs(dx) >= Math.abs(dy) * 0.45
-    ) {
-      ok = true;
-    } else if (
-      direction === "up" &&
-      dy < -8 &&
-      Math.abs(dy) >= Math.abs(dx) * 0.45
-    ) {
-      ok = true;
-    } else if (
-      direction === "down" &&
-      dy > 8 &&
-      Math.abs(dy) >= Math.abs(dx) * 0.45
-    ) {
-      ok = true;
-    }
-    if (!ok) continue;
-
-    const dist = Math.hypot(dx, dy);
-    const axisPenalty =
-      direction === "left" || direction === "right"
-        ? Math.abs(dy) * 0.4
-        : Math.abs(dx) * 0.4;
-    const score = dist + axisPenalty;
-    if (score < bestScore) {
-      bestScore = score;
-      best = i;
-    }
+  if (
+    direction !== "up" &&
+    direction !== "down" &&
+    direction !== "left" &&
+    direction !== "right"
+  ) {
+    return currentIndex;
   }
-
-  return best >= 0 ? best : currentIndex;
+  return pickSpatialNeighborFromElements(
+    list.map((t) => t.element),
+    currentIndex,
+    direction as SpatialDirection,
+  );
 }
 
 /**
@@ -323,11 +303,13 @@ export function useGamepadNavigation(
     onTriggerRight,
     onFaceWest,
     onFaceNorth,
+    onStart,
     wrap = true,
     columns = 1,
-    mode = "index",
+    mode = "spatial",
     uiSfx = true,
     focusResetKey = null,
+    initialFocusId = null,
   } = options;
 
   const [connected, setConnected] = useState(isGamepadConnected);
@@ -345,6 +327,7 @@ export function useGamepadNavigation(
   const onTriggerRightRef = useRef(onTriggerRight);
   const onFaceWestRef = useRef(onFaceWest);
   const onFaceNorthRef = useRef(onFaceNorth);
+  const onStartRef = useRef(onStart);
   const activeIndexRef = useRef(activeIndex);
   const prevRef = useRef<PadButtons>(emptyPad());
   const lastFireRef = useRef<Record<string, number>>({});
@@ -352,6 +335,7 @@ export function useGamepadNavigation(
   const wrapRef = useRef(wrap);
   const columnsRef = useRef(columns);
   const uiSfxRef = useRef(uiSfx);
+  const initialFocusIdRef = useRef(initialFocusId);
 
   targetsRef.current = targets;
   onConfirmRef.current = onConfirm;
@@ -363,11 +347,13 @@ export function useGamepadNavigation(
   onTriggerRightRef.current = onTriggerRight;
   onFaceWestRef.current = onFaceWest;
   onFaceNorthRef.current = onFaceNorth;
+  onStartRef.current = onStart;
   activeIndexRef.current = activeIndex;
   modeRef.current = mode;
   wrapRef.current = wrap;
   columnsRef.current = columns;
   uiSfxRef.current = uiSfx;
+  initialFocusIdRef.current = initialFocusId;
 
   const focusSetKey = targets.map((t) => t.id).join("|");
   /** Last focused target id — survives list rebuilds (tab filters, nav). */
@@ -384,9 +370,15 @@ export function useGamepadNavigation(
     prevFocusResetKeyRef.current = focusResetKey;
     if (resetChanged && focusResetKey != null) {
       lastFocusIdRef.current = null;
-      // Overlay open: always land on the first actionable row (Mute / Close game),
+      // Overlay open: prefer initialFocusId, else first actionable row —
       // never restore a stale System → About focus under a held A.
-      setActiveIndex(0);
+      const preferred = initialFocusIdRef.current;
+      if (preferred) {
+        const idx = targets.findIndex((t) => t.id === preferred);
+        setActiveIndex(idx >= 0 ? idx : 0);
+      } else {
+        setActiveIndex(0);
+      }
       return;
     }
 
@@ -400,6 +392,14 @@ export function useGamepadNavigation(
     }
     // Previous node left the tree (e.g. Library tab swap). Stay in content —
     // never snap back to top-left chrome (brand logo) after a selection.
+    const preferred = initialFocusIdRef.current;
+    if (preferred) {
+      const idx = targets.findIndex((t) => t.id === preferred);
+      if (idx >= 0) {
+        setActiveIndex(idx);
+        return;
+      }
+    }
     const chrome =
       /^(rail-|menu-|notifications-bell|account-avatar|console-clock|profile)/;
     const contentIdx = targets.findIndex((t) => !chrome.test(t.id));
@@ -600,6 +600,13 @@ export function useGamepadNavigation(
             // Y / △ living-room Guide fallback when OS hides buttons[16].
             setLastAction("guide");
             onGuideRef.current?.();
+          }
+        }
+        if (state.start && !prevRef.current.start) {
+          setLastAction("start");
+          if (onStartRef.current) {
+            if (uiSfxRef.current) playUiSfx("confirm");
+            onStartRef.current();
           }
         }
         if (state.shoulderLeft && !prevRef.current.shoulderLeft) {

@@ -184,8 +184,13 @@ function promptsForScreen(
       };
     case "osk":
       return {
-        left: [],
+        left: [
+          { glyph: keys.start, label: "Done" },
+          { glyph: keys.faceNorth, label: "Caps" },
+          { glyph: keys.shoulders, label: "Caret" },
+        ],
         right: [
+          { glyph: keys.faceWest, label: "Backspace" },
           { glyph: keys.confirm, label: "Type" },
           { glyph: keys.back, label: "Close" },
         ],
