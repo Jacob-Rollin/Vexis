@@ -9,8 +9,8 @@ type Props = {
 };
 
 /**
- * Steam BPM Quick Chat radial — hold Select/View to open, stick/D-pad to aim,
- * release or A to send the highlighted slot.
+ * Steam BPM Quick Chat radial — hold Select/View to open, RIGHT stick to aim,
+ * release or A to send. No slot highlighted until the stick moves.
  */
 export default function QuickChatRadial({
   open,
@@ -18,22 +18,22 @@ export default function QuickChatRadial({
   onSend,
   onClose,
 }: Props) {
-  const [active, setActive] = useState(0);
-  const activeRef = useRef(0);
+  /** null = no hover until right stick / D-pad aims. */
+  const [active, setActive] = useState<number | null>(null);
+  const activeRef = useRef<number | null>(null);
   activeRef.current = active;
 
   const items = useMemo(() => {
-    const list = Array.from({ length: QUICK_CHAT_SLOT_COUNT }, (_, i) => {
+    return Array.from({ length: QUICK_CHAT_SLOT_COUNT }, (_, i) => {
       const text = slots[i]?.trim() || `Slot ${i + 1}`;
       const angle = (i / QUICK_CHAT_SLOT_COUNT) * Math.PI * 2 - Math.PI / 2;
       return { i, text, angle };
     });
-    return list;
   }, [slots]);
 
   useEffect(() => {
     if (!open) return;
-    setActive(0);
+    setActive(null);
   }, [open]);
 
   useEffect(() => {
@@ -53,29 +53,30 @@ export default function QuickChatRadial({
         const selectHeld = Boolean(buttons[8]?.pressed);
         const confirm = Boolean(buttons[0]?.pressed);
         const back = Boolean(buttons[1]?.pressed);
-        const stickX = axes[0] ?? 0;
-        const stickY = axes[1] ?? 0;
+        // RIGHT stick (axes 2/3) — not left stick.
+        const stickX = axes[2] ?? 0;
+        const stickY = axes[3] ?? 0;
         const mag = Math.hypot(stickX, stickY);
 
         if (mag > 0.45) {
-          let angle = Math.atan2(stickY, stickX); // -PI..PI, 0 = east
-          // Convert to UI angle (0 = north, clockwise).
+          let angle = Math.atan2(stickY, stickX);
           angle = angle + Math.PI / 2;
           if (angle < 0) angle += Math.PI * 2;
-          const slot = Math.round((angle / (Math.PI * 2)) * QUICK_CHAT_SLOT_COUNT) %
+          const slot =
+            Math.round((angle / (Math.PI * 2)) * QUICK_CHAT_SLOT_COUNT) %
             QUICK_CHAT_SLOT_COUNT;
           setActive(slot);
         } else {
-          const up = Boolean(buttons[12]?.pressed) || stickY < -0.55;
-          const down = Boolean(buttons[13]?.pressed) || stickY > 0.55;
-          const left = Boolean(buttons[14]?.pressed) || stickX < -0.55;
-          const right = Boolean(buttons[15]?.pressed) || stickX > 0.55;
+          const up = Boolean(buttons[12]?.pressed);
+          const down = Boolean(buttons[13]?.pressed);
+          const left = Boolean(buttons[14]?.pressed);
+          const right = Boolean(buttons[15]?.pressed);
           const step = (dir: "up" | "down" | "left" | "right") => {
             const map = { up: -1, down: 1, left: -1, right: 1 } as const;
-            setActive(
-              (cur) =>
-                (cur + map[dir] + QUICK_CHAT_SLOT_COUNT) % QUICK_CHAT_SLOT_COUNT,
-            );
+            setActive((cur) => {
+              const base = cur ?? 0;
+              return (base + map[dir] + QUICK_CHAT_SLOT_COUNT) % QUICK_CHAT_SLOT_COUNT;
+            });
           };
           if (up && !prevDirs.up) step("up");
           if (down && !prevDirs.down) step("down");
@@ -87,15 +88,17 @@ export default function QuickChatRadial({
           prevDirs.right = right;
         }
 
-        // Release Select → send highlighted slot (Steam BPM behavior).
+        // Release Select → send highlighted slot (or cancel if none aimed).
         if (!selectHeld && prevSelect) {
-          const text = slots[activeRef.current]?.trim();
+          const idx = activeRef.current;
+          const text = idx != null ? slots[idx]?.trim() : "";
           if (text) onSend(text);
           else onClose();
           return;
         }
         if (confirm && !prevConfirm) {
-          const text = slots[activeRef.current]?.trim();
+          const idx = activeRef.current;
+          const text = idx != null ? slots[idx]?.trim() : "";
           if (text) onSend(text);
           else onClose();
           return;
@@ -126,7 +129,7 @@ export default function QuickChatRadial({
     >
       <div className="quick-chat-radial-ring" aria-hidden>
         {items.map((item) => {
-          const radius = 7.2;
+          const radius = 10.2;
           const x = Math.cos(item.angle) * radius;
           const y = Math.sin(item.angle) * radius;
           return (
@@ -140,6 +143,7 @@ export default function QuickChatRadial({
               data-console-focus={`quick-chat-${item.i}`}
               tabIndex={0}
               onClick={() => onSend(item.text)}
+              onMouseEnter={() => setActive(item.i)}
             >
               {item.text}
             </button>
@@ -147,7 +151,9 @@ export default function QuickChatRadial({
         })}
         <div className="quick-chat-hub">
           <span>Quick Chat</span>
-          <span className="quick-chat-hub-hint">Release to send</span>
+          <span className="quick-chat-hub-hint">
+            {active == null ? "Aim with right stick" : "Release to send"}
+          </span>
         </div>
       </div>
     </div>

@@ -75,6 +75,7 @@ import LibraryScreen, {
 import GameDetailScreen from "./screens/GameDetailScreen";
 import ChatScreen from "./screens/ChatScreen";
 import AccountScreen from "./screens/AccountScreen";
+import FriendProfileScreen from "./screens/FriendProfileScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import SetupWizard from "./screens/SetupWizard";
 import { useIdlePresence } from "./hooks/useIdlePresence";
@@ -191,6 +192,13 @@ export default function ConsoleShell({
   const [friendsFocusCtx, setFriendsFocusCtx] =
     useState<FriendsFocusContext>("other");
   const [friendsOptionsKey, setFriendsOptionsKey] = useState(0);
+  /** Bump to dismiss Options / Quick Chat without leaving Friends. */
+  const [friendsOverlayDismissKey, setFriendsOverlayDismissKey] = useState(0);
+  /** Options → View Profile — peer's in-app profile (not Settings). */
+  const [peerProfile, setPeerProfile] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
   const [emulatorRunning, setEmulatorRunning] = useState(false);
   const [libraryFilterId, setLibraryFilterId] =
     useState<LibraryFilterId>("all");
@@ -516,6 +524,7 @@ export default function ConsoleShell({
       setFriendsPanelTab(tab);
       setFriendsPanelOpen(true);
       setNav("friends");
+      setPeerProfile(null);
       setGuideMenuOpen(false);
       setMenuOpen(false);
       setSystemOpen(false);
@@ -674,6 +683,7 @@ export default function ConsoleShell({
 
   const closeFriendsPanel = useCallback(() => {
     setFriendsPanelOpen(false);
+    setPeerProfile(null);
     setNav((n) => (n === "friends" ? "home" : n));
     setHint("Home");
   }, []);
@@ -931,6 +941,7 @@ export default function ConsoleShell({
     setSystemOpen(false);
     setMenuOpen(false);
     setGuideMenuOpen(false);
+    setPeerProfile(null);
     setFriendsPanelOpen(id === "friends");
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
@@ -1168,11 +1179,13 @@ export default function ConsoleShell({
           ? "settings"
           : menuOpen
             ? "account-menu"
-            : friendsPageActive
-              ? `friends-${friendsPanelTab}`
-              : selected
-                ? `detail:${selected.id}`
-                : `shell-${activePrimaryTab}`,
+            : peerProfile
+              ? `friend-profile:${peerProfile.id}`
+              : friendsPageActive
+                ? `friends-${friendsPanelTab}`
+                : selected
+                  ? `detail:${selected.id}`
+                  : `shell-${activePrimaryTab}`,
     initialFocusId: selected ? "detail-play" : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
@@ -1198,6 +1211,16 @@ export default function ConsoleShell({
         closeGuideMenu();
         return;
       }
+      // Options / Quick Chat: B closes overlay only — stay on Friends (LB/RB stay live).
+      if (
+        friendsPageActive &&
+        (friendsFocusCtx === "options" || friendsFocusCtx === "quickchat")
+      ) {
+        setFriendsOverlayDismissKey((n) => n + 1);
+        setFriendsFocusCtx("list");
+        setHint("Closed");
+        return;
+      }
       if (settingsOpen) {
         setSettingsOpen(false);
         setHint("Closed Settings");
@@ -1211,6 +1234,12 @@ export default function ConsoleShell({
       if (selected) {
         setSelected(null);
         setHint("Back");
+        return;
+      }
+      // Friend profile: B returns to Friends list (not Home).
+      if (peerProfile) {
+        setPeerProfile(null);
+        setHint("Friends & Chat");
         return;
       }
       if (nav === "chat") {
@@ -1263,7 +1292,8 @@ export default function ConsoleShell({
       cyclePrimaryTabs(1);
     },
     onTriggerLeft: () => {
-      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen) return;
+      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
+        return;
       if (friendsPageActive) {
         cycleFriendsSubTabs(-1);
         return;
@@ -1271,7 +1301,8 @@ export default function ConsoleShell({
       if (libraryActive) cycleLibraryFilters(-1);
     },
     onTriggerRight: () => {
-      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen) return;
+      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
+        return;
       if (friendsPageActive) {
         cycleFriendsSubTabs(1);
         return;
@@ -1279,13 +1310,15 @@ export default function ConsoleShell({
       if (libraryActive) cycleLibraryFilters(1);
     },
     onStart: () => {
-      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen) return;
+      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
+        return;
       if (friendsPageActive && friendsPanelTab === "friends") {
         setFriendsOptionsKey((n) => n + 1);
       }
     },
     onFaceWest: () => {
-      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen) return;
+      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
+        return;
       if (friendsPageActive && friendsFocusCtx === "list" && friendsPanelTab === "friends") {
         // X / □ Send Message when a friend row is focused — click Message if present.
         const focused = document.querySelector<HTMLElement>(
@@ -1341,6 +1374,7 @@ export default function ConsoleShell({
     if (guideMenuOpen) return "guide";
     if (settingsOpen) return "settings";
     if (selected) return "detail";
+    if (peerProfile) return "account";
     if (friendsPageActive) {
       if (friendsFocusCtx === "chat") return "chat";
       return "friends";
@@ -1778,6 +1812,20 @@ export default function ConsoleShell({
               sortMode={librarySortMode}
               onSortModeChange={setLibrarySortMode}
             />
+          ) : peerProfile ? (
+            <FriendProfileScreen
+              peerUserId={peerProfile.id}
+              fallbackLabel={peerProfile.label}
+              onBack={() => {
+                setPeerProfile(null);
+                setHint("Friends & Chat");
+              }}
+              onMessage={(peerUserId, label) => {
+                setPeerProfile(null);
+                setChatPeer({ id: peerUserId, label });
+                openFriendsPanel("friends");
+              }}
+            />
           ) : nav === "friends" || friendsPanelOpen ? (
             <FriendsChatPanel
               open
@@ -1787,8 +1835,13 @@ export default function ConsoleShell({
               onOpenChat={(peerUserId, label) => {
                 setChatPeer({ id: peerUserId, label });
               }}
-              onOpenProfile={() => {
-                openSettings("friends");
+              onOpenProfile={(peerUserId, label) => {
+                setPeerProfile({
+                  id: peerUserId,
+                  label: label || peerUserId.slice(0, 8),
+                });
+                setHint(`Profile · ${label || "Friend"}`);
+                playUiSfx("confirm");
               }}
               onFriendsCount={setFriendsCount}
               notifications={notifications.items}
@@ -1809,6 +1862,7 @@ export default function ConsoleShell({
               onRespondSessionInvite={respondSessionInvite}
               onMedalUnlock={awardMedal}
               optionsRequestKey={friendsOptionsKey}
+              overlayDismissKey={friendsOverlayDismissKey}
               onFocusContextChange={setFriendsFocusCtx}
               initialPeerId={chatPeer?.id}
               initialPeerLabel={chatPeer?.label}
