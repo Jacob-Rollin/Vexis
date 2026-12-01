@@ -208,6 +208,8 @@ type OverlayApi = {
   resume: () => Promise<boolean>;
   closeGame: () => Promise<boolean>;
   onState: (cb: (state: GameOverlayStatePayload) => void) => () => void;
+  /** Fired when main steals OS focus onto the overlay window. */
+  onFocusCapture?: (cb: () => void) => () => void;
 };
 
 type LibraryApi = {

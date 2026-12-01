@@ -237,6 +237,13 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.on("overlay:state", listener);
       return () => ipcRenderer.removeListener("overlay:state", listener);
     },
+    /** Main stole OS focus onto the overlay — re-bind pad + focus first action. */
+    onFocusCapture: (cb: () => void) => {
+      const listener = () => cb();
+      ipcRenderer.on("overlay:focus-capture", listener);
+      return () =>
+        ipcRenderer.removeListener("overlay:focus-capture", listener);
+    },
   },
   guide: {
     /** Notify main that Gamepad buttons[16] (Guide/PS) was pressed. */

@@ -1173,7 +1173,13 @@ export default function ConsoleShell({
               : selected
                 ? `detail:${selected.id}`
                 : `shell-${activePrimaryTab}`,
-    initialFocusId: selected ? "detail-play" : null,
+    // When Guide flyout opens, land on a menu item — never keep detail-play
+    // (which is filtered out of targets and left the pad with nowhere to go).
+    initialFocusId: guideMenuOpen
+      ? `guide-menu-${activeGuideMenuId}`
+      : selected
+        ? "detail-play"
+        : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on

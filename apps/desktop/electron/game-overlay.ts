@@ -109,6 +109,25 @@ export function createGameOverlayController(options: {
     return win;
   };
 
+  /** Steal OS focus so Chromium Gamepad API sees the pad (needs focused window). */
+  const captureInputFocus = (w: BrowserWindow) => {
+    try {
+      w.setIgnoreMouseEvents(false);
+      w.setFocusable(true);
+      w.setAlwaysOnTop(true, "screen-saver");
+      w.moveTop();
+      w.show();
+      w.focus();
+      if (!w.webContents.isDestroyed()) {
+        w.webContents.focus();
+        // Tell the renderer to re-bind pad + focus the first action.
+        w.webContents.send("overlay:focus-capture");
+      }
+    } catch {
+      // Best-effort — caller still shows the overlay visually.
+    }
+  };
+
   return {
     show(next) {
       state = next;
@@ -121,10 +140,16 @@ export function createGameOverlayController(options: {
         w.setBounds({ x, y, width, height });
         w.setAlwaysOnTop(true, "screen-saver");
         w.setIgnoreMouseEvents(false);
-        w.show();
-        w.focus();
         visible = true;
+        captureInputFocus(w);
         w.webContents.send("overlay:state", next);
+        // Burst focus — RetroArch windowed-fullscreen often reclaims once after show.
+        for (const ms of [40, 120, 280, 500] as const) {
+          setTimeout(() => {
+            if (!visible || !win || win.isDestroyed() || win !== w) return;
+            captureInputFocus(w);
+          }, ms);
+        }
         return true;
       } catch {
         visible = false;

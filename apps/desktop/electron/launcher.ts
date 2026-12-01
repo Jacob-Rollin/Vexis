@@ -229,21 +229,23 @@ function injectSeamlessFlags(
   if (!isRetroArchPath(emulatorPath)) return args;
 
   const next = [...args];
-  const hasFullscreen = next.some(
-    (a) => a === "-f" || a === "--fullscreen",
-  );
-  if (!hasFullscreen) {
-    next.unshift("-f");
-  }
 
+  // Prefer session appendconfig for fullscreen (windowed/borderless) instead of
+  // CLI `-f`, which can force exclusive fullscreen and race HDMI audio init
+  // before video_windowed_fullscreen from --appendconfig applies.
   if (appendConfigPath) {
     const hasAppend = next.some(
-      (a, i) =>
-        a === "--appendconfig" ||
-        (a.startsWith("--appendconfig=") && i >= 0),
+      (a) => a === "--appendconfig" || a.startsWith("--appendconfig="),
     );
     if (!hasAppend) {
       next.push("--appendconfig", appendConfigPath);
+    }
+  } else {
+    const hasFullscreen = next.some(
+      (a) => a === "-f" || a === "--fullscreen",
+    );
+    if (!hasFullscreen) {
+      next.unshift("-f");
     }
   }
   return next;
