@@ -112,7 +112,7 @@ function promptsForScreen(
         right: [
           { glyph: keys.faceWest, label: "Filter" },
           { glyph: keys.faceNorth, label: "Sort by" },
-          { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.confirm, label: "Confirm" },
           { glyph: keys.back, label: "Back" },
         ],
       };

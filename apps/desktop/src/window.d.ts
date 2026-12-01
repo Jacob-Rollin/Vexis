@@ -212,6 +212,12 @@ type OverlayApi = {
 
 type LibraryApi = {
   list: () => Promise<LocalGame[]>;
+  /** Rescan watched folders (no Explorer). */
+  rescan: () => Promise<{
+    games: LocalGame[];
+    added: number;
+    foldersScanned: number;
+  }>;
   pickFolder: () => Promise<
     | { cancelled: true }
     | { cancelled: false; games: LocalGame[]; added: number; folder: string }

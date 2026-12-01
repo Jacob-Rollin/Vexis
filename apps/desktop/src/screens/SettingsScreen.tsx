@@ -40,6 +40,8 @@ type Props = {
   onMedalUnlock?: (medalId: string) => void;
   /** BYO folder pick — replaces the old top-bar Scan action. */
   onAddGames?: () => void;
+  /** Secondary: rescan watched folders (primary is Library header Refresh games). */
+  onRefreshGames?: () => void;
   /** Soft switch — Who's Playing, session stays warm. */
   onSwitchProfile?: () => void;
 };
@@ -63,6 +65,7 @@ export default function SettingsScreen({
   initialCategory = "account",
   onMedalUnlock,
   onAddGames,
+  onRefreshGames,
   onSwitchProfile,
 }: Props) {
   const [category, setCategory] = useState<Category>(initialCategory);
@@ -499,19 +502,34 @@ export default function SettingsScreen({
                   Bring-your-own ROMs only. Add a folder of files you own — same
                   flow as Library → Add games.
                 </p>
-                {onAddGames ? (
-                  <button
-                    type="button"
-                    className="console-cta"
-                    data-console-focus="settings-add-games"
-                    disabled={busy}
-                    onClick={() => {
-                      onAddGames();
-                    }}
-                  >
-                    Add games
-                  </button>
-                ) : null}
+                <div className="flex flex-wrap items-center gap-2">
+                  {onRefreshGames ? (
+                    <button
+                      type="button"
+                      className="console-ghost-btn"
+                      data-console-focus="settings-refresh-games"
+                      disabled={busy}
+                      onClick={() => {
+                        onRefreshGames();
+                      }}
+                    >
+                      Refresh games
+                    </button>
+                  ) : null}
+                  {onAddGames ? (
+                    <button
+                      type="button"
+                      className="console-cta"
+                      data-console-focus="settings-add-games"
+                      disabled={busy}
+                      onClick={() => {
+                        onAddGames();
+                      }}
+                    >
+                      Add games
+                    </button>
+                  ) : null}
+                </div>
                 {settings.libraryFolders.length === 0 ? (
                   <p className="mt-4 text-sm text-console-muted">
                     No folders yet — use Add games, or re-run the setup wizard.
