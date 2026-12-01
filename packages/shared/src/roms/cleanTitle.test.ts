@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { cleanRomTitle, looksLikeDumpTitle } from "./cleanTitle.ts";
+import {
+  cleanRomTitle,
+  formatDisplayTitle,
+  looksLikeDumpTitle,
+  reorderTitleArticle,
+} from "./cleanTitle.ts";
 
 describe("cleanRomTitle", () => {
   it("strips GoodTools USA + [!] from Super Mario 64", () => {
@@ -17,10 +22,10 @@ describe("cleanRomTitle", () => {
     );
   });
 
-  it("strips Europe region and bad-dump [b1]", () => {
+  it("strips Europe region and reorders trailing article", () => {
     assert.equal(
       cleanRomTitle("Legend_of_Zelda,_The_(Europe)_[b1].nes"),
-      "Legend of Zelda, The",
+      "The Legend of Zelda",
     );
   });
 
@@ -49,5 +54,17 @@ describe("looksLikeDumpTitle", () => {
     assert.equal(looksLikeDumpTitle("Super_Mario_64_(U)"), true);
     assert.equal(looksLikeDumpTitle("Super Mario 64 (USA)"), true);
     assert.equal(looksLikeDumpTitle("Super Mario 64"), false);
+  });
+});
+
+describe("reorderTitleArticle / formatDisplayTitle", () => {
+  it("moves trailing The/An/A to the front", () => {
+    assert.equal(
+      reorderTitleArticle("Legend of Zelda, The"),
+      "The Legend of Zelda",
+    );
+    assert.equal(formatDisplayTitle("Hobbit, The"), "The Hobbit");
+    assert.equal(formatDisplayTitle("Adventure, An"), "An Adventure");
+    assert.equal(formatDisplayTitle("Link to the Past"), "Link to the Past");
   });
 });

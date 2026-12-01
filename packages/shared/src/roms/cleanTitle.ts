@@ -61,7 +61,29 @@ export function cleanRomTitle(filenameOrPath: string): string {
     .replace(/\s+/g, " ")
     .trim();
 
+  base = reorderTitleArticle(base);
+
   return base || filenameOrPath.replace(/\\/g, "/").split("/").pop() || filenameOrPath;
+}
+
+/**
+ * No-Intro / DAT style: "Legend of Zelda, The" → "The Legend of Zelda".
+ * Safe on already-display titles (no-op when no trailing article).
+ */
+export function reorderTitleArticle(title: string): string {
+  if (!title || typeof title !== "string") return "";
+  const trimmed = title.trim();
+  const match = trimmed.match(/^(.+),\s*(The|An|A)$/i);
+  if (!match) return trimmed;
+  const body = (match[1] ?? "").trim();
+  const article = match[2] ?? "";
+  if (!body || !article) return trimmed;
+  return `${article} ${body}`.replace(/\s+/g, " ").trim();
+}
+
+/** Living-room display title for any stored / scraped name. */
+export function formatDisplayTitle(title: string): string {
+  return reorderTitleArticle(title);
 }
 
 /**

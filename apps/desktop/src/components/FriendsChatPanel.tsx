@@ -847,12 +847,109 @@ export default function FriendsChatPanel({
           ) : (
             <>
               <header className="friends-bpm-chat-head">
-                <h2 className="friends-bpm-chat-name">{selectedPeer.label}</h2>
+                <div className="friends-bpm-chat-head-row">
+                  <h2 className="friends-bpm-chat-name">{selectedPeer.label}</h2>
+                  {activeSessionId && onInviteToSession ? (
+                    <button
+                      type="button"
+                      className="friends-chat-invite-inline console-focusable"
+                      data-console-focus="friends-chat-invite-header"
+                      tabIndex={0}
+                      disabled={actionBusy}
+                      onClick={() => {
+                        setActionBusy(true);
+                        setError(null);
+                        void onInviteToSession(
+                          selectedPeer.id,
+                          selectedPeer.label,
+                        )
+                          .then(() => {
+                            setNotice(
+                              `Invited ${selectedPeer.label} to Co-Op`,
+                            );
+                          })
+                          .catch((err) => setError(formatErr(err)))
+                          .finally(() => setActionBusy(false));
+                      }}
+                    >
+                      Invite {selectedPeer.label} to Co-Op
+                    </button>
+                  ) : null}
+                </div>
                 {chatFocused ? (
                   <p className="friends-bpm-chat-hint">
                     Hold Select to send quick message
                   </p>
                 ) : null}
+                <div
+                  className="friends-chat-quick-actions"
+                  role="toolbar"
+                  aria-label={`Actions for ${selectedPeer.label}`}
+                >
+                  <button
+                    type="button"
+                    className="friends-chat-chip console-focusable"
+                    data-console-focus="friends-chat-chip-message"
+                    tabIndex={0}
+                    onClick={() => {
+                      panelRef.current
+                        ?.querySelector<HTMLElement>(
+                          '[data-console-focus="friends-chat-compose"]',
+                        )
+                        ?.focus();
+                    }}
+                  >
+                    Message
+                  </button>
+                  {onOpenProfile ? (
+                    <button
+                      type="button"
+                      className="friends-chat-chip console-focusable"
+                      data-console-focus="friends-chat-chip-profile"
+                      tabIndex={0}
+                      onClick={() =>
+                        onOpenProfile(selectedPeer.id, selectedPeer.label)
+                      }
+                    >
+                      View Profile
+                    </button>
+                  ) : null}
+                  {activeSessionId && onInviteToSession ? (
+                    <button
+                      type="button"
+                      className="friends-chat-chip is-accent console-focusable"
+                      data-console-focus="friends-chat-chip-coop"
+                      tabIndex={0}
+                      disabled={actionBusy}
+                      onClick={() => {
+                        setActionBusy(true);
+                        setError(null);
+                        void onInviteToSession(
+                          selectedPeer.id,
+                          selectedPeer.label,
+                        )
+                          .then(() => {
+                            setNotice(
+                              `Invited ${selectedPeer.label} to Co-Op`,
+                            );
+                          })
+                          .catch((err) => setError(formatErr(err)))
+                          .finally(() => setActionBusy(false));
+                      }}
+                    >
+                      Invite to Co-Op
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="friends-chat-chip console-focusable"
+                    data-console-focus="friends-chat-chip-options"
+                    tabIndex={0}
+                    onClick={() => setOptionsOpen(true)}
+                  >
+                    Options
+                  </button>
+                </div>
               </header>
               <div className="friends-bpm-chat-bubbles chat-bubbles">
                 {messages.length === 0 ? (
@@ -860,14 +957,29 @@ export default function FriendsChatPanel({
                     No messages yet — say hello.
                   </p>
                 ) : (
-                  messages.map((m) => {
+                  messages.map((m, i) => {
                     const mine = m.sender_id === userId;
+                    const prev = messages[i - 1];
+                    const sameSender =
+                      Boolean(prev) && prev!.sender_id === m.sender_id;
+                    const when = m.created_at ?? null;
+                    const stamp =
+                      formatAbsolute(when) || formatRelative(when);
                     return (
                       <div
                         key={m.id}
-                        className={`chat-bubble ${mine ? "is-mine" : ""}`}
+                        className={`chat-bubble ${mine ? "is-mine" : ""} ${sameSender ? "is-tight" : ""}`}
+                        title={stamp}
                       >
-                        {m.body}
+                        <span className="chat-bubble-body">{m.body}</span>
+                        {when ? (
+                          <time
+                            className="chat-bubble-time"
+                            dateTime={when}
+                          >
+                            {formatRelative(when)}
+                          </time>
+                        ) : null}
                       </div>
                     );
                   })

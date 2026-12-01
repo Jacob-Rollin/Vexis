@@ -27,6 +27,8 @@ import {
   updateGameSession,
   updateProfile,
   useGamepadNavigation,
+  SYSTEM_MEDALS_SEED,
+  dedupeBinWhenCueExists,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
@@ -1052,9 +1054,9 @@ export default function ConsoleShell({
   const goPrimaryTab = useCallback(
     (id: PrimaryTabId) => {
       if (id === "friends") {
-        openFriendsPanel(
-          nav === "friends" ? friendsPanelTab : "friends",
-        );
+        // Friends & Chat primary → Friends sub-tab (not Notifications).
+        // Bell / notify flow still deep-links notifications separately.
+        openFriendsPanel("friends");
         return;
       }
       if (id === "profile") {
@@ -1065,7 +1067,7 @@ export default function ConsoleShell({
       goNav(id);
       setHint(id === "home" ? "Home" : "Library");
     },
-    [goNav, openFriendsPanel, nav, friendsPanelTab],
+    [goNav, openFriendsPanel],
   );
 
   const cycleFriendsSubTabs = useCallback(
@@ -1099,7 +1101,7 @@ export default function ConsoleShell({
 
   const cycleLibraryFilters = useCallback(
     (direction: -1 | 1) => {
-      const tabs = buildLibraryFilterTabs(games);
+      const tabs = buildLibraryFilterTabs(dedupeBinWhenCueExists(games));
       const next = cycleLibraryFilter(tabs, libraryFilterId, direction);
       setLibraryFilterId(next);
       const label = tabs.find((t) => t.id === next)?.label ?? next;
@@ -1723,6 +1725,19 @@ export default function ConsoleShell({
   const vxScore = session.profile?.vx_score ?? 0;
   const syncLevel = session.profile?.sync_level ?? 1;
 
+  const unlockedMedalCount = (() => {
+    try {
+      const raw = window.localStorage.getItem(
+        `vexis.medals.unlocked.${session.user.$id}`,
+      );
+      if (!raw) return 0;
+      const parsed = JSON.parse(raw) as string[];
+      return Array.isArray(parsed) ? parsed.length : 0;
+    } catch {
+      return 0;
+    }
+  })();
+
   function awardMedal(medalId: string) {
     medalUnlockRef.current?.(medalId);
   }
@@ -1881,10 +1896,15 @@ export default function ConsoleShell({
               games={games}
               onOpenGame={openGame}
               onPlayGame={(g) => void playGame(g)}
+              onHostCoOp={(g) =>
+                void playGame(g, { hostNetplay: true })
+              }
               onAddFolder={() => void addFolder()}
               onGoLibrary={() => goNav("library")}
               onOpenSetup={() => setWizardOpen(true)}
               onOpenEmulatorSettings={() => openSettings("emulator")}
+              medalsUnlocked={unlockedMedalCount}
+              medalsTotal={SYSTEM_MEDALS_SEED.length}
               busy={busy}
             />
           ) : nav === "library" ? (
@@ -1899,6 +1919,8 @@ export default function ConsoleShell({
               onFilterIdChange={setLibraryFilterId}
               sortMode={librarySortMode}
               onSortModeChange={setLibrarySortMode}
+              medalsUnlocked={unlockedMedalCount}
+              medalsTotal={SYSTEM_MEDALS_SEED.length}
             />
           ) : peerProfile ? (
             <FriendProfileScreen
