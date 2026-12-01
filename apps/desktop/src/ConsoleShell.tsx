@@ -1035,6 +1035,8 @@ export default function ConsoleShell({
     // Spatial nearest-neighbor everywhere — Guide/System/Friends/menus included.
     // Index mode forced weird D-pad routes (can't always Up to nearby UI).
     mode: "spatial",
+    // Entering a game from Library must reset pad focus — otherwise the
+    // remembered library-card id vanishes and recovery lands on primary-home.
     focusResetKey: systemOpen
       ? "system"
       : guideMenuOpen
@@ -1045,7 +1047,10 @@ export default function ConsoleShell({
             ? "settings"
             : menuOpen
               ? "account-menu"
-              : "shell",
+              : selected
+                ? `detail:${selected.id}`
+                : "shell",
+    initialFocusId: selected ? "detail-play" : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on

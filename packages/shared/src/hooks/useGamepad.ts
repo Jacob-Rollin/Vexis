@@ -89,17 +89,23 @@ export type UseGamepadNavigationOptions = {
    */
   uiSfx?: boolean;
   /**
-   * When this value changes, drop remembered focus and land on the first
-   * target (or first non-chrome target). Use when opening overlays like System
-   * so a prior visit to About is not restored under residual A.
+   * When this value changes, drop remembered focus and land on
+   * `initialFocusId` or the first non-chrome target. Use when opening
+   * overlays like System so a prior visit to About is not restored under
+   * residual A — and when entering game detail so Play is selected.
    */
   focusResetKey?: string | number | null;
   /**
    * Preferred target id when the focus set resets / first mounts.
-   * Used by OSK to land on a letter key instead of the leading `1`.
+   * Used by OSK to land on a letter key instead of the leading `1`, and by
+   * ConsoleShell game detail to land on Play instead of top nav.
    */
   initialFocusId?: string | null;
 };
+
+/** Top-bar / rail chrome — skip when recovering focus after a screen swap. */
+const CHROME_FOCUS_ID =
+  /^(rail-|menu-|primary-|notifications-bell|account-avatar|console-clock|profile)/;
 
 const REPEAT_MS = 220;
 const DEADZONE = 0.55;
@@ -370,14 +376,23 @@ export function useGamepadNavigation(
     prevFocusResetKeyRef.current = focusResetKey;
     if (resetChanged && focusResetKey != null) {
       lastFocusIdRef.current = null;
-      // Overlay open: prefer initialFocusId, else first actionable row —
-      // never restore a stale System → About focus under a held A.
+      // Overlay / detail open: prefer initialFocusId, else first content row —
+      // never restore a stale System → About focus under residual A, and never
+      // land on top-bar Home when opening a game from Library.
       const preferred = initialFocusIdRef.current;
       if (preferred) {
         const idx = targets.findIndex((t) => t.id === preferred);
-        setActiveIndex(idx >= 0 ? idx : 0);
+        if (idx >= 0) {
+          setActiveIndex(idx);
+        }
+        // Preferred missing (layout harvest still pending): keep lastFocusId
+        // cleared so the next focusSetKey pass lands via preferred below —
+        // do not fall through to index 0 (profile / primary-home).
       } else {
-        setActiveIndex(0);
+        const contentIdx = targets.findIndex(
+          (t) => !CHROME_FOCUS_ID.test(t.id),
+        );
+        setActiveIndex(contentIdx >= 0 ? contentIdx : 0);
       }
       return;
     }
@@ -391,7 +406,7 @@ export function useGamepadNavigation(
       }
     }
     // Previous node left the tree (e.g. Library tab swap). Stay in content —
-    // never snap back to top-left chrome (brand logo) after a selection.
+    // never snap back to top-left chrome (brand / primary tabs) after a selection.
     const preferred = initialFocusIdRef.current;
     if (preferred) {
       const idx = targets.findIndex((t) => t.id === preferred);
@@ -400,13 +415,11 @@ export function useGamepadNavigation(
         return;
       }
     }
-    const chrome =
-      /^(rail-|menu-|notifications-bell|account-avatar|console-clock|profile)/;
-    const contentIdx = targets.findIndex((t) => !chrome.test(t.id));
+    const contentIdx = targets.findIndex((t) => !CHROME_FOCUS_ID.test(t.id));
     setActiveIndex((current) => {
       if (current >= 0 && current < targets.length) {
         const id = targets[current]?.id ?? "";
-        if (id && !chrome.test(id)) return current;
+        if (id && !CHROME_FOCUS_ID.test(id)) return current;
       }
       return contentIdx >= 0 ? contentIdx : 0;
     });
