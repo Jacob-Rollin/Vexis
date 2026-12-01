@@ -111,6 +111,15 @@ export type UseGamepadNavigationOptions = {
    * ConsoleShell game detail to land on Play instead of top nav.
    */
   initialFocusId?: string | null;
+  /**
+   * Optional override before spatial/index D-pad moves.
+   * Return a target id to jump there, `false` to consume the press without
+   * moving, or void/`undefined` for default neighbor picking.
+   */
+  onDirection?: (
+    direction: SpatialDirection,
+    from: GamepadFocusTarget,
+  ) => string | false | void;
 };
 
 const REPEAT_MS = 220;
@@ -342,6 +351,7 @@ export function useGamepadNavigation(
     uiSfx = true,
     focusResetKey = null,
     initialFocusId = null,
+    onDirection,
   } = options;
 
   const [connected, setConnected] = useState(isGamepadConnected);
@@ -360,6 +370,7 @@ export function useGamepadNavigation(
   const onFaceWestRef = useRef(onFaceWest);
   const onFaceNorthRef = useRef(onFaceNorth);
   const onStartRef = useRef(onStart);
+  const onDirectionRef = useRef(onDirection);
   const activeIndexRef = useRef(activeIndex);
   const prevRef = useRef<PadButtons>(emptyPad());
   const lastFireRef = useRef<Record<string, number>>({});
@@ -380,6 +391,7 @@ export function useGamepadNavigation(
   onFaceWestRef.current = onFaceWest;
   onFaceNorthRef.current = onFaceNorth;
   onStartRef.current = onStart;
+  onDirectionRef.current = onDirection;
   activeIndexRef.current = activeIndex;
   modeRef.current = mode;
   wrapRef.current = wrap;
@@ -504,10 +516,45 @@ export function useGamepadNavigation(
 
     let raf = 0;
 
+    const applyDirectionOverride = (
+      action: GamepadAction,
+      current: number,
+      list: GamepadFocusTarget[],
+    ): boolean => {
+      if (
+        action !== "up" &&
+        action !== "down" &&
+        action !== "left" &&
+        action !== "right"
+      ) {
+        return false;
+      }
+      const from = list[current];
+      if (!from || !onDirectionRef.current) return false;
+      const override = onDirectionRef.current(action, from);
+      if (override === false) {
+        setLastAction(action);
+        return true;
+      }
+      if (typeof override === "string" && override) {
+        const idx = list.findIndex((t) => t.id === override);
+        if (idx >= 0 && idx !== current) {
+          setActiveIndex(idx);
+          setLastAction(action);
+          if (uiSfxRef.current) playUiSfxForMove(action);
+        } else {
+          setLastAction(action);
+        }
+        return true;
+      }
+      return false;
+    };
+
     const moveIndex = (delta: number, action: GamepadAction) => {
       const list = targetsRef.current;
       if (list.length === 0) return;
       const current = Math.min(activeIndexRef.current, list.length - 1);
+      if (applyDirectionOverride(action, current, list)) return;
       let next = current + delta;
       if (wrapRef.current) {
         next = ((next % list.length) + list.length) % list.length;
@@ -535,6 +582,7 @@ export function useGamepadNavigation(
       const list = targetsRef.current;
       if (list.length === 0) return;
       const current = Math.min(activeIndexRef.current, list.length - 1);
+      if (applyDirectionOverride(action, current, list)) return;
       const next = findSpatialNeighbor(list, current, action);
       if (next !== current) {
         setActiveIndex(next);

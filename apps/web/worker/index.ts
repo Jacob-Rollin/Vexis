@@ -31,7 +31,7 @@ export interface Env {
 const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
 const UA = "Vexis/1.0 (worker; personal-library-metadata)";
 /** Bump when enrichment shape / sources change so stale KV misses refresh. */
-const CACHE_KEY_VERSION = "gm:v6";
+const CACHE_KEY_VERSION = "gm:v7";
 
 const LIBRETRO_REPO: Record<string, string> = {
   ".nes": "Nintendo_-_Nintendo_Entertainment_System",
@@ -377,6 +377,7 @@ function raMediaUrl(path: string | undefined | null): string | null {
   const p = path.trim();
   if (!p) return null;
   if (/^https?:\/\//i.test(p)) return p;
+  if (p.startsWith("//")) return `https:${p}`;
   return `https://media.retroachievements.org${p.startsWith("/") ? "" : "/"}${p}`;
 }
 
@@ -547,7 +548,7 @@ async function handleGameMetadata(
   // Art roles (do not cross-wire):
   //   cover  = true box art (RA ImageBoxArt → Libretro Named_Boxarts → SGDB grid → RA icon)
   //   banner = true wide hero/title (SGDB hero → Libretro Named_Titles → RA ImageTitle)
-  //   shots  = RA ImageIngame (+ Libretro Named_Snaps only when RA has none)
+  //   shots  = RA ImageIngame + ImageTitle, then Libretro Named_Snaps to reach ≥3
   // RA Web API v1 exposes a single ImageIngame; the site Media Library is not public yet.
   let raBoxArt: string | null = null;
   let raIcon: string | null = null;
@@ -578,7 +579,9 @@ async function handleGameMetadata(
       raIcon = raMediaUrl(ra.ImageIcon);
       raTitleArt = raMediaUrl(ra.ImageTitle);
       const ingame = raMediaUrl(ra.ImageIngame);
+      // Prefer In-Game then Title Screen for the Game Details gallery.
       if (ingame) raShots.push(ingame);
+      if (raTitleArt && raTitleArt !== ingame) raShots.push(raTitleArt);
     }
   }
 
@@ -604,10 +607,11 @@ async function handleGameMetadata(
       libretroBanner = await tryLibretro(title, extension, "Named_Titles");
       if (libretroBanner) sources.push("libretro-titles");
     }
-    // Skip Libretro snaps when RA already supplied ImageIngame — regional
-    // Named_Snaps (USA/Japan) are near-duplicate frames of the same scene.
-    if (!raShots.length) {
-      libretroShots = await tryLibretroSnaps(title, extension, 1);
+    // Fill toward ≥3 screenshots. Prefer distinct Libretro snaps when RA
+    // only supplied 1–2 frames (ImageIngame ± ImageTitle).
+    const needSnaps = Math.max(0, 3 - raShots.length);
+    if (needSnaps > 0) {
+      libretroShots = await tryLibretroSnaps(title, extension, needSnaps + 2);
       if (libretroShots.length) sources.push("libretro-snaps");
     }
   }
@@ -617,12 +621,19 @@ async function handleGameMetadata(
   // Banner: prefer true hero; RA ImageTitle is title-screen fallback (not a Steam hero).
   result.bannerUrl = sgdbBanner || libretroBanner || raTitleArt;
 
-  // Screenshots: RA ImageIngame first; Libretro only as fallback (never SGDB heroes).
+  // Screenshots: RA In-Game + Title first; Libretro snaps pad to ≥3 (never SGDB heroes).
   result.screenshots = mergeScreenshotUrls(raShots, libretroShots).filter(
     (url) => url !== result.coverUrl && url !== result.bannerUrl,
   );
   if (!result.screenshots.length) {
     result.screenshots = mergeScreenshotUrls(raShots, libretroShots);
+  }
+  // If filtering against cover/banner dropped us below 3, re-merge without filter.
+  if (result.screenshots.length < 3) {
+    const padded = mergeScreenshotUrls(raShots, libretroShots);
+    if (padded.length > result.screenshots.length) {
+      result.screenshots = padded;
+    }
   }
 
   // Wikidata only when RA (incl. publisher-as-developer) left text fields blank.

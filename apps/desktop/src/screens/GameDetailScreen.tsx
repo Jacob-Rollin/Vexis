@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   MedalBadge,
-  SYSTEM_MEDALS_SEED,
   formatDisplayTitle,
   medalById,
+  normalizeMediaUrls,
 } from "@retro-gaming/shared";
 import { formatBytes, formatRelative } from "../lib/format";
 import { getAppwrite } from "../lib/appwrite";
@@ -47,7 +47,7 @@ type Props = {
   onRemove: () => void;
   onCoverChange?: (game: LocalGame) => void;
   onMedalUnlock?: (medalId: string) => void;
-  /** Unlocked system medal ids for the hub strip. */
+  /** Unlocked medal ids — Game Details only shows game-tied entries. */
   unlockedMedalIds?: string[];
   busy?: boolean;
   status?: string | null;
@@ -65,6 +65,14 @@ function readUnlockedIds(userId: string): string[] {
     return parsed.filter((id): id is string => typeof id === "string");
   } catch {
     return [];
+  }
+}
+
+function hideBrokenImage(el: HTMLImageElement) {
+  el.style.display = "none";
+  const frame = el.closest(".game-detail-shot-frame, .game-detail-shot-thumb");
+  if (frame instanceof HTMLElement) {
+    frame.classList.add("is-broken");
   }
 }
 
@@ -87,32 +95,27 @@ export default function GameDetailScreen({
   const [favorited, setFavorited] = useState(() =>
     userId ? isFavorite(userId, game.id) : false,
   );
-  const [activeShot, setActiveShot] = useState(0);
+  const [failedShots, setFailedShots] = useState<Set<string>>(() => new Set());
 
   const displayTitle = formatDisplayTitle(game.title) || game.title;
-  const shots = (game.screenshotUrls || []).filter((u) =>
-    /^https?:\/\//i.test(u),
-  );
+  const shots = useMemo(() => {
+    const healed = normalizeMediaUrls(game.screenshotUrls, 8);
+    return healed.filter((u) => !failedShots.has(u));
+  }, [game.screenshotUrls, failedShots]);
+  const featureShots = shots.slice(0, 2);
+  const railShots = shots;
   const heroUrl = game.bannerArtUrl || game.coverArtUrl || shots[0] || null;
 
+  /** Game-tied medals only — never system OS medals on this hub. */
   const medalIds = useMemo(() => {
     const fromProp = unlockedMedalIds?.filter(Boolean) ?? [];
     const ids = fromProp.length ? fromProp : readUnlockedIds(userId);
-    // Prefer play-adjacent medals first, then fill from catalog order.
-    const prefer = [
-      "sys_favorites_5",
-      "sys_party_host",
-      "sys_emulator_path",
-      "sys_ra_linked",
-      "sys_dual_pads",
-      "sys_fullscreen",
-      "sys_first_boot",
-    ];
-    const ordered = [
-      ...prefer.filter((id) => ids.includes(id)),
-      ...ids.filter((id) => !prefer.includes(id)),
-    ];
-    return ordered.slice(0, 6);
+    return ids
+      .map((id) => medalById(id))
+      .filter((m): m is NonNullable<typeof m> => Boolean(m))
+      .filter((m) => m.unlock_type === "game")
+      .slice(0, 8)
+      .map((m) => m.id);
   }, [unlockedMedalIds, userId]);
 
   useEffect(() => {
@@ -121,14 +124,13 @@ export default function GameDetailScreen({
   }, [userId, game.id]);
 
   useEffect(() => {
-    setActiveShot(0);
+    setFailedShots(new Set());
   }, [game.id]);
 
   // Quiet background: cover / banner / RA / Worker metadata.
   useEffect(() => {
-    const needsCover = game.customCoverOverride
-      ? false
-      : !game.coverArtUrl;
+    const needsCover = game.customCoverOverride ? false : !game.coverArtUrl;
+    const shotCount = normalizeMediaUrls(game.screenshotUrls, 8).length;
     const needs =
       needsCover ||
       !game.bannerArtUrl ||
@@ -138,7 +140,7 @@ export default function GameDetailScreen({
         !game.genre &&
         !game.year &&
         !game.description) ||
-      !(game.screenshotUrls && game.screenshotUrls.length);
+      shotCount < 3;
     if (!needs) return;
     void window.retroConsole?.library?.queueScrape?.(game.id);
   }, [
@@ -167,6 +169,16 @@ export default function GameDetailScreen({
     }
   }
 
+  function onShotError(url: string, el: HTMLImageElement) {
+    hideBrokenImage(el);
+    setFailedShots((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  }
+
   return (
     <div className="game-hero game-hero--cinematic animate-fade-up">
       <div
@@ -177,7 +189,7 @@ export default function GameDetailScreen({
       <div className="game-hero-scrim" aria-hidden />
       <div className="game-hero-vignette" aria-hidden />
 
-      <div className="game-hero-content">
+      <div className="game-hero-content game-hero-content--wide">
         <button
           type="button"
           className="console-ghost-btn mb-5"
@@ -190,7 +202,19 @@ export default function GameDetailScreen({
         <div className="game-detail game-detail--hub">
           <div className="game-detail-art" aria-hidden>
             {game.coverArtUrl ? (
-              <img src={game.coverArtUrl} alt="" />
+              <>
+                <img
+                  className="game-detail-art-blur"
+                  src={game.coverArtUrl}
+                  alt=""
+                  aria-hidden
+                />
+                <img
+                  className="game-detail-art-contain"
+                  src={game.coverArtUrl}
+                  alt=""
+                />
+              </>
             ) : (
               <div className="game-detail-placeholder">
                 <span>{game.extension.toUpperCase()}</span>
@@ -289,109 +313,127 @@ export default function GameDetailScreen({
           </div>
         </div>
 
-        {shots.length > 0 ? (
-          <section className="game-detail-shots" aria-label="Screenshots">
-            <h2 className="game-detail-section-label">Screenshots</h2>
-            <div className="game-detail-shots-feature">
-              <img src={shots[activeShot] || shots[0]} alt="" />
-            </div>
-            {shots.length > 1 ? (
-              <ul className="game-detail-shots-rail">
-                {shots.map((url, i) => (
-                  <li key={`${url}-${i}`}>
-                    <button
-                      type="button"
-                      className={`game-detail-shot-thumb${i === activeShot ? " is-active" : ""}`}
-                      data-console-focus={`detail-shot-${i}`}
-                      onClick={() => setActiveShot(i)}
-                      aria-label={`Screenshot ${i + 1}`}
-                      aria-pressed={i === activeShot}
+        <div className="game-detail-body-grid">
+          <div className="game-detail-body-main">
+            {shots.length > 0 ? (
+              <section className="game-detail-shots" aria-label="Screenshots">
+                <h2 className="game-detail-section-label">Screenshots</h2>
+                <div
+                  className={`game-detail-shots-pair${featureShots.length < 2 ? " is-single" : ""}`}
+                >
+                  {featureShots.map((url, i) => (
+                    <div
+                      key={`feature-${url}-${i}`}
+                      className="game-detail-shot-frame"
                     >
-                      <img src={url} alt="" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </section>
-        ) : null}
-
-        <div className="game-detail-lower">
-          <section className="game-detail-card" aria-label="Game details">
-            <h2 className="game-detail-section-label">Details</h2>
-            <ul className="game-detail-meta" aria-label="Game info">
-              {game.developer ? (
-                <li>
-                  <span className="game-detail-meta-label">Developer</span>
-                  <span>{game.developer}</span>
-                </li>
-              ) : null}
-              {game.publisher ? (
-                <li>
-                  <span className="game-detail-meta-label">Publisher</span>
-                  <span>{game.publisher}</span>
-                </li>
-              ) : null}
-              {game.genre ? (
-                <li>
-                  <span className="game-detail-meta-label">Genre</span>
-                  <span>{game.genre}</span>
-                </li>
-              ) : null}
-              {game.year ? (
-                <li>
-                  <span className="game-detail-meta-label">Year</span>
-                  <span>{game.year}</span>
-                </li>
-              ) : null}
-              <li>
-                <span className="game-detail-meta-label">Last played</span>
-                <span>{formatRelative(game.lastPlayedAt)}</span>
-              </li>
-              {game.raGameId != null ? (
-                <li>
-                  <span className="game-detail-meta-label">RA</span>
-                  <span className="font-mono">{game.raGameId}</span>
-                </li>
-              ) : null}
-            </ul>
-            {game.description ? (
-              <p className="game-detail-synopsis">{game.description}</p>
-            ) : (
-              <p className="game-detail-meta-empty">
-                Synopsis fills in when metadata is available offline or from the
-                shared Worker.
-              </p>
-            )}
-          </section>
-
-          <section className="game-detail-medals" aria-label="Medals">
-            <h2 className="game-detail-section-label">Medals</h2>
-            {medalIds.length > 0 ? (
-              <ul className="game-detail-medals-row">
-                {medalIds.map((id) => {
-                  const medal = medalById(id) ?? SYSTEM_MEDALS_SEED.find((m) => m.id === id);
-                  if (!medal) return null;
-                  return (
-                    <li key={id} title={medal.title}>
-                      <MedalBadge
-                        medalId={medal.id}
-                        iconName={medal.icon_name}
-                        tier={medal.tier}
-                        size={22}
+                      <p className="game-detail-shot-caption">
+                        {i === 0 ? "In-Game" : "Title Screen"}
+                      </p>
+                      <img
+                        src={url}
+                        alt=""
+                        onError={(e) => onShotError(url, e.currentTarget)}
                       />
-                      <span className="game-detail-medal-title">{medal.title}</span>
-                    </li>
-                  );
-                })}
+                    </div>
+                  ))}
+                </div>
+                {railShots.length > 2 ? (
+                  <ul className="game-detail-shots-rail">
+                    {railShots.map((url, i) => (
+                      <li key={`${url}-${i}`}>
+                        <div
+                          className="game-detail-shot-thumb"
+                          aria-label={`Screenshot ${i + 1}`}
+                        >
+                          <img
+                            src={url}
+                            alt=""
+                            onError={(e) => onShotError(url, e.currentTarget)}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            ) : null}
+
+            <section className="game-detail-overview" aria-label="Overview">
+              <h2 className="game-detail-section-label">Overview</h2>
+              {game.description ? (
+                <p className="game-detail-synopsis game-detail-synopsis--open">
+                  {game.description}
+                </p>
+              ) : (
+                <p className="game-detail-meta-empty">No synopsis yet.</p>
+              )}
+            </section>
+          </div>
+
+          <aside className="game-detail-body-side">
+            <section className="game-detail-card" aria-label="Game details">
+              <h2 className="game-detail-section-label">Details</h2>
+              <ul className="game-detail-meta" aria-label="Game info">
+                {game.developer ? (
+                  <li>
+                    <span className="game-detail-meta-label">Developer</span>
+                    <span>{game.developer}</span>
+                  </li>
+                ) : null}
+                {game.publisher ? (
+                  <li>
+                    <span className="game-detail-meta-label">Publisher</span>
+                    <span>{game.publisher}</span>
+                  </li>
+                ) : null}
+                {game.genre ? (
+                  <li>
+                    <span className="game-detail-meta-label">Genre</span>
+                    <span>{game.genre}</span>
+                  </li>
+                ) : null}
+                {game.year ? (
+                  <li>
+                    <span className="game-detail-meta-label">Year</span>
+                    <span>{game.year}</span>
+                  </li>
+                ) : null}
+                <li>
+                  <span className="game-detail-meta-label">Last played</span>
+                  <span>{formatRelative(game.lastPlayedAt)}</span>
+                </li>
               </ul>
-            ) : (
-              <p className="game-detail-meta-empty">
-                Unlock system Medals as you play, host parties, and build your
-                library.
-              </p>
-            )}
-          </section>
+            </section>
+
+            <section className="game-detail-medals" aria-label="Game Medals">
+              <h2 className="game-detail-section-label">Game Medals</h2>
+              {medalIds.length > 0 ? (
+                <ul className="game-detail-medals-row">
+                  {medalIds.map((id) => {
+                    const medal = medalById(id);
+                    if (!medal) return null;
+                    return (
+                      <li key={id} title={medal.title}>
+                        <MedalBadge
+                          medalId={medal.id}
+                          iconName={medal.icon_name}
+                          tier={medal.tier}
+                          size={22}
+                        />
+                        <span className="game-detail-medal-title">
+                          {medal.title}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="game-detail-meta-empty">
+                  No game Medals unlocked yet
+                </p>
+              )}
+            </section>
+          </aside>
         </div>
 
         <details

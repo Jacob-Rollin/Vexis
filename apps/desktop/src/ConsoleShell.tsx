@@ -1267,6 +1267,18 @@ export default function ConsoleShell({
       }
       setHint(`Selected ${t.id}`);
     },
+    // Friends list: Right from a hovered/focused player → Write a message.
+    onDirection: (direction, from) => {
+      if (
+        direction === "right" &&
+        friendsPageActive &&
+        friendsPanelTab === "friends" &&
+        friendsFocusCtx === "list" &&
+        from.id.startsWith("friends-row-")
+      ) {
+        return "friends-chat-compose";
+      }
+    },
     onBack: () => {
       // OSK owns B while open (dismiss only). After close, oskBackArmedRef
       // blocks residual B from navigating Back / leaving Friends / Home.

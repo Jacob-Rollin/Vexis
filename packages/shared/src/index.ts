@@ -282,6 +282,9 @@ export {
   emptyGameMetadata,
   gameMetadataQuery,
   gameMetadataUrl,
+  normalizeMediaUrls,
+  raMediaUrl,
+  raSiteUrl,
 } from "./roms/gameMetadata";
 export type {
   GameMetadataRequest,

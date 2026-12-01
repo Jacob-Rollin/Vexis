@@ -6,6 +6,7 @@ import {
   cleanRomTitle,
   looksLikeDumpTitle,
 } from "@retro-gaming/shared/roms/cleanTitle";
+import { normalizeMediaUrls } from "@retro-gaming/shared/roms/gameMetadata";
 import {
   cacheRemoteBanner,
   cacheRemoteCover,
@@ -253,11 +254,12 @@ function emptyMeta(): Pick<
 }
 
 function normalizeGame(g: LocalGame): LocalGame {
-  const shots = Array.isArray((g as LocalGame).screenshotUrls)
-    ? (g as LocalGame).screenshotUrls.filter(
-        (u) => typeof u === "string" && /^https?:\/\//i.test(u),
-      )
-    : [];
+  const shots = normalizeMediaUrls(
+    Array.isArray((g as LocalGame).screenshotUrls)
+      ? (g as LocalGame).screenshotUrls
+      : [],
+    8,
+  );
   return {
     ...g,
     contentCrc32: g.contentCrc32 ?? null,
@@ -275,7 +277,7 @@ function normalizeGame(g: LocalGame): LocalGame {
     description: g.description ?? null,
     metadataSource: g.metadataSource ?? null,
     customCoverOverride: Boolean(g.customCoverOverride),
-    screenshotUrls: shots.slice(0, 8),
+    screenshotUrls: shots,
   };
 }
 
@@ -653,11 +655,18 @@ export async function enrichGameMedia(
       if (game.raGameId == null && workerMeta.raGameId != null) {
         patch.raGameId = workerMeta.raGameId;
       }
-      if (
-        workerMeta.screenshots.length > 0 &&
-        (!game.screenshotUrls || game.screenshotUrls.length === 0)
-      ) {
-        patch.screenshotUrls = workerMeta.screenshots.slice(0, 8);
+      if (workerMeta.screenshots.length > 0) {
+        const healed = normalizeMediaUrls(workerMeta.screenshots, 8);
+        const existing = normalizeMediaUrls(game.screenshotUrls, 8);
+        // Refresh when empty or still under the ≥3 gallery target.
+        if (healed.length > 0 && (existing.length === 0 || existing.length < 3)) {
+          patch.screenshotUrls = healed;
+        } else if (
+          healed.length > existing.length &&
+          existing.every((u, i) => u === healed[i])
+        ) {
+          patch.screenshotUrls = healed;
+        }
       }
       if (workerMeta.sources.length) {
         const src = `worker:${workerMeta.sources.join("+")}`;
