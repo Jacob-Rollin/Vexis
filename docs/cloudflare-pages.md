@@ -19,6 +19,8 @@ CLI (from `apps/web`): `npx wrangler secret put <NAME> --config wrangler.toml`.
 
 Do **not** use Workers for Platforms. Do **not** put these in Build variables or `NEXT_PUBLIC_*`. Optional KV binding: `METADATA_CACHE`.
 
+`run_worker_first = ["/api/*"]` is required so browser address-bar navigations to `/api/health` hit the Worker. Without it, Firefox/Chrome send `Sec-Fetch-Mode: navigate` and Cloudflare serves the static Next **Signal lost** 404 while `curl` still returns JSON.
+
 Repo: https://github.com/Jacob-Rollin/vexis
 
 ---
