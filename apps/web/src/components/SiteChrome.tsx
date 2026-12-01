@@ -22,6 +22,7 @@ type NavKey =
   | "profile"
   | "medals"
   | "multiplayer"
+  | "messages"
   | "setup"
   | "none";
 
@@ -41,6 +42,7 @@ type LoadState = "loading" | "ready";
 const PRIMARY_LINKS: { href: string; label: string; key: NavKey }[] = [
   { href: "/medals", label: "Medals & VX", key: "medals" },
   { href: "/multiplayer", label: "Multiplayer", key: "multiplayer" },
+  { href: "/messages", label: "Messages", key: "messages" },
   { href: "/setup", label: "Setup Guide", key: "setup" },
   { href: "/updates", label: "Updates", key: "updates" },
 ];

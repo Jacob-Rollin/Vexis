@@ -273,7 +273,6 @@ export default function ProfileView({ username }: Props) {
   const [shareToast, setShareToast] = useState(false);
   const [friendTagHint, setFriendTagHint] = useState<string | null>(null);
   const [friendAction, setFriendAction] = useState<string | null>(null);
-  const [messageStub, setMessageStub] = useState(false);
   const [bannerTheme, setBannerTheme] =
     useState<ProfileBannerThemeId>("indigo-horizon");
   const [favoriteSystem, setFavoriteSystem] = useState<string | null>(null);
@@ -1118,13 +1117,14 @@ export default function ProfileView({ username }: Props) {
                         Add Friend
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="profile-ghost-btn"
-                      onClick={() => setMessageStub(true)}
-                    >
-                      Message
-                    </button>
+                    {profile ? (
+                      <Link
+                        href={`/messages?peer=${encodeURIComponent(profile.id)}`}
+                        className="profile-ghost-btn"
+                      >
+                        Message
+                      </Link>
+                    ) : null}
                   </>
                 ) : (
                   <Link href="/" className="vx-cta">
@@ -1132,14 +1132,11 @@ export default function ProfileView({ username }: Props) {
                   </Link>
                 )}
               </div>
-              {(shareHint || friendAction || messageStub || error) && (
+              {(shareHint || friendAction || error) && (
                 <p className="mt-3 text-sm text-[#A5B4FC]" role="status">
                   {error ? <span className="text-[#FF4D6A]">{error}</span> : null}
                   {!shareToast ? shareHint : null}
                   {friendAction}
-                  {messageStub
-                    ? " Messaging opens in the desktop companion for now."
-                    : null}
                 </p>
               )}
             </div>
@@ -1980,6 +1977,7 @@ export default function ProfileView({ username }: Props) {
                               current_console: null,
                               stale: false,
                             };
+                        const messageHref = `/messages?peer=${encodeURIComponent(f.peerUserId)}`;
                         const row = (
                           <>
                             <VexisAvatar
@@ -2013,13 +2011,23 @@ export default function ProfileView({ username }: Props) {
                         );
                         return (
                           <li key={f.friendship.id}>
-                            {href ? (
-                              <Link href={href} className="profile-friend-row">
-                                {row}
-                              </Link>
-                            ) : (
-                              <div className="profile-friend-row">{row}</div>
-                            )}
+                            <div className="profile-friend-row-wrap">
+                              {href ? (
+                                <Link href={href} className="profile-friend-row">
+                                  {row}
+                                </Link>
+                              ) : (
+                                <div className="profile-friend-row">{row}</div>
+                              )}
+                              {isOwn ? (
+                                <Link
+                                  href={messageHref}
+                                  className="profile-friend-message"
+                                >
+                                  Message
+                                </Link>
+                              ) : null}
+                            </div>
                           </li>
                         );
                       })}
