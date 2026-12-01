@@ -1155,6 +1155,28 @@ export default function ConsoleShell({
     return () => window.clearTimeout(t);
   }, [systemOpen]);
 
+  /**
+   * After OSK closes, suppress shell B briefly so residual Circle/B from
+   * dismiss cannot leave Friends, change tabs, or go Home. While OSK is open
+   * the shell pad loop is already disabled (`overlaysBlockPad`).
+   */
+  const oskBackArmedRef = useRef(true);
+  const wasOskOpenRef = useRef(false);
+  useEffect(() => {
+    if (oskTarget) {
+      wasOskOpenRef.current = true;
+      oskBackArmedRef.current = false;
+      return;
+    }
+    if (!wasOskOpenRef.current) return;
+    wasOskOpenRef.current = false;
+    oskBackArmedRef.current = false;
+    const t = window.setTimeout(() => {
+      oskBackArmedRef.current = true;
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [oskTarget]);
+
   const primaryTabsActive =
     !oskTarget &&
     !systemOpen &&
@@ -1223,7 +1245,9 @@ export default function ConsoleShell({
       setHint(`Selected ${t.id}`);
     },
     onBack: () => {
-      if (wizardOpen || oskTarget) return;
+      // OSK owns B while open (dismiss only). After close, oskBackArmedRef
+      // blocks residual B from navigating Back / leaving Friends / Home.
+      if (wizardOpen || oskTarget || !oskBackArmedRef.current) return false;
       // B already plays "back" in useGamepadNavigation — don't stack close cues.
       if (systemOpen) {
         closeSystemMenu();

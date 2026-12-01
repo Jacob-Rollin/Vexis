@@ -348,7 +348,12 @@ export default function OnScreenKeyboard({
       // Suppress residual A from opening the bio field (was prefilling `1`).
       if (!confirmArmedRef.current) return false;
     },
-    onBack: () => onCloseRef.current(),
+    // B / ○ — dismiss OSK only. Shell pad is disabled while we are mounted;
+    // ConsoleShell also suppresses residual B after close so Back/Friends/Home
+    // never fire from the same press.
+    onBack: () => {
+      onCloseRef.current();
+    },
     // X / □ — single backspace; hold accelerate handled in pad poll below.
     onFaceWest: () => doBackspace(),
     // Y / △ — space (Steam BPM).

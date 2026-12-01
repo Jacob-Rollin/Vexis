@@ -51,8 +51,12 @@ export type UseGamepadNavigationOptions = {
     target: GamepadFocusTarget,
     index: number,
   ) => void | boolean;
-  /** Called when B / back is pressed. */
-  onBack?: () => void;
+  /**
+   * Called when B / back is pressed.
+   * Return `false` to consume the press without the default back SFX
+   * (e.g. residual B after OSK dismiss — no navigation, no cue).
+   */
+  onBack?: () => void | boolean;
   /**
    * Called when the system Guide / PS button is pressed (buttons[16]),
    * or Y / Triangle as a fallback when the OS hides the Guide button
@@ -485,6 +489,14 @@ export function useGamepadNavigation(
     window.addEventListener("gamepadconnected", onConnect);
     window.addEventListener("gamepaddisconnected", onDisconnect);
 
+    // Adopt currently held buttons as "already pressed" so re-enabling after an
+    // overlay (OSK, wizard, update prompt) does not treat residual B/A/X as a
+    // fresh rising edge — e.g. B dismissing the OSK must not also navigate Back.
+    const padsAtEnable = navigator.getGamepads?.() ?? [];
+    const padAtEnable =
+      Array.from(padsAtEnable).find((p) => p != null) ?? null;
+    prevRef.current = padAtEnable ? readPad(padAtEnable) : emptyPad();
+
     let raf = 0;
 
     const moveIndex = (delta: number, action: GamepadAction) => {
@@ -594,8 +606,9 @@ export function useGamepadNavigation(
         // Back / Guide / shoulders: rising edge only (no hold-repeat).
         if (state.back && !prevRef.current.back) {
           setLastAction("back");
-          if (uiSfxRef.current) playUiSfx("back");
-          onBackRef.current?.();
+          const backResult = onBackRef.current?.();
+          // `false` = consumed (e.g. OSK residual suppress) — no back SFX.
+          if (backResult !== false && uiSfxRef.current) playUiSfx("back");
         }
         if (state.guide && !prevRef.current.guide) {
           setLastAction("guide");
