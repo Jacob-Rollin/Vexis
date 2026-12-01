@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  AVATAR_SILHOUETTE_SRC,
   cancelFriendRequest,
   formatSocialError,
   listDirectMessages,
@@ -1350,8 +1351,9 @@ function FriendCard({
           alt=""
           onError={(e) => {
             const el = e.currentTarget;
-            const fallback = friendAvatarSrc("/avatars/avatar-01.png");
-            if (el.src !== fallback) el.src = fallback;
+            if (el.dataset.avatarFallback === "1") return;
+            el.dataset.avatarFallback = "1";
+            el.src = AVATAR_SILHOUETTE_SRC;
           }}
         />
       </div>

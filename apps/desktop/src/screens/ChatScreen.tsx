@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  AVATAR_SILHOUETTE_SRC,
   formatSocialError,
   listDirectMessages,
   listFriends,
@@ -164,10 +165,9 @@ export default function ChatScreen({
                       alt=""
                       onError={(e) => {
                         const el = e.currentTarget;
-                        const fallback = friendAvatarSrc(
-                          "/avatars/avatar-01.png",
-                        );
-                        if (el.src !== fallback) el.src = fallback;
+                        if (el.dataset.avatarFallback === "1") return;
+                        el.dataset.avatarFallback = "1";
+                        el.src = AVATAR_SILHOUETTE_SRC;
                       }}
                     />
                   </span>

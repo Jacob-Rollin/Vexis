@@ -5,6 +5,7 @@ import {
   canonicalPoolAvatarSrc,
   extractPoolAvatarSrc,
   isFileProtocolRenderer,
+  poolSrcFromLegacyUploadName,
   renderableAvatarSrc,
   resolveAvatarSrc,
 } from "./resolveAvatarSrc.ts";
@@ -69,6 +70,21 @@ describe("extractPoolAvatarSrc", () => {
     assert.equal(extractPoolAvatarSrc("avatar-09"), "/avatars/avatar-09.png");
     assert.equal(extractPoolAvatarSrc("09"), "/avatars/avatar-09.png");
     assert.equal(extractPoolAvatarSrc(null), null);
+    assert.equal(
+      extractPoolAvatarSrc("vexis-avatar-06.png"),
+      "/avatars/avatar-06.png",
+    );
+  });
+});
+
+describe("poolSrcFromLegacyUploadName", () => {
+  it("maps old pool Storage filenames only", () => {
+    assert.equal(
+      poolSrcFromLegacyUploadName("vexis-avatar-32.png"),
+      "/avatars/avatar-32.png",
+    );
+    assert.equal(poolSrcFromLegacyUploadName("crop.webp"), null);
+    assert.equal(poolSrcFromLegacyUploadName("avatar-11.png"), null);
   });
 });
 

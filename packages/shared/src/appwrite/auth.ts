@@ -1,7 +1,10 @@
 import { ID, Permission, Query, Role, type Models } from "appwrite";
 import type { AppwriteClients } from "./client";
 import { APPWRITE_BUCKETS, APPWRITE_COLLECTIONS } from "./constants";
-import { resolveAvatarSrc } from "../avatars/resolveAvatarSrc";
+import {
+  poolSrcFromLegacyUploadName,
+  resolveAvatarSrc,
+} from "../avatars/resolveAvatarSrc";
 import type { Profile, ProfileStatus } from "../types";
 
 /**
@@ -47,6 +50,34 @@ export async function ensureAvatarFilePublic(
     ]);
   } catch {
     /* not owner / already public / missing */
+  }
+}
+
+/**
+ * Rewrite legacy pool-to-Storage uploads (`vexis-avatar-NN.png`) back to the
+ * canonical `/avatars/avatar-NN.png` path so friends list / profile / website
+ * all show the same neon pool portrait (not a frozen Storage snapshot).
+ * Custom WebP crops are left on Storage. Best-effort — owner session only.
+ */
+export async function healLegacyPoolAvatarUpload(
+  clients: AppwriteClients,
+  profile: Profile,
+): Promise<Profile> {
+  const ref = parseAvatarStorageRef(profile.avatar_url);
+  if (!ref || ref.bucketId !== APPWRITE_BUCKETS.avatars) return profile;
+  try {
+    const file = await clients.storage.getFile(ref.bucketId, ref.fileId);
+    const pool = poolSrcFromLegacyUploadName(file.name);
+    if (!pool || pool === profile.avatar_url) return profile;
+    const doc = await clients.databases.updateDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.profiles,
+      profile.id,
+      { avatar_url: pool },
+    );
+    return mapProfile(doc);
+  } catch {
+    return profile;
   }
 }
 
@@ -224,7 +255,7 @@ export async function getSession(
   clients: AppwriteClients,
 ): Promise<AuthSession> {
   const user = await clients.account.get();
-  const profile = await getProfileForCurrentUser(clients);
+  let profile = await getProfileForCurrentUser(clients);
   if (profile && profile.status === "offline") {
     try {
       await clients.databases.updateDocument(
@@ -239,8 +270,11 @@ export async function getSession(
     }
   }
   // Heal legacy private avatar files so mobile <img> loads succeed.
+  // Also rewrite old pool→Storage uploads to canonical /avatars paths so
+  // friends list matches the neon pool the owner selected (not a snapshot).
   if (profile?.avatar_url) {
     void ensureAvatarFilePublic(clients, profile.avatar_url);
+    profile = await healLegacyPoolAvatarUpload(clients, profile);
   }
   return { user, profile };
 }

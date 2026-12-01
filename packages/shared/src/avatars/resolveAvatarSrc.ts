@@ -49,9 +49,26 @@ export function canonicalPoolAvatarSrc(
 }
 
 /**
+ * Pool id from a legacy Storage upload filename (`vexis-avatar-06.png`).
+ * Old desktop/web pool picks uploaded the PNG via `avatarFileFromPool`; custom
+ * crop uploads are WebP with other names and must stay on Storage URLs.
+ */
+export function poolSrcFromLegacyUploadName(
+  fileName: string | null | undefined,
+): string | null {
+  if (fileName == null) return null;
+  const m = String(fileName)
+    .trim()
+    .match(/^vexis-avatar-(\d{1,2})\.png$/i);
+  if (!m?.[1]) return null;
+  return poolSrc(Number(m[1]));
+}
+
+/**
  * If `raw` clearly names a pool portrait (`avatar-22`, `./avatars/avatar-22.png`,
  * `file://…/avatar-22.png`), return the canonical public path.
- * Appwrite Storage URLs are never remapped (custom uploads).
+ * Appwrite Storage URLs are never remapped here (need file metadata — see
+ * `healLegacyPoolAvatarUpload` in auth).
  */
 export function extractPoolAvatarSrc(
   raw: string | null | undefined,
@@ -60,6 +77,8 @@ export function extractPoolAvatarSrc(
   const s = String(raw).trim();
   if (!s) return null;
   if (/\/storage\/buckets\//i.test(s)) return null;
+  const fromLegacyName = poolSrcFromLegacyUploadName(s);
+  if (fromLegacyName) return fromLegacyName;
   const m = s.match(/avatar-?(\d{1,2})(?:\.png)?/i);
   if (!m?.[1]) {
     const digits = s.match(/^(\d{1,2})$/);
