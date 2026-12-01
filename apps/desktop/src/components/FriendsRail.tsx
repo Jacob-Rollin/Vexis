@@ -235,7 +235,7 @@ export default function FriendsRail({
                         onClick={() => onRespond(row.friendship.id, "blocked")}
                         disabled={busy}
                       >
-                        Block
+                        Deny
                       </button>
                     </div>
                   </div>

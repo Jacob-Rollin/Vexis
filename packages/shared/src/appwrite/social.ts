@@ -1,4 +1,4 @@
-import { ID, Query, type Models } from "appwrite";
+import { ID, Permission, Query, Role, type Models } from "appwrite";
 import type { AppwriteClients } from "./client";
 import { APPWRITE_COLLECTIONS } from "./constants";
 import type {
@@ -23,6 +23,48 @@ import {
   generateNetplayPassword,
   sanitizeNetplayNick,
 } from "../netplay";
+
+/**
+ * Document-security ACL for a two-party social row.
+ * createDocument defaults to creator-only — without these, the other user
+ * cannot list or update the doc (friend Accept / party invite Accept).
+ */
+function dualPartyPermissions(userA: string, userB: string): string[] {
+  const a = userA.trim();
+  const b = userB.trim();
+  if (!a || !b) return [];
+  return [
+    Permission.read(Role.user(a)),
+    Permission.read(Role.user(b)),
+    Permission.update(Role.user(a)),
+    Permission.update(Role.user(b)),
+    Permission.delete(Role.user(a)),
+    Permission.delete(Role.user(b)),
+  ];
+}
+
+/** Best-effort: grant requester + addressee read/update/delete on a friendship. */
+async function ensureFriendshipPermissions(
+  clients: AppwriteClients,
+  friendship: Friendship,
+): Promise<void> {
+  const perms = dualPartyPermissions(
+    friendship.requester_id,
+    friendship.addressee_id,
+  );
+  if (perms.length === 0) return;
+  try {
+    await clients.databases.updateDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.friendships,
+      friendship.id,
+      {},
+      perms,
+    );
+  } catch {
+    // Only a party with update can heal; ignore when offline / unauthorized.
+  }
+}
 
 type ProfileDoc = Models.Document & {
   user_id?: string;
@@ -579,10 +621,27 @@ export async function listFriends(
     ),
   ]);
 
-  const friendships = [
-    ...asRequester.documents.map(mapFriendship),
-    ...asAddressee.documents.map(mapFriendship),
-  ].filter((f) => f.status === "accepted" || f.status === "pending");
+  // Deduplicate if a doc matched both queries (should not happen).
+  const byId = new Map<string, Friendship>();
+  for (const doc of [
+    ...asRequester.documents,
+    ...asAddressee.documents,
+  ]) {
+    const f = mapFriendship(doc);
+    if (!byId.has(f.id)) byId.set(f.id, f);
+  }
+  const friendships = [...byId.values()].filter(
+    (f) => f.status === "accepted" || f.status === "pending",
+  );
+
+  // Heal creator-only ACLs on outgoing pending so the addressee can Accept.
+  await Promise.all(
+    friendships
+      .filter(
+        (f) => f.status === "pending" && f.requester_id === userId,
+      )
+      .map((f) => ensureFriendshipPermissions(clients, f)),
+  );
 
   const peerIds = friendships.map((f) =>
     f.requester_id === userId ? f.addressee_id : f.requester_id,
@@ -657,7 +716,8 @@ export async function sendFriendRequest(
     if (existing.status === "blocked") {
       throw new Error("Unable to send a friend request to this player.");
     }
-    // pending — return the existing row (outgoing or incoming).
+    // pending — heal dual-party ACL (legacy creator-only docs) then reuse.
+    await ensureFriendshipPermissions(clients, existing);
     return existing;
   }
 
@@ -670,6 +730,7 @@ export async function sendFriendRequest(
       addressee_id: peer.id,
       status: "pending",
     },
+    dualPartyPermissions(requesterId, peer.id),
   );
   return mapFriendship(doc);
 }
@@ -679,6 +740,21 @@ export async function respondToFriendRequest(
   friendshipId: string,
   status: Extract<FriendshipStatus, "accepted" | "blocked">,
 ): Promise<Friendship> {
+  const existing = await clients.databases.getDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.friendships,
+    friendshipId,
+  );
+  const friendship = mapFriendship(existing);
+  if (friendship.status !== "pending") {
+    throw new Error("Only pending friend requests can be updated.");
+  }
+  // Addressee Accept / Deny only — sender uses cancelFriendRequest.
+  const me = await clients.account.get();
+  if (friendship.addressee_id !== me.$id) {
+    throw new Error("Only the recipient can accept or deny this request.");
+  }
+
   const doc = await clients.databases.updateDocument(
     clients.databaseId,
     APPWRITE_COLLECTIONS.friendships,
@@ -790,6 +866,7 @@ export async function sendDirectMessage(
       receiver_id: receiverId,
       body: trimmed.slice(0, 4096),
     },
+    dualPartyPermissions(senderId, receiverId),
   );
   return mapMessage(doc);
 }
@@ -1009,6 +1086,8 @@ export async function sendSessionInvite(
     // Collection may be mid-migrate — continue with create.
   }
 
+  const partyPerms = dualPartyPermissions(input.hostId, input.inviteeId);
+
   const inviteDoc = await clients.databases.createDocument(
     clients.databaseId,
     APPWRITE_COLLECTIONS.session_invites,
@@ -1020,6 +1099,7 @@ export async function sendSessionInvite(
       status: "pending",
       body,
     },
+    partyPerms,
   );
   const invite = mapSessionInvite(inviteDoc);
 
@@ -1034,6 +1114,7 @@ export async function sendSessionInvite(
       session_invite_id: invite.id,
       body,
     },
+    partyPerms,
   );
   const message = mapMessage(messageDoc);
 

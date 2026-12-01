@@ -384,7 +384,7 @@ export default function FriendsChatPanel({
                               onRespond(row.friendship.id, "blocked")
                             }
                           >
-                            Block
+                            Deny
                           </button>
                         </div>
                       }
