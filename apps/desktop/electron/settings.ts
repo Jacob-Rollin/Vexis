@@ -33,8 +33,9 @@ export type DesktopSettings = {
   uiVolume: number;
   /**
    * When true (default), Vexis best-effort owns the Xbox Guide button while the
-   * shell is open: reclaim focus if Steam/Game Bar steals it, open Quick Access.
-   * Controllers → Vexis owns Guide. Does not override OS reservations.
+   * shell is open: XInputGetStateEx + suppress controller→Game Bar nexus,
+   * reclaim focus if Steam steals it, open System / in-game overlay.
+   * Controllers → Vexis owns Guide.
    */
   vexisOwnsGuide: boolean;
 };
