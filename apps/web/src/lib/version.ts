@@ -2,7 +2,7 @@
  * Desktop release version — keep in sync with `apps/desktop/package.json`.
  * Used for eyebrow, download microcopy, and GitHub asset URLs.
  */
-export const VEXIS_DESKTOP_VERSION = "0.2.23" as const;
+export const VEXIS_DESKTOP_VERSION = "0.2.24" as const;
 
 /**
  * Windows download CTA target (shared by hero, SiteChrome, /updates, bottom CTA).
