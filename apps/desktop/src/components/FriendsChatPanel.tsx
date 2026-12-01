@@ -335,7 +335,33 @@ export default function FriendsChatPanel({
     tab,
   ]);
 
-  const selectFriend = useCallback((row: FriendRow) => {
+  /** Hover / D-pad focus — fill the right chat pane without stealing focus. */
+  const previewFriend = useCallback((row: FriendRow) => {
+    const label =
+      row.peer?.display_name ||
+      row.peer?.username ||
+      row.peerUserId.slice(0, 8);
+    setSelectedPeer((prev) => {
+      if (
+        prev?.id === row.peerUserId &&
+        prev.friendshipId === row.friendship.id
+      ) {
+        return prev;
+      }
+      return {
+        id: row.peerUserId,
+        label,
+        friendshipId: row.friendship.id,
+      };
+    });
+    setDraft("");
+    setNotice(null);
+    // Stay in list context so A/X open Options; Right then reaches compose.
+    setChatFocused(false);
+  }, []);
+
+  /** Options → Send Message / Message button — land on compose. */
+  const enterChat = useCallback((row: FriendRow) => {
     const label =
       row.peer?.display_name ||
       row.peer?.username ||
@@ -348,7 +374,7 @@ export default function FriendsChatPanel({
     setDraft("");
     setNotice(null);
     setChatFocused(true);
-    // Fill right chat pane and land focus on compose (Steam BPM select → chat).
+    setOptionsOpen(false);
     window.requestAnimationFrame(() => {
       panelRef.current
         ?.querySelector<HTMLElement>(
@@ -357,6 +383,11 @@ export default function FriendsChatPanel({
         ?.focus();
     });
   }, []);
+
+  const openFriendOptions = useCallback((row: FriendRow) => {
+    previewFriend(row);
+    setOptionsOpen(true);
+  }, [previewFriend]);
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
@@ -470,6 +501,13 @@ export default function FriendsChatPanel({
       setOptionsOpen(false);
       setChatFocused(true);
       onOpenChat?.(selectedPeer.id, selectedPeer.label);
+      window.requestAnimationFrame(() => {
+        panelRef.current
+          ?.querySelector<HTMLElement>(
+            '[data-console-focus="friends-chat-compose"]',
+          )
+          ?.focus();
+      });
       return;
     }
     if (action === "profile") {
@@ -721,7 +759,8 @@ export default function FriendsChatPanel({
                         key={row.friendship.id}
                         row={row}
                         selected={selected}
-                        onSelect={() => selectFriend(row)}
+                        onPreview={() => previewFriend(row)}
+                        onOpenOptions={() => openFriendOptions(row)}
                         focusId={`friends-row-${row.friendship.id}`}
                         trailing={
                           <div className="friends-chat-actions">
@@ -755,7 +794,7 @@ export default function FriendsChatPanel({
                               tabIndex={-1}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                selectFriend(row);
+                                enterChat(row);
                               }}
                             >
                               Message
@@ -1156,13 +1195,17 @@ function FriendCard({
   row,
   trailing,
   selected,
-  onSelect,
+  onPreview,
+  onOpenOptions,
   focusId,
 }: {
   row: FriendRow;
   trailing?: ReactNode;
   selected?: boolean;
-  onSelect?: () => void;
+  /** Focus / hover — populate chat pane immediately. */
+  onPreview?: () => void;
+  /** A / X / click — open Options popup. */
+  onOpenOptions?: () => void;
   focusId?: string;
 }) {
   const name =
@@ -1174,14 +1217,16 @@ function FriendCard({
       className={`friend-row ${selected ? "is-selected" : ""} ${focusId ? "console-focusable" : ""}`}
       data-console-focus={focusId}
       tabIndex={focusId ? 0 : undefined}
-      role={onSelect ? "button" : undefined}
-      onClick={onSelect}
+      role={onOpenOptions ? "button" : undefined}
+      onFocus={() => onPreview?.()}
+      onMouseEnter={() => onPreview?.()}
+      onClick={onOpenOptions}
       onKeyDown={
-        onSelect
+        onOpenOptions
           ? (e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                onSelect();
+                onOpenOptions();
               }
             }
           : undefined
