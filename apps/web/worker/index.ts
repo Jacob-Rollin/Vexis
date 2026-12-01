@@ -31,7 +31,7 @@ export interface Env {
 const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
 const UA = "Vexis/1.0 (worker; personal-library-metadata)";
 /** Bump when enrichment shape / sources change so stale KV misses refresh. */
-const CACHE_KEY_VERSION = "gm:v5";
+const CACHE_KEY_VERSION = "gm:v6";
 
 const LIBRETRO_REPO: Record<string, string> = {
   ".nes": "Nintendo_-_Nintendo_Entertainment_System",
@@ -214,10 +214,15 @@ async function tryLibretro(
   return null;
 }
 
+/**
+ * Libretro Named_Snaps are region-suffixed near-dupes (USA/Japan/Europe of the
+ * same title). Prefer a single best hit — blank → USA → World → Europe → Japan —
+ * rather than padding the gallery with regional clones.
+ */
 async function tryLibretroSnaps(
   title: string,
   extension: string,
-  limit = 4,
+  limit = 1,
 ): Promise<string[]> {
   const repo = LIBRETRO_REPO[extension.toLowerCase()];
   if (!repo) return [];
@@ -542,7 +547,8 @@ async function handleGameMetadata(
   // Art roles (do not cross-wire):
   //   cover  = true box art (RA ImageBoxArt → Libretro Named_Boxarts → SGDB grid → RA icon)
   //   banner = true wide hero/title (SGDB hero → Libretro Named_Titles → RA ImageTitle)
-  //   shots  = RA ImageIngame + Libretro Named_Snaps only
+  //   shots  = RA ImageIngame (+ Libretro Named_Snaps only when RA has none)
+  // RA Web API v1 exposes a single ImageIngame; the site Media Library is not public yet.
   let raBoxArt: string | null = null;
   let raIcon: string | null = null;
   let raTitleArt: string | null = null;
@@ -562,6 +568,11 @@ async function handleGameMetadata(
       if (ra.Released) {
         const y = String(ra.Released).match(/(19|20)\d{2}/);
         result.year = y ? y[0]! : String(ra.Released).slice(0, 16);
+      }
+      // Prefer short RA labels (e.g. Publisher "Nintendo") over Wikidata studio names.
+      if (!result.developer && publisher) {
+        result.developer = publisher;
+        sources.push("publisher-as-developer");
       }
       raBoxArt = raMediaUrl(ra.ImageBoxArt);
       raIcon = raMediaUrl(ra.ImageIcon);
@@ -593,8 +604,12 @@ async function handleGameMetadata(
       libretroBanner = await tryLibretro(title, extension, "Named_Titles");
       if (libretroBanner) sources.push("libretro-titles");
     }
-    libretroShots = await tryLibretroSnaps(title, extension);
-    if (libretroShots.length) sources.push("libretro-snaps");
+    // Skip Libretro snaps when RA already supplied ImageIngame — regional
+    // Named_Snaps (USA/Japan) are near-duplicate frames of the same scene.
+    if (!raShots.length) {
+      libretroShots = await tryLibretroSnaps(title, extension, 1);
+      if (libretroShots.length) sources.push("libretro-snaps");
+    }
   }
 
   // Cover: prefer real box art; SGDB 600x900 grid is Steam-cover style (after box sources).
@@ -602,7 +617,7 @@ async function handleGameMetadata(
   // Banner: prefer true hero; RA ImageTitle is title-screen fallback (not a Steam hero).
   result.bannerUrl = sgdbBanner || libretroBanner || raTitleArt;
 
-  // Screenshots: RA ImageIngame + Libretro Named_Snaps only (never SGDB heroes).
+  // Screenshots: RA ImageIngame first; Libretro only as fallback (never SGDB heroes).
   result.screenshots = mergeScreenshotUrls(raShots, libretroShots).filter(
     (url) => url !== result.coverUrl && url !== result.bannerUrl,
   );
@@ -610,7 +625,7 @@ async function handleGameMetadata(
     result.screenshots = mergeScreenshotUrls(raShots, libretroShots);
   }
 
-  // RA often leaves Developer blank (SM64). Wikidata P178 needs no CF secret.
+  // Wikidata only when RA (incl. publisher-as-developer) left text fields blank.
   // SGDB has no developer field; TheGamesDB would need a new Worker secret (skipped).
   if (
     title &&
@@ -637,12 +652,6 @@ async function handleGameMetadata(
       }
       if (used) sources.push("wikidata");
     }
-  }
-
-  // Last resort: first-party titles often only list publisher on RA.
-  if (!result.developer && result.publisher) {
-    result.developer = result.publisher;
-    sources.push("publisher-as-developer");
   }
 
   result.sources = sources;

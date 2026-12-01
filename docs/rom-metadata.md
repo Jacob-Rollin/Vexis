@@ -14,9 +14,9 @@ ROMs almost never embed developer / year / synopsis or cover art. Vexis matches 
 | 6 | Local hash index | `%APPDATA%/Vexis/metadata/hash-index.json` — OpenVGDB / libretro DAT–shaped |
 | 7 | Stub | Empty bundled index — no network required |
 
-Worker enrichment fills `developer` / `publisher` / `genre` / `year` / `raGameId` from RA `API_GetGameExtended` once an id is known (hash, query param, or title match). When RA leaves `developer` (or other text fields) blank, the Worker fills from **Wikidata** (no extra secret; P178/P123/P136/P577), then last-resort copies `publisher` → `developer` for first-party gaps.
+Worker enrichment fills `developer` / `publisher` / `genre` / `year` / `raGameId` from RA `API_GetGameExtended` once an id is known (hash, query param, or title match). Developer preference: RA `Developer` → short RA `Publisher` (e.g. “Nintendo”) → **Wikidata** P178 only if still blank (no extra secret; also P123/P136/P577 for other text fields).
 
-Art roles (no cross-wire): **cover** = RA `ImageBoxArt` → Libretro `Named_Boxarts` → SGDB 600×900 grid → RA icon; **banner** = SGDB hero → Libretro `Named_Titles` → RA `ImageTitle`; **screenshots** = RA `ImageIngame` + Libretro `Named_Snaps` only. `description` stays null for now (TGDB/IGDB later — needs Jacob’s pick + usually a new Worker secret).
+Art roles (no cross-wire): **cover** = RA `ImageBoxArt` → Libretro `Named_Boxarts` → SGDB 600×900 grid → RA icon; **banner** = SGDB hero → Libretro `Named_Titles` → RA `ImageTitle`; **screenshots** = RA `ImageIngame` first (Web API v1 exposes one shot; Media Library not public yet), else a single preferred Libretro `Named_Snaps` hit (no USA/Japan regional padding). `description` stays null for now (TGDB/IGDB later — needs Jacob’s pick + usually a new Worker secret).
 
 ## Worker secrets (Jacob)
 
