@@ -40,10 +40,13 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   }
 
   autoUpdater.autoDownload = false;
+  // App-quit path already installs silently (BaseUpdater.install(true, …)).
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
   autoUpdater.allowDowngrade = false;
   autoUpdater.channel = "latest";
+  // Keep differential NSIS downloads (needs *.blockmap on the GitHub Release).
+  autoUpdater.disableDifferentialDownload = false;
   // Unsigned Phase 1 dogfood — skip Authenticode publisher match (null = OK).
   if (autoUpdater instanceof NsisUpdater) {
     autoUpdater.verifyUpdateCodeSignature = async () => null;
@@ -102,7 +105,10 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
 
   ipcMain.handle("updater:install", () => {
     // Confirm happens in the renderer (controller-friendly toast).
-    autoUpdater.quitAndInstall(false, true);
+    // isSilent=true → NSIS /S (no assisted wizard UI). isForceRunAfter=true
+    // relaunches Vexis after the quiet update. Prior false/true showed the full
+    // oneClick:false installer pages on every in-app "Restart & install".
+    autoUpdater.quitAndInstall(true, true);
     return true;
   });
 
