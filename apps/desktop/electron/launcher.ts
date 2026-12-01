@@ -27,6 +27,7 @@ import {
   expandArgs,
   formatArgvForDisplay,
 } from "./launch-argv";
+import { injectSeamlessFlags } from "./seamless-session-cfg";
 import { loadSettings } from "./settings";
 import {
   findGameByContentHash,
@@ -36,6 +37,10 @@ import {
 } from "./library";
 
 export { expandArgs, formatArgvForDisplay } from "./launch-argv";
+export {
+  injectSeamlessFlags,
+  stripExclusiveFullscreenFlags,
+} from "./seamless-session-cfg";
 
 /** How long we wait to see if RetroArch exits immediately (silent failure). */
 const STABLE_MS = 1800;
@@ -219,36 +224,6 @@ export async function quitActiveEmulator(
 function isLegacyDefaultArgs(args: string): boolean {
   const t = args.trim();
   return t.length === 0 || t === LEGACY_DEFAULT_ARGS || t === "{rom}";
-}
-
-function injectSeamlessFlags(
-  args: string[],
-  emulatorPath: string,
-  appendConfigPath: string | null,
-): string[] {
-  if (!isRetroArchPath(emulatorPath)) return args;
-
-  const next = [...args];
-
-  // Prefer session appendconfig for fullscreen (windowed/borderless) instead of
-  // CLI `-f`, which can force exclusive fullscreen and race HDMI audio init
-  // before video_windowed_fullscreen from --appendconfig applies.
-  if (appendConfigPath) {
-    const hasAppend = next.some(
-      (a) => a === "--appendconfig" || a.startsWith("--appendconfig="),
-    );
-    if (!hasAppend) {
-      next.push("--appendconfig", appendConfigPath);
-    }
-  } else {
-    const hasFullscreen = next.some(
-      (a) => a === "-f" || a === "--fullscreen",
-    );
-    if (!hasFullscreen) {
-      next.unshift("-f");
-    }
-  }
-  return next;
 }
 
 function absoluteExistingPath(p: string | null | undefined): string | null {

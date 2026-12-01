@@ -76,6 +76,7 @@ export function writeSeamlessAppendConfig(
 
   const body = buildSeamlessSessionCfgBody({
     extra: extra || undefined,
+    platform: process.platform,
   });
   fs.writeFileSync(file, body, "utf8");
   return file;
