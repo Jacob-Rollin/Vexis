@@ -1,0 +1,36 @@
+name: Desktop
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Typecheck + unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Shared/desktop unit tests use `node --experimental-strip-types`
+          # (Node 22+). Node 20 rejects the flag with exit 9.
+          node-version: "22"
+          cache: pnpm
+      - name: Install desktop workspace
+        run: pnpm install --filter @retro-gaming/desktop...
+      - name: Typecheck shared + desktop
+        run: |
+          pnpm --filter @retro-gaming/shared typecheck
+          pnpm --filter @retro-gaming/desktop typecheck
+      - name: Unit tests
+        run: |
+          pnpm --filter @retro-gaming/shared test
+          pnpm --filter @retro-gaming/desktop test

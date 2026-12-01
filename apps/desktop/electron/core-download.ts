@@ -282,7 +282,16 @@ async function downloadOneCore(
       });
     }
 
-    const corePath = extractLibretroCoreFromZip(zipBuf, destDir, file);
+    const corePath = path.resolve(
+      extractLibretroCoreFromZip(zipBuf, destDir, file),
+    );
+    if (!fs.existsSync(corePath)) {
+      return {
+        ok: false,
+        retryable: true,
+        message: `Core extract finished but file missing at ${corePath}. Try Play again.`,
+      };
+    }
 
     if (!silent) {
       emit({
@@ -344,7 +353,7 @@ export async function ensureCoreForRom(
 
   const existing = resolveInstalledCore(emulatorPath, ext);
   if (existing) {
-    return { ok: true, corePath: existing, downloaded: false };
+    return { ok: true, corePath: path.resolve(existing), downloaded: false };
   }
 
   // Try preferred cores in order. On 404, fall through to the next candidate;
@@ -356,7 +365,7 @@ export async function ensureCoreForRom(
       name,
     );
     if (cached) {
-      return { ok: true, corePath: cached, downloaded: false };
+      return { ok: true, corePath: path.resolve(cached), downloaded: false };
     }
 
     let pending = inflight.get(name);

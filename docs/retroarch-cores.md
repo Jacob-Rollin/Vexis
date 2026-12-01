@@ -107,7 +107,9 @@ While RetroArch is running, Guide / Y / Ctrl+Shift+G opens an always-on-top Elec
 
 ### Netplay session extras
 
-Allowlisted Play/join also appends RetroArch netplay keys (relay/MITM by default), including `input_netplay_game_watch = f9` for party turn-taking. For **N64** netplay host/guest only, Vexis also writes a temporary locked mupen64plus-next core-options file (`vexis-n64-netplay-core-options.cfg`) and sets `core_options_path` so host and guest share the same plugins and freeze common desync toggles. Single-player N64 launches do **not** use that preset.
+**Play** is always solo — no `--host` / `--nick` / `--port` / `--password` argv. Use **Host party** on an allowlisted game (or Accept an invite) when you want RetroArch netplay.
+
+Host party / join appends RetroArch netplay keys (relay/MITM by default), including `input_netplay_game_watch = f9` for party turn-taking. For **N64** netplay host/guest only, Vexis also writes a temporary locked mupen64plus-next core-options file (`vexis-n64-netplay-core-options.cfg`) and sets `core_options_path` so host and guest share the same plugins and freeze common desync toggles. Solo N64 **Play** does **not** use that preset or netplay argv.
 
 ### Pass controller (party turn-taking)
 
