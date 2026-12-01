@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 export type FriendOptionsAction =
   | "message"
@@ -22,6 +23,8 @@ const OPTIONS: { id: FriendOptionsAction; label: string }[] = [
 
 /**
  * Steam BPM–style friend Options popup (Start / Options while a friend is focused).
+ * Portaled to document.body so animate-fade-up / overflow ancestors cannot
+ * trap position:fixed or clip the focus ring against shell chrome.
  */
 export default function FriendOptionsMenu({
   open,
@@ -51,9 +54,9 @@ export default function FriendOptionsMenu({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div
       className="friend-options-overlay"
       role="dialog"
@@ -86,6 +89,7 @@ export default function FriendOptionsMenu({
           ))}
         </ul>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

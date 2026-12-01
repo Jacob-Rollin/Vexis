@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   MedalBadge,
   SYSTEM_MEDALS_SEED,
@@ -115,7 +116,11 @@ export default function ProfileEditModal({
     (m) => unlockedIds.has(m.id) || pinned.includes(m.id),
   );
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  /* Portal above AccountScreen animate-fade-up so fixed overlay is not
+     trapped to the profile scroll box or clipped by shell overflow. */
+  return createPortal(
     <div
       className="profile-edit-overlay"
       role="presentation"
@@ -235,6 +240,7 @@ export default function ProfileEditModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

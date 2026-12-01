@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { QUICK_CHAT_SLOT_COUNT } from "../lib/quickChat";
 
 type Props = {
@@ -117,9 +118,11 @@ export default function QuickChatRadial({
     return () => window.cancelAnimationFrame(raf);
   }, [open, slots, onSend, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  /* Portal out of Friends page animate-fade-up transform so fixed overlay
+     covers full chrome instead of the content box only. */
+  return createPortal(
     <div
       className="quick-chat-radial"
       role="dialog"
@@ -156,6 +159,7 @@ export default function QuickChatRadial({
           </span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
