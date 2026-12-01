@@ -1,20 +1,19 @@
 /**
- * Best-effort Xbox Guide + Start+Select ownership while Vexis is the shell.
+ * Best-effort Xbox Guide / PS (primary) + Start+Select (fallback) ownership
+ * while Vexis is the living-room shell.
  *
  * Reality check (Windows):
- * - Steam Big Picture and Windows Game Bar often receive the Xbox Guide button
- *   before any app. There is no supported exclusive Guide capture API for
- *   ordinary Electron / Win32 apps (Steam hooks XInput inside the game).
- * - Start+Select (Back+Start) is the reliable chord Vexis can own without
- *   leaking into shell LB/RB tabs or other apps — as long as we never focus
- *   the main shell while a game session is alive.
- *
- * Stack (when `vexisOwnsGuide` is on):
- * 1. Renderer Gamepad `buttons[16]` → System (shell) or overlay (in-game)
- * 2. Main-process minimize while focused shell → restore + open System
- * 3. Win32 XInput poll: Guide (0x0400) and Back+Start (0x0020|0x0010)
- * 4. While emulating: chords open/close Guide overlay ONLY (no shell reclaim)
- * 5. Ctrl+Shift+G / F12 remain documented fallbacks
+ * - True exclusive Guide capture needs an in-process XInput/Steam Input hook
+ *   inside the game. Electron cannot detour RetroArch. Game Bar / Steam BPM
+ *   may still see Guide.
+ * - Strongest practical path (Steam-like without the hook):
+ *   1. Poll undocumented XInputGetStateEx (ordinal 100) for Guide bit 0x0400
+ *      — standard XInputGetState often strips Guide.
+ *   2. Prefer Guide as primary open/close; Start+Select (Back+Start) remains
+ *      the reliable fallback when Guide is OS-swallowed.
+ *   3. While emulating: chords toggle the Guide overlay ONLY — never focus the
+ *      Vexis shell (that leaked LB/RB tab changes and other-monitor apps).
+ *   4. Overlay focus + RetroArch pause → exclusive pad for the menu.
  *
  * Tips: disable Steam “Xbox button opens Big Picture”, turn off Xbox Game Bar.
  */
@@ -31,6 +30,8 @@ export type GuideOwnershipController = {
    * fullscreen spawn does not look like Steam Guide stealing focus.
    */
   ignoreNextMinimize: (ms?: number) => void;
+  /** True once XInputGetStateEx has reported a Guide edge this session. */
+  guideButtonSeen: () => boolean;
   dispose: () => void;
 };
 
@@ -41,18 +42,22 @@ const RECLAIM_COOLDOWN_MS = 900;
 const FOCUS_BURST_MS = [0, 80, 200, 450, 900] as const;
 const XINPUT_FOCUS_GRACE_MS = 60;
 const GUIDE_EDGE_MS = 900;
+/** Debounce duplicate GUIDE + SELECT_START edges from the same physical press. */
+const CHORD_DEBOUNCE_MS = 280;
 
 type XInputPoller = {
   stop: () => void;
 };
 
-type ChordKind = "GUIDE" | "SELECT_START";
+export type ChordKind = "GUIDE" | "SELECT_START";
 
 /**
  * Long-lived PowerShell helper that polls XInput for:
- * - Guide bit (0x0400)
- * - Back (Select) + Start together (0x0020 | 0x0010)
- * No native npm addon — loads xinput1_4.dll via Add-Type. Windows only.
+ * - Guide bit via XInputGetStateEx ordinal 100 (0x0400) — primary
+ * - Back (Select) + Start together (0x0020 | 0x0010) — fallback
+ *
+ * Falls back to stock XInputGetState if GetStateEx is unavailable.
+ * No native npm addon — loads xinput1_4 / xinput1_3 via Add-Type. Windows only.
  */
 function startXInputChordPoller(
   onChord: (kind: ChordKind) => void,
@@ -80,17 +85,29 @@ public static class VexisXInput {
     public uint dwPacketNumber;
     public XINPUT_GAMEPAD Gamepad;
   }
+  // Undocumented: ordinal 100 returns the Guide bit (Steam / Xbox apps use this).
+  [DllImport("xinput1_4.dll", EntryPoint="#100")]
+  public static extern uint XInputGetStateEx4(uint dwUserIndex, ref XINPUT_STATE pState);
+  [DllImport("xinput1_3.dll", EntryPoint="#100")]
+  public static extern uint XInputGetStateEx3(uint dwUserIndex, ref XINPUT_STATE pState);
   [DllImport("xinput1_4.dll", EntryPoint="XInputGetState")]
   public static extern uint XInputGetState4(uint dwUserIndex, ref XINPUT_STATE pState);
   [DllImport("xinput1_3.dll", EntryPoint="XInputGetState")]
   public static extern uint XInputGetState3(uint dwUserIndex, ref XINPUT_STATE pState);
-  public static ushort Buttons() {
+
+  public static ushort ButtonsEx() {
     XINPUT_STATE st = new XINPUT_STATE();
     for (uint i = 0; i < 4; i++) {
       uint r = 0xFFFFFFFF;
-      try { r = XInputGetState4(i, ref st); } catch { }
+      try { r = XInputGetStateEx4(i, ref st); } catch { r = 0xFFFFFFFF; }
       if (r != 0) {
-        try { r = XInputGetState3(i, ref st); } catch { }
+        try { r = XInputGetStateEx3(i, ref st); } catch { r = 0xFFFFFFFF; }
+      }
+      if (r != 0) {
+        try { r = XInputGetState4(i, ref st); } catch { r = 0xFFFFFFFF; }
+      }
+      if (r != 0) {
+        try { r = XInputGetState3(i, ref st); } catch { r = 0xFFFFFFFF; }
       }
       if (r == 0) return st.Gamepad.wButtons;
     }
@@ -101,14 +118,15 @@ public static class VexisXInput {
 $prevGuide = $false
 $prevCombo = $false
 while ($true) {
-  $btn = [VexisXInput]::Buttons()
+  $btn = [VexisXInput]::ButtonsEx()
   $guide = ($btn -band 0x0400) -ne 0
   $combo = (($btn -band 0x0020) -ne 0) -and (($btn -band 0x0010) -ne 0)
+  # Prefer Guide when both fire on the same edge (Guide often arrives with Start).
   if ($guide -and -not $prevGuide) { Write-Output 'GUIDE' }
-  if ($combo -and -not $prevCombo) { Write-Output 'SELECT_START' }
+  elseif ($combo -and -not $prevCombo) { Write-Output 'SELECT_START' }
   $prevGuide = $guide
   $prevCombo = $combo
-  Start-Sleep -Milliseconds 24
+  Start-Sleep -Milliseconds 20
 }
 `;
 
@@ -181,6 +199,8 @@ export function attachGuideOwnership(options: {
   let attachedWin: BrowserWindow | null = null;
   /** Guide edge seen recently (renderer or XInput) — allows soft blur reclaim. */
   let guideEdgeUntil = 0;
+  let lastChordAt = 0;
+  let guideButtonSeen = false;
 
   const markGuideEdge = () => {
     guideEdgeUntil = Date.now() + GUIDE_EDGE_MS;
@@ -226,7 +246,8 @@ export function attachGuideOwnership(options: {
     // Only fight focus steals that follow a Guide edge — never Alt-Tab.
     if (Date.now() > guideEdgeUntil) return;
     if (Date.now() < ignoreMinimizeUntil) return;
-    // Never yank focus to the shell during a game — that leaks to other apps.
+    // Never yank focus to the shell during a game — that leaks to other apps
+    // (often on another monitor) and changes shell LB/RB tabs.
     if (options.isEmulatorRunning?.()) {
       options.onGuideWhileEmulating?.();
       return;
@@ -264,6 +285,7 @@ export function attachGuideOwnership(options: {
   const onRendererGuide = () => {
     if (!enabled || disposed) return;
     markGuideEdge();
+    guideButtonSeen = true;
     if (options.isEmulatorRunning?.()) {
       options.onGuideWhileEmulating?.();
       return;
@@ -279,15 +301,23 @@ export function attachGuideOwnership(options: {
 
   const onXInputChord = (kind: ChordKind) => {
     if (!enabled || disposed) return;
-    markGuideEdge();
 
-    // In-game: exclusive overlay path — Start+Select and Guide never touch shell.
+    const now = Date.now();
+    // Collapse GUIDE + SELECT_START double-fires from one physical press.
+    if (now - lastChordAt < CHORD_DEBOUNCE_MS) return;
+    lastChordAt = now;
+
+    markGuideEdge();
+    if (kind === "GUIDE") guideButtonSeen = true;
+
+    // In-game: exclusive overlay path — Guide (primary) and Start+Select
+    // (fallback) never touch shell or other-monitor apps.
     if (options.isEmulatorRunning?.()) {
       options.onGuideWhileEmulating?.();
       return;
     }
 
-    // Shell path: Select+Start opens System like Guide.
+    // Shell path: Select+Start opens System like Guide (fallback chord).
     if (kind === "SELECT_START") {
       reclaimShell("xinput-select-start");
       return;
@@ -328,6 +358,7 @@ export function attachGuideOwnership(options: {
       // Extend, don't shrink, if a longer suppress is already active.
       if (until > ignoreMinimizeUntil) ignoreMinimizeUntil = until;
     },
+    guideButtonSeen: () => guideButtonSeen,
     dispose: () => {
       disposed = true;
       clearInterval(bindInterval);

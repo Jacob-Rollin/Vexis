@@ -96,18 +96,19 @@ Each Play writes a temporary `--appendconfig` under Electron `userData` (`retroa
 - Windows sessions also set `audio_driver = xaudio` (shared mixer; avoids silent WASAPI exclusive / stale HDMI device opens)
 - `config_save_on_exit = false` (does not overwrite your main `retroarch.cfg`)
 - Keyboard exit: **F12**
-- Guide overlay: **Start+Select** (Vexis main process; pauses RA) · emergency exit **F12**
+- Guide overlay: **Guide** primary (XInputGetStateEx) · **Start+Select** fallback (Vexis main process; pauses RA) · emergency exit **F12**
 
 When the process exits, Vexis restores shell focus.
 
 ### Steam-style Guide overlay
 
-While RetroArch is running, Guide / Y / Ctrl+Shift+G opens an always-on-top Electron overlay over the game (does **not** quit RA):
+While RetroArch is running, **Guide** (primary) / **Start+Select** (fallback) / Ctrl+Shift+G opens an always-on-top Electron overlay on the **monitor where RetroArch is running** (does **not** quit RA):
 
 - Resume · Pass controller (netplay) · Invite to party (host) · Close game
-- Controller-friendly: A Confirm · B Resume · D-pad move
-- Overlay steals OS focus (burst) so Chromium Gamepad API can read the pad — without focus, A/D-pad do nothing even though the menu is visible
-- If overlay creation fails → existing shell minimize-reclaim + System menu (RA stays running)
+- Controller-friendly: A Confirm · B Resume · D-pad move — no mouse required
+- Overlay steals OS focus (burst) on that display only so Chromium Gamepad API can read the pad — without focus, A/D-pad do nothing even though the menu is visible
+- Closing returns focus to the RetroArch HWND on the correct display (never the shell or other-monitor apps)
+- If overlay creation fails → retry overlay; never restoreShell while emulating (that leaked LB/RB tabs)
 
 ### Netplay session extras
 
@@ -127,10 +128,10 @@ Windows injects the hotkey via Win32; other platforms show a fallback hint to pr
 
 | Input | Action |
 |-------|--------|
-| Xbox **Guide** / PlayStation button (Gamepad `buttons[16]`) | In-game: open always-on-top overlay; idle: System menu. Reclaim fallback if overlay fails |
-| **Y** / **△** | Same |
-| **Ctrl+Shift+G** | In-game: open overlay (does not quit); idle: System menu |
-| **Start+Select** / Guide / Ctrl+Shift+G | Guide overlay (RA paused) · Close game to quit |
+| Xbox **Guide** / PlayStation button (primary) | In-game: toggle always-on-top overlay on game's monitor; idle: System menu |
+| **Start+Select** (fallback) | Same exclusive overlay / System path when Guide is OS-swallowed |
+| **Y** / **△** | Shell System menu fallback when OS hides Guide |
+| **Ctrl+Shift+G** | In-game: toggle overlay (does not quit); idle: System menu |
 | **F12** in RetroArch | Emergency quit → return to Vexis |
 | Overlay / System → **Pass controller** (netplay) | Toggle play ↔ spectate (F9) |
 

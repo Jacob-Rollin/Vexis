@@ -207,7 +207,7 @@ export default function ConsoleShell({
   const [librarySortMode, setLibrarySortMode] =
     useState<LibrarySortMode>("title");
   const [guideHotkeyHint, setGuideHotkeyHint] = useState(
-    "Ctrl+Shift+G · Start+Select · Guide / Y",
+    "Guide · Start+Select fallback · Ctrl+Shift+G · Y",
   );
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardChecked, setWizardChecked] = useState(false);
@@ -312,7 +312,7 @@ export default function ConsoleShell({
     void window.retroConsole?.emulator?.guideHotkeys?.().then((h) => {
       if (cancelled || !h) return;
       setGuideHotkeyHint(
-        `${h.electronLabel} · ${h.controllerComboLabel} in-game · Guide / Y`,
+        `Guide · ${h.controllerComboLabel} · ${h.electronLabel} · Y`,
       );
     });
     void window.retroConsole?.emulator?.isRunning?.().then((running) => {

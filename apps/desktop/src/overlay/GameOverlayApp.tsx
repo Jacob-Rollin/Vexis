@@ -246,14 +246,34 @@ export default function GameOverlayApp() {
       prevA = Boolean(pad.buttons[0]?.pressed);
       prevB = Boolean(pad.buttons[1]?.pressed);
       prevUp =
-        Boolean(pad.buttons[12]?.pressed) || (pad.axes[1] ?? 0) < -0.55;
+        Boolean(pad.buttons[12]?.pressed) ||
+        Boolean(pad.buttons[14]?.pressed) ||
+        (pad.axes[1] ?? 0) < -0.55 ||
+        (pad.axes[0] ?? 0) < -0.55;
       prevDown =
-        Boolean(pad.buttons[13]?.pressed) || (pad.axes[1] ?? 0) > 0.55;
+        Boolean(pad.buttons[13]?.pressed) ||
+        Boolean(pad.buttons[15]?.pressed) ||
+        (pad.axes[1] ?? 0) > 0.55 ||
+        (pad.axes[0] ?? 0) > 0.55;
       prevCombo =
         Boolean(pad.buttons[8]?.pressed) && Boolean(pad.buttons[9]?.pressed);
       prevGuide = Boolean(pad.buttons[16]?.pressed);
       seeded = true;
     };
+    // Re-seed when main steals OS focus so residual Guide/Start edges don't
+    // instant-close, and so A/D-pad work after Chromium attaches the pad.
+    const onFocusCapture = () => {
+      seeded = false;
+      try {
+        void navigator.getGamepads?.();
+      } catch {
+        /* ignore */
+      }
+    };
+    window.addEventListener("focus", onFocusCapture);
+    const unsubFocusCap = window.retroConsole?.overlay?.onFocusCapture?.(
+      onFocusCapture,
+    );
     const tick = () => {
       const now = performance.now();
       const pads = navigator.getGamepads?.() ?? [];
@@ -273,12 +293,18 @@ export default function GameOverlayApp() {
         const guide = Boolean(pad.buttons[16]?.pressed);
         const combo = select && start;
         const up =
-          Boolean(pad.buttons[12]?.pressed) || (pad.axes[1] ?? 0) < -0.55;
+          Boolean(pad.buttons[12]?.pressed) ||
+          Boolean(pad.buttons[14]?.pressed) ||
+          (pad.axes[1] ?? 0) < -0.55 ||
+          (pad.axes[0] ?? 0) < -0.55;
         const down =
-          Boolean(pad.buttons[13]?.pressed) || (pad.axes[1] ?? 0) > 0.55;
+          Boolean(pad.buttons[13]?.pressed) ||
+          Boolean(pad.buttons[15]?.pressed) ||
+          (pad.axes[1] ?? 0) > 0.55 ||
+          (pad.axes[0] ?? 0) > 0.55;
 
-        // Start+Select / Guide toggles close — exclusive, no other actions.
-        if ((combo && !prevCombo) || (guide && !prevGuide)) {
+        // Guide (primary) / Start+Select (fallback) close — exclusive, no leaks.
+        if ((guide && !prevGuide) || (combo && !prevCombo)) {
           playUiSfx("guideClose");
           void window.retroConsole?.overlay?.resume?.();
           prevCombo = combo;
@@ -290,7 +316,7 @@ export default function GameOverlayApp() {
           raf = window.requestAnimationFrame(tick);
           return;
         }
-        if (combo) {
+        if (combo || guide) {
           prevCombo = combo;
           prevGuide = guide;
           prevA = a;
@@ -333,7 +359,11 @@ export default function GameOverlayApp() {
       raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(raf);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("focus", onFocusCapture);
+      unsubFocusCap?.();
+    };
   }, [view, focusCount, activate]);
 
   useEffect(() => {
@@ -446,7 +476,7 @@ export default function GameOverlayApp() {
 
         <p className="game-overlay-prompts">
           A Confirm · B {view === "invite" ? "Back" : "Resume"} · D-pad move ·
-          Start+Select / Guide close
+          Guide close · Start+Select fallback
         </p>
       </div>
     </div>

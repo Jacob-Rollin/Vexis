@@ -49,7 +49,7 @@ const TABS: { id: GuideTab; label: string; icon: string }[] = [
 /**
  * Steam BPM–style Quick Access — slides in from the left.
  * Icon tabs: System | Friends | Medals (no duplicated Console menu above Friends).
- * Pad: Guide / PS / Y. Keyboard while in-game: Ctrl+Shift+G.
+ * Pad: Guide / PS (primary) · Start+Select fallback · Y. Keyboard: Ctrl+Shift+G.
  */
 export default function GuideOverlay({
   open,
@@ -57,7 +57,7 @@ export default function GuideOverlay({
   gameTitle = null,
   emulatorRunning = false,
   hasNowPlaying = false,
-  hotkeyHint = "Ctrl+Shift+G · Start+Select · Guide / Y",
+  hotkeyHint = "Guide · Start+Select fallback · Ctrl+Shift+G · Y",
   uiVolume = 1,
   uiMuted = false,
   activeTab = "system",
@@ -340,7 +340,7 @@ export default function GuideOverlay({
 
           <p className="guide-overlay-hint">
             {hotkeyHint ||
-              "Close game · Ctrl+Shift+G · Start+Select / F12 · B Back"}
+              "Close game · Guide · Start+Select fallback · F12 · B Back"}
           </p>
         </div>
       </div>

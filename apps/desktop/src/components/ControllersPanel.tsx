@@ -50,7 +50,7 @@ const SHELL_MAP = {
     menu: { action: "—", detail: "Unused in shell" },
     guide: {
       action: "Quick Access",
-      detail: "Xbox Guide / PS — Vexis owns Guide when enabled",
+      detail: "Xbox Guide / PS primary · Start+Select fallback",
     },
   },
 } as const;

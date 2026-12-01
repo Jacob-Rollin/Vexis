@@ -9,8 +9,13 @@ export const GUIDE_EXIT = {
   electronLabel: "Ctrl+Shift+G",
   retroarchKey: "f12",
   retroarchKeyLabel: "F12",
-  /** Main-process / overlay chord — not a RetroArch exit binding. */
-  controllerComboLabel: "Start+Select",
+  /**
+   * Primary: Xbox Guide / PS (XInputGetStateEx). Fallback: Start+Select.
+   * Both are main-process chords — not RetroArch exit bindings.
+   */
+  controllerComboLabel: "Guide · Start+Select fallback",
+  guidePrimaryLabel: "Guide",
+  controllerFallbackLabel: "Start+Select",
   selectBtn: "6",
   startBtn: "7",
   /** Localhost-only network_cmd for pause while Guide overlay is open. */
@@ -81,7 +86,8 @@ audio_device = ""
 audio_wasapi_exclusive_mode = "false"
 ${winAudioDriver}
 # Keyboard emergency exit → process ends → Vexis restores shell focus.
-# Start+Select is OWNED by Vexis (main-process chord → Guide overlay), not RA quit.
+# Guide (primary) + Start+Select (fallback) are OWNED by Vexis main-process
+# (XInputGetStateEx / chord → Guide overlay on the game's display), not RA quit.
 input_exit_emulator = "${GUIDE_EXIT.retroarchKey}"
 input_enable_hotkey_btn = "nul"
 input_exit_emulator_btn = "nul"

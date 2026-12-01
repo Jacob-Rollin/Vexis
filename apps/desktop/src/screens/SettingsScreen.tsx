@@ -507,9 +507,12 @@ export default function SettingsScreen({
                 </p>
                 <p className="mt-3 text-xs text-console-dim">
                   Exit a game: Guide → <strong>Close game</strong>, or{" "}
-                  <strong>Ctrl+Shift+G</strong>, or <strong>Start+Select</strong>{" "}
-                  / <strong>F12</strong> in RetroArch. Vexis clears presence and
-                  restores fullscreen. See Controllers for Guide ownership.
+                  <strong>Ctrl+Shift+G</strong>. Open/close overlay with{" "}
+                  <strong>Guide</strong> (primary) or{" "}
+                  <strong>Start+Select</strong> (fallback).{" "}
+                  <strong>F12</strong> emergency-quits RetroArch. Vexis clears
+                  presence and restores fullscreen. See Controllers for Guide
+                  ownership.
                 </p>
               </section>
             ) : category === "library" ? (
@@ -626,9 +629,11 @@ export default function SettingsScreen({
                   <span>Vexis owns Guide</span>
                 </label>
                 <p className="mb-4 text-xs text-console-dim">
-                  Best-effort: while Vexis is open, Xbox Guide opens the System
-                  menu and reclaims focus if Steam Big Picture or Windows Game Bar
-                  steals it. Y / △ remains a Guide fallback when the OS hides Guide.
+                  Best-effort Steam-like claim: while Vexis is open / a session is
+                  active, Xbox Guide / PS is the primary open/close for System
+                  (shell) and the in-game overlay. Start+Select is the fallback
+                  when Guide is OS-swallowed. Y / △ remains a shell Guide fallback.
+                  Overlay appears on the monitor where RetroArch is running.
                 </p>
                 <div className="mb-4 rounded-lg border border-console-border bg-black/25 px-3 py-2.5 text-xs text-console-dim">
                   <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-console-brand-bright">
@@ -646,14 +651,17 @@ export default function SettingsScreen({
                       Windows → Settings → Gaming → Xbox Game Bar → Off
                     </li>
                     <li>
-                      In-game Guide: Ctrl+Shift+G · Start+Select · Guide · F12 exit
-                      (appendconfig; does not rewrite your retroarch.cfg)
+                      In-game: Guide (primary) · Start+Select (fallback) ·
+                      Ctrl+Shift+G · F12 emergency exit (appendconfig; does not
+                      rewrite your retroarch.cfg)
                     </li>
                   </ul>
                   <p className="mt-2">
-                    Residual OS limit: no app can exclusively own Guide. If Steam
-                    or Game Bar still steals focus, use a chord — Vexis restores
-                    fullscreen and clears presence when the emulator exits.
+                    Residual OS limit: true exclusive Guide needs
+                    driver/Steam-Input level hooks. Vexis uses XInputGetStateEx +
+                    overlay focus + RA pause — the strongest practical path. If
+                    Guide is swallowed, Start+Select still opens the overlay
+                    leak-free on the game&apos;s display.
                   </p>
                 </div>
                 <ControllersPanel compact />
