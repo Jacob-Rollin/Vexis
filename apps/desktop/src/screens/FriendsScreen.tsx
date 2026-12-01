@@ -36,7 +36,7 @@ export default function FriendsScreen({
       setError("Appwrite is not configured.");
       return;
     }
-    setBusy(true);
+    // Quiet list refresh — never toggle busy (Invite/Accept flash on pad).
     setError(null);
     try {
       const list = await listFriends(clients, userId);
@@ -47,8 +47,6 @@ export default function FriendsScreen({
       setError(formatErr(err));
       setRows([]);
       onFriendsCount?.(0);
-    } finally {
-      setBusy(false);
     }
   }
 
