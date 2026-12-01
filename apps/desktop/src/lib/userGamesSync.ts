@@ -1,4 +1,5 @@
 import {
+  listUserGames,
   searchGamesLibrary,
   upsertUserGame,
   type AppwriteClients,
@@ -84,6 +85,50 @@ function syncPayload(
     coverArtUrl: cover,
     bannerArtUrl: banner,
   };
+}
+
+/**
+ * Push scraped public cover/banner URLs onto an existing `user_games` row
+ * without bumping `last_played_at` or changing favorite. Used when background
+ * scrape fills `coverRemoteUrl` after the initial favorite/play sync.
+ */
+export async function syncGameArtToCloud(
+  clients: AppwriteClients | null,
+  userId: string,
+  game: SyncGame,
+): Promise<string | null> {
+  if (!clients || !userId) return null;
+  const cover = publicArtUrl(game.coverRemoteUrl, game.coverArtUrl);
+  const banner = publicArtUrl(game.bannerRemoteUrl, game.bannerArtUrl);
+  if (!cover && !banner) return null;
+
+  const catalog = await resolveCatalogEntry(clients, game);
+  const payload = syncPayload(game, catalog);
+  const localId = localUserGameId(game.id);
+
+  try {
+    const rows = await listUserGames(clients, userId, 100);
+    const row = rows.find(
+      (r) =>
+        r.game_id === payload.gameId ||
+        r.game_id === localId ||
+        (game.remoteGameId != null && r.game_id === game.remoteGameId),
+    );
+    if (!row) return null;
+
+    await upsertUserGame(clients, {
+      userId,
+      gameId: row.game_id,
+      raGameId: payload.raGameId,
+      title: payload.title,
+      consoleSystem: payload.consoleSystem,
+      coverArtUrl: payload.coverArtUrl,
+      bannerArtUrl: payload.bannerArtUrl,
+    });
+    return row.game_id;
+  } catch {
+    return null;
+  }
 }
 
 /**

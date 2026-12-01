@@ -573,10 +573,17 @@ export async function enrichGameMedia(
 
   const patch: Parameters<typeof patchGameMeta>[1] = {};
 
+  // Local tiles use vexis-art://; web shelf needs a public http(s) coverRemoteUrl.
+  // Always backfill the remote URL even when a local/sidecar cover already exists.
   if (!game.coverArtUrl) {
     const sidecar = applySidecarCover(game.id, game.filePath);
-    if (sidecar) {
-      patch.coverArtUrl = sidecar;
+    if (sidecar) patch.coverArtUrl = sidecar;
+  }
+
+  const coverArt = patch.coverArtUrl ?? game.coverArtUrl;
+  if (!game.coverRemoteUrl) {
+    if (coverArt && /^https?:\/\//i.test(coverArt)) {
+      patch.coverRemoteUrl = coverArt;
     } else {
       const remote = await tryLibretroArtUrl(
         game.title,
@@ -585,31 +592,33 @@ export async function enrichGameMedia(
       );
       if (remote) {
         patch.coverRemoteUrl = remote;
-        const local = await cacheRemoteCover(game.id, remote);
-        patch.coverArtUrl = local || remote;
+        if (!coverArt) {
+          const local = await cacheRemoteCover(game.id, remote);
+          patch.coverArtUrl = local || remote;
+        }
       }
     }
-  } else if (!game.coverRemoteUrl && game.coverArtUrl.startsWith("http")) {
-    patch.coverRemoteUrl = game.coverArtUrl;
   }
 
   if (!opts?.coverOnly) {
-    if (!game.bannerArtUrl) {
-      const remoteBanner = await tryLibretroArtUrl(
-        game.title,
-        game.extension,
-        "banner",
-      );
-      if (remoteBanner) {
-        patch.bannerRemoteUrl = remoteBanner;
-        const local = await cacheRemoteBanner(game.id, remoteBanner);
-        patch.bannerArtUrl = local || remoteBanner;
+    const bannerArt = game.bannerArtUrl;
+    if (!game.bannerRemoteUrl) {
+      if (bannerArt && /^https?:\/\//i.test(bannerArt)) {
+        patch.bannerRemoteUrl = bannerArt;
+      } else {
+        const remoteBanner = await tryLibretroArtUrl(
+          game.title,
+          game.extension,
+          "banner",
+        );
+        if (remoteBanner) {
+          patch.bannerRemoteUrl = remoteBanner;
+          if (!bannerArt) {
+            const local = await cacheRemoteBanner(game.id, remoteBanner);
+            patch.bannerArtUrl = local || remoteBanner;
+          }
+        }
       }
-    } else if (
-      !game.bannerRemoteUrl &&
-      game.bannerArtUrl.startsWith("http")
-    ) {
-      patch.bannerRemoteUrl = game.bannerArtUrl;
     }
 
     if (game.raGameId == null && game.contentMd5) {

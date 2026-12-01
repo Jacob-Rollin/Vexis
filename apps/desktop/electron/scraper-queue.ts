@@ -50,7 +50,9 @@ async function pump(): Promise<void> {
       const changed =
         !before ||
         before.coverArtUrl !== updated.coverArtUrl ||
+        before.coverRemoteUrl !== updated.coverRemoteUrl ||
         before.bannerArtUrl !== updated.bannerArtUrl ||
+        before.bannerRemoteUrl !== updated.bannerRemoteUrl ||
         before.raGameId !== updated.raGameId ||
         before.title !== updated.title;
       if (changed) broadcastLibraryUpdate(updated);
@@ -97,7 +99,9 @@ export function enqueueMissingScrapes(limit = 64): void {
     if (n >= limit) break;
     const needs =
       !g.coverArtUrl ||
+      !g.coverRemoteUrl ||
       !g.bannerArtUrl ||
+      !g.bannerRemoteUrl ||
       g.raGameId == null ||
       !g.contentMd5;
     if (!needs) continue;

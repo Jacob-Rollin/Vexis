@@ -37,7 +37,7 @@ import {
 } from "./lib/consoleFocus";
 import { joinGameSession } from "./lib/netplayJoin";
 import { notifyFriendshipAccepted } from "./lib/notifications";
-import { syncPlayedToCloud } from "./lib/userGamesSync";
+import { syncGameArtToCloud, syncPlayedToCloud } from "./lib/userGamesSync";
 import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
 
@@ -315,6 +315,7 @@ export default function ConsoleShell({
 
   // Quiet background scrape: main-process queue pushes art/RA updates via IPC.
   useEffect(() => {
+    const userId = session?.user?.$id ?? null;
     const unsubUpdated = window.retroConsole?.library?.onGameUpdated?.(
       (game) => {
         setGames((prev) => {
@@ -325,6 +326,11 @@ export default function ConsoleShell({
           return next;
         });
         setSelected((cur) => (cur?.id === game.id ? game : cur));
+        // Scrape often finishes after favorite/play sync — push public covers
+        // so the web shelf is not stuck on letter tiles.
+        if (userId && (game.coverRemoteUrl || game.bannerRemoteUrl)) {
+          void syncGameArtToCloud(getAppwrite(), userId, game);
+        }
       },
     );
     const unsubChanged = window.retroConsole?.library?.onLibraryChanged?.(
@@ -340,7 +346,7 @@ export default function ConsoleShell({
       unsubUpdated?.();
       unsubChanged?.();
     };
-  }, []);
+  }, [session?.user?.$id]);
 
   useEffect(() => {
     const clients = getAppwrite();
@@ -350,9 +356,13 @@ export default function ConsoleShell({
       for (const game of games.slice(0, 48)) {
         if (cancelled) continue;
         // Queue cover / banner / RA scrape in main (no modal spam).
+        // Missing coverRemoteUrl still needs a pass — desktop may already have
+        // vexis-art:// local cache while the web shelf has nothing public.
         const needsScrape =
           !game.coverArtUrl ||
+          !game.coverRemoteUrl ||
           !game.bannerArtUrl ||
+          !game.bannerRemoteUrl ||
           game.raGameId == null ||
           (!game.developer &&
             !game.publisher &&
