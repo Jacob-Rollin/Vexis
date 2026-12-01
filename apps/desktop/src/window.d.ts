@@ -203,15 +203,35 @@ type GameOverlayStatePayload = {
   partyHint: string | null;
 };
 
+type OverlayStateSlot = {
+  slot: number;
+  exists: boolean;
+  mtimeMs: number | null;
+};
+
+type OverlaySaveLoadResult = {
+  ok: boolean;
+  message: string;
+  slots: OverlayStateSlot[];
+};
+
 type OverlayApi = {
   setSession: (state: GameOverlayStatePayload | null) => Promise<boolean>;
   getState: () => Promise<GameOverlayStatePayload | null>;
   show: () => Promise<boolean>;
   resume: () => Promise<boolean>;
   closeGame: () => Promise<boolean>;
+  listStateSlots?: () => Promise<OverlayStateSlot[]>;
+  saveState?: (slot: number) => Promise<OverlaySaveLoadResult>;
+  loadState?: (slot: number) => Promise<OverlaySaveLoadResult>;
   onState: (cb: (state: GameOverlayStatePayload) => void) => () => void;
   /** Fired when main steals OS focus onto the overlay window. */
   onFocusCapture?: (cb: () => void) => () => void;
+};
+
+type SessionApi = {
+  /** Push signed-in Appwrite user id for per-user RetroArch save/state dirs. */
+  setVexisUser?: (userId: string | null) => Promise<boolean>;
 };
 
 type LibraryApi = {
@@ -294,6 +314,7 @@ declare global {
       emulator?: EmulatorApi;
       shell?: ShellApi;
       overlay?: OverlayApi;
+      session?: SessionApi;
       guide?: GuideApi;
       cores?: CoresApi;
       library?: LibraryApi;

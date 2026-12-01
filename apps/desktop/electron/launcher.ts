@@ -28,6 +28,10 @@ import {
   formatArgvForDisplay,
 } from "./launch-argv";
 import { injectSeamlessFlags } from "./seamless-session-cfg";
+import {
+  loadRetroArchStateSlot,
+  saveRetroArchStateSlot,
+} from "./retroarch-network-cmd";
 import { loadSettings } from "./settings";
 import {
   findGameByContentHash,
@@ -35,6 +39,11 @@ import {
   type LocalGame,
   loadLibrary,
 } from "./library";
+import {
+  contentBasenameFromRomPath,
+  listStateSlots,
+  type StateSlotInfo,
+} from "./user-save-paths";
 
 export { expandArgs, formatArgvForDisplay } from "./launch-argv";
 export {
@@ -104,6 +113,13 @@ type ActiveLaunch = {
   quitReason: "natural" | "quit" | "guide";
   /** True when this spawn used RetroArch netplay host/client args. */
   netplay: boolean;
+  /** ROM basename without extension — RetroArch state file stem. */
+  contentBasename: string;
+  /** Absolute per-user savestate directory for this session (if RetroArch). */
+  savestateDirectory: string | null;
+  /** Absolute per-user savefile directory for this session (if RetroArch). */
+  savefileDirectory: string | null;
+  userScopeId: string | null;
 };
 
 let activeLaunch: ActiveLaunch | null = null;
@@ -120,6 +136,9 @@ export function getActiveEmulatorSession(): {
   title: string;
   pid: number;
   netplay: boolean;
+  contentBasename: string | null;
+  savestateDirectory: string | null;
+  userScopeId: string | null;
 } | null {
   if (!activeLaunch) return null;
   return {
@@ -127,6 +146,81 @@ export function getActiveEmulatorSession(): {
     title: activeLaunch.title,
     pid: activeLaunch.pid,
     netplay: activeLaunch.netplay,
+    contentBasename: activeLaunch.contentBasename || null,
+    savestateDirectory: activeLaunch.savestateDirectory,
+    userScopeId: activeLaunch.userScopeId,
+  };
+}
+
+/** Guide overlay: list Save/Load slots for the active content. */
+export function listActiveStateSlots(count = 3): StateSlotInfo[] {
+  const launch = activeLaunch;
+  if (!launch?.savestateDirectory || !launch.contentBasename) return [];
+  return listStateSlots(
+    launch.savestateDirectory,
+    launch.contentBasename,
+    count,
+  );
+}
+
+/** Guide overlay: SAVE_STATE_SLOT then re-probe disk. */
+export async function saveActiveStateSlot(
+  slot: number,
+): Promise<{ ok: boolean; message: string; slots: StateSlotInfo[] }> {
+  if (!isEmulatorRunning() || !activeLaunch?.savestateDirectory) {
+    return {
+      ok: false,
+      message: "No RetroArch session — Save is only available while playing.",
+      slots: [],
+    };
+  }
+  const result = await saveRetroArchStateSlot(slot);
+  // Give the save task a beat to flush before probing mtime.
+  await new Promise((r) => setTimeout(r, 200));
+  const slots = listActiveStateSlots(3);
+  const info = slots.find((s) => s.slot === slot);
+  if (info?.exists) {
+    return {
+      ok: true,
+      message: result.message,
+      slots,
+    };
+  }
+  // Older RA without SAVE_STATE_SLOT may still write via hotkey path — report soft fail.
+  return {
+    ok: result.ok && Boolean(info?.exists),
+    message: info?.exists
+      ? result.message
+      : "Save sent — if the slot stays empty, update RetroArch (needs SAVE_STATE_SLOT).",
+    slots,
+  };
+}
+
+/** Guide overlay: LOAD_STATE_SLOT for an existing file. */
+export async function loadActiveStateSlot(
+  slot: number,
+): Promise<{ ok: boolean; message: string; slots: StateSlotInfo[] }> {
+  if (!isEmulatorRunning() || !activeLaunch?.savestateDirectory) {
+    return {
+      ok: false,
+      message: "No RetroArch session — Load is only available while playing.",
+      slots: [],
+    };
+  }
+  const before = listActiveStateSlots(3);
+  const info = before.find((s) => s.slot === slot);
+  if (!info?.exists) {
+    return {
+      ok: false,
+      message: `Slot ${Math.floor(slot) + 1} is empty.`,
+      slots: before,
+    };
+  }
+  const result = await loadRetroArchStateSlot(slot);
+  return {
+    ok: result.ok,
+    message: result.message,
+    slots: listActiveStateSlots(3),
   };
 }
 
@@ -508,9 +602,13 @@ export async function launchGame(
     }
 
     let appendConfigPath: string | null = null;
+    let savestateDirectory: string | null = null;
+    let savefileDirectory: string | null = null;
+    let userScopeId: string | null = null;
+    const contentBasename = contentBasenameFromRomPath(game.filePath);
     if (isRetroArchPath(emu)) {
       try {
-        appendConfigPath = writeSeamlessAppendConfig(
+        const written = writeSeamlessAppendConfig(
           netplayOpts
             ? {
                 netplay: netplayOpts,
@@ -519,8 +617,15 @@ export async function launchGame(
               }
             : undefined,
         );
+        appendConfigPath = written.appendConfigPath;
+        savestateDirectory = written.savestateDirectory;
+        savefileDirectory = written.savefileDirectory;
+        userScopeId = written.userScopeId;
       } catch {
         appendConfigPath = null;
+        savestateDirectory = null;
+        savefileDirectory = null;
+        userScopeId = null;
       }
     }
 
@@ -587,6 +692,10 @@ export async function launchGame(
         appendConfigPath,
         quitReason: "natural",
         netplay: Boolean(netplayOpts),
+        contentBasename,
+        savestateDirectory,
+        savefileDirectory,
+        userScopeId,
       };
       activeLaunch = launch;
       attachExitTracking(launch);

@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatSocialError,
   getSession,
+  listDirectMessages,
   listFriends,
+  listInboxMessages,
   playUiSfx,
+  sendDirectMessage,
   sendSessionInvite,
   type AuthSession,
+  type Message,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import { loadQuickChatSlots } from "../lib/quickChat";
 
 type OverlayState = {
   gameTitle: string;
@@ -23,27 +28,50 @@ type FriendRow = {
   status: string;
 };
 
-type View = "menu" | "invite";
+type StateSlot = {
+  slot: number;
+  exists: boolean;
+  mtimeMs: number | null;
+};
+
+type InboxPeek = {
+  peerUserId: string;
+  label: string;
+  body: string;
+  createdAt: string;
+};
+
+type View = "menu" | "save" | "load" | "friends" | "friend-dm" | "invite";
+
+const SLOT_COUNT = 3;
+const QUICK_REPLY_COUNT = 4;
 
 /**
  * Steam-style in-game Guide overlay — sits over borderless RetroArch.
- * A/Confirm · B/Resume · D-pad navigate.
+ * A/Confirm · B/Back or Resume · D-pad navigate. UI-only — never opens RA menu.
  */
 export default function GameOverlayApp() {
   const [state, setState] = useState<OverlayState | null>(null);
   const [view, setView] = useState<View>("menu");
   const [status, setStatus] = useState<string | null>(null);
   const [friends, setFriends] = useState<FriendRow[]>([]);
+  const [inbox, setInbox] = useState<InboxPeek[]>([]);
+  const [dmPeer, setDmPeer] = useState<FriendRow | null>(null);
+  const [dmMessages, setDmMessages] = useState<Message[]>([]);
+  const [slots, setSlots] = useState<StateSlot[]>([]);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [focusIdx, setFocusIdx] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const focusIdxRef = useRef(0);
   focusIdxRef.current = focusIdx;
 
+  const quickReplies = useMemo(() => {
+    if (!session) return [];
+    return loadQuickChatSlots(session.user.$id).slice(0, QUICK_REPLY_COUNT);
+  }, [session]);
+
   const focusFirstAction = useCallback(() => {
     setFocusIdx(0);
-    // Chromium Gamepad API only exposes pads to a focused document. Nudge
-    // getGamepads() after OS focus lands so the first A/D-pad press works.
     try {
       void navigator.getGamepads?.();
     } catch {
@@ -57,13 +85,25 @@ export default function GameOverlayApp() {
     });
   }, []);
 
+  const refreshSlots = useCallback(async () => {
+    try {
+      const next = await window.retroConsole?.overlay?.listStateSlots?.();
+      setSlots(Array.isArray(next) ? next : []);
+    } catch {
+      setSlots([]);
+    }
+  }, []);
+
   useEffect(() => {
     const unsub = window.retroConsole?.overlay?.onState?.((next) => {
       setState(next);
       setView("menu");
       setStatus(null);
+      setDmPeer(null);
+      setDmMessages([]);
       setFocusIdx(0);
       focusFirstAction();
+      void refreshSlots();
     });
     const unsubFocus = window.retroConsole?.overlay?.onFocusCapture?.(() => {
       focusFirstAction();
@@ -71,6 +111,7 @@ export default function GameOverlayApp() {
     void window.retroConsole?.overlay?.getState?.().then((s) => {
       if (s) setState(s);
     });
+    void refreshSlots();
     const onWinFocus = () => focusFirstAction();
     window.addEventListener("focus", onWinFocus);
     return () => {
@@ -78,7 +119,7 @@ export default function GameOverlayApp() {
       unsubFocus?.();
       window.removeEventListener("focus", onWinFocus);
     };
-  }, [focusFirstAction]);
+  }, [focusFirstAction, refreshSlots]);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,7 +128,10 @@ export default function GameOverlayApp() {
       if (!clients) return;
       try {
         const s = await getSession(clients);
-        if (!cancelled) setSession(s);
+        if (!cancelled) {
+          setSession(s);
+          void window.retroConsole?.session?.setVexisUser?.(s.user.$id);
+        }
       } catch {
         if (!cancelled) setSession(null);
       }
@@ -121,30 +165,255 @@ export default function GameOverlayApp() {
     }
   }, [session]);
 
+  const loadInbox = useCallback(async () => {
+    const clients = getAppwrite();
+    if (!clients || !session) {
+      setInbox([]);
+      return;
+    }
+    try {
+      const msgs = await listInboxMessages(clients, session.user.$id, 8);
+      const friendMap = new Map(friends.map((f) => [f.userId, f.label]));
+      const seen = new Set<string>();
+      const peeks: InboxPeek[] = [];
+      for (const m of msgs) {
+        const peer = m.sender_id;
+        if (!peer || peer === session.user.$id || seen.has(peer)) continue;
+        seen.add(peer);
+        peeks.push({
+          peerUserId: peer,
+          label: friendMap.get(peer) || peer.slice(0, 8),
+          body: (m.body || "").slice(0, 72),
+          createdAt: m.created_at || "",
+        });
+        if (peeks.length >= 3) break;
+      }
+      setInbox(peeks);
+    } catch {
+      setInbox([]);
+    }
+  }, [session, friends]);
+
+  const openFriendDm = useCallback(
+    async (friend: FriendRow) => {
+      setDmPeer(friend);
+      setView("friend-dm");
+      setStatus(null);
+      setDmMessages([]);
+      const clients = getAppwrite();
+      if (!clients || !session) return;
+      try {
+        const msgs = await listDirectMessages(
+          clients,
+          session.user.$id,
+          friend.userId,
+        );
+        setDmMessages(msgs.slice(-5));
+      } catch {
+        setDmMessages([]);
+      }
+    },
+    [session],
+  );
+
   useEffect(() => {
-    if (view === "invite") void loadFriends();
+    if (view === "invite" || view === "friends" || view === "menu") {
+      void loadFriends();
+    }
   }, [view, loadFriends]);
 
-  // Also refresh a light party status line while on the menu.
   useEffect(() => {
-    if (!session || view !== "menu") return;
-    void loadFriends();
-  }, [session, view, loadFriends]);
+    if (view === "friends") void loadInbox();
+  }, [view, loadInbox]);
+
+  useEffect(() => {
+    if (view === "save" || view === "load") void refreshSlots();
+  }, [view, refreshSlots]);
 
   const menuItems = buildMenuItems(state);
-  const focusCount =
-    view === "menu" ? menuItems.length : Math.max(friends.length + 1, 1);
+  const sortedFriends = useMemo(() => {
+    const rank = (s: string) =>
+      s === "in_game" ? 0 : s === "online" ? 1 : 2;
+    return [...friends].sort((a, b) => {
+      const d = rank(a.status) - rank(b.status);
+      if (d !== 0) return d;
+      return a.label.localeCompare(b.label);
+    });
+  }, [friends]);
+
+  const friendsFocusCount =
+    inbox.length + sortedFriends.length + 1; /* + Back */
+  const friendDmFocusCount =
+    quickReplies.length +
+    (state?.netplay && state.canInvite && state.sessionId ? 1 : 0) +
+    1; /* Back */
+
+  const focusCount = (() => {
+    if (view === "menu") return menuItems.length;
+    if (view === "save" || view === "load") return SLOT_COUNT + 1;
+    if (view === "invite") return Math.max(friends.length + 1, 1);
+    if (view === "friends") return Math.max(friendsFocusCount, 1);
+    if (view === "friend-dm") return Math.max(friendDmFocusCount, 1);
+    return 1;
+  })();
 
   useEffect(() => {
     setFocusIdx(0);
-  }, [view, menuItems.length, friends.length]);
+  }, [view, menuItems.length, friends.length, inbox.length, slots.length]);
+
+  const goBack = useCallback(() => {
+    playUiSfx("back");
+    if (view === "friend-dm") {
+      setView("friends");
+      setDmPeer(null);
+      setDmMessages([]);
+      return;
+    }
+    if (
+      view === "invite" ||
+      view === "friends" ||
+      view === "save" ||
+      view === "load"
+    ) {
+      setView("menu");
+      return;
+    }
+    playUiSfx("guideClose");
+    void window.retroConsole?.overlay?.resume?.();
+  }, [view]);
 
   const activate = useCallback(
     async (idx: number) => {
+      if (view === "save") {
+        if (idx >= SLOT_COUNT) {
+          goBack();
+          return;
+        }
+        playUiSfx("confirm");
+        const result = await window.retroConsole?.overlay?.saveState?.(idx);
+        setStatus(result?.message ?? "Save sent.");
+        if (result?.slots) setSlots(result.slots);
+        else void refreshSlots();
+        if (result?.ok) playUiSfx("launch");
+        else playUiSfx("back");
+        return;
+      }
+
+      if (view === "load") {
+        if (idx >= SLOT_COUNT) {
+          goBack();
+          return;
+        }
+        const slot = slots.find((s) => s.slot === idx) ?? {
+          slot: idx,
+          exists: false,
+          mtimeMs: null,
+        };
+        if (!slot.exists) {
+          setStatus(`Slot ${idx + 1} is empty.`);
+          playUiSfx("back");
+          return;
+        }
+        playUiSfx("confirm");
+        const result = await window.retroConsole?.overlay?.loadState?.(idx);
+        setStatus(result?.message ?? "Load sent.");
+        if (result?.slots) setSlots(result.slots);
+        if (result?.ok) playUiSfx("launch");
+        else playUiSfx("back");
+        return;
+      }
+
+      if (view === "friends") {
+        if (idx < inbox.length) {
+          const peek = inbox[idx];
+          if (!peek) return;
+          const friend =
+            sortedFriends.find((f) => f.userId === peek.peerUserId) ?? {
+              userId: peek.peerUserId,
+              label: peek.label,
+              status: "offline",
+            };
+          playUiSfx("confirm");
+          void openFriendDm(friend);
+          return;
+        }
+        const friendIdx = idx - inbox.length;
+        if (friendIdx < sortedFriends.length) {
+          playUiSfx("confirm");
+          void openFriendDm(sortedFriends[friendIdx]!);
+          return;
+        }
+        goBack();
+        return;
+      }
+
+      if (view === "friend-dm") {
+        if (!dmPeer || !session) return;
+        const clients = getAppwrite();
+        const canInvite =
+          Boolean(state?.netplay && state.canInvite && state.sessionId);
+        if (idx < quickReplies.length) {
+          const body = quickReplies[idx];
+          if (!body || !clients) {
+            setStatus(
+              clients
+                ? "Empty quick reply."
+                : "Cloud unavailable — message from Friends after Resume.",
+            );
+            playUiSfx("back");
+            return;
+          }
+          try {
+            playUiSfx("confirm");
+            await sendDirectMessage(
+              clients,
+              session.user.$id,
+              dmPeer.userId,
+              body,
+            );
+            setStatus(`Sent to ${dmPeer.label}`);
+            const msgs = await listDirectMessages(
+              clients,
+              session.user.$id,
+              dmPeer.userId,
+            );
+            setDmMessages(msgs.slice(-5));
+            playUiSfx("launch");
+          } catch (err) {
+            setStatus(formatSocialError(err, "Could not send message."));
+            playUiSfx("back");
+          }
+          return;
+        }
+        if (canInvite && idx === quickReplies.length) {
+          if (!clients || !state?.sessionId) {
+            setStatus("Cloud unavailable — invite from Friends after Resume.");
+            playUiSfx("back");
+            return;
+          }
+          try {
+            playUiSfx("confirm");
+            await sendSessionInvite(clients, {
+              hostId: session.user.$id,
+              inviteeId: dmPeer.userId,
+              sessionId: state.sessionId,
+              body: `Join me in ${state.gameTitle || "a co-op session"}!`,
+            });
+            setStatus(`Invited ${dmPeer.label}`);
+            playUiSfx("launch");
+          } catch (err) {
+            setStatus(formatSocialError(err, "Could not send invite."));
+            playUiSfx("back");
+          }
+          return;
+        }
+        goBack();
+        return;
+      }
+
       if (view === "invite") {
         if (idx >= friends.length) {
-          setView("menu");
-          playUiSfx("back");
+          goBack();
           return;
         }
         const friend = friends[idx];
@@ -178,6 +447,23 @@ export default function GameOverlayApp() {
         void window.retroConsole?.overlay?.resume?.();
         return;
       }
+      if (item.id === "save") {
+        setView("save");
+        setStatus(null);
+        void refreshSlots();
+        return;
+      }
+      if (item.id === "load") {
+        setView("load");
+        setStatus(null);
+        void refreshSlots();
+        return;
+      }
+      if (item.id === "friends") {
+        setView("friends");
+        setStatus(null);
+        return;
+      }
       if (item.id === "pass") {
         const result = await window.retroConsole?.emulator?.passController?.();
         setStatus(
@@ -197,16 +483,29 @@ export default function GameOverlayApp() {
         void window.retroConsole?.overlay?.closeGame?.();
       }
     },
-    [view, friends, state, session, menuItems],
+    [
+      view,
+      friends,
+      sortedFriends,
+      inbox,
+      state,
+      session,
+      menuItems,
+      slots,
+      dmPeer,
+      quickReplies,
+      goBack,
+      openFriendDm,
+      refreshSlots,
+    ],
   );
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape" || e.key === "Backspace") {
         e.preventDefault();
-        if (view === "invite") {
-          setView("menu");
-          playUiSfx("back");
+        if (view !== "menu") {
+          goBack();
           return;
         }
         playUiSfx("guideClose");
@@ -230,7 +529,7 @@ export default function GameOverlayApp() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, focusCount, activate]);
+  }, [view, focusCount, activate, goBack]);
 
   useEffect(() => {
     let raf = 0;
@@ -260,8 +559,6 @@ export default function GameOverlayApp() {
       prevGuide = Boolean(pad.buttons[16]?.pressed);
       seeded = true;
     };
-    // Re-seed when main steals OS focus so residual Guide/Start edges don't
-    // instant-close, and so A/D-pad work after Chromium attaches the pad.
     const onFocusCapture = () => {
       seeded = false;
       try {
@@ -279,8 +576,6 @@ export default function GameOverlayApp() {
       const pads = navigator.getGamepads?.() ?? [];
       const pad = pads.find(Boolean);
       if (pad) {
-        // Seed while Start+Select / Guide may still be held from the open chord
-        // so we don't instantly close the overlay on the same press.
         if (!seeded) {
           seedFromPad(pad);
           raf = window.requestAnimationFrame(tick);
@@ -303,7 +598,6 @@ export default function GameOverlayApp() {
           (pad.axes[1] ?? 0) > 0.55 ||
           (pad.axes[0] ?? 0) > 0.55;
 
-        // Guide (primary) / Start+Select (fallback) close — exclusive, no leaks.
         if ((guide && !prevGuide) || (combo && !prevCombo)) {
           playUiSfx("guideClose");
           void window.retroConsole?.overlay?.resume?.();
@@ -329,9 +623,8 @@ export default function GameOverlayApp() {
 
         if (a && !prevA) void activate(focusIdxRef.current);
         if (b && !prevB) {
-          if (view === "invite") {
-            setView("menu");
-            playUiSfx("back");
+          if (view !== "menu") {
+            goBack();
           } else {
             playUiSfx("guideClose");
             void window.retroConsole?.overlay?.resume?.();
@@ -364,18 +657,21 @@ export default function GameOverlayApp() {
       window.removeEventListener("focus", onFocusCapture);
       unsubFocusCap?.();
     };
-  }, [view, focusCount, activate]);
+  }, [view, focusCount, activate, goBack]);
 
   useEffect(() => {
     const el = listRef.current?.querySelectorAll<HTMLElement>(
       "[data-console-focus]",
     )[focusIdx];
     el?.focus({ preventScroll: true });
-  }, [focusIdx, view, menuItems.length, friends.length]);
+  }, [focusIdx, view, menuItems.length, friends.length, slots.length, inbox.length]);
 
   const onlineCount = friends.filter(
     (f) => f.status === "online" || f.status === "in_game",
   ).length;
+
+  const promptBack =
+    view === "menu" ? "Resume" : view === "friend-dm" ? "Friends" : "Back";
 
   if (!state) {
     return (
@@ -403,13 +699,15 @@ export default function GameOverlayApp() {
       <div className="game-overlay-panel" role="dialog" aria-label="Guide">
         <p className="game-overlay-kicker">Vexis Guide</p>
         <h1 className="game-overlay-title">
-          {state.gameTitle || "Now playing"}
+          {viewTitle(view, state, dmPeer)}
         </h1>
         <p className="game-overlay-party">
-          {state.netplay
-            ? state.partyHint ||
-              `Netplay · ${onlineCount} friend${onlineCount === 1 ? "" : "s"} online`
-            : "Local session"}
+          {view === "menu"
+            ? state.netplay
+              ? state.partyHint ||
+                `Netplay · ${onlineCount} friend${onlineCount === 1 ? "" : "s"} online`
+              : "Local session · Save / Load per your Vexis account"
+            : viewSubtitle(view, onlineCount, dmPeer)}
         </p>
 
         {status ? (
@@ -418,69 +716,339 @@ export default function GameOverlayApp() {
           </p>
         ) : null}
 
+        {view === "friend-dm" && dmMessages.length > 0 ? (
+          <ul className="game-overlay-dm-log" aria-label="Recent messages">
+            {dmMessages.map((m) => (
+              <li key={m.id}>
+                <span className="game-overlay-dm-who">
+                  {m.sender_id === session?.user.$id ? "You" : dmPeer?.label}
+                </span>
+                <span className="game-overlay-dm-body">{m.body}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
         <div className="system-power-list" ref={listRef}>
-          {view === "menu"
-            ? menuItems.map((item, i) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`system-power-item console-focusable${item.danger ? " is-danger" : ""}${
-                    i === focusIdx ? " is-focused" : ""
-                  }`}
-                  data-console-focus={`overlay-${item.id}`}
-                  tabIndex={0}
-                  onClick={() => void activate(i)}
-                  onFocus={() => setFocusIdx(i)}
-                >
-                  <span className="system-power-item-label">{item.label}</span>
-                  <span className="system-power-item-meta">{item.meta}</span>
-                </button>
-              ))
-            : [
-                ...friends.map((f, i) => (
-                  <button
-                    key={f.userId}
-                    type="button"
-                    className={`system-power-item console-focusable${
-                      i === focusIdx ? " is-focused" : ""
-                    }`}
-                    data-console-focus={`overlay-friend-${f.userId}`}
-                    tabIndex={0}
-                    onClick={() => void activate(i)}
-                    onFocus={() => setFocusIdx(i)}
-                  >
-                    <span className="system-power-item-label">{f.label}</span>
-                    <span className="system-power-item-meta">
-                      {f.status} · Invite to session
-                    </span>
-                  </button>
-                )),
-                <button
-                  key="back"
-                  type="button"
-                  className={`system-power-item console-focusable${
-                    focusIdx >= friends.length ? " is-focused" : ""
-                  }`}
-                  data-console-focus="overlay-invite-back"
-                  tabIndex={0}
-                  onClick={() => void activate(friends.length)}
-                  onFocus={() => setFocusIdx(friends.length)}
-                >
-                  <span className="system-power-item-label">Back</span>
-                  <span className="system-power-item-meta">
-                    Return to Guide menu
-                  </span>
-                </button>,
-              ]}
+          {renderList({
+            view,
+            menuItems,
+            focusIdx,
+            slots,
+            friends,
+            sortedFriends,
+            inbox,
+            quickReplies,
+            canInvite: Boolean(
+              state.netplay && state.canInvite && state.sessionId,
+            ),
+            activate,
+            setFocusIdx,
+            goBack,
+          })}
         </div>
 
         <p className="game-overlay-prompts">
-          A Confirm · B {view === "invite" ? "Back" : "Resume"} · D-pad move ·
-          Guide close · Start+Select fallback
+          A Confirm · B {promptBack} · D-pad move · Guide close · Start+Select
+          fallback
         </p>
       </div>
     </div>
   );
+}
+
+function viewTitle(
+  view: View,
+  state: OverlayState,
+  dmPeer: FriendRow | null,
+): string {
+  if (view === "save") return "Save state";
+  if (view === "load") return "Load state";
+  if (view === "friends") return "Friends";
+  if (view === "friend-dm") return dmPeer?.label || "Message";
+  if (view === "invite") return "Invite to party";
+  return state.gameTitle || "Now playing";
+}
+
+function viewSubtitle(
+  view: View,
+  onlineCount: number,
+  dmPeer: FriendRow | null,
+): string {
+  if (view === "save") return "Writes to your Vexis user save folder";
+  if (view === "load") return "Restore a slot for this game";
+  if (view === "friends") {
+    return `${onlineCount} online · recent messages · quick reply`;
+  }
+  if (view === "friend-dm") {
+    return dmPeer
+      ? `${dmPeer.status} · quick reply${dmPeer.status === "in_game" ? " · playing" : ""}`
+      : "Quick reply";
+  }
+  if (view === "invite") return "Send a session invite to a friend";
+  return "";
+}
+
+function formatSlotMeta(slot: StateSlot | undefined, mode: "save" | "load") {
+  if (!slot?.exists || slot.mtimeMs == null) {
+    return mode === "load" ? "Empty" : "Empty · overwrite on save";
+  }
+  try {
+    const d = new Date(slot.mtimeMs);
+    return d.toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return "Saved";
+  }
+}
+
+function renderList(args: {
+  view: View;
+  menuItems: ReturnType<typeof buildMenuItems>;
+  focusIdx: number;
+  slots: StateSlot[];
+  friends: FriendRow[];
+  sortedFriends: FriendRow[];
+  inbox: InboxPeek[];
+  quickReplies: string[];
+  canInvite: boolean;
+  activate: (idx: number) => void | Promise<void>;
+  setFocusIdx: (i: number) => void;
+  goBack: () => void;
+}) {
+  const {
+    view,
+    menuItems,
+    focusIdx,
+    slots,
+    friends,
+    sortedFriends,
+    inbox,
+    quickReplies,
+    canInvite,
+    activate,
+    setFocusIdx,
+  } = args;
+
+  if (view === "menu") {
+    return menuItems.map((item, i) => (
+      <button
+        key={item.id}
+        type="button"
+        className={`system-power-item console-focusable${item.danger ? " is-danger" : ""}${
+          i === focusIdx ? " is-focused" : ""
+        }`}
+        data-console-focus={`overlay-${item.id}`}
+        tabIndex={0}
+        onClick={() => void activate(i)}
+        onFocus={() => setFocusIdx(i)}
+      >
+        <span className="system-power-item-label">{item.label}</span>
+        <span className="system-power-item-meta">{item.meta}</span>
+      </button>
+    ));
+  }
+
+  if (view === "save" || view === "load") {
+    const items = [];
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      const slot = slots.find((s) => s.slot === i);
+      items.push(
+        <button
+          key={`slot-${i}`}
+          type="button"
+          className={`system-power-item console-focusable${
+            i === focusIdx ? " is-focused" : ""
+          }`}
+          data-console-focus={`overlay-${view}-slot-${i}`}
+          tabIndex={0}
+          onClick={() => void activate(i)}
+          onFocus={() => setFocusIdx(i)}
+        >
+          <span className="system-power-item-label">Slot {i + 1}</span>
+          <span className="system-power-item-meta">
+            {formatSlotMeta(slot, view)}
+          </span>
+        </button>,
+      );
+    }
+    items.push(
+      <button
+        key="back"
+        type="button"
+        className={`system-power-item console-focusable${
+          focusIdx >= SLOT_COUNT ? " is-focused" : ""
+        }`}
+        data-console-focus={`overlay-${view}-back`}
+        tabIndex={0}
+        onClick={() => void activate(SLOT_COUNT)}
+        onFocus={() => setFocusIdx(SLOT_COUNT)}
+      >
+        <span className="system-power-item-label">Back</span>
+        <span className="system-power-item-meta">Return to Guide menu</span>
+      </button>,
+    );
+    return items;
+  }
+
+  if (view === "friends") {
+    const items = [
+      ...inbox.map((peek, i) => (
+        <button
+          key={`inbox-${peek.peerUserId}`}
+          type="button"
+          className={`system-power-item console-focusable${
+            i === focusIdx ? " is-focused" : ""
+          }`}
+          data-console-focus={`overlay-inbox-${peek.peerUserId}`}
+          tabIndex={0}
+          onClick={() => void activate(i)}
+          onFocus={() => setFocusIdx(i)}
+        >
+          <span className="system-power-item-label">{peek.label}</span>
+          <span className="system-power-item-meta">
+            Recent · {peek.body || "Message"}
+          </span>
+        </button>
+      )),
+      ...sortedFriends.map((f, i) => {
+        const idx = inbox.length + i;
+        return (
+          <button
+            key={f.userId}
+            type="button"
+            className={`system-power-item console-focusable${
+              idx === focusIdx ? " is-focused" : ""
+            }`}
+            data-console-focus={`overlay-friend-${f.userId}`}
+            tabIndex={0}
+            onClick={() => void activate(idx)}
+            onFocus={() => setFocusIdx(idx)}
+          >
+            <span className="system-power-item-label">{f.label}</span>
+            <span className="system-power-item-meta">
+              {f.status} · Message
+            </span>
+          </button>
+        );
+      }),
+      <button
+        key="back"
+        type="button"
+        className={`system-power-item console-focusable${
+          focusIdx >= inbox.length + sortedFriends.length ? " is-focused" : ""
+        }`}
+        data-console-focus="overlay-friends-back"
+        tabIndex={0}
+        onClick={() => void activate(inbox.length + sortedFriends.length)}
+        onFocus={() => setFocusIdx(inbox.length + sortedFriends.length)}
+      >
+        <span className="system-power-item-label">Back</span>
+        <span className="system-power-item-meta">Return to Guide menu</span>
+      </button>,
+    ];
+    return items;
+  }
+
+  if (view === "friend-dm") {
+    const items = [
+      ...quickReplies.map((text, i) => (
+        <button
+          key={`qr-${i}`}
+          type="button"
+          className={`system-power-item console-focusable${
+            i === focusIdx ? " is-focused" : ""
+          }`}
+          data-console-focus={`overlay-dm-qr-${i}`}
+          tabIndex={0}
+          onClick={() => void activate(i)}
+          onFocus={() => setFocusIdx(i)}
+        >
+          <span className="system-power-item-label">{text}</span>
+          <span className="system-power-item-meta">Quick reply</span>
+        </button>
+      )),
+    ];
+    let next = quickReplies.length;
+    if (canInvite) {
+      const inviteIdx = next;
+      items.push(
+        <button
+          key="invite"
+          type="button"
+          className={`system-power-item console-focusable${
+            inviteIdx === focusIdx ? " is-focused" : ""
+          }`}
+          data-console-focus="overlay-dm-invite"
+          tabIndex={0}
+          onClick={() => void activate(inviteIdx)}
+          onFocus={() => setFocusIdx(inviteIdx)}
+        >
+          <span className="system-power-item-label">Invite to party</span>
+          <span className="system-power-item-meta">Send session invite</span>
+        </button>,
+      );
+      next += 1;
+    }
+    const backIdx = next;
+    items.push(
+      <button
+        key="back"
+        type="button"
+        className={`system-power-item console-focusable${
+          backIdx === focusIdx ? " is-focused" : ""
+        }`}
+        data-console-focus="overlay-dm-back"
+        tabIndex={0}
+        onClick={() => void activate(backIdx)}
+        onFocus={() => setFocusIdx(backIdx)}
+      >
+        <span className="system-power-item-label">Back</span>
+        <span className="system-power-item-meta">Friends list</span>
+      </button>,
+    );
+    return items;
+  }
+
+  // invite
+  return [
+    ...friends.map((f, i) => (
+      <button
+        key={f.userId}
+        type="button"
+        className={`system-power-item console-focusable${
+          i === focusIdx ? " is-focused" : ""
+        }`}
+        data-console-focus={`overlay-invite-friend-${f.userId}`}
+        tabIndex={0}
+        onClick={() => void activate(i)}
+        onFocus={() => setFocusIdx(i)}
+      >
+        <span className="system-power-item-label">{f.label}</span>
+        <span className="system-power-item-meta">
+          {f.status} · Invite to session
+        </span>
+      </button>
+    )),
+    <button
+      key="back"
+      type="button"
+      className={`system-power-item console-focusable${
+        focusIdx >= friends.length ? " is-focused" : ""
+      }`}
+      data-console-focus="overlay-invite-back"
+      tabIndex={0}
+      onClick={() => void activate(friends.length)}
+      onFocus={() => setFocusIdx(friends.length)}
+    >
+      <span className="system-power-item-label">Back</span>
+      <span className="system-power-item-meta">Return to Guide menu</span>
+    </button>,
+  ];
 }
 
 function buildMenuItems(state: OverlayState | null) {
@@ -495,6 +1063,21 @@ function buildMenuItems(state: OverlayState | null) {
       id: "resume",
       label: "Resume",
       meta: "Dismiss overlay · return to game",
+    },
+    {
+      id: "save",
+      label: "Save",
+      meta: "Savestate slots · your Vexis account folder",
+    },
+    {
+      id: "load",
+      label: "Load",
+      meta: "Restore a savestate for this game",
+    },
+    {
+      id: "friends",
+      label: "Friends",
+      meta: "Online friends · recent DMs · quick reply",
     },
   ];
   if (state.netplay) {

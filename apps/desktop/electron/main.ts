@@ -43,13 +43,17 @@ import {
   isEmulatorRunning,
   joinNetplaySession,
   launchGame,
+  listActiveStateSlots,
+  loadActiveStateSlot,
   quitActiveEmulator,
+  saveActiveStateSlot,
   setEmulatorSessionHandler,
   type EmulatorSessionEvent,
   type JoinNetplaySessionInput,
   type LaunchNetplayOptions,
 } from "./launcher";
 import { GUIDE_EXIT } from "./retroarch-session";
+import { setVexisUserId } from "./session-user";
 import {
   clearSetupSettings,
   loadSettings,
@@ -615,6 +619,28 @@ function registerIpc() {
     }
     restoreVexisShell();
     return true;
+  });
+
+  /** Renderer pushes signed-in Appwrite user id for per-user save/state dirs. */
+  ipcMain.handle("session:set-vexis-user", (_e, userId: string | null) => {
+    setVexisUserId(userId);
+    return true;
+  });
+
+  ipcMain.handle("overlay:list-state-slots", () => {
+    return listActiveStateSlots(3).map((s) => ({
+      slot: s.slot,
+      exists: s.exists,
+      mtimeMs: s.mtimeMs,
+    }));
+  });
+
+  ipcMain.handle("overlay:save-state", async (_e, slot: number) => {
+    return saveActiveStateSlot(typeof slot === "number" ? slot : 0);
+  });
+
+  ipcMain.handle("overlay:load-state", async (_e, slot: number) => {
+    return loadActiveStateSlot(typeof slot === "number" ? slot : 0);
   });
 
   ipcMain.handle("shell:quit-app", async () => {

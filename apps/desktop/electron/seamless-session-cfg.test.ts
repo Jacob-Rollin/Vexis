@@ -49,6 +49,30 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /input_quit_gamepad_combo = "0"/);
   });
 
+  it("scopes savefile/savestate dirs per Vexis user when provided", () => {
+    const body = buildSeamlessSessionCfgBody({
+      savefileDirectory: "C:\\Users\\Jacob\\AppData\\Roaming\\Vexis\\users\\u1\\saves",
+      savestateDirectory:
+        "C:\\Users\\Jacob\\AppData\\Roaming\\Vexis\\users\\u1\\states",
+    });
+    assert.match(body, /sort_savefiles_enable = "false"/);
+    assert.match(body, /sort_savestates_enable = "false"/);
+    assert.match(
+      body,
+      /savefile_directory = "C:\/Users\/Jacob\/AppData\/Roaming\/Vexis\/users\/u1\/saves"/,
+    );
+    assert.match(
+      body,
+      /savestate_directory = "C:\/Users\/Jacob\/AppData\/Roaming\/Vexis\/users\/u1\/states"/,
+    );
+  });
+
+  it("omits save dirs when not provided", () => {
+    const body = buildSeamlessSessionCfgBody();
+    assert.doesNotMatch(body, /savefile_directory/);
+    assert.doesNotMatch(body, /savestate_directory/);
+  });
+
   it("forces xaudio on Windows and leaves driver alone elsewhere", () => {
     const win = buildSeamlessSessionCfgBody({ platform: "win32" });
     assert.match(win, /audio_driver = "xaudio"/);

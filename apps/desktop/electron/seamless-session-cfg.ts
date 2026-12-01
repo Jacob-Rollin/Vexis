@@ -30,6 +30,16 @@ export type SeamlessSessionCfgParts = {
    * wrong-device HDMI opens cannot leave the core running silently.
    */
   platform?: string;
+  /**
+   * Absolute RetroArch `savefile_directory` (SRAM). When set, session writes
+   * under the signed-in Vexis user's local tree — not the shared RA default.
+   */
+  savefileDirectory?: string | null;
+  /**
+   * Absolute RetroArch `savestate_directory`. Paired with savefileDirectory for
+   * Guide Save/Load isolation per Vexis user.
+   */
+  savestateDirectory?: string | null;
 };
 
 /**
@@ -105,6 +115,25 @@ network_cmd_enable = "true"
 network_cmd_port = "${GUIDE_EXIT.networkCmdPort}"
 network_cmd_bind_address = "127.0.0.1"
 `;
+
+  const saveDir = parts?.savefileDirectory?.trim();
+  const stateDir = parts?.savestateDirectory?.trim();
+  if (saveDir || stateDir) {
+    // Escape backslashes for RetroArch cfg (Windows paths).
+    const esc = (p: string) => p.replace(/\\/g, "/");
+    body += `
+# Per Vexis signed-in user (local) — Guide Save/Load; flat names (no core subdirs).
+sort_savefiles_enable = "false"
+sort_savestates_enable = "false"
+savestate_auto_index = "false"
+`;
+    if (saveDir) {
+      body += `savefile_directory = "${esc(saveDir)}"\n`;
+    }
+    if (stateDir) {
+      body += `savestate_directory = "${esc(stateDir)}"\n`;
+    }
+  }
 
   if (parts?.extra) {
     body += parts.extra;
