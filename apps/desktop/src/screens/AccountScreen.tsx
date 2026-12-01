@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   MedalBadge,
   MedalsShowcase,
   SYSTEM_MEDALS_SEED,
   medalById,
-  resolveAvatarSrc,
+  canonicalPoolAvatarSrc,
   signOut,
   updateProfile,
   uploadAvatar,
@@ -18,6 +18,7 @@ import {
   displayAvatarSrc,
   getSavedAvatarId,
   saveAvatarId,
+  syncLocalPoolFromAvatarUrl,
   type AvatarOption,
 } from "../lib/avatars";
 import { getAppwrite } from "../lib/appwrite";
@@ -43,8 +44,16 @@ export default function AccountScreen({
 }: Props) {
   const { user, profile } = session;
   const [localProfile, setLocalProfile] = useState(profile);
-  const [poolId, setPoolId] = useState<string | null>(getSavedAvatarId());
+  const [poolId, setPoolId] = useState<string | null>(() =>
+    syncLocalPoolFromAvatarUrl(profile?.avatar_url) ?? getSavedAvatarId(),
+  );
   const [showPicker, setShowPicker] = useState(false);
+
+  useEffect(() => {
+    setLocalProfile(profile);
+    const synced = syncLocalPoolFromAvatarUrl(profile?.avatar_url);
+    if (synced) setPoolId(synced);
+  }, [profile]);
   const [editOpen, setEditOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -119,10 +128,10 @@ export default function AccountScreen({
     setError(null);
     setNotice(null);
     try {
-      // Store the static pool path (same as web) — avoids Appwrite <img> 401s
-      // on mobile when a private Storage file was uploaded instead.
+      // Store the canonical static pool path — never Electron assetUrl / file://
+      // so web, friends, and desktop all resolve the same portrait.
       const next = await updateProfile(clients, localProfile.id, {
-        avatar_url: resolveAvatarSrc(avatar.src),
+        avatar_url: canonicalPoolAvatarSrc(avatar.id),
       });
       saveAvatarId(avatar.id);
       setPoolId(avatar.id);

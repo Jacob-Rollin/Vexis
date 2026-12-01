@@ -170,6 +170,10 @@ export {
   DEFAULT_AVATAR_SRC,
   AVATAR_SILHOUETTE_SRC,
 } from "./components/VexisAvatar";
+export {
+  canonicalPoolAvatarSrc,
+  extractPoolAvatarSrc,
+} from "./avatars/resolveAvatarSrc";
 export type {
   VexisAvatarProps,
   VexisAvatarSize,

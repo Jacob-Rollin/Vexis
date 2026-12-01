@@ -8,6 +8,7 @@ import {
   DEFAULT_AVATAR_SRC,
   VexisAvatar,
   VexisLogo,
+  canonicalPoolAvatarSrc,
   getSession,
   requestMedalAward,
   resolveAvatarSrc,
@@ -101,8 +102,8 @@ export default function AuthPages({ mode }: Props) {
     try {
       let session: AuthSession;
       if (isSignup) {
-        const avatarUrl = resolveAvatarSrc(
-          selected?.src ?? `avatar-${avatarId}`,
+        const avatarUrl = canonicalPoolAvatarSrc(
+          selected?.id ?? avatarId,
         );
         session = await signUp(clients, {
           email,

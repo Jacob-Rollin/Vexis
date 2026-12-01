@@ -9,7 +9,7 @@ import {
   type FriendRow,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
-import { displayAvatarSrc } from "../lib/avatars";
+import { friendAvatarSrc } from "../lib/avatars";
 import { notifyFriendshipAccepted } from "../lib/notifications";
 
 type Props = {
@@ -312,15 +312,19 @@ function FriendCard({
   const name =
     row.peer?.display_name || row.peer?.username || row.peerUserId.slice(0, 8);
   const status = row.peer?.status ?? "offline";
-  const src = displayAvatarSrc(row.peer?.avatar_url);
+  const src = friendAvatarSrc(row.peer?.avatar_url);
   return (
     <div className="friend-row">
       <div className="console-avatar">
-        {src ? (
-          <img src={src} alt="" />
-        ) : (
-          <span>{name.slice(0, 1).toUpperCase()}</span>
-        )}
+        <img
+          src={src}
+          alt=""
+          onError={(e) => {
+            const el = e.currentTarget;
+            const fallback = friendAvatarSrc("/avatars/avatar-01.png");
+            if (el.src !== fallback) el.src = fallback;
+          }}
+        />
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate font-display font-semibold">{name}</p>

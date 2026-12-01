@@ -20,6 +20,8 @@ export type SessionInviteStatus =
 
 export interface Profile {
   id: string;
+  /** Auth user id (`profiles.user_id`). Often equals `id` when doc id is the user id. */
+  user_id: string;
   username: string;
   display_name: string | null;
   avatar_url: string | null;

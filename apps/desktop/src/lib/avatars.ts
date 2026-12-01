@@ -1,4 +1,7 @@
-import { resolveAvatarSrc } from "@retro-gaming/shared";
+import {
+  extractPoolAvatarSrc,
+  resolveAvatarSrc,
+} from "@retro-gaming/shared";
 import { assetUrl } from "./assets";
 
 /**
@@ -21,6 +24,17 @@ export function displayAvatarSrc(
     return assetUrl(resolved.replace(/^\.\//, ""));
   }
   return resolved;
+}
+
+/** Always a renderable Electron src — empty/broken cloud values → default pool PNG. */
+export function friendAvatarSrc(
+  raw: string | null | undefined,
+): string {
+  return (
+    displayAvatarSrc(raw) ??
+    displayAvatarSrc("/avatars/avatar-01.png") ??
+    assetUrl("avatars/avatar-01.png")
+  );
 }
 
 export type AvatarOption = {
@@ -105,6 +119,21 @@ export function saveAvatarId(id: string): void {
   } catch {
     // ignore
   }
+}
+
+/**
+ * Keep local pool picker id aligned with the avatar saved on the cloud profile
+ * so chrome / Who's Playing never drift from what friends see.
+ */
+export function syncLocalPoolFromAvatarUrl(
+  avatarUrl: string | null | undefined,
+): string | null {
+  const pool = extractPoolAvatarSrc(avatarUrl);
+  if (!pool) return getSavedAvatarId();
+  const m = pool.match(/avatar-(\d{2})\.png$/i);
+  if (!m?.[1]) return getSavedAvatarId();
+  saveAvatarId(m[1]);
+  return m[1];
 }
 
 export function avatarById(id: string | null | undefined): AvatarOption | null {

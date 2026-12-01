@@ -14,7 +14,7 @@ import ProfilePickerScreen from "./screens/ProfilePickerScreen";
 import BootSplash from "./components/BootSplash";
 import { getAppwrite } from "./lib/appwrite";
 import { VEXIS_BRAND_BASE } from "./lib/assets";
-import { getSavedAvatarId } from "./lib/avatars";
+import { getSavedAvatarId, syncLocalPoolFromAvatarUrl } from "./lib/avatars";
 import {
   saveLocalProfile,
   touchLocalProfile,
@@ -35,13 +35,16 @@ function rememberFromSession(session: AuthSession): void {
     session.user.name ||
     session.user.email ||
     "Player";
+  const poolId =
+    syncLocalPoolFromAvatarUrl(session.profile?.avatar_url) ??
+    getSavedAvatarId();
   saveLocalProfile({
     userId: session.user.$id,
     displayName: display,
     username: session.profile?.username || "",
     email: session.user.email || "",
     avatarUrl: session.profile?.avatar_url || null,
-    avatarPoolId: getSavedAvatarId(),
+    avatarPoolId: poolId,
   });
 }
 

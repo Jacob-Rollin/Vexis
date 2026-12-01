@@ -10,7 +10,7 @@ import {
   type FriendRow,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
-import { displayAvatarSrc } from "../lib/avatars";
+import { friendAvatarSrc } from "../lib/avatars";
 import { copyText, formatGamertag } from "../lib/identity";
 import { notifyFriendshipAccepted } from "../lib/notifications";
 
@@ -334,12 +334,20 @@ export default function FriendsRail({
   );
 }
 
-function FriendAvatar({ row, name }: { row: FriendRow; name: string }) {
+function FriendAvatar({ row }: { row: FriendRow; name: string }) {
   const status = row.peer?.status ?? "offline";
-  const src = displayAvatarSrc(row.peer?.avatar_url);
+  const src = friendAvatarSrc(row.peer?.avatar_url);
   return (
     <div className="friends-rail-avatar">
-      {src ? <img src={src} alt="" /> : <span>{name.slice(0, 1).toUpperCase()}</span>}
+      <img
+        src={src}
+        alt=""
+        onError={(e) => {
+          const el = e.currentTarget;
+          const fallback = friendAvatarSrc("/avatars/avatar-01.png");
+          if (el.src !== fallback) el.src = fallback;
+        }}
+      />
       <span className={`friends-rail-dot status-${status}`} />
     </div>
   );
