@@ -18,6 +18,10 @@ export type ShellNotification = {
   sessionInviteId?: string;
   /** `game_sessions` id for invite / deep-link join. */
   sessionId?: string;
+  /** Chat sender (incoming DM) — show avatar + name in the inbox. */
+  fromUserId?: string;
+  fromName?: string;
+  fromAvatarUrl?: string | null;
 };
 
 const SEEN_KEY = (userId: string) => `vexis.notifications.seen.${userId}`;

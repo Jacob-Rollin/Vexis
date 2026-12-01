@@ -596,6 +596,13 @@ function NotificationsBody({
           Boolean(inviteId) &&
           Boolean(onRespondInvite);
 
+        const showSender =
+          Boolean(item.fromName) ||
+          item.kind === "chat" ||
+          item.kind === "friend_request";
+        const senderSrc = displayAvatarSrc(item.fromAvatarUrl);
+        const senderInitial = (item.fromName || item.title || "?").slice(0, 1);
+
         return (
           <li key={item.id} className="friends-chat-notify-item">
             <div
@@ -607,13 +614,26 @@ function NotificationsBody({
               }
               tabIndex={canRespondFriend || canRespondInvite ? undefined : 0}
             >
-              <span className="friends-chat-notify-kind">
-                {KIND_LABEL[item.kind]}
-              </span>
-              <span className="friends-chat-notify-title">{item.title}</span>
-              {item.body ? (
-                <span className="friends-chat-notify-body">{item.body}</span>
-              ) : null}
+              <div className="friends-chat-notify-main">
+                {showSender ? (
+                  <div className="friends-chat-notify-avatar console-avatar" aria-hidden>
+                    {senderSrc ? (
+                      <img src={senderSrc} alt="" />
+                    ) : (
+                      <span>{senderInitial.toUpperCase()}</span>
+                    )}
+                  </div>
+                ) : null}
+                <div className="friends-chat-notify-copy">
+                  <span className="friends-chat-notify-kind">
+                    {KIND_LABEL[item.kind]}
+                  </span>
+                  <span className="friends-chat-notify-title">{item.title}</span>
+                  {item.body ? (
+                    <span className="friends-chat-notify-body">{item.body}</span>
+                  ) : null}
+                </div>
+              </div>
               {canRespondFriend && friendshipId ? (
                 <div className="friends-chat-notify-actions">
                   <button
