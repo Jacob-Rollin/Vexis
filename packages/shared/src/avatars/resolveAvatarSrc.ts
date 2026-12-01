@@ -35,10 +35,52 @@ function poolSrc(n: number): string {
 }
 
 /**
- * Normalize avatar references for web + Appwrite Storage.
- * - `http(s):` / `data:` → unchanged (Storage URLs get `?project=` if missing)
- * - bare `avatar-04` / `04` / `avatar-04.png` → `/avatars/avatar-04.png`
- * - absolute `/avatars/…` paths → unchanged
+ * Canonical static pool path to store on `profiles.avatar_url`.
+ * Always use this when saving a neon-pool pick (never `assetUrl` / `file://`).
+ */
+export function canonicalPoolAvatarSrc(
+  idOrIndex: string | number | null | undefined,
+): string {
+  if (idOrIndex == null || idOrIndex === "") return DEFAULT_AVATAR_SRC;
+  const raw = String(idOrIndex).trim();
+  const m = raw.match(/(\d{1,2})/);
+  if (!m?.[1]) return DEFAULT_AVATAR_SRC;
+  return poolSrc(Number(m[1]));
+}
+
+/**
+ * If `raw` clearly names a pool portrait (`avatar-22`, `./avatars/avatar-22.png`,
+ * `file://…/avatar-22.png`), return the canonical public path.
+ * Appwrite Storage URLs are never remapped (custom uploads).
+ */
+export function extractPoolAvatarSrc(
+  raw: string | null | undefined,
+): string | null {
+  if (raw == null) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  if (/\/storage\/buckets\//i.test(s)) return null;
+  const m = s.match(/avatar-?(\d{1,2})(?:\.png)?/i);
+  if (!m?.[1]) {
+    const digits = s.match(/^(\d{1,2})$/);
+    if (digits?.[1]) return poolSrc(Number(digits[1]));
+    return null;
+  }
+  return poolSrc(Number(m[1]));
+}
+
+function withAppwriteProject(url: string): string {
+  if (!/[?&]project=/i.test(url)) {
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}project=${APPWRITE_PROJECT_ID}`;
+  }
+  return url;
+}
+
+/**
+ * Normalize avatar references for web + Appwrite Storage + desktop Electron.
+ * - Storage `http(s)` / path → ensure `?project=`
+ * - pool ids / relative / `file://…avatar-NN` → `/avatars/avatar-NN.png`
  * - null / empty → {@link DEFAULT_AVATAR_SRC}
  */
 export function resolveAvatarSrc(raw: string | null | undefined): string {
@@ -46,50 +88,29 @@ export function resolveAvatarSrc(raw: string | null | undefined): string {
   let s = String(raw).trim();
   if (!s) return DEFAULT_AVATAR_SRC;
 
-  // Protocol-relative CDN / Appwrite view URLs
   if (s.startsWith("//")) {
     s = `https:${s}`;
   }
 
-  if (/^(https?:|data:)/i.test(s)) {
-    // Anonymous <img> loads need ?project= on Appwrite Storage URLs.
-    if (s.includes("/storage/buckets/") && !/[?&]project=/i.test(s)) {
-      const sep = s.includes("?") ? "&" : "?";
-      return `${s}${sep}project=${APPWRITE_PROJECT_ID}`;
+  // Custom Appwrite uploads — keep Storage URL, never collapse to pool.
+  if (/\/storage\/buckets\//i.test(s)) {
+    if (!/^(https?:|data:)/i.test(s) && !s.startsWith("/")) {
+      s = `/${s.replace(/^\/+/, "")}`;
     }
+    return withAppwriteProject(s);
+  }
+
+  // Neon pool — always the same public path on web, desktop, and friend lists.
+  const pool = extractPoolAvatarSrc(s);
+  if (pool) return pool;
+
+  if (/^(https?:|data:)/i.test(s)) {
     return s;
   }
 
-  // Desktop Vite `assetUrl` / relative pool paths (`./avatars/avatar-04.png`)
+  // Absolute non-pool site paths
   s = s.replace(/^\.\//, "");
-
-  const bare = s.match(
-    /^(?:\/?avatars\/)?avatar-?(\d{1,2})(?:\.png)?$/i,
-  );
-  if (bare?.[1]) return poolSrc(Number(bare[1]));
-
-  const digits = s.match(/^(\d{1,2})$/);
-  if (digits?.[1]) return poolSrc(Number(digits[1]));
-
-  // Absolute site paths (pool or other public assets)
   if (s.startsWith("/")) return s;
-
-  // Relative pool filename (`avatar-04.png`) → absolute public path
-  if (/^avatar-\d{1,2}(?:\.png)?$/i.test(s)) {
-    const n = Number(s.match(/(\d{1,2})/)?.[1] ?? 1);
-    return poolSrc(n);
-  }
-
-  // Relative Appwrite storage / pool path — force a root-absolute URL so
-  // mobile never resolves against `/profile/...` as the base.
-  if (s.includes("/storage/buckets/") || s.includes("avatars/")) {
-    const abs = s.startsWith("/") ? s : `/${s.replace(/^\/+/, "")}`;
-    if (abs.includes("/storage/buckets/") && !/[?&]project=/i.test(abs)) {
-      const sep = abs.includes("?") ? "&" : "?";
-      return `${abs}${sep}project=${APPWRITE_PROJECT_ID}`;
-    }
-    return abs;
-  }
 
   return DEFAULT_AVATAR_SRC;
 }

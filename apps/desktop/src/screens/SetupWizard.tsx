@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AuthSession, GamepadFocusTarget } from "@retro-gaming/shared";
 import {
+  canonicalPoolAvatarSrc,
   padHintLabels,
-  resolveAvatarSrc,
   updateProfile,
   useGamepadNavigation,
   VexisLogo,
@@ -249,7 +249,7 @@ export default function SetupWizard({
       const clients = getAppwrite();
       if (clients && session.profile) {
         const next = await updateProfile(clients, session.profile.id, {
-          avatar_url: resolveAvatarSrc(avatar.src),
+          avatar_url: canonicalPoolAvatarSrc(avatar.id),
         });
         onSessionChange({ user: session.user, profile: next });
         setNotice(`Avatar saved: ${avatar.name}`);

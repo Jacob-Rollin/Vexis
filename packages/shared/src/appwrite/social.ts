@@ -20,6 +20,7 @@ import type {
   UserGame,
   UserGameShelfItem,
 } from "../types";
+import { resolveAvatarSrc } from "../avatars/resolveAvatarSrc";
 import {
   DEFAULT_NETPLAY_PORT,
   DEFAULT_NETPLAY_RELAY,
@@ -153,11 +154,17 @@ function mapProfile(doc: Models.Document): Profile {
     typeof d.banner_theme === "string" && d.banner_theme.trim()
       ? d.banner_theme.trim()
       : "indigo-horizon";
+  const rawAvatar =
+    typeof d.avatar_url === "string" && d.avatar_url.trim()
+      ? d.avatar_url.trim()
+      : null;
   return {
     id: d.$id,
+    user_id: String(d.user_id ?? d.$id),
     username: String(d.username ?? ""),
     display_name: d.display_name ?? null,
-    avatar_url: d.avatar_url ?? null,
+    // Canonical pool paths / Storage ?project= so friends see the saved avatar.
+    avatar_url: rawAvatar ? resolveAvatarSrc(rawAvatar) : null,
     bio: d.bio ?? null,
     status: d.status ?? "offline",
     current_game_title: d.current_game_title ?? null,
@@ -638,10 +645,12 @@ export async function listFriends(
     f.requester_id === userId ? f.addressee_id : f.requester_id,
   );
   const peers = await listProfilesByIds(clients, peerIds);
-  const byUserId = new Map(peers.map((p) => [p.id, p]));
-  // profiles use user_id as document id in signup — also index by that.
+  // Friendships store Auth user ids — index by profiles.user_id and by $id
+  // (signup sets document id = user id; older/healed docs may diverge).
+  const byUserId = new Map<string, Profile>();
   for (const p of peers) {
     byUserId.set(p.id, p);
+    if (p.user_id) byUserId.set(p.user_id, p);
   }
 
   return friendships.map((friendship) => {

@@ -40,20 +40,45 @@ export default function GameOverlayApp() {
   const focusIdxRef = useRef(0);
   focusIdxRef.current = focusIdx;
 
+  const focusFirstAction = useCallback(() => {
+    setFocusIdx(0);
+    // Chromium Gamepad API only exposes pads to a focused document. Nudge
+    // getGamepads() after OS focus lands so the first A/D-pad press works.
+    try {
+      void navigator.getGamepads?.();
+    } catch {
+      /* ignore */
+    }
+    requestAnimationFrame(() => {
+      const el = listRef.current?.querySelectorAll<HTMLElement>(
+        "[data-console-focus]",
+      )?.[0];
+      el?.focus({ preventScroll: true });
+    });
+  }, []);
+
   useEffect(() => {
     const unsub = window.retroConsole?.overlay?.onState?.((next) => {
       setState(next);
       setView("menu");
       setStatus(null);
       setFocusIdx(0);
+      focusFirstAction();
+    });
+    const unsubFocus = window.retroConsole?.overlay?.onFocusCapture?.(() => {
+      focusFirstAction();
     });
     void window.retroConsole?.overlay?.getState?.().then((s) => {
       if (s) setState(s);
     });
+    const onWinFocus = () => focusFirstAction();
+    window.addEventListener("focus", onWinFocus);
     return () => {
       unsub?.();
+      unsubFocus?.();
+      window.removeEventListener("focus", onWinFocus);
     };
-  }, []);
+  }, [focusFirstAction]);
 
   useEffect(() => {
     let cancelled = false;

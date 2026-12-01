@@ -1,6 +1,6 @@
 {
   "name": "@retro-gaming/desktop",
-  "version": "0.2.19",
+  "version": "0.2.20",
   "private": true,
   "description": "Vexis desktop console launcher",
   "author": "Jacob Rollin",
@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
-    "test": "node --experimental-strip-types --test electron/n64-netplay-preset.test.ts electron/netplay-append.test.ts electron/launch-argv.test.ts electron/notifications.test.ts",
+    "test": "node --experimental-strip-types --test electron/n64-netplay-preset.test.ts electron/netplay-append.test.ts electron/launch-argv.test.ts electron/notifications.test.ts electron/seamless-session-cfg.test.ts",
     "preview": "vite preview",
     "dist": "pnpm build && electron-builder --config electron-builder.yml --win",
     "dist:dir": "pnpm build && electron-builder --config electron-builder.yml --win --dir"

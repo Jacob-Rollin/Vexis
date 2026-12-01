@@ -89,8 +89,9 @@ If no emulator path is set or the path is gone, Play opens the Setup wizard (det
 
 Each Play writes a temporary `--appendconfig` under Electron `userData` (`retroarch-session/vexis-seamless.cfg`):
 
-- `video_fullscreen = true` + `video_windowed_fullscreen = true` — **borderless** (not exclusive) so the Vexis Guide overlay can sit always-on-top
+- `video_fullscreen = true` + `video_windowed_fullscreen = true` — **borderless** (not exclusive) so the Vexis Guide overlay can sit always-on-top and HDMI audio devices stay available (no CLI `-f` exclusive race)
 - Covers full monitor **bounds** (not workArea) → **taskbar stays hidden** during play; main Vexis shell stays normal windowed/fullscreen as configured
+- `audio_enable = true` + `audio_mute_enable = false` — session forces audible output; does **not** override your `audio_driver`
 - `config_save_on_exit = false` (does not overwrite your main `retroarch.cfg`)
 - Keyboard exit: **F12**
 - Controller exit: **Hold Select + Start** (RetroArch hotkey + exit)
@@ -103,6 +104,7 @@ While RetroArch is running, Guide / Y / Ctrl+Shift+G opens an always-on-top Elec
 
 - Resume · Pass controller (netplay) · Invite to party (host) · Close game
 - Controller-friendly: A Confirm · B Resume · D-pad move
+- Overlay steals OS focus (burst) so Chromium Gamepad API can read the pad — without focus, A/D-pad do nothing even though the menu is visible
 - If overlay creation fails → existing shell minimize-reclaim + System menu (RA stays running)
 
 ### Netplay session extras
