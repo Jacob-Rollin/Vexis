@@ -879,78 +879,13 @@ export default function FriendsChatPanel({
                 </div>
                 {chatFocused ? (
                   <p className="friends-bpm-chat-hint">
-                    Hold Select to send quick message
+                    Hold Select to send quick message · Start / Options for friend menu
                   </p>
-                ) : null}
-                <div
-                  className="friends-chat-quick-actions"
-                  role="toolbar"
-                  aria-label={`Actions for ${selectedPeer.label}`}
-                >
-                  <button
-                    type="button"
-                    className="friends-chat-chip console-focusable"
-                    data-console-focus="friends-chat-chip-message"
-                    tabIndex={0}
-                    onClick={() => {
-                      panelRef.current
-                        ?.querySelector<HTMLElement>(
-                          '[data-console-focus="friends-chat-compose"]',
-                        )
-                        ?.focus();
-                    }}
-                  >
-                    Message
-                  </button>
-                  {onOpenProfile ? (
-                    <button
-                      type="button"
-                      className="friends-chat-chip console-focusable"
-                      data-console-focus="friends-chat-chip-profile"
-                      tabIndex={0}
-                      onClick={() =>
-                        onOpenProfile(selectedPeer.id, selectedPeer.label)
-                      }
-                    >
-                      View Profile
-                    </button>
-                  ) : null}
-                  {activeSessionId && onInviteToSession ? (
-                    <button
-                      type="button"
-                      className="friends-chat-chip is-accent console-focusable"
-                      data-console-focus="friends-chat-chip-coop"
-                      tabIndex={0}
-                      disabled={actionBusy}
-                      onClick={() => {
-                        setActionBusy(true);
-                        setError(null);
-                        void onInviteToSession(
-                          selectedPeer.id,
-                          selectedPeer.label,
-                        )
-                          .then(() => {
-                            setNotice(
-                              `Invited ${selectedPeer.label} to Co-Op`,
-                            );
-                          })
-                          .catch((err) => setError(formatErr(err)))
-                          .finally(() => setActionBusy(false));
-                      }}
-                    >
-                      Invite to Co-Op
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="friends-chat-chip console-focusable"
-                    data-console-focus="friends-chat-chip-options"
-                    tabIndex={0}
-                    onClick={() => setOptionsOpen(true)}
-                  >
-                    Options
-                  </button>
-                </div>
+                ) : (
+                  <p className="friends-bpm-chat-hint">
+                    Right to write a message · A / X Options
+                  </p>
+                )}
               </header>
               <div className="friends-bpm-chat-bubbles chat-bubbles">
                 {messages.length === 0 ? (

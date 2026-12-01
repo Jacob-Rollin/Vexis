@@ -79,3 +79,55 @@ export function emptyGameMetadata(
     ...partial,
   };
 }
+
+const RA_MEDIA_HOST = "https://media.retroachievements.org";
+const RA_SITE_HOST = "https://retroachievements.org";
+
+/**
+ * Heal RetroAchievements media paths to absolute URLs.
+ * RA APIs often return `/Images/…` (or bare relative paths) that must be
+ * prefixed with media.retroachievements.org (or the site host when already
+ * absolute-ish). Leaves http(s) URLs untouched.
+ */
+export function raMediaUrl(path: string | undefined | null): string | null {
+  if (!path || typeof path !== "string") return null;
+  const p = path.trim();
+  if (!p) return null;
+  if (/^https?:\/\//i.test(p)) return p;
+  if (p.startsWith("//")) return `https:${p}`;
+  // Site-relative media sometimes omits the host but includes Images/.
+  if (/^\/?Images\//i.test(p) || p.startsWith("/")) {
+    return `${RA_MEDIA_HOST}${p.startsWith("/") ? "" : "/"}${p}`;
+  }
+  // Bare filenames — prefer media CDN; callers rarely hit this.
+  return `${RA_MEDIA_HOST}/${p.replace(/^\/+/, "")}`;
+}
+
+/** Normalize a screenshot / art URL list: heal RA paths, keep http(s) only. */
+export function normalizeMediaUrls(
+  urls: ReadonlyArray<string | null | undefined> | null | undefined,
+  limit = 8,
+): string[] {
+  if (!urls?.length) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of urls) {
+    const healed = raMediaUrl(raw);
+    if (!healed || !/^https?:\/\//i.test(healed)) continue;
+    if (seen.has(healed)) continue;
+    seen.add(healed);
+    out.push(healed);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** @deprecated Prefer {@link raMediaUrl}; kept for call-site clarity. */
+export function raSiteUrl(path: string | undefined | null): string | null {
+  const healed = raMediaUrl(path);
+  if (!healed) return null;
+  if (healed.startsWith(RA_MEDIA_HOST) || healed.startsWith(RA_SITE_HOST)) {
+    return healed;
+  }
+  return healed;
+}

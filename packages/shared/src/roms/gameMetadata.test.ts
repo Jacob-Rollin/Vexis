@@ -4,6 +4,8 @@ import {
   emptyGameMetadata,
   gameMetadataQuery,
   gameMetadataUrl,
+  normalizeMediaUrls,
+  raMediaUrl,
 } from "./gameMetadata.ts";
 
 describe("gameMetadata helpers", () => {
@@ -38,5 +40,38 @@ describe("gameMetadata helpers", () => {
     assert.deepEqual(m.screenshots, ["a"]);
     assert.equal(m.coverUrl, null);
     assert.equal(m.enriched, false);
+  });
+
+  it("raMediaUrl heals relative RA paths", () => {
+    assert.equal(
+      raMediaUrl("/Images/000001.png"),
+      "https://media.retroachievements.org/Images/000001.png",
+    );
+    assert.equal(
+      raMediaUrl("Images/Title.png"),
+      "https://media.retroachievements.org/Images/Title.png",
+    );
+    assert.equal(
+      raMediaUrl("https://media.retroachievements.org/Images/x.png"),
+      "https://media.retroachievements.org/Images/x.png",
+    );
+    assert.equal(raMediaUrl(""), null);
+    assert.equal(raMediaUrl(null), null);
+  });
+
+  it("normalizeMediaUrls dedupes and heals", () => {
+    assert.deepEqual(
+      normalizeMediaUrls([
+        "/Images/a.png",
+        "https://media.retroachievements.org/Images/a.png",
+        "https://cdn.example/shot.png",
+        null,
+        "",
+      ]),
+      [
+        "https://media.retroachievements.org/Images/a.png",
+        "https://cdn.example/shot.png",
+      ],
+    );
   });
 });

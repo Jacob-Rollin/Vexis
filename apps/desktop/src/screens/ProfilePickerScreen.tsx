@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  AVATAR_SILHOUETTE_SRC,
   VxProfileHeader,
   padHintLabels,
   useGamepadNavigation,
@@ -9,7 +10,7 @@ import {
 } from "@retro-gaming/shared";
 import ConsoleAtmosphere from "../components/ConsoleAtmosphere";
 import { VEXIS_BRAND_BASE } from "../lib/assets";
-import { avatarById } from "../lib/avatars";
+import { avatarById, displayAvatarSrc } from "../lib/avatars";
 import {
   isConsoleFocusCandidate,
   toConsoleFocusTargets,
@@ -126,7 +127,12 @@ export default function ProfilePickerScreen({
         >
           {profiles.map((profile) => {
             const pool = avatarById(profile.avatarPoolId);
-            const src = profile.avatarUrl || pool?.src || null;
+            // Heal Storage / `/avatars/…` the same way friends list does so
+            // packaged file:// never shows a blank circle.
+            const src =
+              displayAvatarSrc(profile.avatarUrl) ||
+              pool?.src ||
+              null;
             const initial = (profile.displayName || "?").slice(0, 1).toUpperCase();
             const warm =
               session?.user.$id === profile.userId ? "Session ready" : null;
@@ -140,7 +146,22 @@ export default function ProfilePickerScreen({
                 onClick={() => handleSelect(profile)}
               >
                 <span className="profile-picker-avatar is-bpm" aria-hidden>
-                  {src ? <img src={src} alt="" /> : <span>{initial}</span>}
+                  {src ? (
+                    <img
+                      src={src}
+                      alt=""
+                      onError={(e) => {
+                        const el = e.currentTarget;
+                        if (el.dataset.avatarFallback === "1") return;
+                        el.dataset.avatarFallback = "1";
+                        const fallback =
+                          pool?.src || AVATAR_SILHOUETTE_SRC;
+                        el.src = fallback;
+                      }}
+                    />
+                  ) : (
+                    <span>{initial}</span>
+                  )}
                 </span>
                 <span className="profile-picker-name">{profile.displayName}</span>
                 {profile.username ? (

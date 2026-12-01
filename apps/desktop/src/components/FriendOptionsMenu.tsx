@@ -1,5 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import {
+  useGamepadNavigation,
+  type GamepadFocusTarget,
+} from "@retro-gaming/shared";
+import {
+  isConsoleFocusCandidate,
+  toConsoleFocusTargets,
+} from "../lib/consoleFocus";
 
 export type FriendOptionsAction =
   | "message"
@@ -25,6 +33,9 @@ const OPTIONS: { id: FriendOptionsAction; label: string }[] = [
  * Steam BPM–style friend Options popup (Start / Options while a friend is focused).
  * Portaled to document.body so animate-fade-up / overflow ancestors cannot
  * trap position:fixed or clip the focus ring against shell chrome.
+ *
+ * Owns its own pad loop — shell harvest cannot see portaled nodes, so D-pad
+ * / A must work here without depending on ConsoleShell targets.
  */
 export default function FriendOptionsMenu({
   open,
@@ -33,6 +44,45 @@ export default function FriendOptionsMenu({
   onClose,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const [targets, setTargets] = useState<GamepadFocusTarget[]>([]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setTargets([]);
+      return;
+    }
+    const root = panelRef.current;
+    if (!root) {
+      setTargets([]);
+      return;
+    }
+    const nodes = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+    ).filter(isConsoleFocusCandidate);
+    setTargets(
+      toConsoleFocusTargets(
+        nodes,
+        (el, i) => el.getAttribute("data-console-focus") || `friend-options-${i}`,
+      ),
+    );
+  }, [open, friendName]);
+
+  useGamepadNavigation({
+    targets,
+    enabled: open && targets.length > 0,
+    mode: "index",
+    columns: 1,
+    wrap: true,
+    focusResetKey: open ? `friend-options:${friendName}` : null,
+    initialFocusId: "friend-options-message",
+    onConfirm: () => {
+      // Default .click() on the focused item.
+    },
+    onBack: () => {
+      onClose();
+      return false;
+    },
+  });
 
   useEffect(() => {
     if (!open) return;
