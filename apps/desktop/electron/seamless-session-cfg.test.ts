@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildSeamlessSessionCfgBody } from "./seamless-session-cfg.ts";
+import {
+  buildSeamlessSessionCfgBody,
+  injectSeamlessFlags,
+  stripExclusiveFullscreenFlags,
+} from "./seamless-session-cfg.ts";
 
 describe("seamless session appendconfig", () => {
   it("forces audio on and unmuted for the play session", () => {
@@ -8,8 +12,16 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /audio_enable = "true"/);
     assert.match(body, /audio_mute_enable = "false"/);
     assert.match(body, /audio_mixer_mute_enable = "false"/);
+    assert.match(body, /audio_volume = "0\.0"/);
+    assert.match(body, /audio_device = ""/);
+    assert.match(body, /audio_wasapi_exclusive_mode = "false"/);
     assert.doesNotMatch(body, /audio_mute_enable = "true"/);
     assert.doesNotMatch(body, /audio_enable = "false"/);
+  });
+
+  it("disables auto overrides so appendconfig survives content load", () => {
+    const body = buildSeamlessSessionCfgBody();
+    assert.match(body, /auto_overrides_enable = "false"/);
   });
 
   it("uses windowed (borderless) fullscreen — not exclusive", () => {
@@ -18,9 +30,15 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /video_windowed_fullscreen = "true"/);
   });
 
-  it("does not override the user's audio_driver", () => {
-    const body = buildSeamlessSessionCfgBody();
-    assert.doesNotMatch(body, /audio_driver\s*=/);
+  it("forces xaudio on Windows and leaves driver alone elsewhere", () => {
+    const win = buildSeamlessSessionCfgBody({ platform: "win32" });
+    assert.match(win, /audio_driver = "xaudio"/);
+
+    const linux = buildSeamlessSessionCfgBody({ platform: "linux" });
+    assert.doesNotMatch(linux, /audio_driver\s*=/);
+
+    const plain = buildSeamlessSessionCfgBody();
+    assert.doesNotMatch(plain, /audio_driver\s*=/);
   });
 
   it("appends netplay extras after the audio-safe base", () => {
@@ -31,5 +49,44 @@ describe("seamless session appendconfig", () => {
     const extraIdx = body.indexOf('rewind_enable = "false"');
     assert.ok(audioIdx >= 0);
     assert.ok(extraIdx > audioIdx);
+  });
+});
+
+describe("stripExclusiveFullscreenFlags", () => {
+  it("removes -f and --fullscreen tokens", () => {
+    assert.deepEqual(
+      stripExclusiveFullscreenFlags([
+        "-f",
+        "-L",
+        "core.dll",
+        "rom.z64",
+        "--fullscreen",
+      ]),
+      ["-L", "core.dll", "rom.z64"],
+    );
+  });
+});
+
+describe("injectSeamlessFlags", () => {
+  const emu = "C:\\RetroArch\\retroarch.exe";
+  const append =
+    "C:\\Users\\Jacob\\AppData\\Roaming\\Vexis\\retroarch-session\\vexis-seamless.cfg";
+
+  it("adds appendconfig and strips -f when session cfg is present", () => {
+    const args = injectSeamlessFlags(
+      ["-f", "-L", "core.dll", "D:\\Roms\\game.z64"],
+      emu,
+      append,
+    );
+    assert.equal(args.includes("-f"), false);
+    assert.equal(args.includes("--fullscreen"), false);
+    assert.deepEqual(args.slice(-2), ["--appendconfig", append]);
+    assert.ok(args.includes("-L"));
+  });
+
+  it("adds -f only when there is no session appendconfig", () => {
+    const args = injectSeamlessFlags(["-L", "core.dll", "rom.z64"], emu, null);
+    assert.equal(args[0], "-f");
+    assert.equal(args.includes("--appendconfig"), false);
   });
 });

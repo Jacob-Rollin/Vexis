@@ -141,9 +141,8 @@ function promptsForScreen(
           { glyph: keys.triggers, label: "Sections" },
         ],
         right: [
-          { glyph: keys.start, label: "Options" },
-          { glyph: keys.faceWest, label: "Send Message" },
-          { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.faceWest, label: "Options" },
+          { glyph: keys.confirm, label: "Options" },
           { glyph: keys.back, label: "Back" },
         ],
       };

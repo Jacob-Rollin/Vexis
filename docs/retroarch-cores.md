@@ -9,7 +9,7 @@ Vexis **never** bundles RetroArch, libretro cores, BIOS, or ROMs in the repo or 
 3. Press **Play**. Vexis maps the extension → preferred core, downloads it if needed (thin progress under the status line — not a wizard), then launches:
 
 ```text
-retroarch -f -L <core> <rom> --appendconfig <userData>/retroarch-session/vexis-seamless.cfg
+retroarch -L <core> <rom> --appendconfig <userData>/retroarch-session/vexis-seamless.cfg
 ```
 
 If the download fails, the game detail screen shows a clear message — press **Play** again to retry. You are not sent into RetroArch’s Core Downloader menus.
@@ -89,9 +89,11 @@ If no emulator path is set or the path is gone, Play opens the Setup wizard (det
 
 Each Play writes a temporary `--appendconfig` under Electron `userData` (`retroarch-session/vexis-seamless.cfg`):
 
-- `video_fullscreen = true` + `video_windowed_fullscreen = true` — **borderless** (not exclusive) so the Vexis Guide overlay can sit always-on-top and HDMI audio devices stay available (no CLI `-f` exclusive race)
+- `video_fullscreen = true` + `video_windowed_fullscreen = true` — **borderless** (not exclusive) so the Vexis Guide overlay can sit always-on-top and HDMI audio devices stay available (CLI `-f` / `--fullscreen` are stripped when appendconfig is present)
 - Covers full monitor **bounds** (not workArea) → **taskbar stays hidden** during play; main Vexis shell stays normal windowed/fullscreen as configured
-- `audio_enable = true` + `audio_mute_enable = false` — session forces audible output; does **not** override your `audio_driver`
+- `auto_overrides_enable = false` — core/content/game overrides load **after** `--appendconfig` on CLI content load and would otherwise wipe session unmute (libretro#9007)
+- `audio_enable = true` + `audio_mute_enable = false` + volume `0.0` + empty `audio_device` + `audio_wasapi_exclusive_mode = false`
+- Windows sessions also set `audio_driver = xaudio` (shared mixer; avoids silent WASAPI exclusive / stale HDMI device opens)
 - `config_save_on_exit = false` (does not overwrite your main `retroarch.cfg`)
 - Keyboard exit: **F12**
 - Controller exit: **Hold Select + Start** (RetroArch hotkey + exit)

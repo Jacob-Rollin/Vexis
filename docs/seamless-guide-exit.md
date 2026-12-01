@@ -78,7 +78,7 @@ Prefer the real reclaim stack above over relying only on the chord — the chord
 
 - Guide ownership: `electron/guide-ownership.ts` (minimize / XInput / IPC).
 - Setting: `vexisOwnsGuide` in `electron/settings.ts` (Controllers toggle).
-- Launch path: RetroArch `-f` + temporary appendconfig (`electron/retroarch-session.ts`).
+- Launch path: RetroArch `-L` + temporary `--appendconfig` (`electron/retroarch-session.ts` / `seamless-session-cfg.ts`); no CLI `-f` when appendconfig is present.
 - Process tracking + `quitActiveEmulator` (`electron/launcher.ts`).
 - Restore + global shortcut (`electron/main.ts` → `restoreVexisShell`).
 - System / Power UI (`apps/desktop/src/components/SystemPowerMenu.tsx`).
