@@ -78,6 +78,8 @@ See **[docs/appwrite-medals.md](../docs/appwrite-medals.md)** — Medals, VX, Sy
 
 Indexes: `requester_id`, `addressee_id`, `status`, key `(requester_id, addressee_id)`.
 
+**Document ACL:** with document-security on, `createDocument` must grant **both** requester and addressee `read`/`update`/`delete` (see `sendFriendRequest` in `packages/shared`). Creator-only defaults hide Incoming / block Accept for the addressee. Heal existing rows: `node appwrite/heal-social-doc-perms.mjs` (API key via env).
+
 ### `games_library`
 
 | Attribute | Type | Required | Notes |
@@ -171,6 +173,8 @@ Party invite lifecycle (preferred over overloading DMs alone).
 | `body` | string(512) | no | short invite copy |
 
 Indexes: `(invitee_id, status)`, `session_id`, `host_id`.
+
+**Document ACL:** grant host + invitee read/update/delete on create (same dual-party pattern as friendships). Heal: `heal-social-doc-perms.mjs`.
 
 ### `messages`
 

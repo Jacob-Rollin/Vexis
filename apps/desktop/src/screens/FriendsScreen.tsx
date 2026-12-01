@@ -196,7 +196,7 @@ export default function FriendsScreen({
                     data-console-focus={`friends-block-${row.friendship.id}`}
                     onClick={() => onRespond(row.friendship.id, "blocked")}
                   >
-                    Block
+                    Deny
                   </button>
                 </div>
               }
