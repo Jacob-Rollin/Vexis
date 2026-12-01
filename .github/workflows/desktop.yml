@@ -20,7 +20,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # Shared/desktop unit tests use `node --experimental-strip-types`
+          # (Node 22+). Node 20 rejects the flag with exit 9.
+          node-version: "22"
           cache: pnpm
       - name: Install desktop workspace
         run: pnpm install --filter @retro-gaming/desktop...
