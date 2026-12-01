@@ -187,6 +187,7 @@ function promptsForScreen(
         left: [
           { glyph: keys.start, label: "Done" },
           { glyph: keys.faceNorth, label: "Caps" },
+          { glyph: keys.shoulders, label: "Caret" },
         ],
         right: [
           { glyph: keys.faceWest, label: "Backspace" },

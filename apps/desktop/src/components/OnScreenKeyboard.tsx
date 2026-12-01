@@ -30,11 +30,11 @@ const ROWS: KeyDef[][] = [
   "1234567890".split("").map((c) => ({ id: `n-${c}`, label: c, char: c })),
   "qwertyuiop".split("").map((c) => ({ id: `a-${c}`, label: c, char: c })),
   [
-    ... "asdfghjkl".split("").map((c) => ({ id: `b-${c}`, label: c, char: c })),
+    ..."asdfghjkl".split("").map((c) => ({ id: `b-${c}`, label: c, char: c })),
     { id: "shift", label: "⇧", action: "shift", wide: true },
   ],
   [
-    ... "zxcvbnm".split("").map((c) => ({ id: `c-${c}`, label: c, char: c })),
+    ..."zxcvbnm".split("").map((c) => ({ id: `c-${c}`, label: c, char: c })),
     { id: "backspace", label: "⌫", action: "backspace", wide: true },
   ],
   [
@@ -60,6 +60,7 @@ type Props = {
 function setNativeValue(
   el: HTMLInputElement | HTMLTextAreaElement,
   value: string,
+  caret: number,
 ) {
   const proto =
     el instanceof HTMLTextAreaElement
@@ -67,8 +68,18 @@ function setNativeValue(
       : HTMLInputElement.prototype;
   const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
   setter?.call(el, value);
+  const clamped = Math.max(0, Math.min(caret, value.length));
+  try {
+    el.setSelectionRange(clamped, clamped);
+  } catch {
+    /* password / unsupported */
+  }
   el.dispatchEvent(new Event("input", { bubbles: true }));
   el.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function clampCaret(value: string, caret: number): number {
+  return Math.max(0, Math.min(caret, value.length));
 }
 
 export default function OnScreenKeyboard({
@@ -79,13 +90,20 @@ export default function OnScreenKeyboard({
 }: Props) {
   const [shift, setShift] = useState(false);
   const [draft, setDraft] = useState(() => target.element.value);
+  const [caret, setCaret] = useState(() => target.element.value.length);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const hints = padHintLabels(padFamily);
   /** Ignore residual A from opening the field so we never type a stray `1`. */
   const confirmArmedRef = useRef(false);
 
   useEffect(() => {
-    setDraft(target.element.value);
+    const value = target.element.value;
+    setDraft(value);
+    const fromEl =
+      typeof target.element.selectionStart === "number"
+        ? target.element.selectionStart
+        : value.length;
+    setCaret(clampCaret(value, fromEl));
   }, [target.element, target.id]);
 
   useEffect(() => {
@@ -115,16 +133,52 @@ export default function OnScreenKeyboard({
     );
   }, [shift, target.id]);
 
-  function applyValue(next: string) {
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const caretRef = useRef(caret);
+  caretRef.current = caret;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const shiftRef = useRef(shift);
+  shiftRef.current = shift;
+
+  function commit(next: string, nextCaret: number) {
+    const c = clampCaret(next, nextCaret);
     setDraft(next);
-    setNativeValue(target.element, next);
-    onChange?.(next);
+    setCaret(c);
+    draftRef.current = next;
+    caretRef.current = c;
+    setNativeValue(target.element, next, c);
+    onChangeRef.current?.(next);
   }
 
   function insertChar(char: string) {
-    const nextChar = shift ? char.toUpperCase() : char;
-    applyValue(draft + nextChar);
-    if (shift) setShift(false);
+    const nextChar = shiftRef.current ? char.toUpperCase() : char;
+    const value = draftRef.current;
+    const at = caretRef.current;
+    commit(value.slice(0, at) + nextChar + value.slice(at), at + nextChar.length);
+    if (shiftRef.current) setShift(false);
+  }
+
+  function doBackspace() {
+    const value = draftRef.current;
+    const at = caretRef.current;
+    if (at <= 0) return;
+    commit(value.slice(0, at - 1) + value.slice(at), at - 1);
+  }
+
+  function moveCaret(delta: number) {
+    const value = draftRef.current;
+    const next = clampCaret(value, caretRef.current + delta);
+    setCaret(next);
+    caretRef.current = next;
+    try {
+      target.element.setSelectionRange(next, next);
+    } catch {
+      /* ignore */
+    }
   }
 
   function runAction(
@@ -135,27 +189,18 @@ export default function OnScreenKeyboard({
       return;
     }
     if (action === "space") {
-      applyValue(draft + " ");
+      insertChar(" ");
       return;
     }
     if (action === "backspace") {
-      applyValue(draft.slice(0, -1));
+      doBackspace();
       return;
     }
     if (action === "clear") {
-      applyValue("");
+      commit("", 0);
       return;
     }
-    onClose();
-  }
-
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  function doBackspace() {
-    applyValue(draftRef.current.slice(0, -1));
+    onCloseRef.current();
   }
 
   function doSubmit() {
@@ -177,6 +222,8 @@ export default function OnScreenKeyboard({
     // Y / △ — free in OSK mode (not Guide); toggles caps without focusing ⇧.
     onFaceNorth: () => setShift((v) => !v),
     onStart: () => doSubmit(),
+    onShoulderLeft: () => moveCaret(-1),
+    onShoulderRight: () => moveCaret(1),
   });
 
   useEffect(() => {
@@ -194,6 +241,16 @@ export default function OnScreenKeyboard({
       if (e.key === "Backspace") {
         e.preventDefault();
         doBackspace();
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        moveCaret(-1);
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        moveCaret(1);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -206,6 +263,8 @@ export default function OnScreenKeyboard({
     "Text";
 
   const caseHint = shift ? "ABC" : "abc";
+  const before = draft.slice(0, caret);
+  const after = draft.slice(caret);
 
   return (
     <div
@@ -230,12 +289,24 @@ export default function OnScreenKeyboard({
           <p className="osk-hint">
             <kbd>{hints.confirm}</kbd> type · <kbd>{hints.faceWest}</kbd>{" "}
             backspace · <kbd>{hints.faceNorth}</kbd> caps ·{" "}
-            <kbd>{hints.start}</kbd> done · <kbd>{hints.back}</kbd> close
+            <kbd>{hints.shoulders}</kbd> caret · <kbd>{hints.start}</kbd> done ·{" "}
+            <kbd>{hints.back}</kbd> close
           </p>
         </header>
 
         <div className="osk-preview" aria-live="polite">
-          {draft || <span className="osk-preview-empty">…</span>}
+          {draft.length === 0 && caret === 0 ? (
+            <>
+              <span className="osk-caret" aria-hidden="true" />
+              <span className="osk-preview-empty">…</span>
+            </>
+          ) : (
+            <>
+              <span>{before}</span>
+              <span className="osk-caret" aria-hidden="true" />
+              <span>{after}</span>
+            </>
+          )}
         </div>
 
         <div className="osk-case-indicator" aria-live="polite">
@@ -247,6 +318,7 @@ export default function OnScreenKeyboard({
           </span>
           <span className="osk-case-caption">
             {shift ? "Uppercase" : "Lowercase"} · {hints.faceNorth} / ⇧ toggles
+            · {hints.shoulders} caret
           </span>
         </div>
 
@@ -258,7 +330,9 @@ export default function OnScreenKeyboard({
                 const isShift = isAction && key.action === "shift";
                 let display = key.label;
                 if (!isAction && /^[a-z]$/i.test(key.char)) {
-                  display = shift ? key.char.toUpperCase() : key.char.toLowerCase();
+                  display = shift
+                    ? key.char.toUpperCase()
+                    : key.char.toLowerCase();
                 }
                 return (
                   <button
@@ -284,8 +358,8 @@ export default function OnScreenKeyboard({
         </div>
 
         <p className="osk-foot">
-          {flatKeys.length} keys · {hints.faceWest} backspace ·{" "}
-          {hints.faceNorth} caps · {hints.start} submit
+          {flatKeys.length} keys · {hints.shoulders} caret · {hints.faceWest}{" "}
+          backspace · {hints.faceNorth} caps · {hints.start} submit
         </p>
       </div>
     </div>
