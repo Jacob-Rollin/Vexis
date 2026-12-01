@@ -103,14 +103,25 @@ export type UseGamepadNavigationOptions = {
   initialFocusId?: string | null;
 };
 
-/** Top-bar / rail chrome — skip when recovering focus after a screen swap. */
-const CHROME_FOCUS_ID =
-  /^(rail-|menu-|primary-|notifications-bell|account-avatar|console-clock|profile)/;
-
 const REPEAT_MS = 220;
 const DEADZONE = 0.55;
 
 const TRIGGER_THRESHOLD = 0.55;
+
+/**
+ * Shell chrome focus ids — prefer page content when restoring / resetting
+ * focus so the active top-nav tab is not left with a focus ring (active state
+ * is the underline only). Also skip when recovering after Library → detail.
+ */
+export const CONSOLE_CHROME_FOCUS_ID =
+  /^(rail-|menu-|notifications-bell|account-avatar|console-clock|profile|primary-)/;
+
+function firstContentFocusIndex(
+  list: ReadonlyArray<GamepadFocusTarget>,
+): number {
+  const idx = list.findIndex((t) => !CONSOLE_CHROME_FOCUS_ID.test(t.id));
+  return idx >= 0 ? idx : 0;
+}
 
 type PadButtons = {
   up: boolean;
@@ -378,7 +389,8 @@ export function useGamepadNavigation(
       lastFocusIdRef.current = null;
       // Overlay / detail open: prefer initialFocusId, else first content row —
       // never restore a stale System → About focus under residual A, and never
-      // land on top-bar Home when opening a game from Library.
+      // land on top-bar Home when opening a game from Library. Skip shell chrome
+      // so active tabs keep underline-only selection instead of a leftover ring.
       const preferred = initialFocusIdRef.current;
       if (preferred) {
         const idx = targets.findIndex((t) => t.id === preferred);
@@ -389,10 +401,7 @@ export function useGamepadNavigation(
         // cleared so the next focusSetKey pass lands via preferred below —
         // do not fall through to index 0 (profile / primary-home).
       } else {
-        const contentIdx = targets.findIndex(
-          (t) => !CHROME_FOCUS_ID.test(t.id),
-        );
-        setActiveIndex(contentIdx >= 0 ? contentIdx : 0);
+        setActiveIndex(firstContentFocusIndex(targets));
       }
       return;
     }
@@ -415,13 +424,13 @@ export function useGamepadNavigation(
         return;
       }
     }
-    const contentIdx = targets.findIndex((t) => !CHROME_FOCUS_ID.test(t.id));
+    const contentIdx = firstContentFocusIndex(targets);
     setActiveIndex((current) => {
       if (current >= 0 && current < targets.length) {
         const id = targets[current]?.id ?? "";
-        if (id && !CHROME_FOCUS_ID.test(id)) return current;
+        if (id && !CONSOLE_CHROME_FOCUS_ID.test(id)) return current;
       }
-      return contentIdx >= 0 ? contentIdx : 0;
+      return contentIdx;
     });
   }, [targets.length, focusSetKey, focusResetKey]);
 

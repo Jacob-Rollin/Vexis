@@ -644,8 +644,10 @@ body,
   color: var(--console-text);
 }
 
+/* Active page = underline only (never a filled/focus box). */
 .console-primary-item.is-active {
   color: var(--console-text);
+  background: transparent;
 }
 
 .console-primary-item.is-active::after {
@@ -660,10 +662,13 @@ body,
   box-shadow: 0 0 12px rgba(99, 102, 241, 0.55);
 }
 
+/* Focus ring is separate from selected/active — no scale float. */
 .console-primary-item.is-focused,
 .console-primary-item:focus-visible {
   color: var(--console-text);
   outline: none;
+  background: transparent;
+  border-color: transparent;
   box-shadow: var(--console-focus-ring);
   /* Override global focus scale — keeps ring inside the scrollport */
   transform: none;
@@ -1133,6 +1138,21 @@ body,
 .notifications-side-panel [data-console-focus].is-focused,
 .notifications-side-panel [data-console-focus]:focus-visible {
   transform: none;
+}
+
+/* Top primary tabs — beat the global [data-console-focus] scale/box so
+   active stays underline-only and focus is a ring only. */
+.console-primary-menu [data-console-focus].is-focused,
+.console-primary-menu [data-console-focus]:focus-visible,
+.console-primary-item.is-focused,
+.console-primary-item:focus-visible {
+  outline: none;
+  border-color: transparent;
+  background: transparent;
+  color: var(--console-text);
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 2;
 }
 
 /* Friends & Chat — Xbox-style right extended panel */

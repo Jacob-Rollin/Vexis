@@ -1132,6 +1132,8 @@ export default function ConsoleShell({
     mode: "spatial",
     // Entering a game from Library must reset pad focus — otherwise the
     // remembered library-card id vanishes and recovery lands on primary-home.
+    // Include primary tab so LB/RB / top-nav switches drop focus off the
+    // previous tab (active = underline only; focus ring is separate).
     focusResetKey: systemOpen
       ? "system"
       : guideMenuOpen
@@ -1144,7 +1146,7 @@ export default function ConsoleShell({
               ? `friends-${friendsPanelTab}`
               : selected
                 ? `detail:${selected.id}`
-                : "shell",
+                : `shell-${activePrimaryTab}`,
     initialFocusId: selected ? "detail-play" : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
