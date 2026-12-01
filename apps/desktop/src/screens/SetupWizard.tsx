@@ -161,8 +161,8 @@ export default function SetupWizard({
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
     enabled: open,
-    mode: step === "avatar" ? "spatial" : "index",
-    columns: step === "avatar" ? 6 : 1,
+    // Spatial snap across wizard steps (lists + avatar grid).
+    mode: "spatial",
     onConfirm: () => {
       /* button click */
     },

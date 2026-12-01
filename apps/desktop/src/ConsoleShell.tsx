@@ -1007,10 +1007,9 @@ export default function ConsoleShell({
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
     enabled: !overlaysBlockPad,
-    mode:
-      menuOpen || systemOpen || guideMenuOpen || friendsPanelOpen
-        ? "index"
-        : "spatial",
+    // Spatial nearest-neighbor everywhere — Guide/System/Friends/menus included.
+    // Index mode forced weird D-pad routes (can't always Up to nearby UI).
+    mode: "spatial",
     focusResetKey: systemOpen
       ? "system"
       : guideMenuOpen
@@ -1019,7 +1018,9 @@ export default function ConsoleShell({
           ? "friends"
           : settingsOpen
             ? "settings"
-            : "shell",
+            : menuOpen
+              ? "account-menu"
+              : "shell",
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on

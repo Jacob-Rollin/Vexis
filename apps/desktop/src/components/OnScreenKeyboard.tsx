@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   padHintLabels,
   useGamepadNavigation,
@@ -15,26 +15,40 @@ export type OskTarget = {
 
 type KeyDef =
   | { id: string; label: string; char: string; wide?: boolean }
-  | { id: string; label: string; action: "space" | "backspace" | "clear" | "done"; wide?: boolean };
+  | {
+      id: string;
+      label: string;
+      action: "space" | "backspace" | "clear" | "done" | "shift";
+      wide?: boolean;
+    };
 
+/**
+ * QWERTY-ish grid. Letter labels are lowercase; shift flips display + insert.
+ * Backspace sits at the end of the bottom letter row for natural left→⌫.
+ */
 const ROWS: KeyDef[][] = [
   "1234567890".split("").map((c) => ({ id: `n-${c}`, label: c, char: c })),
-  "qwertyuiop".split("").map((c) => ({ id: `a-${c}`, label: c.toUpperCase(), char: c })),
-  "asdfghjkl".split("").map((c) => ({ id: `b-${c}`, label: c.toUpperCase(), char: c })),
-  "zxcvbnm".split("").map((c) => ({ id: `c-${c}`, label: c.toUpperCase(), char: c })),
+  "qwertyuiop".split("").map((c) => ({ id: `a-${c}`, label: c, char: c })),
+  [
+    ... "asdfghjkl".split("").map((c) => ({ id: `b-${c}`, label: c, char: c })),
+    { id: "shift", label: "⇧", action: "shift", wide: true },
+  ],
+  [
+    ... "zxcvbnm".split("").map((c) => ({ id: `c-${c}`, label: c, char: c })),
+    { id: "backspace", label: "⌫", action: "backspace", wide: true },
+  ],
   [
     { id: "sym-at", label: "@", char: "@" },
     { id: "sym-dot", label: ".", char: "." },
     { id: "sym-us", label: "_", char: "_" },
     { id: "sym-dash", label: "-", char: "-" },
     { id: "space", label: "Space", action: "space", wide: true },
-    { id: "backspace", label: "⌫", action: "backspace", wide: true },
-  ],
-  [
     { id: "clear", label: "Clear", action: "clear", wide: true },
     { id: "done", label: "Done", action: "done", wide: true },
   ],
 ];
+
+const INITIAL_FOCUS_ID = "a-a";
 
 type Props = {
   target: OskTarget;
@@ -67,10 +81,20 @@ export default function OnScreenKeyboard({
   const [draft, setDraft] = useState(() => target.element.value);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const hints = padHintLabels(padFamily);
+  /** Ignore residual A from opening the field so we never type a stray `1`. */
+  const confirmArmedRef = useRef(false);
 
   useEffect(() => {
     setDraft(target.element.value);
   }, [target.element, target.id]);
+
+  useEffect(() => {
+    confirmArmedRef.current = false;
+    const t = window.setTimeout(() => {
+      confirmArmedRef.current = true;
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [target.id]);
 
   const flatKeys = useMemo(() => ROWS.flat(), []);
 
@@ -103,7 +127,13 @@ export default function OnScreenKeyboard({
     if (shift) setShift(false);
   }
 
-  function runAction(action: "space" | "backspace" | "clear" | "done") {
+  function runAction(
+    action: "space" | "backspace" | "clear" | "done" | "shift",
+  ) {
+    if (action === "shift") {
+      setShift((v) => !v);
+      return;
+    }
     if (action === "space") {
       applyValue(draft + " ");
       return;
@@ -119,31 +149,63 @@ export default function OnScreenKeyboard({
     onClose();
   }
 
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  function doBackspace() {
+    applyValue(draftRef.current.slice(0, -1));
+  }
+
+  function doSubmit() {
+    onCloseRef.current();
+  }
+
   useGamepadNavigation({
     targets: focusTargets,
     enabled: true,
     mode: "spatial",
+    focusResetKey: `osk-${target.id}`,
+    initialFocusId: INITIAL_FOCUS_ID,
     onConfirm: () => {
-      // click handled by button onClick
+      // Suppress residual A from opening the bio field (was prefilling `1`).
+      if (!confirmArmedRef.current) return false;
     },
-    onBack: () => onClose(),
+    onBack: () => onCloseRef.current(),
+    onFaceWest: () => doBackspace(),
+    // Y / △ — free in OSK mode (not Guide); toggles caps without focusing ⇧.
+    onFaceNorth: () => setShift((v) => !v),
+    onStart: () => doSubmit(),
   });
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        doSubmit();
+        return;
+      }
+      if (e.key === "Backspace") {
+        e.preventDefault();
+        doBackspace();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   const fieldLabel =
     target.element.getAttribute("aria-label") ||
     target.element.getAttribute("placeholder") ||
     "Text";
+
+  const caseHint = shift ? "ABC" : "abc";
 
   return (
     <div
@@ -166,8 +228,9 @@ export default function OnScreenKeyboard({
             <h2 className="osk-title">{fieldLabel}</h2>
           </div>
           <p className="osk-hint">
-            <kbd>{hints.confirm}</kbd> key · <kbd>{hints.back}</kbd> close ·
-            D-pad move
+            <kbd>{hints.confirm}</kbd> type · <kbd>{hints.faceWest}</kbd>{" "}
+            backspace · <kbd>{hints.faceNorth}</kbd> caps ·{" "}
+            <kbd>{hints.start}</kbd> done · <kbd>{hints.back}</kbd> close
           </p>
         </header>
 
@@ -175,26 +238,38 @@ export default function OnScreenKeyboard({
           {draft || <span className="osk-preview-empty">…</span>}
         </div>
 
+        <div className="osk-case-indicator" aria-live="polite">
+          <span
+            className={`osk-case-pill ${shift ? "is-upper" : "is-lower"}`}
+            data-case={shift ? "upper" : "lower"}
+          >
+            {caseHint}
+          </span>
+          <span className="osk-case-caption">
+            {shift ? "Uppercase" : "Lowercase"} · {hints.faceNorth} / ⇧ toggles
+          </span>
+        </div>
+
         <div className="osk-rows">
           {ROWS.map((row, ri) => (
             <div key={`row-${ri}`} className="osk-row">
               {row.map((key) => {
                 const isAction = "action" in key;
-                const label =
-                  !isAction && shift ? key.label.toUpperCase() : key.label;
-                const display =
-                  !isAction && shift && /^[a-z]$/i.test(key.char)
-                    ? key.char.toUpperCase()
-                    : label;
+                const isShift = isAction && key.action === "shift";
+                let display = key.label;
+                if (!isAction && /^[a-z]$/i.test(key.char)) {
+                  display = shift ? key.char.toUpperCase() : key.char.toLowerCase();
+                }
                 return (
                   <button
                     key={key.id}
                     type="button"
                     className={`osk-key ${key.wide ? "is-wide" : ""} ${
                       isAction && key.action === "done" ? "is-done" : ""
-                    }`}
+                    } ${isShift && shift ? "is-active" : ""}`}
                     data-osk-key={key.id}
                     data-console-focus={`osk-${key.id}`}
+                    aria-pressed={isShift ? shift : undefined}
                     onClick={() => {
                       if (isAction) runAction(key.action);
                       else insertChar(key.char);
@@ -204,23 +279,13 @@ export default function OnScreenKeyboard({
                   </button>
                 );
               })}
-              {ri === 2 && (
-                <button
-                  type="button"
-                  className={`osk-key is-wide ${shift ? "is-active" : ""}`}
-                  data-osk-key="shift"
-                  data-console-focus="osk-shift"
-                  onClick={() => setShift((v) => !v)}
-                >
-                  ⇧
-                </button>
-              )}
             </div>
           ))}
         </div>
 
         <p className="osk-foot">
-          {flatKeys.length} keys · inserts into the focused field
+          {flatKeys.length} keys · {hints.faceWest} backspace ·{" "}
+          {hints.faceNorth} caps · {hints.start} submit
         </p>
       </div>
     </div>
