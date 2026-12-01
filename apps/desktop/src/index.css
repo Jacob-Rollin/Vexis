@@ -1535,9 +1535,9 @@ body,
 .friends-bpm-list {
   min-height: 0;
   overflow: auto;
-  /* Inset so focus rings are not clipped by the scrollport */
-  padding: 0.55rem 0.55rem 0.75rem 0.35rem;
-  margin: -0.35rem -0.35rem -0.35rem 0;
+  /* All sides ≥0.55rem so 7px hard ring clears the scrollport */
+  padding: 0.55rem;
+  margin: -0.35rem -0.35rem -0.35rem -0.2rem;
 }
 
 .friends-bpm-list .friend-row.is-focused,
@@ -1782,11 +1782,14 @@ body,
 }
 
 .quick-chat-slot.is-active,
-.quick-chat-slot:focus-visible {
+.quick-chat-slot:focus-visible,
+.quick-chat-radial [data-console-focus].is-focused,
+.quick-chat-radial [data-console-focus]:focus-visible {
   outline: none;
   border-color: rgba(184, 77, 255, 0.7);
   box-shadow: var(--console-focus-ring);
   background: rgba(184, 77, 255, 0.16);
+  /* Do not set transform — slots keep inline polar placement */
   z-index: 2;
 }
 
@@ -3927,7 +3930,8 @@ body,
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--console-text-dim);
-  padding: 0.35rem 0.15rem;
+  /* Horizontal inset ≥0.55rem for 7px focus ring */
+  padding: 0.45rem 0.55rem;
   border-radius: var(--console-radius-md);
 }
 
@@ -6254,8 +6258,8 @@ body,
   border: 1px solid var(--console-border);
   background: rgba(16, 18, 22, 0.97);
   box-shadow: var(--console-shadow-panel);
-  /* Inset so focus rings stay inside overflow:auto */
-  padding-inline: 0.45rem;
+  /* Inset so 7px focus rings stay inside overflow:auto */
+  padding-inline: 0.55rem;
 }
 
 .profile-edit-modal [data-console-focus].is-focused,
