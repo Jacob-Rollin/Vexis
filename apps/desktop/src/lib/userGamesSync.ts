@@ -1,4 +1,5 @@
 import {
+  httpsArtUrl,
   listUserGames,
   searchGamesLibrary,
   upsertUserGame,
@@ -36,11 +37,7 @@ function publicArtUrl(
   remote: string | null | undefined,
   localOrRemote: string | null | undefined,
 ): string | null {
-  if (remote && /^https?:\/\//i.test(remote)) return remote.slice(0, 2048);
-  if (localOrRemote && /^https?:\/\//i.test(localOrRemote)) {
-    return localOrRemote.slice(0, 2048);
-  }
-  return null;
+  return httpsArtUrl(remote) || httpsArtUrl(localOrRemote);
 }
 
 async function resolveCatalogEntry(
