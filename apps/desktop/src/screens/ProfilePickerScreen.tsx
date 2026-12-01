@@ -25,6 +25,11 @@ type Props = {
   onSelectProfile: (profile: LocalProfile) => void;
   onAddNew: () => void;
   onSignInExisting: (profile: LocalProfile) => void;
+  /**
+   * Prefer this tile after remount (e.g. B from Add-new auth).
+   * Prevents snapping back to the first account after leaving Sign up.
+   */
+  initialFocusId?: string | null;
 };
 
 export default function ProfilePickerScreen({
@@ -32,6 +37,7 @@ export default function ProfilePickerScreen({
   onSelectProfile,
   onAddNew,
   onSignInExisting,
+  initialFocusId = null,
 }: Props) {
   const [profiles, setProfiles] = useState<LocalProfile[]>(() =>
     listLocalProfiles(),
@@ -74,6 +80,8 @@ export default function ProfilePickerScreen({
     targets: focusTargets,
     enabled: true,
     mode: "spatial",
+    focusResetKey: initialFocusId || "picker",
+    initialFocusId,
     onConfirm: () => {
       // Suppress pad confirm until armed — mouse clicks still work immediately.
       if (!confirmArmedRef.current) return false;
