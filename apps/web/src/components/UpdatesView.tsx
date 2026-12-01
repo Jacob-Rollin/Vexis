@@ -21,9 +21,9 @@ type ReleaseNote = {
 
 const FEATURED: ReleaseNote = {
   version: "0.2.13",
-  title: "Guide overlay, N64 netplay, spatial D-pad + bio OSK",
+  title: "Guide overlay, OSK, Library Refresh",
   summary:
-    "Steam-style Guide overlay + N64/handheld netplay stability (#75) and smoother shell focus / bio OSK (#76) on top of the 0.2.12 party-invites stack.",
+    "Steam-style Guide overlay + N64/handheld netplay (#75), spatial D-pad / bio OSK (#76), and Library Refresh games (#78) on top of the 0.2.12 party-invites stack.",
   groups: [
     {
       label: "Netplay + Guide",
@@ -35,10 +35,11 @@ const FEATURED: ReleaseNote = {
       ],
     },
     {
-      label: "Shell + OSK",
+      label: "Shell + Library",
       items: [
         "Nearest-neighbor spatial D-pad across Home / Library / Friends / Profile, Guide, System, overlays, wizard, OSK",
         "Bio OSK: no residual prefilled 1; X backspace, Y caps, LB/RB caret, Start done",
+        "Library header Refresh games rescans watched folders (controller-friendly; also System / Settings)",
       ],
     },
     {
