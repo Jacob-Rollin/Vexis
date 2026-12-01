@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   getSession,
+  installUiAudioUnlock,
   setUiSfxMuted,
   setUiVolume,
   VexisLogo,
@@ -57,6 +58,11 @@ export default function App() {
   const [bootDone, setBootDone] = useState(false);
   /** null until settings resolve so Sound A respects mute from first play. */
   const [muteBoot, setMuteBoot] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    // Unlock shared Web Audio graph early (boot + UI SFX + ambient).
+    installUiAudioUnlock();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

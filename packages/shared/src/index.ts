@@ -251,6 +251,8 @@ export {
   onUiVolumeChange,
   getUiAudioGraph,
   resumeUiAudio,
+  resumeUiAudioAsync,
+  installUiAudioUnlock,
   setUiSfxRespectReducedMotion,
 } from "./audio/uiSfx";
 export type { UiSfxKind } from "./audio/uiSfx";

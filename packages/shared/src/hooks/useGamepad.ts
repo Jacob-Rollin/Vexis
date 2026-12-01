@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { playUiSfx, playUiSfxForMove, playUiSfxForTab } from "../audio/uiSfx";
+// Import via package audio entry so Vite resolves one uiSfx module instance
+// (same path as `@retro-gaming/shared` re-exports / desktop aliases).
+import {
+  playUiSfx,
+  playUiSfxForMove,
+  playUiSfxForTab,
+} from "../audio/uiSfx";
 import type { GamepadFocusTarget } from "../types";
 import {
   pickSpatialNeighborFromElements,

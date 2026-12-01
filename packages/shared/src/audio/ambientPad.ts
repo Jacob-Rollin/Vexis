@@ -553,7 +553,11 @@ export function startAmbientPad(): void {
   running = true;
   ensureSubscriptions();
   if (!padGain || !source) {
-    buildPad();
+    // Yield so boot / first pad SFX aren't blocked by the ~24s buffer render.
+    void Promise.resolve().then(() => {
+      if (!running || (padGain && source)) return;
+      buildPad();
+    });
   } else {
     rampPad(RISE_SECONDS);
   }

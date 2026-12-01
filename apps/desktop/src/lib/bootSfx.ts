@@ -1,40 +1,19 @@
 /**
  * Sound A — soft power hum + chime mix (skins 1+2).
  * Prefers bundled WAV; falls back to Web Audio synth.
+ * Uses the shared UI audio graph so mute / volume / unlock stay in sync.
  */
 
+import {
+  getUiAudioGraph,
+  getUiSfxMuted,
+  resumeUiAudioAsync,
+} from "@retro-gaming/shared";
 import { assetUrl } from "./assets";
 
-let sharedCtx: AudioContext | null = null;
-let sharedMaster: GainNode | null = null;
 let sfxBuffer: AudioBuffer | null = null;
 let sfxLoad: Promise<AudioBuffer | null> | null = null;
 let activeSrc: AudioBufferSourceNode | null = null;
-
-function getCtx(): AudioContext | null {
-  const AC =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext;
-  if (!AC) return null;
-  if (!sharedCtx) {
-    sharedCtx = new AC();
-    sharedMaster = sharedCtx.createGain();
-    sharedMaster.gain.value = 0.62;
-    sharedMaster.connect(sharedCtx.destination);
-  }
-  return sharedCtx;
-}
-
-async function resumeCtx(ctx: AudioContext): Promise<void> {
-  if (ctx.state === "suspended") {
-    try {
-      await ctx.resume();
-    } catch {
-      /* autoplay policy — ignore */
-    }
-  }
-}
 
 function tone(
   ctx: AudioContext,
@@ -71,16 +50,17 @@ function playSynth(ctx: AudioContext, master: GainNode): void {
 }
 
 export async function preloadBootSfx(): Promise<void> {
-  const ctx = getCtx();
-  if (!ctx || !sharedMaster) return;
-  await resumeCtx(ctx);
+  const graph = getUiAudioGraph();
+  if (!graph) return;
+  await resumeUiAudioAsync();
   if (sfxBuffer || sfxLoad) {
     await sfxLoad;
     return;
   }
+  // Relative public/ asset — works under Vite base `./` and Electron file:// / asar.
   sfxLoad = fetch(assetUrl("sfx/boot-hum-chime.wav"))
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("sfx"))))
-    .then((ab) => ctx.decodeAudioData(ab))
+    .then((ab) => graph.ctx.decodeAudioData(ab))
     .then((buf) => {
       sfxBuffer = buf;
       return buf;
@@ -90,10 +70,10 @@ export async function preloadBootSfx(): Promise<void> {
 }
 
 export async function playBootSfx(muted: boolean): Promise<void> {
-  if (muted) return;
-  const ctx = getCtx();
-  if (!ctx || !sharedMaster) return;
-  await resumeCtx(ctx);
+  if (muted || getUiSfxMuted()) return;
+  const graph = getUiAudioGraph();
+  if (!graph) return;
+  await resumeUiAudioAsync();
   await preloadBootSfx();
 
   if (activeSrc) {
@@ -105,15 +85,16 @@ export async function playBootSfx(muted: boolean): Promise<void> {
     activeSrc = null;
   }
 
+  const { ctx, master } = graph;
   if (sfxBuffer) {
     const src = ctx.createBufferSource();
     src.buffer = sfxBuffer;
-    src.connect(sharedMaster);
+    src.connect(master);
     src.start(0);
     activeSrc = src;
     return;
   }
-  playSynth(ctx, sharedMaster);
+  playSynth(ctx, master);
 }
 
 export function stopBootSfx(): void {

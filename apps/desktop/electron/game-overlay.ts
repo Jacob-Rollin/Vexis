@@ -77,6 +77,7 @@ export function createGameOverlayController(options: {
           preload: options.preloadPath,
           contextIsolation: true,
           nodeIntegration: false,
+          autoplayPolicy: "no-user-gesture-required",
           // Share cookies / localStorage with the main shell for Appwrite session.
           partition: undefined,
         },
