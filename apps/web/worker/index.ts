@@ -31,7 +31,7 @@ export interface Env {
 const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
 const UA = "Vexis/1.0 (worker; personal-library-metadata)";
 /** Bump when enrichment shape / sources change so stale KV misses refresh. */
-const CACHE_KEY_VERSION = "gm:v4";
+const CACHE_KEY_VERSION = "gm:v5";
 
 const LIBRETRO_REPO: Record<string, string> = {
   ".nes": "Nintendo_-_Nintendo_Entertainment_System",
@@ -539,7 +539,15 @@ async function handleGameMetadata(
   }
   result.raGameId = raGameId;
 
+  // Art roles (do not cross-wire):
+  //   cover  = true box art (RA ImageBoxArt → Libretro Named_Boxarts → SGDB grid → RA icon)
+  //   banner = true wide hero/title (SGDB hero → Libretro Named_Titles → RA ImageTitle)
+  //   shots  = RA ImageIngame + Libretro Named_Snaps only
+  let raBoxArt: string | null = null;
+  let raIcon: string | null = null;
+  let raTitleArt: string | null = null;
   const raShots: string[] = [];
+
   if (raGameId && hasRaSecrets) {
     const ra = await fetchRaExtended(env, raGameId);
     if (ra) {
@@ -555,43 +563,44 @@ async function handleGameMetadata(
         const y = String(ra.Released).match(/(19|20)\d{2}/);
         result.year = y ? y[0]! : String(ra.Released).slice(0, 16);
       }
-      result.coverUrl = raMediaUrl(ra.ImageBoxArt) || raMediaUrl(ra.ImageIcon);
-      result.bannerUrl = raMediaUrl(ra.ImageTitle);
-      // Screenshots = true in-game captures only (not title/hero art).
+      raBoxArt = raMediaUrl(ra.ImageBoxArt);
+      raIcon = raMediaUrl(ra.ImageIcon);
+      raTitleArt = raMediaUrl(ra.ImageTitle);
       const ingame = raMediaUrl(ra.ImageIngame);
       if (ingame) raShots.push(ingame);
     }
   }
 
+  let sgdbCover: string | null = null;
+  let sgdbBanner: string | null = null;
   if (title && hasSgdb) {
     const sgdb = await fetchSteamGridDb(env, title);
-    if (sgdb.cover || sgdb.banner) {
-      sources.push("steamgriddb");
-    }
-    if (!result.coverUrl && sgdb.cover) result.coverUrl = sgdb.cover;
-    if (!result.bannerUrl && sgdb.banner) result.bannerUrl = sgdb.banner;
+    sgdbCover = sgdb.cover;
+    sgdbBanner = sgdb.banner;
+    if (sgdbCover || sgdbBanner) sources.push("steamgriddb");
   }
 
-  // Libretro: box/title art fallbacks + Named_Snaps for real screenshot gallery.
+  let libretroBox: string | null = null;
+  let libretroBanner: string | null = null;
   let libretroShots: string[] = [];
   if (title && extension) {
-    if (!result.coverUrl) {
-      const box = await tryLibretro(title, extension, "Named_Boxarts");
-      if (box) {
-        result.coverUrl = box;
-        sources.push("libretro-boxart");
-      }
+    // Only probe Libretro slots we still need after RA box / SGDB hero preference.
+    if (!raBoxArt) {
+      libretroBox = await tryLibretro(title, extension, "Named_Boxarts");
+      if (libretroBox) sources.push("libretro-boxart");
     }
-    if (!result.bannerUrl) {
-      const banner = await tryLibretro(title, extension, "Named_Titles");
-      if (banner) {
-        result.bannerUrl = banner;
-        sources.push("libretro-titles");
-      }
+    if (!sgdbBanner) {
+      libretroBanner = await tryLibretro(title, extension, "Named_Titles");
+      if (libretroBanner) sources.push("libretro-titles");
     }
     libretroShots = await tryLibretroSnaps(title, extension);
     if (libretroShots.length) sources.push("libretro-snaps");
   }
+
+  // Cover: prefer real box art; SGDB 600x900 grid is Steam-cover style (after box sources).
+  result.coverUrl = raBoxArt || libretroBox || sgdbCover || raIcon;
+  // Banner: prefer true hero; RA ImageTitle is title-screen fallback (not a Steam hero).
+  result.bannerUrl = sgdbBanner || libretroBanner || raTitleArt;
 
   // Screenshots: RA ImageIngame + Libretro Named_Snaps only (never SGDB heroes).
   result.screenshots = mergeScreenshotUrls(raShots, libretroShots).filter(
