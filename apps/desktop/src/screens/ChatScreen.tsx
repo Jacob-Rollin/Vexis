@@ -144,7 +144,9 @@ export default function ChatScreen({
                 <button
                   key={row.friendship.id}
                   type="button"
-                  className={`chat-peer ${active ? "is-active" : ""}`}
+                  className={`chat-peer console-focusable ${active ? "is-active" : ""}`}
+                  data-console-focus={`chat-peer-${row.peerUserId}`}
+                  tabIndex={0}
                   onClick={() => {
                     setPeerId(row.peerUserId);
                     setPeerLabel(label);
@@ -203,8 +205,17 @@ export default function ChatScreen({
                   placeholder="Write a message…"
                   maxLength={4096}
                   disabled={busy}
+                  data-console-focus="chat-compose"
+                  data-osk="chat-compose"
+                  tabIndex={0}
                 />
-                <button type="submit" className="console-cta" disabled={busy || !body.trim()}>
+                <button
+                  type="submit"
+                  className="console-cta console-focusable"
+                  disabled={busy || !body.trim()}
+                  data-console-focus="chat-send"
+                  tabIndex={0}
+                >
                   Send
                 </button>
               </form>

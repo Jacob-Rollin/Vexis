@@ -1,13 +1,25 @@
-import { useState, type FormEvent } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   signIn,
   signUp,
+  useGamepadNavigation,
   VexisLogo,
   type AuthSession,
+  type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
+import { isOskField } from "./components/OnScreenKeyboard";
 import { getAppwrite } from "./lib/appwrite";
 import { VEXIS_BRAND_BASE } from "./lib/assets";
+import {
+  isConsoleFocusCandidate,
+  toConsoleFocusTargets,
+} from "./lib/consoleFocus";
 
 type Mode = "sign-in" | "sign-up";
 
@@ -38,6 +50,38 @@ export default function AuthScreen({
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) {
+      setFocusTargets([]);
+      return;
+    }
+    const nodes = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+    ).filter(isConsoleFocusCandidate);
+    setFocusTargets(
+      toConsoleFocusTargets(
+        nodes,
+        (el, i) => el.getAttribute("data-console-focus") || `auth-${i}`,
+      ),
+    );
+  }, [mode, busy, error]);
+
+  useGamepadNavigation({
+    targets: focusTargets,
+    enabled: true,
+    mode: "spatial",
+    onConfirm: (t) => {
+      if (isOskField(t.element)) {
+        // Auth runs outside ConsoleShell OSK — native keyboard / click.
+        t.element?.focus();
+        return false;
+      }
+    },
+  });
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -67,14 +111,18 @@ export default function AuthScreen({
   }
 
   return (
-    <div className="profile-picker xbox-shell auth-overlay-shell">
+    <div
+      className="profile-picker xbox-shell auth-overlay-shell"
+      ref={rootRef}
+    >
       <ConsoleAtmosphere />
       <section className="auth-panel animate-fade-up">
         {onBack && (
           <button
             type="button"
-            className="console-ghost-btn mb-5"
+            className="console-ghost-btn console-focusable mb-5"
             data-console-focus="auth-back"
+            tabIndex={0}
             onClick={onBack}
           >
             ← Profiles
@@ -102,16 +150,18 @@ export default function AuthScreen({
         <div className="mb-5 flex gap-2">
           <button
             type="button"
-            className={`console-tab ${mode === "sign-in" ? "is-active" : ""}`}
+            className={`console-tab console-focusable ${mode === "sign-in" ? "is-active" : ""}`}
             data-console-focus="auth-tab-in"
+            tabIndex={0}
             onClick={() => setMode("sign-in")}
           >
             Sign in
           </button>
           <button
             type="button"
-            className={`console-tab ${mode === "sign-up" ? "is-active" : ""}`}
+            className={`console-tab console-focusable ${mode === "sign-up" ? "is-active" : ""}`}
             data-console-focus="auth-tab-up"
+            tabIndex={0}
             onClick={() => setMode("sign-up")}
           >
             Sign up
@@ -127,6 +177,8 @@ export default function AuthScreen({
                   required
                   autoComplete="username"
                   data-osk
+                  data-console-focus="auth-username"
+                  tabIndex={0}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="player_one"
@@ -140,6 +192,8 @@ export default function AuthScreen({
                 <input
                   autoComplete="nickname"
                   data-osk
+                  data-console-focus="auth-display-name"
+                  tabIndex={0}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Optional"
@@ -155,6 +209,8 @@ export default function AuthScreen({
               type="email"
               autoComplete="email"
               data-osk
+              data-console-focus="auth-email"
+              tabIndex={0}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -168,6 +224,8 @@ export default function AuthScreen({
                 mode === "sign-up" ? "new-password" : "current-password"
               }
               data-osk
+              data-console-focus="auth-password"
+              tabIndex={0}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               minLength={8}
@@ -185,8 +243,9 @@ export default function AuthScreen({
 
           <button
             type="submit"
-            className="console-cta self-start"
+            className="console-cta console-focusable self-start"
             data-console-focus="auth-submit"
+            tabIndex={0}
             disabled={busy}
           >
             {busy

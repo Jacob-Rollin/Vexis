@@ -26,7 +26,9 @@ export default function NowPlayingOverlay({
         <p className="now-playing-label">Now playing</p>
         <button
           type="button"
-          className="now-playing-title"
+          className="now-playing-title console-focusable"
+          data-console-focus="now-playing-title"
+          tabIndex={0}
           onClick={onOpenGame}
           disabled={!onOpenGame}
         >
@@ -39,10 +41,22 @@ export default function NowPlayingOverlay({
         </p>
       </div>
       <div className="now-playing-actions">
-        <button type="button" className="console-ghost-btn" onClick={onStopPresence}>
+        <button
+          type="button"
+          className="console-ghost-btn console-focusable"
+          data-console-focus="now-playing-clear"
+          tabIndex={0}
+          onClick={onStopPresence}
+        >
           Clear presence
         </button>
-        <button type="button" className="console-ghost-btn" onClick={onDismiss}>
+        <button
+          type="button"
+          className="console-ghost-btn console-focusable"
+          data-console-focus="now-playing-dismiss"
+          tabIndex={0}
+          onClick={onDismiss}
+        >
           Dismiss
         </button>
       </div>

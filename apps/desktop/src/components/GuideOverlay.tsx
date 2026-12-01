@@ -194,8 +194,9 @@ export default function GuideOverlay({
 
               <button
                 type="button"
-                className="guide-action"
+                className="guide-action console-focusable"
                 data-console-focus="guide-invite"
+                tabIndex={0}
                 onClick={() => {
                   onInviteFriends();
                   selectTab("friends");

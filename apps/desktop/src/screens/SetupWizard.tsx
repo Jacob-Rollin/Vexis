@@ -15,6 +15,10 @@ import {
 } from "../lib/avatars";
 import { VEXIS_BRAND_BASE } from "../lib/assets";
 import { getAppwrite } from "../lib/appwrite";
+import {
+  isConsoleFocusCandidate,
+  toConsoleFocusTargets,
+} from "../lib/consoleFocus";
 
 type DesktopSettings = {
   fullscreenOnLaunch: boolean;
@@ -143,18 +147,12 @@ export default function SetupWizard({
     if (!root) return;
     const nodes = Array.from(
       root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-    ).filter((el) => {
-      if (el.hasAttribute("disabled") || (el as HTMLButtonElement).disabled) {
-        return false;
-      }
-      const style = window.getComputedStyle(el);
-      return style.display !== "none" && style.visibility !== "hidden";
-    });
+    ).filter(isConsoleFocusCandidate);
     setFocusTargets(
-      nodes.map((el, i) => ({
-        id: el.getAttribute("data-console-focus") || `setup-${i}`,
-        element: el,
-      })),
+      toConsoleFocusTargets(
+        nodes,
+        (el, i) => el.getAttribute("data-console-focus") || `setup-${i}`,
+      ),
     );
   }, [open, step, settings, detected, busy, poolId, romCount]);
 

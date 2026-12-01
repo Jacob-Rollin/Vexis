@@ -134,6 +134,8 @@ export {
   pickSpatialNeighbor,
   pickSpatialNeighborFromElements,
   isInDirection,
+  primaryAxisGap,
+  SPATIAL_BAND_SLOP,
 } from "./hooks/spatialNav";
 export type { SpatialRect, SpatialDirection } from "./hooks/spatialNav";
 
