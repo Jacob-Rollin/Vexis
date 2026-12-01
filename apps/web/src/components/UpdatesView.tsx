@@ -20,29 +20,31 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "0.2.12",
-  title: "Party invites + landing mobile hamburger",
+  version: "0.2.13",
+  title: "Guide overlay, N64 netplay, spatial D-pad + bio OSK",
   summary:
-    "Living-room netplay party invites (#73) and landing mobile SiteChrome hamburger (#72) on top of the 0.2.11 friends/mobile stack.",
+    "Steam-style Guide overlay + N64/handheld netplay stability (#75) and smoother shell focus / bio OSK (#76) on top of the 0.2.12 party-invites stack.",
   groups: [
     {
-      label: "Netplay",
+      label: "Netplay + Guide",
       items: [
-        "Host Play on NES / SNES / Genesis / N64 opens a RetroArch MITM relay lobby",
-        "Friends get Accept/Decline invites from the desktop bell / Friends panel",
-        "Guests join via Accept or vexis://join/{sessionId}; web Multiplayer hands off to desktop",
+        "N64 netplay-only determinism preset; GB / GBC / GBA on the allowlist (PSP / PS1 still out)",
+        "Pass controller (F9) from overlay and System menu",
+        "Guide while playing opens always-on-top overlay: Resume · Pass controller · Invite · Close game",
+        "RetroArch launches borderless over the full monitor so the taskbar stays hidden during play",
       ],
     },
     {
-      label: "Companion",
+      label: "Shell + OSK",
       items: [
-        "Mobile landing `/` uses SiteChrome hamburger + drawer (same as /profile)",
+        "Nearest-neighbor spatial D-pad across Home / Library / Friends / Profile, Guide, System, overlays, wizard, OSK",
+        "Bio OSK: no residual prefilled 1; X backspace, Y caps, LB/RB caret, Start done",
       ],
     },
     {
       label: "Staying current",
       items: [
-        "Windows NSIS installs update via latest.yml to 0.2.12",
+        "Windows NSIS installs update via latest.yml to 0.2.13",
         "System → About → Check for updates picks up this feed",
       ],
     },
@@ -50,6 +52,17 @@ const FEATURED: ReleaseNote = {
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.12",
+    title: "Party invites + landing mobile hamburger",
+    summary:
+      "Living-room netplay party invites (#73) and landing mobile SiteChrome hamburger (#72) on top of the 0.2.11 friends/mobile stack.",
+    highlights: [
+      "Party invites + RetroArch MITM relay (NES / SNES / Genesis / N64)",
+      "Landing mobile SiteChrome hamburger",
+      "v0.2.12 update path for 0.2.11 installs",
+    ],
+  },
   {
     version: "0.2.11",
     title: "Friends cancel, mobile chrome, Obsidian profiles",
