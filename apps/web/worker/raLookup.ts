@@ -1,0 +1,145 @@
+/**
+ * RetroAchievements console + title matching helpers for Worker enrichment.
+ * Pure functions — unit-tested without RA network calls.
+ */
+
+/** Extension (with dot) → RA ConsoleID. */
+export const RA_CONSOLE_BY_EXT: Record<string, number> = {
+  ".nes": 7,
+  ".fds": 7,
+  ".unf": 7,
+  ".smc": 3,
+  ".sfc": 3,
+  ".n64": 2,
+  ".z64": 2,
+  ".v64": 2,
+  ".gb": 4,
+  ".gbc": 6,
+  ".gba": 5,
+  ".nds": 18,
+  ".md": 1,
+  ".gen": 1,
+  ".smd": 1,
+  ".sms": 11,
+  ".gg": 15,
+  ".iso": 12,
+  ".cue": 12,
+  ".chd": 12,
+  ".pbp": 41,
+  ".cso": 41,
+};
+
+/** Free-text system label → RA ConsoleID. */
+export const RA_CONSOLE_BY_SYSTEM: Record<string, number> = {
+  nes: 7,
+  "nintendo entertainment system": 7,
+  snes: 3,
+  "super nintendo": 3,
+  "super nintendo entertainment system": 3,
+  n64: 2,
+  "nintendo 64": 2,
+  "game boy": 4,
+  gb: 4,
+  gbc: 6,
+  "game boy color": 6,
+  gba: 5,
+  "game boy advance": 5,
+  nds: 18,
+  ds: 18,
+  "nintendo ds": 18,
+  genesis: 1,
+  megadrive: 1,
+  "mega drive": 1,
+  "sega genesis": 1,
+  sms: 11,
+  "master system": 11,
+  "game gear": 15,
+  gg: 15,
+  ps1: 12,
+  playstation: 12,
+  "playstation 1": 12,
+  psp: 41,
+};
+
+export type RaListGame = {
+  ID?: number | string;
+  Title?: string;
+  NumAchievements?: number | string;
+};
+
+const SUBSET_MARKER =
+  /~(Hack|Homebrew|Prototype|Demo|Test\s*Kit|Unlicensed|Sample)~/i;
+
+/** Collapse titles for comparison (RA markers, punctuation, case). */
+export function normalizeRaMatchTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/~[^~]+~/g, " ")
+    .replace(/\|.*$/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function resolveRaConsoleId(
+  extension: string | null | undefined,
+  system: string | null | undefined,
+): number | null {
+  if (extension) {
+    const ext = extension.startsWith(".")
+      ? extension.toLowerCase()
+      : `.${extension.toLowerCase()}`;
+    const byExt = RA_CONSOLE_BY_EXT[ext];
+    if (byExt) return byExt;
+  }
+  if (system) {
+    const bySys = RA_CONSOLE_BY_SYSTEM[system.trim().toLowerCase()];
+    if (bySys) return bySys;
+  }
+  return null;
+}
+
+/**
+ * Pick the best RA game ID for a cleaned display title from GetGameList rows.
+ * Prefers exact normalized match, then prefix, then contains; skips subset
+ * hacks/homebrew unless the query itself looks like a subset title.
+ */
+export function pickRaGameIdFromList(
+  games: RaListGame[],
+  queryTitle: string,
+): number | null {
+  const q = normalizeRaMatchTitle(queryTitle);
+  if (!q || q.length < 2) return null;
+  const queryWantsSubset = SUBSET_MARKER.test(queryTitle);
+
+  type Scored = { id: number; score: number };
+  const scored: Scored[] = [];
+
+  for (const game of games) {
+    const id = Number(game.ID);
+    if (!Number.isFinite(id) || id <= 0) continue;
+    const rawTitle = String(game.Title || "");
+    if (!rawTitle) continue;
+    if (!queryWantsSubset && SUBSET_MARKER.test(rawTitle)) continue;
+
+    const nt = normalizeRaMatchTitle(rawTitle);
+    if (!nt) continue;
+
+    let score = 0;
+    if (nt === q) score = 1000;
+    else if (nt.startsWith(`${q} `) || q.startsWith(`${nt} `)) score = 800;
+    else if (nt.startsWith(q) || q.startsWith(nt)) score = 700;
+    else if (nt.includes(` ${q} `) || nt.endsWith(` ${q}`) || nt.startsWith(`${q} `))
+      score = 500;
+    else if (nt.includes(q) && q.length >= 6) score = 300;
+    else continue;
+
+    const achievements = Number(game.NumAchievements) || 0;
+    score += Math.min(99, achievements);
+    scored.push({ id: Math.floor(id), score });
+  }
+
+  if (!scored.length) return null;
+  scored.sort((a, b) => b.score - a.score || a.id - b.id);
+  return scored[0]!.id;
+}

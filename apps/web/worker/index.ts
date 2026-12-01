@@ -13,6 +13,11 @@ import {
   emptyGameMetadata,
   type GameMetadataResponse,
 } from "./metadata";
+import {
+  pickRaGameIdFromList,
+  resolveRaConsoleId,
+  type RaListGame,
+} from "./raLookup";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -24,6 +29,8 @@ export interface Env {
 
 const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
 const UA = "Vexis/1.0 (worker; personal-library-metadata)";
+/** Bump when enrichment shape / sources change so stale KV misses refresh. */
+const CACHE_KEY_VERSION = "gm:v2";
 
 const LIBRETRO_REPO: Record<string, string> = {
   ".nes": "Nintendo_-_Nintendo_Entertainment_System",
@@ -107,7 +114,7 @@ function cacheKey(url: URL): string {
   const parts = keys
     .map((k) => `${k}=${(url.searchParams.get(k) || "").trim().toLowerCase()}`)
     .join("&");
-  return `gm:v1:${parts}`;
+  return `${CACHE_KEY_VERSION}:${parts}`;
 }
 
 async function readCache(
@@ -195,7 +202,7 @@ async function headOk(url: string): Promise<boolean> {
 async function tryLibretro(
   title: string,
   extension: string,
-  folder: "Named_Boxarts" | "Named_Titles",
+  folder: "Named_Boxarts" | "Named_Titles" | "Named_Snaps",
 ): Promise<string | null> {
   const repo = LIBRETRO_REPO[extension.toLowerCase()];
   if (!repo) return null;
@@ -204,6 +211,22 @@ async function tryLibretro(
     if (await headOk(url)) return url;
   }
   return null;
+}
+
+async function tryLibretroSnaps(
+  title: string,
+  extension: string,
+  limit = 4,
+): Promise<string[]> {
+  const repo = LIBRETRO_REPO[extension.toLowerCase()];
+  if (!repo) return [];
+  const out: string[] = [];
+  for (const name of libretroCandidates(title)) {
+    if (out.length >= limit) break;
+    const url = libretroUrl(repo, "Named_Snaps", name);
+    if (await headOk(url)) out.push(url);
+  }
+  return out;
 }
 
 async function softRaGameId(md5: string): Promise<number | null> {
@@ -260,6 +283,89 @@ async function fetchRaExtended(
   }
 }
 
+async function readCacheText(key: string): Promise<string | null> {
+  try {
+    // Cloudflare Cache API — works without a KV binding.
+    const cache = (globalThis as { caches?: { default?: Cache } }).caches
+      ?.default;
+    if (!cache) return null;
+    const hit = await cache.match(
+      new Request(`https://ra-cache.vexis.internal/${key}`),
+    );
+    if (!hit || !hit.ok) return null;
+    return await hit.text();
+  } catch {
+    return null;
+  }
+}
+
+async function writeCacheText(key: string, value: string): Promise<void> {
+  try {
+    const cache = (globalThis as { caches?: { default?: Cache } }).caches
+      ?.default;
+    if (!cache) return;
+    await cache.put(
+      new Request(`https://ra-cache.vexis.internal/${key}`),
+      new Response(value, {
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": `public, max-age=${CACHE_TTL_SECONDS}`,
+        },
+      }),
+    );
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Title → RA game id via GetGameList for the mapped console.
+ * Requires secrets. List responses are Cache-API cached (docs: aggressively cache).
+ */
+async function softRaGameIdByTitle(
+  env: Env,
+  title: string,
+  consoleId: number,
+): Promise<number | null> {
+  const user = env.RA_USERNAME?.trim();
+  const key = env.RA_API_KEY?.trim();
+  if (!user || !key || !title.trim()) return null;
+
+  const listCacheKey = `ra-gamelist:f1:c${consoleId}`;
+  let games: RaListGame[] | null = null;
+
+  const cached = await readCacheText(listCacheKey);
+  if (cached) {
+    try {
+      games = JSON.parse(cached) as RaListGame[];
+    } catch {
+      games = null;
+    }
+  }
+
+  if (!games) {
+    try {
+      // f=1 → games with achievements only (smaller + better catalog quality).
+      const url =
+        `https://retroachievements.org/API/API_GetGameList.php` +
+        `?z=${encodeURIComponent(user)}&y=${encodeURIComponent(key)}` +
+        `&i=${consoleId}&f=1`;
+      const res = await fetch(url, {
+        headers: { "User-Agent": UA, Accept: "application/json" },
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as RaListGame[] | { Success?: boolean };
+      if (!Array.isArray(data)) return null;
+      games = data;
+      await writeCacheText(listCacheKey, JSON.stringify(games));
+    } catch {
+      return null;
+    }
+  }
+
+  return pickRaGameIdFromList(games, title);
+}
+
 function raMediaUrl(path: string | undefined | null): string | null {
   if (!path || typeof path !== "string") return null;
   const p = path.trim();
@@ -270,6 +376,16 @@ function raMediaUrl(path: string | undefined | null): string | null {
 
 type SgdbGrid = { url?: string; thumb?: string };
 
+function sgdbImageUrl(entry: SgdbGrid | undefined): string | null {
+  if (!entry) return null;
+  const url = entry.url || entry.thumb;
+  return typeof url === "string" && url.trim() ? url.trim() : null;
+}
+
+/**
+ * SteamGridDB has no screenshots endpoint (grids/heroes/logos/icons only).
+ * We use cover + banner, and treat additional distinct heroes as gallery shots.
+ */
 async function fetchSteamGridDb(
   env: Env,
   title: string,
@@ -295,12 +411,14 @@ async function fetchSteamGridDb(
     if (!gameId) return { cover: null, banner: null, shots: [] };
 
     const [gridsRes, heroesRes] = await Promise.all([
-      fetch(`https://www.steamgriddb.com/api/v2/grids/game/${gameId}?dimensions=600x900`, {
-        headers,
-      }),
-      fetch(`https://www.steamgriddb.com/api/v2/heroes/game/${gameId}`, {
-        headers,
-      }),
+      fetch(
+        `https://www.steamgriddb.com/api/v2/grids/game/${gameId}?dimensions=600x900`,
+        { headers },
+      ),
+      fetch(
+        `https://www.steamgriddb.com/api/v2/heroes/game/${gameId}?types=static&limit=8`,
+        { headers },
+      ),
     ]);
 
     let cover: string | null = null;
@@ -311,18 +429,46 @@ async function fetchSteamGridDb(
       const grids = (await gridsRes.json()) as {
         data?: SgdbGrid[];
       };
-      cover = grids?.data?.[0]?.url || grids?.data?.[0]?.thumb || null;
+      cover = sgdbImageUrl(grids?.data?.[0]);
     }
     if (heroesRes.ok) {
       const heroes = (await heroesRes.json()) as {
         data?: SgdbGrid[];
       };
-      banner = heroes?.data?.[0]?.url || heroes?.data?.[0]?.thumb || null;
+      const heroUrls = (heroes?.data || [])
+        .map((h) => sgdbImageUrl(h))
+        .filter((u): u is string => Boolean(u));
+      banner = heroUrls[0] || null;
+      // Extra heroes → screenshot gallery (SGDB has no dedicated screenshots API).
+      for (const url of heroUrls.slice(1)) {
+        if (url !== banner && url !== cover && !shots.includes(url)) {
+          shots.push(url);
+        }
+        if (shots.length >= 6) break;
+      }
     }
     return { cover, banner, shots };
   } catch {
     return { cover: null, banner: null, shots: [] };
   }
+}
+
+function mergeScreenshotUrls(
+  ...groups: Array<string | null | undefined | string[]>
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const group of groups) {
+    const list = Array.isArray(group) ? group : group ? [group] : [];
+    for (const raw of list) {
+      const url = typeof raw === "string" ? raw.trim() : "";
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      out.push(url);
+      if (out.length >= 8) return out;
+    }
+  }
+  return out;
 }
 
 function resolveExtension(
@@ -392,38 +538,58 @@ async function handleGameMetadata(
     raGameId = await softRaGameId(md5);
     if (raGameId) sources.push("ra-hash");
   }
+
+  // Title-only clients (smoke / web) never send md5 — resolve via console gamelist.
+  if (!raGameId && title && hasRaSecrets) {
+    const consoleId = resolveRaConsoleId(extension, system);
+    if (consoleId) {
+      raGameId = await softRaGameIdByTitle(env, title, consoleId);
+      if (raGameId) sources.push("ra-title");
+    }
+  }
   result.raGameId = raGameId;
 
+  const raShots: string[] = [];
   if (raGameId && hasRaSecrets) {
     const ra = await fetchRaExtended(env, raGameId);
     if (ra) {
       sources.push("ra-extended");
       result.title = ra.Title?.trim() || result.title;
-      result.developer = ra.Developer?.trim() || null;
-      result.publisher = ra.Publisher?.trim() || null;
-      result.genre = ra.Genre?.trim() || null;
+      const developer = ra.Developer?.trim();
+      const publisher = ra.Publisher?.trim();
+      const genre = ra.Genre?.trim();
+      if (developer) result.developer = developer;
+      if (publisher) result.publisher = publisher;
+      if (genre) result.genre = genre;
       if (ra.Released) {
         const y = String(ra.Released).match(/(19|20)\d{2}/);
         result.year = y ? y[0]! : String(ra.Released).slice(0, 16);
       }
       result.coverUrl = raMediaUrl(ra.ImageBoxArt) || raMediaUrl(ra.ImageIcon);
       result.bannerUrl = raMediaUrl(ra.ImageTitle);
-      const shot = raMediaUrl(ra.ImageIngame);
-      if (shot) result.screenshots = [shot];
+      const ingame = raMediaUrl(ra.ImageIngame);
+      const titleShot = raMediaUrl(ra.ImageTitle);
+      // In-game capture is the real screenshot; title screen only if unused as banner.
+      if (ingame) raShots.push(ingame);
+      if (titleShot && titleShot !== result.bannerUrl && titleShot !== ingame) {
+        raShots.push(titleShot);
+      }
     }
   }
 
+  let sgdbShots: string[] = [];
   if (title && hasSgdb) {
     const sgdb = await fetchSteamGridDb(env, title);
-    if (sgdb.cover || sgdb.banner) sources.push("steamgriddb");
+    if (sgdb.cover || sgdb.banner || sgdb.shots.length) {
+      sources.push("steamgriddb");
+    }
     if (!result.coverUrl && sgdb.cover) result.coverUrl = sgdb.cover;
     if (!result.bannerUrl && sgdb.banner) result.bannerUrl = sgdb.banner;
-    if (sgdb.shots.length) {
-      result.screenshots = [...result.screenshots, ...sgdb.shots].slice(0, 8);
-    }
+    sgdbShots = sgdb.shots;
   }
 
-  // Libretro fallback (no keys) — always try when art still missing.
+  // Libretro fallback (no keys) — always try when art / shots still missing.
+  let libretroShots: string[] = [];
   if (title && extension) {
     if (!result.coverUrl) {
       const box = await tryLibretro(title, extension, "Named_Boxarts");
@@ -439,6 +605,22 @@ async function handleGameMetadata(
         sources.push("libretro-titles");
       }
     }
+    if (raShots.length + sgdbShots.length === 0) {
+      libretroShots = await tryLibretroSnaps(title, extension);
+      if (libretroShots.length) sources.push("libretro-snaps");
+    }
+  }
+
+  result.screenshots = mergeScreenshotUrls(
+    raShots,
+    sgdbShots,
+    libretroShots,
+  ).filter(
+    (url) => url !== result.coverUrl && url !== result.bannerUrl,
+  );
+  // If filtering removed everything (e.g. only RA title image == banner), keep RA in-game/raw.
+  if (!result.screenshots.length) {
+    result.screenshots = mergeScreenshotUrls(raShots, sgdbShots, libretroShots);
   }
 
   result.sources = sources;
