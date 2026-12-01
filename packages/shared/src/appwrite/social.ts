@@ -1,6 +1,10 @@
-import { ID, Permission, Query, Role, type Models } from "appwrite";
+import { ID, Query, type Models } from "appwrite";
 import type { AppwriteClients } from "./client";
 import { APPWRITE_COLLECTIONS } from "./constants";
+import {
+  dualPartyPermissions,
+  formatSocialError,
+} from "./socialError";
 import type {
   Friendship,
   FriendshipStatus,
@@ -24,23 +28,10 @@ import {
   sanitizeNetplayNick,
 } from "../netplay";
 
-/**
- * Document-security ACL for a two-party social row.
- * createDocument defaults to creator-only — without these, the other user
- * cannot list or update the doc (friend Accept / party invite Accept).
- */
-function dualPartyPermissions(userA: string, userB: string): string[] {
-  const a = userA.trim();
-  const b = userB.trim();
-  if (!a || !b) return [];
-  return [
-    Permission.read(Role.user(a)),
-    Permission.read(Role.user(b)),
-    Permission.update(Role.user(a)),
-    Permission.update(Role.user(b)),
-    Permission.delete(Role.user(a)),
-    Permission.delete(Role.user(b)),
-  ];
+export { dualPartyPermissions, formatSocialError } from "./socialError";
+
+function socialThrow(err: unknown, fallback: string): never {
+  throw new Error(formatSocialError(err, fallback));
 }
 
 /** Best-effort: grant requester + addressee read/update/delete on a friendship. */
@@ -721,18 +712,22 @@ export async function sendFriendRequest(
     return existing;
   }
 
-  const doc = await clients.databases.createDocument(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.friendships,
-    ID.unique(),
-    {
-      requester_id: requesterId,
-      addressee_id: peer.id,
-      status: "pending",
-    },
-    dualPartyPermissions(requesterId, peer.id),
-  );
-  return mapFriendship(doc);
+  try {
+    const doc = await clients.databases.createDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.friendships,
+      ID.unique(),
+      {
+        requester_id: requesterId,
+        addressee_id: peer.id,
+        status: "pending",
+      },
+      dualPartyPermissions(requesterId, peer.id),
+    );
+    return mapFriendship(doc);
+  } catch (err) {
+    socialThrow(err, "Could not send friend request.");
+  }
 }
 
 export async function respondToFriendRequest(
@@ -755,13 +750,22 @@ export async function respondToFriendRequest(
     throw new Error("Only the recipient can accept or deny this request.");
   }
 
-  const doc = await clients.databases.updateDocument(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.friendships,
-    friendshipId,
-    { status },
-  );
-  return mapFriendship(doc);
+  try {
+    const doc = await clients.databases.updateDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.friendships,
+      friendshipId,
+      { status },
+    );
+    return mapFriendship(doc);
+  } catch (err) {
+    socialThrow(
+      err,
+      status === "accepted"
+        ? "Could not accept friend request."
+        : "Could not deny friend request.",
+    );
+  }
 }
 
 /**
@@ -785,11 +789,15 @@ export async function cancelFriendRequest(
   if (friendship.status !== "pending") {
     throw new Error("Only pending requests can be cancelled.");
   }
-  await clients.databases.deleteDocument(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.friendships,
-    friendshipId,
-  );
+  try {
+    await clients.databases.deleteDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.friendships,
+      friendshipId,
+    );
+  } catch (err) {
+    socialThrow(err, "Could not cancel friend request.");
+  }
 }
 
 export async function listDirectMessages(
@@ -857,18 +865,22 @@ export async function sendDirectMessage(
 ): Promise<Message> {
   const trimmed = body.trim();
   if (!trimmed) throw new Error("Message cannot be empty.");
-  const doc = await clients.databases.createDocument(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.messages,
-    ID.unique(),
-    {
-      sender_id: senderId,
-      receiver_id: receiverId,
-      body: trimmed.slice(0, 4096),
-    },
-    dualPartyPermissions(senderId, receiverId),
-  );
-  return mapMessage(doc);
+  try {
+    const doc = await clients.databases.createDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.messages,
+      ID.unique(),
+      {
+        sender_id: senderId,
+        receiver_id: receiverId,
+        body: trimmed.slice(0, 4096),
+      },
+      dualPartyPermissions(senderId, receiverId),
+    );
+    return mapMessage(doc);
+  } catch (err) {
+    socialThrow(err, "Could not send message.");
+  }
 }
 
 export type CreateGameSessionInput = {
@@ -1088,35 +1100,41 @@ export async function sendSessionInvite(
 
   const partyPerms = dualPartyPermissions(input.hostId, input.inviteeId);
 
-  const inviteDoc = await clients.databases.createDocument(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.session_invites,
-    ID.unique(),
-    {
-      session_id: input.sessionId,
-      host_id: input.hostId,
-      invitee_id: input.inviteeId,
-      status: "pending",
-      body,
-    },
-    partyPerms,
-  );
-  const invite = mapSessionInvite(inviteDoc);
+  let invite: SessionInvite;
+  let message: Message;
+  try {
+    const inviteDoc = await clients.databases.createDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.session_invites,
+      ID.unique(),
+      {
+        session_id: input.sessionId,
+        host_id: input.hostId,
+        invitee_id: input.inviteeId,
+        status: "pending",
+        body,
+      },
+      partyPerms,
+    );
+    invite = mapSessionInvite(inviteDoc);
 
-  const messageDoc = await clients.databases.createDocument(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.messages,
-    ID.unique(),
-    {
-      sender_id: input.hostId,
-      receiver_id: input.inviteeId,
-      session_id: input.sessionId,
-      session_invite_id: invite.id,
-      body,
-    },
-    partyPerms,
-  );
-  const message = mapMessage(messageDoc);
+    const messageDoc = await clients.databases.createDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.messages,
+      ID.unique(),
+      {
+        sender_id: input.hostId,
+        receiver_id: input.inviteeId,
+        session_id: input.sessionId,
+        session_invite_id: invite.id,
+        body,
+      },
+      partyPerms,
+    );
+    message = mapMessage(messageDoc);
+  } catch (err) {
+    socialThrow(err, "Could not send session invite.");
+  }
 
   try {
     await clients.databases.updateDocument(
@@ -1212,13 +1230,17 @@ export async function acceptSessionInvite(
     throw new Error("This session has no open seats.");
   }
 
-  const doc = await clients.databases.updateDocument(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.session_invites,
-    inviteId,
-    { status: "accepted" },
-  );
-  return { invite: mapSessionInvite(doc), session };
+  try {
+    const doc = await clients.databases.updateDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.session_invites,
+      inviteId,
+      { status: "accepted" },
+    );
+    return { invite: mapSessionInvite(doc), session };
+  } catch (err) {
+    socialThrow(err, "Could not accept session invite.");
+  }
 }
 
 /** Invitee Decline — does not block friendship. */
@@ -1235,13 +1257,17 @@ export async function declineSessionInvite(
   if (invite.status !== "pending") {
     throw new Error(`Invite is already ${invite.status}.`);
   }
-  const doc = await clients.databases.updateDocument(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.session_invites,
-    inviteId,
-    { status: "declined" },
-  );
-  return mapSessionInvite(doc);
+  try {
+    const doc = await clients.databases.updateDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.session_invites,
+      inviteId,
+      { status: "declined" },
+    );
+    return mapSessionInvite(doc);
+  } catch (err) {
+    socialThrow(err, "Could not decline session invite.");
+  }
 }
 
 /**

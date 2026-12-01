@@ -36,6 +36,7 @@ import {
   resolvePresence,
   cancelFriendRequest,
   respondToFriendRequest,
+  formatSocialError,
   sendFriendRequest,
   updateProfile,
   uploadAvatar,
@@ -741,9 +742,7 @@ export default function ProfileView({ username }: Props) {
         /* non-blocking */
       }
     } catch (err) {
-      setFriendAction(
-        err instanceof Error ? err.message : "Could not send friend request",
-      );
+      setFriendAction(formatSocialError(err, "Could not send friend request"));
     } finally {
       setBusy(false);
     }
@@ -771,7 +770,7 @@ export default function ProfileView({ username }: Props) {
       }
     } catch (err) {
       setFriendAction(
-        err instanceof Error ? err.message : "Could not update friend request",
+        formatSocialError(err, "Could not update friend request"),
       );
     } finally {
       setBusy(false);
@@ -788,7 +787,7 @@ export default function ProfileView({ username }: Props) {
       await refreshOwnFriendLists(session.user.$id);
     } catch (err) {
       setFriendAction(
-        err instanceof Error ? err.message : "Could not cancel friend request",
+        formatSocialError(err, "Could not cancel friend request"),
       );
     } finally {
       setBusy(false);
@@ -813,9 +812,7 @@ export default function ProfileView({ username }: Props) {
         /* non-blocking */
       }
     } catch (err) {
-      setFriendAction(
-        err instanceof Error ? err.message : "Could not send friend request",
-      );
+      setFriendAction(formatSocialError(err, "Could not send friend request"));
     } finally {
       setBusy(false);
     }

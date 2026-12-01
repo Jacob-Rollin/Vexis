@@ -9,6 +9,7 @@ import {
   createGameSession,
   declineSessionInvite,
   endGameSession,
+  formatSocialError,
   generateNetplayPassword,
   getUiSfxMuted,
   isNetplayAllowlistedSystem,
@@ -565,8 +566,7 @@ export default function ConsoleShell({
         setFriendsPanelOpen(false);
         setSystemOpen(false);
       } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Could not join session.";
+        const message = formatSocialError(err, "Could not join session.");
         setLaunchStatus(message);
         setHint(message);
         playUiSfx("back");

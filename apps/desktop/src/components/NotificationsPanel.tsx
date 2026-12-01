@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { formatSocialError } from "@retro-gaming/shared";
 import type { ShellNotification } from "../lib/notifications";
 
 type Props = {
@@ -84,9 +85,7 @@ export default function NotificationsPanel({
     try {
       await onRespondFriendRequest(friendshipId, status);
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Could not update request",
-      );
+      setActionError(formatSocialError(err, "Could not update request"));
     } finally {
       setBusyId(null);
     }
@@ -103,9 +102,7 @@ export default function NotificationsPanel({
     try {
       await onRespondSessionInvite(inviteId, action, sessionId);
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Could not update invite",
-      );
+      setActionError(formatSocialError(err, "Could not update invite"));
     } finally {
       setBusyId(null);
     }

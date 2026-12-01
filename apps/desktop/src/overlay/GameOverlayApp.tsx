@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  formatSocialError,
   getSession,
   listFriends,
   playUiSfx,
@@ -139,9 +140,7 @@ export default function GameOverlayApp() {
           setStatus(`Invited ${friend.label}`);
           playUiSfx("launch");
         } catch (err) {
-          setStatus(
-            err instanceof Error ? err.message : "Could not send invite.",
-          );
+          setStatus(formatSocialError(err, "Could not send invite."));
           playUiSfx("back");
         }
         return;
