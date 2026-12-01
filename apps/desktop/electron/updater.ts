@@ -6,6 +6,8 @@ const FEED = {
   provider: "github" as const,
   owner: "Jacob-Rollin",
   repo: "Vexis",
+  // Stable channel → latest.yml on the GitHub "latest" release only.
+  channel: "latest" as const,
 };
 
 /** Quiet re-check while the console is open (living-room / always-on). */
@@ -20,6 +22,13 @@ const INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
  * (`signAndEditExecutable: false`) — prefer the NSIS install over portable.
  *
  * Feed: GitHub `Jacob-Rollin/Vexis` · channel `latest` · no Authenticode gate.
+ *
+ * Latest-only (no intermediate chain):
+ * - checkForUpdates reads GitHub `/releases/latest` + that tag's `latest.yml`
+ *   (one version — e.g. 0.2.21 → 0.2.24 in a single hop, never 22 then 23).
+ * - NSIS differential uses old+new *.blockmap to patch toward that one target;
+ *   on failure it falls back to a full download of the same latest installer.
+ * - Portable builds do not follow this path.
  */
 export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   if (!app.isPackaged) {
@@ -44,8 +53,13 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
   autoUpdater.allowDowngrade = false;
+  // Notes for toast only — do not pull multi-version changelog payloads as installs.
+  autoUpdater.fullChangelog = false;
+  // We ship classic NSIS (not nsis-web); skip web-installer package side paths.
+  autoUpdater.disableWebInstaller = true;
   autoUpdater.channel = "latest";
-  // Keep differential NSIS downloads (needs *.blockmap on the GitHub Release).
+  // Differential toward the single latest target (needs *.blockmap on releases).
+  // Never installs intermediate versions — only speeds the jump to latest.yml.
   autoUpdater.disableDifferentialDownload = false;
   // Unsigned Phase 1 dogfood — skip Authenticode publisher match (null = OK).
   if (autoUpdater instanceof NsisUpdater) {
