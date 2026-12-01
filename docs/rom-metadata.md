@@ -46,7 +46,7 @@ Smoke:
 - `GET /api/health` → `{ ok, hasRaSecrets, hasSteamGridDb, hasKv }`
 - `GET /api/game-metadata?title=Super%20Mario%2064&system=N64&extension=.z64`
 
-Desktop: set `VEXIS_METADATA_WORKER_ORIGIN=https://<vexis-host>` (no trailing slash) so enrichment uses the Worker; without it, Libretro/sidecar still work offline.
+Desktop: packaged builds default to `https://vexis.vexisos.workers.dev` for Worker enrichment (override with `VEXIS_METADATA_WORKER_ORIGIN` / `VEXIS_WORKER_ORIGIN`, no trailing slash). Soft-fails offline to Libretro/sidecar.
 
 Web / mobile: call same-origin `/api/game-metadata` via `apps/web/src/lib/game-metadata.ts` — **never** `NEXT_PUBLIC_*` RA/SGDB keys.
 
