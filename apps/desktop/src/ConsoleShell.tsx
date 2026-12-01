@@ -60,6 +60,8 @@ import GuideMenuFlyout, {
   type GuideMenuId,
 } from "./components/GuideMenuFlyout";
 import FriendsChatPanel, {
+  FRIENDS_SUB_TABS,
+  type FriendsFocusContext,
   type FriendsPanelTab,
 } from "./components/FriendsChatPanel";
 import HomeScreen from "./screens/HomeScreen";
@@ -103,7 +105,7 @@ type LocalGame = {
   metadataSource?: string | null;
 };
 
-type NavId = "home" | "library" | "chat" | "account";
+type NavId = "home" | "library" | "friends" | "chat" | "account";
 
 type PrimaryTabId = "home" | "library" | "friends" | "profile";
 
@@ -124,7 +126,8 @@ type SettingsCategory =
   | "display"
   | "emulator"
   | "library"
-  | "controllers";
+  | "controllers"
+  | "friends";
 
 type Props = {
   session: AuthSession;
@@ -180,9 +183,13 @@ export default function ConsoleShell({
   /** Guide / Y left flyout (not a permanent rail). */
   const [guideMenuOpen, setGuideMenuOpen] = useState(false);
   /** Friends & Chat right panel (blur underneath). */
+  /** @deprecated Prefer nav === "friends"; kept as alias for open state. */
   const [friendsPanelOpen, setFriendsPanelOpen] = useState(false);
   const [friendsPanelTab, setFriendsPanelTab] =
     useState<FriendsPanelTab>("friends");
+  const [friendsFocusCtx, setFriendsFocusCtx] =
+    useState<FriendsFocusContext>("other");
+  const [friendsOptionsKey, setFriendsOptionsKey] = useState(0);
   const [emulatorRunning, setEmulatorRunning] = useState(false);
   const [libraryFilterId, setLibraryFilterId] =
     useState<LibraryFilterId>("all");
@@ -423,8 +430,15 @@ export default function ConsoleShell({
       if (guideMenuOpen) {
         return Boolean(el.closest("[data-guide-menu]"));
       }
-      if (friendsPanelOpen) {
-        return Boolean(el.closest("[data-friends-chat-panel]"));
+      // Friends is an in-shell page (not a focus trap) so LB/RB + chrome stay live.
+      // Options / Quick Chat overlays still trap briefly.
+      if (el.closest("[data-friend-options]") || el.closest("[data-quick-chat]")) {
+        return Boolean(
+          el.closest("[data-friend-options]") || el.closest("[data-quick-chat]"),
+        );
+      }
+      if (document.querySelector("[data-friend-options], [data-quick-chat]")) {
+        return false;
       }
       // Account dropdown: trap focus to menu items only.
       if (menuOpen) return Boolean(el.closest("[data-account-menu]"));
@@ -437,8 +451,7 @@ export default function ConsoleShell({
       return (
         !el.closest("[data-system-power]") &&
         !el.closest("[data-account-menu]") &&
-        !el.closest("[data-guide-menu]") &&
-        !el.closest("[data-friends-chat-panel]")
+        !el.closest("[data-guide-menu]")
       );
     });
 
@@ -456,6 +469,8 @@ export default function ConsoleShell({
     guideMenuOpen,
     friendsPanelOpen,
     friendsPanelTab,
+    friendsFocusCtx,
+    friendsOptionsKey,
     emulatorRunning,
     nowPlaying,
     settingsOpen,
@@ -474,6 +489,7 @@ export default function ConsoleShell({
     (tab: FriendsPanelTab = "friends") => {
       setFriendsPanelTab(tab);
       setFriendsPanelOpen(true);
+      setNav("friends");
       setGuideMenuOpen(false);
       setMenuOpen(false);
       setSystemOpen(false);
@@ -485,7 +501,7 @@ export default function ConsoleShell({
       setHint(
         tab === "notifications" ? "Notifications" : "Friends & Chat",
       );
-      playUiSfx("modalOpen");
+      playUiSfx("confirm");
     },
     [],
   );
@@ -631,11 +647,9 @@ export default function ConsoleShell({
   }, [runJoinSession]);
 
   const closeFriendsPanel = useCallback(() => {
-    setFriendsPanelOpen((wasOpen) => {
-      if (wasOpen) playUiSfx("modalClose");
-      return false;
-    });
-    setHint("Closed Friends");
+    setFriendsPanelOpen(false);
+    setNav((n) => (n === "friends" ? "home" : n));
+    setHint("Home");
   }, []);
 
   // Stable handlers — pad navigation re-renders the shell every move; inline
@@ -650,10 +664,11 @@ export default function ConsoleShell({
 
   const openChat = useCallback((peerUserId: string, label: string) => {
     setChatPeer({ id: peerUserId, label });
-    setNav("chat");
+    setFriendsPanelTab("friends");
+    setFriendsPanelOpen(true);
+    setNav("friends");
     setSelected(null);
     setSystemOpen(false);
-    setFriendsPanelOpen(false);
     setGuideMenuOpen(false);
     setSettingsOpen(false);
   }, []);
@@ -890,7 +905,7 @@ export default function ConsoleShell({
     setSystemOpen(false);
     setMenuOpen(false);
     setGuideMenuOpen(false);
-    setFriendsPanelOpen(false);
+    setFriendsPanelOpen(id === "friends");
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
       return false;
@@ -973,24 +988,24 @@ export default function ConsoleShell({
   const activeGuideMenuId = ((): GuideMenuId => {
     if (systemOpen) return "system";
     if (settingsOpen) return "settings";
-    if (friendsPanelOpen) return "friends";
+    if (nav === "friends" || friendsPanelOpen || nav === "chat") return "friends";
     if (nav === "library") return "library";
-    if (nav === "chat") return "friends";
     return "home";
   })();
 
   const activePrimaryTab = ((): PrimaryTabId => {
-    if (friendsPanelOpen) return "friends";
+    if (nav === "friends" || friendsPanelOpen || nav === "chat") return "friends";
     if (nav === "account") return "profile";
     if (nav === "library") return "library";
-    if (nav === "chat") return "friends";
     return "home";
   })();
 
   const goPrimaryTab = useCallback(
     (id: PrimaryTabId) => {
       if (id === "friends") {
-        openFriendsPanel("friends");
+        openFriendsPanel(
+          nav === "friends" ? friendsPanelTab : "friends",
+        );
         return;
       }
       if (id === "profile") {
@@ -1001,7 +1016,23 @@ export default function ConsoleShell({
       goNav(id);
       setHint(id === "home" ? "Home" : "Library");
     },
-    [goNav, openFriendsPanel],
+    [goNav, openFriendsPanel, nav, friendsPanelTab],
+  );
+
+  const cycleFriendsSubTabs = useCallback(
+    (direction: -1 | 1) => {
+      const idx = FRIENDS_SUB_TABS.findIndex((t) => t.id === friendsPanelTab);
+      const current = idx >= 0 ? idx : 0;
+      const next =
+        (current + direction + FRIENDS_SUB_TABS.length) %
+        FRIENDS_SUB_TABS.length;
+      const tab = FRIENDS_SUB_TABS[next];
+      if (!tab) return;
+      setFriendsPanelTab(tab.id);
+      setHint(tab.label);
+      if (tab.id === "notifications") notifications.markAllSeen();
+    },
+    [friendsPanelTab, notifications.markAllSeen],
   );
 
   const cyclePrimaryTabs = useCallback(
@@ -1053,13 +1084,20 @@ export default function ConsoleShell({
     setHint("On-screen keyboard");
   }, []);
 
+  const friendsPageActive =
+    (nav === "friends" || friendsPanelOpen) &&
+    !selected &&
+    !systemOpen &&
+    !settingsOpen &&
+    !guideMenuOpen &&
+    !menuOpen;
+
   const libraryActive =
     nav === "library" &&
     !selected &&
     !systemOpen &&
     !settingsOpen &&
     !guideMenuOpen &&
-    !friendsPanelOpen &&
     !menuOpen;
 
   /** Ignore residual A/X when System just opened (launch reclaim / Guide). */
@@ -1081,9 +1119,10 @@ export default function ConsoleShell({
     !systemOpen &&
     !settingsOpen &&
     !guideMenuOpen &&
-    !friendsPanelOpen &&
     !menuOpen &&
-    !wizardOpen;
+    !wizardOpen &&
+    friendsFocusCtx !== "options" &&
+    friendsFocusCtx !== "quickchat";
 
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
@@ -1095,12 +1134,12 @@ export default function ConsoleShell({
       ? "system"
       : guideMenuOpen
         ? "guide"
-        : friendsPanelOpen
-          ? "friends"
-          : settingsOpen
-            ? "settings"
-            : menuOpen
-              ? "account-menu"
+        : settingsOpen
+          ? "settings"
+          : menuOpen
+            ? "account-menu"
+            : friendsPageActive
+              ? `friends-${friendsPanelTab}`
               : "shell",
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
@@ -1126,10 +1165,6 @@ export default function ConsoleShell({
         closeGuideMenu();
         return;
       }
-      if (friendsPanelOpen) {
-        closeFriendsPanel();
-        return;
-      }
       if (settingsOpen) {
         setSettingsOpen(false);
         setHint("Closed Settings");
@@ -1147,7 +1182,10 @@ export default function ConsoleShell({
       }
       if (nav === "chat") {
         openFriendsPanel("friends");
-        setNav("home");
+        return;
+      }
+      if (nav === "friends" || friendsPanelOpen) {
+        closeFriendsPanel();
         return;
       }
       if (nav === "account") {
@@ -1160,7 +1198,10 @@ export default function ConsoleShell({
     onGuide: () => {
       if (wizardOpen || oskTarget) return;
       if (settingsOpen) closeSettings();
-      if (friendsPanelOpen) setFriendsPanelOpen(false);
+      if (nav === "friends" || friendsPanelOpen) {
+        setFriendsPanelOpen(false);
+        if (nav === "friends") setNav("home");
+      }
       // In-game: prefer Steam-style overlay over borderless RA (not shell menus).
       if (emulatorRunning) {
         playUiSfx("guideOpen");
@@ -1189,24 +1230,37 @@ export default function ConsoleShell({
       cyclePrimaryTabs(1);
     },
     onTriggerLeft: () => {
-      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || friendsPanelOpen)
+      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen) return;
+      if (friendsPageActive) {
+        cycleFriendsSubTabs(-1);
         return;
+      }
       if (libraryActive) cycleLibraryFilters(-1);
     },
     onTriggerRight: () => {
-      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || friendsPanelOpen)
+      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen) return;
+      if (friendsPageActive) {
+        cycleFriendsSubTabs(1);
         return;
+      }
       if (libraryActive) cycleLibraryFilters(1);
     },
+    onStart: () => {
+      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen) return;
+      if (friendsPageActive && friendsPanelTab === "friends") {
+        setFriendsOptionsKey((n) => n + 1);
+      }
+    },
     onFaceWest: () => {
-      if (
-        oskTarget ||
-        systemOpen ||
-        settingsOpen ||
-        guideMenuOpen ||
-        friendsPanelOpen
-      )
+      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen) return;
+      if (friendsPageActive && friendsFocusCtx === "list" && friendsPanelTab === "friends") {
+        // X / □ Send Message when a friend row is focused — click Message if present.
+        const focused = document.querySelector<HTMLElement>(
+          "[data-friends-chat-panel] .friend-row.is-focused, [data-friends-chat-panel] .friend-row.is-selected",
+        );
+        focused?.click();
         return;
+      }
       if (libraryActive) {
         cycleLibraryFilters(1);
         return;
@@ -1252,9 +1306,12 @@ export default function ConsoleShell({
     if (emulatorRunning) return "playing";
     if (systemOpen) return "system";
     if (guideMenuOpen) return "guide";
-    if (friendsPanelOpen) return "friends";
     if (settingsOpen) return "settings";
     if (selected) return "detail";
+    if (friendsPageActive) {
+      if (friendsFocusCtx === "chat") return "chat";
+      return "friends";
+    }
     if (nav === "library") return "library";
     if (nav === "chat") return "chat";
     if (nav === "account") return "account";
@@ -1609,9 +1666,11 @@ export default function ConsoleShell({
                 ? `Notifications, ${notifications.unread} unread`
                 : "Notifications"
             }
-            aria-expanded={friendsPanelOpen && friendsPanelTab === "notifications"}
+            aria-expanded={
+              friendsPageActive && friendsPanelTab === "notifications"
+            }
             onClick={() => {
-              if (friendsPanelOpen && friendsPanelTab === "notifications") {
+              if (friendsPageActive && friendsPanelTab === "notifications") {
                 closeFriendsPanel();
                 return;
               }
@@ -1671,6 +1730,41 @@ export default function ConsoleShell({
               sortMode={librarySortMode}
               onSortModeChange={setLibrarySortMode}
             />
+          ) : nav === "friends" || friendsPanelOpen ? (
+            <FriendsChatPanel
+              open
+              session={session}
+              tab={friendsPanelTab}
+              onTabChange={setFriendsPanelTab}
+              onOpenChat={(peerUserId, label) => {
+                setChatPeer({ id: peerUserId, label });
+              }}
+              onOpenProfile={() => {
+                openSettings("friends");
+              }}
+              onFriendsCount={setFriendsCount}
+              notifications={notifications.items}
+              onNotificationsOpened={onFriendsNotificationsOpened}
+              onNotificationsRefresh={onFriendsNotificationsRefresh}
+              activeSessionId={
+                nowPlaying?.netplay &&
+                nowPlaying?.sessionId &&
+                isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem)
+                  ? nowPlaying.sessionId
+                  : null
+              }
+              activeGameTitle={nowPlaying?.game.title ?? null}
+              onInviteToSession={inviteFriendToSession}
+              games={games}
+              onOpenGame={onFriendsOpenGame}
+              onRespondFriendRequest={onRespondFriendRequest}
+              onRespondSessionInvite={respondSessionInvite}
+              onMedalUnlock={awardMedal}
+              optionsRequestKey={friendsOptionsKey}
+              onFocusContextChange={setFriendsFocusCtx}
+              initialPeerId={chatPeer?.id}
+              initialPeerLabel={chatPeer?.label}
+            />
           ) : nav === "chat" ? (
             <ChatScreen
               session={session}
@@ -1696,32 +1790,6 @@ export default function ConsoleShell({
         activeId={activeGuideMenuId}
         onClose={closeGuideMenu}
         onSelect={onGuideMenuSelect}
-      />
-
-      <FriendsChatPanel
-        open={friendsPanelOpen}
-        session={session}
-        tab={friendsPanelTab}
-        onTabChange={setFriendsPanelTab}
-        onClose={closeFriendsPanel}
-        onOpenChat={openChat}
-        onFriendsCount={setFriendsCount}
-        notifications={notifications.items}
-        onNotificationsOpened={onFriendsNotificationsOpened}
-        onNotificationsRefresh={onFriendsNotificationsRefresh}
-        activeSessionId={
-          nowPlaying?.netplay &&
-          nowPlaying?.sessionId &&
-          isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem)
-            ? nowPlaying.sessionId
-            : null
-        }
-        activeGameTitle={nowPlaying?.game.title ?? null}
-        onInviteToSession={inviteFriendToSession}
-        games={games}
-        onOpenGame={onFriendsOpenGame}
-        onRespondFriendRequest={onRespondFriendRequest}
-        onRespondSessionInvite={respondSessionInvite}
       />
 
       <SystemPowerMenu
