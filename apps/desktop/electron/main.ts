@@ -325,9 +325,12 @@ function currentOverlayState(): GameOverlayState {
  * Steam-style Guide overlay over borderless RA.
  * MUST NOT focus the Vexis shell or other apps — that leaked Guide / Start+Select
  * into LB/RB tab changes and OS/browser focus steals (often on another monitor).
- * Places the overlay on RetroArch's display. Toggle if already open.
+ * Places the overlay on RetroArch's display.
+ *
+ * - `toggle` (default): intentional Guide / Start+Select / Ctrl+Shift+G
+ * - `ensure`: Game Bar / BPM stole focus — keep overlay open + re-focus pad
  */
-function openInGameGuide(): void {
+function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
   if (!isEmulatorRunning()) {
     requestOpenGuide();
     return;
@@ -336,9 +339,16 @@ function openInGameGuide(): void {
   // Suppress shell minimize reclaim while we steal focus for the overlay only.
   guideOwnership?.ignoreNextMinimize(4_000);
 
-  // Explicit hide — closing Guide must not touch the shell.
-  if (gameOverlay?.isVisible()) {
+  // Explicit hide on intentional close — never touch the shell.
+  if (mode === "toggle" && gameOverlay?.isVisible()) {
     gameOverlay.hide();
+    return;
+  }
+
+  // Already open after a steal — show() re-bursts focus / pad capture.
+  if (mode === "ensure" && gameOverlay?.isVisible()) {
+    const state = currentOverlayState();
+    gameOverlay.show(state);
     return;
   }
 
@@ -854,9 +864,9 @@ app.whenReady().then(() => {
     restoreShell: restoreVexisShell,
     openGuide: requestOpenGuide,
     isEmulatorRunning,
-    onGuideWhileEmulating: () => {
+    onGuideWhileEmulating: (reason) => {
       // Overlay only — never restoreShell / open-guide on the main window.
-      openInGameGuide();
+      openInGameGuide(reason === "steal" ? "ensure" : "toggle");
     },
   });
 

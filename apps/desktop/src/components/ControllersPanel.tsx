@@ -37,7 +37,7 @@ const SHELL_MAP = {
     a: { action: "Confirm / Play", detail: "Activate tile · open OSK on text" },
     b: { action: "Back / Close", detail: "Close overlay or OSK" },
     x: { action: "—", detail: "Reserved" },
-    y: { action: "Quick Access (fallback)", detail: "Guide / PS when OS hides Guide" },
+    y: { action: "Menu (fallback)", detail: "Opens Menu on current page; Library = Sort" },
   },
   shoulders: {
     lb: { action: "Previous menu", detail: "Cycle primary tabs left" },

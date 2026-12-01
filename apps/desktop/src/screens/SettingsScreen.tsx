@@ -632,8 +632,10 @@ export default function SettingsScreen({
                   Best-effort Steam-like claim: while Vexis is open / a session is
                   active, Xbox Guide / PS is the primary open/close for System
                   (shell) and the in-game overlay. Start+Select is the fallback
-                  when Guide is OS-swallowed. Y / △ remains a shell Guide fallback.
-                  Overlay appears on the monitor where RetroArch is running.
+                  when Guide is OS-swallowed. Y / △ opens the shell Menu on the
+                  current page (Library Sort still owns Y there). While this is
+                  on, Vexis turns off &quot;controller opens Game Bar&quot; and
+                  dismisses Game Bar if it still appears after Guide.
                 </p>
                 <div className="mb-4 rounded-lg border border-console-border bg-black/25 px-3 py-2.5 text-xs text-console-dim">
                   <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-console-brand-bright">
@@ -648,7 +650,8 @@ export default function SettingsScreen({
                       Properties → disable Steam Overlay)
                     </li>
                     <li>
-                      Windows → Settings → Gaming → Xbox Game Bar → Off
+                      Game Bar controller shortcut is suppressed while Vexis owns
+                      Guide (restored on quit / when this toggle is off)
                     </li>
                     <li>
                       In-game: Guide (primary) · Start+Select (fallback) ·
@@ -659,9 +662,9 @@ export default function SettingsScreen({
                   <p className="mt-2">
                     Residual OS limit: true exclusive Guide needs
                     driver/Steam-Input level hooks. Vexis uses XInputGetStateEx +
-                    overlay focus + RA pause — the strongest practical path. If
-                    Guide is swallowed, Start+Select still opens the overlay
-                    leak-free on the game&apos;s display.
+                    Game Bar nexus suppress + overlay focus + RA pause. If Guide
+                    is swallowed, Start+Select still opens the overlay leak-free
+                    on the game&apos;s display.
                   </p>
                 </div>
                 <ControllersPanel compact />

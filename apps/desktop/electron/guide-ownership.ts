@@ -4,8 +4,8 @@
  *
  * Reality check (Windows):
  * - True exclusive Guide capture needs an in-process XInput/Steam Input hook
- *   inside the game. Electron cannot detour RetroArch. Game Bar / Steam BPM
- *   may still see Guide.
+ *   inside the game. Electron cannot detour RetroArch. Steam BPM may still
+ *   see Guide.
  * - Strongest practical path (Steam-like without the hook):
  *   1. Poll undocumented XInputGetStateEx (ordinal 100) for Guide bit 0x0400
  *      — standard XInputGetState often strips Guide.
@@ -14,13 +14,23 @@
  *   3. While emulating: chords toggle the Guide overlay ONLY — never focus the
  *      Vexis shell (that leaked LB/RB tab changes and other-monitor apps).
  *   4. Overlay focus + RetroArch pause → exclusive pad for the menu.
+ *   5. While ownership is on: disable controller→Game Bar nexus
+ *      (`UseNexusForGameBarEnabled=0`) and dismiss Game Bar windows that
+ *      still spawn after a Guide edge so the overlay keeps the pad.
  *
- * Tips: disable Steam “Xbox button opens Big Picture”, turn off Xbox Game Bar.
+ * Tips: disable Steam “Xbox button opens Big Picture”.
  */
 
 import { BrowserWindow, ipcMain } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
+import {
+  applyGameBarNexusSuppress,
+  dismissGameBarBurst,
+  restoreGameBarNexusSuppress,
+} from "./game-bar-suppress";
 import { loadSettings } from "./settings";
+
+export type GuideWhileEmulatingReason = "chord" | "steal";
 
 export type GuideOwnershipController = {
   setEnabled: (value: boolean) => void;
@@ -187,9 +197,11 @@ export function attachGuideOwnership(options: {
   restoreShell: RestoreFn;
   openGuide: OpenGuideFn;
   /**
-   * In-game: toggle Guide overlay only — must NOT focus the shell or other apps.
+   * In-game Guide overlay path — must NOT focus the shell or other apps.
+   * `chord` = intentional toggle; `steal` = Game Bar / BPM stole focus —
+   * reassert overlay visibility without toggling closed.
    */
-  onGuideWhileEmulating?: () => void;
+  onGuideWhileEmulating?: (reason: GuideWhileEmulatingReason) => void;
   isEmulatorRunning?: () => boolean;
 }): GuideOwnershipController {
   let enabled = loadSettings().vexisOwnsGuide !== false;
@@ -206,11 +218,17 @@ export function attachGuideOwnership(options: {
     guideEdgeUntil = Date.now() + GUIDE_EDGE_MS;
   };
 
+  const fightGameBar = () => {
+    if (!enabled || disposed) return;
+    dismissGameBarBurst();
+  };
+
   /** Shell-only reclaim. Never used while RetroArch is running. */
   const reclaimShell = (_reason: string) => {
     if (!enabled || disposed) return;
     if (options.isEmulatorRunning?.()) {
-      options.onGuideWhileEmulating?.();
+      fightGameBar();
+      options.onGuideWhileEmulating?.("chord");
       return;
     }
     const now = Date.now();
@@ -220,6 +238,7 @@ export function attachGuideOwnership(options: {
     const win = options.getWindow();
     if (!win || win.isDestroyed()) return;
 
+    fightGameBar();
     for (const ms of FOCUS_BURST_MS) {
       setTimeout(() => {
         if (disposed) return;
@@ -232,10 +251,11 @@ export function attachGuideOwnership(options: {
   const onMinimize = () => {
     if (!enabled || disposed) return;
     if (Date.now() < ignoreMinimizeUntil) return;
-    // While emulating: Steam BPM minimize must open overlay, not shell tabs.
+    // While emulating: Steam BPM / Game Bar minimize → keep overlay, not shell.
     if (options.isEmulatorRunning?.()) {
       markGuideEdge();
-      options.onGuideWhileEmulating?.();
+      fightGameBar();
+      options.onGuideWhileEmulating?.("steal");
       return;
     }
     reclaimShell("minimize");
@@ -247,9 +267,11 @@ export function attachGuideOwnership(options: {
     if (Date.now() > guideEdgeUntil) return;
     if (Date.now() < ignoreMinimizeUntil) return;
     // Never yank focus to the shell during a game — that leaks to other apps
-    // (often on another monitor) and changes shell LB/RB tabs.
+    // (often on another monitor) and changes shell LB/RB tabs. Reassert
+    // overlay instead of toggling it closed when Game Bar steals focus.
     if (options.isEmulatorRunning?.()) {
-      options.onGuideWhileEmulating?.();
+      fightGameBar();
+      options.onGuideWhileEmulating?.("steal");
       return;
     }
     setTimeout(() => {
@@ -279,15 +301,16 @@ export function attachGuideOwnership(options: {
   bindWindow(options.getWindow());
 
   /**
-   * Renderer already toggled System for buttons[16] (shell only).
+   * Renderer already toggled System/Menu for buttons[16] (shell only).
    * Only reclaim focus if Steam/Game Bar already stole it — never during play.
    */
   const onRendererGuide = () => {
     if (!enabled || disposed) return;
     markGuideEdge();
     guideButtonSeen = true;
+    fightGameBar();
     if (options.isEmulatorRunning?.()) {
-      options.onGuideWhileEmulating?.();
+      options.onGuideWhileEmulating?.("chord");
       return;
     }
     const win = options.getWindow();
@@ -308,12 +331,15 @@ export function attachGuideOwnership(options: {
     lastChordAt = now;
 
     markGuideEdge();
-    if (kind === "GUIDE") guideButtonSeen = true;
+    if (kind === "GUIDE") {
+      guideButtonSeen = true;
+      fightGameBar();
+    }
 
     // In-game: exclusive overlay path — Guide (primary) and Start+Select
     // (fallback) never touch shell or other-monitor apps.
     if (options.isEmulatorRunning?.()) {
-      options.onGuideWhileEmulating?.();
+      options.onGuideWhileEmulating?.("chord");
       return;
     }
 
@@ -335,7 +361,8 @@ export function attachGuideOwnership(options: {
     setTimeout(() => {
       if (disposed || !enabled) return;
       if (options.isEmulatorRunning?.()) {
-        options.onGuideWhileEmulating?.();
+        fightGameBar();
+        options.onGuideWhileEmulating?.("chord");
         return;
       }
       const w = options.getWindow();
@@ -349,9 +376,19 @@ export function attachGuideOwnership(options: {
 
   const xinput = startXInputChordPoller(onXInputChord);
 
+  // Ownership on at attach → suppress controller→Game Bar immediately.
+  if (enabled) {
+    void applyGameBarNexusSuppress();
+  }
+
   return {
     setEnabled: (value: boolean) => {
       enabled = Boolean(value);
+      if (enabled) {
+        void applyGameBarNexusSuppress();
+      } else {
+        void restoreGameBarNexusSuppress();
+      }
     },
     ignoreNextMinimize: (ms = 1500) => {
       const until = Date.now() + Math.max(0, ms);
@@ -365,6 +402,7 @@ export function attachGuideOwnership(options: {
       ipcMain.removeListener("guide:pressed", onRendererGuide);
       xinput?.stop();
       bindWindow(null);
+      void restoreGameBarNexusSuppress();
     },
   };
 }

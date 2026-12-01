@@ -1318,11 +1318,6 @@ export default function ConsoleShell({
     },
     onGuide: () => {
       if (wizardOpen || oskTarget) return;
-      if (settingsOpen) closeSettings();
-      if (nav === "friends" || friendsPanelOpen) {
-        setFriendsPanelOpen(false);
-        if (nav === "friends") setNav("home");
-      }
       // In-game: shell pad should already be disabled; never open System.
       if (emulatorRunning) {
         playUiSfx("guideOpen");
@@ -1338,6 +1333,8 @@ export default function ConsoleShell({
         closeGuideMenu();
         return;
       }
+      // Y / Guide opens the flyout over the current page — never jump Home
+      // or tear down Friends / Profile / Library underneath.
       openGuideMenu();
     },
     onShoulderLeft: () => {
