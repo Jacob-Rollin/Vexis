@@ -2928,7 +2928,9 @@ body,
   gap: 0.35rem;
   min-width: 0;
   overflow-x: auto;
-  padding: 0.15rem 0.1rem;
+  /* Focus ring is 7px + glow — keep full rounded outline inside the scrollport */
+  padding: 0.55rem 0.55rem;
+  margin: -0.4rem -0.2rem;
   scroll-behavior: smooth;
 }
 
@@ -2964,7 +2966,11 @@ body,
 .library-lb-tab.is-focused,
 .library-lb-tab:focus-visible {
   outline: none;
+  border-color: #b84dff;
   box-shadow: var(--console-focus-ring);
+  /* Override global focus scale — keeps ring inside the scrollport */
+  transform: none;
+  z-index: 2;
 }
 
 .library-sort-row {
