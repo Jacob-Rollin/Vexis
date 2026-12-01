@@ -447,18 +447,25 @@ async function handleGameMetadata(
   return jsonResponse(result, 200, origin);
 }
 
+function normalizeApiPath(pathname: string): string {
+  if (pathname.length > 1 && pathname.endsWith("/")) {
+    return pathname.slice(0, -1);
+  }
+  return pathname;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (
-      url.pathname === "/api/game-metadata" ||
-      url.pathname === "/api/game-metadata/"
-    ) {
+    const apiPath = normalizeApiPath(url.pathname);
+
+    if (apiPath === "/api/game-metadata") {
       return handleGameMetadata(request, env);
     }
 
-    // Health for smoke tests
-    if (url.pathname === "/api/health") {
+    // Health for smoke tests — accept with or without trailing slash.
+    // Trailing slash previously fell through to static Next "Signal lost" 404.
+    if (apiPath === "/api/health") {
       return jsonResponse(
         {
           ok: true,
@@ -471,6 +478,7 @@ export default {
         },
         200,
         request.headers.get("Origin"),
+        { "Cache-Control": "no-store" },
       );
     }
 
