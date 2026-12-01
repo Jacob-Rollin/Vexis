@@ -20,30 +20,41 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "0.2.15",
-  title: "Client-valid friendship ACL + friendly errors",
+  version: "web",
+  title: "Friends chat on web & mobile",
   summary:
-    "Friend send/Accept/Deny/Cancel and session invites work from Client SDKs (#83) — no more Appwrite “Permissions must be one of…” failures — on top of the 0.2.14 dual-party + focus stack.",
+    "Read and send Appwrite DMs from the companion site — same messages collection as the Windows console — with mobile-friendly thread UI and friendly errors.",
   groups: [
     {
-      label: "Friends & social",
+      label: "Messages",
       items: [
-        "dualPartyPermissions grants users-scoped ACL that Client SDKs may set (no peer user: role on create)",
-        "formatSocialError scrubs raw Appwrite permission strings from web + desktop UI",
-        "Send / Accept / Deny / Cancel, friends list, session invites, and DMs covered via shared social.ts",
+        "New /messages hub: friend list + thread compose, 4s poll like desktop",
+        "Profile Message opens the peer thread; Friends tab Message on own list",
+        "Site nav + account menu link; mobile peers → full-screen thread",
       ],
     },
     {
-      label: "Staying current",
+      label: "Shared APIs",
       items: [
-        "Windows NSIS installs update via latest.yml to 0.2.15",
-        "System → About → Check for updates picks up this feed",
+        "Reuses listDirectMessages / sendDirectMessage (Role.users ACL via dualPartyPermissions)",
+        "formatSocialError keeps raw Appwrite permission strings out of the UI",
       ],
     },
   ],
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.15",
+    title: "Client-valid friendship ACL + friendly errors",
+    summary:
+      "Friend send/Accept/Deny/Cancel and session invites work from Client SDKs (#83) — no more Appwrite “Permissions must be one of…” failures — on top of the 0.2.14 dual-party + focus stack.",
+    highlights: [
+      "users-scoped dualPartyPermissions for Client SDKs",
+      "formatSocialError scrubs Appwrite permission strings",
+      "v0.2.15 update path for 0.2.14 installs",
+    ],
+  },
   {
     version: "0.2.14",
     title: "Friend Accept ACL + app-wide D-pad focus",

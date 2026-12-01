@@ -1971,6 +1971,15 @@ input.profile-search:focus {
   flex-direction: column;
   gap: 0.45rem;
 }
+.profile-friend-row-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 0.45rem;
+}
+.profile-friend-row-wrap .profile-friend-row {
+  flex: 1;
+  min-width: 0;
+}
 .profile-friend-row {
   display: flex;
   align-items: center;
@@ -1988,6 +1997,26 @@ input.profile-search:focus {
   background: rgba(184, 77, 255, 0.06);
 }
 a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
+.profile-friend-message {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0 0.85rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e2e8f0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 160ms var(--ease), background 160ms var(--ease);
+}
+.profile-friend-message:hover {
+  border-color: rgba(99, 102, 241, 0.5);
+  background: rgba(99, 102, 241, 0.12);
+  color: #c7d2fe;
+}
 .profile-friend-avatar.vexis-avatar,
 .vexis-avatar.profile-friend-avatar {
   width: 2.5rem !important;
@@ -3304,4 +3333,241 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 }
 .not-found-mark {
   animation: mark-settle 900ms var(--ease) both;
+}
+
+/* —— Friends chat (web + mobile) —— */
+.friends-chat-page {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 8rem);
+}
+.friends-chat-hero {
+  margin-bottom: 1.5rem;
+}
+.friends-chat-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  flex: 1;
+  min-height: 28rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surf);
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.06);
+}
+@media (min-width: 768px) {
+  .friends-chat-layout {
+    grid-template-columns: minmax(14rem, 17.5rem) minmax(0, 1fr);
+    min-height: 32rem;
+  }
+}
+.friends-chat-peers {
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #f8fafc, #fff);
+  overflow-y: auto;
+  max-height: 40vh;
+}
+@media (min-width: 768px) {
+  .friends-chat-peers {
+    border-bottom: none;
+    border-right: 1px solid var(--line);
+    max-height: none;
+  }
+}
+.friends-chat-peer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.friends-chat-peer {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+.friends-chat-peer:hover {
+  background: #f1f5f9;
+}
+.friends-chat-peer.is-active {
+  background: var(--vx-soft);
+  border-color: rgba(99, 102, 241, 0.35);
+}
+.friends-chat-peer-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.friends-chat-peer-name {
+  font-size: 0.9rem;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friends-chat-peer-status {
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friends-chat-empty,
+.friends-chat-placeholder {
+  padding: 1.5rem 1.25rem;
+  color: var(--muted);
+  line-height: 1.55;
+  font-size: 0.92rem;
+}
+.friends-chat-empty a,
+.friends-chat-placeholder a {
+  color: var(--vx-deep);
+  font-weight: 600;
+}
+.friends-chat-thread {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: #fff;
+}
+.friends-chat-thread-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: #fafbfc;
+}
+.friends-chat-back {
+  display: inline-flex;
+  padding: 0.35rem 0.7rem !important;
+  font-size: 0.78rem !important;
+}
+@media (min-width: 768px) {
+  .friends-chat-back {
+    display: none;
+  }
+}
+.friends-chat-thread-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.friends-chat-thread-title strong {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friends-chat-thread-title span {
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+.friends-chat-profile-link {
+  flex-shrink: 0;
+  padding: 0.35rem 0.7rem !important;
+  font-size: 0.78rem !important;
+  min-width: 4.5rem;
+  text-align: center;
+}
+.friends-chat-bubbles {
+  flex: 1;
+  min-height: 14rem;
+  overflow-y: auto;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  background:
+    radial-gradient(ellipse at 90% 0%, rgba(99, 102, 241, 0.06), transparent 45%),
+    linear-gradient(180deg, #fff, #f8fafc);
+}
+.friends-chat-muted {
+  margin: auto 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.friends-chat-bubble {
+  max-width: min(85%, 28rem);
+  align-self: flex-start;
+  padding: 0.65rem 0.9rem;
+  border-radius: 14px 14px 14px 4px;
+  background: #eef2ff;
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.friends-chat-bubble.is-mine {
+  align-self: flex-end;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--vx);
+  color: #fff;
+}
+.friends-chat-compose {
+  display: flex;
+  gap: 0.55rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+  background: #fff;
+}
+.friends-chat-compose input {
+  flex: 1;
+  min-width: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  padding: 0.65rem 1rem;
+  font-size: 0.92rem;
+  outline: none;
+  color: var(--text);
+}
+.friends-chat-compose input:focus {
+  border-color: var(--vx);
+  box-shadow: 0 0 0 3px var(--vx-soft);
+}
+.friends-chat-compose .vx-cta {
+  flex-shrink: 0;
+  padding: 0.55rem 1.1rem;
+}
+.friends-chat-error {
+  margin: 1rem 0 0;
+  color: #dc2626;
+  font-size: 0.88rem;
+}
+
+/* Mobile: peers list OR full-screen thread */
+@media (max-width: 767px) {
+  .friends-chat-layout.is-thread-open .friends-chat-peers {
+    display: none;
+  }
+  .friends-chat-layout:not(.is-thread-open) .friends-chat-thread {
+    display: none;
+  }
+  .friends-chat-layout.is-thread-open {
+    min-height: calc(100vh - 11rem);
+  }
+  .friends-chat-layout.is-thread-open .friends-chat-bubbles {
+    min-height: 0;
+    flex: 1;
+  }
 }

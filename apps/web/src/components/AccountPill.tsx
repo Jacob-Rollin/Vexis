@@ -161,6 +161,14 @@ export default function AccountPill({
           >
             Profile
           </Link>
+          <Link
+            href="/messages"
+            role="menuitem"
+            className="profile-pill-menu-item"
+            onClick={() => setMenuOpen(false)}
+          >
+            Messages
+          </Link>
           <button
             type="button"
             role="menuitem"
