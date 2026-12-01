@@ -20,31 +20,23 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "0.2.14",
-  title: "Friend Accept ACL + app-wide D-pad focus",
+  version: "0.2.15",
+  title: "Client-valid friendship ACL + friendly errors",
   summary:
-    "Recipients can Accept friend requests (#80), and every interactive desktop control is D-pad reachable with nearest-band spatial snap (#81), on top of the 0.2.13 Guide/Refresh stack.",
+    "Friend send/Accept/Deny/Cancel and session invites work from Client SDKs (#83) — no more Appwrite “Permissions must be one of…” failures — on top of the 0.2.14 dual-party + focus stack.",
   groups: [
     {
-      label: "Friends",
+      label: "Friends & social",
       items: [
-        "Dual-party friendship document ACL so addressees can read/update pending requests",
-        "Heal outgoing pending ACLs when the sender lists friends or re-sends",
-        "Desktop Incoming labels Deny (status still blocked); Accept on bell, Friends panel/rail/screen, and web Profile Friends",
-      ],
-    },
-    {
-      label: "Controller focus",
-      items: [
-        "Nearest-band spatial picking so Up/Down prefer the next UI row instead of distant aligned tiles",
-        "Global harvest ensures tabIndex on data-console-focus / OSK targets",
-        "Library Refresh and Invite friends reachable by pad; Chat, Auth, Home, System, Guide, overlays registered",
+        "dualPartyPermissions grants users-scoped ACL that Client SDKs may set (no peer user: role on create)",
+        "formatSocialError scrubs raw Appwrite permission strings from web + desktop UI",
+        "Send / Accept / Deny / Cancel, friends list, session invites, and DMs covered via shared social.ts",
       ],
     },
     {
       label: "Staying current",
       items: [
-        "Windows NSIS installs update via latest.yml to 0.2.14",
+        "Windows NSIS installs update via latest.yml to 0.2.15",
         "System → About → Check for updates picks up this feed",
       ],
     },
@@ -52,6 +44,17 @@ const FEATURED: ReleaseNote = {
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.14",
+    title: "Friend Accept ACL + app-wide D-pad focus",
+    summary:
+      "Recipients can Accept friend requests (#80), and every interactive desktop control is D-pad reachable with nearest-band spatial snap (#81).",
+    highlights: [
+      "Dual-party friendship document ACL",
+      "Nearest-band D-pad focus + Library Refresh/Invite",
+      "v0.2.14 update path for 0.2.13 installs",
+    ],
+  },
   {
     version: "0.2.13",
     title: "Guide overlay, OSK, Library Refresh",
