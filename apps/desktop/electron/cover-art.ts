@@ -177,11 +177,12 @@ const LIBRETRO_REPO: Record<string, string> = {
   ".cso": "Sony_-_PlayStation_Portable",
 };
 
-export type LibretroArtKind = "boxart" | "banner";
+export type LibretroArtKind = "boxart" | "banner" | "snap";
 
 const ART_FOLDER: Record<LibretroArtKind, string> = {
   boxart: "Named_Boxarts",
   banner: "Named_Titles",
+  snap: "Named_Snaps",
 };
 
 function sanitizeLibretroName(title: string): string {
@@ -275,6 +276,26 @@ export async function tryLibretroBoxartUrl(
   extension: string,
 ): Promise<string | null> {
   return tryLibretroArtUrl(title, extension, "boxart");
+}
+
+/**
+ * Best-effort Libretro Named_Snaps URLs for Game Details galleries.
+ * Prefers distinct region hits up to `limit` (default 3).
+ */
+export async function tryLibretroSnapUrls(
+  title: string,
+  extension: string,
+  limit = 3,
+): Promise<string[]> {
+  const repo = LIBRETRO_REPO[extension.toLowerCase()];
+  if (!repo || limit <= 0) return [];
+  const out: string[] = [];
+  for (const name of libretroNameCandidates(title)) {
+    if (out.length >= limit) break;
+    const url = libretroRawUrl(repo, "Named_Snaps", name);
+    if (await headOk(url)) out.push(url);
+  }
+  return out;
 }
 
 async function cacheRemoteArt(

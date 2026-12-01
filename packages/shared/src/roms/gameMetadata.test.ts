@@ -55,6 +55,14 @@ describe("gameMetadata helpers", () => {
       raMediaUrl("https://media.retroachievements.org/Images/x.png"),
       "https://media.retroachievements.org/Images/x.png",
     );
+    assert.equal(
+      raMediaUrl("https://retroachievements.org/Images/x.png"),
+      "https://retroachievements.org/Images/x.png",
+    );
+    assert.equal(
+      raMediaUrl("//media.retroachievements.org/Images/x.png"),
+      "https://media.retroachievements.org/Images/x.png",
+    );
     assert.equal(raMediaUrl(""), null);
     assert.equal(raMediaUrl(null), null);
   });
