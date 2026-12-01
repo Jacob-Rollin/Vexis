@@ -65,11 +65,26 @@ Turn the setting **off** to restore normal minimize / ignore Guide reclaim and r
 | Focus close | Unpause RA + `SetForegroundWindow` on the game's HWND (largest visible window for the tracked PID) |
 | Pad | Chromium Gamepad needs the focused overlay document; focus burst + RA pause keep D-pad / A / B alive |
 
+## Guide overlay Save / Load / Friends
+
+While RetroArch is paused under the Vexis Guide overlay (UI-only — never the
+RA Quick Menu):
+
+| Action | Behavior |
+| --- | --- |
+| **Save / Load** | Slots 1–3 via NCI `SAVE_STATE_SLOT` / `LOAD_STATE_SLOT`. Files land under `userData/users/<vexisUserId>/states` (SRAM under `…/saves`). Guest / signed-out → `users/local/…`. |
+| **Friends** | Slim sheet: online friends, recent DM peeks, quick-reply presets, party invite when hosting. Not the full Friends page. |
+| **B / Back** | One level up (Save/Load/Friends → menu → Resume). Guide / Start+Select still Resume + unpause. |
+
+No Appwrite Storage/schema is required for Save/Load isolation — local paths
+only. Friends/DMs reuse existing `messages` / `friendships` collections.
+
 ## Acceptance (regressions that must not return)
 
 1. **No shell / other-app leaks** — Guide and Start+Select must not change shell LB/RB tabs or steal focus to browsers on another monitor.
 2. **Pad-navigable overlay every time** — D-pad Up/Down, A select, B close work without a mouse (focus capture + RA pause).
 3. **Vexis overlay only** — Guide / Close-game must not open RetroArch Quick Menu; pad must not drive both UIs. Resume unpauses RA.
+4. **Save isolation** — switching Vexis accounts must not share savestate folders.
 
 ## Limits (OS / Steam)
 

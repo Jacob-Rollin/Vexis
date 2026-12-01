@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
-    "test": "node --experimental-strip-types --test electron/n64-netplay-preset.test.ts electron/netplay-append.test.ts electron/launch-argv.test.ts electron/notifications.test.ts electron/seamless-session-cfg.test.ts electron/retroarch-network-cmd.test.ts electron/display-match.test.ts electron/updater-latest-only.test.ts electron/game-bar-suppress.test.ts electron/custom-cover.test.ts electron/game-metadata-origin.test.ts",
+    "test": "node --experimental-strip-types --test electron/n64-netplay-preset.test.ts electron/netplay-append.test.ts electron/launch-argv.test.ts electron/notifications.test.ts electron/seamless-session-cfg.test.ts electron/retroarch-network-cmd.test.ts electron/user-save-paths.test.ts electron/display-match.test.ts electron/updater-latest-only.test.ts electron/game-bar-suppress.test.ts electron/custom-cover.test.ts electron/game-metadata-origin.test.ts",
     "preview": "vite preview",
     "dist": "pnpm build && electron-builder --config electron-builder.yml --win",
     "dist:dir": "pnpm build && electron-builder --config electron-builder.yml --win --dir"

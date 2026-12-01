@@ -231,6 +231,30 @@ contextBridge.exposeInMainWorld("retroConsole", {
     resume: () => ipcRenderer.invoke("overlay:resume") as Promise<boolean>,
     closeGame: () =>
       ipcRenderer.invoke("overlay:close-game") as Promise<boolean>,
+    listStateSlots: () =>
+      ipcRenderer.invoke("overlay:list-state-slots") as Promise<
+        Array<{ slot: number; exists: boolean; mtimeMs: number | null }>
+      >,
+    saveState: (slot: number) =>
+      ipcRenderer.invoke("overlay:save-state", slot) as Promise<{
+        ok: boolean;
+        message: string;
+        slots: Array<{
+          slot: number;
+          exists: boolean;
+          mtimeMs: number | null;
+        }>;
+      }>,
+    loadState: (slot: number) =>
+      ipcRenderer.invoke("overlay:load-state", slot) as Promise<{
+        ok: boolean;
+        message: string;
+        slots: Array<{
+          slot: number;
+          exists: boolean;
+          mtimeMs: number | null;
+        }>;
+      }>,
     onState: (cb: (state: GameOverlayStatePayload) => void) => {
       const listener = (
         _: Electron.IpcRendererEvent,
@@ -246,6 +270,11 @@ contextBridge.exposeInMainWorld("retroConsole", {
       return () =>
         ipcRenderer.removeListener("overlay:focus-capture", listener);
     },
+  },
+  session: {
+    /** Push signed-in Appwrite user id so Play scopes save/state dirs. */
+    setVexisUser: (userId: string | null) =>
+      ipcRenderer.invoke("session:set-vexis-user", userId) as Promise<boolean>,
   },
   guide: {
     /** Notify main that Gamepad buttons[16] (Guide/PS) was pressed. */

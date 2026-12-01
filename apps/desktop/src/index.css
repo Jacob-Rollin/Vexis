@@ -7145,3 +7145,37 @@ html:has(.game-overlay-body),
   color: var(--console-muted);
   text-align: center;
 }
+
+.game-overlay-dm-log {
+  list-style: none;
+  margin: 0 0.75rem 0.75rem;
+  padding: 0.55rem 0.65rem;
+  max-height: 7.5rem;
+  overflow: auto;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.game-overlay-dm-log li {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.game-overlay-dm-who {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--console-brand-bright);
+}
+
+.game-overlay-dm-body {
+  font-size: 0.78rem;
+  color: var(--console-text);
+  line-height: 1.35;
+  word-break: break-word;
+}

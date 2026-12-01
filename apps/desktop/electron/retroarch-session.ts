@@ -14,6 +14,8 @@ import {
   GUIDE_EXIT,
   buildSeamlessSessionCfgBody,
 } from "./seamless-session-cfg";
+import { getVexisUserId } from "./session-user";
+import { ensureUserSaveRoots } from "./user-save-paths-fs";
 
 export { GUIDE_EXIT } from "./seamless-session-cfg";
 
@@ -41,19 +43,36 @@ export type SeamlessAppendOptions = {
   consoleSystem?: string | null;
   /** Libretro core basename without extension (e.g. mupen64plus_next_libretro). */
   coreBasename?: string | null;
+  /**
+   * Override signed-in user for save/state dirs. Defaults to the id pushed via
+   * `session:set-vexis-user` (or guest `local`).
+   */
+  vexisUserId?: string | null;
+};
+
+export type SeamlessAppendResult = {
+  appendConfigPath: string;
+  savefileDirectory: string;
+  savestateDirectory: string;
+  userScopeId: string;
 };
 
 /**
  * Temporary `--appendconfig` for a seamless play session.
  * Does not overwrite the user's main retroarch.cfg (config_save_on_exit=false).
  * Never references ROMs/BIOS — paths stay with the user's RetroArch install.
+ * Save/state dirs are per signed-in Vexis user under userData/users/<id>/.
  */
 export function writeSeamlessAppendConfig(
   opts?: SeamlessAppendOptions,
-): string {
+): SeamlessAppendResult {
   const dir = path.join(app.getPath("userData"), "retroarch-session");
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, "vexis-seamless.cfg");
+
+  const userId =
+    opts?.vexisUserId !== undefined ? opts.vexisUserId : getVexisUserId();
+  const roots = ensureUserSaveRoots(userId);
 
   let extra = "";
   if (opts?.netplay) {
@@ -76,9 +95,16 @@ export function writeSeamlessAppendConfig(
   const body = buildSeamlessSessionCfgBody({
     extra: extra || undefined,
     platform: process.platform,
+    savefileDirectory: roots.saves,
+    savestateDirectory: roots.states,
   });
   fs.writeFileSync(file, body, "utf8");
-  return file;
+  return {
+    appendConfigPath: file,
+    savefileDirectory: roots.saves,
+    savestateDirectory: roots.states,
+    userScopeId: roots.userScopeId,
+  };
 }
 
 /** Best-effort cleanup of a previous session cfg (optional). */
