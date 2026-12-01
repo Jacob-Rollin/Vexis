@@ -8,7 +8,6 @@ import {
   listUserGameShelf,
   listUserMedals,
   medalById,
-  resolveAvatarSrc,
   resolvePresence,
   VxProfileHeader,
   type MedalCatalogEntry,
@@ -16,6 +15,7 @@ import {
   type UserGameShelfItem,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import { friendAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
 
 type Props = {
@@ -124,7 +124,9 @@ export default function FriendProfileScreen({
     profile?.username || display,
     peerUserId,
   );
-  const avatarSrc = resolveAvatarSrc(profile?.avatar_url) ?? null;
+  // friendAvatarSrc maps pool paths through Electron assetUrl; VexisAvatar also
+  // runs renderableAvatarSrc so packaged file:// never hits FS-root /avatars/.
+  const avatarSrc = friendAvatarSrc(profile?.avatar_url);
   const presence = profile
     ? resolvePresence(profile)
     : { status: "offline" as const, current_game_title: null };

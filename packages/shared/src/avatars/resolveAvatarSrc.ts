@@ -82,6 +82,10 @@ function withAppwriteProject(url: string): string {
  * - Storage `http(s)` / path → ensure `?project=`
  * - pool ids / relative / `file://…avatar-NN` → `/avatars/avatar-NN.png`
  * - null / empty → {@link DEFAULT_AVATAR_SRC}
+ *
+ * Always returns a **canonical** path suitable for storing on `profiles.avatar_url`
+ * (absolute `/avatars/…` for pool). For `<img src>` under packaged Electron
+ * (`file://`), pass the result through {@link renderableAvatarSrc}.
  */
 export function resolveAvatarSrc(raw: string | null | undefined): string {
   if (raw == null) return DEFAULT_AVATAR_SRC;
@@ -113,4 +117,29 @@ export function resolveAvatarSrc(raw: string | null | undefined): string {
   if (s.startsWith("/")) return s;
 
   return DEFAULT_AVATAR_SRC;
+}
+
+/**
+ * True when the renderer is packaged Electron (`file://…/dist/index.html`).
+ * Absolute `/avatars/…` paths then hit the filesystem root and fail to load.
+ */
+export function isFileProtocolRenderer(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.location?.protocol === "string" &&
+    window.location.protocol === "file:"
+  );
+}
+
+/**
+ * Canonical {@link resolveAvatarSrc} result made loadable in the current document.
+ * Under `file://`, rewrites `/avatars/…` → `./avatars/…` (Vite `base: './'`).
+ * Storage `https` URLs and data-URIs are unchanged.
+ */
+export function renderableAvatarSrc(raw: string | null | undefined): string {
+  const resolved = resolveAvatarSrc(raw);
+  if (isFileProtocolRenderer() && resolved.startsWith("/avatars/")) {
+    return `.${resolved}`;
+  }
+  return resolved;
 }

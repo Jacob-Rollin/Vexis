@@ -5,7 +5,7 @@ import type { ProfileStatus } from "../types";
 import {
   AVATAR_SILHOUETTE_SRC,
   DEFAULT_AVATAR_SRC,
-  resolveAvatarSrc,
+  renderableAvatarSrc,
 } from "../avatars/resolveAvatarSrc";
 
 export {
@@ -14,6 +14,7 @@ export {
   DEFAULT_AVATAR_SRC,
   canonicalPoolAvatarSrc,
   extractPoolAvatarSrc,
+  renderableAvatarSrc,
   resolveAvatarSrc,
 } from "../avatars/resolveAvatarSrc";
 
@@ -77,7 +78,10 @@ export function VexisAvatar({
   const px = resolveSize(size);
   // Prefer explicit src; only use fallback when src is empty so Appwrite /
   // pool URLs are not shadowed by a stale DEFAULT_POOL path on mobile.
-  const primary = resolveAvatarSrc(src?.trim() ? src : fallbackSrc);
+  // renderableAvatarSrc keeps packaged Electron (`file://`) from breaking on
+  // absolute `/avatars/…` (FriendProfileScreen / VxProfileHeader).
+  const primary = renderableAvatarSrc(src?.trim() ? src : fallbackSrc);
+  const defaultRenderable = renderableAvatarSrc(DEFAULT_AVATAR_SRC);
   const [failedPrimary, setFailedPrimary] = useState(false);
   const [failedFallback, setFailedFallback] = useState(false);
 
@@ -88,13 +92,13 @@ export function VexisAvatar({
 
   let imageSrc = primary;
   if (failedPrimary) {
-    const resolvedFallback = resolveAvatarSrc(fallbackSrc);
+    const resolvedFallback = renderableAvatarSrc(fallbackSrc);
     imageSrc =
       resolvedFallback && resolvedFallback !== primary
         ? resolvedFallback
-        : primary === DEFAULT_AVATAR_SRC
+        : primary === defaultRenderable
           ? AVATAR_SILHOUETTE_SRC
-          : DEFAULT_AVATAR_SRC;
+          : defaultRenderable;
   }
   if (failedPrimary && failedFallback) {
     imageSrc = AVATAR_SILHOUETTE_SRC;

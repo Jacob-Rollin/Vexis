@@ -173,6 +173,8 @@ export {
 export {
   canonicalPoolAvatarSrc,
   extractPoolAvatarSrc,
+  isFileProtocolRenderer,
+  renderableAvatarSrc,
 } from "./avatars/resolveAvatarSrc";
 export type {
   VexisAvatarProps,
