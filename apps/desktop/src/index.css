@@ -547,7 +547,8 @@ body,
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  padding: 0.15rem;
+  /* Focus ring 7px — keep outline inside the scrollport */
+  padding: 0.55rem 0.45rem;
   overflow: auto;
 }
 
@@ -614,7 +615,9 @@ body,
   display: flex;
   align-items: center;
   gap: 0.15rem;
-  padding: 0.2rem;
+  /* Focus ring 7px — keep outline inside the scrollport */
+  padding: 0.55rem;
+  margin: -0.35rem;
   max-width: min(100%, 42rem);
   overflow-x: auto;
 }
@@ -662,6 +665,9 @@ body,
   color: var(--console-text);
   outline: none;
   box-shadow: var(--console-focus-ring);
+  /* Override global focus scale — keeps ring inside the scrollport */
+  transform: none;
+  z-index: 2;
 }
 
 .console-hints {
@@ -990,7 +996,9 @@ body,
   display: flex;
   gap: 0.85rem;
   overflow-x: auto;
-  padding: 0.55rem 0.2rem 0.85rem;
+  /* Focus ring 7px + scale float — keep full rounded outline inside scrollport */
+  padding: 0.85rem 0.65rem 1rem;
+  margin: -0.3rem -0.45rem;
   scroll-snap-type: x proximity;
 }
 
@@ -1115,7 +1123,15 @@ body,
 .friends-chat-panel [data-console-focus].is-focused,
 .friends-chat-panel [data-console-focus]:focus-visible,
 .guide-menu-flyout [data-console-focus].is-focused,
-.guide-menu-flyout [data-console-focus]:focus-visible {
+.guide-menu-flyout [data-console-focus]:focus-visible,
+.settings-modal [data-console-focus].is-focused,
+.settings-modal [data-console-focus]:focus-visible,
+.account-menu [data-console-focus].is-focused,
+.account-menu [data-console-focus]:focus-visible,
+.notifications-panel [data-console-focus].is-focused,
+.notifications-panel [data-console-focus]:focus-visible,
+.notifications-side-panel [data-console-focus].is-focused,
+.notifications-side-panel [data-console-focus]:focus-visible {
   transform: none;
 }
 
@@ -1205,7 +1221,8 @@ body,
   display: flex;
   flex-wrap: nowrap;
   gap: 0.15rem;
-  padding: 0.35rem 0.85rem 0.55rem;
+  /* Focus ring 7px — top inset must clear hard outline */
+  padding: 0.55rem 0.85rem 0.65rem;
   overflow-x: auto;
   flex-shrink: 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
@@ -1806,7 +1823,8 @@ body,
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 1rem 0.75rem;
+  /* Top inset so focused medal rows clear the scrollport edge */
+  padding: 0.55rem 1rem 0.75rem;
 }
 
 .guide-medals-label {
@@ -2132,7 +2150,8 @@ body,
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
-  padding: 0.15rem 0.1rem 0.25rem;
+  /* Focus ring inset — keep purple outline inside the panel */
+  padding: 0.45rem 0.35rem 0.5rem;
 }
 
 .account-menu-item {
@@ -2289,6 +2308,16 @@ body,
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  /* Focus ring 7px — keep outline inside the scrollport */
+  padding: 0.45rem 0.45rem 0.65rem;
+  margin: 0 -0.1rem;
+}
+
+.friends-rail [data-console-focus].is-focused,
+.friends-rail [data-console-focus]:focus-visible,
+.friends-rail .console-focusable.is-focused,
+.friends-rail .console-focusable:focus-visible {
+  transform: none;
 }
 
 .friends-rail-label {
@@ -3008,6 +3037,9 @@ body,
 .library-grid.is-xbox-covers {
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
   gap: 0.75rem;
+  /* Focus ring / scale — keep first-column covers from clipping */
+  padding: 0.55rem 0.35rem 1rem;
+  margin: -0.25rem -0.15rem 0;
 }
 
 .library-card.is-cover-first .library-card-body.is-compact {
@@ -3076,7 +3108,9 @@ body,
 .library-grid.is-bpm {
   grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
   gap: 1.1rem;
-  padding-bottom: 1rem;
+  /* Scale(1.08) + ring — keep focused covers inside console-main scrollport */
+  padding: 0.65rem 0.45rem 1.25rem;
+  margin: -0.35rem -0.25rem 0;
 }
 
 .library-bpm {
@@ -3501,6 +3535,8 @@ body,
   background: rgba(20, 27, 38, 0.55);
   overflow: auto;
   max-height: 28rem;
+  /* Focus ring inset inside overflow scrollport */
+  padding: 0.45rem;
 }
 
 .chat-peer {
@@ -5517,7 +5553,8 @@ body,
 .notifications-list {
   list-style: none;
   margin: 0 0 0.85rem;
-  padding: 0;
+  /* Focus ring inset inside overflow scrollport */
+  padding: 0.45rem 0.35rem;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
@@ -5612,6 +5649,15 @@ body,
   border: 1px solid var(--console-border);
   background: rgba(16, 18, 22, 0.97);
   box-shadow: var(--console-shadow-panel);
+  /* Horizontal inset so focus rings stay inside overflow:auto */
+  padding-inline: 0.35rem;
+}
+
+.profile-edit-modal [data-console-focus].is-focused,
+.profile-edit-modal [data-console-focus]:focus-visible,
+.profile-edit-modal .console-focusable.is-focused,
+.profile-edit-modal .console-focusable:focus-visible {
+  transform: none;
 }
 
 .profile-edit-top {
@@ -5751,12 +5797,20 @@ html:has(.game-overlay-body),
   width: min(28rem, 92vw);
   max-height: min(86vh, 40rem);
   overflow: auto;
-  padding: 1.25rem 0.85rem 0.85rem;
+  /* Extra horizontal inset so purple focus rings stay inside the card */
+  padding: 1.25rem 0.95rem 0.95rem;
   border-radius: var(--console-radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(16, 18, 24, 0.94);
   box-shadow: 0 28px 72px rgba(0, 0, 0, 0.6);
   animation: console-fade-up 220ms var(--console-ease) both;
+}
+
+.game-overlay-panel [data-console-focus].is-focused,
+.game-overlay-panel [data-console-focus]:focus-visible,
+.game-overlay-panel .console-focusable.is-focused,
+.game-overlay-panel .console-focusable:focus-visible {
+  transform: none;
 }
 
 .game-overlay-kicker {
