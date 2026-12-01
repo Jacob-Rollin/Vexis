@@ -20,30 +20,52 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "web",
-  title: "Friends chat on web & mobile",
+  version: "0.2.19",
+  title: "Desktop sounds restored",
   summary:
-    "Read and send Appwrite DMs from the companion site — same messages collection as the Windows console — with mobile-friendly thread UI and friendly errors.",
+    "Boot, navigation SFX, and ambient pad work again after a Vite chunk split duplicated the shared audio graph (#99). Mute / volume / autoplay stay in sync.",
   groups: [
     {
-      label: "Messages",
+      label: "Audio",
       items: [
-        "New /messages hub: friend list + thread compose, 4s poll like desktop",
-        "Profile Message opens the peer thread; Friends tab Message on own list",
-        "Site nav + account menu link; mobile peers → full-screen thread",
+        "Single shared audio-*.js chunk so mute/volume/AudioContext stay one bus",
+        "Boot Sound A uses the same graph as UI SFX + ambient",
+        "Explicit autoplayPolicy + unlock/resume so short cues aren’t dropped",
       ],
     },
     {
-      label: "Shared APIs",
+      label: "Staying current",
       items: [
-        "Reuses listDirectMessages / sendDirectMessage (Role.users ACL via dualPartyPermissions)",
-        "formatSocialError keeps raw Appwrite permission strings out of the UI",
+        "Windows NSIS installs update via latest.yml to 0.2.19",
+        "System → About → Check for updates picks up this feed",
       ],
     },
   ],
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.18",
+    title: "Web covers + /messages",
+    summary:
+      "Library cover backfill for the web shelf (#95), Workers /messages redirect (#96), and silent NSIS in-app updates (#98).",
+    highlights: [
+      "Public cover URLs for web shelf",
+      "/messages on Workers",
+      "Silent quitAndInstall for NSIS auto-update",
+    ],
+  },
+  {
+    version: "web",
+    title: "Friends chat on web & mobile",
+    summary:
+      "Read and send Appwrite DMs from the companion site — same messages collection as the Windows console.",
+    highlights: [
+      "/messages hub with friend list + thread",
+      "Profile Message opens peer thread",
+      "formatSocialError on send failures",
+    ],
+  },
   {
     version: "0.2.15",
     title: "Client-valid friendship ACL + friendly errors",
