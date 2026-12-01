@@ -31,7 +31,7 @@ export interface Env {
 const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
 const UA = "Vexis/1.0 (worker; personal-library-metadata)";
 /** Bump when enrichment shape / sources change so stale KV misses refresh. */
-const CACHE_KEY_VERSION = "gm:v3";
+const CACHE_KEY_VERSION = "gm:v4";
 
 const LIBRETRO_REPO: Record<string, string> = {
   ".nes": "Nintendo_-_Nintendo_Entertainment_System",
@@ -385,15 +385,15 @@ function sgdbImageUrl(entry: SgdbGrid | undefined): string | null {
 
 /**
  * SteamGridDB has no screenshots endpoint (grids/heroes/logos/icons only).
- * We use cover + banner, and treat additional distinct heroes as gallery shots.
+ * Heroes → bannerUrl only; never stuff heroes into screenshots.
  */
 async function fetchSteamGridDb(
   env: Env,
   title: string,
-): Promise<{ cover: string | null; banner: string | null; shots: string[] }> {
+): Promise<{ cover: string | null; banner: string | null }> {
   const key = env.STEAMGRIDDB_API_KEY?.trim();
   if (!key || !title.trim()) {
-    return { cover: null, banner: null, shots: [] };
+    return { cover: null, banner: null };
   }
   const headers = {
     Authorization: `Bearer ${key}`,
@@ -403,13 +403,13 @@ async function fetchSteamGridDb(
   try {
     const searchUrl = `https://www.steamgriddb.com/api/v2/search/autocomplete/${encodeURIComponent(title.trim())}`;
     const searchRes = await fetch(searchUrl, { headers });
-    if (!searchRes.ok) return { cover: null, banner: null, shots: [] };
+    if (!searchRes.ok) return { cover: null, banner: null };
     const searchJson = (await searchRes.json()) as {
       success?: boolean;
       data?: Array<{ id?: number; name?: string }>;
     };
     const gameId = searchJson?.data?.[0]?.id;
-    if (!gameId) return { cover: null, banner: null, shots: [] };
+    if (!gameId) return { cover: null, banner: null };
 
     const [gridsRes, heroesRes] = await Promise.all([
       fetch(
@@ -417,14 +417,13 @@ async function fetchSteamGridDb(
         { headers },
       ),
       fetch(
-        `https://www.steamgriddb.com/api/v2/heroes/game/${gameId}?types=static&limit=8`,
+        `https://www.steamgriddb.com/api/v2/heroes/game/${gameId}?types=static&limit=1`,
         { headers },
       ),
     ]);
 
     let cover: string | null = null;
     let banner: string | null = null;
-    const shots: string[] = [];
 
     if (gridsRes.ok) {
       const grids = (await gridsRes.json()) as {
@@ -436,21 +435,11 @@ async function fetchSteamGridDb(
       const heroes = (await heroesRes.json()) as {
         data?: SgdbGrid[];
       };
-      const heroUrls = (heroes?.data || [])
-        .map((h) => sgdbImageUrl(h))
-        .filter((u): u is string => Boolean(u));
-      banner = heroUrls[0] || null;
-      // Extra heroes → screenshot gallery (SGDB has no dedicated screenshots API).
-      for (const url of heroUrls.slice(1)) {
-        if (url !== banner && url !== cover && !shots.includes(url)) {
-          shots.push(url);
-        }
-        if (shots.length >= 6) break;
-      }
+      banner = sgdbImageUrl(heroes?.data?.[0]);
     }
-    return { cover, banner, shots };
+    return { cover, banner };
   } catch {
-    return { cover: null, banner: null, shots: [] };
+    return { cover: null, banner: null };
   }
 }
 
@@ -568,28 +557,22 @@ async function handleGameMetadata(
       }
       result.coverUrl = raMediaUrl(ra.ImageBoxArt) || raMediaUrl(ra.ImageIcon);
       result.bannerUrl = raMediaUrl(ra.ImageTitle);
+      // Screenshots = true in-game captures only (not title/hero art).
       const ingame = raMediaUrl(ra.ImageIngame);
-      const titleShot = raMediaUrl(ra.ImageTitle);
-      // In-game capture is the real screenshot; title screen only if unused as banner.
       if (ingame) raShots.push(ingame);
-      if (titleShot && titleShot !== result.bannerUrl && titleShot !== ingame) {
-        raShots.push(titleShot);
-      }
     }
   }
 
-  let sgdbShots: string[] = [];
   if (title && hasSgdb) {
     const sgdb = await fetchSteamGridDb(env, title);
-    if (sgdb.cover || sgdb.banner || sgdb.shots.length) {
+    if (sgdb.cover || sgdb.banner) {
       sources.push("steamgriddb");
     }
     if (!result.coverUrl && sgdb.cover) result.coverUrl = sgdb.cover;
     if (!result.bannerUrl && sgdb.banner) result.bannerUrl = sgdb.banner;
-    sgdbShots = sgdb.shots;
   }
 
-  // Libretro fallback (no keys) — always try when art / shots still missing.
+  // Libretro: box/title art fallbacks + Named_Snaps for real screenshot gallery.
   let libretroShots: string[] = [];
   if (title && extension) {
     if (!result.coverUrl) {
@@ -606,22 +589,16 @@ async function handleGameMetadata(
         sources.push("libretro-titles");
       }
     }
-    if (raShots.length + sgdbShots.length === 0) {
-      libretroShots = await tryLibretroSnaps(title, extension);
-      if (libretroShots.length) sources.push("libretro-snaps");
-    }
+    libretroShots = await tryLibretroSnaps(title, extension);
+    if (libretroShots.length) sources.push("libretro-snaps");
   }
 
-  result.screenshots = mergeScreenshotUrls(
-    raShots,
-    sgdbShots,
-    libretroShots,
-  ).filter(
+  // Screenshots: RA ImageIngame + Libretro Named_Snaps only (never SGDB heroes).
+  result.screenshots = mergeScreenshotUrls(raShots, libretroShots).filter(
     (url) => url !== result.coverUrl && url !== result.bannerUrl,
   );
-  // If filtering removed everything (e.g. only RA title image == banner), keep RA in-game/raw.
   if (!result.screenshots.length) {
-    result.screenshots = mergeScreenshotUrls(raShots, sgdbShots, libretroShots);
+    result.screenshots = mergeScreenshotUrls(raShots, libretroShots);
   }
 
   // RA often leaves Developer blank (SM64). Wikidata P178 needs no CF secret.
