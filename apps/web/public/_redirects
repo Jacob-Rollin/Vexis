@@ -8,6 +8,8 @@
 /medals/ /medals.html 200
 /multiplayer /multiplayer.html 200
 /multiplayer/ /multiplayer.html 200
+/messages /messages.html 200
+/messages/ /messages.html 200
 /setup /setup.html 200
 /setup/ /setup.html 200
 /login /login.html 200

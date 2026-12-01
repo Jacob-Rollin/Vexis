@@ -45,4 +45,10 @@ jobs:
             sleep $((i * 8))
           done
       - name: Assert export output
-        run: test -f apps/web/out/index.html
+        run: |
+          set -euo pipefail
+          test -f apps/web/out/index.html
+          test -f apps/web/out/messages.html
+          # html_handling=none requires pretty-path → *.html proxies in _redirects
+          grep -qE '^/messages[[:space:]]+/messages\.html[[:space:]]+200$' apps/web/out/_redirects
+          grep -qE '^/messages/[[:space:]]+/messages\.html[[:space:]]+200$' apps/web/out/_redirects
