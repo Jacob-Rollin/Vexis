@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   VexisAvatar,
   declineSessionInvite,
+  formatSocialError,
   getSession,
   listActiveGameSessions,
   listPendingSessionInvites,
@@ -125,9 +126,7 @@ export default function MultiplayerHubView() {
       setInvites((prev) => prev.filter((i) => i.id !== invite.id));
       setInviteHint("Invite declined.");
     } catch (err) {
-      setInviteHint(
-        err instanceof Error ? err.message : "Could not decline invite.",
-      );
+      setInviteHint(formatSocialError(err, "Could not decline invite."));
     } finally {
       setInviteBusy(null);
     }

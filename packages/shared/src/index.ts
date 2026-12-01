@@ -89,6 +89,8 @@ export {
   upsertUserGame,
   listUserGames,
   listUserGameShelf,
+  dualPartyPermissions,
+  formatSocialError,
 } from "./appwrite/social";
 export type {
   ProfilePatch,

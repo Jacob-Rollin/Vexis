@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  formatSocialError,
   listDirectMessages,
   listFriends,
   sendDirectMessage,
@@ -232,8 +233,8 @@ export default function ChatScreen({
 }
 
 function formatErr(err: unknown): string {
-  if (err && typeof err === "object" && "message" in err) {
-    return String((err as { message: string }).message);
-  }
-  return "Chat unavailable (offline or Appwrite error).";
+  return formatSocialError(
+    err,
+    "Chat unavailable. Check your connection and try again.",
+  );
 }

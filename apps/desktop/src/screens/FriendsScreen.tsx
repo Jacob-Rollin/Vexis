@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   cancelFriendRequest,
+  formatSocialError,
   listFriends,
   respondToFriendRequest,
   sendFriendRequest,
@@ -325,8 +326,5 @@ function FriendCard({
 }
 
 function formatErr(err: unknown): string {
-  if (err && typeof err === "object" && "message" in err) {
-    return String((err as { message: string }).message);
-  }
-  return "Could not reach friends. Check Appwrite / network.";
+  return formatSocialError(err, "Could not reach friends. Check your connection.");
 }

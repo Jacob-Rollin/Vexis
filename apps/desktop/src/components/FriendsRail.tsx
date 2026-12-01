@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   VxProfileHeader,
   cancelFriendRequest,
+  formatSocialError,
   listFriends,
   respondToFriendRequest,
   sendFriendRequest,
@@ -362,8 +363,5 @@ function FriendRowButton({
 }
 
 function formatErr(err: unknown): string {
-  if (err && typeof err === "object" && "message" in err) {
-    return String((err as { message: string }).message);
-  }
-  return "Friends unavailable";
+  return formatSocialError(err, "Friends unavailable");
 }

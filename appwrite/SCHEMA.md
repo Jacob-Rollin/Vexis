@@ -78,7 +78,7 @@ See **[docs/appwrite-medals.md](../docs/appwrite-medals.md)** — Medals, VX, Sy
 
 Indexes: `requester_id`, `addressee_id`, `status`, key `(requester_id, addressee_id)`.
 
-**Document ACL:** with document-security on, `createDocument` must grant **both** requester and addressee `read`/`update`/`delete` (see `sendFriendRequest` in `packages/shared`). Creator-only defaults hide Incoming / block Accept for the addressee. Heal existing rows: `node appwrite/heal-social-doc-perms.mjs` (API key via env).
+**Document ACL:** with document-security on, `createDocument` must grant peer-visible `read`/`update`/`delete` (see `dualPartyPermissions` in `packages/shared`). Creator-only defaults hide Incoming / block Accept for the addressee. **Client SDK limit:** Appwrite rejects `Role.user(otherId)` from the browser/desktop client (`Permissions must be one of…`); the app grants `Role.users()` instead so Accept/Deny/Cancel work. API-key heal may tighten to per-user roles: `node appwrite/heal-social-doc-perms.mjs` (API key via env).
 
 ### `games_library`
 
@@ -174,7 +174,7 @@ Party invite lifecycle (preferred over overloading DMs alone).
 
 Indexes: `(invitee_id, status)`, `session_id`, `host_id`.
 
-**Document ACL:** grant host + invitee read/update/delete on create (same dual-party pattern as friendships). Heal: `heal-social-doc-perms.mjs`.
+**Document ACL:** same client-safe `Role.users()` pattern as friendships (host + invitee can Accept/Decline). Heal: `heal-social-doc-perms.mjs`.
 
 ### `messages`
 

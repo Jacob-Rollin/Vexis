@@ -5,6 +5,7 @@
 
 import {
   acceptSessionInvite,
+  formatSocialError,
   getGameSession,
   sanitizeNetplayNick,
   type AppwriteClients,
@@ -51,8 +52,7 @@ export async function joinGameSession(
       );
       return spawnClient(auth, accepted.session);
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Could not accept invite.";
+      const message = formatSocialError(err, "Could not accept invite.");
       if (/ended|expired|no longer active/i.test(message)) {
         return { ok: false, code: "ended", message };
       }

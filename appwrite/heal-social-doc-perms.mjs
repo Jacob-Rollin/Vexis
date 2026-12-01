@@ -55,11 +55,19 @@ if (!API_KEY) {
   process.exit(1);
 }
 
+/**
+ * API-key heal: prefer true dual-party user: roles (server can grant these).
+ * Also include `users` so clients that later re-heal with Role.users() stay
+ * compatible, and so Accept works even if one party id is stale.
+ */
 function dualPerms(a, b) {
   const u1 = String(a || "").trim();
   const u2 = String(b || "").trim();
   if (!u1 || !u2) return null;
   return [
+    `read("users")`,
+    `update("users")`,
+    `delete("users")`,
     `read("user:${u1}")`,
     `read("user:${u2}")`,
     `update("user:${u1}")`,
