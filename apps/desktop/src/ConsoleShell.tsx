@@ -36,6 +36,7 @@ import {
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
 import { joinGameSession } from "./lib/netplayJoin";
+import { notifyFriendshipAccepted } from "./lib/notifications";
 import { syncPlayedToCloud } from "./lib/userGamesSync";
 import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
@@ -407,7 +408,22 @@ export default function ConsoleShell({
     const mo = new MutationObserver(() => {
       setFocusTick((n) => n + 1);
     });
-    mo.observe(root, { childList: true, subtree: true });
+    // Attribute changes matter: Chat Send enables after typing, Accept/Deny
+    // busy toggles, etc. Without this, D-pad never re-harvests those controls.
+    mo.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      // Do NOT watch `class` — `is-focused` toggles would re-harvest every
+      // D-pad move and reintroduce Invite/Accept flash (#89).
+      attributeFilter: [
+        "disabled",
+        "aria-disabled",
+        "tabindex",
+        "hidden",
+        "data-console-focus",
+      ],
+    });
     return () => mo.disconnect();
   }, []);
 

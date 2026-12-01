@@ -3,13 +3,18 @@ import type { GamepadFocusTarget } from "@retro-gaming/shared";
 /**
  * Prepare DOM nodes tagged with `data-console-focus` / `data-osk-key` for
  * pad navigation: ensure they are programmatically focusable (tabIndex 0)
- * unless an author already set an explicit tabindex (e.g. -1 menus).
+ * unless an author already set an explicit tabindex (e.g. -1 menus), and
+ * stamp `console-focusable` for the shared focus-ring styles.
  */
 export function ensureConsoleFocusTabIndex(el: HTMLElement): void {
-  if (el.hasAttribute("tabindex") || el.hasAttribute("tabIndex")) return;
-  // Native focusable form controls already participate; still set 0 so
-  // Electron + gamepad .focus() is consistent across custom-styled buttons.
-  el.tabIndex = 0;
+  if (!el.hasAttribute("tabindex") && !el.hasAttribute("tabIndex")) {
+    // Native focusable form controls already participate; still set 0 so
+    // Electron + gamepad .focus() is consistent across custom-styled buttons.
+    el.tabIndex = 0;
+  }
+  if (!el.classList.contains("console-focusable")) {
+    el.classList.add("console-focusable");
+  }
 }
 
 export function toConsoleFocusTargets(

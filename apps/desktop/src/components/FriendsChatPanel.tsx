@@ -12,6 +12,8 @@ import {
   listDirectMessages,
   listFriends,
   removeFriendship,
+  MedalBadge,
+  medalById,
   respondToFriendRequest,
   sendDirectMessage,
   sendFriendRequest,
@@ -21,9 +23,14 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { displayAvatarSrc } from "../lib/avatars";
+import { formatAbsolute, formatRelative } from "../lib/format";
 import { listFavorites } from "../lib/favorites";
 import { loadQuickChatSlots } from "../lib/quickChat";
-import type { ShellNotification } from "../lib/notifications";
+import {
+  medalIdFromNotification,
+  notifyFriendshipAccepted,
+  type ShellNotification,
+} from "../lib/notifications";
 import FriendOptionsMenu, {
   type FriendOptionsAction,
 } from "./FriendOptionsMenu";
@@ -346,6 +353,10 @@ export default function FriendsChatPanel({
     friendshipId: string,
     status: "accepted" | "blocked",
   ) {
+    const peerName =
+      rows.find((r) => r.friendship.id === friendshipId)?.peer?.display_name ||
+      rows.find((r) => r.friendship.id === friendshipId)?.peer?.username ||
+      "your friend";
     setActionBusy(true);
     setError(null);
     try {
@@ -355,6 +366,9 @@ export default function FriendsChatPanel({
         const clients = getAppwrite();
         if (!clients) return;
         await respondToFriendRequest(clients, friendshipId, status);
+        if (status === "accepted") {
+          notifyFriendshipAccepted(userId, peerName, friendshipId);
+        }
         onNotificationsRefreshRef.current?.();
       }
       await refresh();
@@ -843,10 +857,24 @@ export default function FriendsChatPanel({
 
 const KIND_LABEL: Record<ShellNotification["kind"], string> = {
   friend_request: "Friends",
+  friendship: "Friends",
   chat: "Chat",
   invite: "Invite",
   medal: "Medal",
 };
+
+function NotificationTime({ createdAt }: { createdAt: string }) {
+  const absolute = formatAbsolute(createdAt);
+  return (
+    <time
+      className="friends-chat-notify-time"
+      dateTime={createdAt}
+      title={absolute || undefined}
+    >
+      {formatRelative(createdAt)}
+    </time>
+  );
+}
 
 function NotificationsBody({
   items,
@@ -873,7 +901,8 @@ function NotificationsBody({
       <div className="console-empty friends-chat-empty">
         <p className="font-display text-lg">You&apos;re all caught up</p>
         <p className="mt-2 text-sm text-console-muted">
-          Friend requests, chats, and party invites will land here.
+          Friend requests, new friendships, chats, party invites, and Medal
+          unlocks land here.
         </p>
       </div>
     );
@@ -900,17 +929,13 @@ function NotificationsBody({
         const senderSrc = displayAvatarSrc(item.fromAvatarUrl);
         const senderInitial = (item.fromName || item.title || "?").slice(0, 1);
         const canOpenChat = item.kind === "chat" && Boolean(item.fromUserId);
+        const medalId = medalIdFromNotification(item);
+        const medal = medalId ? medalById(medalId) : undefined;
 
         return (
           <li key={item.id} className="friends-chat-notify-item">
             <div
-              className="friends-chat-notify-row"
-              data-console-focus={
-                canRespondFriend || canRespondInvite
-                  ? undefined
-                  : `friends-notify-${item.id}`
-              }
-              tabIndex={canRespondFriend || canRespondInvite ? undefined : 0}
+              className={`friends-chat-notify-row${item.kind === "medal" ? " has-medal" : ""}`}
               role={canOpenChat ? "button" : undefined}
               onClick={
                 canOpenChat
@@ -922,8 +947,21 @@ function NotificationsBody({
                   : undefined
               }
             >
+              {/*
+                Passive rows (medals / friendship / chat) stay visible but are
+                NOT pad targets — full-width medal cards stole Down from
+                Accept/Deny. Only interactive controls enter the spatial graph.
+              */}
               <div className="friends-chat-notify-main">
-                {showSender ? (
+                {item.kind === "medal" && medal ? (
+                  <MedalBadge
+                    medalId={medal.id}
+                    iconName={medal.icon_name}
+                    tier={medal.tier}
+                    size={22}
+                    className="friends-chat-notify-medal"
+                  />
+                ) : showSender ? (
                   <div
                     className="friends-chat-notify-avatar console-avatar"
                     aria-hidden
@@ -936,9 +974,14 @@ function NotificationsBody({
                   </div>
                 ) : null}
                 <div className="friends-chat-notify-copy">
-                  <span className="friends-chat-notify-kind">
-                    {KIND_LABEL[item.kind]}
-                  </span>
+                  <div className="friends-chat-notify-meta">
+                    <span className="friends-chat-notify-kind">
+                      {KIND_LABEL[item.kind]}
+                    </span>
+                    {item.createdAt ? (
+                      <NotificationTime createdAt={item.createdAt} />
+                    ) : null}
+                  </div>
                   <span className="friends-chat-notify-title">{item.title}</span>
                   {item.body ? (
                     <span className="friends-chat-notify-body">{item.body}</span>
