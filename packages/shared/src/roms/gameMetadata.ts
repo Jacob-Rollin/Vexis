@@ -103,6 +103,29 @@ export function raMediaUrl(path: string | undefined | null): string | null {
   return `${RA_MEDIA_HOST}/${p.replace(/^\/+/, "")}`;
 }
 
+/**
+ * Public cover/banner URL for Cloud sync and web/mobile `<img>` tags.
+ * Heals RA-relative paths; accepts only http(s). Rejects `vexis-art://`,
+ * `file://`, and other local schemes that desktop uses for cached art.
+ */
+export function httpsArtUrl(path: string | undefined | null): string | null {
+  if (!path || typeof path !== "string") return null;
+  const p = path.trim();
+  if (!p) return null;
+  if (/^https?:\/\//i.test(p)) return p.slice(0, 2048);
+  if (p.startsWith("//")) return `https:${p}`.slice(0, 2048);
+  // Local / custom schemes are never browser-loadable.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(p)) return null;
+  const healed = raMediaUrl(p);
+  if (!healed || !/^https?:\/\//i.test(healed)) return null;
+  return healed.slice(0, 2048);
+}
+
+/** True when the string is (or heals to) a public http(s) art URL. */
+export function isPublicHttpsUrl(path: string | undefined | null): boolean {
+  return httpsArtUrl(path) != null;
+}
+
 /** Normalize a screenshot / art URL list: heal RA paths, keep http(s) only. */
 export function normalizeMediaUrls(
   urls: ReadonlyArray<string | null | undefined> | null | undefined,
@@ -112,8 +135,8 @@ export function normalizeMediaUrls(
   const out: string[] = [];
   const seen = new Set<string>();
   for (const raw of urls) {
-    const healed = raMediaUrl(raw);
-    if (!healed || !/^https?:\/\//i.test(healed)) continue;
+    const healed = httpsArtUrl(raw);
+    if (!healed) continue;
     if (seen.has(healed)) continue;
     seen.add(healed);
     out.push(healed);

@@ -6,7 +6,11 @@ import {
   cleanRomTitle,
   looksLikeDumpTitle,
 } from "@retro-gaming/shared/roms/cleanTitle";
-import { normalizeMediaUrls } from "@retro-gaming/shared/roms/gameMetadata";
+import {
+  httpsArtUrl,
+  isPublicHttpsUrl,
+  normalizeMediaUrls,
+} from "@retro-gaming/shared/roms/gameMetadata";
 import {
   cacheRemoteBanner,
   cacheRemoteCover,
@@ -675,19 +679,21 @@ export async function enrichGameMedia(
       }
 
       if (!coverLocked) {
-        if (workerMeta.coverUrl && !game.coverRemoteUrl) {
-          patch.coverRemoteUrl = workerMeta.coverUrl;
+        const workerCover = httpsArtUrl(workerMeta.coverUrl);
+        if (workerCover && !isPublicHttpsUrl(game.coverRemoteUrl)) {
+          patch.coverRemoteUrl = workerCover;
           if (!game.coverArtUrl) {
-            const local = await cacheRemoteCover(game.id, workerMeta.coverUrl);
-            patch.coverArtUrl = local || workerMeta.coverUrl;
+            const local = await cacheRemoteCover(game.id, workerCover);
+            patch.coverArtUrl = local || workerCover;
           }
         }
       }
-      if (workerMeta.bannerUrl && !game.bannerRemoteUrl) {
-        patch.bannerRemoteUrl = workerMeta.bannerUrl;
+      const workerBanner = httpsArtUrl(workerMeta.bannerUrl);
+      if (workerBanner && !isPublicHttpsUrl(game.bannerRemoteUrl)) {
+        patch.bannerRemoteUrl = workerBanner;
         if (!game.bannerArtUrl) {
-          const local = await cacheRemoteBanner(game.id, workerMeta.bannerUrl);
-          patch.bannerArtUrl = local || workerMeta.bannerUrl;
+          const local = await cacheRemoteBanner(game.id, workerBanner);
+          patch.bannerArtUrl = local || workerBanner;
         }
       }
     }
@@ -700,9 +706,15 @@ export async function enrichGameMedia(
   }
 
   const coverArt = patch.coverArtUrl ?? game.coverArtUrl;
-  if (!coverLocked && !game.coverRemoteUrl && !patch.coverRemoteUrl) {
-    if (coverArt && /^https?:\/\//i.test(coverArt)) {
-      patch.coverRemoteUrl = coverArt;
+  if (
+    !coverLocked &&
+    !isPublicHttpsUrl(game.coverRemoteUrl) &&
+    !isPublicHttpsUrl(patch.coverRemoteUrl)
+  ) {
+    const promoted =
+      httpsArtUrl(coverArt) || httpsArtUrl(game.coverRemoteUrl);
+    if (promoted) {
+      patch.coverRemoteUrl = promoted;
     } else {
       const remote = await tryLibretroArtUrl(
         game.title,
@@ -721,9 +733,14 @@ export async function enrichGameMedia(
 
   if (!opts?.coverOnly) {
     const bannerArt = patch.bannerArtUrl ?? game.bannerArtUrl;
-    if (!game.bannerRemoteUrl && !patch.bannerRemoteUrl) {
-      if (bannerArt && /^https?:\/\//i.test(bannerArt)) {
-        patch.bannerRemoteUrl = bannerArt;
+    if (
+      !isPublicHttpsUrl(game.bannerRemoteUrl) &&
+      !isPublicHttpsUrl(patch.bannerRemoteUrl)
+    ) {
+      const promotedBanner =
+        httpsArtUrl(bannerArt) || httpsArtUrl(game.bannerRemoteUrl);
+      if (promotedBanner) {
+        patch.bannerRemoteUrl = promotedBanner;
       } else {
         const remoteBanner = await tryLibretroArtUrl(
           game.title,
