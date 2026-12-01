@@ -20,32 +20,31 @@ type ReleaseNote = {
 };
 
 const FEATURED: ReleaseNote = {
-  version: "0.2.13",
-  title: "Guide overlay, OSK, Library Refresh",
+  version: "0.2.14",
+  title: "Friend Accept ACL + app-wide D-pad focus",
   summary:
-    "Steam-style Guide overlay + N64/handheld netplay (#75), spatial D-pad / bio OSK (#76), and Library Refresh games (#78) on top of the 0.2.12 party-invites stack.",
+    "Recipients can Accept friend requests (#80), and every interactive desktop control is D-pad reachable with nearest-band spatial snap (#81), on top of the 0.2.13 Guide/Refresh stack.",
   groups: [
     {
-      label: "Netplay + Guide",
+      label: "Friends",
       items: [
-        "N64 netplay-only determinism preset; GB / GBC / GBA on the allowlist (PSP / PS1 still out)",
-        "Pass controller (F9) from overlay and System menu",
-        "Guide while playing opens always-on-top overlay: Resume · Pass controller · Invite · Close game",
-        "RetroArch launches borderless over the full monitor so the taskbar stays hidden during play",
+        "Dual-party friendship document ACL so addressees can read/update pending requests",
+        "Heal outgoing pending ACLs when the sender lists friends or re-sends",
+        "Desktop Incoming labels Deny (status still blocked); Accept on bell, Friends panel/rail/screen, and web Profile Friends",
       ],
     },
     {
-      label: "Shell + Library",
+      label: "Controller focus",
       items: [
-        "Nearest-neighbor spatial D-pad across Home / Library / Friends / Profile, Guide, System, overlays, wizard, OSK",
-        "Bio OSK: no residual prefilled 1; X backspace, Y caps, LB/RB caret, Start done",
-        "Library header Refresh games rescans watched folders (controller-friendly; also System / Settings)",
+        "Nearest-band spatial picking so Up/Down prefer the next UI row instead of distant aligned tiles",
+        "Global harvest ensures tabIndex on data-console-focus / OSK targets",
+        "Library Refresh and Invite friends reachable by pad; Chat, Auth, Home, System, Guide, overlays registered",
       ],
     },
     {
       label: "Staying current",
       items: [
-        "Windows NSIS installs update via latest.yml to 0.2.13",
+        "Windows NSIS installs update via latest.yml to 0.2.14",
         "System → About → Check for updates picks up this feed",
       ],
     },
@@ -53,6 +52,17 @@ const FEATURED: ReleaseNote = {
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.13",
+    title: "Guide overlay, OSK, Library Refresh",
+    summary:
+      "Steam-style Guide overlay + N64/handheld netplay (#75), spatial D-pad / bio OSK (#76), and Library Refresh games (#78) on top of the 0.2.12 party-invites stack.",
+    highlights: [
+      "Guide overlay + N64/handheld netplay",
+      "Spatial D-pad / bio OSK",
+      "Library Refresh games from header",
+    ],
+  },
   {
     version: "0.2.12",
     title: "Party invites + landing mobile hamburger",
