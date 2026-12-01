@@ -200,12 +200,14 @@ export default function ConsoleShell({
     label: string;
   } | null>(null);
   const [emulatorRunning, setEmulatorRunning] = useState(false);
+  const emulatorRunningRef = useRef(false);
+  emulatorRunningRef.current = emulatorRunning;
   const [libraryFilterId, setLibraryFilterId] =
     useState<LibraryFilterId>("all");
   const [librarySortMode, setLibrarySortMode] =
     useState<LibrarySortMode>("title");
   const [guideHotkeyHint, setGuideHotkeyHint] = useState(
-    "Ctrl+Shift+G · Hold Select+Start in-game · Guide / Y",
+    "Ctrl+Shift+G · Start+Select · Guide / Y",
   );
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardChecked, setWizardChecked] = useState(false);
@@ -914,6 +916,12 @@ export default function ConsoleShell({
         return;
       }
       if (payload.type === "open-guide") {
+        // In-game Guide must never open shell System (LB/RB / other-app leaks).
+        // Main owns overlay; this path is shell-only when no emulator is alive.
+        if (emulatorRunningRef.current) {
+          void window.retroConsole?.overlay?.show?.();
+          return;
+        }
         // Ignore reclaim-driven opens while Play is in flight.
         openSystemMenu();
         return;
@@ -1112,8 +1120,13 @@ export default function ConsoleShell({
       window.removeEventListener("vexis:update-prompt", onUpdatePrompt);
   }, []);
 
+  // While RetroArch is alive, shell must NOT see the pad — Start+Select / Guide
+  // are owned by main → overlay only. Enabling shell pad leaked LB/RB tab changes.
   const overlaysBlockPad =
-    wizardOpen || Boolean(oskTarget) || updateBlocksPad;
+    wizardOpen ||
+    Boolean(oskTarget) ||
+    updateBlocksPad ||
+    emulatorRunning;
 
   const openOskFor = useCallback((el: HTMLInputElement | HTMLTextAreaElement) => {
     const id =
@@ -1310,12 +1323,10 @@ export default function ConsoleShell({
         setFriendsPanelOpen(false);
         if (nav === "friends") setNav("home");
       }
-      // In-game: prefer Steam-style overlay over borderless RA (not shell menus).
+      // In-game: shell pad should already be disabled; never open System.
       if (emulatorRunning) {
         playUiSfx("guideOpen");
-        void window.retroConsole?.overlay?.show?.().then((ok) => {
-          if (!ok) openSystemMenu({ force: true });
-        });
+        void window.retroConsole?.overlay?.show?.();
         return;
       }
       if (systemOpen) {

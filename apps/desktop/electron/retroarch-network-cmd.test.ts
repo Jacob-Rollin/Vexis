@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  parseRetroArchStatus,
+  resetOverlayPauseState,
+  wasPausedByOverlay,
+} from "./retroarch-network-cmd.ts";
+
+describe("parseRetroArchStatus", () => {
+  it("detects PLAYING / PAUSED / CONTENTLESS", () => {
+    assert.equal(
+      parseRetroArchStatus("GET_STATUS PLAYING nes,rom,crc32=0"),
+      "PLAYING",
+    );
+    assert.equal(
+      parseRetroArchStatus("GET_STATUS PAUSED snes,game,crc32=1"),
+      "PAUSED",
+    );
+    assert.equal(parseRetroArchStatus("GET_STATUS CONTENTLESS"), "CONTENTLESS");
+  });
+
+  it("returns UNKNOWN for empty or odd replies", () => {
+    assert.equal(parseRetroArchStatus(null), "UNKNOWN");
+    assert.equal(parseRetroArchStatus(""), "UNKNOWN");
+    assert.equal(parseRetroArchStatus("huh"), "UNKNOWN");
+  });
+});
+
+describe("overlay pause flag", () => {
+  it("resets cleanly", () => {
+    resetOverlayPauseState();
+    assert.equal(wasPausedByOverlay(), false);
+  });
+});

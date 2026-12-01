@@ -73,6 +73,11 @@ import {
   type GameOverlayController,
   type GameOverlayState,
 } from "./game-overlay";
+import { focusProcessWindows } from "./overlay-focus";
+import {
+  pauseRetroArchForOverlay,
+  resumeRetroArchAfterOverlay,
+} from "./retroarch-network-cmd";
 
 // Custom cover protocol must be registered before ready.
 registerCoverArtScheme();
@@ -300,9 +305,23 @@ function requestOpenGuide(): void {
   mainWindow?.webContents.send("emulator:session", { type: "open-guide" });
 }
 
+function currentOverlayState(): GameOverlayState {
+  const active = getActiveEmulatorSession();
+  return (
+    overlaySession ?? {
+      gameTitle: active?.title || "Now playing",
+      netplay: Boolean(active?.netplay),
+      canInvite: false,
+      sessionId: null,
+      partyHint: null,
+    }
+  );
+}
+
 /**
- * Prefer Steam-style overlay over borderless RA. If the overlay window fails,
- * fall back to existing shell reclaim + System menu (and do not quit RA).
+ * Steam-style Guide overlay over borderless RA.
+ * MUST NOT focus the Vexis shell or other apps — that leaked Start+Select into
+ * LB/RB tab changes and OS/browser focus steals. Toggle if already open.
  */
 function openInGameGuide(): void {
   if (!isEmulatorRunning()) {
@@ -310,25 +329,26 @@ function openInGameGuide(): void {
     return;
   }
 
+  // Suppress shell minimize reclaim while we steal focus for the overlay only.
   guideOwnership?.ignoreNextMinimize(4_000);
 
-  const active = getActiveEmulatorSession();
-  const state: GameOverlayState = overlaySession
-    ? overlaySession
-    : {
-        gameTitle: active?.title || "Now playing",
-        netplay: Boolean(active?.netplay),
-        canInvite: false,
-        sessionId: null,
-        partyHint: null,
-      };
-
+  const state = currentOverlayState();
+  // Explicit hide/show — do not use toggle()'s boolean (false means hidden).
+  if (gameOverlay?.isVisible()) {
+    gameOverlay.hide();
+    return;
+  }
   const ok = gameOverlay?.show(state) ?? false;
   if (!ok) {
-    // Fallback: bring Vexis shell forward without killing RetroArch.
-    restoreVexisShell();
-    mainWindow?.webContents.send("emulator:session", { type: "open-guide" });
+    // Retry once; never restoreShell (that leaked Start+Select into shell tabs).
+    gameOverlay?.show(state);
   }
+}
+
+/** Hide overlay, unpause RA, focus game — never the shell. */
+function resumeInGameGuide(): void {
+  guideOwnership?.ignoreNextMinimize(3_000);
+  gameOverlay?.hide();
 }
 
 function registerGuideShortcut(): void {
@@ -531,13 +551,17 @@ function registerIpc() {
   });
 
   ipcMain.handle("overlay:show", () => {
-    openInGameGuide();
-    return gameOverlay?.isVisible() ?? false;
+    if (!isEmulatorRunning()) {
+      requestOpenGuide();
+      return false;
+    }
+    guideOwnership?.ignoreNextMinimize(4_000);
+    const ok = gameOverlay?.show(currentOverlayState()) ?? false;
+    return ok && (gameOverlay?.isVisible() ?? false);
   });
 
   ipcMain.handle("overlay:resume", () => {
-    guideOwnership?.ignoreNextMinimize(3_000);
-    gameOverlay?.hide();
+    resumeInGameGuide();
     return true;
   });
 
@@ -780,6 +804,18 @@ app.whenReady().then(() => {
 
   gameOverlay = createGameOverlayController({
     preloadPath: path.join(__dirname, "preload.js"),
+    onShown: () => {
+      void pauseRetroArchForOverlay();
+    },
+    onHidden: () => {
+      void (async () => {
+        await resumeRetroArchAfterOverlay();
+        const session = getActiveEmulatorSession();
+        if (session?.pid) {
+          focusProcessWindows(session.pid);
+        }
+      })();
+    },
   });
 
   guideOwnership = attachGuideOwnership({
@@ -788,7 +824,7 @@ app.whenReady().then(() => {
     openGuide: requestOpenGuide,
     isEmulatorRunning,
     onGuideWhileEmulating: () => {
-      // Prefer overlay over borderless RA; reclaim shell only if overlay fails.
+      // Overlay only — never restoreShell / open-guide on the main window.
       openInGameGuide();
     },
   });

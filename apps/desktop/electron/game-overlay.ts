@@ -3,12 +3,14 @@
  *
  * Uses a dedicated frameless BrowserWindow covering the display bounds
  * (not workArea) so the taskbar stays hidden during play. Main Vexis shell
- * stays normal windowed/fullscreen. If overlay creation fails, callers fall
- * back to restoreVexisShell + System menu (existing reclaim path).
+ * stays unfocused during play so Start+Select cannot leak into shell LB/RB
+ * tabs or other apps. If overlay creation fails, callers fall back carefully
+ * without yanking OS focus to unrelated windows.
  */
 
 import { BrowserWindow, screen, app } from "electron";
 import path from "node:path";
+import { forceForegroundWindow } from "./overlay-focus";
 
 export type GameOverlayState = {
   gameTitle: string;
@@ -21,9 +23,12 @@ export type GameOverlayState = {
 export type GameOverlayController = {
   show: (state: GameOverlayState) => boolean;
   hide: () => void;
+  /** Toggle: hide if visible, else show. Returns whether visible after. */
+  toggle: (state: GameOverlayState) => boolean;
   isVisible: () => boolean;
   updateState: (state: Partial<GameOverlayState>) => void;
   getState: () => GameOverlayState | null;
+  getWindow: () => BrowserWindow | null;
   dispose: () => void;
 };
 
@@ -40,11 +45,21 @@ export function createGameOverlayController(options: {
   /** Preload script path (same isolation as main). */
   preloadPath: string;
   onReady?: () => void;
+  /** Called when overlay becomes visible (pause RA, etc.). */
+  onShown?: () => void;
+  /** Called when overlay hides (unpause RA, refocus game). */
+  onHidden?: () => void;
 }): GameOverlayController {
   let win: BrowserWindow | null = null;
   let visible = false;
   let state: GameOverlayState | null = null;
   let disposed = false;
+  const focusTimers: ReturnType<typeof setTimeout>[] = [];
+
+  const clearFocusTimers = () => {
+    for (const t of focusTimers) clearTimeout(t);
+    focusTimers.length = 0;
+  };
 
   const ensureWindow = (): BrowserWindow | null => {
     if (disposed) return null;
@@ -90,6 +105,15 @@ export function createGameOverlayController(options: {
     win.setMenuBarVisibility(false);
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
+    // Never let blur during overlay lifetime refocus the shell.
+    win.on("blur", () => {
+      if (!visible || !win || win.isDestroyed()) return;
+      setTimeout(() => {
+        if (!visible || !win || win.isDestroyed()) return;
+        forceForegroundWindow(win);
+      }, 30);
+    });
+
     win.on("closed", () => {
       win = null;
       visible = false;
@@ -111,15 +135,9 @@ export function createGameOverlayController(options: {
 
   /** Steal OS focus so Chromium Gamepad API sees the pad (needs focused window). */
   const captureInputFocus = (w: BrowserWindow) => {
+    forceForegroundWindow(w);
     try {
-      w.setIgnoreMouseEvents(false);
-      w.setFocusable(true);
-      w.setAlwaysOnTop(true, "screen-saver");
-      w.moveTop();
-      w.show();
-      w.focus();
       if (!w.webContents.isDestroyed()) {
-        w.webContents.focus();
         // Tell the renderer to re-bind pad + focus the first action.
         w.webContents.send("overlay:focus-capture");
       }
@@ -128,44 +146,71 @@ export function createGameOverlayController(options: {
     }
   };
 
-  return {
-    show(next) {
-      state = next;
-      const w = ensureWindow();
-      if (!w) return false;
+  const showInternal = (next: GameOverlayState): boolean => {
+    state = next;
+    const w = ensureWindow();
+    if (!w) return false;
 
-      try {
-        const display = screen.getPrimaryDisplay();
-        const { x, y, width, height } = display.bounds;
-        w.setBounds({ x, y, width, height });
-        w.setAlwaysOnTop(true, "screen-saver");
-        w.setIgnoreMouseEvents(false);
-        visible = true;
-        captureInputFocus(w);
-        w.webContents.send("overlay:state", next);
-        // Burst focus — RetroArch windowed-fullscreen often reclaims once after show.
-        for (const ms of [40, 120, 280, 500] as const) {
+    try {
+      const display = screen.getPrimaryDisplay();
+      const { x, y, width, height } = display.bounds;
+      w.setBounds({ x, y, width, height });
+      w.setAlwaysOnTop(true, "screen-saver");
+      w.setIgnoreMouseEvents(false);
+      const wasVisible = visible;
+      visible = true;
+      captureInputFocus(w);
+      w.webContents.send("overlay:state", next);
+      clearFocusTimers();
+      // Burst focus — RetroArch windowed-fullscreen often reclaims once after show.
+      for (const ms of [40, 120, 280, 500, 900, 1400] as const) {
+        focusTimers.push(
           setTimeout(() => {
             if (!visible || !win || win.isDestroyed() || win !== w) return;
             captureInputFocus(w);
-          }, ms);
-        }
-        return true;
-      } catch {
-        visible = false;
-        return false;
+          }, ms),
+        );
       }
+      if (!wasVisible) options.onShown?.();
+      return true;
+    } catch {
+      visible = false;
+      return false;
+    }
+  };
+
+  const hideInternal = () => {
+    const wasVisible = visible;
+    visible = false;
+    clearFocusTimers();
+    if (!win || win.isDestroyed()) {
+      if (wasVisible) options.onHidden?.();
+      return;
+    }
+    try {
+      win.hide();
+      win.setAlwaysOnTop(false);
+    } catch {
+      // ignore
+    }
+    if (wasVisible) options.onHidden?.();
+  };
+
+  return {
+    show(next) {
+      return showInternal(next);
     },
 
     hide() {
-      visible = false;
-      if (!win || win.isDestroyed()) return;
-      try {
-        win.hide();
-        win.setAlwaysOnTop(false);
-      } catch {
-        // ignore
+      hideInternal();
+    },
+
+    toggle(next) {
+      if (visible && win && !win.isDestroyed() && win.isVisible()) {
+        hideInternal();
+        return false;
       }
+      return showInternal(next);
     },
 
     isVisible() {
@@ -184,10 +229,15 @@ export function createGameOverlayController(options: {
       return state;
     },
 
+    getWindow() {
+      return win && !win.isDestroyed() ? win : null;
+    },
+
     dispose() {
       disposed = true;
       visible = false;
       state = null;
+      clearFocusTimers();
       if (win && !win.isDestroyed()) {
         try {
           win.close();

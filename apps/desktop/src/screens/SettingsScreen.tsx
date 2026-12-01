@@ -507,7 +507,7 @@ export default function SettingsScreen({
                 </p>
                 <p className="mt-3 text-xs text-console-dim">
                   Exit a game: Guide → <strong>Close game</strong>, or{" "}
-                  <strong>Ctrl+Shift+G</strong>, or hold <strong>Select+Start</strong>{" "}
+                  <strong>Ctrl+Shift+G</strong>, or <strong>Start+Select</strong>{" "}
                   / <strong>F12</strong> in RetroArch. Vexis clears presence and
                   restores fullscreen. See Controllers for Guide ownership.
                 </p>
@@ -646,7 +646,7 @@ export default function SettingsScreen({
                       Windows → Settings → Gaming → Xbox Game Bar → Off
                     </li>
                     <li>
-                      In-game exit chords: Ctrl+Shift+G · Hold Select+Start · F12
+                      In-game Guide: Ctrl+Shift+G · Start+Select · Guide · F12 exit
                       (appendconfig; does not rewrite your retroarch.cfg)
                     </li>
                   </ul>
