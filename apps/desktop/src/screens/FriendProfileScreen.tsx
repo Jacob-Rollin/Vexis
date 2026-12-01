@@ -3,6 +3,7 @@ import {
   MedalBadge,
   MedalsShowcase,
   formatSocialError,
+  httpsArtUrl,
   listMedalsCatalog,
   listProfilesByIds,
   listUserGameShelf,
@@ -256,17 +257,16 @@ export default function FriendProfileScreen({
               return (
                 <li key={g.id} className="friend-profile-game">
                   <span className="friend-profile-game-cover" aria-hidden>
-                    {g.cover_art_url ? (
+                    <span>{g.title.slice(0, 1)}</span>
+                    {httpsArtUrl(g.cover_art_url) ? (
                       <img
-                        src={g.cover_art_url}
+                        src={httpsArtUrl(g.cover_art_url) ?? undefined}
                         alt=""
                         onError={(e) => {
                           e.currentTarget.style.display = "none";
                         }}
                       />
-                    ) : (
-                      <span>{g.title.slice(0, 1)}</span>
-                    )}
+                    ) : null}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="friend-profile-game-title">{g.title}</p>

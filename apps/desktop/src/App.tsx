@@ -108,9 +108,13 @@ export default function App() {
         if (!cancelled) {
           setSession(s);
           rememberFromSession(s);
+          void window.retroConsole?.session?.setVexisUser?.(s.user.$id);
         }
       } catch {
-        if (!cancelled) setSession(null);
+        if (!cancelled) {
+          setSession(null);
+          void window.retroConsole?.session?.setVexisUser?.(null);
+        }
       } finally {
         if (!cancelled) setLoad("ready");
       }
@@ -120,6 +124,13 @@ export default function App() {
     };
   }, []);
 
+  // Keep main-process save/state dirs scoped to the signed-in Vexis user.
+  useEffect(() => {
+    void window.retroConsole?.session?.setVexisUser?.(
+      session?.user.$id ?? null,
+    );
+  }, [session?.user.$id]);
+
   const onBootComplete = useCallback(() => {
     setBootDone(true);
   }, []);
@@ -127,6 +138,7 @@ export default function App() {
   function enterConsole(next: AuthSession) {
     rememberFromSession(next);
     setSession(next);
+    void window.retroConsole?.session?.setVexisUser?.(next.user.$id);
     setAuthView(null);
     setPickerFocusId(null);
     setConsoleActive(true);
@@ -135,6 +147,7 @@ export default function App() {
   function handleSessionChange(next: AuthSession | null) {
     if (!next) {
       setSession(null);
+      void window.retroConsole?.session?.setVexisUser?.(null);
       setConsoleActive(false);
       setAuthView(null);
       setPickerFocusId(null);
@@ -142,6 +155,7 @@ export default function App() {
     }
     rememberFromSession(next);
     setSession(next);
+    void window.retroConsole?.session?.setVexisUser?.(next.user.$id);
   }
 
   /** Soft switch — Who's Playing without deleting the Appwrite session. */

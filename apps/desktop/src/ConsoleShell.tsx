@@ -342,7 +342,14 @@ export default function ConsoleShell({
         setSelected((cur) => (cur?.id === game.id ? game : cur));
         // Scrape often finishes after favorite/play sync — push public covers
         // so the web shelf is not stuck on letter tiles.
-        if (userId && (game.coverRemoteUrl || game.bannerRemoteUrl)) {
+        if (
+          userId &&
+          ((game.coverRemoteUrl &&
+            /^https?:\/\//i.test(game.coverRemoteUrl)) ||
+            (game.bannerRemoteUrl &&
+              /^https?:\/\//i.test(game.bannerRemoteUrl)) ||
+            (game.screenshotUrls && game.screenshotUrls.length > 0))
+        ) {
           void syncGameArtToCloud(getAppwrite(), userId, game);
         }
       },
@@ -364,21 +371,28 @@ export default function ConsoleShell({
 
   useEffect(() => {
     const clients = getAppwrite();
+    const userId = session?.user?.$id ?? null;
     if (games.length === 0) return;
     let cancelled = false;
     (async () => {
       for (const game of games.slice(0, 48)) {
         if (cancelled) continue;
         // Queue cover / banner / RA scrape in main (no modal spam).
-        // Missing coverRemoteUrl still needs a pass — desktop may already have
-        // vexis-art:// local cache while the web shelf has nothing public.
+        // Missing public https coverRemoteUrl still needs a pass — desktop may
+        // already have vexis-art:// local cache while the web shelf has nothing.
+        const publicCover = Boolean(
+          game.coverRemoteUrl && /^https?:\/\//i.test(game.coverRemoteUrl),
+        );
+        const publicBanner = Boolean(
+          game.bannerRemoteUrl && /^https?:\/\//i.test(game.bannerRemoteUrl),
+        );
         const needsCover = game.customCoverOverride
           ? false
-          : !game.coverArtUrl || !game.coverRemoteUrl;
+          : !game.coverArtUrl || !publicCover;
         const needsScrape =
           needsCover ||
           !game.bannerArtUrl ||
-          !game.bannerRemoteUrl ||
+          !publicBanner ||
           game.raGameId == null ||
           (!game.developer &&
             !game.publisher &&
@@ -391,6 +405,15 @@ export default function ConsoleShell({
           } catch {
             // ignore
           }
+        }
+        // Re-push public art for Cloud rows synced before remotes existed.
+        if (
+          userId &&
+          (publicCover ||
+            publicBanner ||
+            (game.screenshotUrls && game.screenshotUrls.length > 0))
+        ) {
+          void syncGameArtToCloud(clients, userId, game);
         }
         if (!clients || game.remoteGameId || cancelled) continue;
         try {
@@ -429,7 +452,7 @@ export default function ConsoleShell({
     return () => {
       cancelled = true;
     };
-  }, [games.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [games.length, session?.user?.$id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Profile edit / nested modals mount without shell state — refresh pad targets.
   useEffect(() => {

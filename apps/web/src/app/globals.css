@@ -1932,6 +1932,7 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .profile-game-cover {
+  position: relative;
   width: 3rem;
   height: 3rem;
   border-radius: 8px;
@@ -1943,7 +1944,21 @@ body {
   color: #a5b4fc;
   flex-shrink: 0;
 }
-.profile-game-cover img { width: 100%; height: 100%; object-fit: cover; }
+.profile-game-cover > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.profile-game-cover img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
 .profile-game-title { margin: 0; font-weight: 600; font-size: 0.9rem; color: #f8fafc; }
 .profile-game-sys { margin: 0.2rem 0 0; font-size: 0.72rem; color: #64748b; font-family: var(--font-mono); }
 

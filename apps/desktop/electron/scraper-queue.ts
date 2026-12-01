@@ -105,13 +105,19 @@ export function enqueueMissingScrapes(limit = 64): void {
   let n = 0;
   for (const g of games) {
     if (n >= limit) break;
+    const publicCover =
+      typeof g.coverRemoteUrl === "string" &&
+      /^https?:\/\//i.test(g.coverRemoteUrl.trim());
+    const publicBanner =
+      typeof g.bannerRemoteUrl === "string" &&
+      /^https?:\/\//i.test(g.bannerRemoteUrl.trim());
     const needsCover = g.customCoverOverride
       ? false
-      : !g.coverArtUrl || !g.coverRemoteUrl;
+      : !g.coverArtUrl || !publicCover;
     const needs =
       needsCover ||
       !g.bannerArtUrl ||
-      !g.bannerRemoteUrl ||
+      !publicBanner ||
       g.raGameId == null ||
       !g.contentMd5 ||
       (!g.developer && !g.publisher && !g.description);

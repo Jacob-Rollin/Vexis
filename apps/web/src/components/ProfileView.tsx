@@ -34,6 +34,7 @@ import {
   requestMedalAward,
   canonicalPoolAvatarSrc,
   resolveAvatarSrc,
+  httpsArtUrl,
   resolvePresence,
   cancelFriendRequest,
   respondToFriendRequest,
@@ -55,9 +56,41 @@ import {
 import { Gamepad2, Gem, Users } from "lucide-react";
 import { getAppwrite } from "../lib/appwrite";
 import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
+import { enrichShelfCovers } from "../lib/shelf-covers";
 import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AvatarCropUpload from "./AvatarCropUpload";
 import SiteChrome from "./SiteChrome";
+
+/** Letter fallback + healed https cover (RA-relative paths → media CDN). */
+function ShelfCoverThumb({
+  url,
+  title,
+  withLetterClass,
+}: {
+  url: string | null | undefined;
+  title: string;
+  /** Overview cards use `.profile-shelf-letter` under the image. */
+  withLetterClass?: boolean;
+}) {
+  const src = httpsArtUrl(url);
+  return (
+    <>
+      <span className={withLetterClass ? "profile-shelf-letter" : undefined}>
+        {title.slice(0, 1)}
+      </span>
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt=""
+          onError={(e) => {
+            e.currentTarget.style.display = "none";
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
 
 const TIER_ORDER: MedalTier[] = ["standard", "enhanced", "elite", "apex"];
 
@@ -387,6 +420,13 @@ export default function ProfileView({ username }: Props) {
                 setOutgoingPending([]);
               }
               setShelfGames(shelf);
+              void enrichShelfCovers(shelf, {
+                clients: aw,
+                userId: viewingOwn ? ownId : null,
+                persist: viewingOwn,
+              }).then((filled) => {
+                if (!cancelled) setShelfGames(filled);
+              });
             }
           } catch {
             /* empty ok */
@@ -436,6 +476,13 @@ export default function ProfileView({ username }: Props) {
               ),
             );
             setShelfGames(shelf);
+            void enrichShelfCovers(shelf, {
+              clients: aw,
+              userId: sess.user.$id,
+              persist: true,
+            }).then((filled) => {
+              if (!cancelled) setShelfGames(filled);
+            });
           }
         } catch {
           /* empty ok */
@@ -1436,19 +1483,11 @@ export default function ProfileView({ username }: Props) {
                         return (
                           <li key={g.id} className="profile-shelf-card">
                             <div className="profile-shelf-cover" aria-hidden>
-                              <span className="profile-shelf-letter">
-                                {g.title.slice(0, 1)}
-                              </span>
-                              {g.cover_art_url ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={g.cover_art_url}
-                                  alt=""
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = "none";
-                                  }}
-                                />
-                              ) : null}
+                              <ShelfCoverThumb
+                                url={g.cover_art_url}
+                                title={g.title}
+                                withLetterClass
+                              />
                               <span className="profile-shelf-console">
                                 {shortConsoleBadge(g.console_system)}
                               </span>
@@ -1685,12 +1724,10 @@ export default function ProfileView({ username }: Props) {
                           {favoriteShelf.map((g) => (
                             <li key={`fav-${g.id}`} className="profile-game-card">
                               <div className="profile-game-cover" aria-hidden>
-                                {g.cover_art_url ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img src={g.cover_art_url} alt="" />
-                                ) : (
-                                  <span>{g.title.slice(0, 1)}</span>
-                                )}
+                                <ShelfCoverThumb
+                                  url={g.cover_art_url}
+                                  title={g.title}
+                                />
                               </div>
                               <div>
                                 <p className="profile-game-title">{g.title}</p>
@@ -1727,12 +1764,10 @@ export default function ProfileView({ username }: Props) {
                               className="profile-game-card"
                             >
                               <div className="profile-game-cover" aria-hidden>
-                                {g.cover_art_url ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img src={g.cover_art_url} alt="" />
-                                ) : (
-                                  <span>{g.title.slice(0, 1)}</span>
-                                )}
+                                <ShelfCoverThumb
+                                  url={g.cover_art_url}
+                                  title={g.title}
+                                />
                               </div>
                               <div>
                                 <p className="profile-game-title">{g.title}</p>

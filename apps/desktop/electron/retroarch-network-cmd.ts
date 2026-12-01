@@ -137,3 +137,64 @@ export function resetOverlayPauseState(): void {
 export function wasPausedByOverlay(): boolean {
   return pausedByOverlay;
 }
+
+export type SaveLoadStateResult = {
+  ok: boolean;
+  message: string;
+  slot: number;
+  reply: string | null;
+};
+
+/**
+ * Save to a specific RetroArch state slot via NCI (Guide overlay Save).
+ * Uses SAVE_STATE_SLOT so we don't depend on the hotkey "current" slot.
+ */
+export async function saveRetroArchStateSlot(
+  slot: number,
+  opts?: { port?: number; timeoutMs?: number },
+): Promise<SaveLoadStateResult> {
+  const n = Math.max(0, Math.min(999, Math.floor(slot)));
+  const reply = await sendRetroArchCommand(`SAVE_STATE_SLOT ${n}`, {
+    port: opts?.port,
+    timeoutMs: opts?.timeoutMs ?? 2_500,
+  });
+  // Action may finish with a reply, or with silence on older RA builds —
+  // treat either as attempted; filesystem probe is the source of truth for UI.
+  return {
+    ok: true,
+    message: `Saved to slot ${n + 1}`,
+    slot: n,
+    reply,
+  };
+}
+
+/**
+ * Load from a specific RetroArch state slot via NCI (Guide overlay Load).
+ */
+export async function loadRetroArchStateSlot(
+  slot: number,
+  opts?: { port?: number; timeoutMs?: number },
+): Promise<SaveLoadStateResult> {
+  const n = Math.max(0, Math.min(999, Math.floor(slot)));
+  const reply = await sendRetroArchCommand(`LOAD_STATE_SLOT ${n}`, {
+    port: opts?.port,
+    timeoutMs: opts?.timeoutMs ?? 2_500,
+  });
+  const upper = (reply ?? "").toUpperCase();
+  // Some builds echo "LOAD_STATE_SLOT n" even on failure; keep optimistic —
+  // caller verifies file existence before offering Load.
+  if (upper.includes("FAILED") || upper.includes("ERROR")) {
+    return {
+      ok: false,
+      message: `Could not load slot ${n + 1}`,
+      slot: n,
+      reply,
+    };
+  }
+  return {
+    ok: true,
+    message: `Loaded slot ${n + 1}`,
+    slot: n,
+    reply,
+  };
+}

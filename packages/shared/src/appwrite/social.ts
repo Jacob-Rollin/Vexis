@@ -22,6 +22,10 @@ import type {
 } from "../types";
 import { resolveAvatarSrc } from "../avatars/resolveAvatarSrc";
 import {
+  httpsArtUrl,
+  normalizeMediaUrls,
+} from "../roms/gameMetadata";
+import {
   DEFAULT_NETPLAY_PORT,
   DEFAULT_NETPLAY_RELAY,
   defaultNetplayMode,
@@ -306,7 +310,7 @@ function mapGame(doc: Models.Document): GameLibraryEntry {
     id: d.$id,
     title: String(d.title ?? ""),
     console_system: String(d.console_system ?? ""),
-    cover_art_url: d.cover_art_url ?? null,
+    cover_art_url: httpsArtUrl(d.cover_art_url),
     ra_game_id: typeof d.ra_game_id === "number" ? d.ra_game_id : null,
     created_at: d.$createdAt,
   };
@@ -330,14 +334,8 @@ function mapUserGame(doc: Models.Document): UserGame {
       typeof d.console_system === "string" && d.console_system.trim()
         ? d.console_system.trim()
         : null,
-    cover_art_url:
-      typeof d.cover_art_url === "string" && d.cover_art_url.trim()
-        ? d.cover_art_url.trim()
-        : null,
-    banner_art_url:
-      typeof d.banner_art_url === "string" && d.banner_art_url.trim()
-        ? d.banner_art_url.trim()
-        : null,
+    cover_art_url: httpsArtUrl(d.cover_art_url),
+    banner_art_url: httpsArtUrl(d.banner_art_url),
     custom_cover_override: Boolean(d.custom_cover_override),
     developer:
       typeof d.developer === "string" && d.developer.trim()
@@ -355,9 +353,7 @@ function mapUserGame(doc: Models.Document): UserGame {
         ? d.description.trim()
         : null,
     screenshot_urls: Array.isArray(d.screenshot_urls)
-      ? d.screenshot_urls
-          .filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u))
-          .slice(0, 8)
+      ? normalizeMediaUrls(d.screenshot_urls, 8)
       : null,
     play_seconds:
       typeof d.play_seconds === "number" && Number.isFinite(d.play_seconds)
@@ -1479,10 +1475,12 @@ export async function upsertUserGame(
     patch.console_system = String(input.consoleSystem).slice(0, 64);
   }
   if (input.coverArtUrl !== undefined && input.coverArtUrl !== null) {
-    patch.cover_art_url = String(input.coverArtUrl).slice(0, 2048);
+    const cover = httpsArtUrl(input.coverArtUrl);
+    if (cover) patch.cover_art_url = cover;
   }
   if (input.bannerArtUrl !== undefined && input.bannerArtUrl !== null) {
-    patch.banner_art_url = String(input.bannerArtUrl).slice(0, 2048);
+    const banner = httpsArtUrl(input.bannerArtUrl);
+    if (banner) patch.banner_art_url = banner;
   }
   if (input.customCoverOverride !== undefined) {
     patch.custom_cover_override = Boolean(input.customCoverOverride);
@@ -1503,10 +1501,7 @@ export async function upsertUserGame(
     patch.description = String(input.description).slice(0, 4096);
   }
   if (input.screenshotUrls !== undefined && input.screenshotUrls !== null) {
-    patch.screenshot_urls = input.screenshotUrls
-      .filter((u) => typeof u === "string" && /^https?:\/\//i.test(u))
-      .map((u) => u.slice(0, 2048))
-      .slice(0, 8);
+    patch.screenshot_urls = normalizeMediaUrls(input.screenshotUrls, 8);
   }
   if (
     typeof input.playSecondsAdd === "number" &&
@@ -1577,10 +1572,12 @@ export async function upsertUserGame(
     createPayload.console_system = String(input.consoleSystem).slice(0, 64);
   }
   if (input.coverArtUrl) {
-    createPayload.cover_art_url = String(input.coverArtUrl).slice(0, 2048);
+    const cover = httpsArtUrl(input.coverArtUrl);
+    if (cover) createPayload.cover_art_url = cover;
   }
   if (input.bannerArtUrl) {
-    createPayload.banner_art_url = String(input.bannerArtUrl).slice(0, 2048);
+    const banner = httpsArtUrl(input.bannerArtUrl);
+    if (banner) createPayload.banner_art_url = banner;
   }
   if (input.customCoverOverride !== undefined) {
     createPayload.custom_cover_override = Boolean(input.customCoverOverride);
@@ -1597,10 +1594,10 @@ export async function upsertUserGame(
     createPayload.description = String(input.description).slice(0, 4096);
   }
   if (input.screenshotUrls?.length) {
-    createPayload.screenshot_urls = input.screenshotUrls
-      .filter((u) => typeof u === "string" && /^https?:\/\//i.test(u))
-      .map((u) => u.slice(0, 2048))
-      .slice(0, 8);
+    createPayload.screenshot_urls = normalizeMediaUrls(
+      input.screenshotUrls,
+      8,
+    );
   }
 
   try {
@@ -1700,9 +1697,11 @@ export async function listUserGameShelf(
       id: row.game_id,
       title,
       console_system: game?.console_system || row.console_system || "",
-      cover_art_url: game?.cover_art_url || row.cover_art_url || null,
+      cover_art_url: httpsArtUrl(
+        game?.cover_art_url || row.cover_art_url || null,
+      ),
       ra_game_id: game?.ra_game_id ?? row.ra_game_id ?? null,
-      banner_art_url: row.banner_art_url ?? null,
+      banner_art_url: httpsArtUrl(row.banner_art_url),
       favorite: row.favorite,
       last_played_at: row.last_played_at,
       play_seconds: row.play_seconds,

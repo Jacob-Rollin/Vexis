@@ -4,6 +4,8 @@ import {
   emptyGameMetadata,
   gameMetadataQuery,
   gameMetadataUrl,
+  httpsArtUrl,
+  isPublicHttpsUrl,
   normalizeMediaUrls,
   raMediaUrl,
 } from "./gameMetadata.ts";
@@ -81,5 +83,21 @@ describe("gameMetadata helpers", () => {
         "https://cdn.example/shot.png",
       ],
     );
+  });
+
+  it("httpsArtUrl heals RA paths and rejects local schemes", () => {
+    assert.equal(
+      httpsArtUrl("/Images/box.png"),
+      "https://media.retroachievements.org/Images/box.png",
+    );
+    assert.equal(
+      httpsArtUrl("https://cdn2.steamgriddb.com/grid/x.png"),
+      "https://cdn2.steamgriddb.com/grid/x.png",
+    );
+    assert.equal(httpsArtUrl("vexis-art://local/abc"), null);
+    assert.equal(httpsArtUrl("file:///tmp/cover.png"), null);
+    assert.equal(httpsArtUrl(""), null);
+    assert.equal(isPublicHttpsUrl("/Images/box.png"), true);
+    assert.equal(isPublicHttpsUrl("vexis-art://local/abc"), false);
   });
 });

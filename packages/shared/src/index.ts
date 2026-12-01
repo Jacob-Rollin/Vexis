@@ -282,6 +282,8 @@ export {
   emptyGameMetadata,
   gameMetadataQuery,
   gameMetadataUrl,
+  httpsArtUrl,
+  isPublicHttpsUrl,
   normalizeMediaUrls,
   raMediaUrl,
   raSiteUrl,
