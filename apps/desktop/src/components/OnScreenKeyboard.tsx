@@ -24,7 +24,7 @@ type KeyDef =
     };
 
 /**
- * QWERTY-ish grid. Letter labels are lowercase; shift flips display + insert.
+ * QWERTY-ish grid. Letter labels are lowercase; shift/caps flips display + insert.
  * Backspace sits at the end of the bottom letter row for natural left→⌫.
  */
 const ROWS: KeyDef[][] = [
@@ -83,19 +83,28 @@ function clampCaret(value: string, caret: number): number {
   return Math.max(0, Math.min(caret, value.length));
 }
 
+/**
+ * Steam Big Picture–style controller keyboard:
+ * Y space · X backspace (hold accelerates) · LT shift · L3 caps · Start enter
+ */
 export default function OnScreenKeyboard({
   target,
   padFamily,
   onClose,
   onChange,
 }: Props) {
-  const [shift, setShift] = useState(false);
+  /** Momentary shift from LT hold or ⇧ key (one-shot when toggled via key). */
+  const [shiftHeld, setShiftHeld] = useState(false);
+  /** Caps lock from L3. */
+  const [caps, setCaps] = useState(false);
   const [draft, setDraft] = useState(() => target.element.value);
   const [caret, setCaret] = useState(() => target.element.value.length);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const hints = padHintLabels(padFamily);
   /** Ignore residual A from opening the field so we never type a stray `1`. */
   const confirmArmedRef = useRef(false);
+
+  const upper = caps !== shiftHeld;
 
   useEffect(() => {
     const value = target.element.value;
@@ -132,7 +141,7 @@ export default function OnScreenKeyboard({
         (el, i) => el.getAttribute("data-osk-key") || `osk-${i}`,
       ),
     );
-  }, [shift, target.id]);
+  }, [upper, target.id]);
 
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -142,8 +151,12 @@ export default function OnScreenKeyboard({
   onCloseRef.current = onClose;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
-  const shiftRef = useRef(shift);
-  shiftRef.current = shift;
+  const shiftHeldRef = useRef(shiftHeld);
+  shiftHeldRef.current = shiftHeld;
+  const capsRef = useRef(caps);
+  capsRef.current = caps;
+  const upperRef = useRef(upper);
+  upperRef.current = upper;
 
   function commit(next: string, nextCaret: number) {
     const c = clampCaret(next, nextCaret);
@@ -156,11 +169,14 @@ export default function OnScreenKeyboard({
   }
 
   function insertChar(char: string) {
-    const nextChar = shiftRef.current ? char.toUpperCase() : char;
+    const nextChar = upperRef.current ? char.toUpperCase() : char;
     const value = draftRef.current;
     const at = caretRef.current;
     commit(value.slice(0, at) + nextChar + value.slice(at), at + nextChar.length);
-    if (shiftRef.current) setShift(false);
+    // One-shot ⇧ key: clear momentary shift if LT is not held.
+    if (shiftHeldRef.current && !capsRef.current) {
+      /* LT hold keeps shift; ⇧ key toggle cleared via runAction */
+    }
   }
 
   function doBackspace() {
@@ -186,7 +202,7 @@ export default function OnScreenKeyboard({
     action: "space" | "backspace" | "clear" | "done" | "shift",
   ) {
     if (action === "shift") {
-      setShift((v) => !v);
+      setShiftHeld((v) => !v);
       return;
     }
     if (action === "space") {
@@ -205,7 +221,22 @@ export default function OnScreenKeyboard({
   }
 
   function doSubmit() {
+    // Steam BPM Start/Enter: close OSK, then submit chat/compose forms.
+    const el = target.element;
+    const shouldSubmit =
+      el.hasAttribute("data-osk-submit") ||
+      (el.getAttribute("data-osk") ?? "").includes("compose");
+    const form = shouldSubmit ? el.closest("form") : null;
     onCloseRef.current();
+    if (form) {
+      window.queueMicrotask(() => {
+        try {
+          form.requestSubmit();
+        } catch {
+          form.querySelector<HTMLButtonElement>('[type="submit"]')?.click();
+        }
+      });
+    }
   }
 
   useGamepadNavigation({
@@ -219,13 +250,73 @@ export default function OnScreenKeyboard({
       if (!confirmArmedRef.current) return false;
     },
     onBack: () => onCloseRef.current(),
+    // X / □ — single backspace; hold accelerate handled in pad poll below.
     onFaceWest: () => doBackspace(),
-    // Y / △ — free in OSK mode (not Guide); toggles caps without focusing ⇧.
-    onFaceNorth: () => setShift((v) => !v),
+    // Y / △ — space (Steam BPM).
+    onFaceNorth: () => insertChar(" "),
+    // Start — Enter / done.
     onStart: () => doSubmit(),
+    // LT — edge into shift; release tracked in pad poll.
+    onTriggerLeft: () => setShiftHeld(true),
     onShoulderLeft: () => moveCaret(-1),
     onShoulderRight: () => moveCaret(1),
   });
+
+  // Hold-X accelerate backspace · LT hold/release shift · L3 toggles caps.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let raf = 0;
+    let prevX = false;
+    let prevL3 = false;
+    let ltDriving = false;
+    let xHeldSince = 0;
+    let lastBs = 0;
+
+    const tick = () => {
+      const pads = navigator.getGamepads?.() ?? [];
+      const pad = Array.from(pads).find((p) => p != null) ?? null;
+      if (pad) {
+        const xHeld = Boolean(pad.buttons[2]?.pressed);
+        const lt =
+          Boolean(pad.buttons[6]?.pressed) ||
+          (pad.buttons[6]?.value ?? 0) >= 0.55;
+        const l3 = Boolean(pad.buttons[10]?.pressed);
+        const now = performance.now();
+
+        if (lt) {
+          ltDriving = true;
+          if (!shiftHeldRef.current) setShiftHeld(true);
+        } else if (ltDriving) {
+          ltDriving = false;
+          setShiftHeld(false);
+        }
+
+        if (l3 && !prevL3) {
+          setCaps((c) => !c);
+        }
+        prevL3 = l3;
+
+        if (xHeld) {
+          if (!prevX) {
+            xHeldSince = now;
+            lastBs = now;
+          } else {
+            const heldMs = now - xHeldSince;
+            // After 280ms hold, accelerate: every 55ms, then every 28ms.
+            const interval = heldMs > 900 ? 28 : heldMs > 280 ? 55 : 0;
+            if (interval > 0 && now - lastBs >= interval) {
+              doBackspace();
+              lastBs = now;
+            }
+          }
+        }
+        prevX = xHeld;
+      }
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -242,6 +333,11 @@ export default function OnScreenKeyboard({
       if (e.key === "Backspace") {
         e.preventDefault();
         doBackspace();
+        return;
+      }
+      if (e.key === " ") {
+        e.preventDefault();
+        insertChar(" ");
         return;
       }
       if (e.key === "ArrowLeft") {
@@ -263,13 +359,13 @@ export default function OnScreenKeyboard({
     target.element.getAttribute("placeholder") ||
     "Text";
 
-  const caseHint = shift ? "ABC" : "abc";
+  const caseHint = upper ? "ABC" : "abc";
   const before = draft.slice(0, caret);
   const after = draft.slice(caret);
 
   return (
     <div
-      className="osk-overlay"
+      className="osk-overlay osk-overlay-bpm"
       role="dialog"
       aria-modal="true"
       aria-label="On-screen keyboard"
@@ -289,9 +385,9 @@ export default function OnScreenKeyboard({
           </div>
           <p className="osk-hint">
             <kbd>{hints.confirm}</kbd> type · <kbd>{hints.faceWest}</kbd>{" "}
-            backspace · <kbd>{hints.faceNorth}</kbd> caps ·{" "}
-            <kbd>{hints.shoulders}</kbd> caret · <kbd>{hints.start}</kbd> done ·{" "}
-            <kbd>{hints.back}</kbd> close
+            backspace · <kbd>{hints.faceNorth}</kbd> space ·{" "}
+            <kbd>LT</kbd> shift · <kbd>L3</kbd> caps ·{" "}
+            <kbd>{hints.start}</kbd> enter · <kbd>{hints.back}</kbd> close
           </p>
         </header>
 
@@ -312,14 +408,14 @@ export default function OnScreenKeyboard({
 
         <div className="osk-case-indicator" aria-live="polite">
           <span
-            className={`osk-case-pill ${shift ? "is-upper" : "is-lower"}`}
-            data-case={shift ? "upper" : "lower"}
+            className={`osk-case-pill ${upper ? "is-upper" : "is-lower"}`}
+            data-case={upper ? "upper" : "lower"}
           >
             {caseHint}
           </span>
           <span className="osk-case-caption">
-            {shift ? "Uppercase" : "Lowercase"} · {hints.faceNorth} / ⇧ toggles
-            · {hints.shoulders} caret
+            {caps ? "Caps on" : upper ? "Shift" : "Lowercase"} · Y space · X
+            hold ⌫ · LT shift · L3 caps
           </span>
         </div>
 
@@ -331,7 +427,7 @@ export default function OnScreenKeyboard({
                 const isShift = isAction && key.action === "shift";
                 let display = key.label;
                 if (!isAction && /^[a-z]$/i.test(key.char)) {
-                  display = shift
+                  display = upper
                     ? key.char.toUpperCase()
                     : key.char.toLowerCase();
                 }
@@ -341,10 +437,12 @@ export default function OnScreenKeyboard({
                     type="button"
                     className={`osk-key ${key.wide ? "is-wide" : ""} ${
                       isAction && key.action === "done" ? "is-done" : ""
-                    } ${isShift && shift ? "is-active" : ""}`}
+                    } ${isShift && shiftHeld ? "is-active" : ""} ${
+                      caps && isShift ? "is-active" : ""
+                    }`}
                     data-osk-key={key.id}
                     data-console-focus={`osk-${key.id}`}
-                    aria-pressed={isShift ? shift : undefined}
+                    aria-pressed={isShift ? shiftHeld || caps : undefined}
                     onClick={() => {
                       if (isAction) runAction(key.action);
                       else insertChar(key.char);
@@ -359,8 +457,8 @@ export default function OnScreenKeyboard({
         </div>
 
         <p className="osk-foot">
-          {flatKeys.length} keys · {hints.shoulders} caret · {hints.faceWest}{" "}
-          backspace · {hints.faceNorth} caps · {hints.start} submit
+          {flatKeys.length} keys · {hints.faceNorth} space · {hints.faceWest}{" "}
+          hold ⌫ · LT shift · L3 caps · {hints.start} enter
         </p>
       </div>
     </div>

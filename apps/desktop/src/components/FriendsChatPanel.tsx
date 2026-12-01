@@ -72,7 +72,7 @@ type Props = {
   tab: FriendsPanelTab;
   onTabChange: (tab: FriendsPanelTab) => void;
   onOpenChat?: (peerUserId: string, label: string) => void;
-  onOpenProfile?: (peerUserId: string) => void;
+  onOpenProfile?: (peerUserId: string, label: string) => void;
   onFriendsCount?: (count: number) => void;
   notifications: ShellNotification[];
   onNotificationsOpened?: () => void;
@@ -94,6 +94,8 @@ type Props = {
   onMedalUnlock?: (medalId: string) => void;
   /** Options popup open request from shell Start button. */
   optionsRequestKey?: number;
+  /** Bump from shell B to dismiss Options / Quick Chat without leaving Friends. */
+  overlayDismissKey?: number;
   /** Report focus context for footer prompts. */
   onFocusContextChange?: (ctx: FriendsFocusContext) => void;
   /** Deep-link a peer into the chat pane (e.g. from Message action). */
@@ -126,6 +128,7 @@ export default function FriendsChatPanel({
   onOpenGame,
   onMedalUnlock,
   optionsRequestKey = 0,
+  overlayDismissKey = 0,
   onFocusContextChange,
   initialPeerId = null,
   initialPeerLabel = null,
@@ -216,12 +219,29 @@ export default function FriendsChatPanel({
     if (open && tab === "notifications") onNotificationsOpenedRef.current?.();
   }, [open, tab]);
 
-  // Shell Start / Options → open friend options when a peer is selected.
+  // Shell Start / Options → open friend options only on a *new* Start press.
+  // Do NOT re-open when LT/RT returns to the Friends sub-tab, focus restores,
+  // or selectedPeer is still set from an earlier A confirm.
+  const lastOptionsKeyRef = useRef(0);
   useEffect(() => {
     if (!open || !optionsRequestKey) return;
+    if (optionsRequestKey === lastOptionsKeyRef.current) return;
+    lastOptionsKeyRef.current = optionsRequestKey;
     if (!selectedPeer || tab !== "friends") return;
     setOptionsOpen(true);
   }, [optionsRequestKey, open, selectedPeer, tab]);
+
+  // Leaving Friends sub-tab must never leave Options hanging / auto-reopen.
+  useEffect(() => {
+    if (tab !== "friends") setOptionsOpen(false);
+  }, [tab]);
+
+  // Shell B while Options / Quick Chat open → dismiss overlay only.
+  useEffect(() => {
+    if (!open || !overlayDismissKey) return;
+    setOptionsOpen(false);
+    setQuickChatOpen(false);
+  }, [overlayDismissKey, open]);
 
   // Deep-link peer from shell (Message / notification) — once per peer id.
   const linkedPeerRef = useRef<string | null>(null);
@@ -328,6 +348,14 @@ export default function FriendsChatPanel({
     setDraft("");
     setNotice(null);
     setChatFocused(true);
+    // Fill right chat pane and land focus on compose (Steam BPM select → chat).
+    window.requestAnimationFrame(() => {
+      panelRef.current
+        ?.querySelector<HTMLElement>(
+          '[data-console-focus="friends-chat-compose"]',
+        )
+        ?.focus();
+    });
   }, []);
 
   async function onAdd(e: FormEvent) {
@@ -446,7 +474,7 @@ export default function FriendsChatPanel({
     }
     if (action === "profile") {
       setOptionsOpen(false);
-      onOpenProfile?.(selectedPeer.id);
+      onOpenProfile?.(selectedPeer.id, selectedPeer.label);
       return;
     }
     if (action === "remove") {
@@ -723,9 +751,8 @@ export default function FriendsChatPanel({
                             ) : null}
                             <button
                               type="button"
-                              className="console-ghost-btn console-focusable"
-                              data-console-focus={`friends-panel-chat-${row.friendship.id}`}
-                              tabIndex={0}
+                              className="console-ghost-btn"
+                              tabIndex={-1}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 selectFriend(row);
@@ -807,7 +834,11 @@ export default function FriendsChatPanel({
                   })
                 )}
               </div>
-              <form className="chat-compose friends-bpm-compose" onSubmit={onComposeSubmit}>
+              <form
+                className="chat-compose friends-bpm-compose"
+                onSubmit={onComposeSubmit}
+                data-friends-compose="true"
+              >
                 <input
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
@@ -817,12 +848,19 @@ export default function FriendsChatPanel({
                   className="console-focusable"
                   data-console-focus="friends-chat-compose"
                   data-osk="friends-chat-compose"
+                  data-osk-submit="true"
                   tabIndex={0}
                   onFocus={() => setChatFocused(true)}
                 />
+                {/*
+                  Keep Send in the spatial graph even when the draft is empty.
+                  Never `disabled={!draft.trim()}` — that drops it from pad
+                  harvest so D-pad Right from compose can never reach it.
+                  Empty drafts are rejected in sendMessage / onComposeSubmit.
+                */}
                 <button
                   type="submit"
-                  className="console-cta console-focusable"
+                  className="console-cta console-focusable friends-bpm-send"
                   disabled={actionBusy}
                   data-console-focus="friends-chat-send"
                   tabIndex={0}
