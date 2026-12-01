@@ -9,10 +9,12 @@ ROMs almost never embed developer / year / synopsis or cover art. Vexis matches 
 | 1 | Sidecar image / `.nfo` / `.txt` | Same basename as the ROM, or `cover.png` / `game.nfo` in the folder |
 | 2 | **Change Cover** (manual) | Sets `customCoverOverride` — **auto-scan never replaces** local cover |
 | 3 | Cloudflare Worker `/api/game-metadata` | RA Web API + SteamGridDB + Libretro; platform secrets Worker-only |
-| 4 | Libretro thumbnails (GitHub raw) | Desktop offline fallback: `Named_Boxarts` (≈ **3:4**) + `Named_Titles` (hero) |
-| 5 | RetroAchievements soft MD5 | Unauthenticated `dorequest.php?r=gameid&m=` → `raGameId` |
+| 4 | Libretro thumbnails (GitHub raw) | Desktop offline fallback: `Named_Boxarts` (≈ **3:4**) + `Named_Titles` (hero) + `Named_Snaps` (screenshots) |
+| 5 | RetroAchievements soft MD5 **or title** | Unauthenticated hash → `raGameId`; Worker also maps `system`/`extension` → console + `API_GetGameList` title match when secrets are set |
 | 6 | Local hash index | `%APPDATA%/Vexis/metadata/hash-index.json` — OpenVGDB / libretro DAT–shaped |
 | 7 | Stub | Empty bundled index — no network required |
+
+Worker enrichment fills `developer` / `publisher` / `genre` / `year` / `raGameId` from RA `API_GetGameExtended` once an id is known (hash, query param, or title match). Screenshots come from RA `ImageIngame`, extra SteamGridDB heroes (SGDB has no screenshots API), then Libretro `Named_Snaps`. `description` stays null unless a future source provides synopsis text.
 
 ## Worker secrets (Jacob)
 
