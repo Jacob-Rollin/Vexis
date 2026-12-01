@@ -24,3 +24,18 @@ export function formatRelative(iso: string | null | undefined): string {
   if (days < 14) return `${days}d ago`;
   return new Date(t).toLocaleDateString();
 }
+
+/** Absolute local date+time for `title` tooltips on relative stamps. */
+export function formatAbsolute(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  try {
+    return new Date(t).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  } catch {
+    return new Date(t).toLocaleString();
+  }
+}

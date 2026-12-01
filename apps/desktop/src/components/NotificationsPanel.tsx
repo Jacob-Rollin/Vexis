@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { formatSocialError } from "@retro-gaming/shared";
-import type { ShellNotification } from "../lib/notifications";
+import {
+  formatSocialError,
+  MedalBadge,
+  medalById,
+} from "@retro-gaming/shared";
+import { formatAbsolute, formatRelative } from "../lib/format";
+import {
+  medalIdFromNotification,
+  type ShellNotification,
+} from "../lib/notifications";
 
 type Props = {
   open: boolean;
@@ -24,6 +32,7 @@ type Props = {
 
 const KIND_LABEL: Record<ShellNotification["kind"], string> = {
   friend_request: "Friends",
+  friendship: "Friends",
   chat: "Chat",
   invite: "Invite",
   medal: "Medal",
@@ -85,7 +94,9 @@ export default function NotificationsPanel({
     try {
       await onRespondFriendRequest(friendshipId, status);
     } catch (err) {
-      setActionError(formatSocialError(err, "Could not update request"));
+      setActionError(
+        formatSocialError(err, "Could not update request"),
+      );
     } finally {
       setBusyId(null);
     }
@@ -102,7 +113,9 @@ export default function NotificationsPanel({
     try {
       await onRespondSessionInvite(inviteId, action, sessionId);
     } catch (err) {
-      setActionError(formatSocialError(err, "Could not update invite"));
+      setActionError(
+        formatSocialError(err, "Could not update invite"),
+      );
     } finally {
       setBusyId(null);
     }
@@ -128,8 +141,9 @@ export default function NotificationsPanel({
         <nav className="notifications-icon-rail" aria-label="Quick access">
           <button
             type="button"
-            className="notifications-rail-btn is-active"
+            className="notifications-rail-btn is-active console-focusable"
             data-console-focus="notifications-rail-bell"
+            tabIndex={0}
             aria-current="page"
             title="Notifications"
           >
@@ -138,8 +152,9 @@ export default function NotificationsPanel({
           {onOpenFriends ? (
             <button
               type="button"
-              className="notifications-rail-btn"
+              className="notifications-rail-btn console-focusable"
               data-console-focus="notifications-rail-friends"
+              tabIndex={0}
               title="Friends & Chat"
               onClick={onOpenFriends}
             >
@@ -153,8 +168,9 @@ export default function NotificationsPanel({
             <h2>Notifications</h2>
             <button
               type="button"
-              className="settings-close is-pointer-visible"
+              className="settings-close is-pointer-visible console-focusable"
               data-console-focus="notifications-close"
+              tabIndex={0}
               aria-label="Close notifications"
               onClick={onClose}
             >
@@ -170,8 +186,8 @@ export default function NotificationsPanel({
 
           {items.length === 0 ? (
             <p className="notifications-panel-empty">
-              You&apos;re all caught up. Friend requests, chats, invites, and
-              Medal unlocks show here.
+              You&apos;re all caught up. Friend requests, new friendships,
+              chats, invites, and Medal unlocks show here.
             </p>
           ) : (
             <ul className="notifications-list is-side">
@@ -186,21 +202,51 @@ export default function NotificationsPanel({
                   item.kind === "invite" &&
                   Boolean(inviteId) &&
                   Boolean(onRespondSessionInvite);
+                const medalId = medalIdFromNotification(item);
+                const medal = medalId ? medalById(medalId) : undefined;
+                const absolute = formatAbsolute(item.createdAt);
                 return (
                   <li key={item.id} className="notifications-item">
-                    <span className="notifications-item-kind">
-                      {KIND_LABEL[item.kind]}
-                    </span>
-                    <span className="notifications-item-title">
-                      {item.title}
-                    </span>
-                    <span className="notifications-item-body">{item.body}</span>
+                    <div className="notifications-item-top">
+                      {item.kind === "medal" && medal ? (
+                        <MedalBadge
+                          medalId={medal.id}
+                          iconName={medal.icon_name}
+                          tier={medal.tier}
+                          size={20}
+                          className="notifications-item-medal"
+                        />
+                      ) : null}
+                      <div className="notifications-item-copy">
+                        <div className="notifications-item-meta">
+                          <span className="notifications-item-kind">
+                            {KIND_LABEL[item.kind]}
+                          </span>
+                          {item.createdAt ? (
+                            <time
+                              className="notifications-item-time"
+                              dateTime={item.createdAt}
+                              title={absolute || undefined}
+                            >
+                              {formatRelative(item.createdAt)}
+                            </time>
+                          ) : null}
+                        </div>
+                        <span className="notifications-item-title">
+                          {item.title}
+                        </span>
+                        <span className="notifications-item-body">
+                          {item.body}
+                        </span>
+                      </div>
+                    </div>
                     {canRespond && friendshipId ? (
                       <div className="notifications-item-actions">
                         <button
                           type="button"
-                          className="console-cta notifications-accept"
+                          className="console-cta notifications-accept console-focusable"
                           data-console-focus={`notifications-accept-${friendshipId}`}
+                          tabIndex={0}
                           disabled={busyId === friendshipId}
                           onClick={() =>
                             void respond(friendshipId, "accepted")
@@ -210,8 +256,9 @@ export default function NotificationsPanel({
                         </button>
                         <button
                           type="button"
-                          className="console-ghost-btn notifications-deny"
+                          className="console-ghost-btn notifications-deny console-focusable"
                           data-console-focus={`notifications-deny-${friendshipId}`}
+                          tabIndex={0}
                           disabled={busyId === friendshipId}
                           onClick={() => void respond(friendshipId, "blocked")}
                         >
@@ -223,8 +270,9 @@ export default function NotificationsPanel({
                       <div className="notifications-item-actions">
                         <button
                           type="button"
-                          className="console-cta notifications-accept"
+                          className="console-cta notifications-accept console-focusable"
                           data-console-focus={`notifications-invite-accept-${inviteId}`}
+                          tabIndex={0}
                           disabled={busyId === inviteId}
                           onClick={() =>
                             void respondInvite(
@@ -238,8 +286,9 @@ export default function NotificationsPanel({
                         </button>
                         <button
                           type="button"
-                          className="console-ghost-btn notifications-deny"
+                          className="console-ghost-btn notifications-deny console-focusable"
                           data-console-focus={`notifications-invite-decline-${inviteId}`}
+                          tabIndex={0}
                           disabled={busyId === inviteId}
                           onClick={() =>
                             void respondInvite(

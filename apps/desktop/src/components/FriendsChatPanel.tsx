@@ -9,6 +9,8 @@ import {
   cancelFriendRequest,
   formatSocialError,
   listFriends,
+  MedalBadge,
+  medalById,
   respondToFriendRequest,
   sendFriendRequest,
   type AuthSession,
@@ -16,8 +18,13 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { displayAvatarSrc } from "../lib/avatars";
+import { formatAbsolute, formatRelative } from "../lib/format";
 import { listFavorites } from "../lib/favorites";
-import type { ShellNotification } from "../lib/notifications";
+import {
+  medalIdFromNotification,
+  notifyFriendshipAccepted,
+  type ShellNotification,
+} from "../lib/notifications";
 
 export type FriendsPanelTab =
   | "notifications"
@@ -189,6 +196,10 @@ export default function FriendsChatPanel({
     friendshipId: string,
     status: "accepted" | "blocked",
   ) {
+    const peerName =
+      rows.find((r) => r.friendship.id === friendshipId)?.peer?.display_name ||
+      rows.find((r) => r.friendship.id === friendshipId)?.peer?.username ||
+      "your friend";
     setBusy(true);
     setError(null);
     try {
@@ -198,6 +209,9 @@ export default function FriendsChatPanel({
         const clients = getAppwrite();
         if (!clients) return;
         await respondToFriendRequest(clients, friendshipId, status);
+        if (status === "accepted") {
+          notifyFriendshipAccepted(userId, peerName, friendshipId);
+        }
         onNotificationsRefresh?.();
       }
       await refresh();
@@ -272,8 +286,9 @@ export default function FriendsChatPanel({
           </div>
           <button
             type="button"
-            className="friends-chat-close"
+            className="friends-chat-close console-focusable"
             data-console-focus="friends-panel-close"
+            tabIndex={0}
             onClick={onClose}
           >
             Close
@@ -285,8 +300,9 @@ export default function FriendsChatPanel({
             <button
               key={t.id}
               type="button"
-              className={`friends-chat-tab ${tab === t.id ? "is-active" : ""}`}
+              className={`friends-chat-tab console-focusable ${tab === t.id ? "is-active" : ""}`}
               data-console-focus={`friends-tab-${t.id}`}
+              tabIndex={0}
               aria-current={tab === t.id ? "page" : undefined}
               onClick={() => onTabChange(t.id)}
             >
@@ -327,8 +343,10 @@ export default function FriendsChatPanel({
                     minLength={3}
                     required
                     aria-label="Invite friend by username"
+                    className="console-focusable"
                     data-console-focus="friends-panel-add"
                     data-osk="friends-panel-add"
+                    tabIndex={0}
                   />
                 </label>
                 <button
@@ -369,9 +387,10 @@ export default function FriendsChatPanel({
                         <div className="friends-chat-actions">
                           <button
                             type="button"
-                            className="console-cta"
+                            className="console-cta console-focusable"
                             disabled={busy}
                             data-console-focus={`friends-panel-accept-${row.friendship.id}`}
+                            tabIndex={0}
                             onClick={() =>
                               onRespond(row.friendship.id, "accepted")
                             }
@@ -380,9 +399,10 @@ export default function FriendsChatPanel({
                           </button>
                           <button
                             type="button"
-                            className="console-ghost-btn"
+                            className="console-ghost-btn console-focusable"
                             disabled={busy}
                             data-console-focus={`friends-panel-block-${row.friendship.id}`}
+                            tabIndex={0}
                             onClick={() =>
                               onRespond(row.friendship.id, "blocked")
                             }
@@ -407,9 +427,10 @@ export default function FriendsChatPanel({
                           <span className="friends-chat-pending">Pending</span>
                           <button
                             type="button"
-                            className="console-ghost-btn"
+                            className="console-ghost-btn console-focusable"
                             disabled={busy}
                             data-console-focus={`friends-panel-cancel-${row.friendship.id}`}
+                            tabIndex={0}
                             onClick={() => void onCancel(row.friendship.id)}
                           >
                             Cancel
@@ -454,9 +475,10 @@ export default function FriendsChatPanel({
                             {activeSessionId && onInviteToSession ? (
                               <button
                                 type="button"
-                                className="console-cta"
+                                className="console-cta console-focusable"
                                 disabled={busy}
                                 data-console-focus={`friends-panel-invite-game-${row.friendship.id}`}
+                                tabIndex={0}
                                 onClick={() => {
                                   setBusy(true);
                                   setError(null);
@@ -475,8 +497,9 @@ export default function FriendsChatPanel({
                             ) : null}
                             <button
                               type="button"
-                              className="console-ghost-btn"
+                              className="console-ghost-btn console-focusable"
                               data-console-focus={`friends-panel-chat-${row.friendship.id}`}
+                              tabIndex={0}
                               onClick={() => onOpenChat(row.peerUserId, label)}
                             >
                               Message
@@ -517,10 +540,24 @@ export default function FriendsChatPanel({
 
 const KIND_LABEL: Record<ShellNotification["kind"], string> = {
   friend_request: "Friends",
+  friendship: "Friends",
   chat: "Chat",
   invite: "Invite",
   medal: "Medal",
 };
+
+function NotificationTime({ createdAt }: { createdAt: string }) {
+  const absolute = formatAbsolute(createdAt);
+  return (
+    <time
+      className="friends-chat-notify-time"
+      dateTime={createdAt}
+      title={absolute || undefined}
+    >
+      {formatRelative(createdAt)}
+    </time>
+  );
+}
 
 function NotificationsBody({
   items,
@@ -545,7 +582,8 @@ function NotificationsBody({
       <div className="console-empty friends-chat-empty">
         <p className="font-display text-lg">You're all caught up</p>
         <p className="mt-2 text-sm text-console-muted">
-          Friend requests, chats, and party invites will land here.
+          Friend requests, new friendships, chats, party invites, and Medal
+          unlocks land here.
         </p>
       </div>
     );
@@ -565,41 +603,62 @@ function NotificationsBody({
           item.kind === "invite" &&
           Boolean(inviteId) &&
           Boolean(onRespondInvite);
+        const medalId = medalIdFromNotification(item);
+        const medal = medalId ? medalById(medalId) : undefined;
 
         return (
           <li key={item.id} className="friends-chat-notify-item">
             <div
-              className="friends-chat-notify-row"
-              data-console-focus={
-                canRespondFriend || canRespondInvite
-                  ? undefined
-                  : `friends-notify-${item.id}`
-              }
-              tabIndex={canRespondFriend || canRespondInvite ? undefined : 0}
+              className={`friends-chat-notify-row${item.kind === "medal" ? " has-medal" : ""}`}
             >
-              <span className="friends-chat-notify-kind">
-                {KIND_LABEL[item.kind]}
-              </span>
-              <span className="friends-chat-notify-title">{item.title}</span>
-              {item.body ? (
-                <span className="friends-chat-notify-body">{item.body}</span>
-              ) : null}
+              <div className="friends-chat-notify-top">
+                {item.kind === "medal" && medal ? (
+                  <MedalBadge
+                    medalId={medal.id}
+                    iconName={medal.icon_name}
+                    tier={medal.tier}
+                    size={22}
+                    className="friends-chat-notify-medal"
+                  />
+                ) : null}
+                <div className="friends-chat-notify-copy">
+                  <div className="friends-chat-notify-meta">
+                    <span className="friends-chat-notify-kind">
+                      {KIND_LABEL[item.kind]}
+                    </span>
+                    {item.createdAt ? (
+                      <NotificationTime createdAt={item.createdAt} />
+                    ) : null}
+                  </div>
+                  <span className="friends-chat-notify-title">{item.title}</span>
+                  {item.body ? (
+                    <span className="friends-chat-notify-body">{item.body}</span>
+                  ) : null}
+                </div>
+              </div>
+              {/*
+                Passive rows (medals / friendship / chat) stay visible but are
+                NOT pad targets — full-width medal cards stole Down from
+                Accept/Deny. Only interactive controls enter the spatial graph.
+              */}
               {canRespondFriend && friendshipId ? (
                 <div className="friends-chat-notify-actions">
                   <button
                     type="button"
-                    className="console-cta"
+                    className="console-cta console-focusable"
                     disabled={busy}
                     data-console-focus={`friends-notify-accept-${friendshipId}`}
+                    tabIndex={0}
                     onClick={() => void onRespond(friendshipId, "accepted")}
                   >
                     Accept
                   </button>
                   <button
                     type="button"
-                    className="console-ghost-btn"
+                    className="console-ghost-btn console-focusable"
                     disabled={busy}
                     data-console-focus={`friends-notify-deny-${friendshipId}`}
+                    tabIndex={0}
                     onClick={() => void onRespond(friendshipId, "blocked")}
                   >
                     Deny
@@ -610,9 +669,10 @@ function NotificationsBody({
                 <div className="friends-chat-notify-actions">
                   <button
                     type="button"
-                    className="console-cta"
+                    className="console-cta console-focusable"
                     disabled={busy}
                     data-console-focus={`friends-notify-invite-accept-${inviteId}`}
+                    tabIndex={0}
                     onClick={() =>
                       void onRespondInvite(
                         inviteId,
@@ -625,9 +685,10 @@ function NotificationsBody({
                   </button>
                   <button
                     type="button"
-                    className="console-ghost-btn"
+                    className="console-ghost-btn console-focusable"
                     disabled={busy}
                     data-console-focus={`friends-notify-invite-decline-${inviteId}`}
+                    tabIndex={0}
                     onClick={() =>
                       void onRespondInvite(
                         inviteId,
@@ -675,8 +736,9 @@ function GamesListBody({
         <li key={g.id}>
           <button
             type="button"
-            className="friends-chat-game-row"
+            className="friends-chat-game-row console-focusable"
             data-console-focus={`${focusPrefix}-${g.id}`}
+            tabIndex={0}
             onClick={() => onOpenGame?.(g.id)}
           >
             <span className="friends-chat-game-cover" aria-hidden>

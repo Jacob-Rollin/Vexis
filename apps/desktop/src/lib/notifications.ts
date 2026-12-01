@@ -2,6 +2,7 @@
 
 export type NotificationKind =
   | "friend_request"
+  | "friendship"
   | "chat"
   | "invite"
   | "medal";
@@ -18,6 +19,8 @@ export type ShellNotification = {
   sessionInviteId?: string;
   /** `game_sessions` id for invite / deep-link join. */
   sessionId?: string;
+  /** Catalog medal id — set for `medal` unlock rows (icon lookup). */
+  medalId?: string;
 };
 
 const SEEN_KEY = (userId: string) => `vexis.notifications.seen.${userId}`;
@@ -57,6 +60,40 @@ export function pushLocalNotification(
   };
   const prev = listLocalNotifications(userId).filter((n) => n.id !== next.id);
   writeJson(LOCAL_KEY(userId), [next, ...prev].slice(0, 40));
+}
+
+/** Notify the local inbox that two users are now friends (after Accept). */
+export function notifyFriendshipAccepted(
+  userId: string,
+  peerName: string,
+  friendshipId: string,
+): void {
+  pushLocalNotification(userId, {
+    id: `friendship-${friendshipId}`,
+    kind: "friendship",
+    title: "New friend",
+    body: `You and ${peerName} are now friends`,
+    friendshipId,
+  });
+  window.dispatchEvent(new Event("vexis:notifications"));
+}
+
+/**
+ * Resolve catalog medal id from a notification — prefers explicit `medalId`,
+ * then parses `medal-${id}-${timestamp}` ids written by MedalRuntime.
+ */
+export function medalIdFromNotification(
+  item: Pick<ShellNotification, "kind" | "id" | "medalId">,
+): string | null {
+  if (item.medalId) return item.medalId;
+  if (item.kind !== "medal") return null;
+  if (!item.id.startsWith("medal-")) return null;
+  const rest = item.id.slice("medal-".length);
+  const lastDash = rest.lastIndexOf("-");
+  if (lastDash <= 0) return null;
+  const maybeTs = rest.slice(lastDash + 1);
+  if (!/^\d+$/.test(maybeTs)) return null;
+  return rest.slice(0, lastDash);
 }
 
 export function getSeenNotificationIds(userId: string): Set<string> {

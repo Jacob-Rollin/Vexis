@@ -12,6 +12,7 @@ import {
 import { getAppwrite } from "../lib/appwrite";
 import { displayAvatarSrc } from "../lib/avatars";
 import { copyText, formatGamertag } from "../lib/identity";
+import { notifyFriendshipAccepted } from "../lib/notifications";
 
 type Props = {
   session: AuthSession;
@@ -93,11 +94,18 @@ export default function FriendsRail({
   ) {
     const clients = getAppwrite();
     if (!clients) return;
+    const peerName =
+      rows.find((r) => r.friendship.id === friendshipId)?.peer?.display_name ||
+      rows.find((r) => r.friendship.id === friendshipId)?.peer?.username ||
+      "your friend";
     setBusy(true);
     try {
       await respondToFriendRequest(clients, friendshipId, status);
+      if (status === "accepted") {
+        notifyFriendshipAccepted(userId, peerName, friendshipId);
+        onMedalUnlock?.("sys_first_friend");
+      }
       await refresh();
-      if (status === "accepted") onMedalUnlock?.("sys_first_friend");
     } finally {
       setBusy(false);
     }
@@ -162,8 +170,9 @@ export default function FriendsRail({
         {!overlay && <h2>Friends</h2>}
         <button
           type="button"
-          className="friends-rail-id"
+          className="friends-rail-id console-focusable"
           data-console-focus="friends-copy-id"
+          tabIndex={0}
           onClick={() => void copyId()}
           title="Copy Vexis ID"
         >
@@ -180,13 +189,16 @@ export default function FriendsRail({
           required
           disabled={busy}
           aria-label="Add friend by username"
+          className="console-focusable"
           data-console-focus="friends-add-input"
           data-osk="friends-add"
+          tabIndex={0}
         />
         <button
           type="submit"
-          className="console-cta friends-rail-add-btn"
+          className="console-cta friends-rail-add-btn console-focusable"
           data-console-focus="friends-add-submit"
+          tabIndex={0}
           disabled={busy}
         >
           +
@@ -200,8 +212,10 @@ export default function FriendsRail({
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search friends"
           aria-label="Search friends"
+          className="console-focusable"
           data-console-focus="friends-search"
           data-osk="friends-search"
+          tabIndex={0}
         />
       </label>
 
@@ -224,7 +238,9 @@ export default function FriendsRail({
                     <div className="friends-rail-actions">
                       <button
                         type="button"
+                        className="console-focusable"
                         data-console-focus={`friends-accept-${row.friendship.id}`}
+                        tabIndex={0}
                         onClick={() => onRespond(row.friendship.id, "accepted")}
                         disabled={busy}
                       >
@@ -232,7 +248,9 @@ export default function FriendsRail({
                       </button>
                       <button
                         type="button"
+                        className="console-focusable"
                         data-console-focus={`friends-block-${row.friendship.id}`}
+                        tabIndex={0}
                         onClick={() => onRespond(row.friendship.id, "blocked")}
                         disabled={busy}
                       >
@@ -263,7 +281,9 @@ export default function FriendsRail({
                       <span className="friends-rail-status">Pending</span>
                       <button
                         type="button"
+                        className="console-focusable"
                         data-console-focus={`friends-cancel-${row.friendship.id}`}
+                        tabIndex={0}
                         onClick={() => void onCancel(row.friendship.id)}
                         disabled={busy}
                       >
@@ -342,8 +362,9 @@ function FriendRowButton({
   return (
     <button
       type="button"
-      className="friends-rail-row is-button"
+      className="friends-rail-row is-button console-focusable"
       data-console-focus={`friends-row-${row.friendship.id}`}
+      tabIndex={0}
       onClick={() => onOpenChat(row.peerUserId, name)}
     >
       <FriendAvatar row={row} name={name} />

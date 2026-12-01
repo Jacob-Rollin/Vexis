@@ -10,6 +10,7 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { displayAvatarSrc } from "../lib/avatars";
+import { notifyFriendshipAccepted } from "../lib/notifications";
 
 type Props = {
   session: AuthSession;
@@ -82,9 +83,16 @@ export default function FriendsScreen({
   ) {
     const clients = getAppwrite();
     if (!clients) return;
+    const peerName =
+      rows.find((r) => r.friendship.id === friendshipId)?.peer?.display_name ||
+      rows.find((r) => r.friendship.id === friendshipId)?.peer?.username ||
+      "your friend";
     setBusy(true);
     try {
       await respondToFriendRequest(clients, friendshipId, status);
+      if (status === "accepted") {
+        notifyFriendshipAccepted(userId, peerName, friendshipId);
+      }
       await refresh();
     } catch (err) {
       setError(formatErr(err));
@@ -147,8 +155,10 @@ export default function FriendsScreen({
             minLength={3}
             required
             aria-label="Invite friend by username"
+            className="console-focusable"
             data-console-focus="friends-screen-add"
             data-osk="friends-screen-add"
+            tabIndex={0}
           />
         </label>
         <button
@@ -185,18 +195,20 @@ export default function FriendsScreen({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    className="console-cta"
+                    className="console-cta console-focusable"
                     disabled={busy}
                     data-console-focus={`friends-accept-${row.friendship.id}`}
+                    tabIndex={0}
                     onClick={() => onRespond(row.friendship.id, "accepted")}
                   >
                     Accept
                   </button>
                   <button
                     type="button"
-                    className="console-ghost-btn"
+                    className="console-ghost-btn console-focusable"
                     disabled={busy}
                     data-console-focus={`friends-block-${row.friendship.id}`}
+                    tabIndex={0}
                     onClick={() => onRespond(row.friendship.id, "blocked")}
                   >
                     Deny
@@ -219,9 +231,10 @@ export default function FriendsScreen({
                   <span className="text-xs text-console-dim">Pending</span>
                   <button
                     type="button"
-                    className="console-ghost-btn"
+                    className="console-ghost-btn console-focusable"
                     disabled={busy}
                     data-console-focus={`friends-cancel-${row.friendship.id}`}
+                    tabIndex={0}
                     onClick={() => void onCancel(row.friendship.id)}
                   >
                     Cancel
@@ -255,8 +268,9 @@ export default function FriendsScreen({
                 trailing={
                   <button
                     type="button"
-                    className="console-ghost-btn"
+                    className="console-ghost-btn console-focusable"
                     data-console-focus={`friends-chat-${row.friendship.id}`}
+                    tabIndex={0}
                     onClick={() => onOpenChat(row.peerUserId, label)}
                   >
                     Message

@@ -36,6 +36,7 @@ import {
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
 import { joinGameSession } from "./lib/netplayJoin";
+import { notifyFriendshipAccepted } from "./lib/notifications";
 import { syncPlayedToCloud } from "./lib/userGamesSync";
 import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
@@ -400,7 +401,21 @@ export default function ConsoleShell({
     const mo = new MutationObserver(() => {
       setFocusTick((n) => n + 1);
     });
-    mo.observe(root, { childList: true, subtree: true });
+    // Attribute changes matter: Chat Send enables after typing, Accept/Deny
+    // busy toggles, etc. Without this, D-pad never re-harvests those controls.
+    mo.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        "disabled",
+        "aria-disabled",
+        "tabindex",
+        "hidden",
+        "class",
+        "data-console-focus",
+      ],
+    });
     return () => mo.disconnect();
   }, []);
 
@@ -1687,18 +1702,28 @@ export default function ConsoleShell({
           const clients = getAppwrite();
           if (!clients) throw new Error("Appwrite is not configured.");
           await respondToFriendRequest(clients, friendshipId, status);
-          await notifications.refresh();
           if (status === "accepted") {
             try {
               const rows = await listFriends(clients, session.user.$id);
               setFriendsCount(
                 rows.filter((r) => r.friendship.status === "accepted").length,
               );
+              const peer = rows.find((r) => r.friendship.id === friendshipId);
+              const peerName =
+                peer?.peer?.display_name ||
+                peer?.peer?.username ||
+                "your friend";
+              notifyFriendshipAccepted(
+                session.user.$id,
+                peerName,
+                friendshipId,
+              );
             } catch {
               /* best-effort */
             }
             awardMedal("sys_first_friend");
           }
+          await notifications.refresh();
           playUiSfx("confirm");
           setHint(
             status === "accepted" ? "Friend request accepted" : "Request denied",
