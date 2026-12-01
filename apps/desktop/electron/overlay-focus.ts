@@ -1,11 +1,15 @@
 /**
  * Steal OS foreground for the Guide overlay (Windows) so Chromium Gamepad
  * sees the pad. Avoid focusing the main Vexis shell — that leaked Start+Select
- * into shell LB/RB tab changes and other apps.
+ * into shell LB/RB tab changes and other apps (often on another monitor).
+ *
+ * Multi-monitor: resolve the RetroArch HWND bounds so the overlay can sit on
+ * the same display as the game, then return focus to that HWND on resume.
  */
 
 import { BrowserWindow } from "electron";
 import { spawn } from "node:child_process";
+import type { Rect } from "./display-match";
 
 function hwndFromNativeHandle(buf: Buffer): string | null {
   try {
@@ -21,8 +25,62 @@ function hwndFromNativeHandle(buf: Buffer): string | null {
   return null;
 }
 
+function runPowerShell(script: string): Promise<string> {
+  return new Promise((resolve) => {
+    if (process.platform !== "win32") {
+      resolve("");
+      return;
+    }
+    let out = "";
+    let settled = false;
+    const finish = (value: string) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    try {
+      const child = spawn(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          script,
+        ],
+        { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] },
+      );
+      const timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          /* ignore */
+        }
+        finish(out);
+      }, 1200);
+      child.stdout?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => {
+        out += chunk;
+      });
+      child.on("error", () => {
+        clearTimeout(timer);
+        finish("");
+      });
+      child.on("close", () => {
+        clearTimeout(timer);
+        finish(out);
+      });
+    } catch {
+      finish("");
+    }
+  });
+}
+
 /**
  * Best-effort Win32 SetForegroundWindow on an Electron BrowserWindow.
+ * Uses AllowSetForegroundWindow so we can reclaim from RetroArch / Game Bar
+ * without yanking unrelated apps on another monitor into the foreground.
  * No-op on non-Windows or if the HWND cannot be read.
  */
 export function forceForegroundWindow(win: BrowserWindow | null | undefined): void {
@@ -65,9 +123,12 @@ public static class VexisFg {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
   [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);
   [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
   const int SW_RESTORE = 9;
+  const int ASFW_ANY = -1;
   public static void Focus(IntPtr h) {
+    AllowSetForegroundWindow(ASFW_ANY);
     if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
     IntPtr fg = GetForegroundWindow();
     uint fgPid; uint fgTid = GetWindowThreadProcessId(fg, out fgPid);
@@ -103,7 +164,7 @@ public static class VexisFg {
 
 /**
  * Focus RetroArch (or any tracked PID) so pad returns to the game after
- * overlay resume — without raising the Vexis shell.
+ * overlay resume — without raising the Vexis shell or other-monitor apps.
  */
 export function focusProcessWindows(pid: number): void {
   if (process.platform !== "win32" || !pid) return;
@@ -115,23 +176,34 @@ using System;
 using System.Runtime.InteropServices;
 public static class VexisFocusPid {
   public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);
   const int SW_RESTORE = 9;
+  const int ASFW_ANY = -1;
   public static bool Focus(uint pid) {
     IntPtr found = IntPtr.Zero;
+    int bestArea = -1;
     EnumWindows((h, l) => {
       uint wpid;
       GetWindowThreadProcessId(h, out wpid);
-      if (wpid == pid && IsWindowVisible(h)) { found = h; return false; }
+      if (wpid != pid || !IsWindowVisible(h)) return true;
+      RECT r;
+      if (!GetWindowRect(h, out r)) return true;
+      int area = (r.Right - r.Left) * (r.Bottom - r.Top);
+      if (area > bestArea) { bestArea = area; found = h; }
       return true;
     }, IntPtr.Zero);
     if (found == IntPtr.Zero) return false;
+    AllowSetForegroundWindow(ASFW_ANY);
     if (IsIconic(found)) ShowWindow(found, SW_RESTORE);
     BringWindowToTop(found);
     return SetForegroundWindow(found);
@@ -158,4 +230,79 @@ public static class VexisFocusPid {
   } catch {
     /* ignore */
   }
+}
+
+export type ProcessWindowInfo = {
+  bounds: Rect;
+  hwnd: string;
+};
+
+/**
+ * Resolve the largest visible top-level window for a PID (RetroArch game surface).
+ * Used to place the Guide overlay on the correct multi-monitor display.
+ */
+export async function getProcessWindowBounds(
+  pid: number,
+): Promise<ProcessWindowInfo | null> {
+  if (process.platform !== "win32" || !pid) return null;
+
+  const script = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class VexisWinBounds {
+  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  public static string Largest(uint pid) {
+    IntPtr best = IntPtr.Zero;
+    int bestArea = -1;
+    RECT bestR = new RECT();
+    EnumWindows((h, l) => {
+      uint wpid;
+      GetWindowThreadProcessId(h, out wpid);
+      if (wpid != pid || !IsWindowVisible(h) || IsIconic(h)) return true;
+      RECT r;
+      if (!GetWindowRect(h, out r)) return true;
+      int w = r.Right - r.Left;
+      int ht = r.Bottom - r.Top;
+      if (w < 64 || ht < 64) return true;
+      int area = w * ht;
+      if (area > bestArea) {
+        bestArea = area;
+        best = h;
+        bestR = r;
+      }
+      return true;
+    }, IntPtr.Zero);
+    if (best == IntPtr.Zero) return "";
+    return string.Format("{0}|{1}|{2}|{3}|{4}",
+      best.ToInt64(), bestR.Left, bestR.Top,
+      bestR.Right - bestR.Left, bestR.Bottom - bestR.Top);
+  }
+}
+"@
+[VexisWinBounds]::Largest([uint32]${pid})
+`;
+
+  const raw = (await runPowerShell(script)).trim();
+  if (!raw) return null;
+  const parts = raw.split("|");
+  if (parts.length < 5) return null;
+  const hwnd = parts[0]!;
+  const x = Number(parts[1]);
+  const y = Number(parts[2]);
+  const width = Number(parts[3]);
+  const height = Number(parts[4]);
+  if (![x, y, width, height].every((n) => Number.isFinite(n)) || width < 64 || height < 64) {
+    return null;
+  }
+  return { hwnd, bounds: { x, y, width, height } };
 }

@@ -21,15 +21,17 @@ export { GUIDE_EXIT } from "./seamless-session-cfg";
  * Documented ways to leave a game and return to Vexis (v1).
  *
  * Xbox Guide / PS while RetroArch is focused is often swallowed by Windows
- * Game Bar or Steam Big Picture. In-game stack (Steam-like without XInput hook):
- * 1. Start+Select / Guide / Ctrl+Shift+G → Guide overlay only (main XInput +
- *    pause RA via network_cmd; never focus the shell)
+ * Game Bar or Steam Big Picture. In-game stack (Steam-like without in-process hook):
+ * 1. Guide (primary, XInputGetStateEx) / Start+Select (fallback) / Ctrl+Shift+G
+ *    → Guide overlay on the game's monitor only (pause RA via network_cmd;
+ *    never focus the shell or other-monitor apps)
  * 2. F12 inside RetroArch (appendconfig) → emergency process exit
  * 3. On any tracked process exit → restore fullscreen + clearPresence
  * 4. Guide / Y / Start+Select while shell focused → System menu
  * 5. guide-ownership.ts — shell reclaim only when not emulating
  *
- * Residual: no exclusive Guide capture API; disable Steam BPM Guide + Game Bar.
+ * Residual: true exclusive Guide needs driver/Steam Input; we implement the
+ * strongest practical path. Disable Steam BPM Guide + Game Bar for best results.
  */
 
 export type SeamlessAppendOptions = {

@@ -1,16 +1,19 @@
 /**
  * Steam/Discord-style always-on-top Guide overlay over borderless RetroArch.
  *
- * Uses a dedicated frameless BrowserWindow covering the display bounds
- * (not workArea) so the taskbar stays hidden during play. Main Vexis shell
- * stays unfocused during play so Start+Select cannot leak into shell LB/RB
- * tabs or other apps. If overlay creation fails, callers fall back carefully
- * without yanking OS focus to unrelated windows.
+ * Uses a dedicated frameless BrowserWindow covering the display bounds where
+ * the game is running (multi-monitor aware — not stuck on primary). Main Vexis
+ * shell stays unfocused during play so Guide / Start+Select cannot leak into
+ * shell LB/RB tabs or other apps on another monitor.
  */
 
 import { BrowserWindow, screen, app } from "electron";
 import path from "node:path";
 import { forceForegroundWindow } from "./overlay-focus";
+import {
+  pickDisplayBoundsForGameWindow,
+  type Rect,
+} from "./display-match";
 
 export type GameOverlayState = {
   gameTitle: string;
@@ -20,11 +23,16 @@ export type GameOverlayState = {
   partyHint: string | null;
 };
 
+export type GameOverlayShowOptions = {
+  /** Game window bounds (Win32 / Electron) — picks the matching display. */
+  gameWindowBounds?: Rect | null;
+};
+
 export type GameOverlayController = {
-  show: (state: GameOverlayState) => boolean;
+  show: (state: GameOverlayState, opts?: GameOverlayShowOptions) => boolean;
   hide: () => void;
   /** Toggle: hide if visible, else show. Returns whether visible after. */
-  toggle: (state: GameOverlayState) => boolean;
+  toggle: (state: GameOverlayState, opts?: GameOverlayShowOptions) => boolean;
   isVisible: () => boolean;
   updateState: (state: Partial<GameOverlayState>) => void;
   getState: () => GameOverlayState | null;
@@ -39,6 +47,54 @@ function overlayUrl(): string {
     return "http://127.0.0.1:5173/overlay.html";
   }
   return `file://${path.join(app.getAppPath(), "dist", "overlay.html")}`;
+}
+
+function resolveOverlayBounds(gameWindowBounds?: Rect | null): Rect {
+  const displays = screen.getAllDisplays().map((d) => ({
+    id: d.id,
+    bounds: {
+      x: d.bounds.x,
+      y: d.bounds.y,
+      width: d.bounds.width,
+      height: d.bounds.height,
+    },
+    scaleFactor: d.scaleFactor || 1,
+  }));
+  const primary = screen.getPrimaryDisplay();
+  const primaryLike = {
+    id: primary.id,
+    bounds: {
+      x: primary.bounds.x,
+      y: primary.bounds.y,
+      width: primary.bounds.width,
+      height: primary.bounds.height,
+    },
+    scaleFactor: primary.scaleFactor || 1,
+  };
+
+  if (gameWindowBounds) {
+    return pickDisplayBoundsForGameWindow(
+      gameWindowBounds,
+      displays,
+      primaryLike,
+    );
+  }
+
+  // No game HWND yet — prefer the display under the cursor (living-room TV
+  // often isn't primary), else primary. Never leave the overlay on a random
+  // desktop when RA is on a secondary.
+  try {
+    const cursor = screen.getCursorScreenPoint();
+    const nearest = screen.getDisplayNearestPoint(cursor);
+    return {
+      x: nearest.bounds.x,
+      y: nearest.bounds.y,
+      width: nearest.bounds.width,
+      height: nearest.bounds.height,
+    };
+  } catch {
+    return primaryLike.bounds;
+  }
 }
 
 export function createGameOverlayController(options: {
@@ -61,20 +117,16 @@ export function createGameOverlayController(options: {
     focusTimers.length = 0;
   };
 
-  const ensureWindow = (): BrowserWindow | null => {
+  const ensureWindow = (bounds: Rect): BrowserWindow | null => {
     if (disposed) return null;
     if (win && !win.isDestroyed()) return win;
 
-    const display = screen.getPrimaryDisplay();
-    // Full monitor bounds (not workArea) so taskbar is covered during play.
-    const { x, y, width, height } = display.bounds;
-
     try {
       win = new BrowserWindow({
-        x,
-        y,
-        width,
-        height,
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
         frame: false,
         transparent: true,
         backgroundColor: "#00000000",
@@ -105,7 +157,7 @@ export function createGameOverlayController(options: {
     win.setMenuBarVisibility(false);
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
-    // Never let blur during overlay lifetime refocus the shell.
+    // Never let blur during overlay lifetime refocus the shell / other apps.
     win.on("blur", () => {
       if (!visible || !win || win.isDestroyed()) return;
       setTimeout(() => {
@@ -146,15 +198,17 @@ export function createGameOverlayController(options: {
     }
   };
 
-  const showInternal = (next: GameOverlayState): boolean => {
+  const showInternal = (
+    next: GameOverlayState,
+    opts?: GameOverlayShowOptions,
+  ): boolean => {
     state = next;
-    const w = ensureWindow();
+    const bounds = resolveOverlayBounds(opts?.gameWindowBounds ?? null);
+    const w = ensureWindow(bounds);
     if (!w) return false;
 
     try {
-      const display = screen.getPrimaryDisplay();
-      const { x, y, width, height } = display.bounds;
-      w.setBounds({ x, y, width, height });
+      w.setBounds(bounds);
       w.setAlwaysOnTop(true, "screen-saver");
       w.setIgnoreMouseEvents(false);
       const wasVisible = visible;
@@ -162,8 +216,9 @@ export function createGameOverlayController(options: {
       captureInputFocus(w);
       w.webContents.send("overlay:state", next);
       clearFocusTimers();
-      // Burst focus — RetroArch windowed-fullscreen often reclaims once after show.
-      for (const ms of [40, 120, 280, 500, 900, 1400] as const) {
+      // Burst focus — RetroArch windowed-fullscreen often reclaims once after
+      // show, especially on a secondary monitor. Without this, D-pad/A are dead.
+      for (const ms of [40, 120, 280, 500, 900, 1400, 2200] as const) {
         focusTimers.push(
           setTimeout(() => {
             if (!visible || !win || win.isDestroyed() || win !== w) return;
@@ -197,20 +252,20 @@ export function createGameOverlayController(options: {
   };
 
   return {
-    show(next) {
-      return showInternal(next);
+    show(next, opts) {
+      return showInternal(next, opts);
     },
 
     hide() {
       hideInternal();
     },
 
-    toggle(next) {
+    toggle(next, opts) {
       if (visible && win && !win.isDestroyed() && win.isVisible()) {
         hideInternal();
         return false;
       }
-      return showInternal(next);
+      return showInternal(next, opts);
     },
 
     isVisible() {

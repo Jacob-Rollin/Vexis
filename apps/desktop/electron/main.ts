@@ -73,7 +73,10 @@ import {
   type GameOverlayController,
   type GameOverlayState,
 } from "./game-overlay";
-import { focusProcessWindows } from "./overlay-focus";
+import {
+  focusProcessWindows,
+  getProcessWindowBounds,
+} from "./overlay-focus";
 import {
   pauseRetroArchForOverlay,
   resumeRetroArchAfterOverlay,
@@ -320,8 +323,9 @@ function currentOverlayState(): GameOverlayState {
 
 /**
  * Steam-style Guide overlay over borderless RA.
- * MUST NOT focus the Vexis shell or other apps — that leaked Start+Select into
- * LB/RB tab changes and OS/browser focus steals. Toggle if already open.
+ * MUST NOT focus the Vexis shell or other apps — that leaked Guide / Start+Select
+ * into LB/RB tab changes and OS/browser focus steals (often on another monitor).
+ * Places the overlay on RetroArch's display. Toggle if already open.
  */
 function openInGameGuide(): void {
   if (!isEmulatorRunning()) {
@@ -332,17 +336,32 @@ function openInGameGuide(): void {
   // Suppress shell minimize reclaim while we steal focus for the overlay only.
   guideOwnership?.ignoreNextMinimize(4_000);
 
-  const state = currentOverlayState();
-  // Explicit hide/show — do not use toggle()'s boolean (false means hidden).
+  // Explicit hide — closing Guide must not touch the shell.
   if (gameOverlay?.isVisible()) {
     gameOverlay.hide();
     return;
   }
-  const ok = gameOverlay?.show(state) ?? false;
-  if (!ok) {
-    // Retry once; never restoreShell (that leaked Start+Select into shell tabs).
-    gameOverlay?.show(state);
-  }
+
+  void (async () => {
+    const state = currentOverlayState();
+    const session = getActiveEmulatorSession();
+    let gameWindowBounds: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    } | null = null;
+    if (session?.pid) {
+      const info = await getProcessWindowBounds(session.pid);
+      gameWindowBounds = info?.bounds ?? null;
+    }
+    const opts = { gameWindowBounds };
+    const ok = gameOverlay?.show(state, opts) ?? false;
+    if (!ok) {
+      // Retry once; never restoreShell (that leaked into shell tabs / other apps).
+      gameOverlay?.show(state, opts);
+    }
+  })();
 }
 
 /** Hide overlay, unpause RA, focus game — never the shell. */
@@ -550,13 +569,25 @@ function registerIpc() {
     return gameOverlay?.getState() ?? overlaySession;
   });
 
-  ipcMain.handle("overlay:show", () => {
+  ipcMain.handle("overlay:show", async () => {
     if (!isEmulatorRunning()) {
       requestOpenGuide();
       return false;
     }
     guideOwnership?.ignoreNextMinimize(4_000);
-    const ok = gameOverlay?.show(currentOverlayState()) ?? false;
+    const session = getActiveEmulatorSession();
+    let gameWindowBounds: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    } | null = null;
+    if (session?.pid) {
+      const info = await getProcessWindowBounds(session.pid);
+      gameWindowBounds = info?.bounds ?? null;
+    }
+    const ok =
+      gameOverlay?.show(currentOverlayState(), { gameWindowBounds }) ?? false;
     return ok && (gameOverlay?.isVisible() ?? false);
   });
 

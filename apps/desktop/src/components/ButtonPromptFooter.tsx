@@ -180,7 +180,7 @@ function promptsForScreen(
         left: [menu],
         right: [
           { glyph: keys.guide, label: "Guide" },
-          { glyph: "Start+Select", label: "Guide" },
+          { glyph: "Start+Select", label: "Fallback" },
           { glyph: "Ctrl+Shift+G", label: "Guide" },
         ],
       };

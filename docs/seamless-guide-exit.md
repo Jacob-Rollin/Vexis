@@ -4,15 +4,17 @@
 
 Leaving a RetroArch session should feel like staying inside Vexis: restore
 fullscreen shell focus, clear in-game presence, open the System menu when
-requested, and avoid dropping the user into Steam Big Picture.
+requested, and avoid dropping the user into Steam Big Picture or other-monitor
+apps.
 
 ## Exit to Vexis (do this)
 
 | Input | Behavior |
 | --- | --- |
-| **Guide → System → Close game** | Quits the tracked emulator (if running), clears `in_game` presence, restores Vexis fullscreen. |
-| **Ctrl+Shift+G** (global) | While playing: toggles Guide overlay over RetroArch (does not quit). Shell: opens System. |
-| **Start+Select** | Main-process chord → Guide overlay only (does **not** exit RA or focus the shell). |
+| **Guide → Close game** | Quits the tracked emulator (if running), clears `in_game` presence, restores Vexis fullscreen. |
+| **Xbox Guide / PS** (primary) | While playing: toggles Guide overlay on the **game's monitor** (does not quit). Shell: opens System. |
+| **Start+Select** (fallback) | Same overlay / System path when Guide is OS-swallowed. Leak-free — never focuses shell tabs or other apps. |
+| **Ctrl+Shift+G** (global) | While playing: toggles Guide overlay. Shell: opens System. |
 | **F12** | RetroArch keyboard emergency exit (appendconfig). |
 | **Any natural emulator exit** | Restores Vexis (`show` / `focus` / brief always-on-top / fullscreen) + clears presence. |
 
@@ -29,7 +31,7 @@ shows its error after you Cancel — Play never routes into About.
 
 | Input | Behavior |
 | --- | --- |
-| **Xbox Guide / PS** (best-effort) | Opens System. With **Vexis owns Guide** on: XInput poll + minimize reclaim fight Steam/Game Bar focus steals. |
+| **Xbox Guide / PS** (best-effort) | Opens System. With **Vexis owns Guide** on: XInputGetStateEx poll + minimize reclaim fight Steam/Game Bar focus steals. |
 | **Y / △** | Same System menu (fallback when the OS hides Guide; Library Y is Sort when that screen owns Y). |
 | **Left rail → System** | Same centered menu. |
 
@@ -38,10 +40,11 @@ shows its error after you Cancel — Play never routes into About.
 Default **on**. While Vexis is open:
 
 1. **Gamepad `buttons[16]`** — when Chromium sees Guide/PS, open System and notify main.
-2. **XInput Guide bit (Windows)** — PowerShell helper polls `xinput1_4` for `0x0400`; on edge, restore shell + open System.
-3. **Minimize reclaim** — Steam BPM often minimizes the previous app when Guide opens Big Picture; Vexis restores focus + System. **Suppressed during Play** (core download + RetroArch spawn/handoff) so a fullscreen launch is not mistaken for Guide theft.
-4. **Blur-after-Guide** — only if a Guide edge was seen in the last ~900ms (never plain Alt-Tab).
-5. **Exit restore** — on any tracked emulator exit: `restore` if minimized, `show` /
+2. **XInputGetStateEx Guide bit (Windows)** — PowerShell helper polls `xinput1_4` ordinal **#100** for `0x0400` (stock `XInputGetState` often strips Guide). Primary open/close.
+3. **Start+Select (Back+Start)** — reliable fallback chord when Guide is swallowed; same exclusive overlay path.
+4. **Minimize reclaim** — Steam BPM often minimizes the previous app when Guide opens Big Picture; Vexis restores focus + System. **Suppressed during Play** (core download + RetroArch spawn/handoff) so a fullscreen launch is not mistaken for Guide theft.
+5. **Blur-after-Guide** — only if a Guide edge was seen in the last ~900ms (never plain Alt-Tab). While emulating, reclaim opens the **overlay**, never the shell.
+6. **Exit restore** — on any tracked emulator exit: `restore` if minimized, `show` /
    `focus` / brief always-on-top, re-assert fullscreen, renderer `clearPresence`.
 
 Living-room tips (also in Settings → Controllers):
@@ -49,19 +52,27 @@ Living-room tips (also in Settings → Controllers):
 - Disable Steam **“Xbox button opens Big Picture”**
 - Disable **Steam overlay** for Vexis (game properties)
 - Turn off **Xbox Game Bar** (Windows Settings → Gaming)
-- Prefer **Start+Select** / **Ctrl+Shift+G** when Guide is OS-swallowed; **F12** emergency quit
+- Prefer **Guide**; use **Start+Select** / **Ctrl+Shift+G** when Guide is OS-swallowed; **F12** emergency quit
 
 Turn the setting **off** to restore normal minimize / ignore Guide reclaim (chords still work).
 
-## Switch profile
+## Multi-monitor
 
-**Switch profile** (System menu, Account menu, Settings → Account) returns to
-**Who's Playing** without signing out of Appwrite. The warm session tile can
-re-enter the shell without re-auth; other tiles go through sign-in.
+| Behavior | Detail |
+| --- | --- |
+| Overlay placement | Resolves RetroArch HWND bounds → picks the Electron display with max overlap (DPI-aware) → covers that monitor |
+| Focus open | Foreground only the overlay window on the game's display — never the shell or apps on the other monitor |
+| Focus close | Unpause RA + `SetForegroundWindow` on the game's HWND (largest visible window for the tracked PID) |
+| Pad | Chromium Gamepad needs the focused overlay document; focus burst + RA pause keep D-pad / A / B alive |
+
+## Acceptance (regressions that must not return)
+
+1. **No shell / other-app leaks** — Guide and Start+Select must not change shell LB/RB tabs or steal focus to browsers on another monitor.
+2. **Pad-navigable overlay every time** — D-pad Up/Down, A select, B close work without a mouse (focus capture + RA pause).
 
 ## Limits (OS / Steam)
 
-There is **no** supported exclusive Guide capture API for ordinary Win32 / Electron apps. Residual cases:
+There is **no** supported exclusive Guide capture API for ordinary Win32 / Electron apps. True exclusivity needs driver / Steam Input / in-process XInput hooks. Residual cases:
 
 | Situation | What happens | Workaround |
 | --- | --- | --- |
@@ -69,14 +80,15 @@ There is **no** supported exclusive Guide capture API for ordinary Win32 / Elect
 | **Steam overlay** for Vexis | Overlay / shift-tab can steal focus after exit | Disable overlay for Vexis in Steam game properties |
 | Windows **Game Bar** (Win+G / Xbox Game Bar) | Overlay can still appear | Settings → Gaming → Xbox Game Bar → Off |
 | Guide while **RetroArch** is focused | OS/Steam often swallow Guide before RetroArch or Vexis | **Start+Select** or **Ctrl+Shift+G** opens overlay; **F12** emergency quit |
-| Closing Steam BPM overlay alone | Does not notify Vexis | Exit the emulator (or use the chord) so the tracked PID ends |
-| Exclusive Guide capture | Not available to ordinary Electron / Win32 apps | Best-effort reclaim only; chords remain the reliable fallback |
+| Exclusive Guide capture | Not available to ordinary Electron / Win32 apps | XInputGetStateEx + overlay focus + RA pause; chords remain reliable |
+| Dual monitors + DPI mismatch | Wrong-monitor overlay if HWND lookup fails | Cursor-nearest display fallback; Start+Select still leak-free |
 
-Prefer the real reclaim stack above over relying only on the chord — the chord remains the reliable fallback.
+Prefer the reclaim + overlay stack above over relying only on the chord — the chord remains the reliable fallback.
 
 ## Implementation notes
 
-- Guide ownership: `electron/guide-ownership.ts` (minimize / XInput Guide + Start+Select / IPC).
+- Guide ownership: `electron/guide-ownership.ts` (XInputGetStateEx Guide + Start+Select / IPC).
+- Multi-monitor: `electron/display-match.ts` + `getProcessWindowBounds` in `overlay-focus.ts`.
 - In-game overlay: `electron/game-overlay.ts` + `overlay-focus.ts` (Win32 foreground) + `retroarch-network-cmd.ts` (pause/unpause).
 - Setting: `vexisOwnsGuide` in `electron/settings.ts` (Controllers toggle).
 - Launch path: RetroArch `-L` + temporary `--appendconfig` (`electron/retroarch-session.ts` / `seamless-session-cfg.ts`); no CLI `-f` when appendconfig is present; localhost `network_cmd`.
