@@ -14,6 +14,7 @@ import {
   hashRomFile,
   storeCoverImage,
   tryLibretroArtUrl,
+  tryLibretroSnapUrls,
 } from "./cover-art";
 import { fetchGameMetadataFromWorker } from "./game-metadata-client";
 import { resolveGameMetadata } from "./metadata";
@@ -658,12 +659,12 @@ export async function enrichGameMedia(
       if (workerMeta.screenshots.length > 0) {
         const healed = normalizeMediaUrls(workerMeta.screenshots, 8);
         const existing = normalizeMediaUrls(game.screenshotUrls, 8);
-        // Refresh when empty or still under the ≥3 gallery target.
-        if (healed.length > 0 && (existing.length === 0 || existing.length < 3)) {
-          patch.screenshotUrls = healed;
-        } else if (
-          healed.length > existing.length &&
-          existing.every((u, i) => u === healed[i])
+        // Prefer Worker list whenever it is longer, or local gallery is short.
+        if (
+          healed.length > 0 &&
+          (existing.length === 0 ||
+            existing.length < 3 ||
+            healed.length > existing.length)
         ) {
           patch.screenshotUrls = healed;
         }
@@ -735,6 +736,25 @@ export async function enrichGameMedia(
             const local = await cacheRemoteBanner(game.id, remoteBanner);
             patch.bannerArtUrl = local || remoteBanner;
           }
+        }
+      }
+    }
+
+    // Offline / Worker-thin fallback: pad screenshots toward ≥3 via Libretro snaps.
+    {
+      const currentShots = normalizeMediaUrls(
+        patch.screenshotUrls ?? game.screenshotUrls,
+        8,
+      );
+      if (currentShots.length < 3) {
+        const snaps = await tryLibretroSnapUrls(
+          game.title,
+          game.extension,
+          3 - currentShots.length + 1,
+        );
+        const merged = normalizeMediaUrls([...currentShots, ...snaps], 8);
+        if (merged.length > currentShots.length) {
+          patch.screenshotUrls = merged;
         }
       }
     }
