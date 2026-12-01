@@ -800,6 +800,41 @@ export async function cancelFriendRequest(
   }
 }
 
+/**
+ * Remove an accepted friendship (either party). Deletes the doc so either
+ * user can send a fresh request later.
+ */
+export async function removeFriendship(
+  clients: AppwriteClients,
+  friendshipId: string,
+  userId: string,
+): Promise<void> {
+  const doc = await clients.databases.getDocument(
+    clients.databaseId,
+    APPWRITE_COLLECTIONS.friendships,
+    friendshipId,
+  );
+  const friendship = mapFriendship(doc);
+  if (
+    friendship.requester_id !== userId &&
+    friendship.addressee_id !== userId
+  ) {
+    throw new Error("Only a party to this friendship can remove it.");
+  }
+  if (friendship.status !== "accepted") {
+    throw new Error("Only accepted friendships can be removed.");
+  }
+  try {
+    await clients.databases.deleteDocument(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.friendships,
+      friendshipId,
+    );
+  } catch (err) {
+    socialThrow(err, "Could not remove friend.");
+  }
+}
+
 export async function listDirectMessages(
   clients: AppwriteClients,
   userId: string,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { formatSocialError } from "@retro-gaming/shared";
+import { displayAvatarSrc } from "../lib/avatars";
 import type { ShellNotification } from "../lib/notifications";
 
 type Props = {
@@ -186,15 +187,43 @@ export default function NotificationsPanel({
                   item.kind === "invite" &&
                   Boolean(inviteId) &&
                   Boolean(onRespondSessionInvite);
+                const showSender =
+                  Boolean(item.fromName) ||
+                  item.kind === "chat" ||
+                  item.kind === "friend_request";
+                const senderSrc = displayAvatarSrc(item.fromAvatarUrl);
+                const senderInitial = (
+                  item.fromName ||
+                  item.title ||
+                  "?"
+                ).slice(0, 1);
                 return (
                   <li key={item.id} className="notifications-item">
-                    <span className="notifications-item-kind">
-                      {KIND_LABEL[item.kind]}
-                    </span>
-                    <span className="notifications-item-title">
-                      {item.title}
-                    </span>
-                    <span className="notifications-item-body">{item.body}</span>
+                    <div className="notifications-item-main">
+                      {showSender ? (
+                        <div
+                          className="notifications-item-avatar console-avatar"
+                          aria-hidden
+                        >
+                          {senderSrc ? (
+                            <img src={senderSrc} alt="" />
+                          ) : (
+                            <span>{senderInitial.toUpperCase()}</span>
+                          )}
+                        </div>
+                      ) : null}
+                      <div className="notifications-item-copy">
+                        <span className="notifications-item-kind">
+                          {KIND_LABEL[item.kind]}
+                        </span>
+                        <span className="notifications-item-title">
+                          {item.title}
+                        </span>
+                        <span className="notifications-item-body">
+                          {item.body}
+                        </span>
+                      </div>
+                    </div>
                     {canRespond && friendshipId ? (
                       <div className="notifications-item-actions">
                         <button

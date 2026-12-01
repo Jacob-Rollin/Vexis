@@ -135,9 +135,15 @@ function promptsForScreen(
       };
     case "friends":
       return {
-        left: [menu],
+        left: [
+          menu,
+          { glyph: keys.shoulders, label: "Tabs" },
+          { glyph: keys.triggers, label: "Sections" },
+        ],
         right: [
-          { glyph: keys.confirm, label: "Chat" },
+          { glyph: keys.start, label: "Options" },
+          { glyph: keys.faceWest, label: "Send Message" },
+          { glyph: keys.confirm, label: "Select" },
           { glyph: keys.back, label: "Back" },
         ],
       };
@@ -151,8 +157,13 @@ function promptsForScreen(
       };
     case "chat":
       return {
-        left: [menu],
+        left: [
+          menu,
+          { glyph: keys.shoulders, label: "Tabs" },
+          { glyph: keys.triggers, label: "Sections" },
+        ],
         right: [
+          { glyph: "Select", label: "Hold Quick Chat" },
           { glyph: keys.confirm, label: "Send" },
           { glyph: keys.back, label: "Back" },
         ],

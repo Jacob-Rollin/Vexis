@@ -70,6 +70,7 @@ export {
   sendFriendRequest,
   respondToFriendRequest,
   cancelFriendRequest,
+  removeFriendship,
   listDirectMessages,
   listInboxMessages,
   sendDirectMessage,

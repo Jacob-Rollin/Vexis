@@ -6,6 +6,12 @@ import {
 } from "@retro-gaming/shared";
 import { displayAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
+import {
+  DEFAULT_QUICK_CHAT_SLOTS,
+  loadQuickChatSlots,
+  saveQuickChatSlots,
+  QUICK_CHAT_SLOT_COUNT,
+} from "../lib/quickChat";
 import ControllersPanel from "../components/ControllersPanel";
 
 type DesktopSettings = {
@@ -26,7 +32,13 @@ type DetectedEmulator = {
   exists: boolean;
 };
 
-type Category = "account" | "display" | "emulator" | "library" | "controllers";
+type Category =
+  | "account"
+  | "display"
+  | "emulator"
+  | "library"
+  | "controllers"
+  | "friends";
 
 type Props = {
   open: boolean;
@@ -52,6 +64,7 @@ const CATEGORIES: { id: Category; label: string }[] = [
   { id: "emulator", label: "Emulator" },
   { id: "library", label: "Library" },
   { id: "controllers", label: "Controllers" },
+  { id: "friends", label: "Friends & Chat" },
 ];
 
 export default function SettingsScreen({
@@ -75,6 +88,9 @@ export default function SettingsScreen({
   const [notice, setNotice] = useState<string | null>(null);
   /** Close X is controller-hidden until a mouse/pen move is seen. */
   const [pointerVisible, setPointerVisible] = useState(false);
+  const [quickSlots, setQuickSlots] = useState<string[]>(() =>
+    loadQuickChatSlots(session.user.$id),
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -83,7 +99,8 @@ export default function SettingsScreen({
     setCategory(initialCategory);
     setNotice(null);
     setPointerVisible(false);
-  }, [open, initialCategory]);
+    setQuickSlots(loadQuickChatSlots(session.user.$id));
+  }, [open, initialCategory, session.user.$id]);
 
   useEffect(() => {
     if (!open) return;
@@ -546,6 +563,50 @@ export default function SettingsScreen({
                 <p className="mt-4 text-xs text-console-dim">
                   Setup complete: {settings.setupComplete ? "yes" : "no"}
                 </p>
+              </section>
+            ) : category === "friends" ? (
+              <section className="settings-block">
+                <h2>Quick Chat</h2>
+                <p className="mb-4 text-sm text-console-muted">
+                  Eight radial slots for Hold Select in Friends chat (Steam BPM
+                  style). Customize the phrases below.
+                </p>
+                <div className="settings-quick-chat-grid">
+                  {Array.from({ length: QUICK_CHAT_SLOT_COUNT }, (_, i) => (
+                    <label key={i} className="console-field">
+                      <span>Slot {i + 1}</span>
+                      <input
+                        value={quickSlots[i] ?? ""}
+                        onChange={(e) => {
+                          const next = [...quickSlots];
+                          next[i] = e.target.value;
+                          setQuickSlots(next);
+                        }}
+                        onBlur={() => {
+                          saveQuickChatSlots(session.user.$id, quickSlots);
+                          setNotice("Quick Chat slots saved.");
+                        }}
+                        maxLength={64}
+                        data-console-focus={`settings-quick-chat-${i}`}
+                        data-osk={`settings-quick-chat-${i}`}
+                        placeholder={DEFAULT_QUICK_CHAT_SLOTS[i]}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="console-ghost-btn mt-4"
+                  data-console-focus="settings-quick-chat-reset"
+                  onClick={() => {
+                    const next = [...DEFAULT_QUICK_CHAT_SLOTS];
+                    setQuickSlots(next);
+                    saveQuickChatSlots(session.user.$id, next);
+                    setNotice("Quick Chat restored to Steam defaults.");
+                  }}
+                >
+                  Reset to defaults
+                </button>
               </section>
             ) : (
               <section className="settings-block">
