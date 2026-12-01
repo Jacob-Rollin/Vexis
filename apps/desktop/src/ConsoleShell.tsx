@@ -505,6 +505,7 @@ export default function ConsoleShell({
     friendsPanelTab,
     friendsFocusCtx,
     friendsOptionsKey,
+    peerProfile,
     emulatorRunning,
     nowPlaying,
     settingsOpen,
@@ -1310,9 +1311,37 @@ export default function ConsoleShell({
       if (libraryActive) cycleLibraryFilters(1);
     },
     onStart: () => {
+      // OSK owns Start while open (Enter / send for compose fields).
       if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
         return;
-      if (friendsPageActive && friendsPanelTab === "friends") {
+      if (!friendsPageActive || friendsPanelTab !== "friends") return;
+
+      // Compose / Send / chat pane: Start submits the draft — never Options.
+      const composeEl = document.querySelector<HTMLInputElement>(
+        '[data-console-focus="friends-chat-compose"]',
+      );
+      const sendEl = document.querySelector<HTMLButtonElement>(
+        '[data-console-focus="friends-chat-send"]',
+      );
+      const composeOrSendFocused = Boolean(
+        composeEl?.classList.contains("is-focused") ||
+          sendEl?.classList.contains("is-focused") ||
+          (composeEl && document.activeElement === composeEl) ||
+          (sendEl && document.activeElement === sendEl),
+      );
+      const draftNonEmpty = Boolean(composeEl?.value.trim());
+      if (
+        friendsFocusCtx === "chat" ||
+        composeOrSendFocused ||
+        (draftNonEmpty && friendsFocusCtx !== "list")
+      ) {
+        sendEl?.click();
+        return;
+      }
+
+      // Options only from friend-list context with an explicit peer selected
+      // (A/confirm already filled chat). Never on tab focus alone.
+      if (friendsFocusCtx === "list") {
         setFriendsOptionsKey((n) => n + 1);
       }
     },

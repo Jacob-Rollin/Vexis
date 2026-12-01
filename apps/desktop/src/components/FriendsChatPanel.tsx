@@ -219,12 +219,22 @@ export default function FriendsChatPanel({
     if (open && tab === "notifications") onNotificationsOpenedRef.current?.();
   }, [open, tab]);
 
-  // Shell Start / Options → open friend options when a peer is selected.
+  // Shell Start / Options → open friend options only on a *new* Start press.
+  // Do NOT re-open when LT/RT returns to the Friends sub-tab, focus restores,
+  // or selectedPeer is still set from an earlier A confirm.
+  const lastOptionsKeyRef = useRef(0);
   useEffect(() => {
     if (!open || !optionsRequestKey) return;
+    if (optionsRequestKey === lastOptionsKeyRef.current) return;
+    lastOptionsKeyRef.current = optionsRequestKey;
     if (!selectedPeer || tab !== "friends") return;
     setOptionsOpen(true);
   }, [optionsRequestKey, open, selectedPeer, tab]);
+
+  // Leaving Friends sub-tab must never leave Options hanging / auto-reopen.
+  useEffect(() => {
+    if (tab !== "friends") setOptionsOpen(false);
+  }, [tab]);
 
   // Shell B while Options / Quick Chat open → dismiss overlay only.
   useEffect(() => {
@@ -824,7 +834,11 @@ export default function FriendsChatPanel({
                   })
                 )}
               </div>
-              <form className="chat-compose friends-bpm-compose" onSubmit={onComposeSubmit}>
+              <form
+                className="chat-compose friends-bpm-compose"
+                onSubmit={onComposeSubmit}
+                data-friends-compose="true"
+              >
                 <input
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
@@ -834,12 +848,19 @@ export default function FriendsChatPanel({
                   className="console-focusable"
                   data-console-focus="friends-chat-compose"
                   data-osk="friends-chat-compose"
+                  data-osk-submit="true"
                   tabIndex={0}
                   onFocus={() => setChatFocused(true)}
                 />
+                {/*
+                  Keep Send in the spatial graph even when the draft is empty.
+                  Never `disabled={!draft.trim()}` — that drops it from pad
+                  harvest so D-pad Right from compose can never reach it.
+                  Empty drafts are rejected in sendMessage / onComposeSubmit.
+                */}
                 <button
                   type="submit"
-                  className="console-cta console-focusable"
+                  className="console-cta console-focusable friends-bpm-send"
                   disabled={actionBusy}
                   data-console-focus="friends-chat-send"
                   tabIndex={0}

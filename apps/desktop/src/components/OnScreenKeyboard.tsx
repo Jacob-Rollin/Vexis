@@ -221,7 +221,22 @@ export default function OnScreenKeyboard({
   }
 
   function doSubmit() {
+    // Steam BPM Start/Enter: close OSK, then submit chat/compose forms.
+    const el = target.element;
+    const shouldSubmit =
+      el.hasAttribute("data-osk-submit") ||
+      (el.getAttribute("data-osk") ?? "").includes("compose");
+    const form = shouldSubmit ? el.closest("form") : null;
     onCloseRef.current();
+    if (form) {
+      window.queueMicrotask(() => {
+        try {
+          form.requestSubmit();
+        } catch {
+          form.querySelector<HTMLButtonElement>('[type="submit"]')?.click();
+        }
+      });
+    }
   }
 
   useGamepadNavigation({
