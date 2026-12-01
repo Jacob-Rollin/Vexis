@@ -14,7 +14,7 @@ ROMs almost never embed developer / year / synopsis or cover art. Vexis matches 
 | 6 | Local hash index | `%APPDATA%/Vexis/metadata/hash-index.json` — OpenVGDB / libretro DAT–shaped |
 | 7 | Stub | Empty bundled index — no network required |
 
-Worker enrichment fills `developer` / `publisher` / `genre` / `year` / `raGameId` from RA `API_GetGameExtended` once an id is known (hash, query param, or title match). Screenshots come from RA `ImageIngame`, extra SteamGridDB heroes (SGDB has no screenshots API), then Libretro `Named_Snaps`. `description` stays null unless a future source provides synopsis text.
+Worker enrichment fills `developer` / `publisher` / `genre` / `year` / `raGameId` from RA `API_GetGameExtended` once an id is known (hash, query param, or title match). When RA leaves `developer` (or other text fields) blank, the Worker fills from **Wikidata** (no extra secret; P178/P123/P136/P577), then last-resort copies `publisher` → `developer` for first-party gaps. Screenshots come from RA `ImageIngame`, extra SteamGridDB heroes (SGDB has no screenshots API), then Libretro `Named_Snaps`. `description` stays null for now (TGDB/IGDB later — needs Jacob’s pick + usually a new Worker secret).
 
 ## Worker secrets (Jacob)
 

@@ -18,6 +18,7 @@ import {
   resolveRaConsoleId,
   type RaListGame,
 } from "./raLookup";
+import { fetchWikidataMeta } from "./wikidata";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -30,7 +31,7 @@ export interface Env {
 const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
 const UA = "Vexis/1.0 (worker; personal-library-metadata)";
 /** Bump when enrichment shape / sources change so stale KV misses refresh. */
-const CACHE_KEY_VERSION = "gm:v2";
+const CACHE_KEY_VERSION = "gm:v3";
 
 const LIBRETRO_REPO: Record<string, string> = {
   ".nes": "Nintendo_-_Nintendo_Entertainment_System",
@@ -621,6 +622,41 @@ async function handleGameMetadata(
   // If filtering removed everything (e.g. only RA title image == banner), keep RA in-game/raw.
   if (!result.screenshots.length) {
     result.screenshots = mergeScreenshotUrls(raShots, sgdbShots, libretroShots);
+  }
+
+  // RA often leaves Developer blank (SM64). Wikidata P178 needs no CF secret.
+  // SGDB has no developer field; TheGamesDB would need a new Worker secret (skipped).
+  if (
+    title &&
+    (!result.developer || !result.publisher || !result.genre || !result.year)
+  ) {
+    const wd = await fetchWikidataMeta(title, system, extension, UA);
+    if (wd) {
+      let used = false;
+      if (!result.developer && wd.developer) {
+        result.developer = wd.developer;
+        used = true;
+      }
+      if (!result.publisher && wd.publisher) {
+        result.publisher = wd.publisher;
+        used = true;
+      }
+      if (!result.genre && wd.genre) {
+        result.genre = wd.genre;
+        used = true;
+      }
+      if (!result.year && wd.year) {
+        result.year = wd.year;
+        used = true;
+      }
+      if (used) sources.push("wikidata");
+    }
+  }
+
+  // Last resort: first-party titles often only list publisher on RA.
+  if (!result.developer && result.publisher) {
+    result.developer = result.publisher;
+    sources.push("publisher-as-developer");
   }
 
   result.sources = sources;
