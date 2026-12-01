@@ -21,6 +21,8 @@ export type LibraryFilterId = "all" | "recent" | string;
 type Props = {
   games: LocalGame[];
   onOpenGame: (game: LocalGame) => void;
+  /** Rescan watched folders — no Explorer. */
+  onRefreshGames: () => void;
   onAddFolder: () => void;
   onAddFiles: () => void;
   busy?: boolean;
@@ -83,6 +85,7 @@ export function cycleLibraryFilter(
 export default function LibraryScreen({
   games,
   onOpenGame,
+  onRefreshGames,
   onAddFolder,
   onAddFiles,
   busy,
@@ -192,6 +195,16 @@ export default function LibraryScreen({
             </label>
             <button
               type="button"
+              className="console-ghost-btn"
+              data-console-focus="library-refresh-games"
+              onClick={onRefreshGames}
+              disabled={busy}
+              title="Rescan watched folders for new ROMs"
+            >
+              Refresh games
+            </button>
+            <button
+              type="button"
               className="console-cta"
               data-console-focus="library-add-games"
               onClick={onAddFolder}
@@ -264,11 +277,22 @@ export default function LibraryScreen({
             </p>
             <p className="mt-2 text-sm text-console-muted">
               {games.length === 0
-                ? "Add a folder of files you own — Settings → Library, or Add games here."
+                ? "Drop ROMs into a watched folder, then Refresh games — or Add games here."
                 : filterId === "recent"
                   ? "Play a title to populate Recently played."
                   : "Try another search or system filter."}
             </p>
+            {games.length === 0 ? (
+              <button
+                type="button"
+                className="console-ghost-btn mt-4"
+                data-console-focus="library-refresh-empty"
+                onClick={onRefreshGames}
+                disabled={busy}
+              >
+                Refresh games
+              </button>
+            ) : null}
           </div>
         ) : (
           <div className="library-grid is-bpm is-xbox-covers">

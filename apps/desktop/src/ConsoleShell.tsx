@@ -862,6 +862,32 @@ export default function ConsoleShell({
     }
   }, []);
 
+  /** Rescan watched library folders — no Explorer / file picker. */
+  const refreshGames = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await window.retroConsole?.library?.rescan?.();
+      if (!result) {
+        setHint("Refresh unavailable");
+        return;
+      }
+      setGames(result.games);
+      if (result.foldersScanned === 0) {
+        setHint("No watched folders — Add games first");
+      } else if (result.added > 0) {
+        setHint(
+          `Library updated · +${result.added} from ${result.foldersScanned} folder${result.foldersScanned === 1 ? "" : "s"}`,
+        );
+      } else {
+        setHint(
+          `Library up to date · scanned ${result.foldersScanned} folder${result.foldersScanned === 1 ? "" : "s"}`,
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
   const onGuideMenuSelect = useCallback(
     (id: GuideMenuId) => {
       setGuideMenuOpen(false);
@@ -1590,6 +1616,7 @@ export default function ConsoleShell({
             <LibraryScreen
               games={games}
               onOpenGame={openGame}
+              onRefreshGames={() => void refreshGames()}
               onAddFolder={() => void addFolder()}
               onAddFiles={() => void addFiles()}
               busy={busy}
@@ -1720,6 +1747,10 @@ export default function ConsoleShell({
             else playUiSfx("back");
           })();
         }}
+        onRefreshGames={() => {
+          closeSystemMenu();
+          void refreshGames();
+        }}
         onSwitchProfile={() => void switchProfileFromSystem()}
         onQuitApp={() => void quitAppFromSystem()}
       />
@@ -1758,6 +1789,7 @@ export default function ConsoleShell({
         initialCategory={settingsCategory}
         onMedalUnlock={awardMedal}
         onAddGames={() => void addFolder()}
+        onRefreshGames={() => void refreshGames()}
         onSwitchProfile={() => void switchProfileFromSystem()}
       />
 

@@ -15,6 +15,8 @@ type Props = {
   onCloseGame: () => void;
   onInviteFriends?: () => void;
   onPassController?: () => void;
+  /** Secondary: rescan watched library folders (primary is Library header). */
+  onRefreshGames?: () => void;
   onSwitchProfile: () => void;
   onQuitApp: () => void;
 };
@@ -46,6 +48,7 @@ export default function SystemPowerMenu({
   onCloseGame,
   onInviteFriends,
   onPassController,
+  onRefreshGames,
   onSwitchProfile,
   onQuitApp,
 }: Props) {
@@ -316,6 +319,20 @@ export default function SystemPowerMenu({
                   {uiMuted ? "Sounds are muted" : "SFX + ambient pad"}
                 </span>
               </button>
+
+              {onRefreshGames ? (
+                <button
+                  type="button"
+                  className="system-power-item"
+                  data-console-focus="system-refresh-games"
+                  onClick={onRefreshGames}
+                >
+                  <span className="system-power-item-label">Refresh games</span>
+                  <span className="system-power-item-meta">
+                    Rescan watched folders · no Explorer
+                  </span>
+                </button>
+              ) : null}
 
               <div className="system-power-rule" aria-hidden />
 

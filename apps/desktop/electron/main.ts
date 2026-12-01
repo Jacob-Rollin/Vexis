@@ -16,6 +16,7 @@ import {
   registerCoverArtScheme,
 } from "./cover-art";
 import {
+  rescanLibraryFolders,
   stopLibraryFolderWatches,
   syncLibraryFolderWatches,
 } from "./folder-watch";
@@ -573,6 +574,9 @@ function registerIpc() {
   });
 
   ipcMain.handle("library:list", (): LocalGame[] => loadLibrary());
+
+  /** Rescan watched library folders — no Explorer / file picker. */
+  ipcMain.handle("library:rescan", () => rescanLibraryFolders());
 
   ipcMain.handle("library:pick-folder", async () => {
     if (!mainWindow) return { cancelled: true as const };

@@ -256,6 +256,12 @@ contextBridge.exposeInMainWorld("retroConsole", {
   },
   library: {
     list: () => ipcRenderer.invoke("library:list") as Promise<LocalGame[]>,
+    rescan: () =>
+      ipcRenderer.invoke("library:rescan") as Promise<{
+        games: LocalGame[];
+        added: number;
+        foldersScanned: number;
+      }>,
     pickFolder: () =>
       ipcRenderer.invoke("library:pick-folder") as Promise<
         | { cancelled: true }

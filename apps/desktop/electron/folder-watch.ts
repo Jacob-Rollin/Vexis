@@ -81,6 +81,41 @@ function watchOne(folder: string): void {
   }
 }
 
+export type RescanResult = {
+  games: ReturnType<typeof loadLibrary>;
+  added: number;
+  foldersScanned: number;
+};
+
+/**
+ * Manually rescan all Settings → library folders (Downloads / RetroArch / watched).
+ * No native file picker — same merge path as folder-watch flush.
+ */
+export function rescanLibraryFolders(): RescanResult {
+  const folders = loadSettings().libraryFolders;
+  const before = new Set(loadLibrary().map((g) => g.id));
+  let foldersScanned = 0;
+  for (const folder of folders) {
+    try {
+      if (!fs.existsSync(folder)) continue;
+      scanRomFolder(folder);
+      foldersScanned += 1;
+    } catch {
+      // soft-fail per folder
+    }
+  }
+  syncLibraryFolderWatches(folders);
+  const games = loadLibrary();
+  const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
+  if (addedIds.length > 0) {
+    enqueueMany(addedIds);
+  } else {
+    enqueueMissingScrapes(24);
+  }
+  broadcastLibrary();
+  return { games, added: addedIds.length, foldersScanned };
+}
+
 /** Start / refresh fs watches for Settings → library folders. */
 export function syncLibraryFolderWatches(
   folders?: string[],
