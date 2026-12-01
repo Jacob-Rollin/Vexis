@@ -28,7 +28,7 @@ const STEPS = [
   {
     n: "02",
     title: "Host on desktop",
-    body: "Play an allowlisted game (NES / SNES / Genesis / N64) in Vexis for Windows — RetroArch starts a relay netplay lobby automatically. N64 can be flakier than 16-bit titles.",
+    body: "Play an allowlisted game (NES / SNES / Genesis / GB / GBC / GBA / N64) in Vexis for Windows — RetroArch starts a relay netplay lobby automatically. N64 can be flakier than 8/16-bit titles; PSP/PS1 are not allowlisted.",
   },
   {
     n: "03",

@@ -66,6 +66,12 @@ import {
   type CoreDownloadProgress,
 } from "./core-download";
 import { attachGuideOwnership } from "./guide-ownership";
+import { passControllerToPeer } from "./pass-controller";
+import {
+  createGameOverlayController,
+  type GameOverlayController,
+  type GameOverlayState,
+} from "./game-overlay";
 
 // Custom cover protocol must be registered before ready.
 registerCoverArtScheme();
@@ -74,6 +80,9 @@ const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
 let guideShortcutRegistered = false;
 let guideOwnership: ReturnType<typeof attachGuideOwnership> | null = null;
+let gameOverlay: GameOverlayController | null = null;
+/** Last play session meta for the in-game Guide overlay (from renderer). */
+let overlaySession: GameOverlayState | null = null;
 /** Queued deep-link session ids until the renderer is ready. */
 let pendingJoinSessionIds: string[] = [];
 
@@ -290,17 +299,46 @@ function requestOpenGuide(): void {
   mainWindow?.webContents.send("emulator:session", { type: "open-guide" });
 }
 
+/**
+ * Prefer Steam-style overlay over borderless RA. If the overlay window fails,
+ * fall back to existing shell reclaim + System menu (and do not quit RA).
+ */
+function openInGameGuide(): void {
+  if (!isEmulatorRunning()) {
+    requestOpenGuide();
+    return;
+  }
+
+  guideOwnership?.ignoreNextMinimize(4_000);
+
+  const active = getActiveEmulatorSession();
+  const state: GameOverlayState = overlaySession
+    ? overlaySession
+    : {
+        gameTitle: active?.title || "Now playing",
+        netplay: Boolean(active?.netplay),
+        canInvite: false,
+        sessionId: null,
+        partyHint: null,
+      };
+
+  const ok = gameOverlay?.show(state) ?? false;
+  if (!ok) {
+    // Fallback: bring Vexis shell forward without killing RetroArch.
+    restoreVexisShell();
+    mainWindow?.webContents.send("emulator:session", { type: "open-guide" });
+  }
+}
+
 function registerGuideShortcut(): void {
   if (guideShortcutRegistered) return;
   const ok = globalShortcut.register(GUIDE_EXIT.electronAccelerator, () => {
-    void (async () => {
-      if (isEmulatorRunning()) {
-        // Exit reason "guide" → session handler restores shell + opens Guide.
-        await quitActiveEmulator("guide");
-        return;
-      }
-      requestOpenGuide();
-    })();
+    if (isEmulatorRunning()) {
+      // Overlay over borderless RA — do not quit the session.
+      openInGameGuide();
+      return;
+    }
+    requestOpenGuide();
   });
   guideShortcutRegistered = ok;
 }
@@ -318,6 +356,8 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
   }
 
   if (event.type === "exited") {
+    gameOverlay?.hide();
+    overlaySession = null;
     restoreVexisShell();
     mainWindow?.webContents.send("emulator:session", {
       ...event,
@@ -461,6 +501,52 @@ function registerIpc() {
     retroarchKeyLabel: GUIDE_EXIT.retroarchKeyLabel,
     controllerComboLabel: GUIDE_EXIT.controllerComboLabel,
   }));
+
+  /**
+   * Party Pass controller: suppress reclaim, focus RetroArch, inject F9.
+   * Works from System menu (shell reclaim) or the always-on-top game overlay.
+   */
+  ipcMain.handle("emulator:pass-controller", async () => {
+    guideOwnership?.ignoreNextMinimize(4_000);
+    gameOverlay?.hide();
+    return passControllerToPeer();
+  });
+
+  ipcMain.handle(
+    "overlay:set-session",
+    (_e, state: GameOverlayState | null) => {
+      overlaySession = state;
+      if (state) gameOverlay?.updateState(state);
+      else gameOverlay?.hide();
+      return true;
+    },
+  );
+
+  ipcMain.handle("overlay:get-state", () => {
+    return gameOverlay?.getState() ?? overlaySession;
+  });
+
+  ipcMain.handle("overlay:show", () => {
+    openInGameGuide();
+    return gameOverlay?.isVisible() ?? false;
+  });
+
+  ipcMain.handle("overlay:resume", () => {
+    guideOwnership?.ignoreNextMinimize(3_000);
+    gameOverlay?.hide();
+    return true;
+  });
+
+  ipcMain.handle("overlay:close-game", async () => {
+    gameOverlay?.hide();
+    overlaySession = null;
+    guideOwnership?.ignoreNextMinimize(2_000);
+    if (isEmulatorRunning()) {
+      await quitActiveEmulator("quit");
+    }
+    restoreVexisShell();
+    return true;
+  });
 
   ipcMain.handle("shell:quit-app", async () => {
     guideOwnership?.ignoreNextMinimize();
@@ -685,13 +771,18 @@ app.whenReady().then(() => {
   // Quiet background fill for existing library rows missing art / RA ids.
   enqueueMissingScrapes(48);
 
+  gameOverlay = createGameOverlayController({
+    preloadPath: path.join(__dirname, "preload.js"),
+  });
+
   guideOwnership = attachGuideOwnership({
     getWindow: () => mainWindow,
     restoreShell: restoreVexisShell,
     openGuide: requestOpenGuide,
     isEmulatorRunning,
     onGuideWhileEmulating: () => {
-      void quitActiveEmulator("guide");
+      // Prefer overlay over borderless RA; reclaim shell only if overlay fails.
+      openInGameGuide();
     },
   });
 
@@ -724,6 +815,9 @@ app.on("will-quit", () => {
   guideOwnership?.ignoreNextMinimize();
   guideOwnership?.dispose();
   guideOwnership = null;
+  gameOverlay?.dispose();
+  gameOverlay = null;
+  overlaySession = null;
   setEmulatorSessionHandler(null);
   unregisterGuideShortcut();
   globalShortcut.unregisterAll();

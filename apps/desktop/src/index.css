@@ -5636,3 +5636,88 @@ body,
   color: var(--console-brand-bright);
 }
 
+
+/* —— Steam-style in-game Guide overlay (borderless RA) —— */
+html:has(.game-overlay-body),
+.game-overlay-body {
+  background: transparent !important;
+  overflow: hidden;
+}
+
+.game-overlay-root {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  pointer-events: auto;
+}
+
+.game-overlay-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+
+.game-overlay-panel {
+  position: relative;
+  z-index: 1;
+  width: min(28rem, 92vw);
+  max-height: min(86vh, 40rem);
+  overflow: auto;
+  padding: 1.25rem 0.85rem 0.85rem;
+  border-radius: var(--console-radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(16, 18, 24, 0.94);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.6);
+  animation: console-fade-up 220ms var(--console-ease) both;
+}
+
+.game-overlay-kicker {
+  margin: 0 0 0.25rem;
+  padding: 0 0.75rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--console-brand-bright);
+}
+
+.game-overlay-title {
+  margin: 0 0 0.35rem;
+  padding: 0 0.75rem;
+  font-family: var(--console-font-display);
+  font-size: 1.45rem;
+  font-weight: 600;
+}
+
+.game-overlay-party {
+  margin: 0 0 0.85rem;
+  padding: 0 0.75rem;
+  font-size: 0.82rem;
+  color: var(--console-muted);
+}
+
+.game-overlay-status {
+  margin: 0 0.75rem 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--console-radius-md);
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(184, 77, 255, 0.35);
+  font-size: 0.8rem;
+}
+
+.game-overlay-prompts {
+  margin: 0.75rem 0 0;
+  padding: 0 0.75rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--console-muted);
+  text-align: center;
+}

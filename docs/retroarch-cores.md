@@ -89,22 +89,43 @@ If no emulator path is set or the path is gone, Play opens the Setup wizard (det
 
 Each Play writes a temporary `--appendconfig` under Electron `userData` (`retroarch-session/vexis-seamless.cfg`):
 
-- `video_fullscreen = true`
-- `menu_show_start_screen = false`
+- `video_fullscreen = true` + `video_windowed_fullscreen = true` — **borderless** (not exclusive) so the Vexis Guide overlay can sit always-on-top
+- Covers full monitor **bounds** (not workArea) → **taskbar stays hidden** during play; main Vexis shell stays normal windowed/fullscreen as configured
 - `config_save_on_exit = false` (does not overwrite your main `retroarch.cfg`)
 - Keyboard exit: **F12**
 - Controller exit: **Hold Select + Start** (RetroArch hotkey + exit)
 
-When the process exits, Vexis restores fullscreen focus.
+When the process exits, Vexis restores shell focus.
+
+### Steam-style Guide overlay
+
+While RetroArch is running, Guide / Y / Ctrl+Shift+G opens an always-on-top Electron overlay over the game (does **not** quit RA):
+
+- Resume · Pass controller (netplay) · Invite to party (host) · Close game
+- Controller-friendly: A Confirm · B Resume · D-pad move
+- If overlay creation fails → existing shell minimize-reclaim + System menu (RA stays running)
+
+### Netplay session extras
+
+Allowlisted Play/join also appends RetroArch netplay keys (relay/MITM by default), including `input_netplay_game_watch = f9` for party turn-taking. For **N64** netplay host/guest only, Vexis also writes a temporary locked mupen64plus-next core-options file (`vexis-n64-netplay-core-options.cfg`) and sets `core_options_path` so host and guest share the same plugins and freeze common desync toggles. Single-player N64 launches do **not** use that preset.
+
+### Pass controller (party turn-taking)
+
+1. Guide → overlay (or System fallback) → **Pass controller**
+2. Focus RetroArch → inject **F9** (play ↔ spectate) → leave RA in the foreground
+3. Friend Pass controller / F9 to take over
+
+Windows injects the hotkey via Win32; other platforms show a fallback hint to press F9.
 
 ## Guide (leave game / quit app)
 
 | Input | Action |
 |-------|--------|
-| Xbox **Guide** / PlayStation button (Gamepad `buttons[16]`) | Open Quick Access when Vexis sees it; with **Vexis owns Guide**, also reclaim if Steam/Game Bar steals focus |
-| **Y** / **△** | Same Quick Access (fallback when the OS hides Guide) |
-| **Ctrl+Shift+G** | Global: quit emulator if running, then open Quick Access |
+| Xbox **Guide** / PlayStation button (Gamepad `buttons[16]`) | In-game: open always-on-top overlay; idle: System menu. Reclaim fallback if overlay fails |
+| **Y** / **△** | Same |
+| **Ctrl+Shift+G** | In-game: open overlay (does not quit); idle: System menu |
 | Hold **Select+Start** or **F12** in RetroArch | Quit emulator → return to Vexis |
+| Overlay / System → **Pass controller** (netplay) | Toggle play ↔ spectate (F9) |
 
 See `docs/seamless-guide-exit.md` for OS/Steam limits and the ownership stack.
 
