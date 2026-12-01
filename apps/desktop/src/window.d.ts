@@ -74,6 +74,8 @@ type LocalGame = {
   year?: string | null;
   description?: string | null;
   metadataSource?: string | null;
+  customCoverOverride?: boolean;
+  screenshotUrls?: string[];
 };
 
 type LaunchResult = {
@@ -248,6 +250,8 @@ type LibraryApi = {
         | "year"
         | "description"
         | "metadataSource"
+        | "customCoverOverride"
+        | "screenshotUrls"
       >
     >,
   ) => Promise<LocalGame | null>;

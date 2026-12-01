@@ -14,6 +14,7 @@ import {
   storeCoverImage,
   tryLibretroArtUrl,
 } from "./cover-art";
+import { fetchGameMetadataFromWorker } from "./game-metadata-client";
 import { resolveGameMetadata } from "./metadata";
 import { lookupRaGameIdByMd5 } from "./ra-lookup";
 import { loadSettings, saveSettings } from "./settings";
@@ -167,13 +168,20 @@ export type LocalGame = {
   contentSha1: string | null;
   /** ROM content MD5 (hex) for RetroAchievements soft lookup. */
   contentMd5: string | null;
-  /** Best-effort metadata (hash DAT / sidecar .nfo|.txt). */
+  /** Best-effort metadata (hash DAT / sidecar .nfo|.txt / Worker). */
   developer: string | null;
   publisher: string | null;
   genre: string | null;
   year: string | null;
   description: string | null;
   metadataSource: string | null;
+  /**
+   * User set cover via Change Cover — auto-scrape must never replace
+   * `coverArtUrl` / `coverRemoteUrl` while this is true.
+   */
+  customCoverOverride: boolean;
+  /** Public screenshot URLs from Worker / RA (cinematic hub strip). */
+  screenshotUrls: string[];
 };
 
 type LibraryFile = {
@@ -229,6 +237,8 @@ function emptyMeta(): Pick<
   | "year"
   | "description"
   | "metadataSource"
+  | "customCoverOverride"
+  | "screenshotUrls"
 > {
   return {
     developer: null,
@@ -237,10 +247,17 @@ function emptyMeta(): Pick<
     year: null,
     description: null,
     metadataSource: null,
+    customCoverOverride: false,
+    screenshotUrls: [],
   };
 }
 
 function normalizeGame(g: LocalGame): LocalGame {
+  const shots = Array.isArray((g as LocalGame).screenshotUrls)
+    ? (g as LocalGame).screenshotUrls.filter(
+        (u) => typeof u === "string" && /^https?:\/\//i.test(u),
+      )
+    : [];
   return {
     ...g,
     contentCrc32: g.contentCrc32 ?? null,
@@ -257,6 +274,8 @@ function normalizeGame(g: LocalGame): LocalGame {
     year: g.year ?? null,
     description: g.description ?? null,
     metadataSource: g.metadataSource ?? null,
+    customCoverOverride: Boolean(g.customCoverOverride),
+    screenshotUrls: shots.slice(0, 8),
   };
 }
 
@@ -548,6 +567,8 @@ export function patchGameMeta(
       | "year"
       | "description"
       | "metadataSource"
+      | "customCoverOverride"
+      | "screenshotUrls"
     >
   >,
 ): LocalGame | null {
@@ -567,7 +588,12 @@ export function setCoverFromFile(
 ): LocalGame | null {
   if (!fs.existsSync(imagePath)) return null;
   const stored = storeCoverImage(gameId, imagePath);
-  return patchGameMeta(gameId, { coverArtUrl: stored.coverArtUrl });
+  return patchGameMeta(gameId, {
+    coverArtUrl: stored.coverArtUrl,
+    // Manual cover wins forever until the user changes cover again.
+    customCoverOverride: true,
+    // Local file is not a public URL — leave remote alone so web keeps last public art.
+  });
 }
 
 /**
@@ -579,8 +605,9 @@ export async function enrichCoverArt(gameId: string): Promise<LocalGame | null> 
 }
 
 /**
- * Quiet auto-scrape: cover (3:4 boxart), banner (Named_Titles), RA game id.
- * Soft-fails offline; never throws to callers.
+ * Quiet auto-scrape: Worker (RA + SGDB + Libretro) when configured, else
+ * local Libretro / sidecar / RA MD5. Soft-fails offline; never throws.
+ * Respects `customCoverOverride` — never replaces a Change Cover image.
  */
 export async function enrichGameMedia(
   gameId: string,
@@ -596,16 +623,74 @@ export async function enrichGameMedia(
   }
 
   const patch: Parameters<typeof patchGameMeta>[1] = {};
+  const coverLocked = Boolean(game.customCoverOverride);
 
-  // Local tiles use vexis-art://; web shelf needs a public http(s) coverRemoteUrl.
-  // Always backfill the remote URL even when a local/sidecar cover already exists.
-  if (!game.coverArtUrl) {
+  // Prefer shared Worker enrichment (same results as web) when origin is set.
+  if (!opts?.coverOnly) {
+    const workerMeta = await fetchGameMetadataFromWorker({
+      title: game.title,
+      system: game.consoleSystem,
+      extension: game.extension,
+      md5: game.contentMd5,
+      crc32: game.contentCrc32,
+      raGameId: game.raGameId,
+    });
+    if (workerMeta) {
+      if (workerMeta.title && looksLikeDumpTitle(game.title)) {
+        patch.title = workerMeta.title;
+      }
+      if (!game.developer && workerMeta.developer) {
+        patch.developer = workerMeta.developer;
+      }
+      if (!game.publisher && workerMeta.publisher) {
+        patch.publisher = workerMeta.publisher;
+      }
+      if (!game.genre && workerMeta.genre) patch.genre = workerMeta.genre;
+      if (!game.year && workerMeta.year) patch.year = workerMeta.year;
+      if (!game.description && workerMeta.description) {
+        patch.description = workerMeta.description;
+      }
+      if (game.raGameId == null && workerMeta.raGameId != null) {
+        patch.raGameId = workerMeta.raGameId;
+      }
+      if (
+        workerMeta.screenshots.length > 0 &&
+        (!game.screenshotUrls || game.screenshotUrls.length === 0)
+      ) {
+        patch.screenshotUrls = workerMeta.screenshots.slice(0, 8);
+      }
+      if (workerMeta.sources.length) {
+        const src = `worker:${workerMeta.sources.join("+")}`;
+        if (!game.metadataSource) patch.metadataSource = src;
+      }
+
+      if (!coverLocked) {
+        if (workerMeta.coverUrl && !game.coverRemoteUrl) {
+          patch.coverRemoteUrl = workerMeta.coverUrl;
+          if (!game.coverArtUrl) {
+            const local = await cacheRemoteCover(game.id, workerMeta.coverUrl);
+            patch.coverArtUrl = local || workerMeta.coverUrl;
+          }
+        }
+      }
+      if (workerMeta.bannerUrl && !game.bannerRemoteUrl) {
+        patch.bannerRemoteUrl = workerMeta.bannerUrl;
+        if (!game.bannerArtUrl) {
+          const local = await cacheRemoteBanner(game.id, workerMeta.bannerUrl);
+          patch.bannerArtUrl = local || workerMeta.bannerUrl;
+        }
+      }
+    }
+  }
+
+  // Sidecar / Libretro fallback — never overwrite a manual Change Cover.
+  if (!coverLocked && !game.coverArtUrl && !patch.coverArtUrl) {
     const sidecar = applySidecarCover(game.id, game.filePath);
     if (sidecar) patch.coverArtUrl = sidecar;
   }
 
   const coverArt = patch.coverArtUrl ?? game.coverArtUrl;
-  if (!game.coverRemoteUrl) {
+  if (!coverLocked && !game.coverRemoteUrl && !patch.coverRemoteUrl) {
     if (coverArt && /^https?:\/\//i.test(coverArt)) {
       patch.coverRemoteUrl = coverArt;
     } else {
@@ -625,8 +710,8 @@ export async function enrichGameMedia(
   }
 
   if (!opts?.coverOnly) {
-    const bannerArt = game.bannerArtUrl;
-    if (!game.bannerRemoteUrl) {
+    const bannerArt = patch.bannerArtUrl ?? game.bannerArtUrl;
+    if (!game.bannerRemoteUrl && !patch.bannerRemoteUrl) {
       if (bannerArt && /^https?:\/\//i.test(bannerArt)) {
         patch.bannerRemoteUrl = bannerArt;
       } else {
@@ -645,31 +730,38 @@ export async function enrichGameMedia(
       }
     }
 
-    if (game.raGameId == null && game.contentMd5) {
+    if (
+      (game.raGameId == null && patch.raGameId == null) &&
+      game.contentMd5
+    ) {
       const raId = await lookupRaGameIdByMd5(game.contentMd5);
       if (raId != null) patch.raGameId = raId;
     }
 
-    // Fill metadata gaps while we're already in the background pass.
+    // Fill metadata gaps from local sidecar / hash index.
     const withMeta = applyResolvedMetadata({
       ...game,
       ...patch,
       coverArtUrl: patch.coverArtUrl ?? game.coverArtUrl,
       bannerArtUrl: patch.bannerArtUrl ?? game.bannerArtUrl,
     } as LocalGame);
-    if (withMeta.title !== game.title) patch.title = withMeta.title;
-    if (withMeta.developer !== game.developer) {
+    if (withMeta.title !== game.title && !patch.title) {
+      patch.title = withMeta.title;
+    }
+    if (withMeta.developer !== game.developer && !patch.developer) {
       patch.developer = withMeta.developer;
     }
-    if (withMeta.publisher !== game.publisher) {
+    if (withMeta.publisher !== game.publisher && !patch.publisher) {
       patch.publisher = withMeta.publisher;
     }
-    if (withMeta.genre !== game.genre) patch.genre = withMeta.genre;
-    if (withMeta.year !== game.year) patch.year = withMeta.year;
-    if (withMeta.description !== game.description) {
+    if (withMeta.genre !== game.genre && !patch.genre) {
+      patch.genre = withMeta.genre;
+    }
+    if (withMeta.year !== game.year && !patch.year) patch.year = withMeta.year;
+    if (withMeta.description !== game.description && !patch.description) {
       patch.description = withMeta.description;
     }
-    if (withMeta.metadataSource !== game.metadataSource) {
+    if (withMeta.metadataSource !== game.metadataSource && !patch.metadataSource) {
       patch.metadataSource = withMeta.metadataSource;
     }
   }

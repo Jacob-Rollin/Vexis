@@ -17,6 +17,13 @@ type SyncGame = {
   bannerRemoteUrl?: string | null;
   coverArtUrl?: string | null;
   bannerArtUrl?: string | null;
+  customCoverOverride?: boolean;
+  developer?: string | null;
+  publisher?: string | null;
+  genre?: string | null;
+  year?: string | null;
+  description?: string | null;
+  screenshotUrls?: string[];
 };
 
 /** Stable Cloud `game_id` when no `games_library` row exists (fits string(36)). */
@@ -100,7 +107,16 @@ export async function syncGameArtToCloud(
   if (!clients || !userId) return null;
   const cover = publicArtUrl(game.coverRemoteUrl, game.coverArtUrl);
   const banner = publicArtUrl(game.bannerRemoteUrl, game.bannerArtUrl);
-  if (!cover && !banner) return null;
+  const hasHubMeta = Boolean(
+    game.developer ||
+      game.publisher ||
+      game.genre ||
+      game.year ||
+      game.description ||
+      (game.screenshotUrls && game.screenshotUrls.length) ||
+      game.customCoverOverride,
+  );
+  if (!cover && !banner && !hasHubMeta) return null;
 
   const catalog = await resolveCatalogEntry(clients, game);
   const payload = syncPayload(game, catalog);
@@ -122,8 +138,15 @@ export async function syncGameArtToCloud(
       raGameId: payload.raGameId,
       title: payload.title,
       consoleSystem: payload.consoleSystem,
-      coverArtUrl: payload.coverArtUrl,
+      coverArtUrl: game.customCoverOverride ? undefined : payload.coverArtUrl,
       bannerArtUrl: payload.bannerArtUrl,
+      customCoverOverride: game.customCoverOverride ?? false,
+      developer: game.developer ?? null,
+      publisher: game.publisher ?? null,
+      genre: game.genre ?? null,
+      year: game.year ?? null,
+      description: game.description ?? null,
+      screenshotUrls: game.screenshotUrls ?? null,
     });
     return row.game_id;
   } catch {
@@ -153,8 +176,15 @@ export async function syncFavoriteToCloud(
       favorite,
       title: payload.title,
       consoleSystem: payload.consoleSystem,
-      coverArtUrl: payload.coverArtUrl,
+      coverArtUrl: game.customCoverOverride ? undefined : payload.coverArtUrl,
       bannerArtUrl: payload.bannerArtUrl,
+      customCoverOverride: game.customCoverOverride ?? false,
+      developer: game.developer ?? null,
+      publisher: game.publisher ?? null,
+      genre: game.genre ?? null,
+      year: game.year ?? null,
+      description: game.description ?? null,
+      screenshotUrls: game.screenshotUrls ?? null,
     });
     return payload.gameId;
   } catch {
@@ -184,8 +214,15 @@ export async function syncPlayedToCloud(
       playSecondsAdd: opts?.playSecondsAdd,
       title: payload.title,
       consoleSystem: payload.consoleSystem,
-      coverArtUrl: payload.coverArtUrl,
+      coverArtUrl: game.customCoverOverride ? undefined : payload.coverArtUrl,
       bannerArtUrl: payload.bannerArtUrl,
+      customCoverOverride: game.customCoverOverride ?? false,
+      developer: game.developer ?? null,
+      publisher: game.publisher ?? null,
+      genre: game.genre ?? null,
+      year: game.year ?? null,
+      description: game.description ?? null,
+      screenshotUrls: game.screenshotUrls ?? null,
     });
     return payload.gameId;
   } catch {

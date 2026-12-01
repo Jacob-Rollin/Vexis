@@ -109,14 +109,21 @@ Desktop favorites + last played, synced for the web profile shelf / Games tab.
 | `console_system` | string(64) | no | denormalized system label |
 | `cover_art_url` | string(2048) | no | public cover (Libretro raw) for shelf 3:4 |
 | `banner_art_url` | string(2048) | no | public title/banner art |
+| `custom_cover_override` | boolean | no* | default `false` — Change Cover lock |
+| `developer` | string(128) | no | hub metadata |
+| `publisher` | string(128) | no | hub metadata |
+| `genre` | string(128) | no | hub metadata |
+| `year` | string(16) | no | hub metadata |
+| `description` | string(4096) | no | synopsis |
+| `screenshot_urls` | string[](2048) | no | public screenshot URLs |
 
-\*optional so Appwrite can store default `0`.
+\*optional so Appwrite can store default `0` / `false`.
 
 Indexes: `user_id`, `game_id`, `favorite`, `last_played_at`, unique `(user_id, game_id)`.
 
 Collection perms (dogfood): `create/read/update/delete("users")` + document security.
 
-**Additive setup (existing Cloud):** `./appwrite/setup-user-games.sh` then `./appwrite/setup-user-games-metadata.sh` (API key via env).
+**Additive setup (existing Cloud):** `./appwrite/setup-user-games.sh` then `./appwrite/setup-user-games-metadata.sh` then `./appwrite/setup-user-games-hub-metadata.sh` (API key via env).
 
 ### `user_trophies`
 

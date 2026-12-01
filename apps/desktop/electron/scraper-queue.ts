@@ -54,7 +54,15 @@ async function pump(): Promise<void> {
         before.bannerArtUrl !== updated.bannerArtUrl ||
         before.bannerRemoteUrl !== updated.bannerRemoteUrl ||
         before.raGameId !== updated.raGameId ||
-        before.title !== updated.title;
+        before.title !== updated.title ||
+        before.developer !== updated.developer ||
+        before.publisher !== updated.publisher ||
+        before.genre !== updated.genre ||
+        before.year !== updated.year ||
+        before.description !== updated.description ||
+        before.customCoverOverride !== updated.customCoverOverride ||
+        (before.screenshotUrls?.join("|") || "") !==
+          (updated.screenshotUrls?.join("|") || "");
       if (changed) broadcastLibraryUpdate(updated);
     } else if (next.attempts + 1 < MAX_ATTEMPTS) {
       const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;
@@ -97,13 +105,17 @@ export function enqueueMissingScrapes(limit = 64): void {
   let n = 0;
   for (const g of games) {
     if (n >= limit) break;
+    const needsCover = g.customCoverOverride
+      ? false
+      : !g.coverArtUrl || !g.coverRemoteUrl;
     const needs =
-      !g.coverArtUrl ||
-      !g.coverRemoteUrl ||
+      needsCover ||
       !g.bannerArtUrl ||
       !g.bannerRemoteUrl ||
       g.raGameId == null ||
-      !g.contentMd5;
+      !g.contentMd5 ||
+      (!g.developer && !g.publisher && !g.description);
+    // Screenshots are best-effort Worker enrichment — do not block the queue.
     if (!needs) continue;
     enqueueGameScrape(g.id);
     n += 1;

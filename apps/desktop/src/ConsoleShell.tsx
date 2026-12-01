@@ -107,6 +107,8 @@ type LocalGame = {
   year?: string | null;
   description?: string | null;
   metadataSource?: string | null;
+  customCoverOverride?: boolean;
+  screenshotUrls?: string[];
 };
 
 type NavId = "home" | "library" | "friends" | "chat" | "account";
@@ -370,9 +372,11 @@ export default function ConsoleShell({
         // Queue cover / banner / RA scrape in main (no modal spam).
         // Missing coverRemoteUrl still needs a pass — desktop may already have
         // vexis-art:// local cache while the web shelf has nothing public.
+        const needsCover = game.customCoverOverride
+          ? false
+          : !game.coverArtUrl || !game.coverRemoteUrl;
         const needsScrape =
-          !game.coverArtUrl ||
-          !game.coverRemoteUrl ||
+          needsCover ||
           !game.bannerArtUrl ||
           !game.bannerRemoteUrl ||
           game.raGameId == null ||
@@ -399,12 +403,16 @@ export default function ConsoleShell({
             ) ?? game;
           const patched = await window.retroConsole?.library?.patchMeta(game.id, {
             remoteGameId: hit.id,
-            coverArtUrl: current.coverArtUrl || hit.cover_art_url,
-            coverRemoteUrl:
-              current.coverRemoteUrl ||
-              (hit.cover_art_url?.startsWith("http")
-                ? hit.cover_art_url
-                : current.coverRemoteUrl),
+            // Never clobber a Change Cover override with catalog art.
+            coverArtUrl: current.customCoverOverride
+              ? current.coverArtUrl
+              : current.coverArtUrl || hit.cover_art_url,
+            coverRemoteUrl: current.customCoverOverride
+              ? current.coverRemoteUrl
+              : current.coverRemoteUrl ||
+                (hit.cover_art_url?.startsWith("http")
+                  ? hit.cover_art_url
+                  : current.coverRemoteUrl),
             consoleSystem: hit.console_system || game.consoleSystem,
             raGameId: current.raGameId ?? hit.ra_game_id,
           });
@@ -1884,6 +1892,20 @@ export default function ConsoleShell({
                 setGames((prev) => prev.map((x) => (x.id === g.id ? g : x)));
               }}
               onMedalUnlock={awardMedal}
+              unlockedMedalIds={(() => {
+                try {
+                  const raw = window.localStorage.getItem(
+                    `vexis.medals.unlocked.${session.user.$id}`,
+                  );
+                  if (!raw) return [];
+                  const parsed = JSON.parse(raw) as unknown;
+                  return Array.isArray(parsed)
+                    ? parsed.filter((id): id is string => typeof id === "string")
+                    : [];
+                } catch {
+                  return [];
+                }
+              })()}
               busy={busy}
               status={launchStatus}
               coreProgress={coreProgress}
