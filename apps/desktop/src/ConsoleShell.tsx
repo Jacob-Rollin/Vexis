@@ -1218,22 +1218,32 @@ export default function ConsoleShell({
     }
   }
 
-  async function playGame(game: LocalGame) {
+  /**
+   * Launch a game. Solo Play never passes RetroArch netplay argv
+   * (`--host` / `--nick` / …) — that was exiting N64 (and others) immediately.
+   * Pass `hostNetplay: true` only from explicit Host party.
+   */
+  async function playGame(
+    game: LocalGame,
+    opts?: { hostNetplay?: boolean },
+  ) {
     setBusy(true);
     setLaunchStatus(null);
     setCoreProgress(null);
     // Stay on this game while launching — show progress/errors here, never About.
     setSelected(game);
     setSystemOpen(false);
-    const netplayHost = isNetplayAllowlistedSystem(game.consoleSystem);
+    const wantHost =
+      Boolean(opts?.hostNetplay) &&
+      isNetplayAllowlistedSystem(game.consoleSystem);
     const hostNick = sanitizeNetplayNick(
       session.profile?.username || session.profile?.display_name || "Host",
     );
-    const netplayPassword = netplayHost ? generateNetplayPassword() : null;
+    const netplayPassword = wantHost ? generateNetplayPassword() : null;
     try {
       const result = await window.retroConsole?.library?.launch(
         game.id,
-        netplayHost
+        wantHost
           ? {
               role: "host",
               nick: hostNick,
@@ -1291,9 +1301,9 @@ export default function ConsoleShell({
             hostId: session.user.$id,
             title: game.title,
             gameId: game.remoteGameId,
-            joinMethod: netplayHost ? "retroarch_netplay" : "webrtc_stream",
-            netplayMode: netplayHost ? "relay" : null,
-            netplayNick: netplayHost ? hostNick : null,
+            joinMethod: wantHost ? "retroarch_netplay" : "webrtc_stream",
+            netplayMode: wantHost ? "relay" : null,
+            netplayNick: wantHost ? hostNick : null,
             netplayPassword: netplayPassword,
             coreName: result.coreName ?? null,
             romCrc: playedGame.contentCrc32 ?? null,
@@ -1303,7 +1313,7 @@ export default function ConsoleShell({
             maxPlayers: 2,
           });
           sessionId = gs.id;
-          if (netplayHost && result.coreName) {
+          if (wantHost && result.coreName) {
             void updateGameSession(clients, gs.id, {
               coreName: result.coreName,
             }).catch(() => null);
@@ -1326,7 +1336,7 @@ export default function ConsoleShell({
         game: playedGame,
         mode: result.mode,
         sessionId,
-        netplay: netplayHost,
+        netplay: wantHost,
         startedAt: Date.now(),
       });
       if (result.mode === "emulator") {
@@ -1334,25 +1344,25 @@ export default function ConsoleShell({
         playUiSfx("launch");
         void window.retroConsole?.overlay?.setSession?.({
           gameTitle: playedGame.title,
-          netplay: netplayHost,
-          canInvite: Boolean(netplayHost && sessionId),
+          netplay: wantHost,
+          canInvite: Boolean(wantHost && sessionId),
           sessionId,
-          partyHint: netplayHost
+          partyHint: wantHost
             ? "Netplay host · Invite / Pass controller from Guide overlay"
             : null,
         });
         setExitTip(
-          netplayHost
+          wantHost
             ? `Netplay · Guide overlay · Invite / Pass controller · ${guideHotkeyHint}`
             : `Guide overlay over game · Close game · ${guideHotkeyHint}`,
         );
       }
       const n64Note =
-        game.consoleSystem === "N64"
+        wantHost && game.consoleSystem === "N64"
           ? " · N64 locked core-options preset (still can desync)"
           : "";
       setHint(
-        netplayHost
+        wantHost
           ? `Hosting ${game.title} (relay) · Guide opens overlay${n64Note}`
           : `Playing ${game.title} · Guide opens overlay · ${guideHotkeyHint}`,
       );
@@ -1591,6 +1601,11 @@ export default function ConsoleShell({
               userId={session.user.$id}
               onBack={() => setSelected(null)}
               onPlay={() => void playGame(selected)}
+              onHostParty={
+                isNetplayAllowlistedSystem(selected.consoleSystem)
+                  ? () => void playGame(selected, { hostNetplay: true })
+                  : undefined
+              }
               onRemove={() => void removeGame(selected)}
               onCoverChange={(g) => {
                 setSelected(g);

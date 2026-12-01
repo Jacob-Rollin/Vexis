@@ -34,6 +34,8 @@ type Props = {
   userId?: string;
   onBack: () => void;
   onPlay: () => void;
+  /** Opt-in RetroArch netplay host (allowlisted systems only). */
+  onHostParty?: () => void;
   onRemove: () => void;
   onCoverChange?: (game: LocalGame) => void;
   onMedalUnlock?: (medalId: string) => void;
@@ -48,6 +50,7 @@ export default function GameDetailScreen({
   userId = "",
   onBack,
   onPlay,
+  onHostParty,
   onRemove,
   onCoverChange,
   onMedalUnlock,
@@ -201,6 +204,21 @@ export default function GameDetailScreen({
               >
                 {busy ? "Starting…" : "Play"}
               </button>
+              {onHostParty ? (
+                <button
+                  type="button"
+                  className="console-ghost-btn"
+                  data-console-focus="detail-host-party"
+                  onClick={() => {
+                    if (busy) return;
+                    onHostParty();
+                  }}
+                  aria-busy={busy || undefined}
+                  title="Launch with RetroArch netplay host (relay) so friends can join"
+                >
+                  {busy ? "Starting…" : "Host party"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={`console-ghost-btn${favorited ? " is-favorited" : ""}`}

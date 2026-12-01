@@ -22,6 +22,11 @@ import {
   resolveRelayHostname,
   type NetplayLaunchOptions,
 } from "./netplay";
+import {
+  buildAutoCoreArgv,
+  expandArgs,
+  formatArgvForDisplay,
+} from "./launch-argv";
 import { loadSettings } from "./settings";
 import {
   findGameByContentHash,
@@ -29,6 +34,8 @@ import {
   type LocalGame,
   loadLibrary,
 } from "./library";
+
+export { expandArgs, formatArgvForDisplay } from "./launch-argv";
 
 /** How long we wait to see if RetroArch exits immediately (silent failure). */
 const STABLE_MS = 1800;
@@ -209,28 +216,6 @@ export async function quitActiveEmulator(
   return true;
 }
 
-/**
- * Quote-aware `{rom}` / `{core}` expansion.
- * Paths are substituted raw; wrap placeholders in quotes in the template
- * (`-L "{core}" "{rom}"`) so spaces survive tokenization.
- */
-export function expandArgs(
-  template: string,
-  vars: { rom: string; core?: string },
-): string[] {
-  let replaced = template.replaceAll("{rom}", vars.rom);
-  if (vars.core != null) {
-    replaced = replaced.replaceAll("{core}", vars.core);
-  }
-  const tokens: string[] = [];
-  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(replaced))) {
-    tokens.push(m[1] ?? m[2] ?? m[3] ?? "");
-  }
-  return tokens.filter((t) => t.length > 0);
-}
-
 function isLegacyDefaultArgs(args: string): boolean {
   const t = args.trim();
   return t.length === 0 || t === LEGACY_DEFAULT_ARGS || t === "{rom}";
@@ -264,7 +249,17 @@ function injectSeamlessFlags(
   return next;
 }
 
-function buildArgv(
+function absoluteExistingPath(p: string | null | undefined): string | null {
+  if (!p) return null;
+  const resolved = path.resolve(p);
+  return fs.existsSync(resolved) ? resolved : null;
+}
+
+/**
+ * Build RetroArch/emulator argv. Exported for unit tests.
+ * Always uses absolute core + ROM paths when auto-resolving.
+ */
+export function buildArgv(
   emulatorPath: string,
   romPath: string,
   romExt: string,
@@ -277,6 +272,7 @@ function buildArgv(
       usedAutoCore: boolean;
     }
   | { ok: false; needsCore: true; message: string } {
+  const romAbs = path.resolve(romPath);
   const wantsCoreToken = template.includes("{core}");
   const autoCore =
     isRetroArchPath(emulatorPath) &&
@@ -289,9 +285,10 @@ function buildArgv(
 
   let corePath: string | null = null;
   if (autoCore || wantsCoreToken) {
-    corePath =
+    corePath = absoluteExistingPath(
       resolveInstalledCore(emulatorPath, romExt) ??
-      resolveCoreForRom(emulatorPath, romExt, coreSearchDirs);
+        resolveCoreForRom(emulatorPath, romExt, coreSearchDirs),
+    );
   }
 
   if (isRetroArchPath(emulatorPath) && isLegacyDefaultArgs(template)) {
@@ -310,7 +307,7 @@ function buildArgv(
     // Prefer argv array (no shell) — correct for paths with spaces.
     return {
       ok: true,
-      args: ["-L", corePath, romPath],
+      args: buildAutoCoreArgv(corePath, romAbs),
       corePath,
       usedAutoCore: true,
     };
@@ -327,7 +324,7 @@ function buildArgv(
   return {
     ok: true,
     args: expandArgs(template || LEGACY_DEFAULT_ARGS, {
-      rom: romPath,
+      rom: romAbs,
       core: corePath ?? "",
     }),
     corePath,
@@ -436,6 +433,7 @@ export async function launchGame(
   }
 
   if (emu && fs.existsSync(emu)) {
+    let ensuredCorePath: string | null = null;
     // Drop ROM → play: silently fetch a preferred core when RetroArch + auto args.
     if (
       isRetroArchPath(emu) &&
@@ -450,6 +448,17 @@ export async function launchGame(
           needsCore: true,
           coreDownloadFailed: ensured.retryable,
           message: ensured.message,
+          game,
+        };
+      }
+      ensuredCorePath = absoluteExistingPath(ensured.corePath);
+      if (!ensuredCorePath) {
+        return {
+          ok: false,
+          mode: "error",
+          needsCore: true,
+          coreDownloadFailed: true,
+          message: `Core install missing after download: ${ensured.corePath}. Press Play to retry.`,
           game,
         };
       }
@@ -469,6 +478,27 @@ export async function launchGame(
         message: built.message,
         game,
       };
+    }
+
+    // Prefer the just-ensured absolute install path (RetroArch cores/ or
+    // userData/libretro-cores) over a stale relative basename.
+    if (
+      ensuredCorePath &&
+      (built.corePath == null ||
+        path.resolve(built.corePath) !== ensuredCorePath)
+    ) {
+      built.corePath = ensuredCorePath;
+      if (built.usedAutoCore) {
+        built.args = buildAutoCoreArgv(
+          ensuredCorePath,
+          path.resolve(game.filePath),
+        );
+      } else if (settings.emulatorArgs.includes("{core}")) {
+        built.args = expandArgs(settings.emulatorArgs, {
+          rom: path.resolve(game.filePath),
+          core: ensuredCorePath,
+        });
+      }
     }
 
     let netplayOpts: NetplayLaunchOptions | null = null;
@@ -549,11 +579,14 @@ export async function launchGame(
         const detail = stable.err
           ? stable.err.message
           : `process exited immediately (code ${stable.code ?? "?"})`;
+        const netplayHint = netplayOpts
+          ? " Netplay host/join args were included — try solo Play first, or Host party only when you want friends."
+          : "";
         return {
           ok: false,
           mode: "error",
           needsCore: isRetroArchPath(emu),
-          message: `Emulator failed to stay running: ${detail}. RetroArch usually needs -L <core> plus the ROM. Current args: ${args.join(" ")}. Check Settings → Emulator (core path / Online Updater cores).`,
+          message: `Emulator failed to stay running: ${detail}. RetroArch usually needs -L <core> plus the ROM. Current args: ${formatArgvForDisplay(args)}. Check Settings → Emulator (core path / Online Updater cores).${netplayHint}`,
           game,
         };
       }
