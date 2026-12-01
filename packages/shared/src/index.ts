@@ -50,6 +50,7 @@ export {
   updateProfileStatus,
   uploadAvatar,
   ensureAvatarFilePublic,
+  healLegacyPoolAvatarUpload,
   parseAvatarStorageRef,
   validateUsername,
 } from "./appwrite/auth";
@@ -173,6 +174,9 @@ export {
 export {
   canonicalPoolAvatarSrc,
   extractPoolAvatarSrc,
+  isFileProtocolRenderer,
+  poolSrcFromLegacyUploadName,
+  renderableAvatarSrc,
 } from "./avatars/resolveAvatarSrc";
 export type {
   VexisAvatarProps,

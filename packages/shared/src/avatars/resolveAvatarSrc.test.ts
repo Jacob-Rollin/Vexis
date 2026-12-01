@@ -4,6 +4,9 @@ import {
   DEFAULT_AVATAR_SRC,
   canonicalPoolAvatarSrc,
   extractPoolAvatarSrc,
+  isFileProtocolRenderer,
+  poolSrcFromLegacyUploadName,
+  renderableAvatarSrc,
   resolveAvatarSrc,
 } from "./resolveAvatarSrc.ts";
 
@@ -67,5 +70,60 @@ describe("extractPoolAvatarSrc", () => {
     assert.equal(extractPoolAvatarSrc("avatar-09"), "/avatars/avatar-09.png");
     assert.equal(extractPoolAvatarSrc("09"), "/avatars/avatar-09.png");
     assert.equal(extractPoolAvatarSrc(null), null);
+    assert.equal(
+      extractPoolAvatarSrc("vexis-avatar-06.png"),
+      "/avatars/avatar-06.png",
+    );
+  });
+});
+
+describe("poolSrcFromLegacyUploadName", () => {
+  it("maps old pool Storage filenames only", () => {
+    assert.equal(
+      poolSrcFromLegacyUploadName("vexis-avatar-32.png"),
+      "/avatars/avatar-32.png",
+    );
+    assert.equal(poolSrcFromLegacyUploadName("crop.webp"), null);
+    assert.equal(poolSrcFromLegacyUploadName("avatar-11.png"), null);
+  });
+});
+
+describe("renderableAvatarSrc", () => {
+  it("keeps canonical absolute pool paths outside file://", () => {
+    assert.equal(isFileProtocolRenderer(), false);
+    assert.equal(
+      renderableAvatarSrc("/avatars/avatar-11.png"),
+      "/avatars/avatar-11.png",
+    );
+    assert.equal(renderableAvatarSrc("avatar-11"), "/avatars/avatar-11.png");
+  });
+
+  it("rewrites pool paths for packaged Electron file://", () => {
+    const prev = globalThis.window;
+    // Minimal stub — only protocol is read.
+    (globalThis as { window?: { location: { protocol: string } } }).window = {
+      location: { protocol: "file:" },
+    };
+    try {
+      assert.equal(isFileProtocolRenderer(), true);
+      assert.equal(
+        renderableAvatarSrc("/avatars/avatar-11.png"),
+        "./avatars/avatar-11.png",
+      );
+      assert.equal(
+        renderableAvatarSrc(DEFAULT_AVATAR_SRC),
+        "./avatars/avatar-01.png",
+      );
+      // Storage URLs stay absolute https (friends still load custom uploads).
+      const full =
+        "https://nyc.cloud.appwrite.io/v1/storage/buckets/avatars/files/abc/view?project=6b0cc6c7002339fafca8";
+      assert.equal(renderableAvatarSrc(full), full);
+    } finally {
+      if (prev === undefined) {
+        Reflect.deleteProperty(globalThis, "window");
+      } else {
+        (globalThis as { window?: unknown }).window = prev;
+      }
+    }
   });
 });

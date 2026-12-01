@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  AVATAR_SILHOUETTE_SRC,
   VxProfileHeader,
   cancelFriendRequest,
   formatSocialError,
@@ -343,9 +344,11 @@ function FriendAvatar({ row }: { row: FriendRow; name: string }) {
         src={src}
         alt=""
         onError={(e) => {
+          // Never swap in avatar-01 — that looks like the wrong friend pick.
           const el = e.currentTarget;
-          const fallback = friendAvatarSrc("/avatars/avatar-01.png");
-          if (el.src !== fallback) el.src = fallback;
+          if (el.dataset.avatarFallback === "1") return;
+          el.dataset.avatarFallback = "1";
+          el.src = AVATAR_SILHOUETTE_SRC;
         }}
       />
       <span className={`friends-rail-dot status-${status}`} />
