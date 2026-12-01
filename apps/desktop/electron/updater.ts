@@ -104,7 +104,7 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   });
 
   ipcMain.handle("updater:install", () => {
-    // Confirm happens in the renderer (controller-friendly toast).
+    // Renderer "Restart & install" calls this immediately (no second confirm).
     // isSilent=true → NSIS /S (no assisted wizard UI). isForceRunAfter=true
     // relaunches Vexis after the quiet update. Prior false/true showed the full
     // oneClick:false installer pages on every in-app "Restart & install".
