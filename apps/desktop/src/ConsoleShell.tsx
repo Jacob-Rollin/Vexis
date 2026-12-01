@@ -36,6 +36,7 @@ import {
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
 import { joinGameSession } from "./lib/netplayJoin";
+import { notifyFriendshipAccepted } from "./lib/notifications";
 import { syncPlayedToCloud } from "./lib/userGamesSync";
 import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
@@ -407,7 +408,22 @@ export default function ConsoleShell({
     const mo = new MutationObserver(() => {
       setFocusTick((n) => n + 1);
     });
-    mo.observe(root, { childList: true, subtree: true });
+    // Attribute changes matter: Chat Send enables after typing, Accept/Deny
+    // busy toggles, etc. Without this, D-pad never re-harvests those controls.
+    mo.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      // Do NOT watch `class` — `is-focused` toggles would re-harvest every
+      // D-pad move and reintroduce Invite/Accept flash (#89).
+      attributeFilter: [
+        "disabled",
+        "aria-disabled",
+        "tabindex",
+        "hidden",
+        "data-console-focus",
+      ],
+    });
     return () => mo.disconnect();
   }, []);
 
@@ -1130,6 +1146,10 @@ export default function ConsoleShell({
     // Spatial nearest-neighbor everywhere — Guide/System/Friends/menus included.
     // Index mode forced weird D-pad routes (can't always Up to nearby UI).
     mode: "spatial",
+    // Entering a game from Library must reset pad focus — otherwise the
+    // remembered library-card id vanishes and recovery lands on primary-home.
+    // Include primary tab so LB/RB / top-nav switches drop focus off the
+    // previous tab (active = underline only; focus ring is separate).
     focusResetKey: systemOpen
       ? "system"
       : guideMenuOpen
@@ -1140,7 +1160,10 @@ export default function ConsoleShell({
             ? "account-menu"
             : friendsPageActive
               ? `friends-${friendsPanelTab}`
-              : "shell",
+              : selected
+                ? `detail:${selected.id}`
+                : `shell-${activePrimaryTab}`,
+    initialFocusId: selected ? "detail-play" : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on

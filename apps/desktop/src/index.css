@@ -644,8 +644,10 @@ body,
   color: var(--console-text);
 }
 
+/* Active page = underline only (never a filled/focus box). */
 .console-primary-item.is-active {
   color: var(--console-text);
+  background: transparent;
 }
 
 .console-primary-item.is-active::after {
@@ -660,10 +662,13 @@ body,
   box-shadow: 0 0 12px rgba(99, 102, 241, 0.55);
 }
 
+/* Focus ring is separate from selected/active — no scale float. */
 .console-primary-item.is-focused,
 .console-primary-item:focus-visible {
   color: var(--console-text);
   outline: none;
+  background: transparent;
+  border-color: transparent;
   box-shadow: var(--console-focus-ring);
   /* Override global focus scale — keeps ring inside the scrollport */
   transform: none;
@@ -1135,6 +1140,21 @@ body,
   transform: none;
 }
 
+/* Top primary tabs — beat the global [data-console-focus] scale/box so
+   active stays underline-only and focus is a ring only. */
+.console-primary-menu [data-console-focus].is-focused,
+.console-primary-menu [data-console-focus]:focus-visible,
+.console-primary-item.is-focused,
+.console-primary-item:focus-visible {
+  outline: none;
+  border-color: transparent;
+  background: transparent;
+  color: var(--console-text);
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 2;
+}
+
 /* Friends & Chat — Xbox-style right extended panel */
 .friends-chat-overlay {
   position: absolute;
@@ -1429,6 +1449,7 @@ body,
   background: rgba(255, 255, 255, 0.03);
   color: var(--console-text);
   text-align: left;
+  position: relative;
 }
 
 /* Steam BPM Friends page — split list + chat, chrome stays visible. */
@@ -1721,12 +1742,38 @@ body,
 .friends-chat-notify-row[data-console-focus],
 .friends-chat-game-row {
   cursor: pointer;
-}
-
-.friends-chat-game-row {
   flex-direction: row;
   align-items: center;
   gap: 0.75rem;
+}
+
+.friends-chat-notify-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.friends-chat-notify-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.friends-chat-notify-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem 0.75rem;
+  width: 100%;
+}
+
+.friends-chat-notify-medal {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
 }
 
 .friends-chat-notify-actions {
@@ -1735,12 +1782,15 @@ body,
   gap: 0.5rem;
   margin-top: 0.55rem;
   padding-top: 0.15rem;
+  width: 100%;
 }
 
 .friends-chat-notify-actions .console-cta,
 .friends-chat-notify-actions .console-ghost-btn {
   padding: 0.55rem 0.95rem;
   font-size: 0.88rem;
+  flex: 1 1 7rem;
+  min-width: 6.5rem;
 }
 
 .friends-chat-notify-actions .console-cta.is-focused,
@@ -1755,8 +1805,6 @@ body,
   z-index: 2;
 }
 
-.friends-chat-notify-row.is-focused,
-.friends-chat-notify-row:focus-visible,
 .friends-chat-game-row.is-focused,
 .friends-chat-game-row:focus-visible {
   outline: none;
@@ -1772,6 +1820,14 @@ body,
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--console-brand-bright);
+}
+
+.friends-chat-notify-time {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  color: var(--console-text-muted);
+  margin-left: auto;
 }
 
 .friends-chat-notify-title {
@@ -5888,12 +5944,31 @@ body,
   flex: 1 1 auto;
 }
 
+.notifications-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.65rem;
+}
+
+.notifications-item-medal {
+  flex-shrink: 0;
+  margin-top: 0.05rem;
+}
+
 .notifications-item-kind {
   font-family: var(--console-font-mono);
   font-size: 0.62rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #f5c542;
+}
+
+.notifications-item-time {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  color: var(--console-text-muted);
+  margin-left: auto;
 }
 
 .notifications-item-title {
@@ -5913,12 +5988,14 @@ body,
   flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.45rem;
+  width: 100%;
 }
 
 .notifications-item-actions .console-cta,
 .notifications-item-actions .console-ghost-btn {
   padding: 0.35rem 0.7rem;
   font-size: 0.78rem;
+  flex: 1 1 6rem;
 }
 
 .notifications-panel-head h2 {

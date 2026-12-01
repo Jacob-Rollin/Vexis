@@ -21,6 +21,7 @@ function notifyMedal(userId: string, medalId: string) {
     kind: "medal",
     title: "Medal unlocked",
     body: medal?.title ?? medalId.replace(/^sys_/, "").replace(/_/g, " "),
+    medalId,
   });
   window.dispatchEvent(new Event("vexis:notifications"));
 }

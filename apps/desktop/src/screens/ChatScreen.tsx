@@ -101,12 +101,17 @@ export default function ChatScreen({
   async function onSend(e: FormEvent) {
     e.preventDefault();
     if (!peerId) return;
+    const text = body.trim();
+    if (!text) {
+      setError("Type a message before sending.");
+      return;
+    }
     const clients = getAppwrite();
     if (!clients) return;
     setBusy(true);
     setError(null);
     try {
-      const msg = await sendDirectMessage(clients, userId, peerId, body);
+      const msg = await sendDirectMessage(clients, userId, peerId, text);
       setMessages((prev) => [...prev, msg]);
       setBody("");
       onMedalUnlock?.("sys_first_dm");
@@ -206,14 +211,20 @@ export default function ChatScreen({
                   placeholder="Write a message…"
                   maxLength={4096}
                   disabled={busy}
+                  className="console-focusable"
                   data-console-focus="chat-compose"
                   data-osk="chat-compose"
                   tabIndex={0}
                 />
+                {/*
+                  Keep Send in the spatial graph even when the draft is empty.
+                  `disabled={!body.trim()}` used to drop it from pad harvest so
+                  D-pad could never reach it (mouse-only). Validate in onSend.
+                */}
                 <button
                   type="submit"
                   className="console-cta console-focusable"
-                  disabled={busy || !body.trim()}
+                  disabled={busy}
                   data-console-focus="chat-send"
                   tabIndex={0}
                 >
