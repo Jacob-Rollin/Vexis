@@ -30,6 +30,17 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /video_windowed_fullscreen = "true"/);
   });
 
+  it("enables localhost network_cmd and unbinds Select+Start exit", () => {
+    const body = buildSeamlessSessionCfgBody();
+    assert.match(body, /network_cmd_enable = "true"/);
+    assert.match(body, /network_cmd_port = "55355"/);
+    assert.match(body, /network_cmd_bind_address = "127\.0\.0\.1"/);
+    assert.match(body, /input_enable_hotkey_btn = "nul"/);
+    assert.match(body, /input_exit_emulator_btn = "nul"/);
+    assert.match(body, /input_exit_emulator = "f12"/);
+    assert.doesNotMatch(body, /input_exit_emulator_btn = "7"/);
+  });
+
   it("forces xaudio on Windows and leaves driver alone elsewhere", () => {
     const win = buildSeamlessSessionCfgBody({ platform: "win32" });
     assert.match(win, /audio_driver = "xaudio"/);

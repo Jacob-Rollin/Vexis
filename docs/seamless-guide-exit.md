@@ -11,9 +11,9 @@ requested, and avoid dropping the user into Steam Big Picture.
 | Input | Behavior |
 | --- | --- |
 | **Guide → System → Close game** | Quits the tracked emulator (if running), clears `in_game` presence, restores Vexis fullscreen. |
-| **Ctrl+Shift+G** (global) | Quits the tracked emulator with reason `guide`, restores Vexis fullscreen, opens System. |
-| **Hold Select + Start** | RetroArch exit via session `--appendconfig` (does not rewrite `retroarch.cfg`). |
-| **F12** | RetroArch keyboard exit (same appendconfig). |
+| **Ctrl+Shift+G** (global) | While playing: toggles Guide overlay over RetroArch (does not quit). Shell: opens System. |
+| **Start+Select** | Main-process chord → Guide overlay only (does **not** exit RA or focus the shell). |
+| **F12** | RetroArch keyboard emergency exit (appendconfig). |
 | **Any natural emulator exit** | Restores Vexis (`show` / `focus` / brief always-on-top / fullscreen) + clears presence. |
 
 On Play, Vexis shows a short on-screen tip with these chords when a tip has not
@@ -49,7 +49,7 @@ Living-room tips (also in Settings → Controllers):
 - Disable Steam **“Xbox button opens Big Picture”**
 - Disable **Steam overlay** for Vexis (game properties)
 - Turn off **Xbox Game Bar** (Windows Settings → Gaming)
-- Prefer **Ctrl+Shift+G** / **Select+Start** / **F12** when Guide is OS-swallowed
+- Prefer **Start+Select** / **Ctrl+Shift+G** when Guide is OS-swallowed; **F12** emergency quit
 
 Turn the setting **off** to restore normal minimize / ignore Guide reclaim (chords still work).
 
@@ -68,7 +68,7 @@ There is **no** supported exclusive Guide capture API for ordinary Win32 / Elect
 | Steam **“Use the Xbox button to open Big Picture”** | Steam may still launch BPM in the background even after Vexis reclaims | Disable that Steam setting; keep **Vexis owns Guide** on |
 | **Steam overlay** for Vexis | Overlay / shift-tab can steal focus after exit | Disable overlay for Vexis in Steam game properties |
 | Windows **Game Bar** (Win+G / Xbox Game Bar) | Overlay can still appear | Settings → Gaming → Xbox Game Bar → Off |
-| Guide while **RetroArch** is focused | OS/Steam often swallow Guide before RetroArch or Vexis | **Ctrl+Shift+G** or **Select+Start** / **F12**; Vexis restores on process exit |
+| Guide while **RetroArch** is focused | OS/Steam often swallow Guide before RetroArch or Vexis | **Start+Select** or **Ctrl+Shift+G** opens overlay; **F12** emergency quit |
 | Closing Steam BPM overlay alone | Does not notify Vexis | Exit the emulator (or use the chord) so the tracked PID ends |
 | Exclusive Guide capture | Not available to ordinary Electron / Win32 apps | Best-effort reclaim only; chords remain the reliable fallback |
 
@@ -76,12 +76,13 @@ Prefer the real reclaim stack above over relying only on the chord — the chord
 
 ## Implementation notes
 
-- Guide ownership: `electron/guide-ownership.ts` (minimize / XInput / IPC).
+- Guide ownership: `electron/guide-ownership.ts` (minimize / XInput Guide + Start+Select / IPC).
+- In-game overlay: `electron/game-overlay.ts` + `overlay-focus.ts` (Win32 foreground) + `retroarch-network-cmd.ts` (pause/unpause).
 - Setting: `vexisOwnsGuide` in `electron/settings.ts` (Controllers toggle).
-- Launch path: RetroArch `-L` + temporary `--appendconfig` (`electron/retroarch-session.ts` / `seamless-session-cfg.ts`); no CLI `-f` when appendconfig is present.
+- Launch path: RetroArch `-L` + temporary `--appendconfig` (`electron/retroarch-session.ts` / `seamless-session-cfg.ts`); no CLI `-f` when appendconfig is present; localhost `network_cmd`.
 - Process tracking + `quitActiveEmulator` (`electron/launcher.ts`).
-- Restore + global shortcut (`electron/main.ts` → `restoreVexisShell`).
+- Restore + global shortcut (`electron/main.ts` → `restoreVexisShell` — shell only when not emulating).
 - System / Power UI (`apps/desktop/src/components/SystemPowerMenu.tsx`).
-- Presence clear on any emulator exit (`ConsoleShell` → `clearPresence`).
+- Presence clear on any emulator exit (`ConsoleShell` → `clearPresence`); shell pad disabled while emulator running.
 
 BYO ROMs/BIOS only — Vexis never bundles copyrighted game files.

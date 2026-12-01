@@ -149,6 +149,8 @@ type PadButtons = {
   triggerRight: boolean;
   faceWest: boolean;
   faceNorth: boolean;
+  /** Select / Back / View — buttons[8]. */
+  select: boolean;
   /** Start / Options — buttons[9]. */
   start: boolean;
 };
@@ -174,6 +176,7 @@ function readPad(pad: Gamepad): PadButtons {
   const guideSystem = Boolean(buttons[16]?.pressed);
   const faceNorth = Boolean(buttons[3]?.pressed); // Y / Triangle
   const faceWest = Boolean(buttons[2]?.pressed); // X / Square
+  const select = Boolean(buttons[8]?.pressed); // Select / Back / View
   const start = Boolean(buttons[9]?.pressed); // Start / Options
 
   return {
@@ -192,6 +195,7 @@ function readPad(pad: Gamepad): PadButtons {
     triggerRight: triggerPressed(buttons[7]), // RT / R2
     faceWest,
     faceNorth,
+    select,
     start,
   };
 }
@@ -212,6 +216,7 @@ function emptyPad(): PadButtons {
     triggerRight: false,
     faceWest: false,
     faceNorth: false,
+    select: false,
     start: false,
   };
 }
@@ -573,6 +578,35 @@ export function useGamepadNavigation(
 
       if (pad) {
         const state = readPad(pad);
+
+        // Start+Select is the Vexis Guide chord — consume it before D-pad /
+        // confirm / shoulders so it never leaks into tab cycles or clicks.
+        const comboGuide =
+          state.select &&
+          state.start &&
+          !(prevRef.current.select && prevRef.current.start);
+        if (comboGuide) {
+          setLastAction("guide");
+          try {
+            (
+              window as unknown as {
+                retroConsole?: { guide?: { notifyPressed?: () => void } };
+              }
+            ).retroConsole?.guide?.notifyPressed?.();
+          } catch {
+            /* ignore */
+          }
+          onGuideRef.current?.();
+          prevRef.current = state;
+          raf = window.requestAnimationFrame(tick);
+          return;
+        }
+        if (state.select && state.start) {
+          prevRef.current = state;
+          raf = window.requestAnimationFrame(tick);
+          return;
+        }
+
         const spatial = modeRef.current === "spatial";
         const cols = Math.max(1, columnsRef.current);
 
@@ -603,6 +637,7 @@ export function useGamepadNavigation(
             target.element?.click();
           }
         });
+
         // Back / Guide / shoulders: rising edge only (no hold-repeat).
         if (state.back && !prevRef.current.back) {
           setLastAction("back");
@@ -643,7 +678,7 @@ export function useGamepadNavigation(
             onGuideRef.current?.();
           }
         }
-        if (state.start && !prevRef.current.start) {
+        if (state.start && !prevRef.current.start && !state.select) {
           setLastAction("start");
           if (onStartRef.current) {
             if (uiSfxRef.current) playUiSfx("confirm");

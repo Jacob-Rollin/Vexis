@@ -82,7 +82,7 @@ If no emulator path is set or the path is gone, Play opens the Setup wizard (det
 3. Remove any matching `*_libretro.*` under `<RetroArch>/cores/` and `%APPDATA%`-style Vexis `userData/libretro-cores/` if present.
 4. Open a mapped ROM (e.g. `.nes`) → **Play**.
 5. Expect a short “Getting nestopia…” status + thin progress bar, then fullscreen launch with `-L`.
-6. Quit (Guide / Select+Start / F12). Play again should skip download (core cached).
+6. Quit via Guide overlay → Close game, or F12. Play again should skip download (core cached).
 7. Optional: disconnect network, delete the core, Play → soft error message; reconnect and Play retries successfully.
 
 ## Seamless session cfg
@@ -96,7 +96,7 @@ Each Play writes a temporary `--appendconfig` under Electron `userData` (`retroa
 - Windows sessions also set `audio_driver = xaudio` (shared mixer; avoids silent WASAPI exclusive / stale HDMI device opens)
 - `config_save_on_exit = false` (does not overwrite your main `retroarch.cfg`)
 - Keyboard exit: **F12**
-- Controller exit: **Hold Select + Start** (RetroArch hotkey + exit)
+- Guide overlay: **Start+Select** (Vexis main process; pauses RA) · emergency exit **F12**
 
 When the process exits, Vexis restores shell focus.
 
@@ -130,7 +130,8 @@ Windows injects the hotkey via Win32; other platforms show a fallback hint to pr
 | Xbox **Guide** / PlayStation button (Gamepad `buttons[16]`) | In-game: open always-on-top overlay; idle: System menu. Reclaim fallback if overlay fails |
 | **Y** / **△** | Same |
 | **Ctrl+Shift+G** | In-game: open overlay (does not quit); idle: System menu |
-| Hold **Select+Start** or **F12** in RetroArch | Quit emulator → return to Vexis |
+| **Start+Select** / Guide / Ctrl+Shift+G | Guide overlay (RA paused) · Close game to quit |
+| **F12** in RetroArch | Emergency quit → return to Vexis |
 | Overlay / System → **Pass controller** (netplay) | Toggle play ↔ spectate (F9) |
 
 See `docs/seamless-guide-exit.md` for OS/Steam limits and the ownership stack.

@@ -9,9 +9,12 @@ export const GUIDE_EXIT = {
   electronLabel: "Ctrl+Shift+G",
   retroarchKey: "f12",
   retroarchKeyLabel: "F12",
-  controllerComboLabel: "Hold Select + Start",
+  /** Main-process / overlay chord — not a RetroArch exit binding. */
+  controllerComboLabel: "Start+Select",
   selectBtn: "6",
   startBtn: "7",
+  /** Localhost-only network_cmd for pause while Guide overlay is open. */
+  networkCmdPort: 55355,
 } as const;
 
 export type SeamlessSessionCfgParts = {
@@ -77,13 +80,16 @@ audio_device = ""
 # Shared WASAPI if the user driver is still wasapi (ignored by xaudio/sdl).
 audio_wasapi_exclusive_mode = "false"
 ${winAudioDriver}
-# Keyboard exit → process ends → Vexis restores shell focus.
+# Keyboard emergency exit → process ends → Vexis restores shell focus.
+# Start+Select is OWNED by Vexis (main-process chord → Guide overlay), not RA quit.
 input_exit_emulator = "${GUIDE_EXIT.retroarchKey}"
+input_enable_hotkey_btn = "nul"
+input_exit_emulator_btn = "nul"
 
-# Controller: hold Select (Back), press Start to quit (common RetroArch pattern).
-# Xbox Guide itself is often reserved by Windows — use ${GUIDE_EXIT.electronLabel} / Guide overlay.
-input_enable_hotkey_btn = "${GUIDE_EXIT.selectBtn}"
-input_exit_emulator_btn = "${GUIDE_EXIT.startBtn}"
+# Localhost network commands: Vexis pauses RA while Guide overlay has the pad.
+network_cmd_enable = "true"
+network_cmd_port = "${GUIDE_EXIT.networkCmdPort}"
+network_cmd_bind_address = "127.0.0.1"
 `;
 
   if (parts?.extra) {

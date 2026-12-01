@@ -179,9 +179,9 @@ function promptsForScreen(
       return {
         left: [menu],
         right: [
-          { glyph: keys.guide, label: "Close game" },
-          { glyph: "Ctrl+Shift+G", label: "Exit" },
-          { glyph: "Select+Start", label: "Exit" },
+          { glyph: keys.guide, label: "Guide" },
+          { glyph: "Start+Select", label: "Guide" },
+          { glyph: "Ctrl+Shift+G", label: "Guide" },
         ],
       };
     case "wizard":

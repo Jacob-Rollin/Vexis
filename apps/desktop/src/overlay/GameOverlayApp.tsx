@@ -238,18 +238,69 @@ export default function GameOverlayApp() {
     let prevB = false;
     let prevUp = false;
     let prevDown = false;
+    let prevCombo = false;
+    let prevGuide = false;
     let cool = 0;
+    let seeded = false;
+    const seedFromPad = (pad: Gamepad) => {
+      prevA = Boolean(pad.buttons[0]?.pressed);
+      prevB = Boolean(pad.buttons[1]?.pressed);
+      prevUp =
+        Boolean(pad.buttons[12]?.pressed) || (pad.axes[1] ?? 0) < -0.55;
+      prevDown =
+        Boolean(pad.buttons[13]?.pressed) || (pad.axes[1] ?? 0) > 0.55;
+      prevCombo =
+        Boolean(pad.buttons[8]?.pressed) && Boolean(pad.buttons[9]?.pressed);
+      prevGuide = Boolean(pad.buttons[16]?.pressed);
+      seeded = true;
+    };
     const tick = () => {
       const now = performance.now();
       const pads = navigator.getGamepads?.() ?? [];
       const pad = pads.find(Boolean);
       if (pad) {
+        // Seed while Start+Select / Guide may still be held from the open chord
+        // so we don't instantly close the overlay on the same press.
+        if (!seeded) {
+          seedFromPad(pad);
+          raf = window.requestAnimationFrame(tick);
+          return;
+        }
         const a = Boolean(pad.buttons[0]?.pressed);
         const b = Boolean(pad.buttons[1]?.pressed);
+        const select = Boolean(pad.buttons[8]?.pressed);
+        const start = Boolean(pad.buttons[9]?.pressed);
+        const guide = Boolean(pad.buttons[16]?.pressed);
+        const combo = select && start;
         const up =
           Boolean(pad.buttons[12]?.pressed) || (pad.axes[1] ?? 0) < -0.55;
         const down =
           Boolean(pad.buttons[13]?.pressed) || (pad.axes[1] ?? 0) > 0.55;
+
+        // Start+Select / Guide toggles close — exclusive, no other actions.
+        if ((combo && !prevCombo) || (guide && !prevGuide)) {
+          playUiSfx("guideClose");
+          void window.retroConsole?.overlay?.resume?.();
+          prevCombo = combo;
+          prevGuide = guide;
+          prevA = a;
+          prevB = b;
+          prevUp = up;
+          prevDown = down;
+          raf = window.requestAnimationFrame(tick);
+          return;
+        }
+        if (combo) {
+          prevCombo = combo;
+          prevGuide = guide;
+          prevA = a;
+          prevB = b;
+          prevUp = up;
+          prevDown = down;
+          raf = window.requestAnimationFrame(tick);
+          return;
+        }
+
         if (a && !prevA) void activate(focusIdxRef.current);
         if (b && !prevB) {
           if (view === "invite") {
@@ -276,6 +327,8 @@ export default function GameOverlayApp() {
         prevB = b;
         prevUp = up;
         prevDown = down;
+        prevCombo = combo;
+        prevGuide = guide;
       }
       raf = window.requestAnimationFrame(tick);
     };
@@ -392,7 +445,8 @@ export default function GameOverlayApp() {
         </div>
 
         <p className="game-overlay-prompts">
-          A Confirm · B {view === "invite" ? "Back" : "Resume"} · D-pad move
+          A Confirm · B {view === "invite" ? "Back" : "Resume"} · D-pad move ·
+          Start+Select / Guide close
         </p>
       </div>
     </div>
