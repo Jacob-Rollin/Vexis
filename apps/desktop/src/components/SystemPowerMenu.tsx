@@ -59,13 +59,10 @@ export default function SystemPowerMenu({
     kind: "idle",
     detail: "Check GitHub Releases for a newer build.",
   });
-  const [confirmInstall, setConfirmInstall] = useState(false);
-
   // Reset to the System list whenever the overlay opens/closes — never resume About.
   useEffect(() => {
     if (!open) {
       setView("menu");
-      setConfirmInstall(false);
       setAboutStatus({
         kind: "idle",
         detail: "Check GitHub Releases for a newer build.",
@@ -73,7 +70,6 @@ export default function SystemPowerMenu({
       return;
     }
     setView("menu");
-    setConfirmInstall(false);
     const id = window.requestAnimationFrame(() => {
       panelRef.current
         ?.querySelector<HTMLElement>("[data-console-focus]")
@@ -87,10 +83,6 @@ export default function SystemPowerMenu({
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
-        if (confirmInstall) {
-          setConfirmInstall(false);
-          return;
-        }
         if (view === "about") {
           setView("menu");
           return;
@@ -100,7 +92,7 @@ export default function SystemPowerMenu({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose, view, confirmInstall]);
+  }, [open, onClose, view]);
 
   useEffect(() => {
     if (!open || view !== "about") return;
@@ -126,7 +118,6 @@ export default function SystemPowerMenu({
     }
 
     const offAvailable = api.onAvailable((payload) => {
-      setConfirmInstall(false);
       setAboutStatus({
         kind: "available",
         version: payload.version,
@@ -158,7 +149,6 @@ export default function SystemPowerMenu({
       });
     });
     const offDownloaded = api.onDownloaded((payload) => {
-      setConfirmInstall(false);
       setAboutStatus({
         kind: "ready",
         version: payload.version,
@@ -190,7 +180,6 @@ export default function SystemPowerMenu({
       });
       return;
     }
-    setConfirmInstall(false);
     setAboutStatus({ kind: "checking", detail: "Checking GitHub Releases…" });
     try {
       await api.check();
@@ -230,10 +219,6 @@ export default function SystemPowerMenu({
   }
 
   async function installUpdate() {
-    if (!confirmInstall) {
-      setConfirmInstall(true);
-      return;
-    }
     await window.retroConsole?.updater?.install();
   }
 
@@ -355,7 +340,6 @@ export default function SystemPowerMenu({
                 className="system-power-item"
                 data-console-focus="system-about"
                 onClick={() => {
-                  setConfirmInstall(false);
                   setAboutStatus({
                     kind: "idle",
                     detail: "Check GitHub Releases for a newer build.",
@@ -404,9 +388,7 @@ export default function SystemPowerMenu({
                 role="status"
                 aria-live="polite"
               >
-                {confirmInstall
-                  ? "Quit and install now? Unsaved emulator progress may be lost."
-                  : aboutStatus.detail}
+                {aboutStatus.detail}
               </p>
             </div>
             <nav className="system-power-list" aria-label="About actions">
@@ -434,12 +416,10 @@ export default function SystemPowerMenu({
                   onClick={() => void installUpdate()}
                 >
                   <span className="system-power-item-label">
-                    {confirmInstall ? "Quit & install" : "Restart & install"}
+                    Restart &amp; install
                   </span>
                   <span className="system-power-item-meta">
-                    {confirmInstall
-                      ? "Confirm — Vexis will close"
-                      : `Install ${aboutStatus.version}`}
+                    Install {aboutStatus.version}
                   </span>
                 </button>
               ) : null}
@@ -467,17 +447,9 @@ export default function SystemPowerMenu({
                 type="button"
                 className="system-power-item"
                 data-console-focus="system-about-back"
-                onClick={() => {
-                  if (confirmInstall) {
-                    setConfirmInstall(false);
-                    return;
-                  }
-                  setView("menu");
-                }}
+                onClick={() => setView("menu")}
               >
-                <span className="system-power-item-label">
-                  {confirmInstall ? "Cancel" : "Back"}
-                </span>
+                <span className="system-power-item-label">Back</span>
               </button>
             </nav>
           </>

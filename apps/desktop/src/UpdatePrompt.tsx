@@ -16,14 +16,13 @@ export const UPDATE_PROMPT_EVENT = "vexis:update-prompt";
 /**
  * Non-blocking living-room toast for electron-updater.
  * Controller: D-pad moves between actions; A confirms; B dismisses / cancels.
- * Quit & install requires a second confirm so couch sessions don't drop mid-game.
+ * "Restart & install" calls quitAndInstall immediately (silent NSIS + relaunch).
  */
 export default function UpdatePrompt() {
   const [phase, setPhase] = useState<Phase>("hidden");
   const [version, setVersion] = useState<string>("");
   const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string>("");
-  const [confirmInstall, setConfirmInstall] = useState(false);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -33,7 +32,6 @@ export default function UpdatePrompt() {
 
     const offAvailable = api.onAvailable((payload) => {
       setVersion(payload.version);
-      setConfirmInstall(false);
       setPhase("available");
     });
     const offProgress = api.onProgress((payload) => {
@@ -42,7 +40,6 @@ export default function UpdatePrompt() {
     });
     const offDownloaded = api.onDownloaded((payload) => {
       setVersion(payload.version);
-      setConfirmInstall(false);
       setPhase("ready");
     });
     const offError = api.onError((payload) => {
@@ -61,10 +58,7 @@ export default function UpdatePrompt() {
   }, []);
 
   const interactive =
-    phase === "available" ||
-    phase === "ready" ||
-    phase === "error" ||
-    confirmInstall;
+    phase === "available" || phase === "ready" || phase === "error";
 
   useEffect(() => {
     window.dispatchEvent(
@@ -94,10 +88,9 @@ export default function UpdatePrompt() {
         (el, i) => el.getAttribute("data-console-focus") || `update-${i}`,
       ),
     );
-  }, [interactive, phase, confirmInstall]);
+  }, [interactive, phase]);
 
   const onLater = async () => {
-    setConfirmInstall(false);
     await window.retroConsole?.updater?.dismiss();
     setPhase("hidden");
   };
@@ -110,10 +103,6 @@ export default function UpdatePrompt() {
       /* button onClick */
     },
     onBack: () => {
-      if (confirmInstall) {
-        setConfirmInstall(false);
-        return;
-      }
       void onLater();
     },
   });
@@ -133,10 +122,6 @@ export default function UpdatePrompt() {
   };
 
   const onInstall = async () => {
-    if (!confirmInstall) {
-      setConfirmInstall(true);
-      return;
-    }
     await window.retroConsole?.updater?.install();
   };
 
@@ -194,7 +179,7 @@ export default function UpdatePrompt() {
         </>
       )}
 
-      {phase === "ready" && !confirmInstall && (
+      {phase === "ready" && (
         <>
           <p className="font-display text-sm font-semibold text-console-text">
             Update ready
@@ -222,39 +207,6 @@ export default function UpdatePrompt() {
           </div>
           <p className="mt-3 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
             {hints.confirm} restart · {hints.back} later
-          </p>
-        </>
-      )}
-
-      {phase === "ready" && confirmInstall && (
-        <>
-          <p className="font-display text-sm font-semibold text-console-text">
-            Quit and install?
-          </p>
-          <p className="mt-1 text-sm text-console-muted">
-            Vexis will close, install {version}, then reopen. Unsaved emulator
-            progress may be lost.
-          </p>
-          <div className="mt-4 flex gap-2">
-            <button
-              type="button"
-              className="console-cta console-focusable text-sm"
-              data-console-focus="update-confirm-quit"
-              onClick={() => void onInstall()}
-            >
-              Quit &amp; install
-            </button>
-            <button
-              type="button"
-              className="console-focusable rounded-[var(--console-radius-md)] border border-white/10 px-3 py-2 font-display text-sm text-console-muted"
-              data-console-focus="update-cancel-quit"
-              onClick={() => setConfirmInstall(false)}
-            >
-              Cancel
-            </button>
-          </div>
-          <p className="mt-3 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
-            {hints.confirm} confirm · {hints.back} cancel
           </p>
         </>
       )}

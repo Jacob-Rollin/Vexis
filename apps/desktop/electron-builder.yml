@@ -57,6 +57,10 @@ win:
 # (silent) — otherwise oneClick:false resurfaces this full wizard UI.
 # Differential updates: electron-builder emits *.blockmap; electron-updater
 # differential is on by default (disableDifferentialDownload: false).
+# Auto-update is latest-only: GitHub latest.yml names one target version.
+# Differential patches (or full-downloads) that single latest NSIS — it never
+# walks intermediate releases (0.2.21→0.2.22→…). Keep blockmaps on every cut
+# so multi-version jumps can still differential when possible.
 nsis:
   oneClick: false
   perMachine: false
