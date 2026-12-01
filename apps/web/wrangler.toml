@@ -33,8 +33,14 @@ previews = {}
 
 # Serve Next static export; Worker fetch handles /api/* then falls through.
 # html_handling = "none" keeps `_redirects` 200 proxies (profile shells).
+#
+# CRITICAL: with compatibility_date >= 2025-04-01, browser *navigations*
+# (Sec-Fetch-Mode: navigate — address bar / Firefox tab) skip the Worker and
+# hit asset not_found_handling → Next "Signal lost" HTML 404. curl/fetch()
+# work without this. run_worker_first forces /api/* through the script first.
 [assets]
 directory = "./out"
 binding = "ASSETS"
 html_handling = "none"
 not_found_handling = "404-page"
+run_worker_first = ["/api/*"]
