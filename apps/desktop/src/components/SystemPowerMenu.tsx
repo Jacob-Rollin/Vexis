@@ -275,8 +275,9 @@ export default function SystemPowerMenu({
               {canInviteToSession && onInviteFriends ? (
                 <button
                   type="button"
-                  className="system-power-item"
+                  className="system-power-item console-focusable"
                   data-console-focus="system-invite-friends"
+                  tabIndex={0}
                   onClick={onInviteFriends}
                 >
                   <span className="system-power-item-label">Invite friends</span>
@@ -323,8 +324,9 @@ export default function SystemPowerMenu({
               {onRefreshGames ? (
                 <button
                   type="button"
-                  className="system-power-item"
+                  className="system-power-item console-focusable"
                   data-console-focus="system-refresh-games"
+                  tabIndex={0}
                   onClick={onRefreshGames}
                 >
                   <span className="system-power-item-label">Refresh games</span>

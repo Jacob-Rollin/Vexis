@@ -317,10 +317,11 @@ export default function GameOverlayApp() {
                 <button
                   key={item.id}
                   type="button"
-                  className={`system-power-item${item.danger ? " is-danger" : ""}${
+                  className={`system-power-item console-focusable${item.danger ? " is-danger" : ""}${
                     i === focusIdx ? " is-focused" : ""
                   }`}
                   data-console-focus={`overlay-${item.id}`}
+                  tabIndex={0}
                   onClick={() => void activate(i)}
                   onFocus={() => setFocusIdx(i)}
                 >

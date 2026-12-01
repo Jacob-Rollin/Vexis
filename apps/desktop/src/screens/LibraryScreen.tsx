@@ -191,12 +191,14 @@ export default function LibraryScreen({
                 aria-label="Filter library"
                 data-console-focus="library-filter"
                 data-osk="library-filter"
+                tabIndex={0}
               />
             </label>
             <button
               type="button"
-              className="console-ghost-btn"
+              className="console-ghost-btn console-focusable"
               data-console-focus="library-refresh-games"
+              tabIndex={0}
               onClick={onRefreshGames}
               disabled={busy}
               title="Rescan watched folders for new ROMs"
@@ -205,8 +207,9 @@ export default function LibraryScreen({
             </button>
             <button
               type="button"
-              className="console-cta"
+              className="console-cta console-focusable"
               data-console-focus="library-add-games"
+              tabIndex={0}
               onClick={onAddFolder}
               disabled={busy}
             >
@@ -214,8 +217,9 @@ export default function LibraryScreen({
             </button>
             <button
               type="button"
-              className="console-ghost-btn"
+              className="console-ghost-btn console-focusable"
               data-console-focus="library-add-files"
+              tabIndex={0}
               onClick={onAddFiles}
               disabled={busy}
             >
@@ -285,8 +289,9 @@ export default function LibraryScreen({
             {games.length === 0 ? (
               <button
                 type="button"
-                className="console-ghost-btn mt-4"
+                className="console-ghost-btn console-focusable mt-4"
                 data-console-focus="library-refresh-empty"
+                tabIndex={0}
                 onClick={onRefreshGames}
                 disabled={busy}
               >

@@ -2886,6 +2886,18 @@ body,
   margin-bottom: 1.1rem;
 }
 
+/* Header CTAs — keep focus rings inside overflow:hidden shell (no scale float) */
+.library-xbox-head [data-console-focus].is-focused,
+.library-xbox-head [data-console-focus]:focus-visible,
+.library-xbox-head .console-focusable.is-focused,
+.library-xbox-head .console-focusable:focus-visible {
+  outline: none;
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 2;
+}
+
 .library-search.is-xbox input {
   min-width: 14rem;
 }

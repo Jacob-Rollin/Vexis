@@ -152,18 +152,20 @@ export default function FriendsScreen({
         </label>
         <button
           type="submit"
-          className="console-cta"
+          className="console-cta console-focusable"
           disabled={busy}
           data-console-focus="friends-screen-send"
+          tabIndex={0}
         >
           Invite friends
         </button>
         <button
           type="button"
-          className="console-ghost-btn"
+          className="console-ghost-btn console-focusable"
           onClick={() => void refresh()}
           disabled={busy}
           data-console-focus="friends-screen-refresh"
+          tabIndex={0}
         >
           Refresh
         </button>

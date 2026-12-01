@@ -332,18 +332,20 @@ export default function FriendsChatPanel({
                 </label>
                 <button
                   type="submit"
-                  className="console-cta friends-invite-send"
+                  className="console-cta friends-invite-send console-focusable"
                   disabled={busy}
                   data-console-focus="friends-panel-send"
+                  tabIndex={0}
                 >
                   Invite friends
                 </button>
                 <button
                   type="button"
-                  className="console-ghost-btn friends-invite-refresh"
+                  className="console-ghost-btn friends-invite-refresh console-focusable"
                   onClick={() => void refresh()}
                   disabled={busy}
                   data-console-focus="friends-panel-refresh"
+                  tabIndex={0}
                 >
                   Refresh
                 </button>
