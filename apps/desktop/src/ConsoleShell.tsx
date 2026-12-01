@@ -30,6 +30,10 @@ import {
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "./lib/appwrite";
+import {
+  isConsoleFocusCandidate,
+  toConsoleFocusTargets,
+} from "./lib/consoleFocus";
 import { joinGameSession } from "./lib/netplayJoin";
 import { syncPlayedToCloud } from "./lib/userGamesSync";
 import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
@@ -409,14 +413,7 @@ export default function ConsoleShell({
     const nodes = Array.from(
       root.querySelectorAll<HTMLElement>("[data-console-focus]"),
     ).filter((el) => {
-      if (
-        el.hasAttribute("disabled") ||
-        el.getAttribute("aria-disabled") === "true"
-      ) {
-        return false;
-      }
-      const style = window.getComputedStyle(el);
-      if (style.display === "none" || style.visibility === "hidden") return false;
+      if (!isConsoleFocusCandidate(el)) return false;
       // OSK owns its own gamepad loop — hide shell targets while open.
       if (oskTarget) return false;
       if (systemOpen) {
@@ -445,10 +442,11 @@ export default function ConsoleShell({
     });
 
     setFocusTargets(
-      nodes.map((el, i) => ({
-        id: el.getAttribute("data-console-focus") || el.id || `focus-${i}`,
-        element: el,
-      })),
+      toConsoleFocusTargets(
+        nodes,
+        (el, i) =>
+          el.getAttribute("data-console-focus") || el.id || `focus-${i}`,
+      ),
     );
   }, [
     nav,
@@ -468,6 +466,7 @@ export default function ConsoleShell({
     focusTick,
     libraryFilterId,
     librarySortMode,
+    exitTip,
   ]);
 
   const openFriendsPanel = useCallback(
@@ -1800,7 +1799,9 @@ export default function ConsoleShell({
           <p className="launch-exit-tip-body">{exitTip}</p>
           <button
             type="button"
-            className="launch-exit-tip-dismiss"
+            className="launch-exit-tip-dismiss console-focusable"
+            data-console-focus="launch-exit-tip-dismiss"
+            tabIndex={0}
             onClick={() => setExitTip(null)}
           >
             Got it

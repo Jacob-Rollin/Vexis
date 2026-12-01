@@ -11,6 +11,10 @@ import ConsoleAtmosphere from "../components/ConsoleAtmosphere";
 import { VEXIS_BRAND_BASE } from "../lib/assets";
 import { avatarById } from "../lib/avatars";
 import {
+  isConsoleFocusCandidate,
+  toConsoleFocusTargets,
+} from "../lib/consoleFocus";
+import {
   listLocalProfiles,
   type LocalProfile,
 } from "../lib/localProfiles";
@@ -57,15 +61,12 @@ export default function ProfilePickerScreen({
     }
     const nodes = Array.from(
       root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-    ).filter((el) => {
-      const style = window.getComputedStyle(el);
-      return style.display !== "none" && style.visibility !== "hidden";
-    });
+    ).filter(isConsoleFocusCandidate);
     setFocusTargets(
-      nodes.map((el, i) => ({
-        id: el.getAttribute("data-console-focus") || `picker-${i}`,
-        element: el,
-      })),
+      toConsoleFocusTargets(
+        nodes,
+        (el, i) => el.getAttribute("data-console-focus") || `picker-${i}`,
+      ),
     );
   }, [profiles]);
 

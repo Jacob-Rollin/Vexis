@@ -4,6 +4,10 @@ import {
   useGamepadNavigation,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
+import {
+  isConsoleFocusCandidate,
+  toConsoleFocusTargets,
+} from "./lib/consoleFocus";
 
 type Phase = "hidden" | "available" | "downloading" | "ready" | "error";
 
@@ -83,15 +87,12 @@ export default function UpdatePrompt() {
     }
     const nodes = Array.from(
       root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-    ).filter((el) => {
-      const style = window.getComputedStyle(el);
-      return style.display !== "none" && style.visibility !== "hidden";
-    });
+    ).filter(isConsoleFocusCandidate);
     setFocusTargets(
-      nodes.map((el, i) => ({
-        id: el.getAttribute("data-console-focus") || `update-${i}`,
-        element: el,
-      })),
+      toConsoleFocusTargets(
+        nodes,
+        (el, i) => el.getAttribute("data-console-focus") || `update-${i}`,
+      ),
     );
   }, [interactive, phase, confirmInstall]);
 

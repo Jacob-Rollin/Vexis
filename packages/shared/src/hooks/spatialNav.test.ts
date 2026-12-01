@@ -94,6 +94,20 @@ describe("pickSpatialNeighbor", () => {
     assert.equal(pickSpatialNeighbor(rects, 0, "right"), 1); // add → Invite
     assert.equal(pickSpatialNeighbor(rects, 3, "up"), 1); // row → Invite
   });
+
+  it("snaps along a Home tile row before jumping to a distant action CTA", () => {
+    // [tile0] [tile1] [tile2]
+    //              [Full library]  farther down, centered under tile1
+    const tile0 = box(40, 200, 140, 160);
+    const tile1 = box(200, 200, 140, 160);
+    const tile2 = box(360, 200, 140, 160);
+    const fullLibrary = box(200, 420, 160, 44);
+    const rects = [tile0, tile1, tile2, fullLibrary];
+
+    assert.equal(pickSpatialNeighbor(rects, 0, "right"), 1); // stay in row
+    assert.equal(pickSpatialNeighbor(rects, 1, "right"), 2);
+    assert.equal(pickSpatialNeighbor(rects, 1, "down"), 3); // then to CTA
+  });
 });
 
 describe("isInDirection", () => {

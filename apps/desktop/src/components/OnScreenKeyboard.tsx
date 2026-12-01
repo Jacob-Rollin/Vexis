@@ -5,6 +5,7 @@ import {
   type GamepadFocusTarget,
   type PadFamily,
 } from "@retro-gaming/shared";
+import { toConsoleFocusTargets } from "../lib/consoleFocus";
 
 export type OskTarget = {
   /** Stable id for focus bookkeeping */
@@ -126,10 +127,10 @@ export default function OnScreenKeyboard({
       root.querySelectorAll<HTMLElement>("[data-osk-key]"),
     );
     setFocusTargets(
-      nodes.map((el, i) => ({
-        id: el.getAttribute("data-osk-key") || `osk-${i}`,
-        element: el,
-      })),
+      toConsoleFocusTargets(
+        nodes,
+        (el, i) => el.getAttribute("data-osk-key") || `osk-${i}`,
+      ),
     );
   }, [shift, target.id]);
 

@@ -23,15 +23,17 @@ export type SpatialDirection = "up" | "down" | "left" | "right";
 
 const EDGE_SLOP = 4;
 /** How heavily orthogonal offset is penalized vs travel along the press axis. */
-const CROSS_WEIGHT = 1.15;
+const CROSS_WEIGHT = 1.05;
 /** Prefer candidates that overlap the current control on the cross axis. */
-const OVERLAP_BONUS = 48;
+const OVERLAP_BONUS = 56;
 /**
  * After finding the nearest forward gap, ignore candidates farther than
  * this many px beyond it on the press axis (next UI "row" / "column").
+ * Sized for console chrome gaps (topbar → header CTAs → tabs → tiles).
  */
-export const SPATIAL_BAND_SLOP = 48;
-
+export const SPATIAL_BAND_SLOP = 64;
+/** Extra snap pull toward the projected center on the press axis. */
+const AXIS_ALIGN_BONUS = 28;
 function center(r: SpatialRect): { x: number; y: number } {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
@@ -119,9 +121,21 @@ function scoreCandidate(
 
   const overlapRatio = Math.min(1, overlap / span);
   const overlapBonus = overlapRatio * OVERLAP_BONUS;
+  // Pull toward center-aligned neighbors (console snap), still soft enough
+  // for diagonal reaches when the forward band is empty of overlaps.
+  const align =
+    direction === "left" || direction === "right"
+      ? 1 - Math.min(1, Math.abs(dy) / (span + 24))
+      : 1 - Math.min(1, Math.abs(dx) / (span + 24));
+  const alignBonus = align * AXIS_ALIGN_BONUS;
   // Soft cone: squared cross penalty grows for far-off-axis targets but still
   // allows diagonal neighbors when nothing is straight ahead.
-  return primary + (CROSS_WEIGHT * (cross * cross)) / (span + 24) - overlapBonus;
+  return (
+    primary +
+    (CROSS_WEIGHT * (cross * cross)) / (span + 24) -
+    overlapBonus -
+    alignBonus
+  );
 }
 
 /**

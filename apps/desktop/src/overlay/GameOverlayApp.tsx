@@ -334,10 +334,11 @@ export default function GameOverlayApp() {
                   <button
                     key={f.userId}
                     type="button"
-                    className={`system-power-item${
+                    className={`system-power-item console-focusable${
                       i === focusIdx ? " is-focused" : ""
                     }`}
                     data-console-focus={`overlay-friend-${f.userId}`}
+                    tabIndex={0}
                     onClick={() => void activate(i)}
                     onFocus={() => setFocusIdx(i)}
                   >
@@ -350,10 +351,11 @@ export default function GameOverlayApp() {
                 <button
                   key="back"
                   type="button"
-                  className={`system-power-item${
+                  className={`system-power-item console-focusable${
                     focusIdx >= friends.length ? " is-focused" : ""
                   }`}
                   data-console-focus="overlay-invite-back"
+                  tabIndex={0}
                   onClick={() => void activate(friends.length)}
                   onFocus={() => setFocusIdx(friends.length)}
                 >
