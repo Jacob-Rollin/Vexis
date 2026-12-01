@@ -12,6 +12,8 @@ export {
   AVATAR_POOL_SIZE,
   AVATAR_SILHOUETTE_SRC,
   DEFAULT_AVATAR_SRC,
+  canonicalPoolAvatarSrc,
+  extractPoolAvatarSrc,
   resolveAvatarSrc,
 } from "../avatars/resolveAvatarSrc";
 

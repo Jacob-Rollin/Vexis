@@ -32,6 +32,7 @@ import {
   listUserMedals,
   normalizeBannerTheme,
   requestMedalAward,
+  canonicalPoolAvatarSrc,
   resolveAvatarSrc,
   resolvePresence,
   cancelFriendRequest,
@@ -627,11 +628,11 @@ export default function ProfileView({ username }: Props) {
         next = await uploadAvatar(clients, profile.id, customAvatarFile);
         avatarChanged = true;
       } else if (editAvatar) {
-        // Pool picks stay on the static `/avatars/avatar-NN.png` asset — do not
-        // re-upload to Storage. Uploaded pool files used to 401 on mobile
+        // Pool picks stay on the canonical `/avatars/avatar-NN.png` path — do
+        // not re-upload to Storage. Uploaded pool files used to 401 on mobile
         // <img> (no Appwrite cookies) and VexisAvatar fell back to avatar-01.
         next = await updateProfile(clients, profile.id, {
-          avatar_url: resolveAvatarSrc(editAvatar.src),
+          avatar_url: canonicalPoolAvatarSrc(editAvatar.id),
         });
         avatarChanged = true;
       }

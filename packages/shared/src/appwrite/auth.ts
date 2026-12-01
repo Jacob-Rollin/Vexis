@@ -1,6 +1,7 @@
 import { ID, Permission, Query, Role, type Models } from "appwrite";
 import type { AppwriteClients } from "./client";
 import { APPWRITE_BUCKETS, APPWRITE_COLLECTIONS } from "./constants";
+import { resolveAvatarSrc } from "../avatars/resolveAvatarSrc";
 import type { Profile, ProfileStatus } from "../types";
 
 /**
@@ -71,6 +72,7 @@ export type AuthSession = {
 };
 
 type ProfileDoc = Models.Document & {
+  user_id?: string;
   username?: string;
   display_name?: string | null;
   avatar_url?: string | null;
@@ -102,11 +104,17 @@ function mapProfile(doc: Models.Document): Profile {
     typeof d.banner_theme === "string" && d.banner_theme.trim()
       ? d.banner_theme.trim()
       : "indigo-horizon";
+  const rawAvatar =
+    typeof d.avatar_url === "string" && d.avatar_url.trim()
+      ? d.avatar_url.trim()
+      : null;
   return {
     id: d.$id,
+    user_id: String(d.user_id ?? d.$id),
     username: String(d.username ?? ""),
     display_name: d.display_name ?? null,
-    avatar_url: d.avatar_url ?? null,
+    // Canonical pool paths / Storage ?project= so every surface shows the same src.
+    avatar_url: rawAvatar ? resolveAvatarSrc(rawAvatar) : null,
     bio: d.bio ?? null,
     status: d.status ?? "offline",
     current_game_title: d.current_game_title ?? null,
