@@ -103,9 +103,22 @@ export default function FriendsChatPanel({
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const openedRef = useRef(false);
+  const lastFocusTabRef = useRef<FriendsPanelTab | null>(null);
+  const onCloseRef = useRef(onClose);
+  const onNotificationsOpenedRef = useRef(onNotificationsOpened);
+  const onFriendsCountRef = useRef(onFriendsCount);
+  const onNotificationsRefreshRef = useRef(onNotificationsRefresh);
+  const onRespondFriendRequestRef = useRef(onRespondFriendRequest);
+  onCloseRef.current = onClose;
+  onNotificationsOpenedRef.current = onNotificationsOpened;
+  onFriendsCountRef.current = onFriendsCount;
+  onNotificationsRefreshRef.current = onNotificationsRefresh;
+  onRespondFriendRequestRef.current = onRespondFriendRequest;
+
   const [rows, setRows] = useState<FriendRow[]>([]);
   const [username, setUsername] = useState("");
-  const [busy, setBusy] = useState(false);
+  /** True only while a user-initiated mutation runs — never for quiet list refresh. */
+  const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -117,60 +130,72 @@ export default function FriendsChatPanel({
       setError("Appwrite is not configured.");
       return;
     }
-    setBusy(true);
+    // Do NOT toggle actionBusy here — disabling Invite/Accept on every pad
+    // re-render (or tab refresh) flashes focus and drops them from the graph.
     setError(null);
     try {
       const list = await listFriends(clients, userId);
       setRows(list);
       const accepted = list.filter((r) => r.friendship.status === "accepted");
-      onFriendsCount?.(accepted.length);
+      onFriendsCountRef.current?.(accepted.length);
     } catch (err) {
       setError(formatErr(err));
       setRows([]);
-      onFriendsCount?.(0);
-    } finally {
-      setBusy(false);
+      onFriendsCountRef.current?.(0);
     }
   }
 
+  // Load friends when the panel opens or the Friends tab is selected.
+  // Deliberately ignore parent callback identity — shell re-renders on every
+  // pad move, and unstable props used to re-fire refresh + steal focus.
   useEffect(() => {
     if (!open) {
       openedRef.current = false;
+      lastFocusTabRef.current = null;
       return;
     }
-    if (!openedRef.current) {
+    const firstOpen = !openedRef.current;
+    if (firstOpen) {
       openedRef.current = true;
-      if (tab === "notifications") onNotificationsOpened?.();
+      if (tab === "notifications") onNotificationsOpenedRef.current?.();
     }
     void refresh();
+  }, [open, tab, userId]); // eslint-disable-line react-hooks/exhaustive-deps -- refresh uses refs
+
+  // Initial focus only on open / tab change — never on parent re-render.
+  useEffect(() => {
+    if (!open) return;
+    if (lastFocusTabRef.current === tab) return;
+    lastFocusTabRef.current = tab;
     const id = window.requestAnimationFrame(() => {
       panelRef.current
         ?.querySelector<HTMLElement>("[data-console-focus]")
         ?.focus();
     });
+    return () => window.cancelAnimationFrame(id);
+  }, [open, tab]);
+
+  useEffect(() => {
+    if (!open) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
       }
     }
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.cancelAnimationFrame(id);
-      window.removeEventListener("keydown", onKey);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- open/tab drives focus + refresh
-  }, [open, tab, onClose, onNotificationsOpened]);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   useEffect(() => {
-    if (open && tab === "notifications") onNotificationsOpened?.();
-  }, [open, tab, onNotificationsOpened]);
+    if (open && tab === "notifications") onNotificationsOpenedRef.current?.();
+  }, [open, tab]);
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
     const clients = getAppwrite();
     if (!clients) return;
-    setBusy(true);
+    setActionBusy(true);
     setError(null);
     setNotice(null);
     try {
@@ -181,7 +206,7 @@ export default function FriendsChatPanel({
     } catch (err) {
       setError(formatErr(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
@@ -189,16 +214,16 @@ export default function FriendsChatPanel({
     friendshipId: string,
     status: "accepted" | "blocked",
   ) {
-    setBusy(true);
+    setActionBusy(true);
     setError(null);
     try {
-      if (onRespondFriendRequest) {
-        await onRespondFriendRequest(friendshipId, status);
+      if (onRespondFriendRequestRef.current) {
+        await onRespondFriendRequestRef.current(friendshipId, status);
       } else {
         const clients = getAppwrite();
         if (!clients) return;
         await respondToFriendRequest(clients, friendshipId, status);
-        onNotificationsRefresh?.();
+        onNotificationsRefreshRef.current?.();
       }
       await refresh();
       setNotice(
@@ -207,14 +232,14 @@ export default function FriendsChatPanel({
     } catch (err) {
       setError(formatErr(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
   async function onCancel(friendshipId: string) {
     const clients = getAppwrite();
     if (!clients) return;
-    setBusy(true);
+    setActionBusy(true);
     setError(null);
     setNotice(null);
     try {
@@ -224,7 +249,7 @@ export default function FriendsChatPanel({
     } catch (err) {
       setError(formatErr(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
@@ -299,7 +324,7 @@ export default function FriendsChatPanel({
           {tab === "notifications" ? (
             <NotificationsBody
               items={notifications}
-              busy={busy}
+              busy={actionBusy}
               onRespond={onRespond}
               onRespondInvite={onRespondSessionInvite}
             />
@@ -334,7 +359,7 @@ export default function FriendsChatPanel({
                 <button
                   type="submit"
                   className="console-cta friends-invite-send console-focusable"
-                  disabled={busy}
+                  disabled={actionBusy}
                   data-console-focus="friends-panel-send"
                   tabIndex={0}
                 >
@@ -344,7 +369,7 @@ export default function FriendsChatPanel({
                   type="button"
                   className="console-ghost-btn friends-invite-refresh console-focusable"
                   onClick={() => void refresh()}
-                  disabled={busy}
+                  disabled={actionBusy}
                   data-console-focus="friends-panel-refresh"
                   tabIndex={0}
                 >
@@ -369,9 +394,10 @@ export default function FriendsChatPanel({
                         <div className="friends-chat-actions">
                           <button
                             type="button"
-                            className="console-cta"
-                            disabled={busy}
+                            className="console-cta console-focusable"
+                            disabled={actionBusy}
                             data-console-focus={`friends-panel-accept-${row.friendship.id}`}
+                            tabIndex={0}
                             onClick={() =>
                               onRespond(row.friendship.id, "accepted")
                             }
@@ -380,9 +406,10 @@ export default function FriendsChatPanel({
                           </button>
                           <button
                             type="button"
-                            className="console-ghost-btn"
-                            disabled={busy}
+                            className="console-ghost-btn console-focusable"
+                            disabled={actionBusy}
                             data-console-focus={`friends-panel-block-${row.friendship.id}`}
+                            tabIndex={0}
                             onClick={() =>
                               onRespond(row.friendship.id, "blocked")
                             }
@@ -407,9 +434,10 @@ export default function FriendsChatPanel({
                           <span className="friends-chat-pending">Pending</span>
                           <button
                             type="button"
-                            className="console-ghost-btn"
-                            disabled={busy}
+                            className="console-ghost-btn console-focusable"
+                            disabled={actionBusy}
                             data-console-focus={`friends-panel-cancel-${row.friendship.id}`}
+                            tabIndex={0}
                             onClick={() => void onCancel(row.friendship.id)}
                           >
                             Cancel
@@ -454,11 +482,12 @@ export default function FriendsChatPanel({
                             {activeSessionId && onInviteToSession ? (
                               <button
                                 type="button"
-                                className="console-cta"
-                                disabled={busy}
+                                className="console-cta console-focusable"
+                                disabled={actionBusy}
                                 data-console-focus={`friends-panel-invite-game-${row.friendship.id}`}
+                                tabIndex={0}
                                 onClick={() => {
-                                  setBusy(true);
+                                  setActionBusy(true);
                                   setError(null);
                                   void onInviteToSession(row.peerUserId, label)
                                     .then(() => {
@@ -467,7 +496,7 @@ export default function FriendsChatPanel({
                                     .catch((err) => {
                                       setError(formatErr(err));
                                     })
-                                    .finally(() => setBusy(false));
+                                    .finally(() => setActionBusy(false));
                                 }}
                               >
                                 Invite to game
@@ -475,8 +504,9 @@ export default function FriendsChatPanel({
                             ) : null}
                             <button
                               type="button"
-                              className="console-ghost-btn"
+                              className="console-ghost-btn console-focusable"
                               data-console-focus={`friends-panel-chat-${row.friendship.id}`}
+                              tabIndex={0}
                               onClick={() => onOpenChat(row.peerUserId, label)}
                             >
                               Message

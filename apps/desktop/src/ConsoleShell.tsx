@@ -638,6 +638,62 @@ export default function ConsoleShell({
     setHint("Closed Friends");
   }, []);
 
+  // Stable handlers — pad navigation re-renders the shell every move; inline
+  // lambdas previously re-fired FriendsChatPanel effects (Invite/Accept flash).
+  const onFriendsNotificationsOpened = useCallback(() => {
+    notifications.markAllSeen();
+  }, [notifications.markAllSeen]);
+
+  const onFriendsNotificationsRefresh = useCallback(() => {
+    void notifications.refresh();
+  }, [notifications.refresh]);
+
+  const openChat = useCallback((peerUserId: string, label: string) => {
+    setChatPeer({ id: peerUserId, label });
+    setNav("chat");
+    setSelected(null);
+    setSystemOpen(false);
+    setFriendsPanelOpen(false);
+    setGuideMenuOpen(false);
+    setSettingsOpen(false);
+  }, []);
+
+  const onFriendsOpenGame = useCallback(
+    (gameId: string) => {
+      const g = games.find((x) => x.id === gameId);
+      if (!g) return;
+      setFriendsPanelOpen(false);
+      setSelected(g);
+      setLaunchStatus(null);
+    },
+    [games],
+  );
+
+  const onRespondFriendRequest = useCallback(
+    async (friendshipId: string, status: "accepted" | "blocked") => {
+      const clients = getAppwrite();
+      if (!clients) throw new Error("Appwrite is not configured.");
+      await respondToFriendRequest(clients, friendshipId, status);
+      await notifications.refresh();
+      if (status === "accepted") {
+        try {
+          const rows = await listFriends(clients, session.user.$id);
+          setFriendsCount(
+            rows.filter((r) => r.friendship.status === "accepted").length,
+          );
+        } catch {
+          /* best-effort */
+        }
+        medalUnlockRef.current?.("sys_first_friend");
+      }
+      playUiSfx("confirm");
+      setHint(
+        status === "accepted" ? "Friend request accepted" : "Request denied",
+      );
+    },
+    [notifications.refresh, session.user.$id],
+  );
+
   const openGuideMenu = useCallback(() => {
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
@@ -1428,16 +1484,6 @@ export default function ConsoleShell({
     setLaunchStatus(null);
   }
 
-  function openChat(peerUserId: string, label: string) {
-    setChatPeer({ id: peerUserId, label });
-    setNav("chat");
-    setSelected(null);
-    setSystemOpen(false);
-    setFriendsPanelOpen(false);
-    setGuideMenuOpen(false);
-    setSettingsOpen(false);
-  }
-
   const display =
     session.profile?.display_name ||
     session.profile?.username ||
@@ -1661,12 +1707,8 @@ export default function ConsoleShell({
         onOpenChat={openChat}
         onFriendsCount={setFriendsCount}
         notifications={notifications.items}
-        onNotificationsOpened={() => {
-          notifications.markAllSeen();
-        }}
-        onNotificationsRefresh={() => {
-          void notifications.refresh();
-        }}
+        onNotificationsOpened={onFriendsNotificationsOpened}
+        onNotificationsRefresh={onFriendsNotificationsRefresh}
         activeSessionId={
           nowPlaying?.netplay &&
           nowPlaying?.sessionId &&
@@ -1677,33 +1719,8 @@ export default function ConsoleShell({
         activeGameTitle={nowPlaying?.game.title ?? null}
         onInviteToSession={inviteFriendToSession}
         games={games}
-        onOpenGame={(gameId) => {
-          const g = games.find((x) => x.id === gameId);
-          if (!g) return;
-          setFriendsPanelOpen(false);
-          openGame(g);
-        }}
-        onRespondFriendRequest={async (friendshipId, status) => {
-          const clients = getAppwrite();
-          if (!clients) throw new Error("Appwrite is not configured.");
-          await respondToFriendRequest(clients, friendshipId, status);
-          await notifications.refresh();
-          if (status === "accepted") {
-            try {
-              const rows = await listFriends(clients, session.user.$id);
-              setFriendsCount(
-                rows.filter((r) => r.friendship.status === "accepted").length,
-              );
-            } catch {
-              /* best-effort */
-            }
-            awardMedal("sys_first_friend");
-          }
-          playUiSfx("confirm");
-          setHint(
-            status === "accepted" ? "Friend request accepted" : "Request denied",
-          );
-        }}
+        onOpenGame={onFriendsOpenGame}
+        onRespondFriendRequest={onRespondFriendRequest}
         onRespondSessionInvite={respondSessionInvite}
       />
 
