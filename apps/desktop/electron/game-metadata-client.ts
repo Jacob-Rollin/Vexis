@@ -5,18 +5,12 @@ import {
   type GameMetadataRequest,
   type GameMetadataResponse,
 } from "@retro-gaming/shared/roms/gameMetadata";
+import { metadataWorkerOrigin } from "./game-metadata-origin";
 
-/**
- * Worker origin for desktop enrichment.
- * Override with VEXIS_METADATA_WORKER_ORIGIN (packaged / CI). Default empty =
- * skip Worker and keep local Libretro / sidecar path.
- */
-export function metadataWorkerOrigin(): string {
-  const fromEnv = (process.env.VEXIS_METADATA_WORKER_ORIGIN || "").trim();
-  if (fromEnv) return fromEnv.replace(/\/$/, "");
-  // Production companion Worker (same project name as CF `vexis`).
-  return (process.env.VEXIS_WORKER_ORIGIN || "").trim().replace(/\/$/, "");
-}
+export {
+  DEFAULT_METADATA_WORKER_ORIGIN,
+  metadataWorkerOrigin,
+} from "./game-metadata-origin";
 
 /**
  * Fetch enriched metadata from the Cloudflare Worker.
