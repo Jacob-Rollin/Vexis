@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 import path from "node:path";
 
 /**
- * Static export for Cloudflare Workers Builds (static assets) dogfood.
+ * Static export for Cloudflare Workers Builds (assets + /api Worker) dogfood.
  * Auth + Appwrite run entirely in the browser — no Next server / OpenNext.
  * Dashboard: docs/cloudflare-pages.md
  *   Root directory: apps/web

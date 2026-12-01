@@ -65,6 +65,8 @@ export type LocalGame = {
   year: string | null;
   description: string | null;
   metadataSource: string | null;
+  customCoverOverride: boolean;
+  screenshotUrls: string[];
 };
 
 export type LaunchResult = {

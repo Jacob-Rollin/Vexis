@@ -1,34 +1,40 @@
-# Cloudflare Workers Builds — static export only (`output: "export"` → `./out`).
-# Assets-only Worker (no `main`, no OpenNext). Do not let bare `wrangler deploy`
-# auto-detect Next.js — that tries OpenNext migrate and fails on pnpm workspace:*.
+# Cloudflare Workers Builds — static export + /api/game-metadata script Worker.
+# `main` is required so Variables & Secrets (RA_USERNAME, RA_API_KEY,
+# STEAMGRIDDB_API_KEY) can be attached. Assets-only Workers cannot hold secrets.
 #
 # Dashboard → Workers & Pages → vexis → Settings → Build:
 #   Root directory:   apps/web
 #   Build command:    cd ../.. && corepack enable && pnpm install --filter @retro-gaming/web... && pnpm --filter @retro-gaming/web build
 #   Deploy command:   npx wrangler deploy --config wrangler.toml
 #   Preview command:  npx wrangler preview --config wrangler.toml
-#   (NOT bare `npx wrangler deploy` — skips auto-config / OpenNext)
-#   PR branches use wrangler preview → needs previews = {} below.
-#   (NOT `echo …` — that leaves Hello World)
 #
-# Env: NODE_VERSION=20, NEXT_PUBLIC_APPWRITE_ENDPOINT, NEXT_PUBLIC_APPWRITE_PROJECT_ID,
-#      NEXT_PUBLIC_APPWRITE_DATABASE_ID — never APPWRITE_API_KEY.
+# Secrets (after this config is deployed — never Build env / NEXT_PUBLIC_*):
+#   npx wrangler secret put RA_USERNAME --config wrangler.toml
+#   npx wrangler secret put RA_API_KEY --config wrangler.toml
+#   npx wrangler secret put STEAMGRIDDB_API_KEY --config wrangler.toml
+# Dashboard: Workers & Pages → vexis → Settings → Variables and Secrets
+#
+# Optional KV (create in dashboard, paste id):
+#   [[kv_namespaces]]
+#   binding = "METADATA_CACHE"
+#   id = "<kv_namespace_id>"
+#
+# Env (Build only): NODE_VERSION=20, NEXT_PUBLIC_APPWRITE_* — never APPWRITE_API_KEY
+# or RA/SGDB keys in Build variables.
 #
 # Manual: pnpm --filter @retro-gaming/web build && pnpm --filter @retro-gaming/web deploy:cf
 
 name = "vexis"
+main = "worker/index.ts"
 compatibility_date = "2025-11-01"
 
 # Required for Workers Builds on non-main branches (`npx wrangler preview`).
-# Assets-only Worker: empty previews block is enough; keep [assets] top-level.
 previews = {}
 
-# Serve Next static export from the edge — no Worker script, no OpenNext.
-# html_handling = "none" is required so `_redirects` 200 proxies (e.g.
-# /profile/:user → /profile-shell.html) keep the browser URL. The default
-# auto-trailing-slash turns those into 307s to /profile-shell and drops the
-# username (or loops when the destination was under /profile/:segment).
+# Serve Next static export; Worker fetch handles /api/* then falls through.
+# html_handling = "none" keeps `_redirects` 200 proxies (profile shells).
 [assets]
 directory = "./out"
+binding = "ASSETS"
 html_handling = "none"
 not_found_handling = "404-page"

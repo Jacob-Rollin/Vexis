@@ -109,6 +109,14 @@ export interface UserGame {
   console_system: string | null;
   cover_art_url: string | null;
   banner_art_url: string | null;
+  /** Manual Change Cover — clients should not replace with auto-scrape art. */
+  custom_cover_override?: boolean | null;
+  developer?: string | null;
+  publisher?: string | null;
+  genre?: string | null;
+  year?: string | null;
+  description?: string | null;
+  screenshot_urls?: string[] | null;
   created_at?: string;
   updated_at?: string;
 }

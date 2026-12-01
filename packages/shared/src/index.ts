@@ -275,6 +275,15 @@ export {
   reorderTitleArticle,
 } from "./roms/cleanTitle";
 export {
+  emptyGameMetadata,
+  gameMetadataQuery,
+  gameMetadataUrl,
+} from "./roms/gameMetadata";
+export type {
+  GameMetadataRequest,
+  GameMetadataResponse,
+} from "./roms/gameMetadata";
+export {
   dedupeBinWhenCueExists,
   displayConsoleSystem,
   gameDisplayTitle,

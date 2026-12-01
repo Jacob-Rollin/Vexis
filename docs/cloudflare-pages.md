@@ -2,8 +2,22 @@
 
 Jacob’s live Cloudflare project is **Workers Builds** script **`vexis`** (dashboard path `workers/services/view/vexis`). A **Hello World** site means the starter Worker is still live and static assets from `apps/web/out` were never uploaded.
 
-Repo config: `apps/web/wrangler.toml` — `name = "vexis"`, `[assets] directory = "./out"` (assets-only; **no** OpenNext).  
+Repo config: `apps/web/wrangler.toml` — `name = "vexis"`, `main = "worker/index.ts"`, `[assets] directory = "./out"` + `binding = "ASSETS"` (static export **plus** `/api/game-metadata`; **no** OpenNext).  
 Next: `apps/web/next.config.ts` has `output: "export"` → build writes **`apps/web/out`**.
+
+### Platform secrets (RA / SteamGridDB)
+
+Cloudflare **refuses Variables/Secrets on assets-only Workers**. After this `main` Worker is deployed, set **Secret** (not Build env):
+
+| Exact name | Where |
+|------------|--------|
+| `RA_USERNAME` | Workers & Pages → `vexis` → Settings → Variables and Secrets |
+| `RA_API_KEY` | same |
+| `STEAMGRIDDB_API_KEY` | same |
+
+CLI (from `apps/web`): `npx wrangler secret put <NAME> --config wrangler.toml`.
+
+Do **not** use Workers for Platforms. Do **not** put these in Build variables or `NEXT_PUBLIC_*`. Optional KV binding: `METADATA_CACHE`.
 
 Repo: https://github.com/Jacob-Rollin/vexis
 

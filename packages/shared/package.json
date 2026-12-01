@@ -20,12 +20,14 @@
     "./components/LegalPageLayout": "./src/components/LegalPageLayout.tsx",
     "./audio/uiSfx": "./src/audio/uiSfx.ts",
     "./audio/ambientPad": "./src/audio/ambientPad.ts",
-    "./roms/cleanTitle": "./src/roms/cleanTitle.ts"
+    "./roms/cleanTitle": "./src/roms/cleanTitle.ts",
+    "./roms/gameMetadata": "./src/roms/gameMetadata.ts",
+    "./roms/libraryDisplay": "./src/roms/libraryDisplay.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/roms/cleanTitle.test.ts src/roms/libraryDisplay.test.ts src/avatars/resolveAvatarSrc.test.ts src/netplay.test.ts src/hooks/spatialNav.test.ts src/hooks/gamepadRisingEdge.test.ts src/appwrite/socialError.test.ts"
+    "test": "node --experimental-strip-types --test src/roms/cleanTitle.test.ts src/roms/libraryDisplay.test.ts src/roms/gameMetadata.test.ts src/avatars/resolveAvatarSrc.test.ts src/netplay.test.ts src/hooks/spatialNav.test.ts src/hooks/gamepadRisingEdge.test.ts src/appwrite/socialError.test.ts"
   },
   "peerDependencies": {
     "react": "^18.3.1 || ^19.0.0"

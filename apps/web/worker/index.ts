@@ -1,0 +1,482 @@
+/**
+ * Vexis Worker — static assets + /api/game-metadata.
+ *
+ * Secrets (dashboard / `wrangler secret put`, never Build env):
+ *   RA_USERNAME, RA_API_KEY, STEAMGRIDDB_API_KEY
+ *
+ * Assets binding: ASSETS (required once `main` is set).
+ * Optional: METADATA_CACHE KV for cross-isolate TTL cache.
+ */
+
+import {
+  cleanRomTitle,
+  emptyGameMetadata,
+  type GameMetadataResponse,
+} from "./metadata";
+
+export interface Env {
+  ASSETS: Fetcher;
+  METADATA_CACHE?: KVNamespace;
+  RA_USERNAME?: string;
+  RA_API_KEY?: string;
+  STEAMGRIDDB_API_KEY?: string;
+}
+
+const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
+const UA = "Vexis/1.0 (worker; personal-library-metadata)";
+
+const LIBRETRO_REPO: Record<string, string> = {
+  ".nes": "Nintendo_-_Nintendo_Entertainment_System",
+  ".fds": "Nintendo_-_Nintendo_Entertainment_System",
+  ".unf": "Nintendo_-_Nintendo_Entertainment_System",
+  ".smc": "Nintendo_-_Super_Nintendo_Entertainment_System",
+  ".sfc": "Nintendo_-_Super_Nintendo_Entertainment_System",
+  ".n64": "Nintendo_-_Nintendo_64",
+  ".z64": "Nintendo_-_Nintendo_64",
+  ".v64": "Nintendo_-_Nintendo_64",
+  ".gb": "Nintendo_-_Game_Boy",
+  ".gbc": "Nintendo_-_Game_Boy_Color",
+  ".gba": "Nintendo_-_Game_Boy_Advance",
+  ".nds": "Nintendo_-_Nintendo_DS",
+  ".md": "Sega_-_Mega_Drive_-_Genesis",
+  ".gen": "Sega_-_Mega_Drive_-_Genesis",
+  ".smd": "Sega_-_Mega_Drive_-_Genesis",
+  ".sms": "Sega_-_Master_System_-_Mark_III",
+  ".gg": "Sega_-_Game_Gear",
+  ".iso": "Sony_-_PlayStation",
+  ".cue": "Sony_-_PlayStation",
+  ".chd": "Sony_-_PlayStation",
+  ".pbp": "Sony_-_PlayStation_Portable",
+  ".cso": "Sony_-_PlayStation_Portable",
+};
+
+const SYSTEM_EXT: Record<string, string> = {
+  nes: ".nes",
+  snes: ".sfc",
+  n64: ".z64",
+  "nintendo 64": ".z64",
+  "game boy": ".gb",
+  gb: ".gb",
+  gbc: ".gbc",
+  "game boy color": ".gbc",
+  gba: ".gba",
+  genesis: ".md",
+  megadrive: ".md",
+  "mega drive": ".md",
+  sms: ".sms",
+  "master system": ".sms",
+  ps1: ".cue",
+  playstation: ".cue",
+};
+
+function corsHeaders(origin: string | null): HeadersInit {
+  return {
+    "Access-Control-Allow-Origin": origin || "*",
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Accept",
+    "Access-Control-Max-Age": "86400",
+  };
+}
+
+function jsonResponse(
+  body: unknown,
+  status: number,
+  origin: string | null,
+  extra?: HeadersInit,
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+      ...corsHeaders(origin),
+      ...extra,
+    },
+  });
+}
+
+function cacheKey(url: URL): string {
+  const keys = [
+    "title",
+    "system",
+    "extension",
+    "md5",
+    "crc32",
+    "raGameId",
+  ] as const;
+  const parts = keys
+    .map((k) => `${k}=${(url.searchParams.get(k) || "").trim().toLowerCase()}`)
+    .join("&");
+  return `gm:v1:${parts}`;
+}
+
+async function readCache(
+  env: Env,
+  key: string,
+): Promise<GameMetadataResponse | null> {
+  try {
+    if (env.METADATA_CACHE) {
+      const raw = await env.METADATA_CACHE.get(key, "text");
+      if (raw) return JSON.parse(raw) as GameMetadataResponse;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+async function writeCache(
+  env: Env,
+  key: string,
+  value: GameMetadataResponse,
+): Promise<void> {
+  try {
+    if (env.METADATA_CACHE) {
+      await env.METADATA_CACHE.put(key, JSON.stringify(value), {
+        expirationTtl: CACHE_TTL_SECONDS,
+      });
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function libretroCandidates(title: string): string[] {
+  const base = title.replace(/[_\.]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!base || base.length < 2) return [];
+  const regions = [
+    "",
+    " (USA)",
+    " (Europe)",
+    " (Japan)",
+    " (World)",
+    " (USA, Europe)",
+    " (Japan, USA)",
+  ];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const region of regions) {
+    const name = `${base}${region}`;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    out.push(name);
+  }
+  return out;
+}
+
+function libretroUrl(
+  repo: string,
+  folder: string,
+  name: string,
+): string {
+  return `https://raw.githubusercontent.com/libretro-thumbnails/${repo}/master/${folder}/${encodeURIComponent(`${name}.png`)}`;
+}
+
+async function headOk(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, {
+      method: "HEAD",
+      headers: { "User-Agent": UA },
+    });
+    if (res.ok) return true;
+    if (res.status === 403 || res.status === 405) {
+      const get = await fetch(url, {
+        method: "GET",
+        headers: { "User-Agent": UA, Range: "bytes=0-0" },
+      });
+      return get.ok || get.status === 206;
+    }
+  } catch {
+    // offline
+  }
+  return false;
+}
+
+async function tryLibretro(
+  title: string,
+  extension: string,
+  folder: "Named_Boxarts" | "Named_Titles",
+): Promise<string | null> {
+  const repo = LIBRETRO_REPO[extension.toLowerCase()];
+  if (!repo) return null;
+  for (const name of libretroCandidates(title)) {
+    const url = libretroUrl(repo, folder, name);
+    if (await headOk(url)) return url;
+  }
+  return null;
+}
+
+async function softRaGameId(md5: string): Promise<number | null> {
+  if (!/^[a-f0-9]{32}$/i.test(md5)) return null;
+  try {
+    const url = `https://retroachievements.org/dorequest.php?r=gameid&m=${encodeURIComponent(md5.toLowerCase())}`;
+    const res = await fetch(url, {
+      headers: { "User-Agent": UA, Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      Success?: boolean;
+      GameID?: number | string;
+    };
+    if (!data?.Success) return null;
+    const id = Number(data.GameID);
+    if (!Number.isFinite(id) || id <= 0) return null;
+    return Math.floor(id);
+  } catch {
+    return null;
+  }
+}
+
+type RaExtended = {
+  Title?: string;
+  Developer?: string;
+  Publisher?: string;
+  Genre?: string;
+  Released?: string;
+  ImageIcon?: string;
+  ImageTitle?: string;
+  ImageIngame?: string;
+  ImageBoxArt?: string;
+};
+
+async function fetchRaExtended(
+  env: Env,
+  raGameId: number,
+): Promise<RaExtended | null> {
+  const user = env.RA_USERNAME?.trim();
+  const key = env.RA_API_KEY?.trim();
+  if (!user || !key) return null;
+  try {
+    const url =
+      `https://retroachievements.org/API/API_GetGameExtended.php` +
+      `?z=${encodeURIComponent(user)}&y=${encodeURIComponent(key)}&i=${raGameId}`;
+    const res = await fetch(url, {
+      headers: { "User-Agent": UA, Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as RaExtended;
+  } catch {
+    return null;
+  }
+}
+
+function raMediaUrl(path: string | undefined | null): string | null {
+  if (!path || typeof path !== "string") return null;
+  const p = path.trim();
+  if (!p) return null;
+  if (/^https?:\/\//i.test(p)) return p;
+  return `https://media.retroachievements.org${p.startsWith("/") ? "" : "/"}${p}`;
+}
+
+type SgdbGrid = { url?: string; thumb?: string };
+
+async function fetchSteamGridDb(
+  env: Env,
+  title: string,
+): Promise<{ cover: string | null; banner: string | null; shots: string[] }> {
+  const key = env.STEAMGRIDDB_API_KEY?.trim();
+  if (!key || !title.trim()) {
+    return { cover: null, banner: null, shots: [] };
+  }
+  const headers = {
+    Authorization: `Bearer ${key}`,
+    "User-Agent": UA,
+    Accept: "application/json",
+  };
+  try {
+    const searchUrl = `https://www.steamgriddb.com/api/v2/search/autocomplete/${encodeURIComponent(title.trim())}`;
+    const searchRes = await fetch(searchUrl, { headers });
+    if (!searchRes.ok) return { cover: null, banner: null, shots: [] };
+    const searchJson = (await searchRes.json()) as {
+      success?: boolean;
+      data?: Array<{ id?: number; name?: string }>;
+    };
+    const gameId = searchJson?.data?.[0]?.id;
+    if (!gameId) return { cover: null, banner: null, shots: [] };
+
+    const [gridsRes, heroesRes] = await Promise.all([
+      fetch(`https://www.steamgriddb.com/api/v2/grids/game/${gameId}?dimensions=600x900`, {
+        headers,
+      }),
+      fetch(`https://www.steamgriddb.com/api/v2/heroes/game/${gameId}`, {
+        headers,
+      }),
+    ]);
+
+    let cover: string | null = null;
+    let banner: string | null = null;
+    const shots: string[] = [];
+
+    if (gridsRes.ok) {
+      const grids = (await gridsRes.json()) as {
+        data?: SgdbGrid[];
+      };
+      cover = grids?.data?.[0]?.url || grids?.data?.[0]?.thumb || null;
+    }
+    if (heroesRes.ok) {
+      const heroes = (await heroesRes.json()) as {
+        data?: SgdbGrid[];
+      };
+      banner = heroes?.data?.[0]?.url || heroes?.data?.[0]?.thumb || null;
+    }
+    return { cover, banner, shots };
+  } catch {
+    return { cover: null, banner: null, shots: [] };
+  }
+}
+
+function resolveExtension(
+  extension: string | null,
+  system: string | null,
+): string {
+  if (extension?.startsWith(".")) return extension.toLowerCase();
+  if (extension) return `.${extension.toLowerCase()}`;
+  if (system) {
+    const hit = SYSTEM_EXT[system.trim().toLowerCase()];
+    if (hit) return hit;
+  }
+  return "";
+}
+
+async function handleGameMetadata(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "Method not allowed" }, 405, origin);
+  }
+
+  const url = new URL(request.url);
+  const rawTitle = (url.searchParams.get("title") || "").trim();
+  const title = rawTitle ? cleanRomTitle(rawTitle) || rawTitle : "";
+  const system = (url.searchParams.get("system") || "").trim() || null;
+  const extension = resolveExtension(
+    url.searchParams.get("extension"),
+    system,
+  );
+  const md5 = (url.searchParams.get("md5") || "").trim().toLowerCase();
+  const raParam = Number(url.searchParams.get("raGameId") || "");
+  let raGameId =
+    Number.isFinite(raParam) && raParam > 0 ? Math.floor(raParam) : null;
+
+  if (!title && !md5 && raGameId == null) {
+    return jsonResponse(
+      { error: "Provide title, md5, or raGameId" },
+      400,
+      origin,
+    );
+  }
+
+  const key = cacheKey(url);
+  const cached = await readCache(env, key);
+  if (cached) {
+    return jsonResponse({ ...cached, cached: true }, 200, origin);
+  }
+
+  const hasRaSecrets = Boolean(
+    env.RA_USERNAME?.trim() && env.RA_API_KEY?.trim(),
+  );
+  const hasSgdb = Boolean(env.STEAMGRIDDB_API_KEY?.trim());
+  const sources: string[] = [];
+  const result = emptyGameMetadata({
+    title: title || null,
+    system,
+    enriched: hasRaSecrets || hasSgdb,
+  });
+
+  if (!raGameId && md5) {
+    raGameId = await softRaGameId(md5);
+    if (raGameId) sources.push("ra-hash");
+  }
+  result.raGameId = raGameId;
+
+  if (raGameId && hasRaSecrets) {
+    const ra = await fetchRaExtended(env, raGameId);
+    if (ra) {
+      sources.push("ra-extended");
+      result.title = ra.Title?.trim() || result.title;
+      result.developer = ra.Developer?.trim() || null;
+      result.publisher = ra.Publisher?.trim() || null;
+      result.genre = ra.Genre?.trim() || null;
+      if (ra.Released) {
+        const y = String(ra.Released).match(/(19|20)\d{2}/);
+        result.year = y ? y[0]! : String(ra.Released).slice(0, 16);
+      }
+      result.coverUrl = raMediaUrl(ra.ImageBoxArt) || raMediaUrl(ra.ImageIcon);
+      result.bannerUrl = raMediaUrl(ra.ImageTitle);
+      const shot = raMediaUrl(ra.ImageIngame);
+      if (shot) result.screenshots = [shot];
+    }
+  }
+
+  if (title && hasSgdb) {
+    const sgdb = await fetchSteamGridDb(env, title);
+    if (sgdb.cover || sgdb.banner) sources.push("steamgriddb");
+    if (!result.coverUrl && sgdb.cover) result.coverUrl = sgdb.cover;
+    if (!result.bannerUrl && sgdb.banner) result.bannerUrl = sgdb.banner;
+    if (sgdb.shots.length) {
+      result.screenshots = [...result.screenshots, ...sgdb.shots].slice(0, 8);
+    }
+  }
+
+  // Libretro fallback (no keys) — always try when art still missing.
+  if (title && extension) {
+    if (!result.coverUrl) {
+      const box = await tryLibretro(title, extension, "Named_Boxarts");
+      if (box) {
+        result.coverUrl = box;
+        sources.push("libretro-boxart");
+      }
+    }
+    if (!result.bannerUrl) {
+      const banner = await tryLibretro(title, extension, "Named_Titles");
+      if (banner) {
+        result.bannerUrl = banner;
+        sources.push("libretro-titles");
+      }
+    }
+  }
+
+  result.sources = sources;
+  result.cached = false;
+  await writeCache(env, key, result);
+  return jsonResponse(result, 200, origin);
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (
+      url.pathname === "/api/game-metadata" ||
+      url.pathname === "/api/game-metadata/"
+    ) {
+      return handleGameMetadata(request, env);
+    }
+
+    // Health for smoke tests
+    if (url.pathname === "/api/health") {
+      return jsonResponse(
+        {
+          ok: true,
+          service: "vexis",
+          hasRaSecrets: Boolean(
+            env.RA_USERNAME?.trim() && env.RA_API_KEY?.trim(),
+          ),
+          hasSteamGridDb: Boolean(env.STEAMGRIDDB_API_KEY?.trim()),
+          hasKv: Boolean(env.METADATA_CACHE),
+        },
+        200,
+        request.headers.get("Origin"),
+      );
+    }
+
+    if (!env.ASSETS) {
+      return new Response("ASSETS binding missing", { status: 500 });
+    }
+    return env.ASSETS.fetch(request);
+  },
+};

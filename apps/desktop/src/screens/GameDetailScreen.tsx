@@ -1,4 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  MedalBadge,
+  SYSTEM_MEDALS_SEED,
+  formatDisplayTitle,
+  medalById,
+} from "@retro-gaming/shared";
 import { formatBytes, formatRelative } from "../lib/format";
 import { getAppwrite } from "../lib/appwrite";
 import { isFavorite, toggleFavoriteAndSync } from "../lib/favorites";
@@ -27,6 +33,8 @@ type LocalGame = {
   year?: string | null;
   description?: string | null;
   metadataSource?: string | null;
+  customCoverOverride?: boolean;
+  screenshotUrls?: string[];
 };
 
 type Props = {
@@ -39,11 +47,26 @@ type Props = {
   onRemove: () => void;
   onCoverChange?: (game: LocalGame) => void;
   onMedalUnlock?: (medalId: string) => void;
+  /** Unlocked system medal ids for the hub strip. */
+  unlockedMedalIds?: string[];
   busy?: boolean;
   status?: string | null;
   /** Soft 0–100 while a missing libretro core downloads. */
   coreProgress?: number | null;
 };
+
+function readUnlockedIds(userId: string): string[] {
+  if (!userId || typeof localStorage === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(`vexis.medals.unlocked.${userId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id): id is string => typeof id === "string");
+  } catch {
+    return [];
+  }
+}
 
 export default function GameDetailScreen({
   game,
@@ -54,6 +77,7 @@ export default function GameDetailScreen({
   onRemove,
   onCoverChange,
   onMedalUnlock,
+  unlockedMedalIds,
   busy,
   status,
   coreProgress = null,
@@ -63,23 +87,58 @@ export default function GameDetailScreen({
   const [favorited, setFavorited] = useState(() =>
     userId ? isFavorite(userId, game.id) : false,
   );
+  const [activeShot, setActiveShot] = useState(0);
+
+  const displayTitle = formatDisplayTitle(game.title) || game.title;
+  const shots = (game.screenshotUrls || []).filter((u) =>
+    /^https?:\/\//i.test(u),
+  );
+  const heroUrl = game.bannerArtUrl || game.coverArtUrl || shots[0] || null;
+
+  const medalIds = useMemo(() => {
+    const fromProp = unlockedMedalIds?.filter(Boolean) ?? [];
+    const ids = fromProp.length ? fromProp : readUnlockedIds(userId);
+    // Prefer play-adjacent medals first, then fill from catalog order.
+    const prefer = [
+      "sys_favorites_5",
+      "sys_party_host",
+      "sys_emulator_path",
+      "sys_ra_linked",
+      "sys_dual_pads",
+      "sys_fullscreen",
+      "sys_first_boot",
+    ];
+    const ordered = [
+      ...prefer.filter((id) => ids.includes(id)),
+      ...ids.filter((id) => !prefer.includes(id)),
+    ];
+    return ordered.slice(0, 6);
+  }, [unlockedMedalIds, userId]);
 
   useEffect(() => {
     if (!userId) return;
     setFavorited(isFavorite(userId, game.id));
   }, [userId, game.id]);
 
-  // Quiet background: cover / banner / RA / sidecar metadata.
   useEffect(() => {
+    setActiveShot(0);
+  }, [game.id]);
+
+  // Quiet background: cover / banner / RA / Worker metadata.
+  useEffect(() => {
+    const needsCover = game.customCoverOverride
+      ? false
+      : !game.coverArtUrl;
     const needs =
-      !game.coverArtUrl ||
+      needsCover ||
       !game.bannerArtUrl ||
       game.raGameId == null ||
       (!game.developer &&
         !game.publisher &&
         !game.genre &&
         !game.year &&
-        !game.description);
+        !game.description) ||
+      !(game.screenshotUrls && game.screenshotUrls.length);
     if (!needs) return;
     void window.retroConsole?.library?.queueScrape?.(game.id);
   }, [
@@ -92,6 +151,8 @@ export default function GameDetailScreen({
     game.genre,
     game.year,
     game.description,
+    game.customCoverOverride,
+    game.screenshotUrls,
   ]);
 
   async function setCover() {
@@ -106,39 +167,27 @@ export default function GameDetailScreen({
     }
   }
 
-  const metaBits = [
-    game.developer,
-    game.publisher,
-    game.genre,
-    game.year,
-  ].filter(Boolean) as string[];
-
   return (
-    <div className="game-hero animate-fade-up">
+    <div className="game-hero game-hero--cinematic animate-fade-up">
       <div
         className="game-hero-bg"
         aria-hidden
-        style={
-          game.bannerArtUrl || game.coverArtUrl
-            ? {
-                backgroundImage: `url(${game.bannerArtUrl || game.coverArtUrl})`,
-              }
-            : undefined
-        }
+        style={heroUrl ? { backgroundImage: `url(${heroUrl})` } : undefined}
       />
       <div className="game-hero-scrim" aria-hidden />
+      <div className="game-hero-vignette" aria-hidden />
 
       <div className="game-hero-content">
         <button
           type="button"
-          className="console-ghost-btn mb-6"
+          className="console-ghost-btn mb-5"
           data-console-focus="detail-back"
           onClick={onBack}
         >
           ← Back
         </button>
 
-        <div className="game-detail">
+        <div className="game-detail game-detail--hub">
           <div className="game-detail-art" aria-hidden>
             {game.coverArtUrl ? (
               <img src={game.coverArtUrl} alt="" />
@@ -148,48 +197,14 @@ export default function GameDetailScreen({
                 <span>{game.consoleSystem}</span>
               </div>
             )}
+            {game.customCoverOverride ? (
+              <span className="game-detail-art-badge">Custom cover</span>
+            ) : null}
           </div>
 
           <div className="game-detail-copy">
             <p className="game-detail-system">{game.consoleSystem}</p>
-            <h1 className="game-detail-title">{game.title}</h1>
-
-            {metaBits.length > 0 ? (
-              <ul className="game-detail-meta" aria-label="Game info">
-                {game.developer && (
-                  <li>
-                    <span className="game-detail-meta-label">Developer</span>
-                    <span>{game.developer}</span>
-                  </li>
-                )}
-                {game.publisher && (
-                  <li>
-                    <span className="game-detail-meta-label">Publisher</span>
-                    <span>{game.publisher}</span>
-                  </li>
-                )}
-                {game.genre && (
-                  <li>
-                    <span className="game-detail-meta-label">Genre</span>
-                    <span>{game.genre}</span>
-                  </li>
-                )}
-                {game.year && (
-                  <li>
-                    <span className="game-detail-meta-label">Year</span>
-                    <span>{game.year}</span>
-                  </li>
-                )}
-              </ul>
-            ) : (
-              <p className="game-detail-meta-empty">
-                Last played {formatRelative(game.lastPlayedAt)}
-              </p>
-            )}
-
-            {game.description ? (
-              <p className="game-detail-synopsis">{game.description}</p>
-            ) : null}
+            <h1 className="game-detail-title">{displayTitle}</h1>
 
             <div className="game-detail-actions">
               <button
@@ -216,7 +231,7 @@ export default function GameDetailScreen({
                   aria-busy={busy || undefined}
                   title="Launch with RetroArch netplay host (relay) so friends can join"
                 >
-                  {busy ? "Starting…" : "Host party"}
+                  {busy ? "Starting…" : "Host Party"}
                 </button>
               ) : null}
               <button
@@ -246,16 +261,7 @@ export default function GameDetailScreen({
                 onClick={() => void setCover()}
                 disabled={busy || coverBusy}
               >
-                {game.coverArtUrl ? "Change cover…" : "Set cover…"}
-              </button>
-              <button
-                type="button"
-                className="console-ghost-btn"
-                data-console-focus="detail-remove"
-                onClick={onRemove}
-                disabled={busy}
-              >
-                Remove
+                {game.coverArtUrl ? "Change Cover" : "Set Cover"}
               </button>
             </div>
 
@@ -280,61 +286,190 @@ export default function GameDetailScreen({
                 )}
               </div>
             )}
-
-            <details
-              className="game-detail-advanced"
-              open={advancedOpen}
-              onToggle={(e) =>
-                setAdvancedOpen((e.target as HTMLDetailsElement).open)
-              }
-            >
-              <summary
-                data-console-focus="detail-advanced"
-                className="game-detail-advanced-summary"
-              >
-                Advanced
-              </summary>
-              <dl className="game-detail-advanced-body">
-                <div>
-                  <dt>Path</dt>
-                  <dd className="break-all font-mono">{game.filePath}</dd>
-                </div>
-                <div>
-                  <dt>Size</dt>
-                  <dd>
-                    {formatBytes(game.fileSize)} · Added{" "}
-                    {formatRelative(game.addedAt)}
-                  </dd>
-                </div>
-                {game.contentCrc32 && (
-                  <div>
-                    <dt>CRC32</dt>
-                    <dd className="font-mono">{game.contentCrc32}</dd>
-                  </div>
-                )}
-                {game.contentSha1 && (
-                  <div>
-                    <dt>SHA-1</dt>
-                    <dd className="font-mono">{game.contentSha1}</dd>
-                  </div>
-                )}
-                {game.metadataSource && (
-                  <div>
-                    <dt>Metadata</dt>
-                    <dd>{game.metadataSource}</dd>
-                  </div>
-                )}
-              </dl>
-            </details>
-
-            <p className="console-legal-stub mt-8">
-              BYO files only — Vexis does not bundle, download, or host ROMs,
-              ISOs, or BIOS. Cover art: sidecar image beside the ROM, optional
-              libretro Named_Boxarts match, or Set cover. Title metadata from
-              hash index / sidecar .nfo|.txt when available.
-            </p>
           </div>
         </div>
+
+        {shots.length > 0 ? (
+          <section className="game-detail-shots" aria-label="Screenshots">
+            <h2 className="game-detail-section-label">Screenshots</h2>
+            <div className="game-detail-shots-feature">
+              <img src={shots[activeShot] || shots[0]} alt="" />
+            </div>
+            {shots.length > 1 ? (
+              <ul className="game-detail-shots-rail">
+                {shots.map((url, i) => (
+                  <li key={`${url}-${i}`}>
+                    <button
+                      type="button"
+                      className={`game-detail-shot-thumb${i === activeShot ? " is-active" : ""}`}
+                      data-console-focus={`detail-shot-${i}`}
+                      onClick={() => setActiveShot(i)}
+                      aria-label={`Screenshot ${i + 1}`}
+                      aria-pressed={i === activeShot}
+                    >
+                      <img src={url} alt="" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
+
+        <div className="game-detail-lower">
+          <section className="game-detail-card" aria-label="Game details">
+            <h2 className="game-detail-section-label">Details</h2>
+            <ul className="game-detail-meta" aria-label="Game info">
+              {game.developer ? (
+                <li>
+                  <span className="game-detail-meta-label">Developer</span>
+                  <span>{game.developer}</span>
+                </li>
+              ) : null}
+              {game.publisher ? (
+                <li>
+                  <span className="game-detail-meta-label">Publisher</span>
+                  <span>{game.publisher}</span>
+                </li>
+              ) : null}
+              {game.genre ? (
+                <li>
+                  <span className="game-detail-meta-label">Genre</span>
+                  <span>{game.genre}</span>
+                </li>
+              ) : null}
+              {game.year ? (
+                <li>
+                  <span className="game-detail-meta-label">Year</span>
+                  <span>{game.year}</span>
+                </li>
+              ) : null}
+              <li>
+                <span className="game-detail-meta-label">Last played</span>
+                <span>{formatRelative(game.lastPlayedAt)}</span>
+              </li>
+              {game.raGameId != null ? (
+                <li>
+                  <span className="game-detail-meta-label">RA</span>
+                  <span className="font-mono">{game.raGameId}</span>
+                </li>
+              ) : null}
+            </ul>
+            {game.description ? (
+              <p className="game-detail-synopsis">{game.description}</p>
+            ) : (
+              <p className="game-detail-meta-empty">
+                Synopsis fills in when metadata is available offline or from the
+                shared Worker.
+              </p>
+            )}
+          </section>
+
+          <section className="game-detail-medals" aria-label="Medals">
+            <h2 className="game-detail-section-label">Medals</h2>
+            {medalIds.length > 0 ? (
+              <ul className="game-detail-medals-row">
+                {medalIds.map((id) => {
+                  const medal = medalById(id) ?? SYSTEM_MEDALS_SEED.find((m) => m.id === id);
+                  if (!medal) return null;
+                  return (
+                    <li key={id} title={medal.title}>
+                      <MedalBadge
+                        medalId={medal.id}
+                        iconName={medal.icon_name}
+                        tier={medal.tier}
+                        size={22}
+                      />
+                      <span className="game-detail-medal-title">{medal.title}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="game-detail-meta-empty">
+                Unlock system Medals as you play, host parties, and build your
+                library.
+              </p>
+            )}
+          </section>
+        </div>
+
+        <details
+          className="game-detail-advanced"
+          open={advancedOpen}
+          onToggle={(e) =>
+            setAdvancedOpen((e.target as HTMLDetailsElement).open)
+          }
+        >
+          <summary
+            data-console-focus="detail-advanced"
+            className="game-detail-advanced-summary"
+          >
+            Advanced
+          </summary>
+          <dl className="game-detail-advanced-body">
+            <div>
+              <dt>Path</dt>
+              <dd className="break-all font-mono">{game.filePath}</dd>
+            </div>
+            <div>
+              <dt>Size</dt>
+              <dd>
+                {formatBytes(game.fileSize)} · Added{" "}
+                {formatRelative(game.addedAt)}
+              </dd>
+            </div>
+            {game.contentCrc32 && (
+              <div>
+                <dt>CRC32</dt>
+                <dd className="font-mono">{game.contentCrc32}</dd>
+              </div>
+            )}
+            {game.contentSha1 && (
+              <div>
+                <dt>SHA-1</dt>
+                <dd className="font-mono">{game.contentSha1}</dd>
+              </div>
+            )}
+            {game.contentMd5 && (
+              <div>
+                <dt>MD5</dt>
+                <dd className="font-mono">{game.contentMd5}</dd>
+              </div>
+            )}
+            {game.metadataSource && (
+              <div>
+                <dt>Metadata</dt>
+                <dd>{game.metadataSource}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Cover</dt>
+              <dd>
+                {game.customCoverOverride
+                  ? "Custom override (auto-scan locked)"
+                  : "Auto / Libretro / Worker"}
+              </dd>
+            </div>
+          </dl>
+          <div className="game-detail-advanced-actions">
+            <button
+              type="button"
+              className="console-ghost-btn"
+              data-console-focus="detail-remove"
+              onClick={onRemove}
+              disabled={busy}
+            >
+              Remove from library
+            </button>
+          </div>
+        </details>
+
+        <p className="console-legal-stub mt-8">
+          BYO files only — Vexis does not bundle, download, or host ROMs, ISOs,
+          or BIOS. Cover art: sidecar, Worker (RA / SteamGridDB / Libretro), or
+          Change Cover. Manual covers are never overwritten by auto-scan.
+        </p>
       </div>
     </div>
   );

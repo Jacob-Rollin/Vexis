@@ -138,6 +138,13 @@ type UserGameDoc = Models.Document & {
   console_system?: string | null;
   cover_art_url?: string | null;
   banner_art_url?: string | null;
+  custom_cover_override?: boolean | null;
+  developer?: string | null;
+  publisher?: string | null;
+  genre?: string | null;
+  year?: string | null;
+  description?: string | null;
+  screenshot_urls?: string[] | null;
 };
 
 function mapPinnedMedals(raw: unknown): string[] {
@@ -331,6 +338,27 @@ function mapUserGame(doc: Models.Document): UserGame {
       typeof d.banner_art_url === "string" && d.banner_art_url.trim()
         ? d.banner_art_url.trim()
         : null,
+    custom_cover_override: Boolean(d.custom_cover_override),
+    developer:
+      typeof d.developer === "string" && d.developer.trim()
+        ? d.developer.trim()
+        : null,
+    publisher:
+      typeof d.publisher === "string" && d.publisher.trim()
+        ? d.publisher.trim()
+        : null,
+    genre:
+      typeof d.genre === "string" && d.genre.trim() ? d.genre.trim() : null,
+    year: typeof d.year === "string" && d.year.trim() ? d.year.trim() : null,
+    description:
+      typeof d.description === "string" && d.description.trim()
+        ? d.description.trim()
+        : null,
+    screenshot_urls: Array.isArray(d.screenshot_urls)
+      ? d.screenshot_urls
+          .filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u))
+          .slice(0, 8)
+      : null,
     play_seconds:
       typeof d.play_seconds === "number" && Number.isFinite(d.play_seconds)
         ? Math.max(0, Math.floor(d.play_seconds))
@@ -1391,6 +1419,13 @@ export type UpsertUserGameInput = {
   consoleSystem?: string | null;
   coverArtUrl?: string | null;
   bannerArtUrl?: string | null;
+  customCoverOverride?: boolean | null;
+  developer?: string | null;
+  publisher?: string | null;
+  genre?: string | null;
+  year?: string | null;
+  description?: string | null;
+  screenshotUrls?: string[] | null;
 };
 
 async function findUserGameDoc(
@@ -1449,6 +1484,30 @@ export async function upsertUserGame(
   if (input.bannerArtUrl !== undefined && input.bannerArtUrl !== null) {
     patch.banner_art_url = String(input.bannerArtUrl).slice(0, 2048);
   }
+  if (input.customCoverOverride !== undefined) {
+    patch.custom_cover_override = Boolean(input.customCoverOverride);
+  }
+  if (input.developer !== undefined && input.developer !== null) {
+    patch.developer = String(input.developer).slice(0, 128);
+  }
+  if (input.publisher !== undefined && input.publisher !== null) {
+    patch.publisher = String(input.publisher).slice(0, 128);
+  }
+  if (input.genre !== undefined && input.genre !== null) {
+    patch.genre = String(input.genre).slice(0, 128);
+  }
+  if (input.year !== undefined && input.year !== null) {
+    patch.year = String(input.year).slice(0, 16);
+  }
+  if (input.description !== undefined && input.description !== null) {
+    patch.description = String(input.description).slice(0, 4096);
+  }
+  if (input.screenshotUrls !== undefined && input.screenshotUrls !== null) {
+    patch.screenshot_urls = input.screenshotUrls
+      .filter((u) => typeof u === "string" && /^https?:\/\//i.test(u))
+      .map((u) => u.slice(0, 2048))
+      .slice(0, 8);
+  }
   if (
     typeof input.playSecondsAdd === "number" &&
     Number.isFinite(input.playSecondsAdd) &&
@@ -1478,6 +1537,13 @@ export async function upsertUserGame(
       delete slim.console_system;
       delete slim.cover_art_url;
       delete slim.banner_art_url;
+      delete slim.custom_cover_override;
+      delete slim.developer;
+      delete slim.publisher;
+      delete slim.genre;
+      delete slim.year;
+      delete slim.description;
+      delete slim.screenshot_urls;
       if (Object.keys(slim).length === 0) return mapUserGame(existing);
       const doc = await clients.databases.updateDocument(
         clients.databaseId,
@@ -1516,6 +1582,26 @@ export async function upsertUserGame(
   if (input.bannerArtUrl) {
     createPayload.banner_art_url = String(input.bannerArtUrl).slice(0, 2048);
   }
+  if (input.customCoverOverride !== undefined) {
+    createPayload.custom_cover_override = Boolean(input.customCoverOverride);
+  }
+  if (input.developer) {
+    createPayload.developer = String(input.developer).slice(0, 128);
+  }
+  if (input.publisher) {
+    createPayload.publisher = String(input.publisher).slice(0, 128);
+  }
+  if (input.genre) createPayload.genre = String(input.genre).slice(0, 128);
+  if (input.year) createPayload.year = String(input.year).slice(0, 16);
+  if (input.description) {
+    createPayload.description = String(input.description).slice(0, 4096);
+  }
+  if (input.screenshotUrls?.length) {
+    createPayload.screenshot_urls = input.screenshotUrls
+      .filter((u) => typeof u === "string" && /^https?:\/\//i.test(u))
+      .map((u) => u.slice(0, 2048))
+      .slice(0, 8);
+  }
 
   try {
     const doc = await clients.databases.createDocument(
@@ -1531,6 +1617,13 @@ export async function upsertUserGame(
     delete slim.console_system;
     delete slim.cover_art_url;
     delete slim.banner_art_url;
+    delete slim.custom_cover_override;
+    delete slim.developer;
+    delete slim.publisher;
+    delete slim.genre;
+    delete slim.year;
+    delete slim.description;
+    delete slim.screenshot_urls;
     const doc = await clients.databases.createDocument(
       clients.databaseId,
       APPWRITE_COLLECTIONS.user_games,
