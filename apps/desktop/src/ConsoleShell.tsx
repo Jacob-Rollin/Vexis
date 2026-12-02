@@ -38,6 +38,7 @@ import {
   isConsoleFocusCandidate,
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
+import { useUpdatePromptBlocksPad } from "./lib/updatePromptPad";
 import { toggleFavoriteAndSync } from "./lib/favorites";
 import {
   medalIdsForPlayStats,
@@ -1171,17 +1172,8 @@ export default function ConsoleShell({
     [games, libraryFilterId],
   );
 
-  // Wizard / OSK block shell pad; settings stays closed via shoulders / B.
-  const [updateBlocksPad, setUpdateBlocksPad] = useState(false);
-  useEffect(() => {
-    const onUpdatePrompt = (e: Event) => {
-      const detail = (e as CustomEvent<{ blocking?: boolean }>).detail;
-      setUpdateBlocksPad(Boolean(detail?.blocking));
-    };
-    window.addEventListener("vexis:update-prompt", onUpdatePrompt);
-    return () =>
-      window.removeEventListener("vexis:update-prompt", onUpdatePrompt);
-  }, []);
+  // Wizard / OSK / update toast block shell pad; settings stays closed via shoulders / B.
+  const updateBlocksPad = useUpdatePromptBlocksPad();
 
   // While RetroArch is alive, shell must NOT see the pad — Start+Select / Guide
   // are owned by main → overlay only. Enabling shell pad leaked LB/RB tab changes.

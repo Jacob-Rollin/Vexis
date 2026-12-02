@@ -525,6 +525,24 @@ export function useGamepadNavigation(
       Array.from(padsAtEnable).find((p) => p != null) ?? null;
     prevRef.current = padAtEnable ? readPad(padAtEnable) : emptyPad();
 
+    // Restore DOM focus to the remembered target when pad ownership returns
+    // (update toast / OSK closed). Overlay loops call element.focus() while
+    // open; without this, re-enable leaves focus on a removed node / body.
+    const listAtEnable = targetsRef.current;
+    const idxAtEnable = Math.min(
+      activeIndexRef.current,
+      Math.max(0, listAtEnable.length - 1),
+    );
+    const restoreTarget = listAtEnable[idxAtEnable];
+    if (restoreTarget?.element) {
+      lastFocusIdRef.current = restoreTarget.id;
+      restoreTarget.element.classList.add("is-focused");
+      for (const t of listAtEnable) {
+        if (t !== restoreTarget) t.element?.classList.remove("is-focused");
+      }
+      restoreTarget.element.focus({ preventScroll: true });
+    }
+
     let raf = 0;
 
     const applyDirectionOverride = (
