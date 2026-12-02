@@ -32,3 +32,11 @@ describe("overlay pause flag", () => {
     assert.equal(wasPausedByOverlay(), false);
   });
 });
+
+describe("resume helpers are exported", () => {
+  it("exposes close/ensure helpers for Guide Resume", async () => {
+    const mod = await import("./retroarch-network-cmd.ts");
+    assert.equal(typeof mod.closeRetroArchMenuIfOpen, "function");
+    assert.equal(typeof mod.ensureRetroArchPlaying, "function");
+  });
+});
