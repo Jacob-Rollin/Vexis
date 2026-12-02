@@ -127,6 +127,8 @@ export type { SupabaseEnv } from "./supabase/client";
 export {
   useGamepadNavigation,
   isGamepadConnected,
+  isLiveGamepad,
+  resolveGamepadSlot,
   detectPadFamily,
   padHintLabels,
   CONSOLE_CHROME_FOCUS_ID,

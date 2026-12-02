@@ -11,6 +11,9 @@ import {
   pickSpatialNeighborFromElements,
   type SpatialDirection,
 } from "./spatialNav";
+import { isLiveGamepad, resolveGamepadSlot } from "./gamepadSlot";
+
+export { isLiveGamepad, resolveGamepadSlot } from "./gamepadSlot";
 
 export type GamepadNavigationState = {
   connected: boolean;
@@ -146,11 +149,15 @@ function isInitialLandChrome(id: string): boolean {
   return CONSOLE_CHROME_FOCUS_ID.test(id) || LIBRARY_TOOLBAR_FOCUS_ID.test(id);
 }
 
+/**
+ * First non-chrome target, or `-1` when the list is empty / chrome-only.
+ * Never fall back to the top-left profile chip (or other shell chrome) after a
+ * Friends section-tab reset — that left a sticky focus ring with no hover.
+ */
 function firstContentFocusIndex(
   list: ReadonlyArray<GamepadFocusTarget>,
 ): number {
-  const idx = list.findIndex((t) => !isInitialLandChrome(t.id));
-  return idx >= 0 ? idx : 0;
+  return list.findIndex((t) => !isInitialLandChrome(t.id));
 }
 
 type PadButtons = {
@@ -247,7 +254,7 @@ export function isGamepadConnected(): boolean {
     return false;
   }
   const pads = navigator.getGamepads();
-  return Array.from(pads).some((pad) => pad != null);
+  return Array.from(pads).some((pad) => isLiveGamepad(pad));
 }
 
 /** Infer Xbox vs PlayStation from Gamepad.id / vendor hints. */
@@ -369,6 +376,8 @@ export function useGamepadNavigation(
   const [activeIndex, setActiveIndex] = useState(0);
   const [lastAction, setLastAction] = useState<GamepadAction | null>(null);
   const [padFamily, setPadFamily] = useState<PadFamily>("generic");
+  /** Bumped on connect/disconnect so the poll loop + listeners remount (Chrome stale slots). */
+  const [padEpoch, setPadEpoch] = useState(0);
 
   const targetsRef = useRef(targets);
   const onConfirmRef = useRef(onConfirm);
@@ -385,6 +394,8 @@ export function useGamepadNavigation(
   const activeIndexRef = useRef(activeIndex);
   const prevRef = useRef<PadButtons>(emptyPad());
   const lastFireRef = useRef<Record<string, number>>({});
+  /** Remembered `Gamepad.index` — cleared on disconnect so reconnect adopts a fresh slot. */
+  const padIndexRef = useRef<number | null>(null);
   const modeRef = useRef(mode);
   const wrapRef = useRef(wrap);
   const columnsRef = useRef(columns);
@@ -417,7 +428,7 @@ export function useGamepadNavigation(
 
   useEffect(() => {
     if (targets.length === 0) {
-      setActiveIndex(0);
+      setActiveIndex(-1);
       return;
     }
 
@@ -474,8 +485,16 @@ export function useGamepadNavigation(
 
   useEffect(() => {
     const list = targetsRef.current;
-    const target = list[activeIndex];
-    if (!target?.element) return;
+    const target =
+      activeIndex >= 0 && activeIndex < list.length
+        ? list[activeIndex]
+        : undefined;
+    // No content target yet (e.g. Friends Notifications/Groups empty or still
+    // harvesting) — clear every ring so the profile chip is not left lit.
+    if (!target?.element) {
+      for (const t of list) t.element?.classList.remove("is-focused");
+      return;
+    }
     lastFocusIdRef.current = target.id;
     target.element.classList.add("is-focused");
     for (const t of list) {
@@ -509,31 +528,80 @@ export function useGamepadNavigation(
     };
   }, [activeIndex, targets]);
 
+  // Lifetime connect/disconnect listeners — bump padEpoch so the poll loop remounts.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const onConnect = (ev: GamepadEvent) => {
+      // Wake Gamepad API + adopt the new slot. After idle disconnect/reconnect,
+      // Chrome can leave a stale index; LB/RB rising edges die until remount.
+      void navigator.getGamepads?.();
+      padIndexRef.current = ev.gamepad.index;
+      const pads = navigator.getGamepads?.() ?? [];
+      const { pad, index } = resolveGamepadSlot(pads, ev.gamepad.index);
+      padIndexRef.current = index;
+      prevRef.current = pad ? readPad(pad) : emptyPad();
+      lastFireRef.current = {};
+      setConnected(pad != null);
+      setPadFamily(detectPadFamily(pad));
+      setPadEpoch((n) => n + 1);
+    };
+
+    const onDisconnect = (ev: GamepadEvent) => {
+      if (padIndexRef.current === ev.gamepad.index) {
+        padIndexRef.current = null;
+      }
+      prevRef.current = emptyPad();
+      lastFireRef.current = {};
+      const pads = navigator.getGamepads?.() ?? [];
+      const { pad, index } = resolveGamepadSlot(pads, null);
+      padIndexRef.current = index;
+      setConnected(pad != null);
+      setPadFamily(detectPadFamily(pad));
+      setPadEpoch((n) => n + 1);
+    };
+
+    window.addEventListener("gamepadconnected", onConnect);
+    window.addEventListener("gamepaddisconnected", onDisconnect);
+    return () => {
+      window.removeEventListener("gamepadconnected", onConnect);
+      window.removeEventListener("gamepaddisconnected", onDisconnect);
+    };
+  }, []);
+
   useEffect(() => {
     if (!enabled || typeof window === "undefined") return;
 
-    const onConnect = () => setConnected(true);
-    const onDisconnect = () => setConnected(isGamepadConnected());
-    window.addEventListener("gamepadconnected", onConnect);
-    window.addEventListener("gamepaddisconnected", onDisconnect);
+    const snapshotPads = () => {
+      // Fresh snapshot every call — never cache Gamepad objects across frames.
+      void navigator.getGamepads?.();
+      return navigator.getGamepads?.() ?? [];
+    };
+
+    const adoptPad = (preferred: number | null = padIndexRef.current) => {
+      const { pad, index } = resolveGamepadSlot(snapshotPads(), preferred);
+      padIndexRef.current = index;
+      setConnected(pad != null);
+      setPadFamily(detectPadFamily(pad));
+      return pad;
+    };
 
     // Adopt currently held buttons as "already pressed" so re-enabling after an
     // overlay (OSK, wizard, update prompt) does not treat residual B/A/X as a
     // fresh rising edge — e.g. B dismissing the OSK must not also navigate Back.
-    const padsAtEnable = navigator.getGamepads?.() ?? [];
-    const padAtEnable =
-      Array.from(padsAtEnable).find((p) => p != null) ?? null;
+    const padAtEnable = adoptPad(padIndexRef.current);
     prevRef.current = padAtEnable ? readPad(padAtEnable) : emptyPad();
 
     // Restore DOM focus to the remembered target when pad ownership returns
     // (update toast / OSK closed). Overlay loops call element.focus() while
     // open; without this, re-enable leaves focus on a removed node / body.
+    // Skip when activeIndex is -1 (chrome-only / section-tab empty land).
     const listAtEnable = targetsRef.current;
-    const idxAtEnable = Math.min(
-      activeIndexRef.current,
-      Math.max(0, listAtEnable.length - 1),
-    );
-    const restoreTarget = listAtEnable[idxAtEnable];
+    const idxAtEnable = activeIndexRef.current;
+    const restoreTarget =
+      idxAtEnable >= 0 && idxAtEnable < listAtEnable.length
+        ? listAtEnable[idxAtEnable]
+        : undefined;
     if (restoreTarget?.element) {
       lastFocusIdRef.current = restoreTarget.id;
       restoreTarget.element.classList.add("is-focused");
@@ -579,9 +647,34 @@ export function useGamepadNavigation(
       return false;
     };
 
+    const landFromUnset = (action: GamepadAction): number | null => {
+      const list = targetsRef.current;
+      if (list.length === 0) return null;
+      const content = firstContentFocusIndex(list);
+      // Intentional D-pad after a chrome-only reset may enter the graph,
+      // including the profile chip — just never auto-land there on tab reset.
+      return content >= 0 ? content : 0;
+    };
+
     const moveIndex = (delta: number, action: GamepadAction) => {
       const list = targetsRef.current;
       if (list.length === 0) return;
+      if (activeIndexRef.current < 0) {
+        const land = landFromUnset(action);
+        if (land == null) return;
+        setActiveIndex(land);
+        setLastAction(action);
+        if (
+          uiSfxRef.current &&
+          (action === "up" ||
+            action === "down" ||
+            action === "left" ||
+            action === "right")
+        ) {
+          playUiSfxForMove(action);
+        }
+        return;
+      }
       const current = Math.min(activeIndexRef.current, list.length - 1);
       if (applyDirectionOverride(action, current, list)) return;
       let next = current + delta;
@@ -610,6 +703,22 @@ export function useGamepadNavigation(
     const moveSpatial = (action: GamepadAction) => {
       const list = targetsRef.current;
       if (list.length === 0) return;
+      if (activeIndexRef.current < 0) {
+        const land = landFromUnset(action);
+        if (land == null) return;
+        setActiveIndex(land);
+        setLastAction(action);
+        if (
+          uiSfxRef.current &&
+          (action === "up" ||
+            action === "down" ||
+            action === "left" ||
+            action === "right")
+        ) {
+          playUiSfxForMove(action);
+        }
+        return;
+      }
       const current = Math.min(activeIndexRef.current, list.length - 1);
       if (applyDirectionOverride(action, current, list)) return;
       const next = findSpatialNeighbor(list, current, action);
@@ -648,10 +757,7 @@ export function useGamepadNavigation(
     };
 
     const tick = () => {
-      const pads = navigator.getGamepads?.() ?? [];
-      const pad = Array.from(pads).find((p) => p != null) ?? null;
-      setConnected(pad != null);
-      setPadFamily(detectPadFamily(pad));
+      const pad = adoptPad(padIndexRef.current);
 
       if (pad) {
         const state = readPad(pad);
@@ -701,10 +807,8 @@ export function useGamepadNavigation(
 
         edge("confirm", state.confirm, () => {
           const list = targetsRef.current;
-          const idx =
-            list.length === 0
-              ? 0
-              : Math.min(activeIndexRef.current, list.length - 1);
+          if (list.length === 0 || activeIndexRef.current < 0) return;
+          const idx = Math.min(activeIndexRef.current, list.length - 1);
           const target = list[idx];
           if (target) {
             setLastAction("confirm");
@@ -796,10 +900,8 @@ export function useGamepadNavigation(
 
     return () => {
       window.cancelAnimationFrame(raf);
-      window.removeEventListener("gamepadconnected", onConnect);
-      window.removeEventListener("gamepaddisconnected", onDisconnect);
     };
-  }, [enabled]);
+  }, [enabled, padEpoch]);
 
   return {
     connected,

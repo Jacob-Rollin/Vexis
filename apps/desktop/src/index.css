@@ -423,9 +423,15 @@ body,
   border-color: rgba(255, 255, 255, 0.12);
 }
 
+/* Outline only on real pad/keyboard focus — never a sticky ring from tab reset */
 .console-profile-chip.is-focused,
 .console-profile-chip:focus-visible {
   box-shadow: var(--console-focus-ring);
+  outline: none;
+}
+
+.console-profile-chip:focus:not(:focus-visible):not(.is-focused) {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   outline: none;
 }
 
@@ -4027,11 +4033,17 @@ body,
   overflow-y: auto;
   scroll-behavior: smooth;
   /*
-   * scale(1.08) + 7px hard ring + glow — first-row tops and last-row bottoms
-   * (art + outline) must stay fully inside the scrollport above the status strip.
+   * scale(1.08) + 7px hard ring + glow — first/last row AND first/last column
+   * rings must stay fully inside the scrollport (not clipped by overflow-x).
+   * Left and right use the same inset so far-left and far-right tiles match.
    */
-  padding: 0.9rem 0.7rem 1.55rem;
-  scroll-padding: 0.9rem 0.7rem 1.55rem;
+  --library-ring-inset-x: 1.25rem;
+  --library-ring-inset-top: 0.9rem;
+  --library-ring-inset-bottom: 1.55rem;
+  padding: var(--library-ring-inset-top) var(--library-ring-inset-x)
+    var(--library-ring-inset-bottom);
+  scroll-padding: var(--library-ring-inset-top) var(--library-ring-inset-x)
+    var(--library-ring-inset-bottom);
   box-sizing: border-box;
 }
 
@@ -4145,8 +4157,9 @@ body,
 }
 
 .library-grid.is-bpm .library-card {
-  /* Pad focusIntoView so scaled ring isn't scrolled flush to the clip edge */
-  scroll-margin: 0.9rem 0.55rem 1.4rem;
+  /* Match scrollport L/R inset so far-left and far-right rings stay unclipped */
+  scroll-margin: var(--library-ring-inset-top, 0.9rem)
+    var(--library-ring-inset-x, 1.25rem) var(--library-ring-inset-bottom, 1.55rem);
 }
 
 .library-grid.is-bpm .library-card.is-focused,
