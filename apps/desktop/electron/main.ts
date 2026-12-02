@@ -93,6 +93,41 @@ import {
 /** Settle pad after Resume A-press before focusing RetroArch HWND. */
 const RESUME_FOCUS_DELAY_MS = 220;
 
+/** Cached RetroArch HWND/bounds — avoids ~1s PowerShell wait on first Guide. */
+type CachedRaWindow = {
+  pid: number;
+  hwnd: string;
+  bounds: { x: number; y: number; width: number; height: number };
+};
+let cachedRaWindow: CachedRaWindow | null = null;
+
+async function refreshRaWindowCache(
+  pid?: number | null,
+): Promise<CachedRaWindow | null> {
+  const sessionPid = pid ?? getActiveEmulatorSession()?.pid ?? null;
+  if (!sessionPid) {
+    cachedRaWindow = null;
+    return null;
+  }
+  const info = await getProcessWindowBounds(sessionPid);
+  if (!info) return cachedRaWindow;
+  cachedRaWindow = {
+    pid: sessionPid,
+    hwnd: info.hwnd,
+    bounds: info.bounds,
+  };
+  return cachedRaWindow;
+}
+
+function clearRaWindowCache(): void {
+  cachedRaWindow = null;
+}
+
+function prewarmGuideOverlay(): void {
+  const bounds = cachedRaWindow?.bounds ?? null;
+  gameOverlay?.prewarm({ gameWindowBounds: bounds });
+}
+
 // Custom cover protocol must be registered before ready.
 registerCoverArtScheme();
 
@@ -358,8 +393,9 @@ function overlayHwndForStealers(): string | null {
 }
 
 function fightGuideStealers(): void {
+  // Live provider so later burst ticks still refocus after prewarm/show.
   dismissOsGuideStealersBurst({
-    overlayHwnd: overlayHwndForStealers(),
+    overlayHwnd: () => overlayHwndForStealers(),
   });
 }
 
@@ -383,41 +419,38 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
     }
   }
 
-  // Opening / reasserting — pause RA before HWND lookup so Steam cannot
-  // leave the core running under a BPM flash.
+  // Opening / reasserting — pause RA before show so Steam cannot leave the
+  // core running under a BPM flash. Show immediately with cached bounds so
+  // pad is not blocked on PowerShell HWND lookup (~1s).
   void pauseRetroArchForOverlay();
+  const state = currentOverlayState();
+  const opts = { gameWindowBounds: cachedRaWindow?.bounds ?? null };
   fightGuideStealers();
 
   // Already open after a steal — show() re-bursts focus / pad capture.
   // Must NOT wipe nested Save/Load/Friends view (handled in game-overlay show).
   if (mode === "ensure" && gameOverlay?.isVisible()) {
-    const state = currentOverlayState();
-    gameOverlay.show(state);
+    gameOverlay.show(state, opts);
     fightGuideStealers();
+    void refreshRaWindowCache();
     return;
   }
 
+  const ok = gameOverlay?.show(state, opts) ?? false;
+  if (!ok) {
+    // Retry once; never restoreShell (that leaked into shell tabs / other apps).
+    gameOverlay?.show(state, opts);
+  }
+  // HWND exists after show (or prewarm) — re-arm stealer dismiss with refocus.
+  fightGuideStealers();
+
+  // Refine display placement async if cache was stale/missing.
   void (async () => {
-    const state = currentOverlayState();
-    const session = getActiveEmulatorSession();
-    let gameWindowBounds: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    } | null = null;
-    if (session?.pid) {
-      const info = await getProcessWindowBounds(session.pid);
-      gameWindowBounds = info?.bounds ?? null;
-    }
-    const opts = { gameWindowBounds };
-    const ok = gameOverlay?.show(state, opts) ?? false;
-    if (!ok) {
-      // Retry once; never restoreShell (that leaked into shell tabs / other apps).
-      gameOverlay?.show(state, opts);
-    }
-    // HWND exists after first show — re-arm stealer dismiss with overlay refocus.
-    fightGuideStealers();
+    const info = await refreshRaWindowCache();
+    if (!gameOverlay?.isVisible() || !info?.bounds) return;
+    gameOverlay.show(currentOverlayState(), {
+      gameWindowBounds: info.bounds,
+    });
   })();
 }
 
@@ -449,10 +482,23 @@ function unregisterGuideShortcut(): void {
 function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
   if (event.type === "started") {
     mainWindow?.webContents.send("emulator:session", event);
+    // Pre-warm overlay HWND + cache RA bounds before first Guide (P0-5).
+    void (async () => {
+      // RA window can take a beat after process start to map the HWND.
+      await new Promise((r) => setTimeout(r, 400));
+      await refreshRaWindowCache(event.pid);
+      prewarmGuideOverlay();
+      // Second pass once borderless fullscreen settles.
+      await new Promise((r) => setTimeout(r, 1200));
+      if (!isEmulatorRunning()) return;
+      await refreshRaWindowCache(event.pid);
+      prewarmGuideOverlay();
+    })();
     return;
   }
 
   if (event.type === "exited") {
+    clearRaWindowCache();
     gameOverlay?.hide();
     overlaySession = null;
     restoreVexisShell();
@@ -632,19 +678,19 @@ function registerIpc() {
       return false;
     }
     guideOwnership?.ignoreNextMinimize(4_000);
-    const session = getActiveEmulatorSession();
-    let gameWindowBounds: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    } | null = null;
-    if (session?.pid) {
-      const info = await getProcessWindowBounds(session.pid);
-      gameWindowBounds = info?.bounds ?? null;
-    }
+    void pauseRetroArchForOverlay();
+    // Prefer cache so IPC show is instant; refresh in background.
+    const cachedBounds = cachedRaWindow?.bounds ?? null;
     const ok =
-      gameOverlay?.show(currentOverlayState(), { gameWindowBounds }) ?? false;
+      gameOverlay?.show(currentOverlayState(), {
+        gameWindowBounds: cachedBounds,
+      }) ?? false;
+    void refreshRaWindowCache().then((info) => {
+      if (!gameOverlay?.isVisible() || !info?.bounds) return;
+      gameOverlay.show(currentOverlayState(), {
+        gameWindowBounds: info.bounds,
+      });
+    });
     return ok && (gameOverlay?.isVisible() ?? false);
   });
 
@@ -930,16 +976,30 @@ app.whenReady().then(() => {
     },
     onHidden: () => {
       void (async () => {
-        // Close residual Quick Menu + drive toward PLAYING before HWND focus.
-        await resumeRetroArchAfterOverlay();
-        // Keep Steam BPM minimized so Resume lands on RA, not Steam.
-        dismissSteamBigPictureWindows();
-        // Wait for Resume A-press to release — focusing RA mid-press can
-        // confirm a residual menu entry or eat the first game input.
-        await new Promise((r) => setTimeout(r, RESUME_FOCUS_DELAY_MS));
         const session = getActiveEmulatorSession();
+        const raHwnd = cachedRaWindow?.hwnd ?? null;
+        // Focus RA immediately so Windows does not flash the taskbar in the
+        // gap between overlay hide and delayed HWND focus.
         if (session?.pid) {
           focusProcessWindows(session.pid);
+        }
+        // Close residual Quick Menu + drive toward PLAYING.
+        await resumeRetroArchAfterOverlay();
+        // Keep Steam BPM minimized — refocus RA (not shell) after minimize.
+        dismissSteamBigPictureWindows({ refocusHwnd: raHwnd });
+        // Burst RA focus through A-release settle + any Steam handoff.
+        for (const ms of [
+          0,
+          50,
+          120,
+          RESUME_FOCUS_DELAY_MS,
+          400,
+        ] as const) {
+          setTimeout(() => {
+            if (!isEmulatorRunning()) return;
+            const pid = getActiveEmulatorSession()?.pid;
+            if (pid) focusProcessWindows(pid);
+          }, ms);
         }
       })();
     },

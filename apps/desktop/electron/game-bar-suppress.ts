@@ -370,12 +370,26 @@ export function dismissGameBarBurst(
 
 export type DismissStealersOptions = {
   /**
-   * Overlay HWND (decimal string). After each Steam minimize, re-foreground
-   * this window so focus does not fall through to RetroArch.
+   * Overlay HWND (decimal string) or live provider. Prefer a provider so
+   * later burst passes still refocus after the overlay HWND appears
+   * (first Guide used to capture `null` for the whole burst → Steam flash).
    */
-  overlayHwnd?: string | null;
+  overlayHwnd?: string | null | (() => string | null);
   delaysMs?: readonly number[];
 };
+
+function resolveOverlayHwnd(
+  value: DismissStealersOptions["overlayHwnd"],
+): string | null {
+  if (typeof value === "function") {
+    try {
+      return value() ?? null;
+    } catch {
+      return null;
+    }
+  }
+  return value ?? null;
+}
 
 /**
  * Guide edge while Vexis owns the pad: dismiss Game Bar (WM_CLOSE) and
@@ -385,12 +399,14 @@ export type DismissStealersOptions = {
 export function dismissOsGuideStealersBurst(
   opts?: DismissStealersOptions,
 ): void {
-  const delays = opts?.delaysMs ?? [0, 80, 220, 500, 1100, 1800, 2800];
-  const hwnd = opts?.overlayHwnd ?? null;
+  // Front-load early passes — Steam BPM often wins the first ~200ms beat.
+  const delays = opts?.delaysMs ?? [0, 40, 100, 200, 450, 900, 1600, 2800];
   for (const ms of delays) {
     setTimeout(() => {
       dismissGameBarWindows();
-      dismissSteamBigPictureWindows({ refocusHwnd: hwnd });
+      dismissSteamBigPictureWindows({
+        refocusHwnd: resolveOverlayHwnd(opts?.overlayHwnd),
+      });
     }, ms);
   }
 }
