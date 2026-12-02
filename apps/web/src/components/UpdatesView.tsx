@@ -22,23 +22,23 @@ type ReleaseNote = {
 /** Fallback featured notes when `/api/releases/latest` is unreachable. */
 const FEATURED_FALLBACK: ReleaseNote = {
   version: DESKTOP_VERSION,
-  title: "Guide Save/Load + Friends sheet",
+  title: "Free-tier efficiency + console polish",
   summary:
-    "In-game Guide Save/Load slots 1–3 with per-user local dirs, a slim Friends sheet, cover heal on web shelves, and free-tier Realtime chat efficiency — on top of console UI polish.",
+    "Leaner Appwrite/CF usage with Realtime chat, Home/Details/Library/Friends console polish with accurate pad prompts, and Guide/auth/updates living-room fixes — on top of Guide Save/Load.",
   groups: [
     {
-      label: "Desktop Guide",
+      label: "Desktop",
       items: [
-        "Save/Load slots 1–3 via NCI with per-user state dirs",
-        "Slim Friends sheet with quick-reply + party invite",
-        "RA Quick Menu suppressed on Guide chords (happy path)",
+        "Console Home/Details/Library/Friends polish + pad prompts",
+        "Guide dismiss debounce, OSK on Auth, Save/Friends Realtime",
+        "Medals TTL cache, presence write gates, Worker metadata cache",
       ],
     },
     {
-      label: "Companion + free tier",
+      label: "Companion + updates",
       items: [
-        "Cover heal + soft-enrich on web/mobile shelves",
-        "Realtime chat / inbox; medals TTL; Worker edge cache",
+        "Updates featured from /api/releases/latest",
+        "Password recovery + signup avatar/First Light path",
         `Windows download CTA pinned to v${DESKTOP_VERSION}`,
       ],
     },
