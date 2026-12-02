@@ -1,6 +1,8 @@
+import { DEFAULT_GAME_METADATA_WORKER_ORIGIN } from "@retro-gaming/shared/roms/raProgress";
+
 /** Packaged-desktop default — installers enrich without a manual env. */
 export const DEFAULT_METADATA_WORKER_ORIGIN =
-  "https://vexis.vexisos.workers.dev";
+  DEFAULT_GAME_METADATA_WORKER_ORIGIN;
 
 /**
  * Worker origin for desktop enrichment.

@@ -324,6 +324,18 @@ export type {
   GameMetadataResponse,
 } from "./roms/gameMetadata";
 export {
+  DEFAULT_GAME_METADATA_WORKER_ORIGIN,
+  emptyRaProgress,
+  raBadgeUrl,
+  raProgressQuery,
+  raProgressUrl,
+} from "./roms/raProgress";
+export type {
+  RaProgressBadge,
+  RaProgressRequest,
+  RaProgressResponse,
+} from "./roms/raProgress";
+export {
   dedupeBinWhenCueExists,
   displayConsoleSystem,
   gameDisplayTitle,

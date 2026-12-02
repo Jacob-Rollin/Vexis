@@ -4412,7 +4412,8 @@ body,
 }
 
 .game-detail-card,
-.game-detail-medals {
+.game-detail-medals,
+.game-detail-ra {
   border: 1px solid rgba(255, 255, 255, 0.07);
   background: rgba(16, 20, 28, 0.55);
   border-radius: var(--console-radius-lg);
@@ -4422,12 +4423,84 @@ body,
 
 .game-detail-card.is-glass,
 .game-detail-medals.is-glass,
+.game-detail-ra.is-glass,
 .game-detail-overview {
   background: rgba(12, 14, 20, 0.48);
   border-color: rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(18px) saturate(1.08);
   -webkit-backdrop-filter: blur(18px) saturate(1.08);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+}
+
+.game-detail-ra {
+  margin-bottom: 0.85rem;
+}
+
+.game-detail-ra-progress {
+  margin: 0 0 0.75rem;
+}
+
+.game-detail-ra-progress-label {
+  margin: 0 0 0.4rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--console-text-muted);
+}
+
+.game-detail-ra-progress-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.game-detail-ra-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--medal-indigo, #6366f1),
+    color-mix(in srgb, var(--medal-indigo, #6366f1) 55%, #b84dff)
+  );
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.45);
+  transition: width 280ms var(--console-ease);
+}
+
+.game-detail-ra-badges {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  max-height: 11.5rem;
+  overflow: auto;
+}
+
+.game-detail-ra-badges li {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.45rem;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0.42;
+  filter: grayscale(0.35);
+}
+
+.game-detail-ra-badges li.is-earned {
+  opacity: 1;
+  filter: none;
+  border-color: color-mix(in srgb, var(--medal-indigo, #6366f1) 55%, transparent);
+  box-shadow: 0 0 10px rgba(99, 102, 241, 0.28);
+}
+
+.game-detail-ra-badges li img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .game-detail-meta {
@@ -7128,6 +7201,35 @@ body,
   line-height: 1.55;
   color: var(--console-text);
   white-space: pre-wrap;
+}
+
+.account-ra-link {
+  max-width: 36rem;
+}
+
+.account-ra-link-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.account-ra-field {
+  flex: 1 1 14rem;
+  min-width: 12rem;
+}
+
+.account-ra-linked-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.account-ra-linked-name {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--console-text);
 }
 
 .account-pinned-medals {
