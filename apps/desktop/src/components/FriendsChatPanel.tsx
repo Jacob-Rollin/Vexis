@@ -60,14 +60,6 @@ export const FRIENDS_SUB_TABS: { id: FriendsPanelTab; label: string }[] = [
   { id: "recent", label: "Recent" },
 ];
 
-/** D-pad selectable Quick Reply pills above the composer. */
-export const FRIENDS_QUICK_REPLIES = [
-  "Ready up!",
-  "Send invite",
-  "1 more min",
-  "GG!",
-] as const;
-
 type LocalGameLite = {
   id: string;
   title: string;
@@ -111,6 +103,8 @@ type Props = {
   onMedalUnlock?: (medalId: string) => void;
   /** Options popup open request from shell Start button. */
   optionsRequestKey?: number;
+  /** Y / shell request — open Hold-Select Quick Chat radial presets. */
+  quickChatRequestKey?: number;
   /** Bump from shell B to dismiss Options / Quick Chat without leaving Friends. */
   overlayDismissKey?: number;
   /** Report focus context for footer prompts. */
@@ -145,6 +139,7 @@ export default function FriendsChatPanel({
   onOpenGame,
   onMedalUnlock,
   optionsRequestKey = 0,
+  quickChatRequestKey = 0,
   overlayDismissKey = 0,
   onFocusContextChange,
   initialPeerId = null,
@@ -259,6 +254,18 @@ export default function FriendsChatPanel({
     if (!selectedPeer || tab !== "friends") return;
     setOptionsOpen(true);
   }, [optionsRequestKey, open, selectedPeer, tab]);
+
+  // Shell Y → same Quick Chat radial as hold Select/View (no always-on pills).
+  const lastQuickChatKeyRef = useRef(0);
+  useEffect(() => {
+    if (!open || !quickChatRequestKey) return;
+    if (quickChatRequestKey === lastQuickChatKeyRef.current) return;
+    lastQuickChatKeyRef.current = quickChatRequestKey;
+    if (!selectedPeer) return;
+    setQuickSlots(loadQuickChatSlots(userId));
+    setQuickChatOpen(true);
+    setChatFocused(true);
+  }, [quickChatRequestKey, open, selectedPeer, userId]);
 
   // Leaving Friends sub-tab must never leave Options hanging / auto-reopen.
   useEffect(() => {
@@ -986,22 +993,24 @@ export default function FriendsChatPanel({
                 <div className="friends-bpm-chat-head-actions">
                   <button
                     type="button"
-                    className="console-cta friends-chat-invite-btn console-focusable"
+                    className="friends-chat-head-action console-focusable"
                     data-console-focus="friends-chat-invite-header"
                     tabIndex={0}
                     disabled={actionBusy || !onInviteToSession}
                     onClick={() => inviteSelectedToCoOp()}
+                    onFocus={() => setChatFocused(true)}
                   >
                     Invite to Co-Op
                   </button>
                   <button
                     type="button"
-                    className="console-ghost-btn friends-chat-profile-btn console-focusable"
+                    className="friends-chat-head-action console-focusable"
                     data-console-focus="friends-chat-view-profile"
                     tabIndex={0}
                     onClick={() =>
                       onOpenProfile?.(selectedPeer.id, selectedPeer.label)
                     }
+                    onFocus={() => setChatFocused(true)}
                   >
                     View Profile
                   </button>
@@ -1089,21 +1098,6 @@ export default function FriendsChatPanel({
                     })
                   )}
                 </div>
-              </div>
-              <div className="friends-chat-quick-replies" role="group" aria-label="Quick replies">
-                {FRIENDS_QUICK_REPLIES.map((text, idx) => (
-                  <button
-                    key={text}
-                    type="button"
-                    className="friends-chat-chip console-focusable"
-                    data-console-focus={`friends-chat-quick-${idx}`}
-                    tabIndex={0}
-                    disabled={actionBusy}
-                    onClick={() => void sendMessage(text)}
-                  >
-                    {text}
-                  </button>
-                ))}
               </div>
               <form
                 className="chat-compose friends-bpm-compose"

@@ -158,7 +158,7 @@ function promptsForScreen(
         ],
       };
     case "chat":
-      // Living-room chat: A Type · Y Quick Reply · X Invite · LB/RB Tabs · B Back
+      // Living-room chat: A Type · Y / hold Select Quick Chat · X Invite · B Back
       return {
         left: [
           menu,
@@ -167,7 +167,7 @@ function promptsForScreen(
         ],
         right: [
           { glyph: keys.confirm, label: "Type" },
-          { glyph: keys.faceNorth, label: "Quick Reply" },
+          { glyph: keys.faceNorth, label: "Quick Chat" },
           { glyph: keys.faceWest, label: "Invite" },
           { glyph: keys.back, label: "Back" },
         ],

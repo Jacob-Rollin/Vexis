@@ -945,7 +945,7 @@ body,
   flex-direction: column;
 }
 
-/* Highlighted-game artwork — soft-masked upper-right ~65% into #09090B. */
+/* Highlighted-game RA banner — near full-bleed wash behind Continue. */
 .home-console-bg {
   position: absolute;
   inset: 0;
@@ -956,33 +956,37 @@ body,
 
 .home-console-art {
   position: absolute;
-  top: -6%;
+  /* Edge-to-edge cinematic plane behind title + Resume/Details (not a corner logo). */
+  top: -8%;
+  left: -4%;
   right: -4%;
-  width: min(65%, 48rem);
-  height: min(80%, 36rem);
+  width: auto;
+  height: min(62%, 30rem);
   background-size: cover;
-  background-position: center top;
+  background-position: center 28%;
   opacity: 0;
-  transform: scale(1.03);
-  filter: saturate(1.08);
+  transform: scale(1.08);
+  filter: blur(16px) brightness(0.48) saturate(1.18);
   transition: opacity 520ms var(--console-ease);
-  /* Soft fade left + down into #09090B — no hard art box edge. */
-  mask-image: radial-gradient(
-    ellipse 74% 70% at 82% 22%,
+  /* Soft fade down into Jump Back In / charcoal — no hard art box edge. */
+  mask-image: linear-gradient(
+    180deg,
     #000 0%,
-    #000 36%,
-    transparent 78%
+    #000 42%,
+    rgba(0, 0, 0, 0.55) 68%,
+    transparent 100%
   );
-  -webkit-mask-image: radial-gradient(
-    ellipse 74% 70% at 82% 22%,
+  -webkit-mask-image: linear-gradient(
+    180deg,
     #000 0%,
-    #000 36%,
-    transparent 78%
+    #000 42%,
+    rgba(0, 0, 0, 0.55) 68%,
+    transparent 100%
   );
 }
 
 .home-console-art.is-active {
-  opacity: 0.96;
+  opacity: 1;
 }
 
 .home-console-scrim {
@@ -990,23 +994,21 @@ body,
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(
-      ellipse 58% 52% at 78% 16%,
-      transparent 0%,
-      rgba(9, 9, 11, 0.42) 48%,
-      rgba(9, 9, 11, 0.92) 100%
-    ),
+    /* Left readability for Continue title + CTAs */
     linear-gradient(
       90deg,
-      #09090b 0%,
-      rgba(9, 9, 11, 0.88) 34%,
-      rgba(9, 9, 11, 0.35) 62%,
-      rgba(9, 9, 11, 0.12) 100%
+      rgba(9, 9, 11, 0.88) 0%,
+      rgba(9, 9, 11, 0.62) 28%,
+      rgba(9, 9, 11, 0.28) 55%,
+      rgba(9, 9, 11, 0.18) 78%,
+      rgba(9, 9, 11, 0.35) 100%
     ),
+    /* Bottom settle into Jump Back In charcoal */
     linear-gradient(
       180deg,
-      rgba(9, 9, 11, 0.15) 0%,
-      rgba(9, 9, 11, 0.28) 40%,
+      rgba(9, 9, 11, 0.12) 0%,
+      rgba(9, 9, 11, 0.2) 38%,
+      rgba(9, 9, 11, 0.72) 72%,
       #09090b 100%
     );
 }
@@ -1023,14 +1025,17 @@ body,
 }
 
 .home-continue {
-  max-width: 34rem;
+  position: relative;
+  z-index: 1;
+  max-width: 36rem;
   margin-bottom: auto;
-  padding-top: 2.5rem;
+  padding-top: 2.75rem;
+  min-height: 12.5rem;
 }
 
-/* Seamless continue hero — no boxed CTA panel border. */
+/* Seamless continue hero — no boxed CTA panel border; banner wash behind. */
 .home-continue--glass {
-  padding: 1.15rem 0.35rem 1.25rem 0;
+  padding: 1.35rem 0.35rem 1.5rem 0;
   border-radius: 0;
   border: 0;
   background: transparent;
@@ -1810,13 +1815,52 @@ body,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
   flex-shrink: 0;
 }
 
-.friends-chat-invite-btn,
-.friends-chat-profile-btn {
+/* Invite + View Profile — equal size / weight, full pad targets */
+.friends-chat-head-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
+  min-height: 2.5rem;
+  min-width: 9.25rem;
+  padding: 0.55rem 1.05rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 20, 26, 0.78);
+  color: var(--console-text);
+  font-family: var(--console-font-display);
+  font-size: 0.82rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition:
+    border-color var(--console-duration) var(--console-ease),
+    background var(--console-duration) var(--console-ease),
+    color var(--console-duration) var(--console-ease);
+}
+
+.friends-chat-head-action:hover:not(:disabled) {
+  border-color: color-mix(in srgb, #b84dff 45%, transparent);
+  background: rgba(24, 26, 34, 0.92);
+}
+
+.friends-chat-head-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.friends-chat-head-action.is-focused,
+.friends-chat-head-action:focus-visible {
+  outline: none;
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 2;
+  position: relative;
 }
 
 .friends-chat-invite-inline {
@@ -1829,44 +1873,6 @@ body,
   text-transform: uppercase;
   cursor: pointer;
   padding: 0.2rem 0.35rem;
-}
-
-.friends-chat-quick-replies,
-.friends-chat-quick-actions {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 0.45rem;
-  overflow-x: auto;
-  flex-shrink: 0;
-  padding: 0.55rem 0.85rem 0.15rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.friends-chat-chip {
-  flex: 0 0 auto;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(18, 20, 26, 0.72);
-  color: var(--console-text);
-  font-family: var(--console-font-display);
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 0.4rem 0.75rem;
-  border-radius: 999px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.friends-chat-chip.is-accent {
-  border-color: color-mix(in srgb, #6366f1 55%, transparent);
-  background: color-mix(in srgb, #6366f1 18%, rgba(18, 20, 26, 0.72));
-}
-
-.friends-chat-chip.is-focused,
-.friends-chat-chip:focus-visible {
-  outline: none;
-  box-shadow: var(--console-focus-ring);
-  transform: none;
-  z-index: 1;
 }
 
 .friends-bpm-chat-hint {

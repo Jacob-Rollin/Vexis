@@ -201,6 +201,8 @@ export default function ConsoleShell({
   const [friendsFocusCtx, setFriendsFocusCtx] =
     useState<FriendsFocusContext>("other");
   const [friendsOptionsKey, setFriendsOptionsKey] = useState(0);
+  /** Bump to open Hold-Select Quick Chat radial (Y while in chat). */
+  const [friendsQuickChatKey, setFriendsQuickChatKey] = useState(0);
   /** Bump to dismiss Options / Quick Chat without leaving Friends. */
   const [friendsOverlayDismissKey, setFriendsOverlayDismissKey] = useState(0);
   /** Options → View Profile — peer's in-app profile (not Settings). */
@@ -560,6 +562,7 @@ export default function ConsoleShell({
     friendsPanelTab,
     friendsFocusCtx,
     friendsOptionsKey,
+    friendsQuickChatKey,
     peerProfile,
     emulatorRunning,
     nowPlaying,
@@ -1575,7 +1578,7 @@ export default function ConsoleShell({
         el.click();
       }
     },
-    // Library Sort owns Y. Friends chat: Y jumps to Quick Reply pills.
+    // Library Sort owns Y. Friends chat: Y opens Hold-Select Quick Chat radial.
     // Elsewhere leave undefined so Y / △ falls through to Guide (Menu).
     onFaceNorth: libraryActive
       ? () => {
@@ -1593,13 +1596,8 @@ export default function ConsoleShell({
         }
       : friendsPageActive && friendsFocusCtx === "chat"
         ? () => {
-            const firstQuick = document.querySelector<HTMLElement>(
-              '[data-console-focus="friends-chat-quick-0"]',
-            );
-            if (firstQuick) {
-              firstQuick.focus();
-              setHint("Quick Reply");
-            }
+            setFriendsQuickChatKey((n) => n + 1);
+            setHint("Quick Chat · hold Select");
           }
         : undefined,
   });
@@ -2141,6 +2139,7 @@ export default function ConsoleShell({
               onRespondSessionInvite={respondSessionInvite}
               onMedalUnlock={awardMedal}
               optionsRequestKey={friendsOptionsKey}
+              quickChatRequestKey={friendsQuickChatKey}
               overlayDismissKey={friendsOverlayDismissKey}
               onFocusContextChange={setFriendsFocusCtx}
               initialPeerId={chatPeer?.id}
