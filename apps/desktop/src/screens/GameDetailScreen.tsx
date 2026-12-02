@@ -500,7 +500,15 @@ export default function GameDetailScreen({
                     {systemLabel}
                   </p>
                   <p className="game-detail-console-banner-meta">
-                    Screenshots appear here when metadata finishes scanning
+                    {normalizeMediaUrls(game.screenshotUrls, 8).length > 0
+                      ? "Screenshots could not be loaded"
+                      : game.developer ||
+                          game.publisher ||
+                          game.genre ||
+                          game.year ||
+                          game.raGameId != null
+                        ? "No screenshots available for this title"
+                        : "Screenshots appear here when metadata finishes scanning"}
                   </p>
                 </div>
               </section>

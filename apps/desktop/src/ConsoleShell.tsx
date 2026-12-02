@@ -395,6 +395,11 @@ export default function ConsoleShell({
         const needsCover = game.customCoverOverride
           ? false
           : !game.coverArtUrl || !publicCover;
+        const shotCount = Array.isArray(game.screenshotUrls)
+          ? game.screenshotUrls.filter(
+              (u) => typeof u === "string" && u.trim(),
+            ).length
+          : 0;
         const needsScrape =
           needsCover ||
           !game.bannerArtUrl ||
@@ -404,7 +409,8 @@ export default function ConsoleShell({
             !game.publisher &&
             !game.genre &&
             !game.year &&
-            !game.description);
+            !game.description) ||
+          shotCount < 1;
         if (needsScrape) {
           try {
             await window.retroConsole?.library?.queueScrape?.(game.id);
