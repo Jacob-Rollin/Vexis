@@ -3874,9 +3874,9 @@ body,
 .library-grid.is-xbox-covers {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1.25rem;
-  /* Focus ring / scale — keep first-column covers from clipping */
-  padding: 0.55rem 0.35rem 1rem;
-  margin: -0.25rem -0.15rem 0;
+  /* Inset lives on .library-grid-scroll — negative margins clipped rings */
+  padding: 0;
+  margin: 0;
 }
 
 @media (min-width: 1024px) {
@@ -3958,9 +3958,9 @@ body,
 .library-grid.is-bpm {
   /* Columns come from .is-xbox-covers (5 / lg:6 / xl:7) */
   gap: 1.25rem;
-  /* Scale(1.08) + ring — keep focused covers inside library-grid-scroll */
-  padding: 0.65rem 0.45rem 1.25rem;
-  margin: -0.35rem -0.25rem 0;
+  /* Scale(1.08) + ring inset is on .library-grid-scroll */
+  padding: 0;
+  margin: 0;
 }
 
 .library-bpm {
@@ -4020,8 +4020,13 @@ body,
   overflow-x: hidden;
   overflow-y: auto;
   scroll-behavior: smooth;
-  /* Room for focus scale so covers aren't clipped at the edges */
-  padding-bottom: 0.35rem;
+  /*
+   * scale(1.08) + 7px hard ring + glow — first-row tops and last-row bottoms
+   * (art + outline) must stay fully inside the scrollport above the status strip.
+   */
+  padding: 0.9rem 0.7rem 1.55rem;
+  scroll-padding: 0.9rem 0.7rem 1.55rem;
+  box-sizing: border-box;
 }
 
 .library-icon-btn {
@@ -4131,6 +4136,11 @@ body,
     transform var(--console-duration) var(--console-ease),
     box-shadow var(--console-duration) var(--console-ease),
     border-color var(--console-duration) var(--console-ease);
+}
+
+.library-grid.is-bpm .library-card {
+  /* Pad focusIntoView so scaled ring isn't scrolled flush to the clip edge */
+  scroll-margin: 0.9rem 0.55rem 1.4rem;
 }
 
 .library-grid.is-bpm .library-card.is-focused,
