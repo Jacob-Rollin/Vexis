@@ -87,8 +87,10 @@ import {
 } from "./retroarch-network-cmd";
 import {
   dismissOsGuideStealersBurst,
+  dismissOsGuideStealersOnce,
   dismissSteamBigPictureWindows,
 } from "./game-bar-suppress";
+import { rectsEqual } from "./display-match";
 
 /** Settle pad after Resume A-press before focusing RetroArch HWND. */
 const RESUME_FOCUS_DELAY_MS = 220;
@@ -376,8 +378,10 @@ function currentOverlayState(): GameOverlayState {
  * Collapse duplicate Guide / Start+Select edges from Chromium Gamepad (overlay)
  * + XInput (main) so dismiss cannot bounce-reopen the overlay.
  */
-const GUIDE_TOGGLE_DEBOUNCE_MS = 320;
+const GUIDE_TOGGLE_DEBOUNCE_MS = 400;
 let lastGuideToggleAt = 0;
+/** Serialize open so pause cannot outrun a failed/slow show (fail-closed). */
+let guideOpenInFlight = false;
 
 /**
  * Steam-style Guide overlay over borderless RA.
@@ -394,6 +398,8 @@ function overlayHwndForStealers(): string | null {
 
 function fightGuideStealers(): void {
   // Live provider so later burst ticks still refocus after prewarm/show.
+  // Coalesced inside dismissOsGuideStealersBurst — safe to call from XInput
+  // + open + onShown without forking overlapping PowerShell storms.
   dismissOsGuideStealersBurst({
     overlayHwnd: () => overlayHwndForStealers(),
   });
@@ -401,6 +407,9 @@ function fightGuideStealers(): void {
 
 /** While overlay is up, keep Steam/Game Bar suppressed past the timed burst. */
 let stealerWatchdog: ReturnType<typeof setInterval> | null = null;
+
+/** Slow watchdog — 280ms EnumWindows PowerShell spun N64 into lag/freeze. */
+const STEALER_WATCHDOG_MS = 1400;
 
 function stopStealerWatchdog(): void {
   if (stealerWatchdog) {
@@ -416,13 +425,41 @@ function startStealerWatchdog(): void {
       stopStealerWatchdog();
       return;
     }
-    dismissSteamBigPictureWindows({
-      refocusHwnd: overlayHwndForStealers(),
+    // Single pass only — never schedule a full burst from the interval.
+    dismissOsGuideStealersOnce({
+      overlayHwnd: () => overlayHwndForStealers(),
     });
-  }, 280);
+  }, STEALER_WATCHDOG_MS);
 }
 
+/**
+ * Fail closed: if we claimed overlay pause but the Guide UI is not up,
+ * unpause and return pad focus to RetroArch.
+ */
+async function failClosedGuideOpen(): Promise<void> {
+  stopStealerWatchdog();
+  try {
+    gameOverlay?.hide();
+  } catch {
+    /* ignore */
+  }
+  await resumeRetroArchAfterOverlay();
+  const pid = getActiveEmulatorSession()?.pid;
+  if (pid) focusProcessWindows(pid);
+}
+
+/**
+ * Atomic Guide edge: overlay must show if we pause. Show first (cached
+ * bounds) so the user never sees a frozen core with no UI, then pause.
+ * Steal/ensure while visible is a light reassert — no PS storm restart.
+ */
 function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
+  void openInGameGuideAsync(mode);
+}
+
+async function openInGameGuideAsync(
+  mode: "toggle" | "ensure",
+): Promise<void> {
   if (!isEmulatorRunning()) {
     requestOpenGuide();
     return;
@@ -443,44 +480,67 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
     }
   }
 
-  // Suppress Steam/Game Bar BEFORE pause/show — every ms Steam paints is a flash.
-  fightGuideStealers();
-
-  // Opening / reasserting — pause RA before show so Steam cannot leave the
-  // core running under a BPM flash. Show immediately with cached bounds so
-  // pad is not blocked on PowerShell HWND lookup (~1s).
-  void pauseRetroArchForOverlay();
-  const state = currentOverlayState();
-  const opts = { gameWindowBounds: cachedRaWindow?.bounds ?? null };
-
-  // Already open after a steal — show() re-bursts focus / pad capture.
-  // Must NOT wipe nested Save/Load/Friends view (handled in game-overlay show).
+  // Already open after a steal — light reassert only. Must NOT wipe nested
+  // Save/Load/Friends (game-overlay sync path) or restart focus/PS storms.
   if (mode === "ensure" && gameOverlay?.isVisible()) {
-    gameOverlay.show(state, opts);
-    fightGuideStealers();
-    startStealerWatchdog();
-    void refreshRaWindowCache();
+    gameOverlay.show(currentOverlayState(), {
+      gameWindowBounds: cachedRaWindow?.bounds ?? null,
+      focusMode: "light",
+    });
+    dismissSteamBigPictureWindows({
+      refocusHwnd: overlayHwndForStealers(),
+    });
+    if (!stealerWatchdog) startStealerWatchdog();
     return;
   }
 
-  const ok = gameOverlay?.show(state, opts) ?? false;
-  if (!ok) {
-    // Retry once; never restoreShell (that leaked into shell tabs / other apps).
-    gameOverlay?.show(state, opts);
-  }
-  // HWND exists after show (or prewarm) — re-arm stealer dismiss with refocus.
-  fightGuideStealers();
-  startStealerWatchdog();
+  if (guideOpenInFlight) return;
+  guideOpenInFlight = true;
+  try {
+    // Suppress Steam/Game Bar before show — every ms Steam paints is a flash.
+    fightGuideStealers();
 
-  // Refine display placement async if cache was stale/missing.
-  void (async () => {
+    const state = currentOverlayState();
+    const showOpts = {
+      gameWindowBounds: cachedRaWindow?.bounds ?? null,
+      focusMode: "full" as const,
+    };
+
+    // SHOW FIRST — never await NCI pause before UI (pause-without-overlay).
+    let ok = gameOverlay?.show(state, showOpts) ?? false;
+    if (!ok) {
+      ok = gameOverlay?.show(state, showOpts) ?? false;
+    }
+    const shown = ok && (gameOverlay?.isVisible() ?? false);
+    if (!shown) {
+      await failClosedGuideOpen();
+      return;
+    }
+
+    startStealerWatchdog();
+    // One coalesced re-arm now that overlay HWND exists for refocus.
+    fightGuideStealers();
+
+    await pauseRetroArchForOverlay();
+
+    // Pause raced a dismiss / failed show mid-flight — never leave RA paused.
+    if (!gameOverlay?.isVisible()) {
+      await failClosedGuideOpen();
+      return;
+    }
+
+    // Refine display placement async if cache was stale/missing.
+    const priorBounds = cachedRaWindow?.bounds ?? null;
     const info = await refreshRaWindowCache();
     if (!gameOverlay?.isVisible() || !info?.bounds) return;
+    if (rectsEqual(priorBounds, info.bounds)) return;
     gameOverlay.show(currentOverlayState(), {
       gameWindowBounds: info.bounds,
+      focusMode: "none",
     });
-    fightGuideStealers();
-  })();
+  } finally {
+    guideOpenInFlight = false;
+  }
 }
 
 /** Hide overlay, unpause RA, focus game — never the shell. */
@@ -707,21 +767,9 @@ function registerIpc() {
       requestOpenGuide();
       return false;
     }
-    guideOwnership?.ignoreNextMinimize(4_000);
-    void pauseRetroArchForOverlay();
-    // Prefer cache so IPC show is instant; refresh in background.
-    const cachedBounds = cachedRaWindow?.bounds ?? null;
-    const ok =
-      gameOverlay?.show(currentOverlayState(), {
-        gameWindowBounds: cachedBounds,
-      }) ?? false;
-    void refreshRaWindowCache().then((info) => {
-      if (!gameOverlay?.isVisible() || !info?.bounds) return;
-      gameOverlay.show(currentOverlayState(), {
-        gameWindowBounds: info.bounds,
-      });
-    });
-    return ok && (gameOverlay?.isVisible() ?? false);
+    // Same atomic path as Guide chord — show → pause, fail closed.
+    await openInGameGuideAsync("ensure");
+    return gameOverlay?.isVisible() ?? false;
   });
 
   ipcMain.handle("overlay:resume", () => {
@@ -997,11 +1045,9 @@ app.whenReady().then(() => {
   gameOverlay = createGameOverlayController({
     preloadPath: path.join(__dirname, "preload.js"),
     onShown: () => {
-      // Guide often opens Steam BPM / Game Bar a beat after the chord —
-      // keep them from sitting under the overlay while we own the pad.
-      // Re-focus overlay HWND after each Steam minimize so focus does not
-      // fall through to RetroArch (Jacob: "Steam popup → back to RA").
-      fightGuideStealers();
+      // Safety-net pause only — openInGameGuideAsync owns stealer burst +
+      // primary pause. Extra fightGuideStealers here used to double the
+      // PowerShell storm (N64 lag). Coalesce would no-op anyway.
       void pauseRetroArchForOverlay();
     },
     onHidden: () => {
@@ -1018,14 +1064,8 @@ app.whenReady().then(() => {
         await resumeRetroArchAfterOverlay();
         // Keep Steam BPM minimized — refocus RA (not shell) after minimize.
         dismissSteamBigPictureWindows({ refocusHwnd: raHwnd });
-        // Burst RA focus through A-release settle + any Steam handoff.
-        for (const ms of [
-          0,
-          50,
-          120,
-          RESUME_FOCUS_DELAY_MS,
-          400,
-        ] as const) {
+        // Short RA focus settle — avoid 5× PowerShell focusProcessWindows.
+        for (const ms of [0, RESUME_FOCUS_DELAY_MS, 450] as const) {
           setTimeout(() => {
             if (!isEmulatorRunning()) return;
             const pid = getActiveEmulatorSession()?.pid;

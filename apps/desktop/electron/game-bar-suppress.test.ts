@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseRegDword } from "./game-bar-suppress.ts";
+import {
+  _resetGameBarSuppressForTests,
+  _stealerBurstTestState,
+  dismissOsGuideStealersBurst,
+  parseRegDword,
+} from "./game-bar-suppress.ts";
 
 describe("parseRegDword", () => {
   it("parses enabled nexus DWORD", () => {
@@ -31,5 +36,22 @@ HKEY_CURRENT_USER\\Software\\Valve\\Steam
   it("returns null when the value is missing", () => {
     assert.equal(parseRegDword("ERROR: The system was unable to find"), null);
     assert.equal(parseRegDword(""), null);
+  });
+});
+
+describe("dismissOsGuideStealersBurst coalesce", () => {
+  it("starts one burst and collapses rapid re-entry to a single pass", () => {
+    _resetGameBarSuppressForTests();
+    dismissOsGuideStealersBurst({ delaysMs: [0, 50, 100] });
+    const first = _stealerBurstTestState();
+    assert.equal(first.generation, 1);
+    assert.equal(first.pendingTimers, 2);
+
+    dismissOsGuideStealersBurst({ delaysMs: [0, 50, 100, 200, 400] });
+    const second = _stealerBurstTestState();
+    // Coalesced — generation stays 1; no extra delayed timers scheduled.
+    assert.equal(second.generation, 1);
+    assert.equal(second.pendingTimers, 2);
+    assert.ok(second.lastAt > 0);
   });
 });

@@ -398,6 +398,18 @@ export type DismissStealersOptions = {
   delaysMs?: readonly number[];
 };
 
+/**
+ * Coalesce overlapping Guide-edge bursts. A 12-tick × 2 PowerShell storm per
+ * fightGuideStealers call (open + onShown + XInput) froze N64 cores.
+ */
+const STEALER_BURST_COALESCE_MS = 700;
+/** Shorter than pre-0.2.36 — early hits matter; long tail is the watchdog. */
+const DEFAULT_STEALER_BURST_MS = [0, 40, 120, 320, 900] as const;
+
+let stealerBurstGeneration = 0;
+let lastStealerBurstAt = 0;
+let stealerBurstTimerCount = 0;
+
 function resolveOverlayHwnd(
   value: DismissStealersOptions["overlayHwnd"],
 ): string | null {
@@ -411,37 +423,70 @@ function resolveOverlayHwnd(
   return value ?? null;
 }
 
-/**
- * Guide edge while Vexis owns the pad: dismiss Game Bar (WM_CLOSE) and
- * minimize Steam Big Picture so neither sits under / steals from the overlay.
- * Optionally re-focus the Vexis overlay HWND after each pass.
- */
-export function dismissOsGuideStealersBurst(
-  opts?: DismissStealersOptions,
+/** One Game Bar + Steam dismiss pass (watchdog / coalesce tail). */
+export function dismissOsGuideStealersOnce(
+  opts?: Pick<DismissStealersOptions, "overlayHwnd">,
 ): void {
-  // Front-load denser early passes — Steam often paints one frame before we
-  // spawn PowerShell; keep hammering the first ~300ms, then a long tail.
-  const delays =
-    opts?.delaysMs ?? [0, 16, 32, 64, 100, 160, 240, 400, 700, 1200, 2000, 3200];
-  // Fire the first pass synchronously (same tick as Guide edge) before any
-  // await/pause work can let Steam paint.
   dismissGameBarWindows();
   dismissSteamBigPictureWindows({
     refocusHwnd: resolveOverlayHwnd(opts?.overlayHwnd),
   });
+}
+
+/**
+ * Guide edge while Vexis owns the pad: dismiss Game Bar (WM_CLOSE) and
+ * minimize Steam Big Picture so neither sits under / steals from the overlay.
+ * Optionally re-focus the Vexis overlay HWND after each pass.
+ *
+ * Overlapping calls within {@link STEALER_BURST_COALESCE_MS} collapse to a
+ * single immediate pass — avoids PowerShell process storms on N64.
+ */
+export function dismissOsGuideStealersBurst(
+  opts?: DismissStealersOptions,
+): void {
+  const now = Date.now();
+  if (now - lastStealerBurstAt < STEALER_BURST_COALESCE_MS) {
+    // Late duplicate edge (XInput + onShown + open) — one pass only.
+    dismissOsGuideStealersOnce(opts);
+    return;
+  }
+  lastStealerBurstAt = now;
+  const generation = ++stealerBurstGeneration;
+  const delays = opts?.delaysMs ?? DEFAULT_STEALER_BURST_MS;
+  // Fire the first pass synchronously (same tick as Guide edge) before any
+  // await/pause work can let Steam paint.
+  dismissOsGuideStealersOnce(opts);
   for (const ms of delays) {
     if (ms === 0) continue;
+    stealerBurstTimerCount += 1;
     setTimeout(() => {
-      dismissGameBarWindows();
-      dismissSteamBigPictureWindows({
-        refocusHwnd: resolveOverlayHwnd(opts?.overlayHwnd),
-      });
+      stealerBurstTimerCount = Math.max(0, stealerBurstTimerCount - 1);
+      if (generation !== stealerBurstGeneration) return;
+      dismissOsGuideStealersOnce(opts);
     }, ms);
   }
 }
 
-/** Test helper — clear module restore memory. */
+/** Test helper — clear module restore memory + burst coalesce state. */
 export function _resetGameBarSuppressForTests(): void {
   restoreState = null;
   steamGuideRestore = null;
+  stealerBurstGeneration = 0;
+  lastStealerBurstAt = 0;
+  stealerBurstTimerCount = 0;
+}
+
+/** Test helper — inspect coalesce bookkeeping. */
+export function _stealerBurstTestState(): {
+  generation: number;
+  lastAt: number;
+  pendingTimers: number;
+  coalesceMs: number;
+} {
+  return {
+    generation: stealerBurstGeneration,
+    lastAt: lastStealerBurstAt,
+    pendingTimers: stealerBurstTimerCount,
+    coalesceMs: STEALER_BURST_COALESCE_MS,
+  };
 }

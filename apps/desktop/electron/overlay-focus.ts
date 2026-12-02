@@ -79,10 +79,27 @@ function runPowerShell(script: string): Promise<string> {
 }
 
 /**
+ * Throttle Win32 PowerShell SetForegroundWindow — focus bursts + blur reclaim
+ * used to spawn a new powershell.exe every tick and stall heavy N64 cores.
+ */
+const FG_PS_THROTTLE_MS = 180;
+let lastFgPsAt = 0;
+let lastFgPsHwnd: string | null = null;
+
+/** Test helper. */
+export function _resetForegroundThrottleForTests(): void {
+  lastFgPsAt = 0;
+  lastFgPsHwnd = null;
+}
+
+/**
  * Best-effort Win32 SetForegroundWindow on an Electron BrowserWindow.
  * Uses AllowSetForegroundWindow so we can reclaim from RetroArch / Game Bar
  * without yanking unrelated apps on another monitor into the foreground.
  * No-op on non-Windows or if the HWND cannot be read.
+ *
+ * Electron show/focus always runs; the PowerShell AttachThreadInput path is
+ * throttled per HWND so Guide open cannot fork dozens of shells.
  */
 export function forceForegroundWindow(win: BrowserWindow | null | undefined): void {
   if (!win || win.isDestroyed()) return;
@@ -110,6 +127,13 @@ export function forceForegroundWindow(win: BrowserWindow | null | undefined): vo
     hwnd = null;
   }
   if (!hwnd || hwnd === "0") return;
+
+  const now = Date.now();
+  if (hwnd === lastFgPsHwnd && now - lastFgPsAt < FG_PS_THROTTLE_MS) {
+    return;
+  }
+  lastFgPsHwnd = hwnd;
+  lastFgPsAt = now;
 
   const script = `
 $ErrorActionPreference = 'SilentlyContinue'
