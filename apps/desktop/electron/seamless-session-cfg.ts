@@ -134,9 +134,15 @@ network_cmd_bind_address = "127.0.0.1"
     // Escape backslashes for RetroArch cfg (Windows paths).
     const esc = (p: string) => p.replace(/\\/g, "/");
     body += `
-# Per Vexis signed-in user (local) — Guide Save/Load; flat names (no core subdirs).
+# Per Vexis signed-in user (local) — Guide Save/Load; flat names (no core /
+# content-dir subfolders). Defaults for sort_* are true on many RA builds and
+# would hide Guide slots from our flat probe under users/<id>/states.
 sort_savefiles_enable = "false"
 sort_savestates_enable = "false"
+sort_savefiles_by_content_enable = "false"
+sort_savestates_by_content_enable = "false"
+savefiles_in_content_dir = "false"
+savestates_in_content_dir = "false"
 savestate_auto_index = "false"
 `;
     if (saveDir) {

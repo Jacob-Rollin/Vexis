@@ -161,7 +161,7 @@ function promptsForScreen(
         ],
       };
     case "chat":
-      // Living-room chat: A Type · Y / hold Select Quick Chat · X Invite · B Back
+      // Living-room chat: A Type · Y / Select Quick Chat · X Invite · B Back
       return {
         left: [
           menu,

@@ -4033,13 +4033,12 @@ body,
   overflow-y: auto;
   scroll-behavior: smooth;
   /*
-   * scale(1.08) + 7px hard ring + glow — first/last row AND first/last column
-   * rings must stay fully inside the scrollport (not clipped by overflow-x).
-   * Left and right use the same inset so far-left and far-right tiles match.
+   * Card cells own ring room (scale + outline + glow). Scrollport keeps a
+   * modest gutter so first/last row & column never clip against overflow.
    */
-  --library-ring-inset-x: 1.25rem;
-  --library-ring-inset-top: 0.9rem;
-  --library-ring-inset-bottom: 1.55rem;
+  --library-ring-inset-x: 0.35rem;
+  --library-ring-inset-top: 0.35rem;
+  --library-ring-inset-bottom: 0.65rem;
   padding: var(--library-ring-inset-top) var(--library-ring-inset-x)
     var(--library-ring-inset-bottom);
   scroll-padding: var(--library-ring-inset-top) var(--library-ring-inset-x)
@@ -4156,17 +4155,37 @@ body,
     border-color var(--console-duration) var(--console-ease);
 }
 
+/* Ring room lives outside the scaled card so overflow never clips edges. */
+.library-card-cell {
+  position: relative;
+  z-index: 0;
+  padding: 0.85rem;
+  margin: -0.35rem;
+  box-sizing: border-box;
+}
+
+.library-card-cell:has(.library-card.is-focused),
+.library-card-cell:has(.library-card:focus-visible),
+.library-card-cell:has(.library-card:hover) {
+  z-index: 3;
+}
+
 .library-grid.is-bpm .library-card {
-  /* Match scrollport L/R inset so far-left and far-right rings stay unclipped */
-  scroll-margin: var(--library-ring-inset-top, 0.9rem)
-    var(--library-ring-inset-x, 1.25rem) var(--library-ring-inset-bottom, 1.55rem);
+  scroll-margin: 1.1rem;
+  width: 100%;
 }
 
 .library-grid.is-bpm .library-card.is-focused,
 .library-grid.is-bpm .library-card:focus-visible {
   transform: scale(1.08);
   border-color: #b84dff;
-  box-shadow: var(--console-focus-ring), 0 18px 40px rgba(0, 0, 0, 0.45);
+  /* Outline paints in the cell padding — not clipped by card overflow. */
+  outline: 3px solid #b84dff;
+  outline-offset: 4px;
+  box-shadow:
+    0 0 0 3px rgba(9, 9, 11, 0.95),
+    0 0 22px rgba(184, 77, 255, 0.45),
+    0 18px 40px rgba(0, 0, 0, 0.45);
   z-index: 2;
 }
 

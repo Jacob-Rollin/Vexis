@@ -222,20 +222,74 @@ export type SaveLoadStateResult = {
 };
 
 /**
+ * Older RetroArch builds lack SAVE_STATE_SLOT. Home the slot index with
+ * STATE_SLOT_MINUS/PLUS (floor at auto/-1), then SAVE_STATE / LOAD_STATE.
+ * Disk probe remains the source of truth for Save UI.
+ */
+export async function saveOrLoadViaSlotHoming(
+  slot: number,
+  action: "save" | "load",
+  opts?: { port?: number },
+): Promise<string | null> {
+  const n = Math.max(0, Math.min(999, Math.floor(slot)));
+  // Floor toward auto (-1): enough MINUS presses from any prior index.
+  for (let i = 0; i < 32; i++) {
+    await sendRetroArchCommand("STATE_SLOT_MINUS", {
+      port: opts?.port,
+      timeoutMs: 80,
+    });
+  }
+  // auto(-1) → 0 → … → n : PLUS (n + 1) times.
+  for (let i = 0; i < n + 1; i++) {
+    await sendRetroArchCommand("STATE_SLOT_PLUS", {
+      port: opts?.port,
+      timeoutMs: 80,
+    });
+  }
+  const cmd = action === "save" ? "SAVE_STATE" : "LOAD_STATE";
+  // SAVE_STATE / LOAD_STATE typically send no reply — short wait then disk probe.
+  const reply = await sendRetroArchCommand(cmd, {
+    port: opts?.port,
+    timeoutMs: action === "save" ? 200 : 400,
+  });
+  return reply ?? cmd;
+}
+
+function looksLikeUnknownCommand(reply: string): boolean {
+  const upper = reply.toUpperCase();
+  return (
+    upper.includes("UNKNOWN") ||
+    upper.includes("INVALID") ||
+    upper.includes("NOT FOUND") ||
+    upper.includes("NO SUCH")
+  );
+}
+
+/**
  * Save to a specific RetroArch state slot via NCI (Guide overlay Save).
- * Uses SAVE_STATE_SLOT so we don't depend on the hotkey "current" slot.
+ * Prefers SAVE_STATE_SLOT (0–2). Null reply is NOT an immediate failure —
+ * modern RA may still be writing; launcher disk-probe decides. Explicit
+ * "unknown command" replies fall back to slot-homing + SAVE_STATE.
  */
 export async function saveRetroArchStateSlot(
   slot: number,
   opts?: { port?: number; timeoutMs?: number },
 ): Promise<SaveLoadStateResult> {
-  const n = Math.max(0, Math.min(999, Math.floor(slot)));
-  const reply = await sendRetroArchCommand(`SAVE_STATE_SLOT ${n}`, {
+  const n = Math.max(0, Math.min(2, Math.floor(slot)));
+  let reply = await sendRetroArchCommand(`SAVE_STATE_SLOT ${n}`, {
     port: opts?.port,
-    timeoutMs: opts?.timeoutMs ?? 2_500,
+    // Modern RA replies only after the save task completes (large cores need time).
+    timeoutMs: opts?.timeoutMs ?? 10_000,
   });
+  if (reply && looksLikeUnknownCommand(reply)) {
+    reply = await saveOrLoadViaSlotHoming(n, "save", opts);
+  }
   const upper = (reply ?? "").toUpperCase();
-  if (upper.includes("FAILED") || upper.includes("ERROR")) {
+  if (
+    reply &&
+    (upper.includes("FAILED") ||
+      (upper.includes("ERROR") && !looksLikeUnknownCommand(reply)))
+  ) {
     return {
       ok: false,
       message: `Could not save slot ${n + 1}`,
@@ -244,12 +298,9 @@ export async function saveRetroArchStateSlot(
     };
   }
   // Filesystem probe in launcher is the source of truth for UI "Saved".
-  // Do not claim ok here — empty-slot flash after soft success was P2.25.
   return {
-    ok: Boolean(reply),
-    message: reply
-      ? `Saved to slot ${n + 1}`
-      : `Save sent to slot ${n + 1}`,
+    ok: true,
+    message: `Saved to slot ${n + 1}`,
     slot: n,
     reply,
   };
@@ -262,15 +313,25 @@ export async function loadRetroArchStateSlot(
   slot: number,
   opts?: { port?: number; timeoutMs?: number },
 ): Promise<SaveLoadStateResult> {
-  const n = Math.max(0, Math.min(999, Math.floor(slot)));
-  const reply = await sendRetroArchCommand(`LOAD_STATE_SLOT ${n}`, {
+  const n = Math.max(0, Math.min(2, Math.floor(slot)));
+  let reply = await sendRetroArchCommand(`LOAD_STATE_SLOT ${n}`, {
     port: opts?.port,
-    timeoutMs: opts?.timeoutMs ?? 2_500,
+    timeoutMs: opts?.timeoutMs ?? 5_000,
   });
+  if (reply && looksLikeUnknownCommand(reply)) {
+    reply = await saveOrLoadViaSlotHoming(n, "load", opts);
+  } else if (!reply) {
+    // Older builds: no LOAD_STATE_SLOT — home + LOAD_STATE.
+    reply = await saveOrLoadViaSlotHoming(n, "load", opts);
+  }
   const upper = (reply ?? "").toUpperCase();
   // Some builds echo "LOAD_STATE_SLOT n" even on failure; keep optimistic —
   // caller verifies file existence before offering Load.
-  if (upper.includes("FAILED") || upper.includes("ERROR")) {
+  if (
+    reply &&
+    (upper.includes("FAILED") ||
+      (upper.includes("ERROR") && !looksLikeUnknownCommand(reply)))
+  ) {
     return {
       ok: false,
       message: `Could not load slot ${n + 1}`,
@@ -278,8 +339,8 @@ export async function loadRetroArchStateSlot(
       reply,
     };
   }
-  // Require a reply — empty timeout used to report ok and leave the core
-  // on the previous state (load no-op with a success toast).
+  // Homing fallback returns the command name with no UDP ack — treat as sent;
+  // caller already verified the slot file exists.
   if (!reply) {
     return {
       ok: false,

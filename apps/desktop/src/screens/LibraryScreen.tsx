@@ -424,13 +424,14 @@ export default function LibraryScreen({
           ) : (
             <div className="library-grid is-bpm is-xbox-covers">
               {filtered.map((game) => (
-                <LibraryCard
-                  key={game.id}
-                  game={game}
-                  favorited={Boolean(userId && isFavorite(userId, game.id))}
-                  onOpenGame={onOpenGame}
-                  onFocusGame={setFocusedId}
-                />
+                <div key={game.id} className="library-card-cell">
+                  <LibraryCard
+                    game={game}
+                    favorited={Boolean(userId && isFavorite(userId, game.id))}
+                    onOpenGame={onOpenGame}
+                    onFocusGame={setFocusedId}
+                  />
+                </div>
               ))}
             </div>
           )}

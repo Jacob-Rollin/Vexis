@@ -201,7 +201,7 @@ export default function ConsoleShell({
   const [friendsFocusCtx, setFriendsFocusCtx] =
     useState<FriendsFocusContext>("other");
   const [friendsOptionsKey, setFriendsOptionsKey] = useState(0);
-  /** Bump to open Hold-Select Quick Chat radial (Y while in chat). */
+  /** Bump to toggle Quick Chat radial (Y while in chat). */
   const [friendsQuickChatKey, setFriendsQuickChatKey] = useState(0);
   /** Bump to dismiss Options / Quick Chat without leaving Friends. */
   const [friendsOverlayDismissKey, setFriendsOverlayDismissKey] = useState(0);
@@ -1639,7 +1639,7 @@ export default function ConsoleShell({
         el.click();
       }
     },
-    // Library Sort owns Y. Friends chat: Y opens Hold-Select Quick Chat radial.
+    // Library Sort owns Y. Friends chat: Y toggles Quick Chat radial.
     // Elsewhere leave undefined so Y / △ falls through to Guide (Menu).
     onFaceNorth: libraryActive
       ? () => {
@@ -1658,7 +1658,7 @@ export default function ConsoleShell({
       : friendsPageActive && friendsFocusCtx === "chat"
         ? () => {
             setFriendsQuickChatKey((n) => n + 1);
-            setHint("Quick Chat · hold Select");
+            setHint("Quick Chat · Y / Select · B close");
           }
         : undefined,
   });

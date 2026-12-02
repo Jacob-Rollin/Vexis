@@ -85,4 +85,20 @@ describe("listStateSlots", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("finds slot files one level under a core sort subdir", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vexis-states-"));
+    try {
+      const coreDir = path.join(dir, "Mupen64Plus-Next");
+      fs.mkdirSync(coreDir);
+      fs.writeFileSync(path.join(coreDir, "Demo.state1"), "nested");
+      const slots = listStateSlots(dir, "Demo", 3);
+      assert.equal(slots[0]?.exists, false);
+      assert.equal(slots[1]?.exists, true);
+      assert.ok(slots[1]?.path.includes("Mupen64Plus-Next"));
+      assert.equal(slots[2]?.exists, false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

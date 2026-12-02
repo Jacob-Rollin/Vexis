@@ -10,8 +10,9 @@ type Props = {
 };
 
 /**
- * Steam BPM Quick Chat radial — hold Select/View to open, RIGHT stick to aim,
- * release or A to send. No slot highlighted until the stick moves.
+ * Steam BPM–style Quick Chat radial — press/toggle to open (Y or Select),
+ * RIGHT stick / D-pad to aim, A to send, Select again or B to close.
+ * Hold-to-open was racing Select release and flashing the popup closed.
  */
 export default function QuickChatRadial({
   open,
@@ -40,7 +41,11 @@ export default function QuickChatRadial({
   useEffect(() => {
     if (!open || typeof window === "undefined") return;
     let raf = 0;
-    let prevSelect = true; // already held when opened
+    // Opening press (Y / Select) may still be down — ignore until release so
+    // the same physical press cannot instantly toggle closed.
+    let armCloseButtons = false;
+    let prevSelect = true;
+    let prevY = true;
     let prevConfirm = false;
     let prevBack = false;
     const prevDirs = { up: false, down: false, left: false, right: false };
@@ -52,6 +57,7 @@ export default function QuickChatRadial({
         const buttons = pad.buttons;
         const axes = pad.axes;
         const selectHeld = Boolean(buttons[8]?.pressed);
+        const yHeld = Boolean(buttons[3]?.pressed);
         const confirm = Boolean(buttons[0]?.pressed);
         const back = Boolean(buttons[1]?.pressed);
         // RIGHT stick (axes 2/3) — not left stick.
@@ -59,58 +65,67 @@ export default function QuickChatRadial({
         const stickY = axes[3] ?? 0;
         const mag = Math.hypot(stickX, stickY);
 
-        if (mag > 0.45) {
-          let angle = Math.atan2(stickY, stickX);
-          angle = angle + Math.PI / 2;
-          if (angle < 0) angle += Math.PI * 2;
-          const slot =
-            Math.round((angle / (Math.PI * 2)) * QUICK_CHAT_SLOT_COUNT) %
-            QUICK_CHAT_SLOT_COUNT;
-          setActive(slot);
+        if (!armCloseButtons) {
+          // Wait until the open chord is fully released.
+          if (!selectHeld && !yHeld) {
+            armCloseButtons = true;
+            prevSelect = false;
+            prevY = false;
+          }
         } else {
-          const up = Boolean(buttons[12]?.pressed);
-          const down = Boolean(buttons[13]?.pressed);
-          const left = Boolean(buttons[14]?.pressed);
-          const right = Boolean(buttons[15]?.pressed);
-          const step = (dir: "up" | "down" | "left" | "right") => {
-            const map = { up: -1, down: 1, left: -1, right: 1 } as const;
-            setActive((cur) => {
-              const base = cur ?? 0;
-              return (base + map[dir] + QUICK_CHAT_SLOT_COUNT) % QUICK_CHAT_SLOT_COUNT;
-            });
-          };
-          if (up && !prevDirs.up) step("up");
-          if (down && !prevDirs.down) step("down");
-          if (left && !prevDirs.left) step("left");
-          if (right && !prevDirs.right) step("right");
-          prevDirs.up = up;
-          prevDirs.down = down;
-          prevDirs.left = left;
-          prevDirs.right = right;
-        }
+          if (mag > 0.45) {
+            let angle = Math.atan2(stickY, stickX);
+            angle = angle + Math.PI / 2;
+            if (angle < 0) angle += Math.PI * 2;
+            const slot =
+              Math.round((angle / (Math.PI * 2)) * QUICK_CHAT_SLOT_COUNT) %
+              QUICK_CHAT_SLOT_COUNT;
+            setActive(slot);
+          } else {
+            const up = Boolean(buttons[12]?.pressed);
+            const down = Boolean(buttons[13]?.pressed);
+            const left = Boolean(buttons[14]?.pressed);
+            const right = Boolean(buttons[15]?.pressed);
+            const step = (dir: "up" | "down" | "left" | "right") => {
+              const map = { up: -1, down: 1, left: -1, right: 1 } as const;
+              setActive((cur) => {
+                const base = cur ?? 0;
+                return (
+                  (base + map[dir] + QUICK_CHAT_SLOT_COUNT) % QUICK_CHAT_SLOT_COUNT
+                );
+              });
+            };
+            if (up && !prevDirs.up) step("up");
+            if (down && !prevDirs.down) step("down");
+            if (left && !prevDirs.left) step("left");
+            if (right && !prevDirs.right) step("right");
+            prevDirs.up = up;
+            prevDirs.down = down;
+            prevDirs.left = left;
+            prevDirs.right = right;
+          }
 
-        // Release Select → send highlighted slot (or cancel if none aimed).
-        if (!selectHeld && prevSelect) {
-          const idx = activeRef.current;
-          const text = idx != null ? slots[idx]?.trim() : "";
-          if (text) onSend(text);
-          else onClose();
-          return;
+          // Select or Y press again → close (toggle). Do not send on release.
+          if ((selectHeld && !prevSelect) || (yHeld && !prevY)) {
+            onClose();
+            return;
+          }
+          if (confirm && !prevConfirm) {
+            const idx = activeRef.current;
+            const text = idx != null ? slots[idx]?.trim() : "";
+            if (text) onSend(text);
+            else onClose();
+            return;
+          }
+          if (back && !prevBack) {
+            onClose();
+            return;
+          }
+          prevSelect = selectHeld;
+          prevY = yHeld;
+          prevConfirm = confirm;
+          prevBack = back;
         }
-        if (confirm && !prevConfirm) {
-          const idx = activeRef.current;
-          const text = idx != null ? slots[idx]?.trim() : "";
-          if (text) onSend(text);
-          else onClose();
-          return;
-        }
-        if (back && !prevBack) {
-          onClose();
-          return;
-        }
-        prevSelect = selectHeld;
-        prevConfirm = confirm;
-        prevBack = back;
       }
       raf = window.requestAnimationFrame(tick);
     };
@@ -155,7 +170,9 @@ export default function QuickChatRadial({
         <div className="quick-chat-hub">
           <span>Quick Chat</span>
           <span className="quick-chat-hub-hint">
-            {active == null ? "Aim with right stick" : "Release to send"}
+            {active == null
+              ? "Aim · A send · Select/B close"
+              : "A send · Select/B close"}
           </span>
         </div>
       </div>

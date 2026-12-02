@@ -399,6 +399,29 @@ function fightGuideStealers(): void {
   });
 }
 
+/** While overlay is up, keep Steam/Game Bar suppressed past the timed burst. */
+let stealerWatchdog: ReturnType<typeof setInterval> | null = null;
+
+function stopStealerWatchdog(): void {
+  if (stealerWatchdog) {
+    clearInterval(stealerWatchdog);
+    stealerWatchdog = null;
+  }
+}
+
+function startStealerWatchdog(): void {
+  stopStealerWatchdog();
+  stealerWatchdog = setInterval(() => {
+    if (!gameOverlay?.isVisible() || !isEmulatorRunning()) {
+      stopStealerWatchdog();
+      return;
+    }
+    dismissSteamBigPictureWindows({
+      refocusHwnd: overlayHwndForStealers(),
+    });
+  }, 280);
+}
+
 function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
   if (!isEmulatorRunning()) {
     requestOpenGuide();
@@ -414,10 +437,14 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
     if (now - lastGuideToggleAt < GUIDE_TOGGLE_DEBOUNCE_MS) return;
     lastGuideToggleAt = now;
     if (gameOverlay?.isVisible()) {
+      stopStealerWatchdog();
       gameOverlay.hide();
       return;
     }
   }
+
+  // Suppress Steam/Game Bar BEFORE pause/show — every ms Steam paints is a flash.
+  fightGuideStealers();
 
   // Opening / reasserting — pause RA before show so Steam cannot leave the
   // core running under a BPM flash. Show immediately with cached bounds so
@@ -425,13 +452,13 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
   void pauseRetroArchForOverlay();
   const state = currentOverlayState();
   const opts = { gameWindowBounds: cachedRaWindow?.bounds ?? null };
-  fightGuideStealers();
 
   // Already open after a steal — show() re-bursts focus / pad capture.
   // Must NOT wipe nested Save/Load/Friends view (handled in game-overlay show).
   if (mode === "ensure" && gameOverlay?.isVisible()) {
     gameOverlay.show(state, opts);
     fightGuideStealers();
+    startStealerWatchdog();
     void refreshRaWindowCache();
     return;
   }
@@ -443,6 +470,7 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
   }
   // HWND exists after show (or prewarm) — re-arm stealer dismiss with refocus.
   fightGuideStealers();
+  startStealerWatchdog();
 
   // Refine display placement async if cache was stale/missing.
   void (async () => {
@@ -451,12 +479,14 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
     gameOverlay.show(currentOverlayState(), {
       gameWindowBounds: info.bounds,
     });
+    fightGuideStealers();
   })();
 }
 
 /** Hide overlay, unpause RA, focus game — never the shell. */
 function resumeInGameGuide(): void {
   guideOwnership?.ignoreNextMinimize(3_000);
+  stopStealerWatchdog();
   gameOverlay?.hide();
 }
 
@@ -975,6 +1005,7 @@ app.whenReady().then(() => {
       void pauseRetroArchForOverlay();
     },
     onHidden: () => {
+      stopStealerWatchdog();
       void (async () => {
         const session = getActiveEmulatorSession();
         const raHwnd = cachedRaWindow?.hwnd ?? null;

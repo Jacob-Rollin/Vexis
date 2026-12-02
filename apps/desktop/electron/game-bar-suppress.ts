@@ -257,11 +257,13 @@ public static class VexisGb {
 /**
  * Best-effort: push Steam Big Picture / Guide-spawned Steam UI behind the
  * Vexis overlay without quitting Steam. Guide still opens BPM when Steam's
- * "Xbox button opens Big Picture" is on — we minimize those windows so RA
- * stays under the overlay and Resume doesn't land on Steam.
+ * "Xbox button opens Big Picture" is on — we hide/minimize those windows so
+ * RA stays under the overlay and Resume doesn't land on Steam.
  *
+ * Uses SW_SHOWMINNOACTIVE (not SW_MINIMIZE) so Windows does not activate the
+ * next Z-order window mid-flash, and never SetForegroundWindow on Steam HWND.
  * When `refocusHwnd` is set, immediately SetForegroundWindow that HWND after
- * minimize so Windows does not hand focus to RetroArch under the overlay.
+ * dismiss so focus stays on the overlay (not RetroArch / Steam).
  */
 export function dismissSteamBigPictureWindows(opts?: {
   refocusHwnd?: string | null;
@@ -291,45 +293,63 @@ public static class VexisSteamBp {
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
-  const int SW_MINIMIZE = 6;
+  // Minimize WITHOUT activating the next window (avoids Steam flash → RA).
+  const int SW_SHOWMINNOACTIVE = 7;
+  const int SW_HIDE = 0;
   const int SW_RESTORE = 9;
   const int ASFW_ANY = -1;
-  static bool LooksLikeBigPicture(string title, int w, int h) {
+  static bool LooksLikeGuideSteal(string title, int w, int h) {
     var t = title ?? "";
     if (t.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0) return true;
     if (t.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-    // BPM / Guide-spawned Steam UI is usually a large top-level window.
-    if (t.IndexOf("Steam", StringComparison.OrdinalIgnoreCase) >= 0 && w >= 800 && h >= 600)
+    if (t.IndexOf("Steam Big Picture", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+    // Guide-spawned Steam UI is usually a large top-level window (incl. blank title).
+    if (w >= 640 && h >= 480) return true;
+    if (t.IndexOf("Steam", StringComparison.OrdinalIgnoreCase) >= 0 && w >= 400 && h >= 300)
       return true;
     return false;
   }
+  static bool IsSteamProcess(string pn) {
+    return string.Equals(pn, "steam", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(pn, "steamwebhelper", StringComparison.OrdinalIgnoreCase);
+  }
   public static void MinimizeMatching(long refocusHwnd) {
-    string[] names = new string[] { "steam", "steamwebhelper" };
+    IntPtr fg = GetForegroundWindow();
     EnumWindows((h, _) => {
-      if (!IsWindowVisible(h)) return true;
+      // Include iconic? No — already minimized. Include invisible that just
+      // flashed: still catch IsWindowVisible so we act on the flash frame.
+      if (!IsWindowVisible(h) && !IsIconic(h)) return true;
       uint pid; GetWindowThreadProcessId(h, out pid);
       try {
         var p = System.Diagnostics.Process.GetProcessById((int)pid);
         var pn = p.ProcessName ?? "";
-        bool steam = false;
-        foreach (var n in names) {
-          if (string.Equals(pn, n, StringComparison.OrdinalIgnoreCase)) { steam = true; break; }
-        }
-        if (!steam) return true;
+        if (!IsSteamProcess(pn)) return true;
         var sb = new StringBuilder(512);
         GetWindowText(h, sb, sb.Capacity);
         RECT r; GetWindowRect(h, out r);
         int w = Math.Abs(r.R - r.L);
         int ht = Math.Abs(r.B - r.T);
-        if (LooksLikeBigPicture(sb.ToString(), w, ht)) {
-          ShowWindow(h, SW_MINIMIZE);
-        }
+        var title = sb.ToString();
+        bool steal = LooksLikeGuideSteal(title, w, ht);
+        // Always suppress whatever Steam window currently owns foreground.
+        if (!steal && h == fg) steal = true;
+        if (!steal) return true;
+        // Prefer no-activate minimize (avoids focus handoff flash).
+        ShowWindow(h, SW_SHOWMINNOACTIVE);
+        // Hide only clear Guide stealers — never the everyday Steam client.
+        bool bpm =
+          title.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0
+          || title.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0
+          || h == fg;
+        if (bpm) ShowWindow(h, SW_HIDE);
       } catch { }
       return true;
     }, IntPtr.Zero);
     if (refocusHwnd != 0) {
       IntPtr overlay = new IntPtr(refocusHwnd);
+      // Never focus Steam — only the Vexis overlay HWND.
       AllowSetForegroundWindow(ASFW_ANY);
       if (IsIconic(overlay)) ShowWindow(overlay, SW_RESTORE);
       BringWindowToTop(overlay);
@@ -399,9 +419,18 @@ function resolveOverlayHwnd(
 export function dismissOsGuideStealersBurst(
   opts?: DismissStealersOptions,
 ): void {
-  // Front-load early passes — Steam BPM often wins the first ~200ms beat.
-  const delays = opts?.delaysMs ?? [0, 40, 100, 200, 450, 900, 1600, 2800];
+  // Front-load denser early passes — Steam often paints one frame before we
+  // spawn PowerShell; keep hammering the first ~300ms, then a long tail.
+  const delays =
+    opts?.delaysMs ?? [0, 16, 32, 64, 100, 160, 240, 400, 700, 1200, 2000, 3200];
+  // Fire the first pass synchronously (same tick as Guide edge) before any
+  // await/pause work can let Steam paint.
+  dismissGameBarWindows();
+  dismissSteamBigPictureWindows({
+    refocusHwnd: resolveOverlayHwnd(opts?.overlayHwnd),
+  });
   for (const ms of delays) {
+    if (ms === 0) continue;
     setTimeout(() => {
       dismissGameBarWindows();
       dismissSteamBigPictureWindows({
