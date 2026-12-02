@@ -154,6 +154,12 @@ export type {
   VexisLogoSize,
 } from "./components/VexisLogo";
 
+export { ControllerTester } from "./components/ControllerTester";
+export type {
+  ControllerTesterProps,
+  ControllerLayout,
+} from "./components/ControllerTester";
+
 export { VexisFooter } from "./components/VexisFooter";
 export type {
   VexisFooterProps,

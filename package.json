@@ -12,6 +12,7 @@
     "build:pages": "pnpm --filter @retro-gaming/web build",
     "build:desktop": "pnpm --filter @retro-gaming/desktop build",
     "build:brand": "node scripts/build-brand-assets.mjs",
+    "build:controllers": "node scripts/build-controller-assets.mjs",
     "dist:desktop": "pnpm --filter @retro-gaming/desktop dist",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm --filter @retro-gaming/shared test && pnpm --filter @retro-gaming/desktop test",

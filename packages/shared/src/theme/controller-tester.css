@@ -1,0 +1,196 @@
+/* ControllerTester — pre-rendered PNG + Electric Indigo hotspot rings */
+
+.vx-ctl-tester {
+  --vx-ctl-indigo: #6366f1;
+  --vx-ctl-indigo-soft: rgba(99, 102, 241, 0.35);
+  --vx-ctl-indigo-glow: rgba(99, 102, 241, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 560px;
+}
+
+.vx-ctl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.vx-ctl-seg {
+  display: inline-flex;
+  gap: 0.15rem;
+  padding: 0.15rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.vx-ctl-seg button {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.vx-ctl-seg button.is-active {
+  background: rgba(99, 102, 241, 0.22);
+  color: #fff;
+}
+
+.vx-ctl-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.vx-ctl-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 636 / 457;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(99, 102, 241, 0.08), transparent 55%),
+    rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.vx-ctl-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+
+.vx-ctl-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.vx-ctl-ring {
+  position: absolute;
+  width: var(--r, 7%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  transition:
+    border-color 60ms linear,
+    box-shadow 60ms linear,
+    background-color 60ms linear;
+}
+
+.vx-ctl-ring.is-lit {
+  border-color: var(--vx-ctl-indigo);
+  background: var(--vx-ctl-indigo-soft);
+  box-shadow:
+    0 0 10px var(--vx-ctl-indigo-glow),
+    0 0 22px rgba(99, 102, 241, 0.25);
+}
+
+.vx-ctl-ring.is-cal {
+  border-color: rgba(255, 255, 255, 0.28);
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.vx-ctl-ring.is-cal.is-lit {
+  border-color: var(--vx-ctl-indigo);
+}
+
+.vx-ctl-stick-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--vx-ctl-indigo);
+  box-shadow: 0 0 8px var(--vx-ctl-indigo-glow);
+  opacity: 0.85;
+  transition: left 40ms linear, top 40ms linear;
+}
+
+.vx-ctl-trigger-bar {
+  position: absolute;
+  width: 3.2%;
+  height: 10%;
+  transform: translate(-50%, -100%);
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.vx-ctl-trigger-bar > span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: linear-gradient(
+    to top,
+    var(--vx-ctl-indigo),
+    rgba(99, 102, 241, 0.55)
+  );
+  box-shadow: 0 0 8px var(--vx-ctl-indigo-glow);
+}
+
+.vx-ctl-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.vx-ctl-align {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+  user-select: none;
+}
+
+.vx-ctl-align input {
+  accent-color: var(--vx-ctl-indigo);
+}
+
+.vx-ctl-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.65rem;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.vx-ctl-nudge button {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.3);
+  color: rgba(255, 255, 255, 0.75);
+  border-radius: 6px;
+  padding: 0.25rem 0.45rem;
+  cursor: pointer;
+  font: inherit;
+}
+
+.vx-ctl-nudge button:hover {
+  border-color: var(--vx-ctl-indigo-soft);
+}
