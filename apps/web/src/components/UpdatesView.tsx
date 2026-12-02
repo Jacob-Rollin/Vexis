@@ -22,17 +22,17 @@ type ReleaseNote = {
 /** Fallback featured notes when `/api/releases/latest` is unreachable. */
 const FEATURED_FALLBACK: ReleaseNote = {
   version: DESKTOP_VERSION,
-  title: "Row-biased D-pad L/R (account ↔ bell)",
+  title: "Guide overlay open reliability",
   summary:
-    "Post-0.2.34 controller polish: Left/Right stay on the same visual row so the account chip reaches the notification bell, and Library content can climb back to the top-left account chip.",
+    "Post-0.2.35 Guide hardening: overlay always shows when paused (fail-closed), and Mario Kart 64 no longer freezes under Guide from PowerShell / focus storms.",
   groups: [
     {
       label: "Desktop",
       items: [
-        "D-pad L/R: nearest-row band + heavier cross-axis penalty",
-        "Account chip Right → notification bell; Left returns",
-        "Library: Up to topbar, then Left from bell reaches account",
-        "Up/Down nearest-band unchanged (Refresh / Invite reachability)",
+        "Atomic Guide open: show first, then pause; fail-closed unpause if show fails",
+        "Steal/ensure while open = light reassert (no bounce / double-toggle storm)",
+        "Coalesced stealer bursts + slower watchdog; throttled focus PowerShell",
+        "Shorter focus burst + blur debounce — N64 Guide no longer lags/freezes",
       ],
     },
     {
