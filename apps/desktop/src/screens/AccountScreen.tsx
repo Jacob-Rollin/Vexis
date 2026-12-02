@@ -4,6 +4,7 @@ import {
   MedalsShowcase,
   MEDAL_INDIGO,
   SYSTEM_MEDALS_SEED,
+  displayConsoleSystem,
   medalById,
   canonicalPoolAvatarSrc,
   gameDisplayTitle,
@@ -272,17 +273,46 @@ export default function AccountScreen({
 
   const vxScore = localProfile?.vx_score ?? 0;
   const syncLevel = localProfile?.sync_level ?? 1;
+  /** Progress within the current 250-VX band (e.g. 300 → 50 → 20% toward 500). */
   const intoLevel = ((vxScore % 250) + 250) % 250;
+  const nextLevelThreshold = (Math.floor(vxScore / 250) + 1) * 250;
   const syncPct = Math.min(100, (intoLevel / 250) * 100);
-  const vxToNext = 250 - intoLevel;
+  const vxToNext = nextLevelThreshold - vxScore;
   const favIdSet = useMemo(
     () => new Set(listFavorites(user.$id)),
     [user.$id, games],
   );
+  const medalsUnlocked = unlockedIds.size;
+  const medalsTotal = SYSTEM_MEDALS_SEED.length;
+  const completionPct =
+    medalsTotal > 0 ? Math.round((medalsUnlocked / medalsTotal) * 100) : 0;
+  const favoriteConsole = useMemo(() => {
+    const favGames = games.filter((g) => favIdSet.has(g.id));
+    const pool = favGames.length > 0 ? favGames : shelfGames;
+    if (pool.length === 0) return "—";
+    const counts = new Map<string, number>();
+    for (const g of pool) {
+      const label = displayConsoleSystem({
+        extension: "",
+        consoleSystem: g.consoleSystem,
+      });
+      if (!label || label === "Unknown") continue;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    let best = "—";
+    let bestN = 0;
+    for (const [label, n] of counts) {
+      if (n > bestN) {
+        best = label;
+        bestN = n;
+      }
+    }
+    return best;
+  }, [games, favIdSet, shelfGames]);
 
   return (
     <div className="screen-pad animate-fade-up account-profile-screen">
-      <div className="account-profile-hub">
+      <div className="account-profile-hub account-profile-hub--wide">
         <div className="account-profile-hub-left">
           <header
             className="account-gamer-identity"
@@ -339,7 +369,7 @@ export default function AccountScreen({
             <div className="account-sync-progress-head">
               <span className="account-sync-level-chip">Level {syncLevel}</span>
               <span className="account-sync-vx-meta">
-                {intoLevel}/250 VX
+                {vxScore} / {nextLevelThreshold} VX
               </span>
             </div>
             <div className="account-sync-bar" aria-hidden>
@@ -349,16 +379,20 @@ export default function AccountScreen({
               />
             </div>
             <p className="account-sync-progress-hint">
-              {vxToNext === 250
+              {vxToNext <= 0
                 ? `Earn VX to reach Level ${syncLevel + 1}`
                 : `${vxToNext} VX to Level ${syncLevel + 1}`}
             </p>
           </section>
 
-          <div className="account-profile-action-row" role="group" aria-label="Profile actions">
+          <div
+            className="account-profile-action-row"
+            role="group"
+            aria-label="Profile actions"
+          >
             <button
               type="button"
-              className="console-cta account-profile-action"
+              className="account-profile-action"
               data-console-focus="account-edit-profile"
               onClick={() => setEditOpen(true)}
               disabled={busy || !localProfile}
@@ -367,7 +401,7 @@ export default function AccountScreen({
             </button>
             <button
               type="button"
-              className="console-ghost-btn account-profile-action"
+              className="account-profile-action"
               data-console-focus="account-change-avatar"
               onClick={() => setShowPicker((v) => !v)}
               disabled={busy || !localProfile}
@@ -376,13 +410,34 @@ export default function AccountScreen({
             </button>
             <button
               type="button"
-              className="console-ghost-btn account-profile-action"
+              className="account-profile-action"
               data-console-focus="account-copy-id"
               onClick={() => void copyTag()}
               title="Copy Vexis ID"
             >
               Copy ID
             </button>
+          </div>
+
+          <div
+            className="account-profile-summary-strip"
+            aria-label="Profile summary"
+          >
+            <span className="account-profile-summary-item">
+              <strong>{medalsUnlocked}</strong> Medals Unlocked
+            </span>
+            <span className="account-profile-summary-sep" aria-hidden>
+              •
+            </span>
+            <span className="account-profile-summary-item">
+              <strong>{completionPct}%</strong> Completion
+            </span>
+            <span className="account-profile-summary-sep" aria-hidden>
+              •
+            </span>
+            <span className="account-profile-summary-item">
+              Favorite Console <strong>{favoriteConsole}</strong>
+            </span>
           </div>
         </div>
 
@@ -501,15 +556,31 @@ export default function AccountScreen({
                       }
                     >
                       <span className="account-games-cover-art" aria-hidden>
-                        <span>{title.slice(0, 1)}</span>
+                        <span className="account-games-cover-fallback">
+                          {title.slice(0, 1)}
+                        </span>
                         {cover ? (
-                          <img
-                            src={cover}
-                            alt=""
-                            onError={(e) => {
-                              e.currentTarget.style.display = "none";
-                            }}
-                          />
+                          <>
+                            <img
+                              className="account-games-cover-blur"
+                              src={cover}
+                              alt=""
+                              aria-hidden
+                            />
+                            <img
+                              className="account-games-cover-contain"
+                              src={cover}
+                              alt=""
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                                const blur =
+                                  e.currentTarget.previousElementSibling;
+                                if (blur instanceof HTMLElement) {
+                                  blur.style.display = "none";
+                                }
+                              }}
+                            />
+                          </>
                         ) : null}
                       </span>
                       <span className="account-games-cover-label">{title}</span>

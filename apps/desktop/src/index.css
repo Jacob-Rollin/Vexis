@@ -7185,11 +7185,22 @@ body,
 }
 
 /* Profile top hub — Xbox/PS5 gamer card: identity | showcase+RA+games */
+.account-profile-screen {
+  max-width: 80rem; /* max-w-7xl */
+  margin-left: auto;
+  margin-right: auto;
+}
+
 .account-profile-hub {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 1.25rem 1.75rem;
   align-items: start;
+}
+
+.account-profile-hub--wide,
+.friend-profile-hub {
+  width: 100%;
 }
 
 .account-profile-hub-left {
@@ -7283,57 +7294,100 @@ body,
 
 .account-profile-action-row {
   display: flex;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  gap: 0;
-  height: 2.25rem; /* h-9 */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
   width: 100%;
-  max-width: 28rem;
-  overflow: hidden;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(16, 18, 24, 0.72);
+  max-width: 32rem;
 }
 
-.account-profile-action-row .account-profile-action {
-  flex: 1 1 0;
-  height: 100%;
-  min-width: 0;
+/* Equal pills — Edit Profile / Change Avatar / Copy ID (pad spatial targets) */
+.account-profile-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem; /* h-9 */
+  padding: 0 1rem; /* px-4 */
   margin: 0;
-  padding: 0 0.65rem;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-  transform: none;
-  filter: none;
-  font-size: 0.68rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  border-radius: 0.75rem; /* rounded-xl */
+  background: #16161d;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e2e8f0; /* slate-200 */
+  font-family: var(--console-font-body);
+  font-size: 0.75rem; /* text-xs */
+  font-weight: 600;
+  letter-spacing: 0.02em;
   white-space: nowrap;
-}
-
-.account-profile-action-row .account-profile-action + .account-profile-action {
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.account-profile-action-row .account-profile-action.console-cta {
-  background: color-mix(in srgb, var(--console-brand) 88%, #000);
-}
-
-.account-profile-action-row .account-profile-action.console-cta:hover {
+  cursor: pointer;
   transform: none;
-  filter: brightness(1.06);
   box-shadow: none;
+  transition:
+    border-color var(--console-duration) var(--console-ease),
+    background var(--console-duration) var(--console-ease),
+    color var(--console-duration) var(--console-ease);
 }
 
-.account-profile-action-row .account-profile-action.console-ghost-btn {
-  background: transparent;
+.account-profile-action:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: #1c1c26;
+  color: #f8fafc;
+}
+
+.account-profile-action.is-primary {
+  background: #6366f1;
+  border-color: color-mix(in srgb, #6366f1 65%, #fff);
+  color: #fff;
+}
+
+.account-profile-action.is-primary:hover:not(:disabled) {
+  background: #7577f5;
+  border-color: #818cf8;
+  color: #fff;
+}
+
+.account-profile-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Electric Indigo focus rings — no float scale so pad targets stay spatial */
+.account-profile-screen .account-profile-action.is-focused,
+.account-profile-screen .account-profile-action:focus-visible {
+  outline: none;
+  border-color: #6366f1;
+  box-shadow:
+    0 0 0 3px rgba(9, 9, 11, 0.95),
+    0 0 0 7px #6366f1,
+    0 0 28px rgba(99, 102, 241, 0.55);
+  transform: none;
+  z-index: 2;
+}
+
+.account-profile-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.55rem;
+  margin-top: 0.15rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(16, 18, 24, 0.5);
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
   color: var(--console-text-muted);
 }
 
-.account-profile-action-row .account-profile-action.console-ghost-btn:hover {
-  color: var(--console-text);
-  background: rgba(255, 255, 255, 0.04);
+.account-profile-summary-item strong {
+  color: #e2e8f0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-profile-summary-sep {
+  color: var(--console-text-dim);
+  user-select: none;
 }
 
 .account-profile-hub-right {
@@ -7371,6 +7425,7 @@ body,
   display: grid;
   place-items: center;
   aspect-ratio: 3 / 4;
+  max-height: 9rem; /* max-h-36 compact thumbs */
   overflow: hidden;
   border-radius: var(--console-radius-sm);
   background: color-mix(in srgb, var(--medal-indigo, #6366f1) 16%, #12141a);
@@ -7381,12 +7436,32 @@ body,
   color: #c7d2fe;
 }
 
-.account-games-cover-art img {
+.account-games-cover-fallback {
+  position: relative;
+  z-index: 0;
+}
+
+/* Contain-over-blur: object-contain over absolute inset-0 object-cover blur-xl scale-110 opacity-45 */
+.account-games-cover-blur {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  filter: blur(24px);
+  transform: scale(1.1);
+  opacity: 0.45;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.account-games-cover-contain {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
 }
 
 .account-games-cover-label {
@@ -7400,7 +7475,7 @@ body,
 
 .account-ra-link--compact {
   max-width: none;
-  padding: 0.85rem 0.95rem;
+  padding: 0.65rem 0.8rem;
   border-radius: var(--console-radius-md);
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(16, 18, 24, 0.55);
@@ -7415,14 +7490,40 @@ body,
   min-width: 7rem;
 }
 
+.account-ra-link--compact .account-ra-linked-row {
+  gap: 0.45rem 0.75rem;
+  justify-content: space-between;
+}
+
+.account-ra-link--compact .account-ra-linked-name {
+  font-size: 0.85rem;
+  line-height: 1.3;
+}
+
+.account-ra-link--compact .console-ghost-btn {
+  height: 2rem;
+  padding: 0 0.75rem;
+  flex-shrink: 0;
+}
+
 .account-pinned-medals--showcase {
-  gap: 0.55rem;
+  gap: 0.4rem;
 }
 
 .account-pinned-medals--showcase .account-pinned-medal {
   min-width: 0;
-  flex: 1 1 8rem;
-  padding: 0.55rem 0.65rem;
+  flex: 1 1 7rem;
+  padding: 0.4rem 0.55rem;
+  gap: 0.5rem;
+}
+
+.account-pinned-medals--showcase .account-pinned-title {
+  font-size: 0.82rem;
+  line-height: 1.2;
+}
+
+.account-pinned-medals--showcase .account-pinned-meta {
+  font-size: 0.68rem;
 }
 
 @media (max-width: 860px) {
@@ -7545,12 +7646,26 @@ body,
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
+  transform: none;
 }
 
 .medals-showcase-tab.is-active {
   border-color: color-mix(in srgb, var(--medal-indigo) 55%, transparent);
   background: color-mix(in srgb, var(--medal-indigo) 16%, transparent);
   color: #fff;
+}
+
+/* Medals filter — Electric Indigo focus, no float scale */
+.medals-showcase-tab.is-focused,
+.medals-showcase-tab:focus-visible {
+  outline: none;
+  border-color: #6366f1;
+  box-shadow:
+    0 0 0 3px rgba(9, 9, 11, 0.95),
+    0 0 0 7px #6366f1,
+    0 0 22px rgba(99, 102, 241, 0.5);
+  transform: none;
+  z-index: 2;
 }
 
 .medals-showcase-grid {
@@ -8143,61 +8258,102 @@ body,
   color: var(--console-brand-bright);
 }
 
-.friend-profile-games {
+.friend-profile-notice {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--console-text-muted);
+}
+
+.friend-profile-pinned-slots {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  max-width: 36rem;
+  flex-wrap: wrap;
+  gap: 0.45rem;
 }
 
-.friend-profile-game {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  padding: 0.55rem 0.7rem;
-  border-radius: var(--console-radius-md);
-  border: 1px solid var(--console-border);
-  background: color-mix(in srgb, var(--console-surface) 80%, transparent);
+.friend-profile-pinned-slots .account-pinned-medal {
+  min-width: 0;
+  flex: 1 1 7rem;
+  padding: 0.4rem 0.55rem;
 }
 
-.friend-profile-game-cover {
+.friend-profile-pinned-empty {
+  flex: 1 1 7rem;
+  min-height: 3.25rem;
   display: grid;
   place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  flex-shrink: 0;
-  overflow: hidden;
-  border-radius: var(--console-radius-sm);
-  background: color-mix(in srgb, var(--console-brand) 18%, transparent);
-  font-family: var(--console-font-display);
-  font-weight: 700;
-  font-size: 1.1rem;
-  color: var(--console-brand-bright);
+  padding: 0.45rem 0.55rem;
+  border-radius: var(--console-radius-md);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  background: rgba(16, 18, 24, 0.35);
+  font-family: var(--console-font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
 }
 
-.friend-profile-game-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.friend-profile-game-title {
+.friend-profile-cover-grid {
+  list-style: none;
   margin: 0;
-  font-family: var(--console-font-display);
-  font-weight: 600;
-  font-size: 0.95rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+@media (max-width: 720px) {
+  .friend-profile-cover-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.friend-profile-cover-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.friend-profile-cover-badge {
+  position: absolute;
+  left: 0.3rem;
+  right: 0.3rem;
+  bottom: 0.3rem;
+  z-index: 3;
+  padding: 0.18rem 0.35rem;
+  border-radius: 4px;
+  background: rgba(9, 9, 11, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: var(--console-font-mono);
+  font-size: 0.55rem;
+  letter-spacing: 0.04em;
+  color: #e2e8f0;
+  text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  pointer-events: none;
 }
 
-.friend-profile-game-meta {
-  margin: 0.15rem 0 0;
-  font-size: 0.75rem;
-  color: var(--console-muted);
+.medals-showcase-also {
+  margin: 0.35rem 0 0;
+  display: inline-flex;
+  padding: 0.12rem 0.4rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--medal-indigo, #6366f1) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--medal-indigo, #6366f1) 45%, transparent);
+  color: #c7d2fe;
+  font-family: var(--console-font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.medals-showcase-card.is-also-owned {
+  border-color: color-mix(in srgb, var(--medal-indigo, #6366f1) 42%, transparent);
 }
 
 /* —— Steam-style in-game Guide overlay (borderless RA) —— */

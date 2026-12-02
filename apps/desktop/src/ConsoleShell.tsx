@@ -2153,7 +2153,16 @@ export default function ConsoleShell({
           ) : peerProfile ? (
             <FriendProfileScreen
               peerUserId={peerProfile.id}
+              viewerUserId={session.user.$id}
               fallbackLabel={peerProfile.label}
+              localGames={games}
+              activeSessionId={
+                nowPlaying?.netplay &&
+                nowPlaying?.sessionId &&
+                isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem)
+                  ? nowPlaying.sessionId
+                  : null
+              }
               onBack={() => {
                 setPeerProfile(null);
                 setHint("Friends & Chat");
@@ -2162,6 +2171,11 @@ export default function ConsoleShell({
                 setPeerProfile(null);
                 setChatPeer({ id: peerUserId, label });
                 openFriendsPanel("friends");
+              }}
+              onInviteToSession={inviteFriendToSession}
+              onJoinGame={(game) => {
+                const full = games.find((g) => g.id === game.id);
+                if (full) openGame(full);
               }}
             />
           ) : nav === "friends" || friendsPanelOpen ? (
