@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { isNetplayAllowlistedSystem } from "@retro-gaming/shared";
 import { formatRelative } from "../lib/format";
 import {
   dedupeBinWhenCueExists,
@@ -29,7 +28,6 @@ type Props = {
   onOpenSetup?: () => void;
   onOpenEmulatorSettings?: () => void;
   onPlayGame?: (game: LocalGame) => void;
-  onHostCoOp?: (game: LocalGame) => void;
   medalsUnlocked?: number;
   medalsTotal?: number;
   busy?: boolean;
@@ -43,7 +41,6 @@ export default function HomeScreen({
   onOpenSetup,
   onOpenEmulatorSettings,
   onPlayGame,
-  onHostCoOp,
   medalsUnlocked = 0,
   medalsTotal = 0,
   busy,
@@ -94,12 +91,6 @@ export default function HomeScreen({
       : medalsUnlocked > 0
         ? `${medalsUnlocked} Medals`
         : "Medals";
-  const canHostContinue = Boolean(
-    onHostCoOp &&
-      continueGame &&
-      isNetplayAllowlistedSystem(continueGame.consoleSystem),
-  );
-
   return (
     <div className="home-console animate-fade-up">
       <div className="home-console-bg" aria-hidden>
@@ -149,18 +140,6 @@ export default function HomeScreen({
                   >
                     Resume
                   </button>
-                  {canHostContinue ? (
-                    <button
-                      type="button"
-                      className="console-ghost-btn"
-                      data-console-focus="home-host-coop"
-                      disabled={busy}
-                      onClick={() => onHostCoOp?.(continueGame)}
-                      title="Launch with RetroArch netplay host so friends can join"
-                    >
-                      Host Co-Op
-                    </button>
-                  ) : null}
                   <button
                     type="button"
                     className="console-ghost-btn"

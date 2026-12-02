@@ -29,7 +29,8 @@ export { GUIDE_EXIT } from "./seamless-session-cfg";
  *    never focus the shell or other-monitor apps)
  * 2. F12 inside RetroArch (appendconfig) → emergency process exit
  * 3. On any tracked process exit → restore fullscreen + clearPresence
- * 4. Guide / Y / Start+Select while shell focused → System menu
+ * 4. Guide / Y / Start+Select while shell focused → left Guide Menu flyout
+ *    (System power modal is a Menu item — never auto-opened by Guide reclaim)
  * 5. guide-ownership.ts — shell reclaim only when not emulating
  *
  * Residual: true exclusive Guide needs driver/Steam Input; we implement the

@@ -301,8 +301,9 @@ export function attachGuideOwnership(options: {
   bindWindow(options.getWindow());
 
   /**
-   * Renderer already toggled System/Menu for buttons[16] (shell only).
+   * Renderer already toggled Guide Menu for buttons[16] / Y (shell only).
    * Only reclaim focus if Steam/Game Bar already stole it — never during play.
+   * Reclaim must open Guide Menu (ensure), never the System power modal.
    */
   const onRendererGuide = () => {
     if (!enabled || disposed) return;
@@ -322,6 +323,18 @@ export function attachGuideOwnership(options: {
 
   ipcMain.on("guide:pressed", onRendererGuide);
 
+  /** Shell: reclaim only when focus already lost — renderer owns the toggle when focused. */
+  const reclaimShellIfStolen = (reason: string) => {
+    const win = options.getWindow();
+    if (!win || win.isDestroyed()) {
+      reclaimShell(reason);
+      return;
+    }
+    if (win.isMinimized() || !win.isFocused()) {
+      reclaimShell(reason);
+    }
+  };
+
   const onXInputChord = (kind: ChordKind) => {
     if (!enabled || disposed) return;
 
@@ -334,6 +347,9 @@ export function attachGuideOwnership(options: {
     if (kind === "GUIDE") {
       guideButtonSeen = true;
       fightGameBar();
+    } else {
+      // Start+Select can also surface Game Bar / taskbar on some hosts.
+      fightGameBar();
     }
 
     // In-game: exclusive overlay path — Guide (primary) and Start+Select
@@ -343,21 +359,15 @@ export function attachGuideOwnership(options: {
       return;
     }
 
-    // Shell path: Select+Start opens System like Guide (fallback chord).
+    // Shell path: both chords use the same reclaim-if-stolen policy.
+    // When focused, Chromium Gamepad (Guide / Start+Select / Y) owns toggle
+    // of the left Menu flyout — never force-open System from main.
     if (kind === "SELECT_START") {
-      reclaimShell("xinput-select-start");
+      reclaimShellIfStolen("xinput-select-start");
       return;
     }
 
-    const win = options.getWindow();
-    if (!win || win.isDestroyed()) {
-      reclaimShell("xinput-guide");
-      return;
-    }
-    if (win.isMinimized() || !win.isFocused()) {
-      reclaimShell("xinput-guide");
-      return;
-    }
+    reclaimShellIfStolen("xinput-guide");
     setTimeout(() => {
       if (disposed || !enabled) return;
       if (options.isEmulatorRunning?.()) {
@@ -365,11 +375,7 @@ export function attachGuideOwnership(options: {
         options.onGuideWhileEmulating?.("chord");
         return;
       }
-      const w = options.getWindow();
-      if (!w || w.isDestroyed()) return;
-      if (w.isMinimized() || !w.isFocused()) {
-        reclaimShell("xinput-guide-delayed");
-      }
+      reclaimShellIfStolen("xinput-guide-delayed");
       // Still focused → renderer Gamepad path owns the toggle.
     }, XINPUT_FOCUS_GRACE_MS);
   };

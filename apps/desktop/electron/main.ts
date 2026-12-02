@@ -307,6 +307,10 @@ function restoreVexisShell(): void {
   }
 }
 
+/**
+ * Shell Guide reclaim: restore OS focus + ensure the left Guide Menu flyout.
+ * Renderer maps `open-guide` → GuideMenuFlyout (not SystemPowerMenu).
+ */
 function requestOpenGuide(): void {
   restoreVexisShell();
   mainWindow?.webContents.send("emulator:session", { type: "open-guide" });
