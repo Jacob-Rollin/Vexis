@@ -3742,6 +3742,7 @@ body,
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 1.1rem;
+  flex-shrink: 0;
 }
 
 /* Header CTAs — keep focus rings inside overflow:hidden shell (no scale float) */
@@ -3765,6 +3766,7 @@ body,
   align-items: center;
   gap: 0.55rem;
   margin-bottom: 0.85rem;
+  flex-shrink: 0;
 }
 
 .library-lb-hint {
@@ -3839,6 +3841,7 @@ body,
   justify-content: space-between;
   gap: 0.75rem;
   margin-bottom: 0.95rem;
+  flex-shrink: 0;
 }
 
 .library-sort-chip {
@@ -3869,19 +3872,32 @@ body,
 }
 
 .library-grid.is-xbox-covers {
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1.25rem;
   /* Focus ring / scale — keep first-column covers from clipping */
   padding: 0.55rem 0.35rem 1rem;
   margin: -0.25rem -0.15rem 0;
 }
 
+@media (min-width: 1024px) {
+  .library-grid.is-xbox-covers {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .library-grid.is-xbox-covers {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
 .library-card.is-cover-first .library-card-body.is-compact {
-  padding: 0.4rem 0.45rem 0.55rem;
+  padding: 0.45rem 0.5rem 0.6rem;
 }
 
 .library-card.is-cover-first .library-card-title {
-  font-size: 0.82rem;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 .library-filters {
@@ -3940,22 +3956,30 @@ body,
 }
 
 .library-grid.is-bpm {
-  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
-  gap: 1.1rem;
-  /* Scale(1.08) + ring — keep focused covers inside console-main scrollport */
+  /* Columns come from .is-xbox-covers (5 / lg:6 / xl:7) */
+  gap: 1.25rem;
+  /* Scale(1.08) + ring — keep focused covers inside library-grid-scroll */
   padding: 0.65rem 0.45rem 1.25rem;
   margin: -0.35rem -0.25rem 0;
-}
-
-.library-grid.is-bpm.is-dense {
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-  gap: 0.7rem;
 }
 
 .library-bpm {
   position: relative;
   isolation: isolate;
-  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* Library owns its scrollport so the status strip stays docked above the footer */
+.console-main:has(.library-bpm) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .library-bpm-ambient {
@@ -3984,6 +4008,110 @@ body,
 .library-bpm-content {
   position: relative;
   z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.library-grid-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+  /* Room for focus scale so covers aren't clipped at the edges */
+  padding-bottom: 0.35rem;
+}
+
+.library-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  flex-shrink: 0;
+  border-radius: var(--console-radius-md);
+  border: 1px solid var(--console-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--console-text-muted);
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    background 140ms ease,
+    border-color 140ms ease;
+}
+
+.library-icon-btn:hover:not(:disabled),
+.library-icon-btn.is-focused,
+.library-icon-btn:focus-visible {
+  outline: none;
+  color: var(--console-text);
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 2;
+}
+
+.library-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.library-add-wrap {
+  position: relative;
+}
+
+.library-add-menu {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 8;
+  min-width: 10.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.35rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(12, 14, 20, 0.94);
+  backdrop-filter: blur(16px) saturate(1.1);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+}
+
+.library-add-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-radius: var(--console-radius-sm);
+  background: transparent;
+  color: var(--console-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.library-add-menu-item.is-focused,
+.library-add-menu-item:focus-visible,
+.library-add-menu-item:hover {
+  outline: none;
+  background: color-mix(in srgb, #b84dff 22%, transparent);
+  box-shadow: none;
+  transform: none;
+}
+
+.library-card-favorite {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  z-index: 2;
+  font-size: 0.95rem;
+  line-height: 1;
+  color: #f5c542;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
 }
 
 .library-card {
@@ -4043,9 +4171,8 @@ body,
 }
 
 .library-meta-strip {
-  position: sticky;
-  bottom: 0;
-  margin-top: 1rem;
+  flex-shrink: 0;
+  margin-top: 0.65rem;
   padding: 0.85rem 1rem;
   border-radius: var(--console-radius-md);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -4055,6 +4182,12 @@ body,
     rgba(10, 12, 16, 0.92)
   );
   backdrop-filter: blur(12px);
+}
+
+.library-meta-strip.is-docked {
+  position: relative;
+  bottom: auto;
+  margin-top: 0.5rem;
 }
 
 .library-meta-strip.is-glass {
