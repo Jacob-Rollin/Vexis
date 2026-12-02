@@ -22,18 +22,17 @@ type ReleaseNote = {
 /** Fallback featured notes when `/api/releases/latest` is unreachable. */
 const FEATURED_FALLBACK: ReleaseNote = {
   version: DESKTOP_VERSION,
-  title: "Guide races, Library rings, Profile & pad reconnect",
+  title: "Library rings, Quick Chat toggle, Steam Guide, Save",
   summary:
-    "Guide overlay open/resume races + Save/Load slots, Library focus rings on all edges, Friends/Home/Settings polish, Profile/Friend Profile gamer cards, and LB/RB after controller reconnect.",
+    "Post-0.2.33 living-room fixes: Library cover focus rings unclipped, Friends Quick Chat press/toggle (no flash-close), harder Steam Guide suppress, and Guide Save slots that stick.",
   groups: [
     {
       label: "Desktop",
       items: [
-        "Guide overlay: Steam flash, pad lag, taskbar flash, sticky pause",
-        "Guide Save/Load slots fill after NCI write settles",
-        "Library focus rings unclipped on first/last rows and columns",
-        "Profile + Friend Profile polish; Friends Quick Chat; Home banner; Settings preview",
-        "Gamepad reconnect remounts so LB/RB primary tabs keep working",
+        "Library focus rings: card-cell padding + outline so edges stay visible",
+        "Friends Quick Chat: press Y/Select to open; Select/B close; A send",
+        "Guide: earlier Steam suppress, no-activate minimize, stealer watchdog",
+        "Guide Save: longer NCI wait, disk poll, slot-homing fallback, flat state dirs",
       ],
     },
     {
