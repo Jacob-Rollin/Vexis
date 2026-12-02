@@ -4,10 +4,16 @@
  * half-planes + cross-axis overlap so Up/Down/Left/Right feel natural
  * instead of forced DOM-order routes.
  *
- * Nearest-band gate: among valid half-plane candidates, only score those
- * whose primary-axis gap is within BAND_SLOP of the closest gap. Stops
- * perfectly X-aligned distant tiles from stealing Up/Down away from a
- * nearer header row (Library Refresh / Add games, Friends Invite, etc.).
+ * Horizontal (Left/Right): nearest-row gate — only score candidates whose
+ * cross-axis gap is within ROW_BAND_SLOP of the closest row. Keeps D-pad
+ * L/R on the same visual row (account chip → notification bell, tile rows)
+ * instead of diving to nearer-X lower chrome.
+ *
+ * Vertical (Up/Down): nearest-band gate on the press axis — among valid
+ * half-plane candidates, only score those whose primary-axis gap is within
+ * BAND_SLOP of the closest gap. Stops perfectly X-aligned distant tiles
+ * from stealing Up/Down away from a nearer header row (Library Refresh /
+ * Add games, Friends Invite, etc.).
  */
 
 export type SpatialRect = {
@@ -24,16 +30,29 @@ export type SpatialDirection = "up" | "down" | "left" | "right";
 const EDGE_SLOP = 4;
 /** How heavily orthogonal offset is penalized vs travel along the press axis. */
 const CROSS_WEIGHT = 1.05;
+/**
+ * Extra orthogonal penalty for Left/Right so same-row neighbors win even
+ * when a lower control is closer on X (account → bell vs Library tiles).
+ */
+const HORIZONTAL_CROSS_WEIGHT = 3.2;
 /** Prefer candidates that overlap the current control on the cross axis. */
 const OVERLAP_BONUS = 56;
 /**
  * After finding the nearest forward gap, ignore candidates farther than
  * this many px beyond it on the press axis (next UI "row" / "column").
  * Sized for console chrome gaps (topbar → header CTAs → tabs → tiles).
+ * Used for Up/Down only — L/R uses {@link SPATIAL_ROW_BAND_SLOP}.
  */
 export const SPATIAL_BAND_SLOP = 64;
+/**
+ * For Left/Right: keep candidates whose cross-axis (vertical) separation
+ * is within this many px of the nearest row. Profile chip + bell share a
+ * row despite slight height mismatch; Library head vs topbar stay apart.
+ */
+export const SPATIAL_ROW_BAND_SLOP = 40;
 /** Extra snap pull toward the projected center on the press axis. */
 const AXIS_ALIGN_BONUS = 28;
+
 function center(r: SpatialRect): { x: number; y: number } {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
@@ -44,6 +63,27 @@ function overlapX(a: SpatialRect, b: SpatialRect): number {
 
 function overlapY(a: SpatialRect, b: SpatialRect): number {
   return Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+}
+
+/**
+ * Orthogonal separation: 0 when bands overlap on the cross axis, else the
+ * edge gap. Used for row/column gating (stronger than center Δ alone).
+ */
+export function crossAxisGap(
+  current: SpatialRect,
+  candidate: SpatialRect,
+  direction: SpatialDirection,
+): number {
+  if (direction === "left" || direction === "right") {
+    const overlap = overlapY(current, candidate);
+    if (overlap > 0) return 0;
+    if (candidate.bottom <= current.top) return current.top - candidate.bottom;
+    return candidate.top - current.bottom;
+  }
+  const overlap = overlapX(current, candidate);
+  if (overlap > 0) return 0;
+  if (candidate.right <= current.left) return current.left - candidate.right;
+  return candidate.left - current.right;
 }
 
 /**
@@ -103,6 +143,7 @@ function scoreCandidate(
   let cross: number;
   let overlap: number;
   let span: number;
+  let crossWeight: number;
 
   if (direction === "left" || direction === "right") {
     primary = primaryAxisGap(current, candidate, direction);
@@ -111,12 +152,14 @@ function scoreCandidate(
     cross = Math.abs(dy);
     overlap = overlapY(current, candidate);
     span = Math.max(current.height, 1);
+    crossWeight = HORIZONTAL_CROSS_WEIGHT;
   } else {
     primary = primaryAxisGap(current, candidate, direction);
     if (primary === 0) primary = Math.abs(dy) * 0.25;
     cross = Math.abs(dx);
     overlap = overlapX(current, candidate);
     span = Math.max(current.width, 1);
+    crossWeight = CROSS_WEIGHT;
   }
 
   const overlapRatio = Math.min(1, overlap / span);
@@ -132,7 +175,7 @@ function scoreCandidate(
   // allows diagonal neighbors when nothing is straight ahead.
   return (
     primary +
-    (CROSS_WEIGHT * (cross * cross)) / (span + 24) -
+    (crossWeight * (cross * cross)) / (span + 24) -
     overlapBonus -
     alignBonus
   );
@@ -152,7 +195,8 @@ export function pickSpatialNeighbor(
     return currentIndex;
   }
 
-  let minPrimary = Infinity;
+  const horizontal = direction === "left" || direction === "right";
+  let minGate = Infinity;
   const eligible: number[] = [];
 
   for (let i = 0; i < rects.length; i++) {
@@ -160,24 +204,30 @@ export function pickSpatialNeighbor(
     const candidate = rects[i];
     if (!candidate || candidate.width <= 0 || candidate.height <= 0) continue;
     if (!isInDirection(current, candidate, direction)) continue;
-    const primary = primaryAxisGap(current, candidate, direction);
+    // L/R: gate on row (cross-axis). U/D: gate on nearest forward gap.
+    const gate = horizontal
+      ? crossAxisGap(current, candidate, direction)
+      : primaryAxisGap(current, candidate, direction);
     eligible.push(i);
-    if (primary < minPrimary) minPrimary = primary;
+    if (gate < minGate) minGate = gate;
   }
 
-  if (eligible.length === 0 || !Number.isFinite(minPrimary)) {
+  if (eligible.length === 0 || !Number.isFinite(minGate)) {
     return currentIndex;
   }
 
-  const bandLimit = minPrimary + SPATIAL_BAND_SLOP;
+  const bandSlop = horizontal ? SPATIAL_ROW_BAND_SLOP : SPATIAL_BAND_SLOP;
+  const bandLimit = minGate + bandSlop;
   let best = -1;
   let bestScore = Infinity;
 
   for (const i of eligible) {
     const candidate = rects[i];
     if (!candidate) continue;
-    const primary = primaryAxisGap(current, candidate, direction);
-    if (primary > bandLimit) continue;
+    const gate = horizontal
+      ? crossAxisGap(current, candidate, direction)
+      : primaryAxisGap(current, candidate, direction);
+    if (gate > bandLimit) continue;
 
     const score = scoreCandidate(current, candidate, direction);
     if (score < bestScore) {
