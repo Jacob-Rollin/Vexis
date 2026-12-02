@@ -982,7 +982,7 @@ body,
 }
 
 .home-console-art.is-active {
-  opacity: 0.92;
+  opacity: 0.96;
 }
 
 .home-console-scrim {
@@ -4068,6 +4068,7 @@ body,
   min-height: 100%;
   /* Do not clip CTA focus rings — media layers self-clip below */
   overflow: visible;
+  background: #09090b;
 }
 
 .game-hero--cinematic {
@@ -4091,26 +4092,41 @@ body,
   }
 }
 
+/* Soft-masked RA Title/screenshot wash into charcoal — not empty black. */
 .game-hero-bg {
   position: absolute;
-  inset: 0;
+  top: -10%;
+  right: -6%;
+  width: min(78%, 56rem);
+  height: min(72%, 34rem);
   background-size: cover;
-  background-position: center 20%;
-  filter: blur(42px) saturate(1.2);
-  transform: scale(1.16);
-  opacity: 0.48;
-  /* Contain scaled blur bleed without clipping focusable content */
-  clip-path: inset(0);
+  background-position: center top;
+  background-color: #09090b;
+  filter: saturate(1.12) brightness(0.92);
+  transform: scale(1.04);
+  opacity: 0.9;
   pointer-events: none;
+  mask-image: radial-gradient(
+    ellipse 72% 68% at 78% 24%,
+    #000 0%,
+    #000 38%,
+    transparent 78%
+  );
+  -webkit-mask-image: radial-gradient(
+    ellipse 72% 68% at 78% 24%,
+    #000 0%,
+    #000 38%,
+    transparent 78%
+  );
   animation: game-hero-bg-drift 28s ease-in-out infinite alternate;
 }
 
 @keyframes game-hero-bg-drift {
   from {
-    transform: scale(1.14) translate3d(-1.2%, 0, 0);
+    transform: scale(1.03) translate3d(-0.8%, 0, 0);
   }
   to {
-    transform: scale(1.18) translate3d(1.4%, -1%, 0);
+    transform: scale(1.06) translate3d(1%, -0.6%, 0);
   }
 }
 
@@ -4123,13 +4139,27 @@ body,
 .game-hero-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    105deg,
-    rgba(11, 13, 16, 0.97) 12%,
-    rgba(11, 13, 16, 0.82) 48%,
-    rgba(11, 13, 16, 0.55) 100%
-  );
   pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 58% 52% at 78% 18%,
+      transparent 0%,
+      rgba(9, 9, 11, 0.4) 48%,
+      rgba(9, 9, 11, 0.92) 100%
+    ),
+    linear-gradient(
+      90deg,
+      #09090b 0%,
+      rgba(9, 9, 11, 0.9) 36%,
+      rgba(9, 9, 11, 0.38) 64%,
+      rgba(9, 9, 11, 0.14) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(9, 9, 11, 0.12) 0%,
+      rgba(9, 9, 11, 0.3) 42%,
+      #09090b 100%
+    );
 }
 
 .game-hero-vignette {
@@ -4137,8 +4167,8 @@ body,
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 70% 55% at 18% 35%, rgba(99, 102, 241, 0.14), transparent 55%),
-    linear-gradient(to top, rgba(11, 13, 16, 0.75) 0%, transparent 38%);
+    radial-gradient(ellipse 70% 55% at 18% 35%, rgba(99, 102, 241, 0.1), transparent 55%),
+    linear-gradient(to top, #09090b 0%, transparent 42%);
 }
 
 .game-hero-content {
@@ -4805,10 +4835,23 @@ body,
   display: flex;
   flex-wrap: wrap;
   gap: 0.85rem;
-  align-items: center;
+  align-items: stretch;
   /* Room between CTAs so rings don't overlap neighbors */
   padding: 0.35rem 0.15rem;
   margin-left: -0.15rem;
+}
+
+/* Equal-size hub CTAs — Play stays filled; others ghost. */
+.game-detail-actions .game-detail-cta {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  min-width: 9.75rem;
+  padding: 0.75rem 1.2rem;
+  font-size: 0.8rem;
+  line-height: 1.1;
 }
 
 .game-detail-advanced-actions {
