@@ -4,6 +4,7 @@ import {
   listInboxMessages,
   listPendingSessionInvites,
   listProfilesByIds,
+  subscribeSocialInbox,
   type AuthSession,
   type FriendRow,
   type Profile,
@@ -15,9 +16,6 @@ import {
   markNotificationsSeen,
   type ShellNotification,
 } from "../lib/notifications";
-
-/** Faster poll while invites/friends are actionable; Realtime is a follow-up. */
-const POLL_MS = 8_000;
 
 type Options = {
   session: AuthSession;
@@ -211,13 +209,18 @@ export function useNotifications({ session, enabled = true }: Options) {
   useEffect(() => {
     if (!enabled) return;
     void refresh();
-    const id = window.setInterval(() => void refresh(), POLL_MS);
+    const clients = getAppwrite();
+    const unsub = clients
+      ? subscribeSocialInbox(clients, () => {
+          void refresh();
+        })
+      : () => undefined;
     const onFocus = () => void refresh();
     const onLocal = () => void refresh();
     window.addEventListener("focus", onFocus);
     window.addEventListener("vexis:notifications", onLocal);
     return () => {
-      window.clearInterval(id);
+      unsub();
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("vexis:notifications", onLocal);
     };

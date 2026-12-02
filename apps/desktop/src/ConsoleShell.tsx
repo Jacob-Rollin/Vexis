@@ -609,11 +609,16 @@ export default function ConsoleShell({
         const profile = session.profile;
         if (profile) {
           try {
-            const nextProfile = await updateProfile(clients, profile.id, {
-              status: "in_game",
-              current_game_title: outcome.gameTitle,
-              current_console: playedGame.console_system,
-            });
+            const nextProfile = await updateProfile(
+              clients,
+              profile.id,
+              {
+                status: "in_game",
+                current_game_title: outcome.gameTitle,
+                current_console: playedGame.console_system,
+              },
+              { current: profile },
+            );
             onSessionChange({ user: session.user, profile: nextProfile });
           } catch {
             // Presence is best-effort.
@@ -886,11 +891,16 @@ export default function ConsoleShell({
             profile.current_game_title ||
             playing
           ) {
-            const next = await updateProfile(clients, profile.id, {
-              status: "online",
-              current_game_title: null,
-              current_console: null,
-            });
+            const next = await updateProfile(
+              clients,
+              profile.id,
+              {
+                status: "online",
+                current_game_title: null,
+                current_console: null,
+              },
+              { current: profile },
+            );
             onSessionChangeRef.current({
               user: sessionRef.current.user,
               profile: next,
@@ -1628,11 +1638,16 @@ export default function ConsoleShell({
               coreName: result.coreName,
             }).catch(() => null);
           }
-          const nextProfile = await updateProfile(clients, profile.id, {
-            status: "in_game",
-            current_game_title: game.title,
-            current_console: game.consoleSystem,
-          });
+          const nextProfile = await updateProfile(
+            clients,
+            profile.id,
+            {
+              status: "in_game",
+              current_game_title: game.title,
+              current_console: game.consoleSystem,
+            },
+            { current: profile },
+          );
           onSessionChange({
             user: session.user,
             profile: nextProfile,

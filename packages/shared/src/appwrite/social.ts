@@ -384,7 +384,34 @@ export async function updateProfile(
   clients: AppwriteClients,
   profileId: string,
   patch: ProfilePatch,
+  opts?: { current?: Profile | null },
 ): Promise<Profile> {
+  const current = opts?.current;
+  if (current && current.id === profileId) {
+    const nextStatus = patch.status ?? current.status;
+    const nextTitle =
+      patch.current_game_title !== undefined
+        ? patch.current_game_title
+        : current.current_game_title;
+    const nextConsole =
+      patch.current_console !== undefined
+        ? patch.current_console
+        : current.current_console;
+    const presenceOnly =
+      Object.keys(patch).every((k) =>
+        k === "status" ||
+        k === "current_game_title" ||
+        k === "current_console",
+      );
+    if (
+      presenceOnly &&
+      nextStatus === current.status &&
+      nextTitle === current.current_game_title &&
+      nextConsole === current.current_console
+    ) {
+      return current;
+    }
+  }
   const doc = await clients.databases.updateDocument(
     clients.databaseId,
     APPWRITE_COLLECTIONS.profiles,
@@ -394,6 +421,26 @@ export async function updateProfile(
   return mapProfile(doc);
 }
 
+/** Navbar / friends-list fields — keep Query.select tight for free-tier reads. */
+const PROFILE_SEARCH_SELECT = [
+  "user_id",
+  "username",
+  "display_name",
+  "avatar_url",
+  "status",
+  "current_game_title",
+  "vx_score",
+] as const;
+
+const PROFILE_LEADERBOARD_SELECT = [
+  "user_id",
+  "username",
+  "display_name",
+  "avatar_url",
+  "vx_score",
+  "sync_level",
+] as const;
+
 export async function listProfilesByIds(
   clients: AppwriteClients,
   userIds: string[],
@@ -402,16 +449,42 @@ export async function listProfilesByIds(
   if (unique.length === 0) return [];
 
   const results: Profile[] = [];
-  // Appwrite equal() accepts arrays; chunk to stay under query limits.
-  for (let i = 0; i < unique.length; i += 25) {
-    const chunk = unique.slice(i, i + 25);
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.profiles,
-      [Query.equal("user_id", chunk), Query.limit(100)],
-    );
-    for (const doc of list.documents) {
-      results.push(mapProfile(doc));
+  const seen = new Set<string>();
+  // Signup uses Auth user id as profile $id — batch by $id (limit 50).
+  for (let i = 0; i < unique.length; i += 50) {
+    const chunk = unique.slice(i, i + 50);
+    try {
+      const list = await clients.databases.listDocuments(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.profiles,
+        [Query.equal("$id", chunk), Query.limit(50)],
+      );
+      for (const doc of list.documents) {
+        const mapped = mapProfile(doc);
+        results.push(mapped);
+        seen.add(mapped.id);
+        if (mapped.user_id) seen.add(mapped.user_id);
+      }
+    } catch {
+      // Fall through to user_id for this chunk.
+    }
+    const missing = chunk.filter((id) => !seen.has(id));
+    if (missing.length === 0) continue;
+    try {
+      const list = await clients.databases.listDocuments(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.profiles,
+        [Query.equal("user_id", missing), Query.limit(50)],
+      );
+      for (const doc of list.documents) {
+        const mapped = mapProfile(doc);
+        if (seen.has(mapped.id)) continue;
+        results.push(mapped);
+        seen.add(mapped.id);
+        if (mapped.user_id) seen.add(mapped.user_id);
+      }
+    } catch {
+      // Missing collection / perms — skip chunk.
     }
   }
   return results;
@@ -471,20 +544,28 @@ export async function searchProfiles(
     const list = await clients.databases.listDocuments(
       clients.databaseId,
       APPWRITE_COLLECTIONS.profiles,
-      [Query.search("username", q), Query.limit(limit)],
+      [
+        Query.search("username", q),
+        Query.select([...PROFILE_SEARCH_SELECT]),
+        Query.limit(limit),
+      ],
     );
     if (list.documents.length > 0) {
       return list.documents.map(mapProfile);
     }
   } catch {
-    // Search index may be missing — try startsWith / scan below.
+    // Search index / select may be missing — try startsWith / scan below.
   }
 
   try {
     const list = await clients.databases.listDocuments(
       clients.databaseId,
       APPWRITE_COLLECTIONS.profiles,
-      [Query.startsWith("username", q), Query.limit(limit)],
+      [
+        Query.startsWith("username", q),
+        Query.select([...PROFILE_SEARCH_SELECT]),
+        Query.limit(limit),
+      ],
     );
     if (list.documents.length > 0) {
       return list.documents.map(mapProfile);
@@ -493,14 +574,9 @@ export async function searchProfiles(
     // Attribute index may be missing.
   }
 
-  try {
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.profiles,
-      [Query.limit(50), Query.orderAsc("username")],
-    );
+  const filterLocal = (docs: Models.Document[]) => {
     const lower = q.toLowerCase();
-    return list.documents
+    return docs
       .map(mapProfile)
       .filter(
         (p) =>
@@ -508,8 +584,30 @@ export async function searchProfiles(
           (p.display_name ?? "").toLowerCase().includes(lower),
       )
       .slice(0, limit);
+  };
+
+  try {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.profiles,
+      [
+        Query.select([...PROFILE_SEARCH_SELECT]),
+        Query.limit(50),
+        Query.orderAsc("username"),
+      ],
+    );
+    return filterLocal(list.documents);
   } catch {
-    return [];
+    try {
+      const list = await clients.databases.listDocuments(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.profiles,
+        [Query.limit(50), Query.orderAsc("username")],
+      );
+      return filterLocal(list.documents);
+    } catch {
+      return [];
+    }
   }
 }
 
@@ -525,17 +623,22 @@ export async function listVxLeaderboard(
       [
         Query.greaterThan("vx_score", 0),
         Query.orderDesc("vx_score"),
+        Query.select([...PROFILE_LEADERBOARD_SELECT]),
         Query.limit(limit),
       ],
     );
     return list.documents.map(mapProfile);
   } catch {
-    // Index / permission fallback — scan and filter client-side.
+    // Index / permission / select fallback — scan and filter client-side.
     try {
       const list = await clients.databases.listDocuments(
         clients.databaseId,
         APPWRITE_COLLECTIONS.profiles,
-        [Query.limit(100), Query.orderDesc("vx_score")],
+        [
+          Query.select([...PROFILE_LEADERBOARD_SELECT]),
+          Query.limit(100),
+          Query.orderDesc("vx_score"),
+        ],
       );
       return list.documents
         .map(mapProfile)
@@ -543,7 +646,20 @@ export async function listVxLeaderboard(
         .sort((a, b) => b.vx_score - a.vx_score)
         .slice(0, limit);
     } catch {
-      return [];
+      try {
+        const list = await clients.databases.listDocuments(
+          clients.databaseId,
+          APPWRITE_COLLECTIONS.profiles,
+          [Query.limit(100), Query.orderDesc("vx_score")],
+        );
+        return list.documents
+          .map(mapProfile)
+          .filter((p) => p.vx_score > 0)
+          .sort((a, b) => b.vx_score - a.vx_score)
+          .slice(0, limit);
+      } catch {
+        return [];
+      }
     }
   }
 }

@@ -18,6 +18,8 @@ import {
   respondToFriendRequest,
   sendDirectMessage,
   sendFriendRequest,
+  subscribeMessages,
+  subscribeProfiles,
   type AuthSession,
   type FriendRow,
   type Message,
@@ -202,6 +204,15 @@ export default function FriendsChatPanel({
     }
     void refresh();
     setQuickSlots(loadQuickChatSlots(userId));
+    const clients = getAppwrite();
+    if (!clients) return;
+    // Instant In Game / Online presence + friend graph without polling.
+    const unsubProfiles = subscribeProfiles(clients, () => {
+      void refresh();
+    });
+    return () => {
+      unsubProfiles();
+    };
   }, [open, tab, userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -293,10 +304,15 @@ export default function FriendsChatPanel({
       }
     }
     void load(true);
-    const poll = window.setInterval(() => void load(false), 4000);
+    const clients = getAppwrite();
+    const unsub = clients
+      ? subscribeMessages(clients, () => {
+          void load(false);
+        })
+      : () => undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(poll);
+      unsub();
     };
   }, [selectedPeer, userId]);
 

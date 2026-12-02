@@ -337,7 +337,12 @@ export async function updateProfileStatus(
   clients: AppwriteClients,
   profileId: string,
   status: ProfileStatus,
+  opts?: { current?: Profile | null },
 ): Promise<Profile> {
+  // Skip no-op writes — free-tier write budget.
+  if (opts?.current && opts.current.id === profileId && opts.current.status === status) {
+    return opts.current;
+  }
   const doc = await clients.databases.updateDocument(
     clients.databaseId,
     APPWRITE_COLLECTIONS.profiles,

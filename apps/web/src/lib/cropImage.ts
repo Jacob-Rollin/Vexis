@@ -10,14 +10,26 @@ function createImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
+const MAX_AVATAR_BYTES = 80 * 1024;
+
+function canvasToWebp(
+  canvas: HTMLCanvasElement,
+  quality: number,
+): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((b) => resolve(b), "image/webp", quality);
+  });
+}
+
 /**
  * Crop to a square pixel area and export as 512×512 WebP for Appwrite avatars.
+ * Steps quality down until the file is under 80KB (free-tier Storage budget).
  */
 export async function cropToAvatarWebp(
   imageSrc: string,
   pixelCrop: Area,
   outputSize = 512,
-  quality = 0.92,
+  quality = 0.86,
 ): Promise<File> {
   const image = await createImage(imageSrc);
   const cropCanvas = document.createElement("canvas");
@@ -47,9 +59,12 @@ export async function cropToAvatarWebp(
   outCtx.imageSmoothingQuality = "high";
   outCtx.drawImage(cropCanvas, 0, 0, outputSize, outputSize);
 
-  const blob = await new Promise<Blob | null>((resolve) => {
-    out.toBlob((b) => resolve(b), "image/webp", quality);
-  });
+  let q = quality;
+  let blob = await canvasToWebp(out, q);
+  while (blob && blob.size > MAX_AVATAR_BYTES && q > 0.45) {
+    q = Math.max(0.45, q - 0.08);
+    blob = await canvasToWebp(out, q);
+  }
   if (!blob) throw new Error("WebP export failed");
 
   return new File([blob], `vexis-avatar-${Date.now()}.webp`, {

@@ -1,0 +1,167 @@
+import type { AppwriteClients } from "../appwrite/client";
+import type { MedalCatalogEntry, Profile, UserMedal } from "../types";
+import { listMedalsCatalog, listUserMedals } from "./api";
+import { getProfileForCurrentUser } from "../appwrite/auth";
+
+export type ProgressSnapshot = {
+  userId: string;
+  profile: Profile | null;
+  catalog: MedalCatalogEntry[];
+  userMedals: UserMedal[];
+  unlockedIds: Set<string>;
+  loadedAt: number;
+};
+
+type Listener = (snap: ProgressSnapshot | null) => void;
+
+let snap: ProgressSnapshot | null = null;
+let inflight: Promise<ProgressSnapshot | null> | null = null;
+const listeners = new Set<Listener>();
+
+function emit(): void {
+  for (const fn of listeners) {
+    try {
+      fn(snap);
+    } catch {
+      // listener errors must not break the store
+    }
+  }
+}
+
+export function getProgressSnapshot(): ProgressSnapshot | null {
+  return snap;
+}
+
+export function subscribeProgress(listener: Listener): () => void {
+  listeners.add(listener);
+  listener(snap);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function setProgressProfile(profile: Profile | null): void {
+  if (!snap) {
+    if (!profile) return;
+    snap = {
+      userId: profile.user_id || profile.id,
+      profile,
+      catalog: [],
+      userMedals: [],
+      unlockedIds: new Set(),
+      loadedAt: Date.now(),
+    };
+    emit();
+    return;
+  }
+  snap = { ...snap, profile, loadedAt: Date.now() };
+  emit();
+}
+
+/** Optimistic medal unlock before / after Function confirms. */
+export function optimisticUnlockMedal(
+  userId: string,
+  medalId: string,
+  opts?: { unlockedAt?: string; docId?: string },
+): void {
+  if (!medalId) return;
+  if (!snap || snap.userId !== userId) {
+    snap = {
+      userId,
+      profile: snap?.profile ?? null,
+      catalog: snap?.catalog ?? [],
+      userMedals: snap?.userMedals ?? [],
+      unlockedIds: new Set(snap?.unlockedIds ?? []),
+      loadedAt: Date.now(),
+    };
+  }
+  if (snap.unlockedIds.has(medalId)) return;
+  const unlockedAt = opts?.unlockedAt ?? new Date().toISOString();
+  const nextMedals = [
+    ...snap.userMedals.filter((m) => m.medal_id !== medalId),
+    {
+      id: opts?.docId ?? `local-${medalId}`,
+      user_id: userId,
+      medal_id: medalId,
+      unlocked_at: unlockedAt,
+    },
+  ];
+  const unlockedIds = new Set(snap.unlockedIds);
+  unlockedIds.add(medalId);
+  snap = {
+    ...snap,
+    userMedals: nextMedals,
+    unlockedIds,
+    loadedAt: Date.now(),
+  };
+  emit();
+}
+
+export function applyAwardedProgress(
+  userId: string,
+  medalIds: string[],
+  profilePatch?: Pick<Profile, "vx_score" | "sync_level">,
+): void {
+  for (const id of medalIds) {
+    optimisticUnlockMedal(userId, id);
+  }
+  if (snap && snap.userId === userId && profilePatch && snap.profile) {
+    snap = {
+      ...snap,
+      profile: {
+        ...snap.profile,
+        vx_score: profilePatch.vx_score,
+        sync_level: profilePatch.sync_level,
+      },
+      loadedAt: Date.now(),
+    };
+    emit();
+  }
+}
+
+/**
+ * Load profile + medals_catalog + user_medals once per boot/session.
+ * Concurrent callers share the same in-flight promise.
+ */
+export async function ensureProgressLoaded(
+  clients: AppwriteClients,
+  userId: string,
+  opts?: { force?: boolean },
+): Promise<ProgressSnapshot | null> {
+  if (!opts?.force && snap && snap.userId === userId && snap.catalog.length) {
+    return snap;
+  }
+  if (!opts?.force && inflight) return inflight;
+
+  inflight = (async () => {
+    try {
+      const [profile, catalog, userMedals] = await Promise.all([
+        getProfileForCurrentUser(clients).catch(() => snap?.profile ?? null),
+        listMedalsCatalog(clients),
+        listUserMedals(clients, userId),
+      ]);
+      snap = {
+        userId,
+        profile,
+        catalog,
+        userMedals,
+        unlockedIds: new Set(userMedals.map((m) => m.medal_id)),
+        loadedAt: Date.now(),
+      };
+      emit();
+      return snap;
+    } catch {
+      return snap;
+    } finally {
+      inflight = null;
+    }
+  })();
+
+  return inflight;
+}
+
+export function clearProgressStore(): void {
+  snap = null;
+  inflight = null;
+  emit();
+}

@@ -13,7 +13,8 @@ export type ResolvedPresence = {
 
 /**
  * Resolve presence for display. Sticky `in_game` without a fresh profile
- * update (heartbeat / launch write) is shown as online with no game title.
+ * update (launch / clear write — no heartbeat spam) is shown as online
+ * with no game title.
  */
 export function resolvePresence(
   profile: Pick<

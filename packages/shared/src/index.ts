@@ -232,6 +232,35 @@ export {
 } from "./medals/api";
 export type { AwardMedalResult } from "./medals/api";
 
+export {
+  MEDALS_CATALOG_CACHE_VERSION,
+  readCachedMedalsCatalog,
+  writeCachedMedalsCatalog,
+  clearCachedMedalsCatalog,
+} from "./medals/catalogCache";
+
+export {
+  ensureProgressLoaded,
+  getProgressSnapshot,
+  subscribeProgress,
+  setProgressProfile,
+  optimisticUnlockMedal,
+  applyAwardedProgress,
+  clearProgressStore,
+} from "./medals/progressStore";
+export type { ProgressSnapshot } from "./medals/progressStore";
+
+export {
+  subscribeCollections,
+  subscribeMessages,
+  subscribeSocialInbox,
+  subscribeProfiles,
+} from "./appwrite/realtime";
+export type {
+  RealtimeUnsubscribe,
+  CollectionEvent,
+} from "./appwrite/realtime";
+
 export { MedalToast } from "./components/MedalToast";
 export type { MedalToastProps } from "./components/MedalToast";
 

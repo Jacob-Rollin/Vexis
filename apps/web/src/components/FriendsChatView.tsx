@@ -19,6 +19,8 @@ import {
   resolveAvatarSrc,
   resolvePresence,
   sendDirectMessage,
+  subscribeMessages,
+  subscribeProfiles,
   type AuthSession,
   type FriendRow,
   type Message,
@@ -35,7 +37,7 @@ const STATUS_LABEL: Record<ProfileStatus, string> = {
 
 /**
  * Web + mobile companions for Appwrite DMs — same `messages` collection as
- * desktop ChatScreen. Polls every 4s until Realtime lands.
+ * desktop ChatScreen. Realtime on messages + friend presence.
  */
 export default function FriendsChatView() {
   const router = useRouter();
@@ -59,6 +61,7 @@ export default function FriendsChatView() {
 
   useEffect(() => {
     let cancelled = false;
+    let unsubProfiles: (() => void) | null = null;
     (async () => {
       const clients = getAppwrite();
       if (!clients) {
@@ -73,10 +76,17 @@ export default function FriendsChatView() {
           setLoadState("ready");
           return;
         }
-        const rows = await listFriends(clients, auth.user.$id);
+        const loadFriends = async () => {
+          const rows = await listFriends(clients, auth.user.$id);
+          if (cancelled) return;
+          setFriends(rows.filter((r) => r.friendship.status === "accepted"));
+        };
+        await loadFriends();
         if (cancelled) return;
-        setFriends(rows.filter((r) => r.friendship.status === "accepted"));
         setLoadState("ready");
+        unsubProfiles = subscribeProfiles(clients, () => {
+          void loadFriends();
+        });
       } catch (err) {
         if (!cancelled) {
           setError(formatChatError(err));
@@ -86,6 +96,7 @@ export default function FriendsChatView() {
     })();
     return () => {
       cancelled = true;
+      unsubProfiles?.();
     };
   }, []);
 
@@ -143,10 +154,15 @@ export default function FriendsChatView() {
     }
 
     void loadThread(true);
-    const poll = window.setInterval(() => void loadThread(false), 4000);
+    const clients = getAppwrite();
+    const unsub = clients
+      ? subscribeMessages(clients, () => {
+          void loadThread(false);
+        })
+      : () => undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(poll);
+      unsub();
     };
   }, [peerId, userId]);
 
