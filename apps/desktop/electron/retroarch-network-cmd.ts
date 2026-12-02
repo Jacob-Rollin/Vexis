@@ -19,6 +19,21 @@ export type RetroArchRunState = "PLAYING" | "PAUSED" | "CONTENTLESS" | "UNKNOWN"
 let pausedByOverlay = false;
 
 /**
+ * Serialize pause/resume so open (main + onShown) cannot double-toggle
+ * PLAYING→PAUSED→PLAYING and leave Resume stuck paused.
+ */
+let pauseGate: Promise<void> = Promise.resolve();
+
+function enqueuePauseWork<T>(fn: () => Promise<T>): Promise<T> {
+  const run = pauseGate.then(fn, fn);
+  pauseGate = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+/**
  * Send a UDP command to localhost RetroArch.
  * Returns the response string when the command replies; null on timeout/error.
  */
@@ -112,12 +127,20 @@ export async function closeRetroArchMenuIfOpen(): Promise<void> {
 export async function ensureRetroArchPlaying(
   opts?: { attempts?: number },
 ): Promise<RetroArchRunState> {
-  const attempts = opts?.attempts ?? 3;
+  const attempts = opts?.attempts ?? 5;
   let status = await getRetroArchStatus();
   if (status === "CONTENTLESS") return status;
   for (let i = 0; i < attempts; i++) {
     if (status === "PLAYING") return status;
     await sendRetroArchCommand("PAUSE_TOGGLE");
+    // Status can lag one frame after toggle — brief settle before re-probe.
+    await new Promise((r) => setTimeout(r, 40));
+    status = await getRetroArchStatus();
+  }
+  // Last resort when GET_STATUS stays UNKNOWN/PAUSED after retries.
+  if (status === "PAUSED" || status === "UNKNOWN") {
+    await sendRetroArchCommand("PAUSE_TOGGLE");
+    await new Promise((r) => setTimeout(r, 40));
     status = await getRetroArchStatus();
   }
   return status;
@@ -133,25 +156,36 @@ export async function ensureRetroArchPlaying(
  * in session appendconfig.
  */
 export async function pauseRetroArchForOverlay(): Promise<boolean> {
-  const status = await getRetroArchStatus();
-  if (status === "CONTENTLESS") {
-    pausedByOverlay = false;
-    return false;
-  }
-  if (status === "PLAYING" || status === "UNKNOWN") {
-    await sendRetroArchCommand("PAUSE_TOGGLE");
-    const after = await getRetroArchStatus();
-    if (after !== "PAUSED" && status !== "UNKNOWN") {
-      // Retry once — first packet can race session boot.
-      await sendRetroArchCommand("PAUSE_TOGGLE");
+  return enqueuePauseWork(async () => {
+    // Already owning the latch (e.g. onShown after openInGameGuide) — do not
+    // toggle again or we can bounce back to PLAYING under the overlay.
+    if (pausedByOverlay) {
+      const status = await getRetroArchStatus();
+      if (status === "PLAYING") {
+        await sendRetroArchCommand("PAUSE_TOGGLE");
+      }
+      return true;
     }
-  }
-  // Already PAUSED: still claim ownership so hide() will unpause.
-  // Do NOT MENU_TOGGLE here — with a live menu driver that would *open*
-  // Quick Menu under the overlay. Session cfg uses menu_driver=null;
-  // Resume closes any residual menu before unpausing.
-  pausedByOverlay = true;
-  return true;
+    const status = await getRetroArchStatus();
+    if (status === "CONTENTLESS") {
+      pausedByOverlay = false;
+      return false;
+    }
+    if (status === "PLAYING" || status === "UNKNOWN") {
+      await sendRetroArchCommand("PAUSE_TOGGLE");
+      const after = await getRetroArchStatus();
+      if (after !== "PAUSED" && status !== "UNKNOWN") {
+        // Retry once — first packet can race session boot.
+        await sendRetroArchCommand("PAUSE_TOGGLE");
+      }
+    }
+    // Already PAUSED: still claim ownership so hide() will unpause.
+    // Do NOT MENU_TOGGLE here — with a live menu driver that would *open*
+    // Quick Menu under the overlay. Session cfg uses menu_driver=null;
+    // Resume closes any residual menu before unpausing.
+    pausedByOverlay = true;
+    return true;
+  });
 }
 
 /**
@@ -161,12 +195,14 @@ export async function pauseRetroArchForOverlay(): Promise<boolean> {
  * drives toward PLAYING before HWND focus returns.
  */
 export async function resumeRetroArchAfterOverlay(): Promise<void> {
-  if (!pausedByOverlay) return;
-  // Close residual Quick Menu BEFORE unpausing — otherwise PAUSE_TOGGLE can
-  // leave the menu alive (classic "Resume opens RA Quick Menu").
-  await closeRetroArchMenuIfOpen();
-  await ensureRetroArchPlaying({ attempts: 3 });
-  pausedByOverlay = false;
+  return enqueuePauseWork(async () => {
+    if (!pausedByOverlay) return;
+    // Close residual Quick Menu BEFORE unpausing — otherwise PAUSE_TOGGLE can
+    // leave the menu alive (classic "Resume opens RA Quick Menu").
+    await closeRetroArchMenuIfOpen();
+    await ensureRetroArchPlaying({ attempts: 5 });
+    pausedByOverlay = false;
+  });
 }
 
 /** Test/reset helper. */
@@ -235,6 +271,16 @@ export async function loadRetroArchStateSlot(
   // Some builds echo "LOAD_STATE_SLOT n" even on failure; keep optimistic —
   // caller verifies file existence before offering Load.
   if (upper.includes("FAILED") || upper.includes("ERROR")) {
+    return {
+      ok: false,
+      message: `Could not load slot ${n + 1}`,
+      slot: n,
+      reply,
+    };
+  }
+  // Require a reply — empty timeout used to report ok and leave the core
+  // on the previous state (load no-op with a success toast).
+  if (!reply) {
     return {
       ok: false,
       message: `Could not load slot ${n + 1}`,

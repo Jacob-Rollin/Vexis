@@ -230,8 +230,9 @@ export function attachGuideOwnership(options: {
   /** Game Bar close + Steam BPM minimize + overlay refocus after a Guide edge. */
   const fightOsGuideStealers = () => {
     if (!enabled || disposed) return;
+    // Live provider — later burst ticks still see HWND after overlay prewarm/show.
     dismissOsGuideStealersBurst({
-      overlayHwnd: overlayHwndProvider?.() ?? null,
+      overlayHwnd: () => overlayHwndProvider?.() ?? null,
     });
   };
 

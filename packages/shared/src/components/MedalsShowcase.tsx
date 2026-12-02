@@ -16,6 +16,11 @@ export type MedalsShowcaseProps = {
   className?: string;
   /** Initial filter tab. */
   initialFilter?: MedalsFilter;
+  /**
+   * When viewing another player's medals, medals the viewer also unlocked.
+   * Shows a "You also own" chip on overlapping unlocks.
+   */
+  alsoOwnedIds?: ReadonlySet<string> | Set<string>;
 };
 
 const FILTERS: { id: MedalsFilter; label: string }[] = [
@@ -35,6 +40,7 @@ export function MedalsShowcase({
   unlockedIds,
   className = "",
   initialFilter = "all",
+  alsoOwnedIds,
 }: MedalsShowcaseProps) {
   const [filter, setFilter] = useState<MedalsFilter>(initialFilter);
 
@@ -93,12 +99,13 @@ export function MedalsShowcase({
         ) : (
           rows.map((medal) => {
             const owned = unlockedIds.has(medal.id);
+            const alsoOwned = Boolean(owned && alsoOwnedIds?.has(medal.id));
             const secretLocked = medal.is_secret && !owned;
             const color = MEDAL_TIER_COLORS[medal.tier];
             return (
               <li
                 key={medal.id}
-                className={`medals-showcase-card${owned ? " is-unlocked" : " is-locked"}${medal.tier === "apex" ? " is-apex" : ""}`}
+                className={`medals-showcase-card${owned ? " is-unlocked" : " is-locked"}${medal.tier === "apex" ? " is-apex" : ""}${alsoOwned ? " is-also-owned" : ""}`}
                 style={{ "--medal-tier": color } as CSSProperties}
                 data-console-focus={`medal-${medal.id}`}
               >
@@ -123,6 +130,9 @@ export function MedalsShowcase({
                     {medal.vx_value} VX · {medal.tier}
                     {owned ? " · Unlocked" : ""}
                   </p>
+                  {alsoOwned ? (
+                    <p className="medals-showcase-also">You also own</p>
+                  ) : null}
                 </div>
               </li>
             );

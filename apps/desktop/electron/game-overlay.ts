@@ -44,6 +44,11 @@ export type GameOverlayController = {
   getWindow: () => BrowserWindow | null;
   /** Native HWND as decimal string (Win32) for stealer-dismiss refocus. */
   getHwnd: () => string | null;
+  /**
+   * Create the hidden overlay BrowserWindow + load URL before first Guide
+   * so HWND / Chromium pad are ready immediately (ES-DE-style pre-warm).
+   */
+  prewarm: (opts?: GameOverlayShowOptions) => boolean;
   dispose: () => void;
 };
 
@@ -309,6 +314,20 @@ export function createGameOverlayController(options: {
         return hwndFromNativeHandle(w.getNativeWindowHandle());
       } catch {
         return null;
+      }
+    },
+
+    prewarm(opts) {
+      if (disposed) return false;
+      const bounds = resolveOverlayBounds(opts?.gameWindowBounds ?? null);
+      const w = ensureWindow(bounds);
+      if (!w) return false;
+      try {
+        w.setBounds(bounds);
+        // Keep hidden — HWND exists for stealer refocus before first Guide.
+        return true;
+      } catch {
+        return false;
       }
     },
 

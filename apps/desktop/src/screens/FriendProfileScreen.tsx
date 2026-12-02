@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   MedalBadge,
   MedalsShowcase,
+  MEDAL_INDIGO,
+  VexisAvatar,
+  displayConsoleSystem,
   formatSocialError,
+  gameDisplayTitle,
   httpsArtUrl,
   listMedalsCatalog,
   listProfilesByIds,
@@ -10,7 +14,6 @@ import {
   listUserMedals,
   medalById,
   resolvePresence,
-  VxProfileHeader,
   type MedalCatalogEntry,
   type Profile,
   type UserGameShelfItem,
@@ -19,11 +22,26 @@ import { getAppwrite } from "../lib/appwrite";
 import { friendAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
 
+type LocalCoverGame = {
+  id: string;
+  title: string;
+  consoleSystem: string;
+  coverArtUrl: string | null;
+  coverRemoteUrl?: string | null;
+};
+
 type Props = {
   peerUserId: string;
+  viewerUserId: string;
   fallbackLabel?: string | null;
+  localGames?: LocalCoverGame[];
+  /** When set, middle pill invites the friend into the viewer's Co-Op session. */
+  activeSessionId?: string | null;
   onBack: () => void;
   onMessage: (peerUserId: string, label: string) => void;
+  onInviteToSession?: (peerUserId: string, label: string) => Promise<void>;
+  /** Join Game — launch a local title matching the friend's current game. */
+  onJoinGame?: (game: LocalCoverGame) => void;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -35,39 +53,72 @@ const STATUS_LABEL: Record<string, string> = {
 function formatPlayHours(playSeconds: number | null): string | null {
   if (playSeconds == null || playSeconds <= 0) return null;
   const hours = playSeconds / 3600;
-  if (hours < 0.1) return "<0.1h played";
-  return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)}h played`;
+  if (hours < 0.1) return "<0.1h";
+  return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)}h`;
 }
 
-function formatLastPlayed(iso: string | null): string | null {
-  if (!iso) return null;
-  try {
-    return `Last played ${new Date(iso).toLocaleDateString(undefined, {
-      month: "short",
-      day: "numeric",
-    })}`;
-  } catch {
-    return null;
-  }
+function normalizeTitleKey(title: string): string {
+  return gameDisplayTitle(title)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function resolveShelfCover(
+  g: UserGameShelfItem,
+  localGames: LocalCoverGame[],
+): string | null {
+  const remote = httpsArtUrl(g.cover_art_url);
+  if (remote) return remote;
+  const titleKey = normalizeTitleKey(g.title);
+  if (!titleKey) return null;
+  const consoleKey = (g.console_system || "").trim().toLowerCase();
+  const match =
+    localGames.find((lg) => {
+      if (normalizeTitleKey(lg.title) !== titleKey) return false;
+      if (!consoleKey) return true;
+      return lg.consoleSystem.trim().toLowerCase() === consoleKey;
+    }) ??
+    localGames.find((lg) => normalizeTitleKey(lg.title) === titleKey);
+  return match?.coverRemoteUrl || match?.coverArtUrl || null;
+}
+
+function findLocalGameByTitle(
+  title: string | null | undefined,
+  localGames: LocalCoverGame[],
+): LocalCoverGame | null {
+  if (!title) return null;
+  const key = normalizeTitleKey(title);
+  if (!key) return null;
+  return localGames.find((lg) => normalizeTitleKey(lg.title) === key) ?? null;
 }
 
 /**
  * Read-only in-app profile for a friend (Options → View Profile).
- * Mirrors web ProfileView data: avatar, name, handle, VX/Sync, status, bio,
- * pinned medals, recent games shelf, and full unlocked medals set.
+ * 2-col gamer-card hub aligned with AccountScreen Profile polish.
  */
 export default function FriendProfileScreen({
   peerUserId,
+  viewerUserId,
   fallbackLabel,
+  localGames = [],
+  activeSessionId = null,
   onBack,
   onMessage,
+  onInviteToSession,
+  onJoinGame,
 }: Props) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
+  const [viewerUnlockedIds, setViewerUnlockedIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [shelfGames, setShelfGames] = useState<UserGameShelfItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [inviteBusy, setInviteBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,10 +140,10 @@ export default function FriendProfileScreen({
         }
         if (!found) return;
 
-        // Paint header first; medals + shelf hydrate like web ProfileView.
-        const [cat, owned, shelf] = await Promise.all([
+        const [cat, owned, viewerOwned, shelf] = await Promise.all([
           listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
           listUserMedals(clients, peerUserId).catch(() => []),
+          listUserMedals(clients, viewerUserId).catch(() => []),
           listUserGameShelf(clients, peerUserId, 24).catch(
             () => [] as UserGameShelfItem[],
           ),
@@ -100,6 +151,7 @@ export default function FriendProfileScreen({
         if (cancelled) return;
         setCatalog(cat);
         setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
+        setViewerUnlockedIds(new Set(viewerOwned.map((m) => m.medal_id)));
         setShelfGames(shelf);
       } catch (err) {
         if (!cancelled) {
@@ -114,19 +166,17 @@ export default function FriendProfileScreen({
     return () => {
       cancelled = true;
     };
-  }, [peerUserId]);
+  }, [peerUserId, viewerUserId]);
 
   const display =
     profile?.display_name ||
     profile?.username ||
     fallbackLabel ||
     peerUserId.slice(0, 8);
-  const tag = formatGamertag(
-    profile?.username || display,
-    peerUserId,
-  );
-  // friendAvatarSrc maps pool paths through Electron assetUrl; VexisAvatar also
-  // runs renderableAvatarSrc so packaged file:// never hits FS-root /avatars/.
+  const tag = formatGamertag(profile?.username || display, peerUserId);
+  const handle = profile?.username
+    ? `@${profile.username}`
+    : `@${tag.split("#")[0] || "player"}`;
   const avatarSrc = friendAvatarSrc(profile?.avatar_url);
   const presence = profile
     ? resolvePresence(profile)
@@ -136,159 +186,315 @@ export default function FriendProfileScreen({
       ? `In Game · ${presence.current_game_title}`
       : STATUS_LABEL[presence.status] ?? "Offline";
 
-  const pinnedMedals = (profile?.pinned_medals ?? [])
-    .map((id) => medalById(id) ?? catalog.find((c) => c.id === id) ?? null)
-    .filter(Boolean);
+  const pinnedSlots = useMemo(() => {
+    const ids = profile?.pinned_medals ?? [];
+    return [0, 1, 2].map((i) => {
+      const id = ids[i];
+      if (!id) return null;
+      return medalById(id) ?? catalog.find((c) => c.id === id) ?? null;
+    });
+  }, [profile?.pinned_medals, catalog]);
 
-  const favoriteLabel = profile?.favorite_system?.trim() || null;
+  const recentGames = useMemo(
+    () =>
+      shelfGames
+        .filter((g) => g.last_played_at || g.favorite)
+        .slice(0, 8),
+    [shelfGames],
+  );
 
-  const recentGames = shelfGames
-    .filter((g) => g.last_played_at || g.favorite)
-    .slice(0, 8);
+  const vxScore = profile?.vx_score ?? 0;
+  const syncLevel = profile?.sync_level ?? 1;
+  const intoLevel = ((vxScore % 250) + 250) % 250;
+  const nextLevelThreshold = (Math.floor(vxScore / 250) + 1) * 250;
+  const syncPct = Math.min(100, (intoLevel / 250) * 100);
+  const vxToNext = nextLevelThreshold - vxScore;
+
+  const joinableGame = useMemo(
+    () =>
+      presence.status === "in_game"
+        ? findLocalGameByTitle(presence.current_game_title, localGames)
+        : null,
+    [presence.status, presence.current_game_title, localGames],
+  );
+
+  const showJoinGame = presence.status === "in_game";
+  const canInvite = Boolean(activeSessionId && onInviteToSession);
+
+  async function handleInvite() {
+    if (!onInviteToSession) {
+      setNotice("Start a Co-Op session first, then invite.");
+      return;
+    }
+    if (!activeSessionId) {
+      setNotice("Start a Co-Op session first, then invite.");
+      return;
+    }
+    setInviteBusy(true);
+    setNotice(null);
+    try {
+      await onInviteToSession(peerUserId, display);
+      setNotice(`Invited ${display}`);
+    } catch (err) {
+      setNotice(formatSocialError(err, "Could not send invite."));
+    } finally {
+      setInviteBusy(false);
+    }
+  }
+
+  function handleJoinGame() {
+    setNotice(null);
+    if (!joinableGame) {
+      setNotice(
+        presence.current_game_title
+          ? `Add “${presence.current_game_title}” to your Library to join.`
+          : "No matching local game to join.",
+      );
+      return;
+    }
+    onJoinGame?.(joinableGame);
+  }
 
   return (
     <div
       className="screen-pad animate-fade-up account-profile-screen friend-profile-screen"
       data-friend-profile="true"
+      style={{ "--medal-indigo": MEDAL_INDIGO } as CSSProperties}
     >
-      <p className="friends-chat-kicker">Friend profile</p>
-
-      <VxProfileHeader
-        displayName={display}
-        username={tag}
-        avatarUrl={avatarSrc}
-        vxScore={profile?.vx_score ?? 0}
-        syncLevel={profile?.sync_level ?? 1}
-      >
-        <div className="vx-profile-actions">
-          <button
-            type="button"
-            className="console-cta console-focusable"
-            data-console-focus="friend-profile-message"
-            tabIndex={0}
-            onClick={() => onMessage(peerUserId, display)}
-          >
-            Message
-          </button>
-          <button
-            type="button"
-            className="console-ghost-btn console-focusable"
-            data-console-focus="friend-profile-back"
-            tabIndex={0}
-            onClick={onBack}
-          >
-            Back
-          </button>
-        </div>
-      </VxProfileHeader>
-
-      <p className="mt-3 text-sm text-console-muted">{presenceLabel}</p>
-
-      {loading ? (
-        <p className="mt-6 text-sm text-console-muted" role="status">
-          Loading profile…
-        </p>
-      ) : null}
-
-      {error ? (
-        <p className="mt-6 text-sm text-console-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      {profile?.bio ? (
-        <section className="account-bio-block mt-6">
-          <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-            Bio
-          </h2>
-          <p className="account-bio-text">{profile.bio}</p>
-        </section>
-      ) : !loading && profile ? (
-        <p className="mt-6 text-sm text-console-dim">No bio yet.</p>
-      ) : null}
-
-      {favoriteLabel ? (
-        <p className="mt-4 text-sm text-console-muted">
-          Favorite system · {favoriteLabel}
-        </p>
-      ) : null}
-
-      <section className="mt-8">
-        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-          Pinned Medals
-        </h2>
-        {pinnedMedals.length === 0 ? (
-          <p className="text-sm text-console-muted">No pinned medals.</p>
-        ) : (
-          <ul className="account-pinned-medals">
-            {pinnedMedals.map((medal) =>
-              medal ? (
-                <li key={medal.id} className="account-pinned-medal">
-                  <MedalBadge
-                    medalId={medal.id}
-                    iconName={medal.icon_name}
-                    tier={medal.tier}
-                    size={22}
-                  />
-                  <div>
-                    <p className="account-pinned-title">{medal.title}</p>
-                    <p className="account-pinned-meta">+{medal.vx_value} VX</p>
-                  </div>
-                </li>
-              ) : null,
-            )}
-          </ul>
-        )}
-      </section>
-
-      <section className="mt-8 friend-profile-shelf">
-        <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-          Recent Games
-        </h2>
-        {recentGames.length === 0 ? (
-          <p className="text-sm text-console-muted">
-            No favorites or recent plays synced yet.
-          </p>
-        ) : (
-          <ul className="friend-profile-games">
-            {recentGames.map((g) => {
-              const hours = formatPlayHours(g.play_seconds);
-              const last = formatLastPlayed(g.last_played_at);
-              return (
-                <li key={g.id} className="friend-profile-game">
-                  <span className="friend-profile-game-cover" aria-hidden>
-                    <span>{g.title.slice(0, 1)}</span>
-                    {httpsArtUrl(g.cover_art_url) ? (
-                      <img
-                        src={httpsArtUrl(g.cover_art_url) ?? undefined}
-                        alt=""
-                        onError={(e) => {
-                          e.currentTarget.style.display = "none";
-                        }}
-                      />
-                    ) : null}
+      <div className="account-profile-hub friend-profile-hub">
+        <div className="account-profile-hub-left">
+          <header className="account-gamer-identity">
+            <VexisAvatar
+              src={avatarSrc}
+              name={display || "Player"}
+              size="lg"
+              className="vx-profile-avatar account-gamer-avatar"
+            />
+            <div className="account-gamer-stack">
+              <div className="account-gamer-name-row">
+                <p className="vx-profile-name">{display}</p>
+                <div className="account-gamer-pills">
+                  <span className="vx-pill" title="VX score">
+                    <span className="vx-pill-label">VX</span>
+                    <span className="vx-pill-value">{vxScore}</span>
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="friend-profile-game-title">{g.title}</p>
-                    <p className="friend-profile-game-meta">
-                      {g.favorite
-                        ? hours || last || "Favorite"
-                        : hours || last || "Recently played"}
-                      {g.console_system ? ` · ${g.console_system}` : ""}
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                  <span className="vx-sync" title="Sync Level">
+                    Sync {syncLevel}
+                  </span>
+                </div>
+              </div>
+              <p className="account-gamer-meta">
+                <span className="account-gamer-handle">{handle}</span>
+                <span className="account-gamer-dot" aria-hidden>
+                  ·
+                </span>
+                <span className="account-gamer-presence">{presenceLabel}</span>
+              </p>
+              {profile?.bio ? (
+                <p className="account-gamer-bio">{profile.bio}</p>
+              ) : !loading && profile ? (
+                <p className="account-gamer-bio is-empty">No bio yet.</p>
+              ) : null}
+            </div>
+          </header>
+
+          <section
+            className="account-sync-progress"
+            aria-label="Sync Level progress"
+          >
+            <div className="account-sync-progress-head">
+              <span className="account-sync-level-chip">Level {syncLevel}</span>
+              <span className="account-sync-vx-meta">
+                {vxScore} / {nextLevelThreshold} VX
+              </span>
+            </div>
+            <div className="account-sync-bar" aria-hidden>
+              <div
+                className="account-sync-bar-fill"
+                style={{ width: `${syncPct}%` }}
+              />
+            </div>
+            <p className="account-sync-progress-hint">
+              {vxToNext <= 0
+                ? `Earn VX to reach Level ${syncLevel + 1}`
+                : `${vxToNext} VX to Level ${syncLevel + 1}`}
+            </p>
+          </section>
+
+          <div
+            className="account-profile-action-row"
+            role="group"
+            aria-label="Friend profile actions"
+          >
+            <button
+              type="button"
+              className="account-profile-action is-primary"
+              data-console-focus="friend-profile-message"
+              onClick={() => onMessage(peerUserId, display)}
+            >
+              Message
+            </button>
+            {showJoinGame ? (
+              <button
+                type="button"
+                className="account-profile-action"
+                data-console-focus="friend-profile-join"
+                disabled={!onJoinGame}
+                onClick={() => handleJoinGame()}
+              >
+                Join Game
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="account-profile-action"
+                data-console-focus="friend-profile-invite"
+                disabled={inviteBusy || !canInvite}
+                onClick={() => void handleInvite()}
+              >
+                Invite to Co-Op
+              </button>
+            )}
+            <button
+              type="button"
+              className="account-profile-action"
+              data-console-focus="friend-profile-back"
+              onClick={onBack}
+            >
+              Back
+            </button>
+          </div>
+
+          {notice ? (
+            <p className="friend-profile-notice" role="status">
+              {notice}
+            </p>
+          ) : null}
+          {loading ? (
+            <p className="text-sm text-console-muted" role="status">
+              Loading profile…
+            </p>
+          ) : null}
+          {error ? (
+            <p className="text-sm text-console-danger" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="account-profile-hub-right">
+          <section className="account-pinned-block">
+            <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+              Pinned Medals
+            </h2>
+            <ul className="friend-profile-pinned-slots">
+              {pinnedSlots.map((medal, i) =>
+                medal ? (
+                  <li key={medal.id} className="account-pinned-medal">
+                    <MedalBadge
+                      medalId={medal.id}
+                      iconName={medal.icon_name}
+                      tier={medal.tier}
+                      size={22}
+                    />
+                    <div>
+                      <p className="account-pinned-title">{medal.title}</p>
+                      <p className="account-pinned-meta">
+                        +{medal.vx_value} VX
+                      </p>
+                    </div>
+                  </li>
+                ) : (
+                  <li
+                    key={`empty-${i}`}
+                    className="friend-profile-pinned-empty"
+                    aria-label={`Empty pinned medal slot ${i + 1}`}
+                  >
+                    Empty slot
+                  </li>
+                ),
+              )}
+            </ul>
+          </section>
+
+          <section
+            className="account-games-strip friend-profile-recent"
+            aria-label="Recent games"
+          >
+            <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+              Recent Games
+            </h2>
+            {recentGames.length === 0 ? (
+              <p className="text-sm text-console-muted">
+                No favorites or recent plays synced yet.
+              </p>
+            ) : (
+              <ul className="friend-profile-cover-grid">
+                {recentGames.map((g) => {
+                  const cover = resolveShelfCover(g, localGames);
+                  const title = gameDisplayTitle(g.title);
+                  const hours = formatPlayHours(g.play_seconds);
+                  const consoleLabel = displayConsoleSystem({
+                    extension: "",
+                    consoleSystem: g.console_system || "",
+                  });
+                  const badge =
+                    [hours, consoleLabel !== "Unknown" ? consoleLabel : null]
+                      .filter(Boolean)
+                      .join(" · ") || (g.favorite ? "Favorite" : "Recent");
+                  return (
+                    <li
+                      key={g.id}
+                      className="friend-profile-cover-card"
+                      title={title}
+                    >
+                      <span className="account-games-cover-art" aria-hidden>
+                        <span className="account-games-cover-fallback">
+                          {title.slice(0, 1)}
+                        </span>
+                        {cover ? (
+                          <>
+                            <img
+                              className="account-games-cover-blur"
+                              src={cover}
+                              alt=""
+                              aria-hidden
+                            />
+                            <img
+                              className="account-games-cover-contain"
+                              src={cover}
+                              alt=""
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                                const blur =
+                                  e.currentTarget.previousElementSibling;
+                                if (blur instanceof HTMLElement) {
+                                  blur.style.display = "none";
+                                }
+                              }}
+                            />
+                          </>
+                        ) : null}
+                        <span className="friend-profile-cover-badge">
+                          {badge}
+                        </span>
+                      </span>
+                      <span className="account-games-cover-label">{title}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
 
       {!loading && catalog.length > 0 ? (
         <div className="mt-10">
           <MedalsShowcase
             catalog={catalog}
             unlockedIds={unlockedIds}
+            alsoOwnedIds={viewerUnlockedIds}
             initialFilter="unlocked"
           />
         </div>

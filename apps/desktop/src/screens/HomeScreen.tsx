@@ -23,6 +23,7 @@ type LocalGame = {
   remoteGameId: string | null;
   coverArtUrl: string | null;
   bannerArtUrl?: string | null;
+  bannerRemoteUrl?: string | null;
   raGameId?: number | null;
 };
 
@@ -39,9 +40,15 @@ type Props = {
   busy?: boolean;
 };
 
+/** Prefer RA Named_Titles / banner URLs; cover is last-resort wash. */
 function heroArtFor(game: LocalGame | null): string | null {
   if (!game) return null;
-  return game.bannerArtUrl || game.coverArtUrl || null;
+  return (
+    game.bannerArtUrl ||
+    game.bannerRemoteUrl ||
+    game.coverArtUrl ||
+    null
+  );
 }
 
 export default function HomeScreen({
