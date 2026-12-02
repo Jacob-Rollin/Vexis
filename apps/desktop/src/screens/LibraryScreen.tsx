@@ -332,43 +332,12 @@ export default function LibraryScreen({
         ) : (
           <div className="library-grid is-bpm is-xbox-covers is-dense">
             {filtered.map((game) => (
-              <button
+              <LibraryCard
                 key={game.id}
-                type="button"
-                className="library-card console-focusable is-cover-first"
-                data-console-focus={`library-card-${game.id}`}
-                onFocus={() => setFocusedId(game.id)}
-                onMouseEnter={() => setFocusedId(game.id)}
-                onClick={() => onOpenGame(game)}
-              >
-                <span className="library-card-art" aria-hidden>
-                  {game.coverArtUrl ? (
-                    <>
-                      <span
-                        className="library-card-art-blur"
-                        style={{
-                          backgroundImage: `url(${game.coverArtUrl})`,
-                        }}
-                      />
-                      <img src={game.coverArtUrl} alt="" />
-                    </>
-                  ) : (
-                    <span className="library-card-badge">{game.extension}</span>
-                  )}
-                </span>
-                <span className="library-card-body is-compact">
-                  <span className="library-card-title">
-                    {gameDisplayTitle(game.title)}
-                  </span>
-                  <span className="library-card-meta">
-                    {displayConsoleSystem(game)}
-                    {game.lastPlayedAt
-                      ? ` · ${formatRelative(game.lastPlayedAt)}`
-                      : ""}
-                    {` · ${formatBytes(game.fileSize)}`}
-                  </span>
-                </span>
-              </button>
+                game={game}
+                onOpenGame={onOpenGame}
+                onFocusGame={setFocusedId}
+              />
             ))}
           </div>
         )}
@@ -396,5 +365,60 @@ export default function LibraryScreen({
         ) : null}
       </div>
     </div>
+  );
+}
+
+function LibraryCard({
+  game,
+  onOpenGame,
+  onFocusGame,
+}: {
+  game: LocalGame;
+  onOpenGame: (game: LocalGame) => void;
+  onFocusGame: (id: string) => void;
+}) {
+  const [coverBroken, setCoverBroken] = useState(false);
+  const showCover = Boolean(game.coverArtUrl) && !coverBroken;
+  return (
+    <button
+      type="button"
+      className="library-card console-focusable is-cover-first"
+      data-console-focus={`library-card-${game.id}`}
+      onFocus={() => onFocusGame(game.id)}
+      onMouseEnter={() => onFocusGame(game.id)}
+      onClick={() => onOpenGame(game)}
+    >
+      <span className="library-card-art" aria-hidden>
+        {showCover ? (
+          <>
+            <span
+              className="library-card-art-blur"
+              style={{
+                backgroundImage: `url(${game.coverArtUrl})`,
+              }}
+            />
+            <img
+              src={game.coverArtUrl!}
+              alt=""
+              onError={() => setCoverBroken(true)}
+            />
+          </>
+        ) : (
+          <span className="library-card-badge">{game.extension}</span>
+        )}
+      </span>
+      <span className="library-card-body is-compact">
+        <span className="library-card-title">
+          {gameDisplayTitle(game.title)}
+        </span>
+        <span className="library-card-meta">
+          {displayConsoleSystem(game)}
+          {game.lastPlayedAt
+            ? ` · ${formatRelative(game.lastPlayedAt)}`
+            : ""}
+          {` · ${formatBytes(game.fileSize)}`}
+        </span>
+      </span>
+    </button>
   );
 }

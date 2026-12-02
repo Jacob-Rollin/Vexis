@@ -314,16 +314,24 @@ function requestOpenGuide(): void {
 
 function currentOverlayState(): GameOverlayState {
   const active = getActiveEmulatorSession();
-  return (
+  const canSaveLoad = Boolean(active?.savestateDirectory);
+  const base =
     overlaySession ?? {
       gameTitle: active?.title || "Now playing",
       netplay: Boolean(active?.netplay),
       canInvite: false,
       sessionId: null,
       partyHint: null,
-    }
-  );
+    };
+  return { ...base, canSaveLoad };
 }
+
+/**
+ * Collapse duplicate Guide / Start+Select edges from Chromium Gamepad (overlay)
+ * + XInput (main) so dismiss cannot bounce-reopen the overlay.
+ */
+const GUIDE_TOGGLE_DEBOUNCE_MS = 320;
+let lastGuideToggleAt = 0;
 
 /**
  * Steam-style Guide overlay over borderless RA.
@@ -344,12 +352,18 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
   guideOwnership?.ignoreNextMinimize(4_000);
 
   // Explicit hide on intentional close — never touch the shell.
-  if (mode === "toggle" && gameOverlay?.isVisible()) {
-    gameOverlay.hide();
-    return;
+  if (mode === "toggle") {
+    const now = Date.now();
+    if (now - lastGuideToggleAt < GUIDE_TOGGLE_DEBOUNCE_MS) return;
+    lastGuideToggleAt = now;
+    if (gameOverlay?.isVisible()) {
+      gameOverlay.hide();
+      return;
+    }
   }
 
   // Already open after a steal — show() re-bursts focus / pad capture.
+  // Must NOT wipe nested Save/Load/Friends view (handled in game-overlay show).
   if (mode === "ensure" && gameOverlay?.isVisible()) {
     const state = currentOverlayState();
     gameOverlay.show(state);
@@ -608,6 +622,12 @@ function registerIpc() {
   ipcMain.handle("overlay:resume", () => {
     resumeInGameGuide();
     return true;
+  });
+
+  /** Overlay Guide / Start+Select — same owner as XInput chords (debounced). */
+  ipcMain.handle("overlay:toggle-guide", () => {
+    openInGameGuide("toggle");
+    return gameOverlay?.isVisible() ?? false;
   });
 
   ipcMain.handle("overlay:close-game", async () => {

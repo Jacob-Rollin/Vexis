@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     "Couch co-op on Vexis — three-step flow and live Appwrite lobbies from the Windows console.",
   openGraph: {
     title: "Multiplayer · Vexis",
-    description: "Presence, invites, and party stubs synced through Appwrite.",
+    description: "Presence, invites, and live lobbies synced through Appwrite.",
     images: [{ url: "/brand/icon-512.png" }],
   },
 };

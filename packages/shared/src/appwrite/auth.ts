@@ -230,6 +230,37 @@ export async function signIn(
   return getSession(clients);
 }
 
+/**
+ * Email a password-reset link. `redirectUrl` must be allowlisted in the
+ * Appwrite project (Platform / Deep links). Appwrite appends `userId` + `secret`.
+ */
+export async function requestPasswordRecovery(
+  clients: AppwriteClients,
+  email: string,
+  redirectUrl: string,
+): Promise<void> {
+  const trimmed = email.trim();
+  if (!trimmed) throw new Error("Enter the email for your Vexis account.");
+  await clients.account.createRecovery(trimmed, redirectUrl);
+}
+
+/** Complete a recovery link from `/reset-password?userId=&secret=`. */
+export async function completePasswordRecovery(
+  clients: AppwriteClients,
+  input: { userId: string; secret: string; password: string },
+): Promise<void> {
+  const userId = input.userId.trim();
+  const secret = input.secret.trim();
+  const password = input.password;
+  if (!userId || !secret) {
+    throw new Error("This reset link is missing or expired. Request a new one.");
+  }
+  if (password.length < 8) {
+    throw new Error("Password must be at least 8 characters.");
+  }
+  await clients.account.updateRecovery(userId, secret, password);
+}
+
 export async function signOut(clients: AppwriteClients): Promise<void> {
   try {
     const profile = await getProfileForCurrentUser(clients);

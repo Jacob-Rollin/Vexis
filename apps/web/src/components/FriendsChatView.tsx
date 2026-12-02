@@ -214,7 +214,7 @@ export default function FriendsChatView() {
           <h1>Chat with friends</h1>
           <p className="hub-lede">
             Same Appwrite DMs as the Windows console — read and send from phone
-            or browser. Threads refresh every few seconds.
+            or browser. Threads update live over Realtime.
           </p>
         </header>
 

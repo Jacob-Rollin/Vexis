@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import {
   ensureProgressLoaded,
   getSession,
+  resolveAvatarSrc,
+  signOut,
+  VexisAvatar,
   VexisFooter,
   VexisLogo,
   type AuthSession,
@@ -117,15 +120,32 @@ export default function SiteChrome({
   }, [drawerOpen]);
 
   function openAuth(mode: AuthMode) {
+    setDrawerOpen(false);
+    // Sign-up always uses full /signup (avatar + First Light medals).
+    if (mode === "sign-up") {
+      router.push("/signup");
+      return;
+    }
     setAuthMode(mode);
     setAuthOpen(true);
-    setDrawerOpen(false);
   }
 
   function onAuthed(next: AuthSession) {
     setSession(next);
     setAuthOpen(false);
     router.push("/profile");
+  }
+
+  async function onDrawerSignOut() {
+    const clients = getAppwrite();
+    setDrawerOpen(false);
+    try {
+      if (clients) await signOut(clients);
+    } catch {
+      /* still clear local session */
+    }
+    setSession(null);
+    router.push("/");
   }
 
   const navClass = (key: NavKey) =>
@@ -272,7 +292,46 @@ export default function SiteChrome({
               </Link>
               <a href={DESKTOP_DOWNLOAD_URL}>Get Vexis</a>
             </nav>
-            {!(load === "ready" && session) && (
+            {load === "ready" && session ? (
+              <div className="site-drawer-auth flex flex-col gap-3">
+                <div className="flex items-center gap-3 px-1">
+                  <VexisAvatar
+                    src={
+                      session.profile?.avatar_url
+                        ? resolveAvatarSrc(session.profile.avatar_url)
+                        : DEFAULT_POOL_AVATAR
+                    }
+                    size={40}
+                    alt=""
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[#F8FAFC]">
+                      {session.profile?.display_name ||
+                        session.profile?.username ||
+                        session.user.name ||
+                        "Account"}
+                    </p>
+                    <p className="truncate text-[0.72rem] text-[#94A3B8]">
+                      Signed in
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/profile"
+                  className="vx-ghost site-chrome-ghost-dark w-full text-center"
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  Open profile
+                </Link>
+                <button
+                  type="button"
+                  className="vx-ghost site-chrome-ghost-dark w-full"
+                  onClick={() => void onDrawerSignOut()}
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : (
               <div className="site-drawer-auth">
                 <button
                   type="button"

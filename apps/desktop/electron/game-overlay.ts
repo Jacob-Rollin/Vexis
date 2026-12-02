@@ -21,6 +21,8 @@ export type GameOverlayState = {
   canInvite: boolean;
   sessionId: string | null;
   partyHint: string | null;
+  /** True when this session has per-user RetroArch savestate roots. */
+  canSaveLoad?: boolean;
 };
 
 export type GameOverlayShowOptions = {
@@ -190,7 +192,7 @@ export function createGameOverlayController(options: {
     forceForegroundWindow(w);
     try {
       if (!w.webContents.isDestroyed()) {
-        // Tell the renderer to re-bind pad + focus the first action.
+        // Re-bind pad + reassert current focus — do NOT force index 0.
         w.webContents.send("overlay:focus-capture");
       }
     } catch {
@@ -214,7 +216,13 @@ export function createGameOverlayController(options: {
       const wasVisible = visible;
       visible = true;
       captureInputFocus(w);
-      w.webContents.send("overlay:state", next);
+      // Fresh open → full state (renderer resets to root menu).
+      // Ensure / re-show while already visible → sync only (keep Save/Friends/DM).
+      if (!wasVisible) {
+        w.webContents.send("overlay:state", next);
+      } else {
+        w.webContents.send("overlay:sync", next);
+      }
       clearFocusTimers();
       // Burst focus — RetroArch windowed-fullscreen often reclaims once after
       // show, especially on a secondary monitor. Without this, D-pad/A are dead.
@@ -276,7 +284,8 @@ export function createGameOverlayController(options: {
       if (!state) return;
       state = { ...state, ...partial };
       if (win && !win.isDestroyed() && visible) {
-        win.webContents.send("overlay:state", state);
+        // Sync only — never wipe nested Guide view mid-session.
+        win.webContents.send("overlay:sync", state);
       }
     },
 

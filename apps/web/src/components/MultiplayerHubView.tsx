@@ -10,6 +10,7 @@ import {
   listActiveGameSessions,
   listPendingSessionInvites,
   listProfilesByIds,
+  subscribeSocialInbox,
   type AuthSession,
   type GameSession,
   type JoinMethod,
@@ -64,6 +65,38 @@ export default function MultiplayerHubView() {
 
   useEffect(() => {
     let cancelled = false;
+    let unsub: (() => void) | null = null;
+
+    async function refresh(clients: NonNullable<ReturnType<typeof getAppwrite>>, auth: AuthSession | null) {
+      const sessions = await listActiveGameSessions(clients, 24);
+      if (cancelled) return;
+      if (auth) {
+        const pending = await listPendingSessionInvites(
+          clients,
+          auth.user.$id,
+          12,
+        ).catch(() => [] as SessionInvite[]);
+        if (!cancelled) setInvites(pending);
+      }
+      if (sessions.length === 0) {
+        setRows([]);
+        return;
+      }
+      const hosts = await listProfilesByIds(
+        clients,
+        sessions.map((s) => s.host_id),
+      );
+      const byId = new Map(hosts.map((p) => [p.id, p]));
+      if (!cancelled) {
+        setRows(
+          sessions.map((lobby) => ({
+            session: lobby,
+            host: byId.get(lobby.host_id) ?? null,
+          })),
+        );
+      }
+    }
+
     (async () => {
       const clients = getAppwrite();
       if (!clients) {
@@ -71,39 +104,14 @@ export default function MultiplayerHubView() {
         return;
       }
       try {
-        const [sessions, auth] = await Promise.all([
-          listActiveGameSessions(clients, 24),
-          getSession(clients).catch(() => null),
-        ]);
+        const auth = await getSession(clients).catch(() => null);
         if (cancelled) return;
-        if (!cancelled) setSession(auth);
-        if (auth) {
-          const pending = await listPendingSessionInvites(
-            clients,
-            auth.user.$id,
-            12,
-          ).catch(() => [] as SessionInvite[]);
-          if (!cancelled) setInvites(pending);
-        }
-        if (sessions.length === 0) {
-          setRows([]);
-          setLoadState("ready");
-          return;
-        }
-        const hosts = await listProfilesByIds(
-          clients,
-          sessions.map((s) => s.host_id),
-        );
-        const byId = new Map(hosts.map((p) => [p.id, p]));
-        if (!cancelled) {
-          setRows(
-            sessions.map((lobby) => ({
-              session: lobby,
-              host: byId.get(lobby.host_id) ?? null,
-            })),
-          );
-          setLoadState("ready");
-        }
+        setSession(auth);
+        await refresh(clients, auth);
+        if (!cancelled) setLoadState("ready");
+        unsub = subscribeSocialInbox(clients, () => {
+          void refresh(clients, auth);
+        });
       } catch {
         if (!cancelled) {
           setRows([]);
@@ -113,6 +121,7 @@ export default function MultiplayerHubView() {
     })();
     return () => {
       cancelled = true;
+      unsub?.();
     };
   }, []);
 

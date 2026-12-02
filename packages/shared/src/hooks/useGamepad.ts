@@ -135,10 +135,21 @@ const TRIGGER_THRESHOLD = 0.55;
 export const CONSOLE_CHROME_FOCUS_ID =
   /^(rail-|menu-|notifications-bell|account-avatar|console-clock|profile|primary-)/;
 
+/**
+ * Library toolbar / filter chips — skip on initial land so couch focus hits
+ * the first cover (Play path), not Search OSK.
+ */
+export const LIBRARY_TOOLBAR_FOCUS_ID =
+  /^(library-filter|library-refresh|library-add|library-tab-|library-sort)/;
+
+function isInitialLandChrome(id: string): boolean {
+  return CONSOLE_CHROME_FOCUS_ID.test(id) || LIBRARY_TOOLBAR_FOCUS_ID.test(id);
+}
+
 function firstContentFocusIndex(
   list: ReadonlyArray<GamepadFocusTarget>,
 ): number {
-  const idx = list.findIndex((t) => !CONSOLE_CHROME_FOCUS_ID.test(t.id));
+  const idx = list.findIndex((t) => !isInitialLandChrome(t.id));
   return idx >= 0 ? idx : 0;
 }
 

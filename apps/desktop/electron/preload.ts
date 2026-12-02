@@ -263,7 +263,19 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.on("overlay:state", listener);
       return () => ipcRenderer.removeListener("overlay:state", listener);
     },
-    /** Main stole OS focus onto the overlay — re-bind pad + focus first action. */
+    /** Payload refresh while overlay stays open — do not reset nested view. */
+    onSync: (cb: (state: GameOverlayStatePayload) => void) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        state: GameOverlayStatePayload,
+      ) => cb(state);
+      ipcRenderer.on("overlay:sync", listener);
+      return () => ipcRenderer.removeListener("overlay:sync", listener);
+    },
+    /** Guide / Start+Select — main-owned toggle (debounced vs XInput). */
+    toggleGuide: () =>
+      ipcRenderer.invoke("overlay:toggle-guide") as Promise<boolean>,
+    /** Main stole OS focus onto the overlay — re-bind pad; keep current idx. */
     onFocusCapture: (cb: () => void) => {
       const listener = () => cb();
       ipcRenderer.on("overlay:focus-capture", listener);

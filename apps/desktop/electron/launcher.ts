@@ -174,24 +174,29 @@ export async function saveActiveStateSlot(
       slots: [],
     };
   }
+  const before = listActiveStateSlots(3);
+  const beforeInfo = before.find((s) => s.slot === slot);
+  const beforeMtime = beforeInfo?.mtimeMs ?? 0;
   const result = await saveRetroArchStateSlot(slot);
   // Give the save task a beat to flush before probing mtime.
-  await new Promise((r) => setTimeout(r, 200));
+  await new Promise((r) => setTimeout(r, 350));
   const slots = listActiveStateSlots(3);
   const info = slots.find((s) => s.slot === slot);
-  if (info?.exists) {
+  const wroteFresh =
+    Boolean(info?.exists) && (info?.mtimeMs ?? 0) > beforeMtime;
+  if (wroteFresh) {
     return {
       ok: true,
-      message: result.message,
+      message: `Saved to slot ${Math.floor(slot) + 1}`,
       slots,
     };
   }
-  // Older RA without SAVE_STATE_SLOT may still write via hotkey path — report soft fail.
+  // Do not flash "Saved" when the slot file is missing or unchanged.
   return {
-    ok: result.ok && Boolean(info?.exists),
-    message: info?.exists
-      ? result.message
-      : "Save sent — if the slot stays empty, update RetroArch (needs SAVE_STATE_SLOT).",
+    ok: false,
+    message: result.ok
+      ? "Save sent — if the slot stays empty, update RetroArch (needs SAVE_STATE_SLOT)."
+      : result.message || "Could not save state.",
     slots,
   };
 }
@@ -621,11 +626,18 @@ export async function launchGame(
         savestateDirectory = written.savestateDirectory;
         savefileDirectory = written.savefileDirectory;
         userScopeId = written.userScopeId;
-      } catch {
-        appendConfigPath = null;
-        savestateDirectory = null;
-        savefileDirectory = null;
-        userScopeId = null;
+      } catch (err) {
+        // Fail closed — launching without appendconfig dual-drives Vexis Guide
+        // with RetroArch Quick Menu (Start+Select / menu combo still live).
+        return {
+          ok: false,
+          mode: "error",
+          message:
+            err instanceof Error
+              ? `Could not prepare RetroArch session config (${err.message}). Free disk space / check permissions, then try again.`
+              : "Could not prepare RetroArch session config for Guide isolation. Free disk space / check permissions, then try again.",
+          game,
+        };
       }
     }
 
