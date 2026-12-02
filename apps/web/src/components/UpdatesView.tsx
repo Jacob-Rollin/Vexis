@@ -22,17 +22,17 @@ type ReleaseNote = {
 /** Fallback featured notes when `/api/releases/latest` is unreachable. */
 const FEATURED_FALLBACK: ReleaseNote = {
   version: DESKTOP_VERSION,
-  title: "Library rings, Quick Chat toggle, Steam Guide, Save",
+  title: "Row-biased D-pad L/R (account ↔ bell)",
   summary:
-    "Post-0.2.33 living-room fixes: Library cover focus rings unclipped, Friends Quick Chat press/toggle (no flash-close), harder Steam Guide suppress, and Guide Save slots that stick.",
+    "Post-0.2.34 controller polish: Left/Right stay on the same visual row so the account chip reaches the notification bell, and Library content can climb back to the top-left account chip.",
   groups: [
     {
       label: "Desktop",
       items: [
-        "Library focus rings: card-cell padding + outline so edges stay visible",
-        "Friends Quick Chat: press Y/Select to open; Select/B close; A send",
-        "Guide: earlier Steam suppress, no-activate minimize, stealer watchdog",
-        "Guide Save: longer NCI wait, disk poll, slot-homing fallback, flat state dirs",
+        "D-pad L/R: nearest-row band + heavier cross-axis penalty",
+        "Account chip Right → notification bell; Left returns",
+        "Library: Up to topbar, then Left from bell reaches account",
+        "Up/Down nearest-band unchanged (Refresh / Invite reachability)",
       ],
     },
     {
