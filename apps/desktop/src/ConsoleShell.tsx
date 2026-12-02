@@ -205,6 +205,11 @@ export default function ConsoleShell({
   const [friendsQuickChatKey, setFriendsQuickChatKey] = useState(0);
   /** Bump to dismiss Options / Quick Chat without leaving Friends. */
   const [friendsOverlayDismissKey, setFriendsOverlayDismissKey] = useState(0);
+  /** A / X / Right from a settings category → land on first right-pane control. */
+  const [settingsPaneFocus, setSettingsPaneFocus] = useState<{
+    id: string;
+    nonce: number;
+  } | null>(null);
   /** Options → View Profile — peer's in-app profile (not Settings). */
   const [peerProfile, setPeerProfile] = useState<{
     id: string;
@@ -836,6 +841,7 @@ export default function ConsoleShell({
 
   const openSettings = useCallback((category: SettingsCategory = "account") => {
     setSettingsCategory(category);
+    setSettingsPaneFocus(null);
     setSettingsOpen((wasOpen) => {
       if (!wasOpen) playUiSfx("modalOpen");
       return true;
@@ -850,11 +856,30 @@ export default function ConsoleShell({
   }, []);
 
   const closeSettings = useCallback(() => {
+    setSettingsPaneFocus(null);
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
       return false;
     });
   }, []);
+
+  /** First right-pane control after a settings category (A / X / Right). */
+  const firstSettingsContentFocusId = useCallback((): string | null => {
+    const el = document.querySelector<HTMLElement>(
+      ".settings-content [data-console-focus]",
+    );
+    return el?.getAttribute("data-console-focus") || null;
+  }, []);
+
+  const enterSettingsContentPane = useCallback(() => {
+    const id = firstSettingsContentFocusId();
+    if (!id) return;
+    setSettingsPaneFocus((prev) => ({
+      id,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+    setHint("Settings");
+  }, [firstSettingsContentFocusId]);
 
   const busyRef = useRef(false);
   busyRef.current = busy;
@@ -1284,7 +1309,9 @@ export default function ConsoleShell({
       : guideMenuOpen
         ? "guide"
         : settingsOpen
-          ? "settings"
+          ? settingsPaneFocus
+            ? `settings-pane:${settingsPaneFocus.nonce}`
+            : "settings"
           : menuOpen
             ? "account-menu"
             : peerProfile
@@ -1296,11 +1323,14 @@ export default function ConsoleShell({
                   : `shell-${activePrimaryTab}`,
     // When Guide flyout opens, land on a menu item — never keep detail-play
     // (which is filtered out of targets and left the pad with nowhere to go).
-    initialFocusId: guideMenuOpen
-      ? `guide-menu-${activeGuideMenuId}`
-      : selected
-        ? "detail-play"
-        : null,
+    initialFocusId:
+      settingsOpen && settingsPaneFocus
+        ? settingsPaneFocus.id
+        : guideMenuOpen
+          ? `guide-menu-${activeGuideMenuId}`
+          : selected
+            ? "detail-play"
+            : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on
@@ -1310,6 +1340,11 @@ export default function ConsoleShell({
       }
       if (isOskField(t.element)) {
         openOskFor(t.element);
+        return false;
+      }
+      // Settings left nav: A enters the right pane (category already previewed on focus).
+      if (settingsOpen && t.id.startsWith("settings-cat-")) {
+        enterSettingsContentPane();
         return false;
       }
       // Friends list: A opens Options popup (not enter chat). Hover/focus
@@ -1327,8 +1362,25 @@ export default function ConsoleShell({
       setHint(`Selected ${t.id}`);
     },
     // Friends list: Right from a hovered/focused player → Write a message.
+    // Settings: Right from a category → first right-pane control.
     // Chat: focusable message list scrolls with Up/Down / stick; compose above.
     onDirection: (direction, from) => {
+      if (settingsOpen) {
+        if (direction === "right" && from.id.startsWith("settings-cat-")) {
+          return firstSettingsContentFocusId() || false;
+        }
+        if (
+          direction === "left" &&
+          from.id.startsWith("settings-") &&
+          !from.id.startsWith("settings-cat-") &&
+          from.id !== "settings-close"
+        ) {
+          const active = document.querySelector<HTMLElement>(
+            ".settings-cat.is-active[data-console-focus]",
+          );
+          return active?.getAttribute("data-console-focus") || false;
+        }
+      }
       if (
         direction === "right" &&
         friendsPageActive &&
@@ -1403,7 +1455,7 @@ export default function ConsoleShell({
         return;
       }
       if (settingsOpen) {
-        setSettingsOpen(false);
+        closeSettings();
         setHint("Closed Settings");
         return;
       }
@@ -1532,8 +1584,17 @@ export default function ConsoleShell({
       }
     },
     onFaceWest: () => {
-      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
+      if (oskTarget || systemOpen || guideMenuOpen || peerProfile) return;
+      // Settings left nav: X enters the right pane (same as A / Right).
+      if (settingsOpen) {
+        const t = focusTargets.find((x) =>
+          Boolean(x.element?.classList.contains("is-focused")),
+        );
+        if (t?.id.startsWith("settings-cat-")) {
+          enterSettingsContentPane();
+        }
         return;
+      }
       // Chat context: X Invites the selected peer to Co-Op.
       if (friendsPageActive && friendsFocusCtx === "chat") {
         const inviteBtn = document.querySelector<HTMLButtonElement>(

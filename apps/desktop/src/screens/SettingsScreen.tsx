@@ -238,6 +238,9 @@ export default function SettingsScreen({
                 type="button"
                 className={`settings-cat ${category === c.id ? "is-active" : ""}`}
                 data-console-focus={`settings-cat-${c.id}`}
+                // Focus / hover preview — right pane switches without A/X.
+                onFocus={() => setCategory(c.id)}
+                onMouseEnter={() => setCategory(c.id)}
                 onClick={() => setCategory(c.id)}
               >
                 {c.label}
