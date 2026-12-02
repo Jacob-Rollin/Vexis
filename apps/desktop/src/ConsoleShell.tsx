@@ -526,6 +526,10 @@ export default function ConsoleShell({
       if (document.querySelector("[data-profile-edit]")) {
         return Boolean(el.closest("[data-profile-edit]"));
       }
+      // Game Details screenshot lightbox owns pad until closed.
+      if (document.querySelector("[data-shot-lightbox]")) {
+        return Boolean(el.closest("[data-shot-lightbox]"));
+      }
       return (
         !el.closest("[data-system-power]") &&
         !el.closest("[data-account-menu]") &&
@@ -1398,6 +1402,15 @@ export default function ConsoleShell({
         setHint("Closed account menu");
         return;
       }
+      // Screenshot lightbox: B closes fullscreen only (stay on Game Details).
+      if (document.querySelector("[data-shot-lightbox]")) {
+        const closeBtn = document.querySelector<HTMLElement>(
+          '[data-console-focus="detail-shot-close"]',
+        );
+        closeBtn?.click();
+        setHint("Closed screenshot");
+        return;
+      }
       if (selected) {
         setSelected(null);
         setHint("Back");
@@ -2009,6 +2022,10 @@ export default function ConsoleShell({
                   : undefined
               }
               onRemove={() => void removeGame(selected)}
+              onOpenProfile={() => {
+                setSelected(null);
+                goNav("account");
+              }}
               onCoverChange={(g) => {
                 setSelected(g);
                 setGames((prev) => prev.map((x) => (x.id === g.id ? g : x)));

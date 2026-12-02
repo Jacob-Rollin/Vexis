@@ -59,7 +59,11 @@ describe("gameMetadata helpers", () => {
     );
     assert.equal(
       raMediaUrl("https://retroachievements.org/Images/x.png"),
-      "https://retroachievements.org/Images/x.png",
+      "https://media.retroachievements.org/Images/x.png",
+    );
+    assert.equal(
+      raMediaUrl("https://www.retroachievements.org/Images/y.png"),
+      "https://media.retroachievements.org/Images/y.png",
     );
     assert.equal(
       raMediaUrl("//media.retroachievements.org/Images/x.png"),
@@ -74,6 +78,7 @@ describe("gameMetadata helpers", () => {
       normalizeMediaUrls([
         "/Images/a.png",
         "https://media.retroachievements.org/Images/a.png",
+        "https://retroachievements.org/Images/a.png",
         "https://cdn.example/shot.png",
         null,
         "",
@@ -88,6 +93,10 @@ describe("gameMetadata helpers", () => {
   it("httpsArtUrl heals RA paths and rejects local schemes", () => {
     assert.equal(
       httpsArtUrl("/Images/box.png"),
+      "https://media.retroachievements.org/Images/box.png",
+    );
+    assert.equal(
+      httpsArtUrl("https://retroachievements.org/Images/box.png"),
       "https://media.retroachievements.org/Images/box.png",
     );
     assert.equal(

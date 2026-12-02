@@ -4351,10 +4351,27 @@ body,
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: var(--console-bg-deep);
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  color: inherit;
+  display: block;
+  width: 100%;
+  transition:
+    border-color 160ms var(--console-ease),
+    box-shadow 160ms var(--console-ease);
 }
 
 .game-detail-shot-frame.is-broken {
   display: none;
+}
+
+.game-detail-shot-frame.is-focused,
+.game-detail-shot-frame:focus-visible {
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring);
+  outline: none;
+  z-index: 1;
 }
 
 .game-detail-shot-caption {
@@ -4398,10 +4415,22 @@ body,
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: transparent;
   opacity: 0.85;
+  cursor: pointer;
+  color: inherit;
+  display: block;
+  flex-shrink: 0;
 }
 
 .game-detail-shot-thumb.is-broken {
   display: none;
+}
+
+.game-detail-shot-thumb.is-focused,
+.game-detail-shot-thumb:focus-visible {
+  opacity: 1;
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring);
+  outline: none;
 }
 
 .game-detail-shot-thumb img {
@@ -4411,18 +4440,82 @@ body,
   display: block;
 }
 
-.game-detail-overview {
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(16, 20, 28, 0.45);
-  border-radius: var(--console-radius-lg);
-  padding: 1.15rem 1.25rem 1.25rem;
+.game-detail-shot-hint {
+  margin: 0.65rem 0 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
 }
 
-.game-detail-synopsis--open {
-  -webkit-line-clamp: unset;
-  display: block;
-  overflow: visible;
-  max-width: none;
+.game-detail-console-banner {
+  position: relative;
+  min-height: 14rem;
+  border-radius: var(--console-radius-lg);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background:
+    radial-gradient(circle at 18% 20%, rgba(99, 102, 241, 0.35), transparent 48%),
+    radial-gradient(circle at 82% 78%, rgba(61, 158, 255, 0.22), transparent 52%),
+    linear-gradient(145deg, #12151c 0%, #09090b 100%);
+}
+
+.game-detail-console-banner-art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(22px) brightness(0.42) saturate(1.15);
+  transform: scale(1.12);
+  opacity: 0.9;
+}
+
+.game-detail-console-banner-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    rgba(9, 9, 11, 0.72) 10%,
+    rgba(9, 9, 11, 0.28) 55%,
+    rgba(9, 9, 11, 0.55) 100%
+  );
+}
+
+.game-detail-console-banner-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  min-height: 14rem;
+  padding: 1.4rem 1.5rem;
+}
+
+.game-detail-console-banner-kicker {
+  margin: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+}
+
+.game-detail-console-banner-system {
+  margin: 0;
+  font-family: var(--console-font-display);
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--console-text);
+}
+
+.game-detail-console-banner-meta {
+  margin: 0.15rem 0 0;
+  max-width: 28rem;
+  color: var(--console-text-muted);
+  font-size: 0.9rem;
 }
 
 .game-detail-hero-meta {
@@ -4430,6 +4523,15 @@ body,
   color: var(--console-text-muted);
   font-size: 0.92rem;
   letter-spacing: 0.01em;
+}
+
+.game-detail-ready {
+  margin: 0.85rem 0 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
 }
 
 .game-detail-medals-progress {
@@ -4475,8 +4577,7 @@ body,
 
 .game-detail-card.is-glass,
 .game-detail-medals.is-glass,
-.game-detail-ra.is-glass,
-.game-detail-overview {
+.game-detail-ra.is-glass {
   background: rgba(12, 14, 20, 0.48);
   border-color: rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(18px) saturate(1.08);
@@ -4486,6 +4587,14 @@ body,
 
 .game-detail-ra {
   margin-bottom: 0.85rem;
+}
+
+.game-detail-ra-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
 }
 
 .game-detail-ra-progress {
@@ -4564,10 +4673,20 @@ body,
   padding: 0;
 }
 
+.game-detail-meta--grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1.15rem;
+}
+
 .game-detail-meta li {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+  min-width: 0;
+}
+
+.game-detail-meta-span {
+  grid-column: 1 / -1;
 }
 
 .game-detail-meta-label {
@@ -4584,16 +4703,73 @@ body,
   color: var(--console-text-muted);
 }
 
-.game-detail-synopsis {
-  margin-top: 1.15rem;
-  max-width: 40rem;
-  font-size: 0.95rem;
-  line-height: 1.55;
+.game-detail-meta-empty--flush {
+  margin-top: 0;
+}
+
+.game-detail-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  padding: 1.5rem;
+}
+
+.game-detail-lightbox-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: rgba(5, 6, 10, 0.88);
+  cursor: pointer;
+}
+
+.game-detail-lightbox-stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  max-width: min(96vw, 72rem);
+  width: 100%;
+}
+
+.game-detail-lightbox-img {
+  flex: 1;
+  min-width: 0;
+  max-height: min(78vh, 48rem);
+  width: auto;
+  object-fit: contain;
+  border-radius: var(--console-radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #000;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.game-detail-lightbox-nav {
+  flex-shrink: 0;
+  min-width: 3rem;
+}
+
+.game-detail-lightbox-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.game-detail-lightbox-count {
+  margin: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
   color: var(--console-text-muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 6;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .game-detail-medals-row {

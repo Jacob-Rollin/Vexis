@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   MedalBadge,
+  displayConsoleSystem,
   emptyRaProgress,
   formatDisplayTitle,
   medalById,
@@ -53,6 +54,8 @@ type Props = {
   onRemove: () => void;
   onCoverChange?: (game: LocalGame) => void;
   onMedalUnlock?: (medalId: string) => void;
+  /** Jump to Profile to link RetroAchievements. */
+  onOpenProfile?: () => void;
   /** Unlocked medal ids — Game Details only shows game-tied entries. */
   unlockedMedalIds?: string[];
   busy?: boolean;
@@ -82,6 +85,11 @@ function hideBrokenImage(el: HTMLImageElement) {
   }
 }
 
+function metaValue(value: string | null | undefined): string {
+  const v = (value || "").trim();
+  return v || "—";
+}
+
 export default function GameDetailScreen({
   game,
   userId = "",
@@ -92,6 +100,7 @@ export default function GameDetailScreen({
   onRemove,
   onCoverChange,
   onMedalUnlock,
+  onOpenProfile,
   unlockedMedalIds,
   busy,
   status,
@@ -103,11 +112,12 @@ export default function GameDetailScreen({
     userId ? isFavorite(userId, game.id) : false,
   );
   const [failedShots, setFailedShots] = useState<Set<string>>(() => new Set());
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
   const [raBusy, setRaBusy] = useState(false);
-  const [raError, setRaError] = useState<string | null>(null);
 
   const displayTitle = formatDisplayTitle(game.title) || game.title;
+  const systemLabel = displayConsoleSystem(game);
   const shots = useMemo(() => {
     const healed = normalizeMediaUrls(game.screenshotUrls, 8);
     return healed.filter((u) => !failedShots.has(u));
@@ -115,6 +125,8 @@ export default function GameDetailScreen({
   const featureShots = shots.slice(0, 2);
   const railShots = shots;
   const heroUrl = game.bannerArtUrl || game.coverArtUrl || shots[0] || null;
+  const bannerFallback =
+    game.bannerArtUrl || game.bannerRemoteUrl || game.coverArtUrl || null;
 
   /** Game-tied medals only — never system OS medals on this hub. */
   const medalIds = useMemo(() => {
@@ -128,6 +140,14 @@ export default function GameDetailScreen({
       .map((m) => m.id);
   }, [unlockedMedalIds, userId]);
 
+  const raLinked = Boolean(raUsername?.trim());
+  const raUnlocked = raProgress?.numAwarded ?? 0;
+  const raTotal = raProgress?.numAchievements ?? 0;
+  const raPercent =
+    raProgress != null
+      ? Math.max(0, Math.min(100, raProgress.completionPercent))
+      : 0;
+
   useEffect(() => {
     if (!userId) return;
     setFavorited(isFavorite(userId, game.id));
@@ -135,21 +155,21 @@ export default function GameDetailScreen({
 
   useEffect(() => {
     setFailedShots(new Set());
+    setLightboxIndex(null);
   }, [game.id]);
 
   // RA user progress — only when linked + raGameId (never into medals_catalog).
+  // Failures stay quiet: no error box on the hub.
   useEffect(() => {
     const user = (raUsername || "").trim();
     const raId = game.raGameId;
     if (!user || raId == null || raId <= 0) {
       setRaProgress(null);
-      setRaError(null);
       setRaBusy(false);
       return;
     }
     let cancelled = false;
     setRaBusy(true);
-    setRaError(null);
     const url = raProgressUrl(DEFAULT_GAME_METADATA_WORKER_ORIGIN, {
       username: user,
       raGameId: raId,
@@ -160,10 +180,7 @@ export default function GameDetailScreen({
           headers: { Accept: "application/json" },
         });
         if (!res.ok) {
-          if (!cancelled) {
-            setRaProgress(null);
-            setRaError("Could not load RA progress.");
-          }
+          if (!cancelled) setRaProgress(null);
           return;
         }
         const data = (await res.json()) as RaProgressResponse & {
@@ -172,7 +189,6 @@ export default function GameDetailScreen({
         if (cancelled) return;
         if (!data?.enriched && data?.error) {
           setRaProgress(null);
-          setRaError(data.error);
           return;
         }
         setRaProgress({
@@ -181,10 +197,7 @@ export default function GameDetailScreen({
           badges: Array.isArray(data.badges) ? data.badges : [],
         });
       } catch {
-        if (!cancelled) {
-          setRaProgress(null);
-          setRaError("Could not reach RA progress.");
-        }
+        if (!cancelled) setRaProgress(null);
       } finally {
         if (!cancelled) setRaBusy(false);
       }
@@ -246,6 +259,31 @@ export default function GameDetailScreen({
     });
   }
 
+  function openShot(index: number) {
+    if (index < 0 || index >= shots.length) return;
+    setLightboxIndex(index);
+  }
+
+  function closeLightbox() {
+    setLightboxIndex(null);
+  }
+
+  function stepLightbox(delta: number) {
+    if (lightboxIndex == null || shots.length === 0) return;
+    const next = (lightboxIndex + delta + shots.length) % shots.length;
+    setLightboxIndex(next);
+  }
+
+  const focusWhenOpen = (id: string) =>
+    lightboxIndex == null ? { "data-console-focus": id } : {};
+
+  const detailFields = [
+    { label: "Developer", value: metaValue(game.developer) },
+    { label: "Publisher", value: metaValue(game.publisher) },
+    { label: "Genre", value: metaValue(game.genre) },
+    { label: "Year", value: metaValue(game.year) },
+  ] as const;
+
   return (
     <div className="game-hero game-hero--cinematic animate-fade-up">
       <div
@@ -260,7 +298,7 @@ export default function GameDetailScreen({
         <button
           type="button"
           className="console-ghost-btn mb-5"
-          data-console-focus="detail-back"
+          {...focusWhenOpen("detail-back")}
           onClick={onBack}
         >
           ← Back
@@ -285,7 +323,7 @@ export default function GameDetailScreen({
             ) : (
               <div className="game-detail-placeholder">
                 <span>{game.extension.toUpperCase()}</span>
-                <span>{game.consoleSystem}</span>
+                <span>{systemLabel}</span>
               </div>
             )}
             {game.customCoverOverride ? (
@@ -294,14 +332,14 @@ export default function GameDetailScreen({
           </div>
 
           <div className="game-detail-copy">
-            <p className="game-detail-system">{game.consoleSystem}</p>
+            <p className="game-detail-system">{systemLabel}</p>
             <h1 className="game-detail-title">{displayTitle}</h1>
             <p className="game-detail-hero-meta">
               {[
                 game.year,
                 game.publisher || game.developer,
                 game.genre,
-                game.consoleSystem,
+                systemLabel,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -311,7 +349,7 @@ export default function GameDetailScreen({
               <button
                 type="button"
                 className="console-cta text-lg !px-10 !py-3.5"
-                data-console-focus="detail-play"
+                {...focusWhenOpen("detail-play")}
                 onClick={() => {
                   if (busy) return;
                   onPlay();
@@ -324,7 +362,7 @@ export default function GameDetailScreen({
                 <button
                   type="button"
                   className="console-ghost-btn"
-                  data-console-focus="detail-host-party"
+                  {...focusWhenOpen("detail-host-party")}
                   onClick={() => {
                     if (busy) return;
                     onHostParty();
@@ -338,7 +376,7 @@ export default function GameDetailScreen({
               <button
                 type="button"
                 className={`console-ghost-btn${favorited ? " is-favorited" : ""}`}
-                data-console-focus="detail-favorite"
+                {...focusWhenOpen("detail-favorite")}
                 disabled={!userId}
                 onClick={() => {
                   if (!userId) return;
@@ -358,7 +396,7 @@ export default function GameDetailScreen({
               <button
                 type="button"
                 className="console-ghost-btn"
-                data-console-focus="detail-cover"
+                {...focusWhenOpen("detail-cover")}
                 onClick={() => void setCover()}
                 disabled={busy || coverBusy}
               >
@@ -366,27 +404,28 @@ export default function GameDetailScreen({
               </button>
             </div>
 
-            {(status || coreProgress != null) && (
-              <div className="mt-4" role="status">
-                {status && (
-                  <p className="text-sm text-console-muted">{status}</p>
-                )}
-                {coreProgress != null && (
+            <p className="game-detail-ready" aria-live="polite">
+              {busy || status?.trim()
+                ? status?.trim() || "Starting…"
+                : `${systemLabel} • Ready to Launch`}
+            </p>
+
+            {(busy || coreProgress != null) && coreProgress != null ? (
+              <div className="mt-3" role="status">
+                <div
+                  className="core-download-bar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={coreProgress}
+                  aria-label="Core download progress"
+                >
                   <div
-                    className="core-download-bar"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={coreProgress}
-                    aria-label="Core download progress"
-                  >
-                    <div
-                      className="core-download-bar-fill"
-                      style={{ width: `${Math.max(2, coreProgress)}%` }}
-                    />
-                  </div>
-                )}
+                    className="core-download-bar-fill"
+                    style={{ width: `${Math.max(2, coreProgress)}%` }}
+                  />
+                </div>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -399,209 +438,177 @@ export default function GameDetailScreen({
                   className={`game-detail-shots-pair${featureShots.length < 2 ? " is-single" : ""}`}
                 >
                   {featureShots.map((url, i) => (
-                    <div
+                    <button
                       key={`feature-${url}-${i}`}
+                      type="button"
                       className="game-detail-shot-frame"
+                      {...focusWhenOpen(`detail-shot-${i}`)}
+                      onClick={() => openShot(i)}
+                      aria-label={`${i === 0 ? "Title" : "Gameplay"} screenshot — open fullscreen`}
                     >
-                      <p className="game-detail-shot-caption">
-                        {i === 0 ? "In-Game" : "Title Screen"}
-                      </p>
+                      <span className="game-detail-shot-caption">
+                        {i === 0 ? "Title" : "Gameplay"}
+                      </span>
                       <img
                         src={url}
                         alt=""
                         onError={(e) => onShotError(url, e.currentTarget)}
                       />
-                    </div>
+                    </button>
                   ))}
                 </div>
                 {railShots.length > 2 ? (
                   <ul className="game-detail-shots-rail">
                     {railShots.map((url, i) => (
                       <li key={`${url}-${i}`}>
-                        <div
+                        <button
+                          type="button"
                           className="game-detail-shot-thumb"
-                          aria-label={`Screenshot ${i + 1}`}
+                          {...focusWhenOpen(`detail-shot-rail-${i}`)}
+                          onClick={() => openShot(i)}
+                          aria-label={`Screenshot ${i + 1} — open fullscreen`}
                         >
                           <img
                             src={url}
                             alt=""
                             onError={(e) => onShotError(url, e.currentTarget)}
                           />
-                        </div>
+                        </button>
                       </li>
                     ))}
                   </ul>
                 ) : null}
+                <p className="game-detail-shot-hint">D-pad to browse · A fullscreen</p>
               </section>
-            ) : null}
-
-            <section className="game-detail-overview" aria-label="Overview">
-              <h2 className="game-detail-section-label">Overview</h2>
-              {game.description ? (
-                <p className="game-detail-synopsis game-detail-synopsis--open">
-                  {game.description}
-                </p>
-              ) : (
-                <p className="game-detail-meta-empty">No synopsis yet.</p>
-              )}
-            </section>
+            ) : (
+              <section
+                className="game-detail-console-banner"
+                aria-label={`${systemLabel} media`}
+              >
+                <div
+                  className="game-detail-console-banner-art"
+                  style={
+                    bannerFallback
+                      ? { backgroundImage: `url(${bannerFallback})` }
+                      : undefined
+                  }
+                />
+                <div className="game-detail-console-banner-scrim" aria-hidden />
+                <div className="game-detail-console-banner-copy">
+                  <p className="game-detail-console-banner-kicker">Console</p>
+                  <p className="game-detail-console-banner-system">
+                    {systemLabel}
+                  </p>
+                  <p className="game-detail-console-banner-meta">
+                    Screenshots appear here when metadata finishes scanning
+                  </p>
+                </div>
+              </section>
+            )}
           </div>
 
           <aside className="game-detail-body-side">
-            <section className="game-detail-card is-glass" aria-label="Game details">
-              <h2 className="game-detail-section-label">Game Details</h2>
-              <ul className="game-detail-meta" aria-label="Game info">
-                {game.developer ? (
-                  <li>
-                    <span className="game-detail-meta-label">Developer</span>
-                    <span>{game.developer}</span>
+            <section
+              className="game-detail-card is-glass"
+              aria-label="Game details"
+            >
+              <h2 className="game-detail-section-label">Details</h2>
+              <ul className="game-detail-meta game-detail-meta--grid" aria-label="Game info">
+                {detailFields.map((field) => (
+                  <li key={field.label}>
+                    <span className="game-detail-meta-label">{field.label}</span>
+                    <span>{field.value}</span>
                   </li>
-                ) : null}
-                {game.publisher ? (
-                  <li>
-                    <span className="game-detail-meta-label">Publisher</span>
-                    <span>{game.publisher}</span>
-                  </li>
-                ) : null}
-                {game.genre ? (
-                  <li>
-                    <span className="game-detail-meta-label">Genre</span>
-                    <span>{game.genre}</span>
-                  </li>
-                ) : null}
-                {game.year ? (
-                  <li>
-                    <span className="game-detail-meta-label">Release Year</span>
-                    <span>{game.year}</span>
-                  </li>
-                ) : null}
-                <li>
-                  <span className="game-detail-meta-label">Playtime</span>
+                ))}
+                <li className="game-detail-meta-span">
+                  <span className="game-detail-meta-label">Last Played</span>
                   <span>{formatRelative(game.lastPlayedAt)}</span>
                 </li>
               </ul>
             </section>
-
-            {raUsername?.trim() && game.raGameId ? (
-              <section
-                className="game-detail-ra is-glass"
-                aria-label="RetroAchievements progress"
-              >
-                <h2 className="game-detail-section-label">
-                  RetroAchievements
-                </h2>
-                {raBusy && !raProgress ? (
-                  <p className="game-detail-meta-empty">Loading progress…</p>
-                ) : raError && !raProgress ? (
-                  <p className="game-detail-meta-empty">{raError}</p>
-                ) : raProgress ? (
-                  <>
-                    <div
-                      className="game-detail-ra-progress"
-                      aria-label={`${raProgress.numAwarded} of ${raProgress.numAchievements} unlocked`}
-                    >
-                      <p className="game-detail-ra-progress-label">
-                        {raProgress.numAwarded}/{raProgress.numAchievements} ·{" "}
-                        {raProgress.userCompletion ||
-                          `${Math.round(raProgress.completionPercent)}%`}
-                      </p>
-                      <div
-                        className="game-detail-ra-progress-track"
-                        role="progressbar"
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={Math.round(raProgress.completionPercent)}
-                      >
-                        <div
-                          className="game-detail-ra-progress-fill"
-                          style={{
-                            width: `${Math.max(
-                              0,
-                              Math.min(100, raProgress.completionPercent),
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                    {raProgress.badges.length > 0 ? (
-                      <ul className="game-detail-ra-badges">
-                        {raProgress.badges.slice(0, 48).map((badge) => (
-                          <li
-                            key={badge.id}
-                            title={
-                              badge.earned
-                                ? `${badge.title} (+${badge.points})`
-                                : `${badge.title} — locked`
-                            }
-                            className={
-                              badge.earned
-                                ? "is-earned"
-                                : "is-locked"
-                            }
-                          >
-                            <img
-                              src={badge.badgeUrl}
-                              alt=""
-                              loading="lazy"
-                              width={40}
-                              height={40}
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="game-detail-meta-empty">
-                        No RA badges listed for this game yet.
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <p className="game-detail-meta-empty">
-                    Progress unavailable.
-                  </p>
-                )}
-              </section>
-            ) : raUsername?.trim() && !game.raGameId ? (
-              <section
-                className="game-detail-ra is-glass"
-                aria-label="RetroAchievements"
-              >
-                <h2 className="game-detail-section-label">
-                  RetroAchievements
-                </h2>
-                <p className="game-detail-meta-empty">
-                  No RA game id yet — metadata scan still running.
-                </p>
-              </section>
-            ) : null}
 
             <section
               className="game-detail-medals is-glass"
               aria-label="Game Medals"
             >
               <h2 className="game-detail-section-label">Game Medals</h2>
-              <div
-                className="game-detail-medals-progress"
-                aria-label={`${medalIds.length} medals earned`}
-              >
-                <p className="game-detail-medals-progress-label">
-                  {medalIds.length} Medals Earned
-                </p>
-                <div
-                  className="game-detail-medals-progress-track"
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={Math.max(medalIds.length, 1)}
-                  aria-valuenow={medalIds.length}
-                >
+
+              {raLinked ? (
+                <>
                   <div
-                    className="game-detail-medals-progress-fill"
-                    style={{
-                      width: medalIds.length > 0 ? "100%" : "0%",
-                    }}
-                  />
+                    className="game-detail-medals-progress"
+                    aria-label={
+                      raProgress
+                        ? `${raUnlocked} of ${raTotal} unlocked`
+                        : raBusy
+                          ? "Loading RetroAchievements progress"
+                          : "RetroAchievements progress"
+                    }
+                  >
+                    <p className="game-detail-medals-progress-label">
+                      {raProgress
+                        ? `${raUnlocked}/${raTotal} unlocked`
+                        : raBusy
+                          ? "Loading progress…"
+                          : game.raGameId
+                            ? "Progress unavailable"
+                            : "Matching RA game…"}
+                    </p>
+                    <div
+                      className="game-detail-medals-progress-track"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(raPercent)}
+                    >
+                      <div
+                        className="game-detail-medals-progress-fill"
+                        style={{ width: `${raPercent}%` }}
+                      />
+                    </div>
+                  </div>
+                  {raProgress && raProgress.badges.length > 0 ? (
+                    <ul className="game-detail-ra-badges">
+                      {raProgress.badges.slice(0, 48).map((badge) => (
+                        <li
+                          key={badge.id}
+                          title={
+                            badge.earned
+                              ? `${badge.title} (+${badge.points})`
+                              : `${badge.title} — locked`
+                          }
+                          className={badge.earned ? "is-earned" : "is-locked"}
+                        >
+                          <img
+                            src={badge.badgeUrl}
+                            alt=""
+                            loading="lazy"
+                            width={40}
+                            height={40}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </>
+              ) : (
+                <div className="game-detail-ra-cta">
+                  <p className="game-detail-meta-empty game-detail-meta-empty--flush">
+                    Link RetroAchievements on Profile to track unlocks here.
+                  </p>
+                  {onOpenProfile ? (
+                    <button
+                      type="button"
+                      className="console-ghost-btn"
+                      {...focusWhenOpen("detail-link-ra")}
+                      onClick={onOpenProfile}
+                    >
+                      Link RA on Profile
+                    </button>
+                  ) : null}
                 </div>
-              </div>
+              )}
+
               {medalIds.length > 0 ? (
                 <ul className="game-detail-medals-row">
                   {medalIds.map((id) => {
@@ -622,11 +629,11 @@ export default function GameDetailScreen({
                     );
                   })}
                 </ul>
-              ) : (
+              ) : raLinked ? (
                 <p className="game-detail-meta-empty">
                   No game Medals unlocked yet
                 </p>
-              )}
+              ) : null}
             </section>
           </aside>
         </div>
@@ -639,7 +646,7 @@ export default function GameDetailScreen({
           }
         >
           <summary
-            data-console-focus="detail-advanced"
+            {...focusWhenOpen("detail-advanced")}
             className="game-detail-advanced-summary"
           >
             Advanced
@@ -693,7 +700,7 @@ export default function GameDetailScreen({
             <button
               type="button"
               className="console-ghost-btn"
-              data-console-focus="detail-remove"
+              {...focusWhenOpen("detail-remove")}
               onClick={onRemove}
               disabled={busy}
             >
@@ -701,13 +708,62 @@ export default function GameDetailScreen({
             </button>
           </div>
         </details>
-
-        <p className="console-legal-stub mt-8">
-          BYO files only — Vexis does not bundle, download, or host ROMs, ISOs,
-          or BIOS. Cover art: sidecar, Worker (RA / SteamGridDB / Libretro), or
-          Change Cover. Manual covers are never overwritten by auto-scan.
-        </p>
       </div>
+
+      {lightboxIndex != null && shots[lightboxIndex] ? (
+        <div
+          className="game-detail-lightbox"
+          data-shot-lightbox
+          role="dialog"
+          aria-modal="true"
+          aria-label="Screenshot fullscreen"
+        >
+          <button
+            type="button"
+            className="game-detail-lightbox-backdrop"
+            aria-label="Close screenshot"
+            onClick={closeLightbox}
+          />
+          <div className="game-detail-lightbox-stage">
+            <button
+              type="button"
+              className="console-ghost-btn game-detail-lightbox-nav"
+              data-console-focus="detail-shot-prev"
+              onClick={() => stepLightbox(-1)}
+              disabled={shots.length < 2}
+            >
+              ←
+            </button>
+            <img
+              className="game-detail-lightbox-img"
+              src={shots[lightboxIndex]}
+              alt=""
+            />
+            <button
+              type="button"
+              className="console-ghost-btn game-detail-lightbox-nav"
+              data-console-focus="detail-shot-next"
+              onClick={() => stepLightbox(1)}
+              disabled={shots.length < 2}
+            >
+              →
+            </button>
+          </div>
+          <div className="game-detail-lightbox-bar">
+            <p className="game-detail-lightbox-count">
+              {lightboxIndex + 1} / {shots.length}
+            </p>
+            <button
+              type="button"
+              className="console-ghost-btn"
+              data-console-focus="detail-shot-close"
+              onClick={closeLightbox}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
