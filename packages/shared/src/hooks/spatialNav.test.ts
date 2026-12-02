@@ -108,6 +108,37 @@ describe("pickSpatialNeighbor", () => {
     assert.equal(pickSpatialNeighbor(rects, 1, "right"), 2);
     assert.equal(pickSpatialNeighbor(rects, 1, "down"), 3); // then to CTA
   });
+
+  it("keeps Left/Right on the same row even when a lower control is nearer in X", () => {
+    // Topbar: [account] ........................ [bell]
+    // Content:        [card]  (closer on X than bell, but a row down)
+    const account = box(24, 16, 180, 48);
+    const bell = box(1180, 20, 44, 40);
+    const card = box(200, 290, 140, 180);
+    const rects = [account, bell, card];
+
+    assert.equal(pickSpatialNeighbor(rects, 0, "right"), 1); // account → bell
+    assert.equal(pickSpatialNeighbor(rects, 1, "left"), 0); // bell → account
+  });
+
+  it("reaches the account chip from Library via Up to topbar then Left", () => {
+    // Mirrors Library chrome: topbar → filter row → tabs → sort → cards.
+    // Vertical nearest-band still lands on the filter/bell first; row bias
+    // then lets Left from the bell reach the account chip.
+    const profile = box(24, 16, 180, 48);
+    const bell = box(1180, 20, 44, 40);
+    const filter = box(700, 110, 220, 40);
+    const tab0 = box(40, 180, 80, 36);
+    const sort = box(40, 230, 140, 32);
+    const card0 = box(40, 290, 140, 180);
+    const rects = [profile, bell, filter, tab0, sort, card0];
+
+    assert.equal(pickSpatialNeighbor(rects, 5, "up"), 4); // card → sort
+    assert.equal(pickSpatialNeighbor(rects, 4, "up"), 3); // sort → tab
+    assert.equal(pickSpatialNeighbor(rects, 3, "up"), 2); // tab → filter
+    assert.equal(pickSpatialNeighbor(rects, 2, "up"), 1); // filter → bell
+    assert.equal(pickSpatialNeighbor(rects, 1, "left"), 0); // bell → profile
+  });
 });
 
 describe("isInDirection", () => {
