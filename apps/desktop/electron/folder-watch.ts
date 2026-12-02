@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BrowserWindow } from "electron";
-import { ROM_EXTENSIONS, scanRomFolder, loadLibrary } from "./library";
+import {
+  ROM_EXTENSIONS,
+  loadLibrary,
+  pruneMissingLibraryGames,
+  scanRomFolders,
+} from "./library";
 import { enqueueMany, enqueueMissingScrapes } from "./scraper-queue";
 import { loadSettings } from "./settings";
 
@@ -26,20 +31,42 @@ function flushDirty(): void {
   debounceTimer = null;
   const folders = [...dirtyFolders];
   dirtyFolders.clear();
-  const before = new Set(loadLibrary().map((g) => g.id));
-  for (const folder of folders) {
-    try {
-      if (!fs.existsSync(folder)) continue;
-      scanRomFolder(folder);
-    } catch {
-      // soft-fail
-    }
+  const before = loadLibrary();
+  const beforeIds = new Set(before.map((g) => g.id));
+  const beforePaths = new Map(before.map((g) => [g.id, g.filePath]));
+
+  let pruned = 0;
+  let rematched = 0;
+  try {
+    // Prefer a full library-folder pass so rematch sees every ROM path.
+    const watched = loadSettings().libraryFolders.filter((f) => {
+      try {
+        return fs.existsSync(f);
+      } catch {
+        return false;
+      }
+    });
+    const targets = watched.length > 0 ? watched : folders;
+    const result = scanRomFolders(targets);
+    pruned = result.pruned;
+    rematched = result.rematched;
+  } catch {
+    // soft-fail
   }
+
   const after = loadLibrary();
-  const added = after.filter((g) => !before.has(g.id)).map((g) => g.id);
+  const added = after.filter((g) => !beforeIds.has(g.id)).map((g) => g.id);
+  const removed = [...beforeIds].some((id) => !after.some((g) => g.id === id));
+  const pathChanged = after.some(
+    (g) => beforePaths.has(g.id) && beforePaths.get(g.id) !== g.filePath,
+  );
   if (added.length > 0) {
     enqueueMany(added);
     broadcastLibrary();
+  } else if (pruned > 0 || rematched > 0 || removed || pathChanged) {
+    // Deleted zips / Archive→ROM rematch — refresh shelf + ARCHIVE filter counts.
+    broadcastLibrary();
+    enqueueMissingScrapes(24);
   } else {
     // File changed in place — re-scrape missing art quietly.
     enqueueMissingScrapes(24);
@@ -84,26 +111,38 @@ function watchOne(folder: string): void {
 export type RescanResult = {
   games: ReturnType<typeof loadLibrary>;
   added: number;
+  pruned: number;
+  rematched: number;
   foldersScanned: number;
 };
 
 /**
  * Manually rescan all Settings → library folders (Downloads / RetroArch / watched).
  * No native file picker — same merge path as folder-watch flush.
+ * Prunes missing ROM paths and rematches Archive → extracted ROMs.
  */
 export function rescanLibraryFolders(): RescanResult {
   const folders = loadSettings().libraryFolders;
   const before = new Set(loadLibrary().map((g) => g.id));
+
   let foldersScanned = 0;
-  for (const folder of folders) {
-    try {
-      if (!fs.existsSync(folder)) continue;
-      scanRomFolder(folder);
-      foldersScanned += 1;
-    } catch {
-      // soft-fail per folder
-    }
+  let pruned = 0;
+  let rematched = 0;
+  try {
+    const result = scanRomFolders(folders);
+    foldersScanned = result.foldersScanned;
+    pruned = result.pruned;
+    rematched = result.rematched;
+  } catch {
+    // soft-fail
   }
+
+  // If watched folders are empty / offline, still drop orphans whose files are gone.
+  if (foldersScanned === 0) {
+    const orphan = pruneMissingLibraryGames();
+    pruned += orphan.pruned;
+  }
+
   syncLibraryFolderWatches(folders);
   const games = loadLibrary();
   const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
@@ -113,7 +152,13 @@ export function rescanLibraryFolders(): RescanResult {
     enqueueMissingScrapes(24);
   }
   broadcastLibrary();
-  return { games, added: addedIds.length, foldersScanned };
+  return {
+    games,
+    added: addedIds.length,
+    pruned,
+    rematched,
+    foldersScanned,
+  };
 }
 
 /** Start / refresh fs watches for Settings → library folders. */

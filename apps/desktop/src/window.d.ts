@@ -246,6 +246,8 @@ type LibraryApi = {
   rescan: () => Promise<{
     games: LocalGame[];
     added: number;
+    pruned: number;
+    rematched: number;
     foldersScanned: number;
   }>;
   pickFolder: () => Promise<

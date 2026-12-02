@@ -44,7 +44,12 @@ import {
 } from "./lib/medalProgressLocal";
 import { joinGameSession } from "./lib/netplayJoin";
 import { notifyFriendshipAccepted } from "./lib/notifications";
-import { syncGameArtToCloud, syncPlayedToCloud } from "./lib/userGamesSync";
+import { isFavorite } from "./lib/favorites";
+import {
+  syncFavoriteToCloud,
+  syncGameArtToCloud,
+  syncPlayedToCloud,
+} from "./lib/userGamesSync";
 import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
 
@@ -368,7 +373,24 @@ export default function ConsoleShell({
     );
     const unsubChanged = window.retroConsole?.library?.onLibraryChanged?.(
       (next) => {
-        setGames(next);
+        setGames((prev) => {
+          // Archive → extracted ROM rematch keeps the same id; push updated
+          // console_system onto cloud favorites so the web shelf leaves ARCHIVE.
+          if (userId) {
+            const prevById = new Map(prev.map((g) => [g.id, g]));
+            for (const game of next) {
+              const was = prevById.get(game.id);
+              if (
+                was &&
+                was.consoleSystem !== game.consoleSystem &&
+                isFavorite(userId, game.id)
+              ) {
+                void syncFavoriteToCloud(getAppwrite(), userId, game, true);
+              }
+            }
+          }
+          return next;
+        });
         setSelected((cur) => {
           if (!cur) return cur;
           return next.find((g) => g.id === cur.id) ?? cur;
@@ -1094,11 +1116,17 @@ export default function ConsoleShell({
         return;
       }
       setGames(result.games);
-      if (result.foldersScanned === 0) {
+      const pruned = result.pruned ?? 0;
+      const rematched = result.rematched ?? 0;
+      if (result.foldersScanned === 0 && pruned === 0) {
         setHint("No watched folders — Add games first");
-      } else if (result.added > 0) {
+      } else if (result.added > 0 || pruned > 0 || rematched > 0) {
+        const parts: string[] = [];
+        if (result.added > 0) parts.push(`+${result.added}`);
+        if (rematched > 0) parts.push(`${rematched} relinked`);
+        if (pruned > 0) parts.push(`${pruned} removed`);
         setHint(
-          `Library updated · +${result.added} from ${result.foldersScanned} folder${result.foldersScanned === 1 ? "" : "s"}`,
+          `Library updated · ${parts.join(" · ")} · ${result.foldersScanned} folder${result.foldersScanned === 1 ? "" : "s"}`,
         );
       } else {
         setHint(
