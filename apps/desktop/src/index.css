@@ -1446,18 +1446,22 @@ body,
   box-shadow: 0 0 12px rgba(99, 102, 241, 0.55);
 }
 
-/* Focus = ring only. Active underline stays on .is-active alone
-   (never leave a stuck underline on a previously focused tab). */
+/* Section tabs: underline on .is-active only — never a focus ring/box
+   (pad uses LT/RT; these are excluded from D-pad targets). */
 .friends-bpm-tabs .friends-chat-tab.is-focused,
 .friends-bpm-tabs .friends-chat-tab:focus-visible,
+.friends-bpm-tabs .friends-chat-tab.console-focusable.is-focused,
+.friends-bpm-tabs .friends-chat-tab.console-focusable:focus-visible,
 .friends-chat-tab.is-focused,
-.friends-chat-tab:focus-visible {
+.friends-chat-tab:focus-visible,
+.friends-chat-tab.console-focusable.is-focused,
+.friends-chat-tab.console-focusable:focus-visible {
   outline: none;
   color: var(--console-text);
   background: transparent !important;
-  border-color: transparent;
-  box-shadow: var(--console-focus-ring);
-  transform: none;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
   z-index: 1;
 }
 
@@ -1673,7 +1677,9 @@ body,
 
 .friends-bpm-tabs [data-console-focus].is-focused,
 .friends-bpm-tabs [data-console-focus]:focus-visible {
-  transform: none;
+  transform: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
   z-index: 1;
 }
 

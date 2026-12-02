@@ -504,8 +504,10 @@ export default function ConsoleShell({
     ).filter((el) => {
       if (!isConsoleFocusCandidate(el)) return false;
       // Home / Library / Friends / Profile — LB/RB only; never D-pad/spatial.
+      // Friends section tabs — LT/RT only (same underline-only chrome as primary).
       const focusId = el.getAttribute("data-console-focus") || "";
       if (focusId.startsWith("primary-")) return false;
+      if (focusId.startsWith("friends-tab-")) return false;
       // OSK owns its own gamepad loop — hide shell targets while open.
       if (oskTarget) return false;
       if (systemOpen) {
