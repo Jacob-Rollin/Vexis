@@ -22,17 +22,17 @@ type ReleaseNote = {
 /** Fallback featured notes when `/api/releases/latest` is unreachable. */
 const FEATURED_FALLBACK: ReleaseNote = {
   version: DESKTOP_VERSION,
-  title: "Guide overlay open reliability",
+  title: "Library prunes missing ARCHIVE ROMs",
   summary:
-    "Post-0.2.35 Guide hardening: overlay always shows when paused (fail-closed), and Mario Kart 64 no longer freezes under Guide from PowerShell / focus storms.",
+    "Refresh Games drops orphan Archive shelf rows after you unzip and delete zips, and relinks extracted ROMs so favorites and playtime stay put.",
   groups: [
     {
       label: "Desktop",
       items: [
-        "Atomic Guide open: show first, then pause; fail-closed unpause if show fails",
-        "Steal/ensure while open = light reassert (no bounce / double-toggle storm)",
-        "Coalesced stealer bursts + slower watchdog; throttled focus PowerShell",
-        "Shorter focus burst + blur debounce — N64 Guide no longer lags/freezes",
+        "Scan/rescan/folder-watch prune library rows whose filePath is gone",
+        "Archive → extracted ROM rematch keeps the same id (favorites / playtime)",
+        "ARCHIVE filter counts update after prune; duplicate Archive rows drop when a real ROM exists",
+        "Cloud favorites re-sync console_system after Archive rematch",
       ],
     },
     {
