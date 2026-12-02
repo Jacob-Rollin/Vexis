@@ -39,7 +39,6 @@ import {
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
 import { useUpdatePromptBlocksPad } from "./lib/updatePromptPad";
-import { toggleFavoriteAndSync } from "./lib/favorites";
 import {
   medalIdsForPlayStats,
   recordPlaySession,
@@ -49,7 +48,6 @@ import { notifyFriendshipAccepted } from "./lib/notifications";
 import { syncGameArtToCloud, syncPlayedToCloud } from "./lib/userGamesSync";
 import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
-import { gameDisplayTitle } from "./lib/libraryDisplay";
 
 function romBasename(filePath: string): string {
   const parts = filePath.replace(/\\/g, "/").split("/");
@@ -986,13 +984,15 @@ export default function ConsoleShell({
           void window.retroConsole?.overlay?.show?.();
           return;
         }
-        // Ignore reclaim-driven opens while Play is in flight.
-        openSystemMenu();
+        // Main reclaim / Start+Select / Ctrl+Shift+G → Guide flyout (ensure),
+        // never the System power modal (that was the Guide→System leak).
+        if (busyRef.current) return;
+        openGuideMenu();
         return;
       }
       if (payload.type === "exited") {
         setEmulatorRunning(false);
-        // End lobby + clear in_game; restore System menu after clearPresence.
+        // End lobby + clear in_game; restore Guide flyout after clearPresence.
         void (async () => {
           await clearPresenceRef.current({ hint: null });
           setHint(
@@ -1001,7 +1001,7 @@ export default function ConsoleShell({
               : `Left ${payload.title}`,
           );
           if (payload.openGuide || payload.reason === "guide") {
-            openSystemMenu({ force: true });
+            openGuideMenu();
           }
         })();
       }
@@ -1009,7 +1009,7 @@ export default function ConsoleShell({
     return () => {
       unsub?.();
     };
-  }, [openSystemMenu]);
+  }, [openGuideMenu]);
 
   const goNav = useCallback((id: NavId) => {
     setNav(id);
@@ -1255,32 +1255,6 @@ export default function ConsoleShell({
     friendsFocusCtx !== "options" &&
     friendsFocusCtx !== "quickchat";
 
-  /** Game under pad focus for Home/Details Y Favorite + X Host Co-Op. */
-  function resolvePadContextGame(): LocalGame | null {
-    if (selected) return selected;
-    const focused = focusTargets.find((x) =>
-      Boolean(x.element?.classList.contains("is-focused")),
-    );
-    const id = focused?.id ?? "";
-    const tileMatch = /^(?:home-recent|home-feat|library-card)-(.+)$/.exec(id);
-    if (tileMatch?.[1]) {
-      return games.find((g) => g.id === tileMatch[1]) ?? null;
-    }
-    const heroCta =
-      id === "home-resume" ||
-      id === "home-open-detail" ||
-      id === "home-host-coop" ||
-      id === "";
-    if (!heroCta) return null;
-    const visible = dedupeBinWhenCueExists(games);
-    const recent = [...visible]
-      .filter((g) => g.lastPlayedAt)
-      .sort((a, b) =>
-        (b.lastPlayedAt ?? "").localeCompare(a.lastPlayedAt ?? ""),
-      );
-    return recent[0] ?? visible[0] ?? null;
-  }
-
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
     enabled: !overlaysBlockPad,
@@ -1316,7 +1290,7 @@ export default function ConsoleShell({
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on
-      // the game — don't let held A activate Back, Favorite, or the System rail.
+      // the game — don't let held A activate Back or other chrome.
       if (busy && !systemOpen && t.id !== "detail-back" && t.id !== "detail-play") {
         return false;
       }
@@ -1459,6 +1433,7 @@ export default function ConsoleShell({
         return;
       }
       if (systemOpen) {
+        // Guide while System is up → close power modal (back to page).
         playUiSfx("guideClose");
         closeSystemMenu();
         return;
@@ -1467,8 +1442,9 @@ export default function ConsoleShell({
         closeGuideMenu();
         return;
       }
-      // Y / Guide opens the flyout over the current page — never jump Home
-      // or tear down Friends / Profile / Library underneath.
+      // Guide / Y / Start+Select → left Menu flyout over the current page.
+      // Never jump Home or tear down Friends / Profile / Library underneath.
+      // Never auto-open System — that is a Menu item (Y Menu → System).
       openGuideMenu();
     },
     onShoulderLeft: () => {
@@ -1552,20 +1528,8 @@ export default function ConsoleShell({
       }
       if (busy) return;
 
-      // Home / Details: X Host Co-Op for the contextual game when allowlisted.
-      const hostGame = resolvePadContextGame();
-      if (
-        hostGame &&
-        (nav === "home" || selected) &&
-        !friendsPageActive &&
-        isNetplayAllowlistedSystem(hostGame.consoleSystem)
-      ) {
-        void playGame(hostGame, { hostNetplay: true });
-        setHint(`Hosting ${gameDisplayTitle(hostGame.title)}`);
-        return;
-      }
-
-      // Otherwise X mirrors A on focused content (covers, CTAs, forms).
+      // X mirrors A on focused content (covers, CTAs, forms).
+      // Host Party stays on Game Details as an on-screen CTA — not a Home pad chord.
       const t = focusTargets.find((x) =>
         Boolean(x.element?.classList.contains("is-focused")),
       );
@@ -1580,51 +1544,24 @@ export default function ConsoleShell({
         el.click();
       }
     },
-    // Y Favorite on Home/Details, Sort on Library. Elsewhere leave undefined
-    // so Y keeps living-room Guide fallback when OS hides buttons[16].
-    onFaceNorth:
-      libraryActive ||
-      ((nav === "home" || Boolean(selected)) &&
-        !friendsPageActive &&
-        !wizardOpen &&
-        !oskTarget &&
-        !systemOpen &&
-        !settingsOpen &&
-        !guideMenuOpen &&
-        !peerProfile)
-        ? () => {
-            if (libraryActive) {
-              const next = nextLibrarySort(librarySortMode);
-              setLibrarySortMode(next);
-              setHint(
-                `Sort · ${
-                  next === "title"
-                    ? "Title A–Z"
-                    : next === "recent"
-                      ? "Recently played"
-                      : "System"
-                }`,
-              );
-              return;
-            }
-            const favGame = resolvePadContextGame();
-            if (!favGame) return;
-            void (async () => {
-              const next = await toggleFavoriteAndSync(
-                getAppwrite(),
-                session.user.$id,
-                favGame,
-              );
-              const on = next.includes(favGame.id);
-              setHint(
-                on
-                  ? `Favorited ${gameDisplayTitle(favGame.title)}`
-                  : `Removed favorite · ${gameDisplayTitle(favGame.title)}`,
-              );
-              if (next.length >= 5) awardMedal("sys_favorites_5");
-            })();
-          }
-        : undefined,
+    // Library Sort owns Y. Everywhere else leave undefined so Y / △ falls
+    // through to Guide (left Menu flyout) — living-room fallback when OS
+    // hides buttons[16]. Favorite stays on Game Details as an on-screen CTA.
+    onFaceNorth: libraryActive
+      ? () => {
+          const next = nextLibrarySort(librarySortMode);
+          setLibrarySortMode(next);
+          setHint(
+            `Sort · ${
+              next === "title"
+                ? "Title A–Z"
+                : next === "recent"
+                  ? "Recently played"
+                  : "System"
+            }`,
+          );
+        }
+      : undefined,
   });
 
   const promptScreen = ((): PromptScreen => {
@@ -1644,25 +1581,6 @@ export default function ConsoleShell({
     if (nav === "chat") return "chat";
     if (nav === "account") return "account";
     return "home";
-  })();
-
-  const hostCoOpPromptAvailable = ((): boolean => {
-    if (promptScreen === "detail") {
-      return Boolean(
-        selected && isNetplayAllowlistedSystem(selected.consoleSystem),
-      );
-    }
-    if (promptScreen !== "home") return false;
-    const visible = dedupeBinWhenCueExists(games);
-    const recent = [...visible]
-      .filter((g) => g.lastPlayedAt)
-      .sort((a, b) =>
-        (b.lastPlayedAt ?? "").localeCompare(a.lastPlayedAt ?? ""),
-      );
-    const continueGame = recent[0] ?? visible[0] ?? null;
-    return Boolean(
-      continueGame && isNetplayAllowlistedSystem(continueGame.consoleSystem),
-    );
   })();
 
   async function addFiles() {
@@ -2120,9 +2038,6 @@ export default function ConsoleShell({
               games={games}
               onOpenGame={openGame}
               onPlayGame={(g) => void playGame(g)}
-              onHostCoOp={(g) =>
-                void playGame(g, { hostNetplay: true })
-              }
               onAddFolder={() => void addFolder()}
               onGoLibrary={() => goNav("library")}
               onOpenSetup={() => setWizardOpen(true)}
@@ -2292,7 +2207,6 @@ export default function ConsoleShell({
         padFamily={gamepad.padFamily}
         status={hint}
         hidden={Boolean(wizardOpen)}
-        hostCoOpAvailable={hostCoOpPromptAvailable}
       />
 
       <SettingsScreen

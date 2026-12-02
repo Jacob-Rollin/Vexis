@@ -98,7 +98,8 @@ export async function getRetroArchStatus(
  * Always claims overlay pause ownership while the Guide UI is up so Resume
  * unpauses — even if RA was already PAUSED (e.g. Quick Menu side-effect from
  * a residual bind, or a prior user pause). Steam-like: dismiss Guide → play.
- * Menu dual-open is prevented by unbinding menu_toggle in session appendconfig.
+ * Menu dual-open is prevented by unbinding menu_toggle + menu_enable=false
+ * in session appendconfig.
  */
 export async function pauseRetroArchForOverlay(): Promise<boolean> {
   const status = await getRetroArchStatus();
@@ -119,11 +120,20 @@ export async function pauseRetroArchForOverlay(): Promise<boolean> {
   return true;
 }
 
-/** Unpause only if the overlay claimed pause ownership. */
+/**
+ * Unpause only if the overlay claimed pause ownership.
+ * Ensures Resume lands on the game (PLAYING), not a stuck pause under a
+ * residual Quick Menu — session cfg nulls menu; NCI unpause is the latch.
+ */
 export async function resumeRetroArchAfterOverlay(): Promise<void> {
   if (!pausedByOverlay) return;
   const status = await getRetroArchStatus();
   if (status === "PAUSED" || status === "UNKNOWN") {
+    await sendRetroArchCommand("PAUSE_TOGGLE");
+  }
+  // If still paused (menu/driver race), toggle once more toward PLAYING.
+  const after = await getRetroArchStatus();
+  if (after === "PAUSED") {
     await sendRetroArchCommand("PAUSE_TOGGLE");
   }
   pausedByOverlay = false;

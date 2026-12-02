@@ -47,6 +47,8 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /input_menu_toggle_btn = "nul"/);
     assert.match(body, /input_menu_toggle_gamepad_combo = "0"/);
     assert.match(body, /input_quit_gamepad_combo = "0"/);
+    assert.match(body, /menu_enable = "false"/);
+    assert.match(body, /desktop_menu_enable = "false"/);
   });
 
   it("scopes savefile/savestate dirs per Vexis user when provided", () => {
