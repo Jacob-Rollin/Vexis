@@ -1532,6 +1532,17 @@ export default function ConsoleShell({
     onFaceWest: () => {
       if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
         return;
+      // Chat context: X Invites the selected peer to Co-Op.
+      if (friendsPageActive && friendsFocusCtx === "chat") {
+        const inviteBtn = document.querySelector<HTMLButtonElement>(
+          '[data-console-focus="friends-chat-invite-header"]',
+        );
+        if (inviteBtn && !inviteBtn.disabled) {
+          inviteBtn.click();
+          setHint("Invite to Co-Op");
+          return;
+        }
+      }
       if (friendsPageActive && friendsFocusCtx === "list" && friendsPanelTab === "friends") {
         // X / □ opens Options popup (same as A) when a friend row is focused.
         const focused = document.querySelector<HTMLElement>(
@@ -1565,9 +1576,8 @@ export default function ConsoleShell({
         el.click();
       }
     },
-    // Library Sort owns Y. Everywhere else leave undefined so Y / △ falls
-    // through to Guide (left Menu flyout) — living-room fallback when OS
-    // hides buttons[16]. Favorite stays on Game Details as an on-screen CTA.
+    // Library Sort owns Y. Friends chat: Y jumps to Quick Reply pills.
+    // Elsewhere leave undefined so Y / △ falls through to Guide (Menu).
     onFaceNorth: libraryActive
       ? () => {
           const next = nextLibrarySort(librarySortMode);
@@ -1582,7 +1592,17 @@ export default function ConsoleShell({
             }`,
           );
         }
-      : undefined,
+      : friendsPageActive && friendsFocusCtx === "chat"
+        ? () => {
+            const firstQuick = document.querySelector<HTMLElement>(
+              '[data-console-focus="friends-chat-quick-0"]',
+            );
+            if (firstQuick) {
+              firstQuick.focus();
+              setHint("Quick Reply");
+            }
+          }
+        : undefined,
   });
 
   const promptScreen = ((): PromptScreen => {

@@ -104,3 +104,59 @@ export function shouldShowChatStamp(
   if (Number.isNaN(a) || Number.isNaN(b)) return true;
   return b - a >= CHAT_STAMP_GAP_MS;
 }
+
+function startOfLocalDay(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+/**
+ * Centered console divider between clusters — new local day or ≥5m gap
+ * (Xbox Party / Discord style). First message always opens a divider.
+ */
+export function shouldShowChatDivider(
+  createdAt: string | null | undefined,
+  prevCreatedAt: string | null | undefined,
+): boolean {
+  if (!createdAt) return false;
+  if (!prevCreatedAt) return true;
+  const cur = Date.parse(createdAt);
+  const prev = Date.parse(prevCreatedAt);
+  if (Number.isNaN(cur) || Number.isNaN(prev)) return true;
+  if (startOfLocalDay(cur) !== startOfLocalDay(prev)) return true;
+  return cur - prev >= CHAT_STAMP_GAP_MS;
+}
+
+/**
+ * Pill label for a chat time divider — clock today, weekday+time within a
+ * week, short date otherwise.
+ */
+export function formatChatDivider(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const d = new Date(t);
+  const now = new Date();
+  const dayDiff = Math.round(
+    (startOfLocalDay(now.getTime()) - startOfLocalDay(t)) / 86_400_000,
+  );
+  try {
+    const clock = d.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    if (dayDiff <= 0) return clock;
+    if (dayDiff === 1) return `Yesterday · ${clock}`;
+    if (dayDiff < 7) {
+      const weekday = d.toLocaleDateString(undefined, { weekday: "short" });
+      return `${weekday} · ${clock}`;
+    }
+    const date = d.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    });
+    return `${date} · ${clock}`;
+  } catch {
+    return formatChatStamp(iso);
+  }
+}
