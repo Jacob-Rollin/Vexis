@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  DEFAULT_GAME_METADATA_WORKER_ORIGIN,
+  raProgressUrl,
+  type RaProgressResponse,
+} from "@retro-gaming/shared";
 import { formatBytes, formatRelative } from "../lib/format";
+import { isFavorite } from "../lib/favorites";
 import {
   dedupeBinWhenCueExists,
   displayConsoleSystem,
@@ -17,6 +23,7 @@ type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  raGameId?: number | null;
 };
 
 type SortMode = "title" | "recent" | "system";
@@ -25,6 +32,9 @@ export type LibraryFilterId = "all" | "recent" | string;
 
 type Props = {
   games: LocalGame[];
+  userId?: string;
+  /** Linked profiles.ra_username — enables game-specific medal progress. */
+  raUsername?: string | null;
   onOpenGame: (game: LocalGame) => void;
   /** Rescan watched folders — no Explorer. */
   onRefreshGames: () => void;
@@ -37,16 +47,14 @@ type Props = {
   /** Controlled sort (shell Y). */
   sortMode?: SortMode;
   onSortModeChange?: (mode: SortMode) => void;
-  medalsUnlocked?: number;
-  medalsTotal?: number;
 };
 
 const SORT_CYCLE: SortMode[] = ["title", "recent", "system"];
 
 const SORT_LABEL: Record<SortMode, string> = {
-  title: "Title A–Z",
-  recent: "Recently played",
-  system: "System",
+  title: "Title A-Z",
+  recent: "Recently Played",
+  system: "Console System",
 };
 
 export function nextLibrarySort(mode: SortMode): SortMode {
@@ -92,6 +100,8 @@ export function cycleLibraryFilter(
 
 export default function LibraryScreen({
   games,
+  userId = "",
+  raUsername = null,
   onOpenGame,
   onRefreshGames,
   onAddFolder,
@@ -101,13 +111,14 @@ export default function LibraryScreen({
   onFilterIdChange,
   sortMode: sortModeProp,
   onSortModeChange,
-  medalsUnlocked = 0,
-  medalsTotal = 0,
 }: Props) {
   const [filterInternal, setFilterInternal] = useState<LibraryFilterId>("all");
   const [sortInternal, setSortInternal] = useState<SortMode>("title");
   const [query, setQuery] = useState("");
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
+  const addWrapRef = useRef<HTMLDivElement | null>(null);
 
   const filterId = filterIdProp ?? filterInternal;
   const sortMode = sortModeProp ?? sortInternal;
@@ -138,6 +149,24 @@ export default function LibraryScreen({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- heal stale system tab only
   }, [tabs, filterId]);
+
+  useEffect(() => {
+    if (!addMenuOpen) return;
+    function onDocPointer(e: MouseEvent) {
+      if (!addWrapRef.current?.contains(e.target as Node)) {
+        setAddMenuOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setAddMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onDocPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [addMenuOpen]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -181,12 +210,43 @@ export default function LibraryScreen({
 
   const ambientCover = highlighted?.coverArtUrl ?? null;
 
-  const medalProgress =
-    medalsTotal > 0
-      ? `${medalsUnlocked}/${medalsTotal}`
-      : medalsUnlocked > 0
-        ? String(medalsUnlocked)
-        : "—";
+  // Game-specific RA medals for the status strip — never OS catalog totals.
+  useEffect(() => {
+    const user = (raUsername || "").trim();
+    const raId = highlighted?.raGameId;
+    if (!user || raId == null || raId <= 0) {
+      setRaProgress(null);
+      return;
+    }
+    let cancelled = false;
+    const url = raProgressUrl(DEFAULT_GAME_METADATA_WORKER_ORIGIN, {
+      username: user,
+      raGameId: raId,
+    });
+    void (async () => {
+      try {
+        const res = await fetch(url, {
+          headers: { Accept: "application/json" },
+        });
+        if (!res.ok) {
+          if (!cancelled) setRaProgress(null);
+          return;
+        }
+        const data = (await res.json()) as RaProgressResponse;
+        if (!cancelled) setRaProgress(data);
+      } catch {
+        if (!cancelled) setRaProgress(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [raUsername, highlighted?.id, highlighted?.raGameId]);
+
+  const gameMedalLabel =
+    raProgress && raProgress.numAchievements > 0
+      ? `${raProgress.numAwarded}/${raProgress.numAchievements}`
+      : "—";
 
   return (
     <div className="library-bpm screen-pad animate-fade-up">
@@ -226,35 +286,66 @@ export default function LibraryScreen({
             </label>
             <button
               type="button"
-              className="console-ghost-btn console-focusable"
+              className="library-icon-btn console-focusable"
               data-console-focus="library-refresh-games"
               tabIndex={0}
               onClick={onRefreshGames}
               disabled={busy}
               title="Rescan watched folders for new ROMs"
+              aria-label="Refresh games"
             >
-              Refresh games
+              <RefreshIcon />
             </button>
-            <button
-              type="button"
-              className="console-cta console-focusable"
-              data-console-focus="library-add-games"
-              tabIndex={0}
-              onClick={onAddFolder}
-              disabled={busy}
-            >
-              Add games
-            </button>
-            <button
-              type="button"
-              className="console-ghost-btn console-focusable"
-              data-console-focus="library-add-files"
-              tabIndex={0}
-              onClick={onAddFiles}
-              disabled={busy}
-            >
-              Add files
-            </button>
+            <div className="library-add-wrap" ref={addWrapRef}>
+              <button
+                type="button"
+                className="console-cta console-focusable"
+                data-console-focus="library-add-games"
+                tabIndex={0}
+                aria-haspopup="menu"
+                aria-expanded={addMenuOpen}
+                onClick={() => setAddMenuOpen((o) => !o)}
+                disabled={busy}
+              >
+                Add Games
+              </button>
+              {addMenuOpen ? (
+                <div
+                  className="library-add-menu"
+                  role="menu"
+                  aria-label="Add games options"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="library-add-menu-item console-focusable"
+                    data-console-focus="library-add-folder"
+                    tabIndex={0}
+                    disabled={busy}
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      onAddFolder();
+                    }}
+                  >
+                    Add folder
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="library-add-menu-item console-focusable"
+                    data-console-focus="library-add-files"
+                    tabIndex={0}
+                    disabled={busy}
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      onAddFiles();
+                    }}
+                  >
+                    Add files
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -304,46 +395,49 @@ export default function LibraryScreen({
           </p>
         </div>
 
-        {filtered.length === 0 ? (
-          <div className="console-empty">
-            <p className="font-display text-lg">
-              {filterId === "recent" ? "Nothing played yet" : "No matches"}
-            </p>
-            <p className="mt-2 text-sm text-console-muted">
-              {visibleGames.length === 0
-                ? "Drop ROMs into a watched folder, then Refresh games — or Add games here."
-                : filterId === "recent"
-                  ? "Play a title to populate Recently played."
-                  : "Try another search or system filter."}
-            </p>
-            {visibleGames.length === 0 ? (
-              <button
-                type="button"
-                className="console-ghost-btn console-focusable mt-4"
-                data-console-focus="library-refresh-empty"
-                tabIndex={0}
-                onClick={onRefreshGames}
-                disabled={busy}
-              >
-                Refresh games
-              </button>
-            ) : null}
-          </div>
-        ) : (
-          <div className="library-grid is-bpm is-xbox-covers is-dense">
-            {filtered.map((game) => (
-              <LibraryCard
-                key={game.id}
-                game={game}
-                onOpenGame={onOpenGame}
-                onFocusGame={setFocusedId}
-              />
-            ))}
-          </div>
-        )}
+        <div className="library-grid-scroll">
+          {filtered.length === 0 ? (
+            <div className="console-empty">
+              <p className="font-display text-lg">
+                {filterId === "recent" ? "Nothing played yet" : "No matches"}
+              </p>
+              <p className="mt-2 text-sm text-console-muted">
+                {visibleGames.length === 0
+                  ? "Drop ROMs into a watched folder, then Refresh — or Add Games here."
+                  : filterId === "recent"
+                    ? "Play a title to populate Recently Played."
+                    : "Try another search or system filter."}
+              </p>
+              {visibleGames.length === 0 ? (
+                <button
+                  type="button"
+                  className="console-ghost-btn console-focusable mt-4"
+                  data-console-focus="library-refresh-empty"
+                  tabIndex={0}
+                  onClick={onRefreshGames}
+                  disabled={busy}
+                >
+                  Refresh
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <div className="library-grid is-bpm is-xbox-covers">
+              {filtered.map((game) => (
+                <LibraryCard
+                  key={game.id}
+                  game={game}
+                  favorited={Boolean(userId && isFavorite(userId, game.id))}
+                  onOpenGame={onOpenGame}
+                  onFocusGame={setFocusedId}
+                />
+              ))}
+            </div>
+          )}
+        </div>
 
         {highlighted ? (
-          <aside className="library-meta-strip is-glass" aria-live="polite">
+          <aside className="library-meta-strip is-glass is-docked" aria-live="polite">
             <div className="library-meta-strip-copy is-status-bar">
               <p className="library-meta-strip-title">
                 {displayConsoleSystem(highlighted)}
@@ -352,12 +446,12 @@ export default function LibraryScreen({
               </p>
               <dl className="library-meta-strip-facts">
                 <div>
-                  <dt>Last played</dt>
+                  <dt>Last Played</dt>
                   <dd>{formatRelative(highlighted.lastPlayedAt)}</dd>
                 </div>
                 <div>
-                  <dt>Medal</dt>
-                  <dd>{medalProgress}</dd>
+                  <dt>Medals</dt>
+                  <dd>{gameMedalLabel}</dd>
                 </div>
               </dl>
             </div>
@@ -368,12 +462,33 @@ export default function LibraryScreen({
   );
 }
 
+function RefreshIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <polyline points="21 3 21 9 15 9" />
+    </svg>
+  );
+}
+
 function LibraryCard({
   game,
+  favorited,
   onOpenGame,
   onFocusGame,
 }: {
   game: LocalGame;
+  favorited: boolean;
   onOpenGame: (game: LocalGame) => void;
   onFocusGame: (id: string) => void;
 }) {
@@ -406,6 +521,11 @@ function LibraryCard({
         ) : (
           <span className="library-card-badge">{game.extension}</span>
         )}
+        {favorited ? (
+          <span className="library-card-favorite" title="Favorite">
+            ★
+          </span>
+        ) : null}
       </span>
       <span className="library-card-body is-compact">
         <span className="library-card-title">

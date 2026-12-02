@@ -114,14 +114,17 @@ export function enqueueMissingScrapes(limit = 64): void {
     const needsCover = g.customCoverOverride
       ? false
       : !g.coverArtUrl || !publicCover;
+    const shotCount = Array.isArray(g.screenshotUrls)
+      ? g.screenshotUrls.filter((u) => typeof u === "string" && u.trim()).length
+      : 0;
     const needs =
       needsCover ||
       !g.bannerArtUrl ||
       !publicBanner ||
       g.raGameId == null ||
       !g.contentMd5 ||
-      (!g.developer && !g.publisher && !g.description);
-    // Screenshots are best-effort Worker enrichment — do not block the queue.
+      (!g.developer && !g.publisher && !g.description) ||
+      shotCount < 1;
     if (!needs) continue;
     enqueueGameScrape(g.id);
     n += 1;

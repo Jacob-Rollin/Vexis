@@ -22,18 +22,18 @@ type ReleaseNote = {
 /** Fallback featured notes when `/api/releases/latest` is unreachable. */
 const FEATURED_FALLBACK: ReleaseNote = {
   version: DESKTOP_VERSION,
-  title: "Console polish + Game Details hub",
+  title: "Screenshots, Friends chat, Library & Profile",
   summary:
-    "Update-dialog pad isolation, Friends chrome/chat stamps, Guide Menu without System leak, Home/Library/Profile cleanup, and a PS5/Xbox-style Game Details hub.",
+    "Game Details screenshots through CSP, Guide isolation from Steam/RA menus, focus-driven Home banner, Xbox/PS5 Friends chat, Library My games layout, and gamer-card Profile.",
   groups: [
     {
       label: "Desktop",
       items: [
-        "Update toast owns pad focus on Who’s Playing / Auth / Friends",
-        "Friends LB/RB rings + chat scroll/stamps; RA link stays Linked",
-        "Guide opens Menu only; Steam/BPM + RA Quick Menu stay out of Resume",
-        "Console cleanup: Profile hub, cover contain-over-blur, hero meta",
-        "Game Details hub: Ready to Launch, screenshots, Medals CTA",
+        "Game Details screenshots (RA/Libretro CSP) + Friends underline tabs",
+        "In-game Guide isolated from Steam BPM and RA Quick Menu",
+        "Focus-driven Home banner + equal Details CTAs",
+        "Friends chat: clustered bubbles, rich header, quick replies",
+        "Library My games console layout + Xbox/PS5 Profile gamer card",
       ],
     },
     {

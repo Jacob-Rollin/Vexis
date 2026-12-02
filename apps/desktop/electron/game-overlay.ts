@@ -9,7 +9,10 @@
 
 import { BrowserWindow, screen, app } from "electron";
 import path from "node:path";
-import { forceForegroundWindow } from "./overlay-focus";
+import {
+  forceForegroundWindow,
+  hwndFromNativeHandle,
+} from "./overlay-focus";
 import {
   pickDisplayBoundsForGameWindow,
   type Rect,
@@ -39,6 +42,8 @@ export type GameOverlayController = {
   updateState: (state: Partial<GameOverlayState>) => void;
   getState: () => GameOverlayState | null;
   getWindow: () => BrowserWindow | null;
+  /** Native HWND as decimal string (Win32) for stealer-dismiss refocus. */
+  getHwnd: () => string | null;
   dispose: () => void;
 };
 
@@ -295,6 +300,16 @@ export function createGameOverlayController(options: {
 
     getWindow() {
       return win && !win.isDestroyed() ? win : null;
+    },
+
+    getHwnd() {
+      const w = win && !win.isDestroyed() ? win : null;
+      if (!w) return null;
+      try {
+        return hwndFromNativeHandle(w.getNativeWindowHandle());
+      } catch {
+        return null;
+      }
     },
 
     dispose() {

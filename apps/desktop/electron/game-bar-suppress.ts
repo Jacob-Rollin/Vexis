@@ -1,18 +1,26 @@
 /**
- * Suppress Windows Xbox Game Bar / System capture while Vexis owns Guide.
+ * Suppress Windows Xbox Game Bar + Steam Guide stealers while Vexis owns Guide.
  *
- * `UseNexusForGameBarEnabled=0` maps to Settings → Gaming → Game Bar →
- * "Allow your controller to open Game Bar". Without this, Guide opens Vexis
- * then Game Bar steals focus and the pad dies.
+ * Layers:
+ * 1. `UseNexusForGameBarEnabled=0` — Settings → Gaming → Game Bar →
+ *    "Allow your controller to open Game Bar".
+ * 2. `bUseXboxGuideButton=0` under `HKCU\Software\Valve\Steam` — best-effort
+ *    stop Steam from treating Guide as "open Big Picture" (same chord Vexis uses).
+ * 3. Dismiss bursts — WM_CLOSE Game Bar hosts; minimize Steam BPM / overlay
+ *    windows that still spawn, then optionally re-focus the Vexis overlay HWND
+ *    so minimize does not hand OS focus to RetroArch under the overlay.
  *
  * Registry writes are best-effort HKCU only (no admin). Non-Windows → no-op.
- * Previous value is restored when ownership turns off or the app quits.
+ * Prior values are restored when ownership turns off or the app quits.
  */
 
 import { spawn } from "node:child_process";
 
 const GAME_BAR_KEY = "HKCU\\Software\\Microsoft\\GameBar";
 const NEXUS_VALUE = "UseNexusForGameBarEnabled";
+
+const STEAM_KEY = "HKCU\\Software\\Valve\\Steam";
+const STEAM_GUIDE_VALUE = "bUseXboxGuideButton";
 
 export type NexusRestore = {
   /** Prior DWORD, or null if the value was absent. */
@@ -21,7 +29,13 @@ export type NexusRestore = {
   applied: boolean;
 };
 
+export type SteamGuideRestore = {
+  previous: number | null;
+  applied: boolean;
+};
+
 let restoreState: NexusRestore | null = null;
+let steamGuideRestore: SteamGuideRestore | null = null;
 
 function runReg(args: string[]): Promise<{ code: number; stdout: string }> {
   return new Promise((resolve) => {
@@ -43,32 +57,39 @@ function runReg(args: string[]): Promise<{ code: number; stdout: string }> {
   });
 }
 
-/** Parse `reg query` DWORD output → number, or null if missing. */
-export function parseRegDword(stdout: string): number | null {
-  const match = /UseNexusForGameBarEnabled\s+REG_DWORD\s+0x([0-9a-fA-F]+)/i.exec(
-    stdout,
-  );
+/** Parse `reg query` DWORD for a named value → number, or null if missing. */
+export function parseRegDword(
+  stdout: string,
+  valueName = NEXUS_VALUE,
+): number | null {
+  const escaped = valueName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(
+    `${escaped}\\s+REG_DWORD\\s+0x([0-9a-fA-F]+)`,
+    "i",
+  ).exec(stdout);
   if (!match?.[1]) return null;
   return Number.parseInt(match[1], 16);
 }
 
-async function queryNexus(): Promise<number | null> {
-  const { code, stdout } = await runReg([
-    "query",
-    GAME_BAR_KEY,
-    "/v",
-    NEXUS_VALUE,
-  ]);
+async function queryDword(
+  key: string,
+  valueName: string,
+): Promise<number | null> {
+  const { code, stdout } = await runReg(["query", key, "/v", valueName]);
   if (code !== 0) return null;
-  return parseRegDword(stdout);
+  return parseRegDword(stdout, valueName);
 }
 
-async function writeNexus(value: number): Promise<boolean> {
+async function writeDword(
+  key: string,
+  valueName: string,
+  value: number,
+): Promise<boolean> {
   const { code } = await runReg([
     "add",
-    GAME_BAR_KEY,
+    key,
     "/v",
-    NEXUS_VALUE,
+    valueName,
     "/t",
     "REG_DWORD",
     "/d",
@@ -78,14 +99,8 @@ async function writeNexus(value: number): Promise<boolean> {
   return code === 0;
 }
 
-async function deleteNexus(): Promise<boolean> {
-  const { code } = await runReg([
-    "delete",
-    GAME_BAR_KEY,
-    "/v",
-    NEXUS_VALUE,
-    "/f",
-  ]);
+async function deleteDword(key: string, valueName: string): Promise<boolean> {
+  const { code } = await runReg(["delete", key, "/v", valueName, "/f"]);
   return code === 0;
 }
 
@@ -99,7 +114,7 @@ export async function applyGameBarNexusSuppress(): Promise<NexusRestore> {
   }
   if (restoreState?.applied) return restoreState;
 
-  const previous = await queryNexus();
+  const previous = await queryDword(GAME_BAR_KEY, NEXUS_VALUE);
   // Already disabled — still mark applied so we don't clobber on restore
   // if the user had it off already (restore keeps 0 / absent).
   if (previous === 0) {
@@ -107,7 +122,7 @@ export async function applyGameBarNexusSuppress(): Promise<NexusRestore> {
     return restoreState;
   }
 
-  const ok = await writeNexus(0);
+  const ok = await writeDword(GAME_BAR_KEY, NEXUS_VALUE, 0);
   restoreState = { previous, applied: ok };
   return restoreState;
 }
@@ -120,10 +135,59 @@ export async function restoreGameBarNexusSuppress(): Promise<void> {
   if (!state?.applied) return;
 
   if (state.previous == null) {
-    await deleteNexus();
+    await deleteDword(GAME_BAR_KEY, NEXUS_VALUE);
     return;
   }
-  await writeNexus(state.previous);
+  await writeDword(GAME_BAR_KEY, NEXUS_VALUE, state.previous);
+}
+
+/**
+ * While Vexis owns Guide: best-effort disable Steam's Xbox Guide → Big Picture
+ * hook (`bUseXboxGuideButton=0`). Idempotent; restores prior value on exit.
+ * Steam may need a moment to notice — dismiss burst remains the reactive path.
+ */
+export async function applySteamGuideSuppress(): Promise<SteamGuideRestore> {
+  if (process.platform !== "win32") {
+    return { previous: null, applied: false };
+  }
+  if (steamGuideRestore?.applied) return steamGuideRestore;
+
+  const previous = await queryDword(STEAM_KEY, STEAM_GUIDE_VALUE);
+  if (previous === 0) {
+    steamGuideRestore = { previous: 0, applied: true };
+    return steamGuideRestore;
+  }
+
+  const ok = await writeDword(STEAM_KEY, STEAM_GUIDE_VALUE, 0);
+  steamGuideRestore = { previous, applied: ok };
+  return steamGuideRestore;
+}
+
+/** Restore Steam's prior Guide→BPM DWORD (or delete if it was absent). */
+export async function restoreSteamGuideSuppress(): Promise<void> {
+  if (process.platform !== "win32") return;
+  const state = steamGuideRestore;
+  steamGuideRestore = null;
+  if (!state?.applied) return;
+
+  if (state.previous == null) {
+    await deleteDword(STEAM_KEY, STEAM_GUIDE_VALUE);
+    return;
+  }
+  await writeDword(STEAM_KEY, STEAM_GUIDE_VALUE, state.previous);
+}
+
+/** Apply both Game Bar + Steam Guide suppressors for a ownership session. */
+export async function applyOsGuideSuppressors(): Promise<void> {
+  await Promise.all([applyGameBarNexusSuppress(), applySteamGuideSuppress()]);
+}
+
+/** Restore both Game Bar + Steam Guide suppressors. */
+export async function restoreOsGuideSuppressors(): Promise<void> {
+  await Promise.all([
+    restoreGameBarNexusSuppress(),
+    restoreSteamGuideSuppress(),
+  ]);
 }
 
 /**
@@ -195,9 +259,19 @@ public static class VexisGb {
  * Vexis overlay without quitting Steam. Guide still opens BPM when Steam's
  * "Xbox button opens Big Picture" is on — we minimize those windows so RA
  * stays under the overlay and Resume doesn't land on Steam.
+ *
+ * When `refocusHwnd` is set, immediately SetForegroundWindow that HWND after
+ * minimize so Windows does not hand focus to RetroArch under the overlay.
  */
-export function dismissSteamBigPictureWindows(): void {
+export function dismissSteamBigPictureWindows(opts?: {
+  refocusHwnd?: string | null;
+}): void {
   if (process.platform !== "win32") return;
+
+  const refocus =
+    opts?.refocusHwnd && /^\d+$/.test(opts.refocusHwnd)
+      ? opts.refocusHwnd
+      : "";
 
   const script = `
 $ErrorActionPreference = 'SilentlyContinue'
@@ -213,8 +287,14 @@ public static class VexisSteamBp {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lp, int max);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   const int SW_MINIMIZE = 6;
+  const int SW_RESTORE = 9;
+  const int ASFW_ANY = -1;
   static bool LooksLikeBigPicture(string title, int w, int h) {
     var t = title ?? "";
     if (t.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0) return true;
@@ -224,7 +304,7 @@ public static class VexisSteamBp {
       return true;
     return false;
   }
-  public static void MinimizeMatching() {
+  public static void MinimizeMatching(long refocusHwnd) {
     string[] names = new string[] { "steam", "steamwebhelper" };
     EnumWindows((h, _) => {
       if (!IsWindowVisible(h)) return true;
@@ -248,10 +328,17 @@ public static class VexisSteamBp {
       } catch { }
       return true;
     }, IntPtr.Zero);
+    if (refocusHwnd != 0) {
+      IntPtr overlay = new IntPtr(refocusHwnd);
+      AllowSetForegroundWindow(ASFW_ANY);
+      if (IsIconic(overlay)) ShowWindow(overlay, SW_RESTORE);
+      BringWindowToTop(overlay);
+      SetForegroundWindow(overlay);
+    }
   }
 }
 "@
-[VexisSteamBp]::MinimizeMatching()
+[VexisSteamBp]::MinimizeMatching([int64](${refocus || "0"}))
 `;
 
   try {
@@ -273,23 +360,37 @@ public static class VexisSteamBp {
 }
 
 /** Schedule a few dismiss passes — Game Bar often spawns a beat after Guide. */
-export function dismissGameBarBurst(delaysMs: readonly number[] = [0, 80, 220, 500, 1100]): void {
+export function dismissGameBarBurst(
+  delaysMs: readonly number[] = [0, 80, 220, 500, 1100],
+): void {
   for (const ms of delaysMs) {
     setTimeout(() => dismissGameBarWindows(), ms);
   }
 }
 
+export type DismissStealersOptions = {
+  /**
+   * Overlay HWND (decimal string). After each Steam minimize, re-foreground
+   * this window so focus does not fall through to RetroArch.
+   */
+  overlayHwnd?: string | null;
+  delaysMs?: readonly number[];
+};
+
 /**
  * Guide edge while Vexis owns the pad: dismiss Game Bar (WM_CLOSE) and
  * minimize Steam Big Picture so neither sits under / steals from the overlay.
+ * Optionally re-focus the Vexis overlay HWND after each pass.
  */
 export function dismissOsGuideStealersBurst(
-  delaysMs: readonly number[] = [0, 80, 220, 500, 1100, 1800],
+  opts?: DismissStealersOptions,
 ): void {
-  for (const ms of delaysMs) {
+  const delays = opts?.delaysMs ?? [0, 80, 220, 500, 1100, 1800, 2800];
+  const hwnd = opts?.overlayHwnd ?? null;
+  for (const ms of delays) {
     setTimeout(() => {
       dismissGameBarWindows();
-      dismissSteamBigPictureWindows();
+      dismissSteamBigPictureWindows({ refocusHwnd: hwnd });
     }, ms);
   }
 }
@@ -297,4 +398,5 @@ export function dismissOsGuideStealersBurst(
 /** Test helper — clear module restore memory. */
 export function _resetGameBarSuppressForTests(): void {
   restoreState = null;
+  steamGuideRestore = null;
 }

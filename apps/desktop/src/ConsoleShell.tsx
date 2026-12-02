@@ -28,7 +28,6 @@ import {
   updateProfile,
   useGamepadNavigation,
   padHintLabels,
-  SYSTEM_MEDALS_SEED,
   dedupeBinWhenCueExists,
   type AuthSession,
   type GamepadFocusTarget,
@@ -395,6 +394,11 @@ export default function ConsoleShell({
         const needsCover = game.customCoverOverride
           ? false
           : !game.coverArtUrl || !publicCover;
+        const shotCount = Array.isArray(game.screenshotUrls)
+          ? game.screenshotUrls.filter(
+              (u) => typeof u === "string" && u.trim(),
+            ).length
+          : 0;
         const needsScrape =
           needsCover ||
           !game.bannerArtUrl ||
@@ -404,7 +408,8 @@ export default function ConsoleShell({
             !game.publisher &&
             !game.genre &&
             !game.year &&
-            !game.description);
+            !game.description) ||
+          shotCount < 1;
         if (needsScrape) {
           try {
             await window.retroConsole?.library?.queueScrape?.(game.id);
@@ -498,8 +503,10 @@ export default function ConsoleShell({
     ).filter((el) => {
       if (!isConsoleFocusCandidate(el)) return false;
       // Home / Library / Friends / Profile — LB/RB only; never D-pad/spatial.
+      // Friends section tabs — LT/RT only (same underline-only chrome as primary).
       const focusId = el.getAttribute("data-console-focus") || "";
       if (focusId.startsWith("primary-")) return false;
+      if (focusId.startsWith("friends-tab-")) return false;
       // OSK owns its own gamepad loop — hide shell targets while open.
       if (oskTarget) return false;
       if (systemOpen) {
@@ -1524,6 +1531,17 @@ export default function ConsoleShell({
     onFaceWest: () => {
       if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
         return;
+      // Chat context: X Invites the selected peer to Co-Op.
+      if (friendsPageActive && friendsFocusCtx === "chat") {
+        const inviteBtn = document.querySelector<HTMLButtonElement>(
+          '[data-console-focus="friends-chat-invite-header"]',
+        );
+        if (inviteBtn && !inviteBtn.disabled) {
+          inviteBtn.click();
+          setHint("Invite to Co-Op");
+          return;
+        }
+      }
       if (friendsPageActive && friendsFocusCtx === "list" && friendsPanelTab === "friends") {
         // X / □ opens Options popup (same as A) when a friend row is focused.
         const focused = document.querySelector<HTMLElement>(
@@ -1557,9 +1575,8 @@ export default function ConsoleShell({
         el.click();
       }
     },
-    // Library Sort owns Y. Everywhere else leave undefined so Y / △ falls
-    // through to Guide (left Menu flyout) — living-room fallback when OS
-    // hides buttons[16]. Favorite stays on Game Details as an on-screen CTA.
+    // Library Sort owns Y. Friends chat: Y jumps to Quick Reply pills.
+    // Elsewhere leave undefined so Y / △ falls through to Guide (Menu).
     onFaceNorth: libraryActive
       ? () => {
           const next = nextLibrarySort(librarySortMode);
@@ -1567,14 +1584,24 @@ export default function ConsoleShell({
           setHint(
             `Sort · ${
               next === "title"
-                ? "Title A–Z"
+                ? "Title A-Z"
                 : next === "recent"
-                  ? "Recently played"
-                  : "System"
+                  ? "Recently Played"
+                  : "Console System"
             }`,
           );
         }
-      : undefined,
+      : friendsPageActive && friendsFocusCtx === "chat"
+        ? () => {
+            const firstQuick = document.querySelector<HTMLElement>(
+              '[data-console-focus="friends-chat-quick-0"]',
+            );
+            if (firstQuick) {
+              firstQuick.focus();
+              setHint("Quick Reply");
+            }
+          }
+        : undefined,
   });
 
   const promptScreen = ((): PromptScreen => {
@@ -1851,19 +1878,6 @@ export default function ConsoleShell({
   const vxScore = session.profile?.vx_score ?? 0;
   const syncLevel = session.profile?.sync_level ?? 1;
 
-  const unlockedMedalCount = (() => {
-    try {
-      const raw = window.localStorage.getItem(
-        `vexis.medals.unlocked.${session.user.$id}`,
-      );
-      if (!raw) return 0;
-      const parsed = JSON.parse(raw) as string[];
-      return Array.isArray(parsed) ? parsed.length : 0;
-    } catch {
-      return 0;
-    }
-  })();
-
   function awardMedal(medalId: string) {
     medalUnlockRef.current?.(medalId);
   }
@@ -2065,6 +2079,8 @@ export default function ConsoleShell({
           ) : nav === "library" ? (
             <LibraryScreen
               games={games}
+              userId={session.user.$id}
+              raUsername={session.profile?.ra_username ?? null}
               onOpenGame={openGame}
               onRefreshGames={() => void refreshGames()}
               onAddFolder={() => void addFolder()}
@@ -2074,8 +2090,6 @@ export default function ConsoleShell({
               onFilterIdChange={setLibraryFilterId}
               sortMode={librarySortMode}
               onSortModeChange={setLibrarySortMode}
-              medalsUnlocked={unlockedMedalCount}
-              medalsTotal={SYSTEM_MEDALS_SEED.length}
             />
           ) : peerProfile ? (
             <FriendProfileScreen
@@ -2144,6 +2158,7 @@ export default function ConsoleShell({
               session={session}
               onSessionChange={onSessionChange}
               friendsCount={friendsCount}
+              games={games}
               onMedalUnlock={awardMedal}
               onSwitchProfile={onSwitchProfile}
             />

@@ -124,7 +124,13 @@ export default function GameDetailScreen({
   }, [game.screenshotUrls, failedShots]);
   const featureShots = shots.slice(0, 2);
   const railShots = shots;
-  const heroUrl = game.bannerArtUrl || game.coverArtUrl || shots[0] || null;
+  // Soft RA cinematic wash: Title/screenshot preferred, then Named_Titles banner, then cover.
+  const heroUrl =
+    shots[0] ||
+    game.bannerArtUrl ||
+    game.bannerRemoteUrl ||
+    game.coverArtUrl ||
+    null;
   const bannerFallback =
     game.bannerArtUrl || game.bannerRemoteUrl || game.coverArtUrl || null;
 
@@ -348,7 +354,7 @@ export default function GameDetailScreen({
             <div className="game-detail-actions">
               <button
                 type="button"
-                className="console-cta text-lg !px-10 !py-3.5"
+                className="console-cta game-detail-cta"
                 {...focusWhenOpen("detail-play")}
                 onClick={() => {
                   if (busy) return;
@@ -361,7 +367,7 @@ export default function GameDetailScreen({
               {onHostParty ? (
                 <button
                   type="button"
-                  className="console-ghost-btn"
+                  className="console-ghost-btn game-detail-cta"
                   {...focusWhenOpen("detail-host-party")}
                   onClick={() => {
                     if (busy) return;
@@ -375,7 +381,7 @@ export default function GameDetailScreen({
               ) : null}
               <button
                 type="button"
-                className={`console-ghost-btn${favorited ? " is-favorited" : ""}`}
+                className={`console-ghost-btn game-detail-cta${favorited ? " is-favorited" : ""}`}
                 {...focusWhenOpen("detail-favorite")}
                 disabled={!userId}
                 onClick={() => {
@@ -395,7 +401,7 @@ export default function GameDetailScreen({
               </button>
               <button
                 type="button"
-                className="console-ghost-btn"
+                className="console-ghost-btn game-detail-cta"
                 {...focusWhenOpen("detail-cover")}
                 onClick={() => void setCover()}
                 disabled={busy || coverBusy}
@@ -500,7 +506,15 @@ export default function GameDetailScreen({
                     {systemLabel}
                   </p>
                   <p className="game-detail-console-banner-meta">
-                    Screenshots appear here when metadata finishes scanning
+                    {normalizeMediaUrls(game.screenshotUrls, 8).length > 0
+                      ? "Screenshots could not be loaded"
+                      : game.developer ||
+                          game.publisher ||
+                          game.genre ||
+                          game.year ||
+                          game.raGameId != null
+                        ? "No screenshots available for this title"
+                        : "Screenshots appear here when metadata finishes scanning"}
                   </p>
                 </div>
               </section>

@@ -29,9 +29,9 @@ import { getAppwrite } from "../lib/appwrite";
 import { displayAvatarSrc, friendAvatarSrc } from "../lib/avatars";
 import {
   formatAbsolute,
-  formatChatStamp,
+  formatChatDivider,
   formatRelative,
-  shouldShowChatStamp,
+  shouldShowChatDivider,
 } from "../lib/format";
 import { listFavorites } from "../lib/favorites";
 import { loadQuickChatSlots } from "../lib/quickChat";
@@ -59,6 +59,14 @@ export const FRIENDS_SUB_TABS: { id: FriendsPanelTab; label: string }[] = [
   { id: "groups", label: "Groups" },
   { id: "recent", label: "Recent" },
 ];
+
+/** D-pad selectable Quick Reply pills above the composer. */
+export const FRIENDS_QUICK_REPLIES = [
+  "Ready up!",
+  "Send invite",
+  "1 more min",
+  "GG!",
+] as const;
 
 type LocalGameLite = {
   id: string;
@@ -539,6 +547,22 @@ export default function FriendsChatPanel({
     await sendMessage(draft);
   }
 
+  const inviteSelectedToCoOp = useCallback(() => {
+    if (!selectedPeer || !onInviteToSession) return;
+    if (!activeSessionId) {
+      setNotice("Start a Co-Op session first, then invite from chat.");
+      return;
+    }
+    setActionBusy(true);
+    setError(null);
+    void onInviteToSession(selectedPeer.id, selectedPeer.label)
+      .then(() => {
+        setNotice(`Invited ${selectedPeer.label} to Co-Op`);
+      })
+      .catch((err) => setError(formatErr(err)))
+      .finally(() => setActionBusy(false));
+  }, [selectedPeer, onInviteToSession, activeSessionId]);
+
   async function onOptionsSelect(action: FriendOptionsAction) {
     if (!selectedPeer) {
       setOptionsOpen(false);
@@ -609,6 +633,28 @@ export default function FriendsChatPanel({
 
   const activeTabLabel =
     FRIENDS_SUB_TABS.find((t) => t.id === tab)?.label ?? "Friends";
+
+  const selectedRow = selectedPeer
+    ? accepted.find((r) => r.peerUserId === selectedPeer.id) ??
+      rows.find((r) => r.peerUserId === selectedPeer.id) ??
+      null
+    : null;
+  const selectedPresence = selectedRow?.peer
+    ? resolvePresence(selectedRow.peer)
+    : {
+        status: "offline" as const,
+        current_game_title: null,
+        current_console: null,
+        stale: false,
+      };
+  const selectedStatusLabel =
+    selectedPresence.status === "in_game"
+      ? "In Game"
+      : selectedPresence.status === "online"
+        ? "Online"
+        : selectedPresence.status.replace("_", " ");
+  const selectedAvatarSrc = friendAvatarSrc(selectedRow?.peer?.avatar_url);
+  const selectedVx = selectedRow?.peer?.vx_score ?? 0;
 
   return (
     <div
@@ -898,45 +944,68 @@ export default function FriendsChatPanel({
           ) : (
             <>
               <header className="friends-bpm-chat-head">
-                <div className="friends-bpm-chat-head-row">
-                  <h2 className="friends-bpm-chat-name">{selectedPeer.label}</h2>
-                  {activeSessionId && onInviteToSession ? (
-                    <button
-                      type="button"
-                      className="friends-chat-invite-inline console-focusable"
-                      data-console-focus="friends-chat-invite-header"
-                      tabIndex={0}
-                      disabled={actionBusy}
-                      onClick={() => {
-                        setActionBusy(true);
-                        setError(null);
-                        void onInviteToSession(
-                          selectedPeer.id,
-                          selectedPeer.label,
-                        )
-                          .then(() => {
-                            setNotice(
-                              `Invited ${selectedPeer.label} to Co-Op`,
-                            );
-                          })
-                          .catch((err) => setError(formatErr(err)))
-                          .finally(() => setActionBusy(false));
+                <div className="friends-bpm-chat-identity">
+                  <div
+                    className={`console-avatar is-circle friend-avatar-ring status-${selectedPresence.status} friends-bpm-chat-avatar`}
+                    data-status={selectedPresence.status}
+                  >
+                    <img
+                      src={selectedAvatarSrc}
+                      alt=""
+                      onError={(e) => {
+                        const el = e.currentTarget;
+                        if (el.dataset.avatarFallback === "1") return;
+                        el.dataset.avatarFallback = "1";
+                        el.src = AVATAR_SILHOUETTE_SRC;
                       }}
-                    >
-                      Invite {selectedPeer.label} to Co-Op
-                    </button>
-                  ) : null}
+                    />
+                  </div>
+                  <div className="friends-bpm-chat-meta min-w-0">
+                    <div className="friends-bpm-chat-name-row">
+                      <h2 className="friends-bpm-chat-name truncate">
+                        {selectedPeer.label}
+                      </h2>
+                      <span className="vx-pill friends-bpm-chat-vx" title="VX">
+                        <span className="vx-pill-label">VX</span>
+                        {selectedVx}
+                      </span>
+                    </div>
+                    <p className="friends-bpm-chat-status">
+                      <span
+                        className={`friend-status-pill status-${selectedPresence.status}`}
+                      >
+                        {selectedStatusLabel}
+                      </span>
+                      {selectedPresence.status === "in_game" &&
+                      selectedPresence.current_game_title
+                        ? ` · ${selectedPresence.current_game_title}`
+                        : ""}
+                    </p>
+                  </div>
                 </div>
-                {chatFocused ? (
-                  <p className="friends-bpm-chat-hint">
-                    Up from compose scrolls messages · Hold Select for quick chat ·
-                    Start sends
-                  </p>
-                ) : (
-                  <p className="friends-bpm-chat-hint">
-                    Right to write a message · A / X Options
-                  </p>
-                )}
+                <div className="friends-bpm-chat-head-actions">
+                  <button
+                    type="button"
+                    className="console-cta friends-chat-invite-btn console-focusable"
+                    data-console-focus="friends-chat-invite-header"
+                    tabIndex={0}
+                    disabled={actionBusy || !onInviteToSession}
+                    onClick={() => inviteSelectedToCoOp()}
+                  >
+                    Invite to Co-Op
+                  </button>
+                  <button
+                    type="button"
+                    className="console-ghost-btn friends-chat-profile-btn console-focusable"
+                    data-console-focus="friends-chat-view-profile"
+                    tabIndex={0}
+                    onClick={() =>
+                      onOpenProfile?.(selectedPeer.id, selectedPeer.label)
+                    }
+                  >
+                    View Profile
+                  </button>
+                </div>
               </header>
               <div
                 ref={bubblesRef}
@@ -953,46 +1022,88 @@ export default function FriendsChatPanel({
                     el.scrollHeight - el.scrollTop - el.clientHeight < 96;
                 }}
               >
-                {messages.length === 0 ? (
-                  <p className="text-sm text-console-muted">
-                    No messages yet — say hello.
-                  </p>
-                ) : (
-                  messages.map((m, i) => {
-                    const mine = m.sender_id === userId;
-                    const prev = messages[i - 1];
-                    const next = messages[i + 1];
-                    const sameSender =
-                      Boolean(prev) && prev!.sender_id === m.sender_id;
-                    const sameSenderAsNext =
-                      Boolean(next) && next!.sender_id === m.sender_id;
-                    const when = m.created_at ?? null;
-                    const showStamp = shouldShowChatStamp(
-                      when,
-                      next?.created_at ?? null,
-                      sameSenderAsNext,
-                    );
-                    const stamp =
-                      formatAbsolute(when) || formatChatStamp(when);
-                    return (
-                      <div
-                        key={m.id}
-                        className={`chat-bubble ${mine ? "is-mine" : ""} ${sameSender ? "is-tight" : ""}`}
-                        title={stamp || undefined}
-                      >
-                        <span className="chat-bubble-body">{m.body}</span>
-                        {showStamp && when ? (
-                          <time
-                            className="chat-bubble-time"
-                            dateTime={when}
+                <div className="friends-bpm-chat-bubbles-inner">
+                  {messages.length === 0 ? (
+                    <p className="text-sm text-console-muted friends-bpm-chat-empty-thread">
+                      No messages yet — say hello.
+                    </p>
+                  ) : (
+                    messages.map((m, i) => {
+                      const mine = m.sender_id === userId;
+                      const prev = messages[i - 1];
+                      const when = m.created_at ?? null;
+                      const showDivider = shouldShowChatDivider(
+                        when,
+                        prev?.created_at ?? null,
+                      );
+                      const clusterStart =
+                        showDivider ||
+                        !prev ||
+                        prev.sender_id !== m.sender_id;
+                      const showAvatar = !mine && clusterStart;
+                      const dividerLabel = showDivider
+                        ? formatChatDivider(when)
+                        : "";
+                      const absolute = formatAbsolute(when);
+                      return (
+                        <div key={m.id} className="chat-cluster-slot">
+                          {showDivider && dividerLabel ? (
+                            <div className="chat-time-divider" role="separator">
+                              <span className="chat-time-divider-pill">
+                                {dividerLabel}
+                              </span>
+                            </div>
+                          ) : null}
+                          <div
+                            className={`chat-row ${mine ? "is-mine" : "is-theirs"} ${clusterStart ? "is-cluster-start" : "is-tight"}`}
                           >
-                            {formatChatStamp(when)}
-                          </time>
-                        ) : null}
-                      </div>
-                    );
-                  })
-                )}
+                            <div className="chat-row-avatar" aria-hidden>
+                              {showAvatar ? (
+                                <div
+                                  className={`console-avatar is-circle friend-avatar-ring status-${selectedPresence.status}`}
+                                  data-status={selectedPresence.status}
+                                >
+                                  <img
+                                    src={selectedAvatarSrc}
+                                    alt=""
+                                    onError={(e) => {
+                                      const el = e.currentTarget;
+                                      if (el.dataset.avatarFallback === "1")
+                                        return;
+                                      el.dataset.avatarFallback = "1";
+                                      el.src = AVATAR_SILHOUETTE_SRC;
+                                    }}
+                                  />
+                                </div>
+                              ) : null}
+                            </div>
+                            <div
+                              className={`chat-bubble ${mine ? "is-mine" : ""} ${clusterStart ? "" : "is-tight"}`}
+                              title={absolute || undefined}
+                            >
+                              <span className="chat-bubble-body">{m.body}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+              <div className="friends-chat-quick-replies" role="group" aria-label="Quick replies">
+                {FRIENDS_QUICK_REPLIES.map((text, idx) => (
+                  <button
+                    key={text}
+                    type="button"
+                    className="friends-chat-chip console-focusable"
+                    data-console-focus={`friends-chat-quick-${idx}`}
+                    tabIndex={0}
+                    disabled={actionBusy}
+                    onClick={() => void sendMessage(text)}
+                  >
+                    {text}
+                  </button>
+                ))}
               </div>
               <form
                 className="chat-compose friends-bpm-compose"

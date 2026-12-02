@@ -90,6 +90,9 @@ import {
   dismissSteamBigPictureWindows,
 } from "./game-bar-suppress";
 
+/** Settle pad after Resume A-press before focusing RetroArch HWND. */
+const RESUME_FOCUS_DELAY_MS = 220;
+
 // Custom cover protocol must be registered before ready.
 registerCoverArtScheme();
 
@@ -350,6 +353,16 @@ let lastGuideToggleAt = 0;
  * - `toggle` (default): intentional Guide / Start+Select / Ctrl+Shift+G
  * - `ensure`: Game Bar / BPM stole focus — keep overlay open + re-focus pad
  */
+function overlayHwndForStealers(): string | null {
+  return gameOverlay?.getHwnd() ?? null;
+}
+
+function fightGuideStealers(): void {
+  dismissOsGuideStealersBurst({
+    overlayHwnd: overlayHwndForStealers(),
+  });
+}
+
 function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
   if (!isEmulatorRunning()) {
     requestOpenGuide();
@@ -358,9 +371,6 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
 
   // Suppress shell minimize reclaim while we steal focus for the overlay only.
   guideOwnership?.ignoreNextMinimize(4_000);
-  // Guide chord often opens Steam BPM / Game Bar in parallel — fight them
-  // before and while the overlay owns focus.
-  dismissOsGuideStealersBurst();
 
   // Explicit hide on intentional close — never touch the shell.
   if (mode === "toggle") {
@@ -373,11 +383,17 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
     }
   }
 
+  // Opening / reasserting — pause RA before HWND lookup so Steam cannot
+  // leave the core running under a BPM flash.
+  void pauseRetroArchForOverlay();
+  fightGuideStealers();
+
   // Already open after a steal — show() re-bursts focus / pad capture.
   // Must NOT wipe nested Save/Load/Friends view (handled in game-overlay show).
   if (mode === "ensure" && gameOverlay?.isVisible()) {
     const state = currentOverlayState();
     gameOverlay.show(state);
+    fightGuideStealers();
     return;
   }
 
@@ -400,6 +416,8 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
       // Retry once; never restoreShell (that leaked into shell tabs / other apps).
       gameOverlay?.show(state, opts);
     }
+    // HWND exists after first show — re-arm stealer dismiss with overlay refocus.
+    fightGuideStealers();
   })();
 }
 
@@ -905,14 +923,20 @@ app.whenReady().then(() => {
     onShown: () => {
       // Guide often opens Steam BPM / Game Bar a beat after the chord —
       // keep them from sitting under the overlay while we own the pad.
-      dismissOsGuideStealersBurst();
+      // Re-focus overlay HWND after each Steam minimize so focus does not
+      // fall through to RetroArch (Jacob: "Steam popup → back to RA").
+      fightGuideStealers();
       void pauseRetroArchForOverlay();
     },
     onHidden: () => {
       void (async () => {
+        // Close residual Quick Menu + drive toward PLAYING before HWND focus.
         await resumeRetroArchAfterOverlay();
         // Keep Steam BPM minimized so Resume lands on RA, not Steam.
         dismissSteamBigPictureWindows();
+        // Wait for Resume A-press to release — focusing RA mid-press can
+        // confirm a residual menu entry or eat the first game input.
+        await new Promise((r) => setTimeout(r, RESUME_FOCUS_DELAY_MS));
         const session = getActiveEmulatorSession();
         if (session?.pid) {
           focusProcessWindows(session.pid);
@@ -931,6 +955,7 @@ app.whenReady().then(() => {
       openInGameGuide(reason === "steal" ? "ensure" : "toggle");
     },
   });
+  guideOwnership.setOverlayHwndProvider(() => overlayHwndForStealers());
 
   // Global F11 as backup when window focus quirks on some hosts.
   globalShortcut.register("F11", () => {

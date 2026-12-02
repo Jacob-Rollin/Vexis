@@ -15,19 +15,21 @@
  *      Vexis shell (that leaked LB/RB tab changes and other-monitor apps).
  *   4. Overlay focus + RetroArch pause → exclusive pad for the menu.
  *   5. While ownership is on: disable controller→Game Bar nexus
- *      (`UseNexusForGameBarEnabled=0`), dismiss Game Bar windows, and
- *      minimize Steam Big Picture that still spawns after a Guide edge so
- *      the overlay keeps the pad (RA stays under the overlay, not Steam).
+ *      (`UseNexusForGameBarEnabled=0`), best-effort Steam
+ *      `bUseXboxGuideButton=0`, dismiss Game Bar windows, and minimize Steam
+ *      Big Picture that still spawns — then re-focus the overlay HWND so
+ *      minimize does not hand the pad to RetroArch.
  *
- * Tips: disable Steam “Xbox button opens Big Picture”.
+ * Tips: disable Steam “Xbox button opens Big Picture” (registry suppress is
+ * best-effort; dismiss + overlay refocus remains the reactive path).
  */
 
 import { BrowserWindow, ipcMain } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
 import {
-  applyGameBarNexusSuppress,
+  applyOsGuideSuppressors,
   dismissOsGuideStealersBurst,
-  restoreGameBarNexusSuppress,
+  restoreOsGuideSuppressors,
 } from "./game-bar-suppress";
 import { loadSettings } from "./settings";
 
@@ -43,6 +45,11 @@ export type GuideOwnershipController = {
   ignoreNextMinimize: (ms?: number) => void;
   /** True once XInputGetStateEx has reported a Guide edge this session. */
   guideButtonSeen: () => boolean;
+  /**
+   * Optional HWND (decimal) of the in-game overlay — stealer dismiss passes
+   * re-foreground it so Steam minimize does not land focus on RetroArch.
+   */
+  setOverlayHwndProvider: (provider: (() => string | null) | null) => void;
   dispose: () => void;
 };
 
@@ -214,15 +221,18 @@ export function attachGuideOwnership(options: {
   let guideEdgeUntil = 0;
   let lastChordAt = 0;
   let guideButtonSeen = false;
+  let overlayHwndProvider: (() => string | null) | null = null;
 
   const markGuideEdge = () => {
     guideEdgeUntil = Date.now() + GUIDE_EDGE_MS;
   };
 
-  /** Game Bar close + Steam BPM minimize after a Guide edge. */
+  /** Game Bar close + Steam BPM minimize + overlay refocus after a Guide edge. */
   const fightOsGuideStealers = () => {
     if (!enabled || disposed) return;
-    dismissOsGuideStealersBurst();
+    dismissOsGuideStealersBurst({
+      overlayHwnd: overlayHwndProvider?.() ?? null,
+    });
   };
 
   /** Shell-only reclaim. Never used while RetroArch is running. */
@@ -384,18 +394,18 @@ export function attachGuideOwnership(options: {
 
   const xinput = startXInputChordPoller(onXInputChord);
 
-  // Ownership on at attach → suppress controller→Game Bar immediately.
+  // Ownership on at attach → suppress Game Bar + Steam Guide immediately.
   if (enabled) {
-    void applyGameBarNexusSuppress();
+    void applyOsGuideSuppressors();
   }
 
   return {
     setEnabled: (value: boolean) => {
       enabled = Boolean(value);
       if (enabled) {
-        void applyGameBarNexusSuppress();
+        void applyOsGuideSuppressors();
       } else {
-        void restoreGameBarNexusSuppress();
+        void restoreOsGuideSuppressors();
       }
     },
     ignoreNextMinimize: (ms = 1500) => {
@@ -404,13 +414,17 @@ export function attachGuideOwnership(options: {
       if (until > ignoreMinimizeUntil) ignoreMinimizeUntil = until;
     },
     guideButtonSeen: () => guideButtonSeen,
+    setOverlayHwndProvider: (provider) => {
+      overlayHwndProvider = provider;
+    },
     dispose: () => {
       disposed = true;
       clearInterval(bindInterval);
       ipcMain.removeListener("guide:pressed", onRendererGuide);
       xinput?.stop();
       bindWindow(null);
-      void restoreGameBarNexusSuppress();
+      overlayHwndProvider = null;
+      void restoreOsGuideSuppressors();
     },
   };
 }

@@ -41,14 +41,18 @@ describe("seamless session appendconfig", () => {
     assert.doesNotMatch(body, /input_exit_emulator_btn = "7"/);
   });
 
-  it("disables RetroArch Quick Menu toggle so Guide chords only open Vexis", () => {
+  it("disables RetroArch Quick Menu so Guide chords only open Vexis", () => {
     const body = buildSeamlessSessionCfgBody();
     assert.match(body, /input_menu_toggle = "nul"/);
     assert.match(body, /input_menu_toggle_btn = "nul"/);
     assert.match(body, /input_menu_toggle_gamepad_combo = "0"/);
     assert.match(body, /input_quit_gamepad_combo = "0"/);
+    assert.match(body, /input_pause_toggle = "nul"/);
+    assert.match(body, /input_pause_toggle_btn = "nul"/);
+    assert.match(body, /menu_driver = "null"/);
     assert.match(body, /menu_enable = "false"/);
     assert.match(body, /desktop_menu_enable = "false"/);
+    assert.match(body, /menu_pause_libretro = "false"/);
   });
 
   it("scopes savefile/savestate dirs per Vexis user when provided", () => {

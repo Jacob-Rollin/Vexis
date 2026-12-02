@@ -42,7 +42,7 @@ Default **on**. While Vexis is open:
 1. **Gamepad `buttons[16]`** — when Chromium sees Guide/PS, open System/Menu and notify main.
 2. **XInputGetStateEx Guide bit (Windows)** — PowerShell helper polls `xinput1_4` ordinal **#100** for `0x0400` (stock `XInputGetState` often strips Guide). Primary open/close.
 3. **Start+Select (Back+Start)** — reliable fallback chord when Guide is swallowed; same exclusive overlay path.
-4. **Game Bar nexus suppress + Steam BPM dismiss** — while ownership is on, sets `HKCU\Software\Microsoft\GameBar\UseNexusForGameBarEnabled=0` (controller → Game Bar off) and restores the prior value on quit / toggle off. After a Guide edge, dismisses Game Bar / XboxGamingOverlay and **minimizes Steam Big Picture** windows so neither sits under the in-game overlay.
+4. **Game Bar + Steam Guide suppress + BPM dismiss** — while ownership is on, sets `HKCU\Software\Microsoft\GameBar\UseNexusForGameBarEnabled=0` and best-effort `HKCU\Software\Valve\Steam\bUseXboxGuideButton=0`, restoring both on quit / toggle off. After a Guide edge, dismisses Game Bar / XboxGamingOverlay, **minimizes Steam Big Picture**, and **re-focuses the Vexis overlay HWND** so minimize does not hand the pad to RetroArch.
 5. **Minimize reclaim** — Steam BPM often minimizes the previous app when Guide opens Big Picture; Vexis restores focus + System. **Suppressed during Play** (core download + RetroArch spawn/handoff) so a fullscreen launch is not mistaken for Guide theft.
 6. **Blur-after-Guide** — only if a Guide edge was seen in the last ~900ms (never plain Alt-Tab). While emulating, **reassert** overlay (do not toggle it closed when Game Bar steals focus).
 7. **Exit restore** — on any tracked emulator exit: `restore` if minimized, `show` /
@@ -92,7 +92,7 @@ There is **no** supported exclusive Guide capture API for ordinary Win32 / Elect
 
 | Situation | What happens | Workaround |
 | --- | --- | --- |
-| Steam **“Use the Xbox button to open Big Picture”** | Steam may still launch BPM; Vexis minimizes BPM windows after Guide so RA stays under the overlay | Disable that Steam setting for cleanest path; keep **Vexis owns Guide** on |
+| Steam **“Use the Xbox button to open Big Picture”** | Steam may still launch BPM; Vexis sets `bUseXboxGuideButton=0` while ownership is on and minimizes + re-focuses overlay after Guide | Disable that Steam setting for cleanest path; keep **Vexis owns Guide** on; **re-launch** the ROM after updating so session `menu_driver=null` applies |
 | **Steam overlay** for Vexis | Overlay / shift-tab can steal focus after exit | Disable overlay for Vexis in Steam game properties |
 | Windows **Game Bar** (Win+G / Xbox Game Bar) | Win+G still works; controller nexus is suppressed while ownership is on | Keep **Vexis owns Guide** on; Start+Select if needed |
 | Guide while **RetroArch** is focused | OS/Steam often swallow Guide before RetroArch or Vexis | **Start+Select** or **Ctrl+Shift+G** opens overlay; **F12** emergency quit |
@@ -104,11 +104,11 @@ Prefer the reclaim + overlay stack above over relying only on the chord — the 
 ## Implementation notes
 
 - Guide ownership: `electron/guide-ownership.ts` (XInputGetStateEx Guide + Start+Select / IPC).
-- Game Bar / Steam stealers: `electron/game-bar-suppress.ts` (nexus DWORD + Game Bar dismiss + Steam BPM minimize burst).
+- Game Bar / Steam stealers: `electron/game-bar-suppress.ts` (Game Bar nexus + Steam Guide DWORD + dismiss burst with overlay HWND refocus).
 - Multi-monitor: `electron/display-match.ts` + `getProcessWindowBounds` in `overlay-focus.ts`.
-- In-game overlay: `electron/game-overlay.ts` + `overlay-focus.ts` (Win32 foreground) + `retroarch-network-cmd.ts` (pause/unpause).
+- In-game overlay: `electron/game-overlay.ts` + `overlay-focus.ts` (Win32 foreground) + `retroarch-network-cmd.ts` (pause early; Resume = MENU close + ensure PLAYING + delayed HWND focus).
 - Setting: `vexisOwnsGuide` in `electron/settings.ts` (Controllers toggle).
-- Launch path: RetroArch `-L` + temporary `--appendconfig` (`electron/retroarch-session.ts` / `seamless-session-cfg.ts`); no CLI `-f` when appendconfig is present; localhost `network_cmd`; session cfg nulls `input_menu_toggle*` / gamepad quit combo and sets `menu_enable=false` so Guide / Start+Select open **only** the Vexis overlay (not RA Quick Menu).
+- Launch path: RetroArch `-L` + temporary `--appendconfig` (`electron/retroarch-session.ts` / `seamless-session-cfg.ts`); no CLI `-f` when appendconfig is present; localhost `network_cmd`; session cfg nulls menu/pause toggles and sets `menu_driver=null` / `menu_enable=false` so Guide / Start+Select open **only** the Vexis overlay (Resume = game, not RA Quick Menu).
 - Process tracking + `quitActiveEmulator` (`electron/launcher.ts`).
 - Restore + global shortcut (`electron/main.ts` → `restoreVexisShell` — shell only when not emulating).
 - System / Power UI (`apps/desktop/src/components/SystemPowerMenu.tsx`).

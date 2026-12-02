@@ -144,8 +144,8 @@ function promptsForScreen(
           { glyph: keys.triggers, label: "Sections" },
         ],
         right: [
-          { glyph: keys.faceWest, label: "Options" },
           { glyph: keys.confirm, label: "Options" },
+          { glyph: keys.faceWest, label: "Options" },
           { glyph: keys.back, label: "Back" },
         ],
       };
@@ -158,6 +158,7 @@ function promptsForScreen(
         ],
       };
     case "chat":
+      // Living-room chat: A Type · Y Quick Reply · X Invite · LB/RB Tabs · B Back
       return {
         left: [
           menu,
@@ -165,10 +166,9 @@ function promptsForScreen(
           { glyph: keys.triggers, label: "Sections" },
         ],
         right: [
-          { glyph: "D-pad", label: "Scroll" },
-          { glyph: "Select", label: "Hold Quick Chat" },
-          { glyph: keys.confirm, label: "Keyboard" },
-          { glyph: keys.start, label: "Send" },
+          { glyph: keys.confirm, label: "Type" },
+          { glyph: keys.faceNorth, label: "Quick Reply" },
+          { glyph: keys.faceWest, label: "Invite" },
           { glyph: keys.back, label: "Back" },
         ],
       };
