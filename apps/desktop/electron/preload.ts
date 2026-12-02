@@ -310,6 +310,8 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("library:rescan") as Promise<{
         games: LocalGame[];
         added: number;
+        pruned: number;
+        rematched: number;
         foldersScanned: number;
       }>,
     pickFolder: () =>

@@ -21,6 +21,11 @@ import {
   tryLibretroSnapUrls,
 } from "./cover-art";
 import { fetchGameMetadataFromWorker } from "./game-metadata-client";
+import {
+  mergeLibraryScan,
+  pruneMissingGames,
+  type ScannedRom,
+} from "./library-merge";
 import { resolveGameMetadata } from "./metadata";
 import { lookupRaGameIdByMd5 } from "./ra-lookup";
 import { loadSettings, saveSettings } from "./settings";
@@ -235,29 +240,6 @@ function applySidecarCover(gameId: string, romPath: string): string | null {
   }
 }
 
-function emptyMeta(): Pick<
-  LocalGame,
-  | "developer"
-  | "publisher"
-  | "genre"
-  | "year"
-  | "description"
-  | "metadataSource"
-  | "customCoverOverride"
-  | "screenshotUrls"
-> {
-  return {
-    developer: null,
-    publisher: null,
-    genre: null,
-    year: null,
-    description: null,
-    metadataSource: null,
-    customCoverOverride: false,
-    screenshotUrls: [],
-  };
-}
-
 function normalizeGame(g: LocalGame): LocalGame {
   const shots = normalizeMediaUrls(
     Array.isArray((g as LocalGame).screenshotUrls)
@@ -416,61 +398,110 @@ function walkDir(dir: string, out: string[], depth = 0): void {
 export type ScanResult = {
   games: LocalGame[];
   added: number;
+  pruned: number;
+  rematched: number;
   folder: string;
 };
+
+function pathExists(filePath: string): boolean {
+  try {
+    return fs.existsSync(filePath);
+  } catch {
+    return false;
+  }
+}
+
+function scannedRomFromPath(filePath: string): ScannedRom | null {
+  const abs = path.resolve(filePath);
+  const ext = path.extname(abs).toLowerCase();
+  if (!ROM_EXTENSIONS.has(ext)) return null;
+  let fileSize = 0;
+  try {
+    fileSize = fs.statSync(abs).size;
+  } catch {
+    return null;
+  }
+  const id = gameIdForPath(abs);
+  const title = titleFromFilename(abs);
+  const hashes = hashFields(abs);
+  const coverArtUrl = applySidecarCover(id, abs);
+  return {
+    id,
+    title,
+    filePath: abs,
+    extension: ext,
+    consoleSystem: EXT_SYSTEM[ext] ?? "Unknown",
+    fileSize,
+    contentCrc32: hashes.contentCrc32,
+    contentSha1: hashes.contentSha1,
+    contentMd5: hashes.contentMd5,
+    coverArtUrl,
+  };
+}
+
+function finalizeMergedGames(games: LocalGame[]): LocalGame[] {
+  return games.map((g) => applyResolvedMetadata(g));
+}
+
+export type MultiScanResult = {
+  games: LocalGame[];
+  added: number;
+  pruned: number;
+  rematched: number;
+  foldersScanned: number;
+};
+
+/**
+ * Walk many library folders, then merge once so Archive→ROM rematch works
+ * even when the zip lived in folder A and the extract landed in folder B.
+ */
+export function scanRomFolders(folders: string[]): MultiScanResult {
+  const existing = loadLibrary();
+  const now = new Date().toISOString();
+  const scanned: ScannedRom[] = [];
+  const seenPath = new Set<string>();
+  let foldersScanned = 0;
+
+  for (const folder of folders) {
+    const abs = path.resolve(folder);
+    try {
+      if (!fs.existsSync(abs)) continue;
+    } catch {
+      continue;
+    }
+    const found: string[] = [];
+    walkDir(abs, found);
+    foldersScanned += 1;
+    for (const filePath of found) {
+      const key = filePath.replace(/\\/g, "/").toLowerCase();
+      if (seenPath.has(key)) continue;
+      const rom = scannedRomFromPath(filePath);
+      if (!rom) continue;
+      seenPath.add(key);
+      scanned.push(rom);
+    }
+  }
+
+  const merged = mergeLibraryScan(existing, scanned, {
+    nowIso: now,
+    pathExists,
+  });
+  const games = finalizeMergedGames(merged.games);
+  saveLibrary(games);
+
+  return {
+    games,
+    added: merged.added,
+    pruned: merged.pruned,
+    rematched: merged.rematched,
+    foldersScanned,
+  };
+}
 
 /** Scan a folder (recursive) and merge into the persisted local library. */
 export function scanRomFolder(folder: string): ScanResult {
   const abs = path.resolve(folder);
-  const found: string[] = [];
-  walkDir(abs, found);
-
-  const existing = loadLibrary();
-  const byId = new Map(existing.map((g) => [g.id, g]));
-  let added = 0;
-  const now = new Date().toISOString();
-
-  for (const filePath of found) {
-    const id = gameIdForPath(filePath);
-    if (byId.has(id)) continue;
-    const ext = path.extname(filePath).toLowerCase();
-    let fileSize = 0;
-    try {
-      fileSize = fs.statSync(filePath).size;
-    } catch {
-      continue;
-    }
-    const title = titleFromFilename(filePath);
-    const hashes = hashFields(filePath);
-    const coverArtUrl = applySidecarCover(id, filePath);
-    const game = applyResolvedMetadata({
-      id,
-      title,
-      filePath,
-      extension: ext,
-      consoleSystem: EXT_SYSTEM[ext] ?? "Unknown",
-      fileSize,
-      addedAt: now,
-      lastPlayedAt: null,
-      remoteGameId: null,
-      coverArtUrl,
-      coverRemoteUrl: null,
-      bannerArtUrl: null,
-      bannerRemoteUrl: null,
-      raGameId: null,
-      contentCrc32: hashes.contentCrc32,
-      contentSha1: hashes.contentSha1,
-      contentMd5: hashes.contentMd5,
-      ...emptyMeta(),
-    });
-    byId.set(id, game);
-    added += 1;
-  }
-
-  const games = [...byId.values()].sort((a, b) =>
-    a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
-  );
-  saveLibrary(games);
+  const result = scanRomFolders([abs]);
 
   const settings = loadSettings();
   if (!settings.libraryFolders.includes(abs)) {
@@ -479,59 +510,45 @@ export function scanRomFolder(folder: string): ScanResult {
     });
   }
 
-  return { games, added, folder: abs };
+  return {
+    games: result.games,
+    added: result.added,
+    pruned: result.pruned,
+    rematched: result.rematched,
+    folder: abs,
+  };
+}
+
+/**
+ * Drop library rows whose ROM files no longer exist on disk.
+ * Used by manual Refresh / folder-watch when a full folder scan already ran.
+ */
+export function pruneMissingLibraryGames(): {
+  games: LocalGame[];
+  pruned: number;
+} {
+  const existing = loadLibrary();
+  const { games, pruned } = pruneMissingGames(existing, pathExists);
+  if (pruned > 0) saveLibrary(games);
+  return { games, pruned };
 }
 
 /** Add specific files (from multi-select dialog). */
 export function addRomFiles(filePaths: string[]): LocalGame[] {
   const existing = loadLibrary();
-  const byId = new Map(existing.map((g) => [g.id, g]));
   const now = new Date().toISOString();
+  const scanned: ScannedRom[] = [];
 
   for (const filePath of filePaths) {
-    const abs = path.resolve(filePath);
-    const ext = path.extname(abs).toLowerCase();
-    if (!ROM_EXTENSIONS.has(ext)) continue;
-    const id = gameIdForPath(abs);
-    if (byId.has(id)) continue;
-    let fileSize = 0;
-    try {
-      fileSize = fs.statSync(abs).size;
-    } catch {
-      continue;
-    }
-    const title = titleFromFilename(abs);
-    const hashes = hashFields(abs);
-    const coverArtUrl = applySidecarCover(id, abs);
-    byId.set(
-      id,
-      applyResolvedMetadata({
-        id,
-        title,
-        filePath: abs,
-        extension: ext,
-        consoleSystem: EXT_SYSTEM[ext] ?? "Unknown",
-        fileSize,
-        addedAt: now,
-        lastPlayedAt: null,
-        remoteGameId: null,
-        coverArtUrl,
-        coverRemoteUrl: null,
-        bannerArtUrl: null,
-        bannerRemoteUrl: null,
-        raGameId: null,
-        contentCrc32: hashes.contentCrc32,
-        contentSha1: hashes.contentSha1,
-        contentMd5: hashes.contentMd5,
-        ...emptyMeta(),
-      }),
-    );
+    const rom = scannedRomFromPath(filePath);
+    if (rom) scanned.push(rom);
   }
 
-  const games = [...byId.values()].sort((a, b) =>
-    a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
-  );
-  return saveLibrary(games);
+  const merged = mergeLibraryScan(existing, scanned, {
+    nowIso: now,
+    pathExists,
+  });
+  return saveLibrary(finalizeMergedGames(merged.games));
 }
 
 export function removeGame(gameId: string): LocalGame[] {
