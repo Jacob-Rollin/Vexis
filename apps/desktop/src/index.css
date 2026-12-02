@@ -618,11 +618,22 @@ body,
   justify-self: center;
   display: flex;
   align-items: center;
+  gap: 0.35rem;
+  /* Shoulders sit outside the tab scrollport so LB/RB chrome rings aren't clipped */
+  padding: 0.35rem 0.2rem;
+  max-width: min(100%, 44rem);
+  overflow: visible;
+}
+
+/* Tab buttons only — horizontal scroll when labels overflow */
+.console-primary-tabs {
+  display: flex;
+  align-items: center;
   gap: 0.15rem;
-  /* Focus ring 7px — keep outline inside the scrollport */
+  min-width: 0;
+  /* Focus ring 7px — keep outline inside this scrollport */
   padding: 0.55rem;
-  margin: -0.35rem;
-  max-width: min(100%, 42rem);
+  margin: -0.35rem 0;
   overflow-x: auto;
 }
 
@@ -637,7 +648,7 @@ body,
   color: var(--console-text-dim);
   padding: 0.28rem 0.42rem;
   border-radius: var(--console-radius-sm);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.04);
   pointer-events: none;
   user-select: none;
@@ -1262,6 +1273,8 @@ body,
 
 /* Top primary tabs — beat the global [data-console-focus] scale/box so
    active stays underline-only and focus is a ring only. */
+.console-primary-tabs [data-console-focus].is-focused,
+.console-primary-tabs [data-console-focus]:focus-visible,
 .console-primary-menu [data-console-focus].is-focused,
 .console-primary-menu [data-console-focus]:focus-visible,
 .console-primary-item.is-focused,
@@ -1781,6 +1794,21 @@ body,
   flex-direction: column;
   /* space-y-1 for consecutive same-sender; non-tight gets a little more air */
   gap: 0.25rem;
+  outline: none;
+  border-radius: 0;
+  /* Parent chat pane is overflow:hidden — use inset ring when pad-focused */
+  box-shadow: none;
+  transition: box-shadow var(--console-duration) var(--console-ease);
+}
+
+.friends-bpm-chat-bubbles.is-focused,
+.friends-bpm-chat-bubbles:focus-visible {
+  outline: none;
+  border-color: transparent;
+  background: transparent;
+  transform: none;
+  box-shadow: inset 0 0 0 2px rgba(99, 102, 241, 0.55);
+  z-index: 1;
 }
 
 .friends-bpm-chat-bubbles .chat-bubble:not(.is-tight) {
@@ -4834,14 +4862,16 @@ body,
 .chat-bubble-time {
   align-self: flex-end;
   font-family: var(--console-font-mono);
-  font-size: 0.58rem;
-  letter-spacing: 0.04em;
+  font-size: 0.55rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--console-text-dim);
-  opacity: 0.75;
+  opacity: 0.48;
+  margin-top: 0.15rem;
 }
 
 .chat-bubble.is-tight .chat-bubble-time {
-  opacity: 0.55;
+  opacity: 0.4;
 }
 
 .chat-compose {

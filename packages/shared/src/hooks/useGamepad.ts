@@ -490,7 +490,7 @@ export function useGamepadNavigation(
     });
     // Horizontal carousels (home rows, library strips): center when possible.
     const row = target.element.closest(
-      ".home-row-track, .library-grid, .console-primary-menu, [data-console-scroll-row]",
+      ".home-row-track, .library-grid, .console-primary-tabs, [data-console-scroll-row]",
     );
     if (row instanceof HTMLElement && row !== target.element) {
       const rowRect = row.getBoundingClientRect();

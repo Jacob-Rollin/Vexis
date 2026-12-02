@@ -172,6 +172,7 @@ function promptsForScreen(
           { glyph: keys.triggers, label: "Sections" },
         ],
         right: [
+          { glyph: "D-pad", label: "Scroll" },
           { glyph: "Select", label: "Hold Quick Chat" },
           { glyph: keys.confirm, label: "Keyboard" },
           { glyph: keys.start, label: "Send" },
