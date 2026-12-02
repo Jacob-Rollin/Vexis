@@ -50,6 +50,7 @@ export default function AccountScreen({
 
   useEffect(() => {
     setLocalProfile(profile);
+    setRaDraft(profile?.ra_username ?? "");
     const synced = syncLocalPoolFromAvatarUrl(profile?.avatar_url);
     if (synced) setPoolId(synced);
   }, [profile]);
@@ -58,6 +59,7 @@ export default function AccountScreen({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [raDraft, setRaDraft] = useState(profile?.ra_username ?? "");
 
   const display =
     localProfile?.display_name ||
@@ -163,6 +165,53 @@ export default function AccountScreen({
     }
   }
 
+  async function linkRa() {
+    const clients = getAppwrite();
+    if (!clients || !localProfile) return;
+    const nextName = raDraft.trim().slice(0, 64);
+    if (!nextName) {
+      setError("Enter your RetroAchievements username.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const next = await updateProfile(clients, localProfile.id, {
+        ra_username: nextName,
+      });
+      setLocalProfile(next);
+      onSessionChange({ user, profile: next });
+      setNotice(`Linked RetroAchievements as ${nextName}.`);
+      rememberUnlock("sys_ra_linked");
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unlinkRa() {
+    const clients = getAppwrite();
+    if (!clients || !localProfile) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const next = await updateProfile(clients, localProfile.id, {
+        ra_username: null,
+      });
+      setLocalProfile(next);
+      setRaDraft("");
+      onSessionChange({ user, profile: next });
+      setNotice("RetroAchievements unlinked.");
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const vxScore = localProfile?.vx_score ?? 0;
   const syncLevel = localProfile?.sync_level ?? 1;
   const intoLevel = ((vxScore % 250) + 250) % 250;
@@ -239,6 +288,63 @@ export default function AccountScreen({
           No bio yet — Edit profile to add one.
         </p>
       )}
+
+      <section className="account-ra-link mt-8" aria-label="RetroAchievements">
+        <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+          RetroAchievements
+        </h2>
+        <p className="mb-3 text-sm text-console-muted">
+          Link your RA username to show progress and badge icons on Game Details.
+          Medals stay first-party — RA unlocks are never merged into the catalog.
+        </p>
+        {localProfile?.ra_username ? (
+          <div className="account-ra-linked-row">
+            <p className="account-ra-linked-name">
+              Linked as{" "}
+              <span className="text-console-brand-bright">
+                {localProfile.ra_username}
+              </span>
+            </p>
+            <button
+              type="button"
+              className="console-ghost-btn"
+              data-console-focus="account-ra-unlink"
+              disabled={busy || !localProfile}
+              onClick={() => void unlinkRa()}
+            >
+              Unlink
+            </button>
+          </div>
+        ) : (
+          <div className="account-ra-link-form">
+            <label className="console-field account-ra-field">
+              <span className="mb-1 block text-xs text-console-muted">
+                RA username
+              </span>
+              <input
+                value={raDraft}
+                onChange={(e) => setRaDraft(e.target.value)}
+                maxLength={64}
+                disabled={busy || !localProfile}
+                placeholder="Your RA username"
+                autoComplete="off"
+                spellCheck={false}
+                data-console-focus="account-ra-username"
+                data-osk="account-ra-username"
+              />
+            </label>
+            <button
+              type="button"
+              className="console-cta"
+              data-console-focus="account-ra-link"
+              disabled={busy || !localProfile || !raDraft.trim()}
+              onClick={() => void linkRa()}
+            >
+              Link
+            </button>
+          </div>
+        )}
+      </section>
 
       <div className="account-medals-sync-row mt-8">
         <section

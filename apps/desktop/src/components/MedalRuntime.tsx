@@ -12,6 +12,11 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { listFavorites } from "../lib/favorites";
+import {
+  getPlayStats,
+  medalIdsForLibrary,
+  medalIdsForPlayStats,
+} from "../lib/medalProgressLocal";
 import { pushLocalNotification } from "../lib/notifications";
 
 function notifyMedal(userId: string, medalId: string) {
@@ -32,6 +37,9 @@ type Props = {
   onProgress?: (vx: number, sync: number) => void;
   /** Imperative unlock handle for child screens. */
   unlockRef: MutableRefObject<((medalId: string) => void) | null>;
+  /** Local library snapshot for depth / systems medals. */
+  libraryGames?: Array<{ consoleSystem?: string | null; customCoverOverride?: boolean }>;
+  friendsCount?: number;
 };
 
 const KONAMI = [
@@ -55,6 +63,8 @@ export default function MedalRuntime({
   fullscreen,
   onProgress,
   unlockRef,
+  libraryGames = [],
+  friendsCount = 0,
 }: Props) {
   const clients = getAppwrite();
   const userId = session.user.$id;
@@ -154,6 +164,29 @@ export default function MedalRuntime({
   // Favorites ≥ 5
   useEffect(() => {
     if (listFavorites(userId).length >= 5) unlock("sys_favorites_5");
+  }, [userId, unlock]);
+
+  // RA username already linked
+  useEffect(() => {
+    if (session.profile?.ra_username?.trim()) unlock("sys_ra_linked");
+  }, [session.profile?.ra_username, unlock]);
+
+  // Library depth + systems
+  useEffect(() => {
+    for (const id of medalIdsForLibrary(libraryGames)) unlock(id);
+    if (libraryGames.some((g) => g.customCoverOverride)) {
+      unlock("sys_cover_curator");
+    }
+  }, [libraryGames, unlock]);
+
+  // Friends depth
+  useEffect(() => {
+    if (friendsCount >= 5) unlock("sys_friends_5");
+  }, [friendsCount, unlock]);
+
+  // Playtime / sessions / streaks from local counters
+  useEffect(() => {
+    for (const id of medalIdsForPlayStats(getPlayStats(userId))) unlock(id);
   }, [userId, unlock]);
 
   // Dual pads + first controller nav

@@ -8,7 +8,7 @@ Progression surface for desktop + web companion. **UI terms only:** Medals, VX, 
 | **Endpoint** | `https://nyc.cloud.appwrite.io/v1` |
 | **Database** | `vexis` |
 | **Function** | `awardMedal` (server-trusted awards only) |
-| **Seed** | `appwrite/medals/seed.json` (16 system Medals) |
+| **Seed** | `appwrite/medals/seed.json` (25 system Medals) |
 | **Setup** | `./appwrite/medals/setup-medals.sh` |
 
 **Brand chrome:** Electric Indigo `#6366F1` for Medals/VX; focus rings stay `#B84DFF`. Obsidian `#09090B` / elevated `#121216`.
@@ -93,7 +93,7 @@ Document `$id` = stable Medal id (e.g. `sys_first_boot`).
 2. Load Medal from `medals_catalog`; reject unknown ids.
 3. If `user_medals` already has `(user_id, medal_id)` → return existing (no VX double-count).
 4. Insert `user_medals`; add `vx_value` to profile `vx_score`; set `sync_level`.
-5. If all **15** non-Apex system Medals are unlocked → auto-award `sys_vexis_pioneer` (same path, recursive-safe).
+5. If all non-Apex system Medals in `medals_catalog` are unlocked → auto-award `sys_vexis_pioneer` (same path, recursive-safe).
 
 Env (Function): `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_API_KEY`, `APPWRITE_DATABASE_ID=vexis`.
 
@@ -101,7 +101,7 @@ Client: `functions.createExecution("awardMedal", JSON.stringify({ medalId }), �
 
 ---
 
-## v1 system catalog (16)
+## System catalog (25)
 
 | Id | Title | Tier | Wire now? |
 |----|-------|------|-----------|
@@ -118,11 +118,22 @@ Client: `functions.createExecution("awardMedal", JSON.stringify({ medalId }), �
 | `sys_night_owl` | Night Owl | Enhanced | Yes — local hour 0–4 |
 | `sys_konami` | Code Breaker | Elite | Yes — Konami sequence |
 | `sys_dj_mode` | DJ Mode | Enhanced | Catalog only (Spotify later) |
-| `sys_party_host` | Party Host | Elite | Catalog only |
-| `sys_ra_linked` | RA Bridge | Elite | Catalog only |
-| `sys_vexis_pioneer` | Vexis Pioneer | Apex | Auto when other 15 unlocked |
+| `sys_party_host` | Party Host | Elite | Host Party launch |
+| `sys_ra_linked` | RA Bridge | Elite | Yes — link RA username on Account |
+| `sys_library_10` | Shelf Builder | Standard | Yes — library ≥ 10 |
+| `sys_library_50` | Deep Archive | Enhanced | Yes — library ≥ 50 |
+| `sys_playtime_1h` | Warm-Up | Standard | Yes — local playtime ≥ 1h |
+| `sys_playtime_10h` | Long Session | Enhanced | Yes — local playtime ≥ 10h |
+| `sys_systems_3` | System Hopper | Enhanced | Yes — ≥3 distinct systems |
+| `sys_friends_5` | Full Lobby | Enhanced | Yes — ≥5 friends |
+| `sys_sessions_10` | Ten Rounds | Enhanced | Yes — ≥10 play sessions |
+| `sys_cover_curator` | Cover Curator | Standard | Yes — custom cover set |
+| `sys_streak_3` | Three-Day Pulse | Elite | Yes — 3 consecutive play days |
+| `sys_vexis_pioneer` | Vexis Pioneer | Apex | Auto when all other non-Apex system Medals unlocked |
 
 Game-tied Medals (`unlock_type: game`) are schema-ready; out of v1 until stable `games_library` ids.
+
+**RA progress** is display-only on Game Details via Worker `/api/ra-progress` — never written into `medals_catalog`.
 
 ---
 
@@ -170,3 +181,34 @@ export APPWRITE_API_KEY='…'   # databases.write on project 6b0cc6c7002339fafca
 ```
 
 Until `banner_theme` / `favorite_system` are available, the web Edit Profile Save still attempts those fields, then falls back to core name/bio + `localStorage` for the flair values.
+
+---
+
+## Console steps — seed new catalog rows (Jacob)
+
+Cloud already has `medals_catalog`. New Medal documents must exist before `awardMedal` will accept them. Prefer the Appwrite Console (no chat-pasted API keys):
+
+1. Open **Appwrite Console** → project **Vexis** (`6b0cc6c7002339fafca8`) → Database **`vexis`** → collection **`medals_catalog`**.
+2. For each new `$id` below that is missing, **Create document** with Document ID = the `$id` (exact), and attributes:
+   - `unlock_type` = `system`
+   - `game_id` = empty / null
+   - `title`, `description`, `tier`, `vx_value`, `icon_name`, `is_secret` from `appwrite/medals/seed.json`
+3. New rows to add (skip any that already exist):
+
+| Document ID | Title | Tier | VX | icon_name |
+|-------------|-------|------|----|-----------|
+| `sys_library_10` | Shelf Builder | standard | 15 | library |
+| `sys_library_50` | Deep Archive | enhanced | 30 | archive |
+| `sys_playtime_1h` | Warm-Up | standard | 15 | hourglass |
+| `sys_playtime_10h` | Long Session | enhanced | 30 | clock |
+| `sys_systems_3` | System Hopper | enhanced | 30 | systems |
+| `sys_friends_5` | Full Lobby | enhanced | 30 | squad |
+| `sys_sessions_10` | Ten Rounds | enhanced | 30 | sessions |
+| `sys_cover_curator` | Cover Curator | standard | 15 | cover |
+| `sys_streak_3` | Three-Day Pulse | elite | 90 | streak |
+
+4. Confirm existing `sys_ra_linked` / `sys_vexis_pioneer` rows are unchanged.
+5. Optional (if you already use CLI with a key in **env only**, never argv/chat):  
+   `./appwrite/medals/setup-medals.sh --seed` (idempotent upsert from `seed.json`).
+6. Redeploy Function **`awardMedal`** only if its source changed; catalog rows alone do not require a Function redeploy.
+7. No new profile attributes are required for RA Phase 1 — `profiles.ra_username` already exists.

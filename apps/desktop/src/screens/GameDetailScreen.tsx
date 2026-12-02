@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   MedalBadge,
+  emptyRaProgress,
   formatDisplayTitle,
   medalById,
   normalizeMediaUrls,
+  raProgressUrl,
+  type RaProgressResponse,
 } from "@retro-gaming/shared";
 import { formatBytes, formatRelative } from "../lib/format";
 import { getAppwrite } from "../lib/appwrite";
@@ -40,6 +44,8 @@ type LocalGame = {
 type Props = {
   game: LocalGame;
   userId?: string;
+  /** Linked profiles.ra_username — enables RA progress strip when set. */
+  raUsername?: string | null;
   onBack: () => void;
   onPlay: () => void;
   /** Opt-in RetroArch netplay host (allowlisted systems only). */
@@ -79,6 +85,7 @@ function hideBrokenImage(el: HTMLImageElement) {
 export default function GameDetailScreen({
   game,
   userId = "",
+  raUsername = null,
   onBack,
   onPlay,
   onHostParty,
@@ -96,6 +103,9 @@ export default function GameDetailScreen({
     userId ? isFavorite(userId, game.id) : false,
   );
   const [failedShots, setFailedShots] = useState<Set<string>>(() => new Set());
+  const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
+  const [raBusy, setRaBusy] = useState(false);
+  const [raError, setRaError] = useState<string | null>(null);
 
   const displayTitle = formatDisplayTitle(game.title) || game.title;
   const shots = useMemo(() => {
@@ -126,6 +136,63 @@ export default function GameDetailScreen({
   useEffect(() => {
     setFailedShots(new Set());
   }, [game.id]);
+
+  // RA user progress — only when linked + raGameId (never into medals_catalog).
+  useEffect(() => {
+    const user = (raUsername || "").trim();
+    const raId = game.raGameId;
+    if (!user || raId == null || raId <= 0) {
+      setRaProgress(null);
+      setRaError(null);
+      setRaBusy(false);
+      return;
+    }
+    let cancelled = false;
+    setRaBusy(true);
+    setRaError(null);
+    const url = raProgressUrl(DEFAULT_GAME_METADATA_WORKER_ORIGIN, {
+      username: user,
+      raGameId: raId,
+    });
+    void (async () => {
+      try {
+        const res = await fetch(url, {
+          headers: { Accept: "application/json" },
+        });
+        if (!res.ok) {
+          if (!cancelled) {
+            setRaProgress(null);
+            setRaError("Could not load RA progress.");
+          }
+          return;
+        }
+        const data = (await res.json()) as RaProgressResponse & {
+          error?: string;
+        };
+        if (cancelled) return;
+        if (!data?.enriched && data?.error) {
+          setRaProgress(null);
+          setRaError(data.error);
+          return;
+        }
+        setRaProgress({
+          ...emptyRaProgress(),
+          ...data,
+          badges: Array.isArray(data.badges) ? data.badges : [],
+        });
+      } catch {
+        if (!cancelled) {
+          setRaProgress(null);
+          setRaError("Could not reach RA progress.");
+        }
+      } finally {
+        if (!cancelled) setRaBusy(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [raUsername, game.raGameId, game.id]);
 
   // Quiet background: cover / banner / RA / Worker metadata.
   useEffect(() => {
@@ -414,6 +481,99 @@ export default function GameDetailScreen({
                 </li>
               </ul>
             </section>
+
+            {raUsername?.trim() && game.raGameId ? (
+              <section
+                className="game-detail-ra is-glass"
+                aria-label="RetroAchievements progress"
+              >
+                <h2 className="game-detail-section-label">
+                  RetroAchievements
+                </h2>
+                {raBusy && !raProgress ? (
+                  <p className="game-detail-meta-empty">Loading progress…</p>
+                ) : raError && !raProgress ? (
+                  <p className="game-detail-meta-empty">{raError}</p>
+                ) : raProgress ? (
+                  <>
+                    <div
+                      className="game-detail-ra-progress"
+                      aria-label={`${raProgress.numAwarded} of ${raProgress.numAchievements} unlocked`}
+                    >
+                      <p className="game-detail-ra-progress-label">
+                        {raProgress.numAwarded}/{raProgress.numAchievements} ·{" "}
+                        {raProgress.userCompletion ||
+                          `${Math.round(raProgress.completionPercent)}%`}
+                      </p>
+                      <div
+                        className="game-detail-ra-progress-track"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(raProgress.completionPercent)}
+                      >
+                        <div
+                          className="game-detail-ra-progress-fill"
+                          style={{
+                            width: `${Math.max(
+                              0,
+                              Math.min(100, raProgress.completionPercent),
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                    {raProgress.badges.length > 0 ? (
+                      <ul className="game-detail-ra-badges">
+                        {raProgress.badges.slice(0, 48).map((badge) => (
+                          <li
+                            key={badge.id}
+                            title={
+                              badge.earned
+                                ? `${badge.title} (+${badge.points})`
+                                : `${badge.title} — locked`
+                            }
+                            className={
+                              badge.earned
+                                ? "is-earned"
+                                : "is-locked"
+                            }
+                          >
+                            <img
+                              src={badge.badgeUrl}
+                              alt=""
+                              loading="lazy"
+                              width={40}
+                              height={40}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="game-detail-meta-empty">
+                        No RA badges listed for this game yet.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="game-detail-meta-empty">
+                    Progress unavailable.
+                  </p>
+                )}
+              </section>
+            ) : raUsername?.trim() && !game.raGameId ? (
+              <section
+                className="game-detail-ra is-glass"
+                aria-label="RetroAchievements"
+              >
+                <h2 className="game-detail-section-label">
+                  RetroAchievements
+                </h2>
+                <p className="game-detail-meta-empty">
+                  No RA game id yet — metadata scan still running.
+                </p>
+              </section>
+            ) : null}
 
             <section
               className="game-detail-medals is-glass"

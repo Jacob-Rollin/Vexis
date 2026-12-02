@@ -39,6 +39,10 @@ import {
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
 import { toggleFavoriteAndSync } from "./lib/favorites";
+import {
+  medalIdsForPlayStats,
+  recordPlaySession,
+} from "./lib/medalProgressLocal";
 import { joinGameSession } from "./lib/netplayJoin";
 import { notifyFriendshipAccepted } from "./lib/notifications";
 import { syncGameArtToCloud, syncPlayedToCloud } from "./lib/userGamesSync";
@@ -776,9 +780,11 @@ export default function ConsoleShell({
       if (status === "accepted") {
         try {
           const rows = await listFriends(clients, session.user.$id);
-          setFriendsCount(
-            rows.filter((r) => r.friendship.status === "accepted").length,
-          );
+          const accepted = rows.filter(
+            (r) => r.friendship.status === "accepted",
+          ).length;
+          setFriendsCount(accepted);
+          if (accepted >= 5) medalUnlockRef.current?.("sys_friends_5");
         } catch {
           /* best-effort */
         }
@@ -872,6 +878,17 @@ export default function ConsoleShell({
       const profile = sessionRef.current.profile;
       const playing = nowPlayingRef.current;
       const authUserId = sessionRef.current.user.$id;
+      if (playing?.game) {
+        const elapsedSec = Math.max(
+          0,
+          Math.floor((Date.now() - playing.startedAt) / 1000),
+        );
+        // Local Medal counters always — works offline before cloud sync.
+        const stats = recordPlaySession(authUserId, elapsedSec);
+        for (const id of medalIdsForPlayStats(stats)) {
+          medalUnlockRef.current?.(id);
+        }
+      }
       if (clients && profile) {
         try {
           if (playing?.game) {
@@ -1894,6 +1911,8 @@ export default function ConsoleShell({
         session={session}
         fullscreen={fullscreen}
         unlockRef={medalUnlockRef}
+        libraryGames={games}
+        friendsCount={friendsCount}
         onProgress={(vx, sync) => {
           if (!session.profile) return;
           onSessionChange({
@@ -2025,6 +2044,7 @@ export default function ConsoleShell({
             <GameDetailScreen
               game={selected}
               userId={session.user.$id}
+              raUsername={session.profile?.ra_username ?? null}
               onBack={() => setSelected(null)}
               onPlay={() => void playGame(selected)}
               onHostParty={
@@ -2036,6 +2056,7 @@ export default function ConsoleShell({
               onCoverChange={(g) => {
                 setSelected(g);
                 setGames((prev) => prev.map((x) => (x.id === g.id ? g : x)));
+                if (g.customCoverOverride) awardMedal("sys_cover_curator");
               }}
               onMedalUnlock={awardMedal}
               unlockedMedalIds={(() => {

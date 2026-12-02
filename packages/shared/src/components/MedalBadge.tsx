@@ -1,12 +1,20 @@
 import type { CSSProperties } from "react";
 import {
+  Archive,
   Award,
   BadgeCheck,
+  BookOpen,
+  CalendarRange,
+  Clock,
   Cpu,
   Crown,
+  Flame,
   Gamepad2,
   HelpCircle,
+  Hourglass,
+  ImagePlus,
   Keyboard,
+  Layers,
   Link2,
   Maximize2,
   Medal,
@@ -18,12 +26,13 @@ import {
   Star,
   UserCircle,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import { MEDAL_TIER_COLORS } from "../medals/catalog";
 import type { MedalTier } from "../types";
 
-/** Stable Lucide icons for the v1 system catalog. */
+/** Stable Lucide icons for the system catalog (Electric Indigo tier rings). */
 const ICON_BY_MEDAL_ID: Record<string, LucideIcon> = {
   sys_first_boot: Power,
   sys_set_avatar: UserCircle,
@@ -40,6 +49,15 @@ const ICON_BY_MEDAL_ID: Record<string, LucideIcon> = {
   sys_dj_mode: Music,
   sys_party_host: PartyPopper,
   sys_ra_linked: Link2,
+  sys_library_10: BookOpen,
+  sys_library_50: Archive,
+  sys_playtime_1h: Hourglass,
+  sys_playtime_10h: Clock,
+  sys_systems_3: Layers,
+  sys_friends_5: UsersRound,
+  sys_sessions_10: CalendarRange,
+  sys_cover_curator: ImagePlus,
+  sys_streak_3: Flame,
   sys_vexis_pioneer: Crown,
 };
 
@@ -60,6 +78,15 @@ const ICON_BY_NAME: Record<string, LucideIcon> = {
   music: Music,
   party: PartyPopper,
   ra: Link2,
+  library: BookOpen,
+  archive: Archive,
+  hourglass: Hourglass,
+  clock: Clock,
+  systems: Layers,
+  squad: UsersRound,
+  sessions: CalendarRange,
+  cover: ImagePlus,
+  streak: Flame,
   pioneer: Crown,
   medal: Medal,
   award: Award,

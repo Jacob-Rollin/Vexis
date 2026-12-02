@@ -30,9 +30,12 @@ export interface Env {
 
 const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
 const RELEASES_CACHE_TTL_SECONDS = 60 * 5; // 5m
+/** User progress turns over faster than box art — keep edge cache short. */
+const RA_PROGRESS_CACHE_TTL_SECONDS = 60 * 15; // 15m
 const UA = "Vexis/1.0 (worker; personal-library-metadata)";
 /** Bump when enrichment shape / sources change so stale KV misses refresh. */
 const CACHE_KEY_VERSION = "gm:v7";
+const RA_PROGRESS_CACHE_VERSION = "rap:v1";
 
 const LIBRETRO_REPO: Record<string, string> = {
   ".nes": "Nintendo_-_Nintendo_Entertainment_System",
@@ -814,6 +817,254 @@ function normalizeApiPath(pathname: string): string {
   return pathname;
 }
 
+type RaProgressAchievement = {
+  ID?: number;
+  Title?: string;
+  Description?: string;
+  Points?: number;
+  BadgeName?: string;
+  DisplayOrder?: number;
+  DateEarned?: string;
+  DateEarnedHardcore?: string;
+  type?: string | null;
+};
+
+type RaProgressRaw = {
+  ID?: number;
+  Title?: string;
+  ConsoleName?: string;
+  NumAchievements?: number;
+  NumAwardedToUser?: number;
+  NumAwardedToUserHardcore?: number;
+  UserCompletion?: string;
+  UserCompletionHardcore?: string;
+  Achievements?: Record<string, RaProgressAchievement> | [];
+};
+
+type RaProgressPayload = {
+  raGameId: number;
+  username: string;
+  title: string | null;
+  consoleName: string | null;
+  numAchievements: number;
+  numAwarded: number;
+  numAwardedHardcore: number;
+  completionPercent: number;
+  userCompletion: string | null;
+  userCompletionHardcore: string | null;
+  badges: Array<{
+    id: number;
+    title: string;
+    description: string;
+    points: number;
+    badgeUrl: string;
+    earned: boolean;
+    earnedHardcore: boolean;
+    displayOrder: number;
+  }>;
+  cached: boolean;
+  enriched: boolean;
+};
+
+function parseCompletionPercent(raw: string | null | undefined): number {
+  if (!raw || typeof raw !== "string") return 0;
+  const n = Number.parseFloat(raw.replace("%", "").trim());
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(100, n));
+}
+
+function raBadgeAbsolute(
+  badgeName: string | undefined | null,
+  locked: boolean,
+): string | null {
+  if (!badgeName || typeof badgeName !== "string") return null;
+  const raw = badgeName.trim();
+  if (!raw) return null;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (raw.startsWith("//")) return `https:${raw}`;
+  if (/^\/?Badge\//i.test(raw)) {
+    const path = raw.startsWith("/") ? raw : `/${raw}`;
+    return `https://media.retroachievements.org${path}`;
+  }
+  const id = raw.replace(/\.png$/i, "").replace(/_lock$/i, "");
+  if (!id) return null;
+  return `https://media.retroachievements.org/Badge/${id}${locked ? "_lock" : ""}.png`;
+}
+
+async function fetchRaUserProgress(
+  env: Env,
+  username: string,
+  raGameId: number,
+): Promise<RaProgressRaw | null> {
+  const z = env.RA_USERNAME?.trim();
+  const y = env.RA_API_KEY?.trim();
+  if (!z || !y) return null;
+  try {
+    const url =
+      `https://retroachievements.org/API/API_GetGameInfoAndUserProgress.php` +
+      `?z=${encodeURIComponent(z)}&y=${encodeURIComponent(y)}` +
+      `&u=${encodeURIComponent(username)}&g=${raGameId}`;
+    const res = await fetch(url, {
+      headers: { "User-Agent": UA, Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as RaProgressRaw;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * GET /api/ra-progress?u=<raUsername>&raGameId=<id>
+ * Uses Worker RA secrets; edge-cached; absolute https badge icons.
+ * Display-only — never injects into medals_catalog.
+ */
+async function handleRaProgress(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "Method not allowed" }, 405, origin);
+  }
+
+  const url = new URL(request.url);
+  const username = (url.searchParams.get("u") || url.searchParams.get("username") || "")
+    .trim()
+    .slice(0, 64);
+  const raParam = Number(url.searchParams.get("raGameId") || "");
+  const raGameId =
+    Number.isFinite(raParam) && raParam > 0 ? Math.floor(raParam) : null;
+
+  if (!username || raGameId == null) {
+    return jsonResponse(
+      { error: "Provide u (RA username) and raGameId" },
+      400,
+      origin,
+    );
+  }
+
+  const hasRaSecrets = Boolean(
+    env.RA_USERNAME?.trim() && env.RA_API_KEY?.trim(),
+  );
+  if (!hasRaSecrets) {
+    return jsonResponse(
+      {
+        ...({
+          raGameId,
+          username,
+          title: null,
+          consoleName: null,
+          numAchievements: 0,
+          numAwarded: 0,
+          numAwardedHardcore: 0,
+          completionPercent: 0,
+          userCompletion: null,
+          userCompletionHardcore: null,
+          badges: [],
+          cached: false,
+          enriched: false,
+        } satisfies RaProgressPayload),
+        error: "RA secrets not configured",
+      },
+      200,
+      origin,
+      { "Cache-Control": "no-store" },
+    );
+  }
+
+  const cacheKey = `${RA_PROGRESS_CACHE_VERSION}:${username.toLowerCase()}:${raGameId}`;
+  const cached = await readEdgeJson<RaProgressPayload>("rap", cacheKey);
+  if (cached) {
+    return jsonResponse(
+      { ...cached, cached: true },
+      200,
+      origin,
+      {
+        "Cache-Control": `public, max-age=${RA_PROGRESS_CACHE_TTL_SECONDS}`,
+        "X-Vexis-Cache": "HIT",
+      },
+    );
+  }
+
+  const raw = await fetchRaUserProgress(env, username, raGameId);
+  if (!raw) {
+    return jsonResponse(
+      { error: "Could not load RA progress" },
+      502,
+      origin,
+      { "Cache-Control": "no-store" },
+    );
+  }
+
+  const achMap =
+    raw.Achievements && !Array.isArray(raw.Achievements)
+      ? raw.Achievements
+      : {};
+  const badges: RaProgressPayload["badges"] = [];
+  for (const entry of Object.values(achMap)) {
+    if (!entry || typeof entry !== "object") continue;
+    const id = Number(entry.ID);
+    if (!Number.isFinite(id) || id <= 0) continue;
+    const earned = Boolean(entry.DateEarned || entry.DateEarnedHardcore);
+    const earnedHardcore = Boolean(entry.DateEarnedHardcore);
+    const badgeUrl = raBadgeAbsolute(entry.BadgeName, !earned);
+    if (!badgeUrl) continue;
+    badges.push({
+      id: Math.floor(id),
+      title: String(entry.Title ?? "").slice(0, 128),
+      description: String(entry.Description ?? "").slice(0, 512),
+      points: Number(entry.Points ?? 0) || 0,
+      badgeUrl,
+      earned,
+      earnedHardcore,
+      displayOrder: Number(entry.DisplayOrder ?? 0) || 0,
+    });
+  }
+  badges.sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id);
+
+  const numAchievements =
+    Number(raw.NumAchievements) ||
+    badges.length ||
+    0;
+  const numAwarded = Number(raw.NumAwardedToUser) || 0;
+  const numAwardedHardcore = Number(raw.NumAwardedToUserHardcore) || 0;
+  const userCompletion =
+    typeof raw.UserCompletion === "string" ? raw.UserCompletion : null;
+  let completionPercent = parseCompletionPercent(userCompletion);
+  if (!completionPercent && numAchievements > 0) {
+    completionPercent = Math.round((numAwarded / numAchievements) * 1000) / 10;
+  }
+
+  const payload: RaProgressPayload = {
+    raGameId,
+    username,
+    title: typeof raw.Title === "string" ? raw.Title : null,
+    consoleName: typeof raw.ConsoleName === "string" ? raw.ConsoleName : null,
+    numAchievements,
+    numAwarded,
+    numAwardedHardcore,
+    completionPercent,
+    userCompletion,
+    userCompletionHardcore:
+      typeof raw.UserCompletionHardcore === "string"
+        ? raw.UserCompletionHardcore
+        : null,
+    badges,
+    cached: false,
+    enriched: true,
+  };
+
+  await writeEdgeJson("rap", cacheKey, payload, RA_PROGRESS_CACHE_TTL_SECONDS);
+  return jsonResponse(payload, 200, origin, {
+    "Cache-Control": `public, max-age=${RA_PROGRESS_CACHE_TTL_SECONDS}`,
+    "X-Vexis-Cache": "MISS",
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -821,6 +1072,10 @@ export default {
 
     if (apiPath === "/api/game-metadata") {
       return handleGameMetadata(request, env);
+    }
+
+    if (apiPath === "/api/ra-progress") {
+      return handleRaProgress(request, env);
     }
 
     if (

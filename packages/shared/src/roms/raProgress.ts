@@ -1,0 +1,113 @@
+/**
+ * Shared RetroAchievements user-progress Worker contract.
+ * Clients call GET /api/ra-progress — never hold RA platform keys.
+ * Progress is display-only; never merge into medals_catalog.
+ */
+
+export type RaProgressRequest = {
+  /** Linked RetroAchievements username (profiles.ra_username). */
+  username: string;
+  raGameId: number;
+};
+
+export type RaProgressBadge = {
+  id: number;
+  title: string;
+  description: string;
+  points: number;
+  /** Absolute https badge art URL. */
+  badgeUrl: string;
+  earned: boolean;
+  earnedHardcore: boolean;
+  displayOrder: number;
+};
+
+export type RaProgressResponse = {
+  raGameId: number;
+  username: string;
+  title: string | null;
+  consoleName: string | null;
+  numAchievements: number;
+  numAwarded: number;
+  numAwardedHardcore: number;
+  /** 0–100 soft completion percent. */
+  completionPercent: number;
+  userCompletion: string | null;
+  userCompletionHardcore: string | null;
+  badges: RaProgressBadge[];
+  cached: boolean;
+  enriched: boolean;
+};
+
+/** Packaged / prod Worker origin used when desktop env overrides are unset. */
+export const DEFAULT_GAME_METADATA_WORKER_ORIGIN =
+  "https://vexis.vexisos.workers.dev";
+
+export function raProgressQuery(params: RaProgressRequest): string {
+  const q = new URLSearchParams();
+  const user = params.username.trim();
+  if (user) q.set("u", user);
+  if (
+    typeof params.raGameId === "number" &&
+    Number.isFinite(params.raGameId) &&
+    params.raGameId > 0
+  ) {
+    q.set("raGameId", String(Math.floor(params.raGameId)));
+  }
+  return q.toString();
+}
+
+/** Build absolute Worker URL for browser / desktop fetch. */
+export function raProgressUrl(
+  workerOrigin: string,
+  params: RaProgressRequest,
+): string {
+  const base = workerOrigin.replace(/\/$/, "");
+  const query = raProgressQuery(params);
+  return `${base}/api/ra-progress${query ? `?${query}` : ""}`;
+}
+
+export function emptyRaProgress(
+  partial?: Partial<RaProgressResponse>,
+): RaProgressResponse {
+  return {
+    raGameId: 0,
+    username: "",
+    title: null,
+    consoleName: null,
+    numAchievements: 0,
+    numAwarded: 0,
+    numAwardedHardcore: 0,
+    completionPercent: 0,
+    userCompletion: null,
+    userCompletionHardcore: null,
+    badges: [],
+    cached: false,
+    enriched: false,
+    ...partial,
+  };
+}
+
+/**
+ * Absolute https badge URL from RA BadgeName or relative Badge path.
+ * Locked (unearned) badges use `_lock` suffix on the CDN when available.
+ */
+export function raBadgeUrl(
+  badgeName: string | undefined | null,
+  opts?: { locked?: boolean },
+): string | null {
+  if (!badgeName || typeof badgeName !== "string") return null;
+  const raw = badgeName.trim();
+  if (!raw) return null;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (raw.startsWith("//")) return `https:${raw}`;
+  // Already a /Badge/… path
+  if (/^\/?Badge\//i.test(raw)) {
+    const path = raw.startsWith("/") ? raw : `/${raw}`;
+    return `https://media.retroachievements.org${path}`;
+  }
+  const id = raw.replace(/\.png$/i, "").replace(/_lock$/i, "");
+  if (!id) return null;
+  const suffix = opts?.locked ? "_lock" : "";
+  return `https://media.retroachievements.org/Badge/${id}${suffix}.png`;
+}

@@ -2,7 +2,7 @@
 # Vexis — Medals & VX schema + optional seed (idempotent)
 #
 # Extends profiles with vx_score / sync_level / bio / pinned_medals, creates
-# medals_catalog + user_medals, and optionally seeds the 16 system Medals.
+# medals_catalog + user_medals, and optionally seeds the system Medals.
 #
 # Usage:
 #   ./appwrite/medals/setup-medals.sh
