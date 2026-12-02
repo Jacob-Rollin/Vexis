@@ -2144,6 +2144,7 @@ export default function ConsoleShell({
               session={session}
               onSessionChange={onSessionChange}
               friendsCount={friendsCount}
+              games={games}
               onMedalUnlock={awardMedal}
               onSwitchProfile={onSwitchProfile}
             />

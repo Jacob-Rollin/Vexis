@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   MedalBadge,
   MedalsShowcase,
+  MEDAL_INDIGO,
   SYSTEM_MEDALS_SEED,
   medalById,
   canonicalPoolAvatarSrc,
+  gameDisplayTitle,
   updateProfile,
   uploadAvatar,
-  VxProfileHeader,
+  VexisAvatar,
   type AuthSession,
 } from "@retro-gaming/shared";
 import AvatarPicker from "../components/AvatarPicker";
@@ -21,15 +23,24 @@ import {
   type AvatarOption,
 } from "../lib/avatars";
 import { getAppwrite } from "../lib/appwrite";
+import { listFavorites } from "../lib/favorites";
 import { copyText, formatGamertag } from "../lib/identity";
-import {
-  getPresencePreference,
-} from "../lib/presencePreference";
+import { getPresencePreference } from "../lib/presencePreference";
+
+type LocalGame = {
+  id: string;
+  title: string;
+  lastPlayedAt: string | null;
+  coverArtUrl: string | null;
+  coverRemoteUrl?: string | null;
+  consoleSystem: string;
+};
 
 type Props = {
   session: AuthSession;
   onSessionChange: (session: AuthSession | null) => void;
   friendsCount?: number;
+  games?: LocalGame[];
   onMedalUnlock?: (medalId: string) => void;
   onSwitchProfile?: () => void;
 };
@@ -38,6 +49,7 @@ export default function AccountScreen({
   session,
   onSessionChange,
   friendsCount = 0,
+  games = [],
   onMedalUnlock,
   // Switch Profile lives on Account Menu / Guide / System — not duplicated here.
   onSwitchProfile: _onSwitchProfile,
@@ -69,6 +81,9 @@ export default function AccountScreen({
     user.name ||
     "Player";
   const tag = formatGamertag(localProfile?.username || display, user.$id);
+  const handle = localProfile?.username
+    ? `@${localProfile.username}`
+    : `@${tag.split("#")[0] || "player"}`;
   const poolAvatar = avatarById(poolId);
   const avatarSrc =
     displayAvatarSrc(localProfile?.avatar_url) || poolAvatar?.src || null;
@@ -97,6 +112,40 @@ export default function AccountScreen({
     if (choice === "offline") return "Appear Offline";
     return "Online";
   })();
+
+  const shelfGames = useMemo(() => {
+    const favIds = new Set(listFavorites(user.$id));
+    const byId = new Map(games.map((g) => [g.id, g]));
+    const ordered: LocalGame[] = [];
+    const seen = new Set<string>();
+    for (const id of favIds) {
+      const g = byId.get(id);
+      if (!g || seen.has(g.id)) continue;
+      seen.add(g.id);
+      ordered.push(g);
+      if (ordered.length >= 4) return ordered;
+    }
+    const recent = [...games]
+      .filter((g) => g.lastPlayedAt)
+      .sort((a, b) =>
+        (b.lastPlayedAt ?? "").localeCompare(a.lastPlayedAt ?? ""),
+      );
+    for (const g of recent) {
+      if (seen.has(g.id)) continue;
+      seen.add(g.id);
+      ordered.push(g);
+      if (ordered.length >= 4) break;
+    }
+    if (ordered.length < 4) {
+      for (const g of games) {
+        if (seen.has(g.id)) continue;
+        seen.add(g.id);
+        ordered.push(g);
+        if (ordered.length >= 4) break;
+      }
+    }
+    return ordered;
+  }, [games, user.$id]);
 
   function rememberUnlock(medalId: string) {
     try {
@@ -226,18 +275,63 @@ export default function AccountScreen({
   const intoLevel = ((vxScore % 250) + 250) % 250;
   const syncPct = Math.min(100, (intoLevel / 250) * 100);
   const vxToNext = 250 - intoLevel;
+  const favIdSet = useMemo(
+    () => new Set(listFavorites(user.$id)),
+    [user.$id, games],
+  );
 
   return (
     <div className="screen-pad animate-fade-up account-profile-screen">
       <div className="account-profile-hub">
         <div className="account-profile-hub-left">
-          <VxProfileHeader
-            displayName={display || "Player"}
-            username={copied ? "Copied!" : tag}
-            avatarUrl={avatarSrc}
-            vxScore={vxScore}
-            syncLevel={syncLevel}
-          />
+          <header
+            className="account-gamer-identity"
+            style={{ "--medal-indigo": MEDAL_INDIGO } as CSSProperties}
+          >
+            <VexisAvatar
+              src={avatarSrc}
+              name={display || "Player"}
+              size="lg"
+              className="vx-profile-avatar account-gamer-avatar"
+            />
+            <div className="account-gamer-stack">
+              <div className="account-gamer-name-row">
+                <p className="vx-profile-name">{display}</p>
+                <div className="account-gamer-pills">
+                  <span className="vx-pill" title="VX score">
+                    <span className="vx-pill-label">VX</span>
+                    <span className="vx-pill-value">{vxScore}</span>
+                  </span>
+                  <span className="vx-sync" title="Sync Level">
+                    Sync {syncLevel}
+                  </span>
+                </div>
+              </div>
+              <p className="account-gamer-meta">
+                <span className="account-gamer-handle">
+                  {copied ? "Copied!" : handle}
+                </span>
+                <span className="account-gamer-dot" aria-hidden>
+                  ·
+                </span>
+                <span className="account-gamer-presence">{presenceLabel}</span>
+                <span className="account-gamer-dot" aria-hidden>
+                  ·
+                </span>
+                <span>
+                  {friendsCount} friend{friendsCount === 1 ? "" : "s"}
+                </span>
+              </p>
+              {localProfile?.bio ? (
+                <p className="account-gamer-bio">{localProfile.bio}</p>
+              ) : (
+                <p className="account-gamer-bio is-empty">
+                  No bio yet — Edit Profile to add one.
+                </p>
+              )}
+            </div>
+          </header>
+
           <section
             className="account-sync-progress"
             aria-label="Sync Level progress"
@@ -260,28 +354,29 @@ export default function AccountScreen({
                 : `${vxToNext} VX to Level ${syncLevel + 1}`}
             </p>
           </section>
-          <div className="vx-profile-actions">
+
+          <div className="account-profile-action-row" role="group" aria-label="Profile actions">
             <button
               type="button"
-              className="console-cta"
+              className="console-cta account-profile-action"
               data-console-focus="account-edit-profile"
               onClick={() => setEditOpen(true)}
               disabled={busy || !localProfile}
             >
-              Edit profile
+              Edit Profile
             </button>
             <button
               type="button"
-              className="console-ghost-btn"
+              className="console-ghost-btn account-profile-action"
               data-console-focus="account-change-avatar"
               onClick={() => setShowPicker((v) => !v)}
               disabled={busy || !localProfile}
             >
-              Change avatar
+              Change Avatar
             </button>
             <button
               type="button"
-              className="console-ghost-btn"
+              className="console-ghost-btn account-profile-action"
               data-console-focus="account-copy-id"
               onClick={() => void copyTag()}
               title="Copy Vexis ID"
@@ -298,7 +393,7 @@ export default function AccountScreen({
             </h2>
             {pinnedMedals.length === 0 ? (
               <p className="text-sm text-console-muted">
-                Pin up to 3 Medals from Edit profile.
+                Pin up to 3 Medals from Edit Profile.
               </p>
             ) : (
               <ul className="account-pinned-medals account-pinned-medals--showcase">
@@ -379,25 +474,53 @@ export default function AccountScreen({
               </div>
             )}
           </section>
+
+          <section
+            className="account-games-strip"
+            aria-label="Favorite and recent games"
+          >
+            <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+              Favorite & Recent Games
+            </h2>
+            {shelfGames.length === 0 ? (
+              <p className="text-sm text-console-muted">
+                Favorites and recent plays show up here.
+              </p>
+            ) : (
+              <ul className="account-games-covers">
+                {shelfGames.map((g) => {
+                  const cover = g.coverRemoteUrl || g.coverArtUrl;
+                  const title = gameDisplayTitle(g.title);
+                  const isFav = favIdSet.has(g.id);
+                  return (
+                    <li
+                      key={g.id}
+                      className="account-games-cover"
+                      title={
+                        isFav ? `${title} · Favorite` : `${title} · Recent`
+                      }
+                    >
+                      <span className="account-games-cover-art" aria-hidden>
+                        <span>{title.slice(0, 1)}</span>
+                        {cover ? (
+                          <img
+                            src={cover}
+                            alt=""
+                            onError={(e) => {
+                              e.currentTarget.style.display = "none";
+                            }}
+                          />
+                        ) : null}
+                      </span>
+                      <span className="account-games-cover-label">{title}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </div>
       </div>
-
-      <p className="mt-3 text-sm text-console-muted">
-        {friendsCount} friend{friendsCount === 1 ? "" : "s"} · {presenceLabel}
-      </p>
-
-      {localProfile?.bio ? (
-        <section className="account-bio-block mt-6">
-          <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-            Bio
-          </h2>
-          <p className="account-bio-text">{localProfile.bio}</p>
-        </section>
-      ) : (
-        <p className="mt-6 text-sm text-console-dim">
-          No bio yet — Edit profile to add one.
-        </p>
-      )}
 
       {showPicker && (
         <section className="mb-10 mt-6 rounded-[var(--console-radius-lg)] border border-[var(--console-border)] bg-[rgba(24,27,33,0.85)] p-5">

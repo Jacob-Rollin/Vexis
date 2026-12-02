@@ -106,7 +106,7 @@ export function MedalsShowcase({
                   medalId={medal.id}
                   iconName={medal.icon_name}
                   tier={medal.tier}
-                  size={18}
+                  size={28}
                   secretLocked={secretLocked}
                   className="medals-showcase-icon"
                 />
@@ -114,7 +114,7 @@ export function MedalsShowcase({
                   <p className="medals-showcase-name">
                     {secretLocked ? "Secret Medal" : medal.title}
                   </p>
-                  <p className="medals-showcase-desc">
+                  <p className="medals-showcase-desc text-xs">
                     {secretLocked
                       ? "Keep exploring to reveal this Medal."
                       : medal.description}
