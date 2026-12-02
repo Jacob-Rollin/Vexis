@@ -39,8 +39,10 @@ export default function AccountScreen({
   onSessionChange,
   friendsCount = 0,
   onMedalUnlock,
-  onSwitchProfile,
+  // Switch Profile lives on Account Menu / Guide / System — not duplicated here.
+  onSwitchProfile: _onSwitchProfile,
 }: Props) {
+  void _onSwitchProfile;
   const { user, profile } = session;
   const [localProfile, setLocalProfile] = useState(profile);
   const [poolId, setPoolId] = useState<string | null>(() =>
@@ -84,7 +86,8 @@ export default function AccountScreen({
 
   const pinnedMedals = (localProfile?.pinned_medals ?? [])
     .map((id) => medalById(id))
-    .filter(Boolean);
+    .filter(Boolean)
+    .slice(0, 3);
 
   const presenceLabel = (() => {
     const status = localProfile?.status ?? "offline";
@@ -226,14 +229,37 @@ export default function AccountScreen({
 
   return (
     <div className="screen-pad animate-fade-up account-profile-screen">
-      <div className="account-profile-top">
-        <VxProfileHeader
-          displayName={display || "Player"}
-          username={copied ? "Copied!" : tag}
-          avatarUrl={avatarSrc}
-          vxScore={vxScore}
-          syncLevel={syncLevel}
-        >
+      <div className="account-profile-hub">
+        <div className="account-profile-hub-left">
+          <VxProfileHeader
+            displayName={display || "Player"}
+            username={copied ? "Copied!" : tag}
+            avatarUrl={avatarSrc}
+            vxScore={vxScore}
+            syncLevel={syncLevel}
+          />
+          <section
+            className="account-sync-progress"
+            aria-label="Sync Level progress"
+          >
+            <div className="account-sync-progress-head">
+              <span className="account-sync-level-chip">Level {syncLevel}</span>
+              <span className="account-sync-vx-meta">
+                {intoLevel}/250 VX
+              </span>
+            </div>
+            <div className="account-sync-bar" aria-hidden>
+              <div
+                className="account-sync-bar-fill"
+                style={{ width: `${syncPct}%` }}
+              />
+            </div>
+            <p className="account-sync-progress-hint">
+              {vxToNext === 250
+                ? `Earn VX to reach Level ${syncLevel + 1}`
+                : `${vxToNext} VX to Level ${syncLevel + 1}`}
+            </p>
+          </section>
           <div className="vx-profile-actions">
             <button
               type="button"
@@ -263,19 +289,97 @@ export default function AccountScreen({
               Copy ID
             </button>
           </div>
-        </VxProfileHeader>
-        {onSwitchProfile ? (
-          <button
-            type="button"
-            className="console-ghost-btn account-switch-profile"
-            data-console-focus="account-switch"
-            onClick={onSwitchProfile}
-            disabled={busy}
-            title="Return to Who's Playing — pick another profile or sign in"
+        </div>
+
+        <div className="account-profile-hub-right">
+          <section className="account-pinned-block">
+            <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+              Showcase
+            </h2>
+            {pinnedMedals.length === 0 ? (
+              <p className="text-sm text-console-muted">
+                Pin up to 3 Medals from Edit profile.
+              </p>
+            ) : (
+              <ul className="account-pinned-medals account-pinned-medals--showcase">
+                {pinnedMedals.map((medal) =>
+                  medal ? (
+                    <li key={medal.id} className="account-pinned-medal">
+                      <MedalBadge
+                        medalId={medal.id}
+                        iconName={medal.icon_name}
+                        tier={medal.tier}
+                        size={22}
+                      />
+                      <div>
+                        <p className="account-pinned-title">{medal.title}</p>
+                        <p className="account-pinned-meta">
+                          +{medal.vx_value} VX
+                        </p>
+                      </div>
+                    </li>
+                  ) : null,
+                )}
+              </ul>
+            )}
+          </section>
+
+          <section
+            className="account-ra-link account-ra-link--compact"
+            aria-label="RetroAchievements"
           >
-            Switch Profile
-          </button>
-        ) : null}
+            <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+              RetroAchievements
+            </h2>
+            {localProfile?.ra_username ? (
+              <div className="account-ra-linked-row">
+                <p className="account-ra-linked-name">
+                  Linked as{" "}
+                  <span className="text-console-brand-bright">
+                    {localProfile.ra_username}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  className="console-ghost-btn"
+                  data-console-focus="account-ra-unlink"
+                  disabled={busy || !localProfile}
+                  onClick={() => void unlinkRa()}
+                >
+                  Unlink
+                </button>
+              </div>
+            ) : (
+              <div className="account-ra-link-form">
+                <label className="console-field account-ra-field">
+                  <span className="mb-1 block text-xs text-console-muted">
+                    RA username
+                  </span>
+                  <input
+                    value={raDraft}
+                    onChange={(e) => setRaDraft(e.target.value)}
+                    maxLength={64}
+                    disabled={busy || !localProfile}
+                    placeholder="Your RA username"
+                    autoComplete="off"
+                    spellCheck={false}
+                    data-console-focus="account-ra-username"
+                    data-osk="account-ra-username"
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="console-cta"
+                  data-console-focus="account-ra-link"
+                  disabled={busy || !localProfile || !raDraft.trim()}
+                  onClick={() => void linkRa()}
+                >
+                  Link
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
       </div>
 
       <p className="mt-3 text-sm text-console-muted">
@@ -294,118 +398,6 @@ export default function AccountScreen({
           No bio yet — Edit profile to add one.
         </p>
       )}
-
-      <section className="account-ra-link mt-8" aria-label="RetroAchievements">
-        <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-          RetroAchievements
-        </h2>
-        <p className="mb-3 text-sm text-console-muted">
-          Link your RA username to show progress and badge icons on Game Details.
-          Medals stay first-party — RA unlocks are never merged into the catalog.
-        </p>
-        {localProfile?.ra_username ? (
-          <div className="account-ra-linked-row">
-            <p className="account-ra-linked-name">
-              Linked as{" "}
-              <span className="text-console-brand-bright">
-                {localProfile.ra_username}
-              </span>
-            </p>
-            <button
-              type="button"
-              className="console-ghost-btn"
-              data-console-focus="account-ra-unlink"
-              disabled={busy || !localProfile}
-              onClick={() => void unlinkRa()}
-            >
-              Unlink
-            </button>
-          </div>
-        ) : (
-          <div className="account-ra-link-form">
-            <label className="console-field account-ra-field">
-              <span className="mb-1 block text-xs text-console-muted">
-                RA username
-              </span>
-              <input
-                value={raDraft}
-                onChange={(e) => setRaDraft(e.target.value)}
-                maxLength={64}
-                disabled={busy || !localProfile}
-                placeholder="Your RA username"
-                autoComplete="off"
-                spellCheck={false}
-                data-console-focus="account-ra-username"
-                data-osk="account-ra-username"
-              />
-            </label>
-            <button
-              type="button"
-              className="console-cta"
-              data-console-focus="account-ra-link"
-              disabled={busy || !localProfile || !raDraft.trim()}
-              onClick={() => void linkRa()}
-            >
-              Link
-            </button>
-          </div>
-        )}
-      </section>
-
-      <div className="account-medals-sync-row mt-8">
-        <section
-          className="account-sync-progress"
-          aria-label="Sync Level progress"
-        >
-          <div className="account-sync-progress-head">
-            <span className="account-sync-level-chip">Level {syncLevel}</span>
-            <span className="account-sync-vx-meta">
-              {intoLevel}/250 VX
-            </span>
-          </div>
-          <div className="account-sync-bar" aria-hidden>
-            <div
-              className="account-sync-bar-fill"
-              style={{ width: `${syncPct}%` }}
-            />
-          </div>
-          <p className="account-sync-progress-hint">
-            {vxToNext === 250
-              ? `Earn VX to reach Level ${syncLevel + 1}`
-              : `${vxToNext} VX to Level ${syncLevel + 1}`}
-          </p>
-        </section>
-
-        <section className="account-pinned-block">
-          <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-            Pinned Medals
-          </h2>
-          {pinnedMedals.length === 0 ? (
-            <p className="text-sm text-console-muted">
-              Pin up to 3 Medals from Edit profile.
-            </p>
-          ) : (
-            <ul className="account-pinned-medals">
-              {pinnedMedals.map((medal) =>
-                medal ? (
-                  <li key={medal.id} className="account-pinned-medal">
-                    <MedalBadge
-                      medalId={medal.id}
-                      iconName={medal.icon_name}
-                      tier={medal.tier}
-                      size={22}
-                    />
-                    <div>
-                      <p className="account-pinned-title">{medal.title}</p>
-                      <p className="account-pinned-meta">+{medal.vx_value} VX</p>
-                    </div>
-                  </li>
-                ) : null,
-              )}
-            </ul>
-          )}
-        </section>
-      </div>
 
       {showPicker && (
         <section className="mb-10 mt-6 rounded-[var(--console-radius-lg)] border border-[var(--console-border)] bg-[rgba(24,27,33,0.85)] p-5">
