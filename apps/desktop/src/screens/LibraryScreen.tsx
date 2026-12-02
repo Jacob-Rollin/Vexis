@@ -66,8 +66,8 @@ export function buildLibraryFilterTabs(
   }
   const systems = [...bySystem.keys()].sort((a, b) => a.localeCompare(b));
   return [
-    { id: "all", label: "All games", count: games.length },
-    { id: "recent", label: "Recently played", count: recentCount },
+    { id: "all", label: "All", count: games.length },
+    { id: "recent", label: "Recent", count: recentCount },
     ...systems.map((s) => ({
       id: s,
       label: s,
@@ -330,7 +330,7 @@ export default function LibraryScreen({
             ) : null}
           </div>
         ) : (
-          <div className="library-grid is-bpm is-xbox-covers">
+          <div className="library-grid is-bpm is-xbox-covers is-dense">
             {filtered.map((game) => (
               <button
                 key={game.id}
@@ -374,22 +374,20 @@ export default function LibraryScreen({
         )}
 
         {highlighted ? (
-          <aside className="library-meta-strip" aria-live="polite">
-            <div className="library-meta-strip-copy">
+          <aside className="library-meta-strip is-glass" aria-live="polite">
+            <div className="library-meta-strip-copy is-status-bar">
               <p className="library-meta-strip-title">
+                {displayConsoleSystem(highlighted)}
+                {" · "}
                 {gameDisplayTitle(highlighted.title)}
               </p>
               <dl className="library-meta-strip-facts">
-                <div>
-                  <dt>Console</dt>
-                  <dd>{displayConsoleSystem(highlighted)}</dd>
-                </div>
                 <div>
                   <dt>Last played</dt>
                   <dd>{formatRelative(highlighted.lastPlayedAt)}</dd>
                 </div>
                 <div>
-                  <dt>Medal progress</dt>
+                  <dt>Medal</dt>
                   <dd>{medalProgress}</dd>
                 </div>
               </dl>

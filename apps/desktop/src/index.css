@@ -625,6 +625,23 @@ body,
   overflow-x: auto;
 }
 
+/* Decorative LB/RB only — never focusable; profile chip stays left untouched */
+.console-primary-shoulder {
+  flex-shrink: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+  padding: 0.28rem 0.42rem;
+  border-radius: var(--console-radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  pointer-events: none;
+  user-select: none;
+}
+
 .console-primary-item {
   position: relative;
   border: 0;
@@ -975,6 +992,16 @@ body,
   padding-top: 2.5rem;
 }
 
+.home-continue--glass {
+  padding: 1.15rem 1.25rem 1.25rem;
+  border-radius: var(--console-radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 12, 16, 0.42);
+  backdrop-filter: blur(16px) saturate(1.08);
+  -webkit-backdrop-filter: blur(16px) saturate(1.08);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+}
+
 .home-continue-label,
 .home-row-label {
   margin: 0 0 0.45rem;
@@ -1190,6 +1217,14 @@ body,
   box-shadow: var(--console-focus-ring);
   transform: translateY(-3px) scale(1.03);
   z-index: 2;
+}
+
+/* Preferred / selected cover — same purple glow language as focus */
+.home-tile.is-preferred:not(.is-focused):not(:focus-visible) {
+  border-color: color-mix(in srgb, #b84dff 55%, transparent);
+  box-shadow:
+    0 0 0 2px rgba(9, 9, 11, 0.85),
+    0 0 18px rgba(184, 77, 255, 0.28);
 }
 
 /* Dialogs / side panels / overlays — no scale float; keep rings inside padded cards */
@@ -1641,9 +1676,12 @@ body,
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: var(--console-radius-md);
-  background: rgba(8, 10, 16, 0.72);
+  background: rgba(8, 10, 16, 0.52);
+  backdrop-filter: blur(18px) saturate(1.08);
+  -webkit-backdrop-filter: blur(18px) saturate(1.08);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
   overflow: hidden;
 }
 
@@ -3585,7 +3623,9 @@ body,
 }
 
 .library-lb-tab.is-active {
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, #b84dff 28%, rgba(18, 20, 26, 0.72));
+  color: var(--console-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #b84dff 55%, transparent);
 }
 
 .library-lb-tab.is-focused,
@@ -3712,6 +3752,11 @@ body,
   margin: -0.35rem -0.25rem 0;
 }
 
+.library-grid.is-bpm.is-dense {
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.7rem;
+}
+
 .library-bpm {
   position: relative;
   isolation: isolate;
@@ -3768,11 +3813,8 @@ body,
 .library-grid.is-bpm .library-card.is-focused,
 .library-grid.is-bpm .library-card:focus-visible {
   transform: scale(1.08);
-  border-color: color-mix(in srgb, var(--console-brand) 65%, transparent);
-  box-shadow:
-    0 0 0 2px rgba(9, 9, 11, 0.9),
-    0 0 0 5px color-mix(in srgb, var(--console-brand) 80%, transparent),
-    0 18px 40px rgba(0, 0, 0, 0.45);
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring), 0 18px 40px rgba(0, 0, 0, 0.45);
   z-index: 2;
 }
 
@@ -3817,6 +3859,31 @@ body,
     rgba(10, 12, 16, 0.92)
   );
   backdrop-filter: blur(12px);
+}
+
+.library-meta-strip.is-glass {
+  background: rgba(12, 14, 20, 0.55);
+  border-color: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(18px) saturate(1.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.library-meta-strip-copy.is-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.library-meta-strip-copy.is-status-bar .library-meta-strip-title {
+  margin: 0;
+}
+
+.library-meta-strip-copy.is-status-bar .library-meta-strip-facts {
+  grid-template-columns: repeat(2, minmax(0, auto));
+  gap: 0.35rem 1.25rem;
 }
 
 .library-meta-strip-title {
@@ -4306,6 +4373,44 @@ body,
   max-width: none;
 }
 
+.game-detail-hero-meta {
+  margin: 0.45rem 0 0;
+  color: var(--console-text-muted);
+  font-size: 0.92rem;
+  letter-spacing: 0.01em;
+}
+
+.game-detail-medals-progress {
+  margin: 0 0 0.75rem;
+}
+
+.game-detail-medals-progress-label {
+  margin: 0 0 0.4rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--console-text-muted);
+}
+
+.game-detail-medals-progress-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.game-detail-medals-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--medal-indigo, #6366f1),
+    color-mix(in srgb, var(--medal-indigo, #6366f1) 55%, #b84dff)
+  );
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.45);
+  transition: width 280ms var(--console-ease);
+}
+
 .game-detail-card,
 .game-detail-medals {
   border: 1px solid rgba(255, 255, 255, 0.07);
@@ -4313,6 +4418,16 @@ body,
   border-radius: var(--console-radius-lg);
   padding: 1.15rem 1.25rem 1.25rem;
   backdrop-filter: blur(10px);
+}
+
+.game-detail-card.is-glass,
+.game-detail-medals.is-glass,
+.game-detail-overview {
+  background: rgba(12, 14, 20, 0.48);
+  border-color: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(18px) saturate(1.08);
+  -webkit-backdrop-filter: blur(18px) saturate(1.08);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
 }
 
 .game-detail-meta {
@@ -4484,8 +4599,62 @@ body,
   gap: 0.85rem;
   padding: 0.75rem 0.9rem;
   border-radius: var(--console-radius-md);
-  border: 1px solid var(--console-border);
-  background: rgba(20, 27, 38, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(16, 20, 28, 0.48);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.friend-avatar-ring {
+  position: relative;
+  box-shadow: 0 0 0 2px rgba(100, 116, 139, 0.55);
+}
+
+.friend-avatar-ring.status-online {
+  box-shadow:
+    0 0 0 2px #3dff9a,
+    0 0 12px rgba(61, 255, 154, 0.35);
+}
+
+.friend-avatar-ring.status-in_game {
+  box-shadow:
+    0 0 0 2px var(--medal-indigo, #6366f1),
+    0 0 14px rgba(99, 102, 241, 0.45);
+}
+
+.friend-avatar-ring.status-offline {
+  box-shadow: 0 0 0 2px rgba(100, 116, 139, 0.45);
+}
+
+.friend-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: capitalize;
+  border: 1px solid transparent;
+}
+
+.friend-status-pill.status-online {
+  color: #3dff9a;
+  background: rgba(61, 255, 154, 0.12);
+  border-color: rgba(61, 255, 154, 0.35);
+}
+
+.friend-status-pill.status-in_game {
+  color: #c7d2fe;
+  background: rgba(99, 102, 241, 0.18);
+  border-color: rgba(99, 102, 241, 0.45);
+}
+
+.friend-status-pill.status-offline,
+.friend-status-pill.status-away {
+  color: var(--console-text-dim);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08);
 }
 
 .chat-layout {
