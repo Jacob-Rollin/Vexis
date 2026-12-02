@@ -3432,6 +3432,31 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.friends-chat-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  border: 1px solid transparent;
+}
+.friends-chat-status-pill.status-online {
+  color: #0f7a45;
+  background: rgba(61, 255, 154, 0.16);
+  border-color: rgba(15, 122, 69, 0.28);
+}
+.friends-chat-status-pill.status-in_game {
+  color: #4338ca;
+  background: rgba(99, 102, 241, 0.16);
+  border-color: rgba(67, 56, 202, 0.28);
+}
+.friends-chat-status-pill.status-offline {
+  color: #64748b;
+  background: rgba(100, 116, 139, 0.12);
+  border-color: rgba(100, 116, 139, 0.2);
+}
+
 .friends-chat-peer-status {
   font-size: 0.68rem;
   font-family: var(--font-mono);

@@ -15,6 +15,7 @@ import {
   removeFriendship,
   MedalBadge,
   medalById,
+  resolvePresence,
   respondToFriendRequest,
   sendDirectMessage,
   sendFriendRequest,
@@ -1274,7 +1275,21 @@ function FriendCard({
 }) {
   const name =
     row.peer?.display_name || row.peer?.username || row.peerUserId.slice(0, 8);
-  const status = row.peer?.status ?? "offline";
+  const presence = row.peer
+    ? resolvePresence(row.peer)
+    : {
+        status: "offline" as const,
+        current_game_title: null,
+        current_console: null,
+        stale: false,
+      };
+  const status = presence.status;
+  const statusLabel =
+    status === "in_game"
+      ? "In Game"
+      : status === "online"
+        ? "Online"
+        : status.replace("_", " ");
   const src = friendAvatarSrc(row.peer?.avatar_url);
   return (
     <div
@@ -1296,7 +1311,10 @@ function FriendCard({
           : undefined
       }
     >
-      <div className="console-avatar">
+      <div
+        className={`console-avatar is-circle friend-avatar-ring status-${status}`}
+        data-status={status}
+      >
         <img
           src={src}
           alt=""
@@ -1311,10 +1329,11 @@ function FriendCard({
       <div className="min-w-0 flex-1">
         <p className="truncate font-display font-semibold">{name}</p>
         <p className="mt-0.5 flex items-center gap-2 text-xs text-console-muted">
-          <span className={`console-status-dot status-${status}`} />
-          {status.replace("_", " ")}
-          {row.peer?.current_game_title
-            ? ` · ${row.peer.current_game_title}`
+          <span className={`friend-status-pill status-${status}`}>
+            {statusLabel}
+          </span>
+          {presence.status === "in_game" && presence.current_game_title
+            ? ` · ${presence.current_game_title}`
             : ""}
         </p>
       </div>

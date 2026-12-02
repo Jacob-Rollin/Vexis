@@ -229,6 +229,16 @@ export default function GameDetailScreen({
           <div className="game-detail-copy">
             <p className="game-detail-system">{game.consoleSystem}</p>
             <h1 className="game-detail-title">{displayTitle}</h1>
+            <p className="game-detail-hero-meta">
+              {[
+                game.year,
+                game.publisher || game.developer,
+                game.genre,
+                game.consoleSystem,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
 
             <div className="game-detail-actions">
               <button
@@ -371,8 +381,8 @@ export default function GameDetailScreen({
           </div>
 
           <aside className="game-detail-body-side">
-            <section className="game-detail-card" aria-label="Game details">
-              <h2 className="game-detail-section-label">Details</h2>
+            <section className="game-detail-card is-glass" aria-label="Game details">
+              <h2 className="game-detail-section-label">Game Details</h2>
               <ul className="game-detail-meta" aria-label="Game info">
                 {game.developer ? (
                   <li>
@@ -394,19 +404,44 @@ export default function GameDetailScreen({
                 ) : null}
                 {game.year ? (
                   <li>
-                    <span className="game-detail-meta-label">Year</span>
+                    <span className="game-detail-meta-label">Release Year</span>
                     <span>{game.year}</span>
                   </li>
                 ) : null}
                 <li>
-                  <span className="game-detail-meta-label">Last played</span>
+                  <span className="game-detail-meta-label">Playtime</span>
                   <span>{formatRelative(game.lastPlayedAt)}</span>
                 </li>
               </ul>
             </section>
 
-            <section className="game-detail-medals" aria-label="Game Medals">
+            <section
+              className="game-detail-medals is-glass"
+              aria-label="Game Medals"
+            >
               <h2 className="game-detail-section-label">Game Medals</h2>
+              <div
+                className="game-detail-medals-progress"
+                aria-label={`${medalIds.length} medals earned`}
+              >
+                <p className="game-detail-medals-progress-label">
+                  {medalIds.length} Medals Earned
+                </p>
+                <div
+                  className="game-detail-medals-progress-track"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={Math.max(medalIds.length, 1)}
+                  aria-valuenow={medalIds.length}
+                >
+                  <div
+                    className="game-detail-medals-progress-fill"
+                    style={{
+                      width: medalIds.length > 0 ? "100%" : "0%",
+                    }}
+                  />
+                </div>
+              </div>
               {medalIds.length > 0 ? (
                 <ul className="game-detail-medals-row">
                   {medalIds.map((id) => {

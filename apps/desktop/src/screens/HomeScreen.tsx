@@ -94,6 +94,11 @@ export default function HomeScreen({
       : medalsUnlocked > 0
         ? `${medalsUnlocked} Medals`
         : "Medals";
+  const canHostContinue = Boolean(
+    onHostCoOp &&
+      continueGame &&
+      isNetplayAllowlistedSystem(continueGame.consoleSystem),
+  );
 
   return (
     <div className="home-console animate-fade-up">
@@ -120,27 +125,16 @@ export default function HomeScreen({
         ) : (
           <>
             {continueGame && (
-              <section className="home-continue">
+              <section className="home-continue home-continue--glass">
                 <p className="home-continue-label">Continue</p>
                 <h1 className="home-continue-title">
                   {gameDisplayTitle(continueGame.title)}
                 </h1>
                 <p className="home-continue-meta">
                   {displayConsoleSystem(continueGame)}
-                  {continueGame.lastPlayedAt
-                    ? ` · last played ${formatRelative(continueGame.lastPlayedAt)}`
-                    : ""}
+                  {` · ${playtimeLabel}`}
+                  {` · ${medalLabel}`}
                 </p>
-                <div className="home-continue-pills" aria-label="Progress">
-                  <span className="home-pill" title="Last played">
-                    <span className="home-pill-label">Play</span>
-                    {playtimeLabel}
-                  </span>
-                  <span className="home-pill home-pill-medal" title="Medal progress">
-                    <span className="home-pill-label">Medal</span>
-                    {medalLabel}
-                  </span>
-                </div>
                 <div className="home-continue-actions">
                   <button
                     type="button"
@@ -155,6 +149,18 @@ export default function HomeScreen({
                   >
                     Resume
                   </button>
+                  {canHostContinue ? (
+                    <button
+                      type="button"
+                      className="console-ghost-btn"
+                      data-console-focus="home-host-coop"
+                      disabled={busy}
+                      onClick={() => onHostCoOp?.(continueGame)}
+                      title="Launch with RetroArch netplay host so friends can join"
+                    >
+                      Host Co-Op
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="console-ghost-btn"
@@ -163,25 +169,12 @@ export default function HomeScreen({
                   >
                     Details
                   </button>
-                  {onHostCoOp &&
-                  isNetplayAllowlistedSystem(continueGame.consoleSystem) ? (
-                    <button
-                      type="button"
-                      className="console-ghost-btn"
-                      data-console-focus="home-host-coop"
-                      disabled={busy}
-                      onClick={() => onHostCoOp(continueGame)}
-                      title="Launch with RetroArch netplay host so friends can join"
-                    >
-                      Host Co-Op
-                    </button>
-                  ) : null}
                 </div>
               </section>
             )}
 
             <div className="home-rows">
-              <Row label="Jump back in">
+              <Row label="Jump Back In">
                 {recentRow.map((game, i) => (
                   <GameTile
                     key={game.id}

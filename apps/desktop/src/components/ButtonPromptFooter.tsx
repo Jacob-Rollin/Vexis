@@ -28,22 +28,28 @@ type Props = {
   /** Optional live status line (screen reader + quiet meta). */
   status?: string;
   hidden?: boolean;
+  /** When false, omit X Host Co-Op on home/detail (non-allowlisted). */
+  hostCoOpAvailable?: boolean;
 };
 
 /**
  * Persistent BPM-style prompt bar: Guide/MENU left, brand mark center,
  * face buttons right. Mark is branding only (not interactive).
+ * Labels must match real shell bindings — never invent actions.
  */
 export default function ButtonPromptFooter({
   screen,
   padFamily,
   status,
   hidden = false,
+  hostCoOpAvailable = false,
 }: Props) {
   if (hidden) return null;
 
   const keys = padHintLabels(padFamily);
-  const { left, right } = promptsForScreen(screen, keys);
+  const { left, right } = promptsForScreen(screen, keys, {
+    hostCoOpAvailable,
+  });
 
   return (
     <footer className="button-prompt-footer is-bpm" aria-label="Controller prompts">
@@ -90,18 +96,22 @@ export default function ButtonPromptFooter({
 function promptsForScreen(
   screen: PromptScreen,
   keys: ReturnType<typeof padHintLabels>,
+  opts: { hostCoOpAvailable: boolean },
 ): { left: Prompt[]; right: Prompt[] } {
   const menu: Prompt = { glyph: keys.guide, label: "Menu" };
 
   switch (screen) {
-    case "detail":
-      return {
-        left: [menu],
-        right: [
-          { glyph: keys.confirm, label: "Launch" },
-          { glyph: keys.back, label: "Back" },
-        ],
-      };
+    case "detail": {
+      const right: Prompt[] = [
+        { glyph: keys.confirm, label: "Launch" },
+        { glyph: keys.faceNorth, label: "Favorite" },
+      ];
+      if (opts.hostCoOpAvailable) {
+        right.push({ glyph: keys.faceWest, label: "Host Co-Op" });
+      }
+      right.push({ glyph: keys.back, label: "Back" });
+      return { left: [menu], right };
+    }
     case "library":
       return {
         left: [
@@ -205,14 +215,17 @@ function promptsForScreen(
           { glyph: keys.back, label: "Close" },
         ],
       };
-    case "home":
-      return {
-        left: [menu],
-        right: [
-          { glyph: keys.confirm, label: "Select" },
-          { glyph: keys.back, label: "Back" },
-        ],
-      };
+    case "home": {
+      const right: Prompt[] = [
+        { glyph: keys.confirm, label: "Launch" },
+        { glyph: keys.faceNorth, label: "Favorite" },
+      ];
+      if (opts.hostCoOpAvailable) {
+        right.push({ glyph: keys.faceWest, label: "Host Co-Op" });
+      }
+      right.push({ glyph: keys.back, label: "Back" });
+      return { left: [menu], right };
+    }
     default:
       return {
         left: [menu, { glyph: keys.shoulders, label: "Tabs" }],

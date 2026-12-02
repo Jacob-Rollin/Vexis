@@ -295,7 +295,11 @@ export default function FriendsChatView() {
                               {label}
                             </span>
                             <span className="friends-chat-peer-status">
-                              {STATUS_LABEL[presence.status]}
+                              <span
+                                className={`friends-chat-status-pill status-${presence.status}`}
+                              >
+                                {STATUS_LABEL[presence.status]}
+                              </span>
                               {presence.status === "in_game" &&
                               presence.current_game_title
                                 ? ` · ${presence.current_game_title}`
