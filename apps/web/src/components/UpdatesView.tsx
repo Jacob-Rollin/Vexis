@@ -22,23 +22,23 @@ type ReleaseNote = {
 /** Fallback featured notes when `/api/releases/latest` is unreachable. */
 const FEATURED_FALLBACK: ReleaseNote = {
   version: DESKTOP_VERSION,
-  title: "Free-tier efficiency + console polish",
+  title: "Controller Tester + landing pad art",
   summary:
-    "Leaner Appwrite/CF usage with Realtime chat, Home/Details/Library/Friends console polish with accurate pad prompts, and Guide/auth/updates living-room fixes — on top of Guide Save/Load.",
+    "Pre-rendered Standard / Dual-Stick Controller Tester with Jacob’s hotspot table, Electric Indigo rings, and matching landing Controllers art — plus medals seed already live on Appwrite.",
   groups: [
     {
       label: "Desktop",
       items: [
-        "Console Home/Details/Library/Friends polish + pad prompts",
-        "Guide dismiss debounce, OSK on Auth, Save/Friends Realtime",
-        "Medals TTL cache, presence write gates, Worker metadata cache",
+        "Settings → Controllers embeds shared ControllerTester",
+        "Standard | Dual-Stick toggle with PS auto Dual-Stick",
+        "Verbatim hotspot % + Adjust Alignment nudge",
       ],
     },
     {
       label: "Companion + updates",
       items: [
+        "Landing Controllers section uses sliced PNG art",
         "Updates featured from /api/releases/latest",
-        "Password recovery + signup avatar/First Light path",
         `Windows download CTA pinned to v${DESKTOP_VERSION}`,
       ],
     },
