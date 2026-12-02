@@ -69,4 +69,20 @@ describe("listStateSlots", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("uses slot 0 → .state and slot 2 → .state2 (Guide Save UI)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vexis-states-"));
+    try {
+      fs.writeFileSync(stateFilePath(dir, "Demo", 0), "a");
+      fs.writeFileSync(stateFilePath(dir, "Demo", 2), "c");
+      const slots = listStateSlots(dir, "Demo", 3);
+      assert.equal(slots[0]?.exists, true);
+      assert.equal(slots[0]?.path.endsWith("Demo.state"), true);
+      assert.equal(slots[1]?.exists, false);
+      assert.equal(slots[2]?.exists, true);
+      assert.equal(slots[2]?.path.endsWith("Demo.state2"), true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

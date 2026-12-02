@@ -163,10 +163,107 @@ export function listActiveStateSlots(count = 3): StateSlotInfo[] {
   );
 }
 
-/** Guide overlay: SAVE_STATE_SLOT then re-probe disk. */
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/**
+ * NCI SAVE_STATE_SLOT replies before the file finishes writing (Leaf/RA
+ * convention). Poll until the slot file exists and size is stable — a fixed
+ * 350ms wait left slots looking Empty after a successful save.
+ */
+async function waitForSavedSlotFile(
+  slot: number,
+  before: { mtimeMs: number; existed: boolean; size: number },
+  timeoutMs = 8_000,
+): Promise<{ slots: StateSlotInfo[]; wrote: boolean }> {
+  const deadline = Date.now() + timeoutMs;
+  let lastSize = -1;
+  let stableHits = 0;
+  let delay = 80;
+
+  while (Date.now() < deadline) {
+    const slots = listActiveStateSlots(3);
+    const info = slots.find((s) => s.slot === slot);
+    if (info?.exists && info.path) {
+      let size = 0;
+      try {
+        size = fs.statSync(info.path).size;
+      } catch {
+        size = 0;
+      }
+      const mtime = info.mtimeMs ?? 0;
+      // Fresh write: new file, newer mtime, or size changed after NCI save.
+      const looksFresh =
+        size > 0 &&
+        (mtime > before.mtimeMs ||
+          size !== before.size ||
+          !before.existed);
+      if (looksFresh) {
+        if (size === lastSize) {
+          stableHits += 1;
+          if (stableHits >= 2) {
+            return { slots, wrote: true };
+          }
+        } else {
+          lastSize = size;
+          stableHits = 0;
+        }
+      }
+    }
+    await sleep(delay);
+    delay = Math.min(Math.floor(delay * 1.4), 400);
+  }
+
+  const slots = listActiveStateSlots(3);
+  const info = slots.find((s) => s.slot === slot);
+  let size = 0;
+  if (info?.exists && info.path) {
+    try {
+      size = fs.statSync(info.path).size;
+    } catch {
+      size = 0;
+    }
+  }
+  const wrote =
+    Boolean(info?.exists) &&
+    size > 0 &&
+    ((info?.mtimeMs ?? 0) > before.mtimeMs ||
+      size !== before.size ||
+      !before.existed);
+  return { slots, wrote };
+}
+
+function slotDiskSize(info: StateSlotInfo | undefined): number {
+  if (!info?.exists || !info.path) return 0;
+  try {
+    return fs.statSync(info.path).size;
+  } catch {
+    return 0;
+  }
+}
+
+/** Map slot rows for the overlay renderer (no absolute paths). */
+function slotsForOverlay(slots: StateSlotInfo[]): Array<{
+  slot: number;
+  exists: boolean;
+  mtimeMs: number | null;
+}> {
+  return slots.map((s) => ({
+    slot: s.slot,
+    exists: s.exists,
+    mtimeMs: s.mtimeMs,
+  }));
+}
+
+/** Guide overlay: SAVE_STATE_SLOT then re-probe disk until the slot fills. */
 export async function saveActiveStateSlot(
   slot: number,
-): Promise<{ ok: boolean; message: string; slots: StateSlotInfo[] }> {
+): Promise<{
+  ok: boolean;
+  message: string;
+  slots: Array<{ slot: number; exists: boolean; mtimeMs: number | null }>;
+}> {
   if (!isEmulatorRunning() || !activeLaunch?.savestateDirectory) {
     return {
       ok: false,
@@ -174,21 +271,20 @@ export async function saveActiveStateSlot(
       slots: [],
     };
   }
+  const n = Math.max(0, Math.min(2, Math.floor(slot)));
   const before = listActiveStateSlots(3);
-  const beforeInfo = before.find((s) => s.slot === slot);
-  const beforeMtime = beforeInfo?.mtimeMs ?? 0;
-  const result = await saveRetroArchStateSlot(slot);
-  // Give the save task a beat to flush before probing mtime.
-  await new Promise((r) => setTimeout(r, 350));
-  const slots = listActiveStateSlots(3);
-  const info = slots.find((s) => s.slot === slot);
-  const wroteFresh =
-    Boolean(info?.exists) && (info?.mtimeMs ?? 0) > beforeMtime;
-  if (wroteFresh) {
+  const beforeInfo = before.find((s) => s.slot === n);
+  const result = await saveRetroArchStateSlot(n);
+  const { slots, wrote } = await waitForSavedSlotFile(n, {
+    mtimeMs: beforeInfo?.mtimeMs ?? 0,
+    existed: Boolean(beforeInfo?.exists),
+    size: slotDiskSize(beforeInfo),
+  });
+  if (wrote) {
     return {
       ok: true,
-      message: `Saved to slot ${Math.floor(slot) + 1}`,
-      slots,
+      message: `Saved to slot ${n + 1}`,
+      slots: slotsForOverlay(slots),
     };
   }
   // Do not flash "Saved" when the slot file is missing or unchanged.
@@ -197,14 +293,18 @@ export async function saveActiveStateSlot(
     message: result.ok
       ? "Save sent — if the slot stays empty, update RetroArch (needs SAVE_STATE_SLOT)."
       : result.message || "Could not save state.",
-    slots,
+    slots: slotsForOverlay(slots),
   };
 }
 
 /** Guide overlay: LOAD_STATE_SLOT for an existing file. */
 export async function loadActiveStateSlot(
   slot: number,
-): Promise<{ ok: boolean; message: string; slots: StateSlotInfo[] }> {
+): Promise<{
+  ok: boolean;
+  message: string;
+  slots: Array<{ slot: number; exists: boolean; mtimeMs: number | null }>;
+}> {
   if (!isEmulatorRunning() || !activeLaunch?.savestateDirectory) {
     return {
       ok: false,
@@ -212,20 +312,25 @@ export async function loadActiveStateSlot(
       slots: [],
     };
   }
+  const n = Math.max(0, Math.min(2, Math.floor(slot)));
   const before = listActiveStateSlots(3);
-  const info = before.find((s) => s.slot === slot);
+  const info = before.find((s) => s.slot === n);
   if (!info?.exists) {
     return {
       ok: false,
-      message: `Slot ${Math.floor(slot) + 1} is empty.`,
-      slots: before,
+      message: `Slot ${n + 1} is empty.`,
+      slots: slotsForOverlay(before),
     };
   }
-  const result = await loadRetroArchStateSlot(slot);
+  const result = await loadRetroArchStateSlot(n);
+  // Re-probe so UI stays in sync; LOAD does not change mtime but keeps exists.
+  const slots = listActiveStateSlots(3);
   return {
     ok: result.ok,
-    message: result.message,
-    slots: listActiveStateSlots(3),
+    message: result.ok
+      ? `Loaded slot ${n + 1}`
+      : result.message || `Could not load slot ${n + 1}`,
+    slots: slotsForOverlay(slots),
   };
 }
 

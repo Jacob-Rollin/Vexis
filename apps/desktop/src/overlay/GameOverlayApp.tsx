@@ -320,7 +320,8 @@ export default function GameOverlayApp() {
 
   useEffect(() => {
     setFocusIdx(0);
-  }, [view, menuItems.length, friends.length, inbox.length, slots.length]);
+    // Intentionally omit slots — save/load refresh must not yank focus to Slot 1.
+  }, [view, menuItems.length, friends.length, inbox.length]);
 
   const goBack = useCallback(() => {
     playUiSfx("back");
@@ -353,8 +354,9 @@ export default function GameOverlayApp() {
         playUiSfx("confirm");
         const result = await window.retroConsole?.overlay?.saveState?.(idx);
         setStatus(result?.message ?? "Save sent.");
-        if (result?.slots) setSlots(result.slots);
-        else void refreshSlots();
+        // Prefer returned probe; always re-list so Empty → timestamp updates.
+        if (result?.slots?.length) setSlots(result.slots);
+        await refreshSlots();
         if (result?.ok) playUiSfx("launch");
         else playUiSfx("back");
         return;
@@ -378,7 +380,8 @@ export default function GameOverlayApp() {
         playUiSfx("confirm");
         const result = await window.retroConsole?.overlay?.loadState?.(idx);
         setStatus(result?.message ?? "Load sent.");
-        if (result?.slots) setSlots(result.slots);
+        if (result?.slots?.length) setSlots(result.slots);
+        else void refreshSlots();
         if (result?.ok) playUiSfx("launch");
         else playUiSfx("back");
         return;
