@@ -39,6 +39,11 @@ type Props = {
   busy?: boolean;
 };
 
+function heroArtFor(game: LocalGame | null): string | null {
+  if (!game) return null;
+  return game.bannerArtUrl || game.coverArtUrl || null;
+}
+
 export default function HomeScreen({
   games,
   onOpenGame,
@@ -63,8 +68,12 @@ export default function HomeScreen({
   const featuredRow =
     featured.length > 0 ? featured : visible.slice(0, 6);
 
-  const heroArt =
-    continueGame?.bannerArtUrl || continueGame?.coverArtUrl || null;
+  /** Focused Jump Back In / Library tile drives cinematic hero (not only last-played). */
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const highlighted =
+    visible.find((g) => g.id === focusedId) ?? continueGame;
+
+  const heroArt = heroArtFor(highlighted);
   const [bgA, setBgA] = useState<string | null>(heroArt);
   const [bgB, setBgB] = useState<string | null>(null);
   const [showA, setShowA] = useState(true);
@@ -88,10 +97,10 @@ export default function HomeScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- crossfade only on art URL
   }, [heroArt]);
 
-  // Game-specific RA progress for Continue hero — never OS medal totals.
+  // Game-specific RA progress for focused/continue hero — never OS medal totals.
   useEffect(() => {
     const user = (raUsername || "").trim();
-    const raId = continueGame?.raGameId;
+    const raId = highlighted?.raGameId;
     if (!user || raId == null || raId <= 0) {
       setRaProgress(null);
       return;
@@ -117,13 +126,13 @@ export default function HomeScreen({
     return () => {
       cancelled = true;
     };
-  }, [raUsername, continueGame?.id, continueGame?.raGameId]);
+  }, [raUsername, highlighted?.id, highlighted?.raGameId]);
 
-  const playtimeLabel = continueGame?.lastPlayedAt
-    ? formatRelative(continueGame.lastPlayedAt)
+  const playtimeLabel = highlighted?.lastPlayedAt
+    ? formatRelative(highlighted.lastPlayedAt)
     : "Not played";
-  const consoleLabel = continueGame
-    ? displayConsoleSystem(continueGame)
+  const consoleLabel = highlighted
+    ? displayConsoleSystem(highlighted)
     : "";
   const gameProgressLabel =
     raProgress && raProgress.numAchievements > 0
@@ -132,6 +141,13 @@ export default function HomeScreen({
   const continueMeta = gameProgressLabel
     ? `${consoleLabel} · ${playtimeLabel} · ${gameProgressLabel}`
     : `${consoleLabel} · ${playtimeLabel}`;
+  const heroLabel =
+    highlighted && continueGame && highlighted.id === continueGame.id
+      ? "Continue"
+      : "Selected";
+  const playLabel =
+    highlighted?.lastPlayedAt ? "Resume" : "Play";
+
   return (
     <div className="home-console animate-fade-up">
       <div className="home-console-bg" aria-hidden>
@@ -156,11 +172,11 @@ export default function HomeScreen({
           />
         ) : (
           <>
-            {continueGame && (
+            {highlighted && (
               <section className="home-continue home-continue--glass">
-                <p className="home-continue-label">Continue</p>
+                <p className="home-continue-label">{heroLabel}</p>
                 <h1 className="home-continue-title">
-                  {gameDisplayTitle(continueGame.title)}
+                  {gameDisplayTitle(highlighted.title)}
                 </h1>
                 <p className="home-continue-meta">{continueMeta}</p>
                 <div className="home-continue-actions">
@@ -171,17 +187,17 @@ export default function HomeScreen({
                     disabled={busy}
                     onClick={() =>
                       onPlayGame
-                        ? onPlayGame(continueGame)
-                        : onOpenGame(continueGame)
+                        ? onPlayGame(highlighted)
+                        : onOpenGame(highlighted)
                     }
                   >
-                    Resume
+                    {playLabel}
                   </button>
                   <button
                     type="button"
                     className="console-ghost-btn"
                     data-console-focus="home-open-detail"
-                    onClick={() => onOpenGame(continueGame)}
+                    onClick={() => onOpenGame(highlighted)}
                   >
                     Details
                   </button>
@@ -196,6 +212,7 @@ export default function HomeScreen({
                     key={game.id}
                     game={game}
                     onOpen={onOpenGame}
+                    onHighlight={setFocusedId}
                     meta={
                       game.lastPlayedAt
                         ? formatRelative(game.lastPlayedAt)
@@ -226,6 +243,7 @@ export default function HomeScreen({
                       key={game.id}
                       game={game}
                       onOpen={onOpenGame}
+                      onHighlight={setFocusedId}
                       meta={displayConsoleSystem(game)}
                       size="lg"
                       focusId={`home-feat-${game.id}`}
@@ -330,6 +348,7 @@ function Row({
 function GameTile({
   game,
   onOpen,
+  onHighlight,
   meta,
   size,
   focusId,
@@ -337,6 +356,7 @@ function GameTile({
 }: {
   game: LocalGame;
   onOpen: (g: LocalGame) => void;
+  onHighlight: (id: string) => void;
   meta: string;
   size: "lg" | "md";
   focusId: string;
@@ -350,6 +370,8 @@ function GameTile({
       type="button"
       className={`home-tile home-tile-${size} console-focusable ${preferred ? "is-preferred" : ""}`}
       data-console-focus={focusId}
+      onFocus={() => onHighlight(game.id)}
+      onMouseEnter={() => onHighlight(game.id)}
       onClick={() => onOpen(game)}
     >
       <span className="home-tile-art" aria-hidden>
