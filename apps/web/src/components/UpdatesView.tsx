@@ -22,18 +22,18 @@ type ReleaseNote = {
 /** Fallback featured notes when `/api/releases/latest` is unreachable. */
 const FEATURED_FALLBACK: ReleaseNote = {
   version: DESKTOP_VERSION,
-  title: "Screenshots, Friends chat, Library & Profile",
+  title: "Guide races, Library rings, Profile & pad reconnect",
   summary:
-    "Game Details screenshots through CSP, Guide isolation from Steam/RA menus, focus-driven Home banner, Xbox/PS5 Friends chat, Library My games layout, and gamer-card Profile.",
+    "Guide overlay open/resume races + Save/Load slots, Library focus rings on all edges, Friends/Home/Settings polish, Profile/Friend Profile gamer cards, and LB/RB after controller reconnect.",
   groups: [
     {
       label: "Desktop",
       items: [
-        "Game Details screenshots (RA/Libretro CSP) + Friends underline tabs",
-        "In-game Guide isolated from Steam BPM and RA Quick Menu",
-        "Focus-driven Home banner + equal Details CTAs",
-        "Friends chat: clustered bubbles, rich header, quick replies",
-        "Library My games console layout + Xbox/PS5 Profile gamer card",
+        "Guide overlay: Steam flash, pad lag, taskbar flash, sticky pause",
+        "Guide Save/Load slots fill after NCI write settles",
+        "Library focus rings unclipped on first/last rows and columns",
+        "Profile + Friend Profile polish; Friends Quick Chat; Home banner; Settings preview",
+        "Gamepad reconnect remounts so LB/RB primary tabs keep working",
       ],
     },
     {
