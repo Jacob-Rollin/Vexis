@@ -6,6 +6,10 @@ import {
   type GameMetadataResponse,
 } from "@retro-gaming/shared/roms/gameMetadata";
 import { metadataWorkerOrigin } from "./game-metadata-origin";
+import {
+  readWorkerMetadataCache,
+  writeWorkerMetadataCache,
+} from "./worker-metadata-cache";
 
 export {
   DEFAULT_METADATA_WORKER_ORIGIN,
@@ -15,10 +19,26 @@ export {
 /**
  * Fetch enriched metadata from the Cloudflare Worker.
  * Soft-fails offline / when origin unset — callers keep Libretro fallback.
+ * Hits userData JSON cache (24h) before the network.
  */
 export async function fetchGameMetadataFromWorker(
   params: GameMetadataRequest,
 ): Promise<GameMetadataResponse | null> {
+  const cached = readWorkerMetadataCache(params);
+  if (cached) {
+    return {
+      ...emptyGameMetadata(),
+      ...cached,
+      cached: true,
+      screenshots: Array.isArray(cached.screenshots)
+        ? cached.screenshots.filter((u) => typeof u === "string" && u)
+        : [],
+      sources: Array.isArray(cached.sources)
+        ? cached.sources.filter((s) => typeof s === "string")
+        : [],
+    };
+  }
+
   const origin = metadataWorkerOrigin();
   if (!origin) return null;
   const url = gameMetadataUrl(origin, params);
@@ -32,7 +52,7 @@ export async function fetchGameMetadataFromWorker(
     if (!res.ok) return null;
     const data = (await res.json()) as GameMetadataResponse;
     if (!data || typeof data !== "object") return null;
-    return {
+    const normalized = {
       ...emptyGameMetadata(),
       ...data,
       screenshots: Array.isArray(data.screenshots)
@@ -42,6 +62,8 @@ export async function fetchGameMetadataFromWorker(
         ? data.sources.filter((s) => typeof s === "string")
         : [],
     };
+    writeWorkerMetadataCache(params, normalized);
+    return normalized;
   } catch {
     return null;
   }

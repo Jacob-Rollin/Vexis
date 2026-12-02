@@ -7,6 +7,7 @@ import {
   listFriends,
   respondToFriendRequest,
   sendFriendRequest,
+  subscribeProfiles,
   type AuthSession,
   type FriendRow,
 } from "@retro-gaming/shared";
@@ -68,6 +69,12 @@ export default function FriendsRail({
 
   useEffect(() => {
     void refresh();
+    const clients = getAppwrite();
+    if (!clients) return;
+    const unsub = subscribeProfiles(clients, () => {
+      void refresh();
+    });
+    return () => unsub();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 

@@ -94,6 +94,7 @@ export function useIdlePresence({
           clients,
           profile.id,
           "online",
+          { current: profile },
         );
         onChangeRef.current({
           user: sessionRef.current.user,

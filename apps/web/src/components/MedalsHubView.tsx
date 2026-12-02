@@ -8,9 +8,9 @@ import {
   MEDAL_TIER_VX,
   SYSTEM_MEDALS_SEED,
   VexisAvatar,
+  ensureProgressLoaded,
   getSession,
   listMedalsCatalog,
-  listUserMedals,
   listVxLeaderboard,
   type MedalCatalogEntry,
   type MedalTier,
@@ -71,18 +71,25 @@ export default function MedalsHubView() {
       try {
         const session = await getSession(clients).catch(() => null);
         const userId = session?.user?.$id ?? null;
-        const [cats, board, owned] = await Promise.all([
-          listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
+        const [board, progress, cats] = await Promise.all([
           listVxLeaderboard(clients, 20).catch(() => [] as Profile[]),
           userId
-            ? listUserMedals(clients, userId).catch(() => [])
-            : Promise.resolve([]),
+            ? ensureProgressLoaded(clients, userId).catch(() => null)
+            : Promise.resolve(null),
+          userId
+            ? Promise.resolve([] as MedalCatalogEntry[])
+            : listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
         ]);
         if (!cancelled) {
-          if (cats.length) setCatalog(cats);
+          const nextCatalog = progress?.catalog?.length
+            ? progress.catalog
+            : cats;
+          if (nextCatalog.length) setCatalog(nextCatalog);
           setLeaders(board);
           setSignedIn(Boolean(userId));
-          setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
+          if (progress) {
+            setUnlockedIds(new Set(progress.unlockedIds));
+          }
         }
       } catch {
         /* keep seed + empty board */

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  ensureProgressLoaded,
   getSession,
   installUiAudioUnlock,
   setUiSfxMuted,
@@ -109,6 +110,8 @@ export default function App() {
           setSession(s);
           rememberFromSession(s);
           void window.retroConsole?.session?.setVexisUser?.(s.user.$id);
+          // One shared profile + medals_catalog + user_medals load per boot.
+          void ensureProgressLoaded(clients, s.user.$id);
         }
       } catch {
         if (!cancelled) {

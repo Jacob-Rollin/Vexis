@@ -6,6 +6,11 @@ import {
 } from "../appwrite/constants";
 import type { MedalCatalogEntry, MedalTier, MedalUnlockType, UserMedal } from "../types";
 import { SYSTEM_MEDALS_SEED, medalById } from "./catalog";
+import {
+  MEDALS_CATALOG_CACHE_VERSION,
+  readCachedMedalsCatalog,
+  writeCachedMedalsCatalog,
+} from "./catalogCache";
 
 type CatalogDoc = Models.Document & {
   unlock_type?: MedalUnlockType;
@@ -51,7 +56,12 @@ function mapUserMedal(doc: Models.Document): UserMedal {
 
 export async function listMedalsCatalog(
   clients: AppwriteClients,
+  opts?: { force?: boolean },
 ): Promise<MedalCatalogEntry[]> {
+  if (!opts?.force) {
+    const cached = readCachedMedalsCatalog(MEDALS_CATALOG_CACHE_VERSION);
+    if (cached?.length) return cached;
+  }
   try {
     const list = await clients.databases.listDocuments(
       clients.databaseId,
@@ -59,11 +69,15 @@ export async function listMedalsCatalog(
       [Query.limit(100)],
     );
     if (list.documents.length > 0) {
-      return list.documents.map(mapCatalog);
+      const mapped = list.documents.map(mapCatalog);
+      writeCachedMedalsCatalog(mapped, MEDALS_CATALOG_CACHE_VERSION);
+      return mapped;
     }
   } catch {
-    // Offline / schema not bootstrapped — use seed.
+    // Offline / schema not bootstrapped — use seed (or stale cache).
   }
+  const stale = readCachedMedalsCatalog(MEDALS_CATALOG_CACHE_VERSION);
+  if (stale?.length) return stale;
   return [...SYSTEM_MEDALS_SEED];
 }
 

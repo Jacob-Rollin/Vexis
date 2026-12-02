@@ -5,6 +5,7 @@ import {
   listDirectMessages,
   listFriends,
   sendDirectMessage,
+  subscribeMessages,
   type AuthSession,
   type FriendRow,
   type Message,
@@ -91,11 +92,15 @@ export default function ChatScreen({
     }
 
     void loadThread(true);
-    // Poll so the other account's messages appear without Appwrite Realtime yet.
-    const poll = window.setInterval(() => void loadThread(false), 4000);
+    const clients = getAppwrite();
+    const unsub = clients
+      ? subscribeMessages(clients, () => {
+          void loadThread(false);
+        })
+      : () => undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(poll);
+      unsub();
     };
   }, [peerId, userId]);
 

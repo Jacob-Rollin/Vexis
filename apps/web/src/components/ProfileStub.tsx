@@ -84,7 +84,9 @@ export default function ProfileStub({ session, onSessionChange }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const next = await updateProfileStatus(clients, localProfile.id, status);
+      const next = await updateProfileStatus(clients, localProfile.id, status, {
+        current: localProfile,
+      });
       setLocalProfile(next);
       onSessionChange({ user, profile: next });
     } catch (err) {

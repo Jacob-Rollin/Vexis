@@ -153,10 +153,12 @@ export default function AccountMenu({
     });
     setChoice(next);
     try {
+      const nextStatus = choiceToStatus(next);
       const updated = await updateProfileStatus(
         clients,
         profile.id,
-        choiceToStatus(next),
+        nextStatus,
+        { current: profile },
       );
       onSessionChange({ user: session.user, profile: updated });
       setStatusOpen(false);

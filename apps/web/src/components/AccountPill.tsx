@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   computeVxFromMedals,
-  listMedalsCatalog,
-  listUserMedals,
+  ensureProgressLoaded,
   resolveAvatarSrc,
   signOut,
+  subscribeProgress,
   VexisAvatar,
   type AuthSession,
   type MedalCatalogEntry,
@@ -68,26 +68,15 @@ export default function AccountPill({
   const showVx = showZeroVx || vxScore > 0;
 
   useEffect(() => {
-    let cancelled = false;
     const clients = getAppwrite();
     const userId = session.user.$id;
     if (!clients || !userId) return;
-    (async () => {
-      try {
-        const [cat, owned] = await Promise.all([
-          listMedalsCatalog(clients),
-          listUserMedals(clients, userId),
-        ]);
-        if (cancelled) return;
-        setCatalog(cat);
-        setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
-      } catch {
-        /* keep stored profile VX */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    void ensureProgressLoaded(clients, userId);
+    return subscribeProgress((snap) => {
+      if (!snap || snap.userId !== userId) return;
+      if (snap.catalog.length) setCatalog(snap.catalog);
+      setUnlockedIds(new Set(snap.unlockedIds));
+    });
   }, [session.user.$id]);
 
   useEffect(() => {

@@ -29,6 +29,7 @@ export interface Env {
 }
 
 const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
+const RELEASES_CACHE_TTL_SECONDS = 60 * 5; // 5m
 const UA = "Vexis/1.0 (worker; personal-library-metadata)";
 /** Bump when enrichment shape / sources change so stale KV misses refresh. */
 const CACHE_KEY_VERSION = "gm:v7";
@@ -118,10 +119,61 @@ function cacheKey(url: URL): string {
   return `${CACHE_KEY_VERSION}:${parts}`;
 }
 
+function edgeCache(): Cache | null {
+  try {
+    return (
+      (globalThis as { caches?: { default?: Cache } }).caches?.default ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
+function edgeCacheRequest(kind: string, key: string): Request {
+  return new Request(`https://vexis-edge-cache.internal/${kind}/${key}`);
+}
+
+async function readEdgeJson<T>(kind: string, key: string): Promise<T | null> {
+  try {
+    const cache = edgeCache();
+    if (!cache) return null;
+    const hit = await cache.match(edgeCacheRequest(kind, key));
+    if (!hit || !hit.ok) return null;
+    return (await hit.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function writeEdgeJson(
+  kind: string,
+  key: string,
+  value: unknown,
+  ttlSeconds: number,
+): Promise<void> {
+  try {
+    const cache = edgeCache();
+    if (!cache) return;
+    await cache.put(
+      edgeCacheRequest(kind, key),
+      new Response(JSON.stringify(value), {
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": `public, max-age=${ttlSeconds}`,
+        },
+      }),
+    );
+  } catch {
+    // ignore
+  }
+}
+
 async function readCache(
   env: Env,
   key: string,
 ): Promise<GameMetadataResponse | null> {
+  const fromEdge = await readEdgeJson<GameMetadataResponse>("gm", key);
+  if (fromEdge) return fromEdge;
   try {
     if (env.METADATA_CACHE) {
       const raw = await env.METADATA_CACHE.get(key, "text");
@@ -138,6 +190,7 @@ async function writeCache(
   key: string,
   value: GameMetadataResponse,
 ): Promise<void> {
+  await writeEdgeJson("gm", key, value, CACHE_TTL_SECONDS);
   try {
     if (env.METADATA_CACHE) {
       await env.METADATA_CACHE.put(key, JSON.stringify(value), {
@@ -516,7 +569,12 @@ async function handleGameMetadata(
   const key = cacheKey(url);
   const cached = await readCache(env, key);
   if (cached) {
-    return jsonResponse({ ...cached, cached: true }, 200, origin);
+    return jsonResponse(
+      { ...cached, cached: true },
+      200,
+      origin,
+      { "Cache-Control": `public, max-age=${CACHE_TTL_SECONDS}` },
+    );
   }
 
   const hasRaSecrets = Boolean(
@@ -668,7 +726,85 @@ async function handleGameMetadata(
   result.sources = sources;
   result.cached = false;
   await writeCache(env, key, result);
-  return jsonResponse(result, 200, origin);
+  return jsonResponse(result, 200, origin, {
+    "Cache-Control": `public, max-age=${CACHE_TTL_SECONDS}`,
+  });
+}
+
+/**
+ * Thin GitHub releases proxy — 5m edge cache so Updates / download CTAs
+ * don't burn Worker subrequests on every page view.
+ */
+async function handleReleasesLatest(
+  request: Request,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "Method not allowed" }, 405, origin);
+  }
+
+  const cacheKey = "github:Jacob-Rollin/Vexis:latest";
+  const cached = await readEdgeJson<unknown>("releases", cacheKey);
+  if (cached) {
+    return jsonResponse(cached, 200, origin, {
+      "Cache-Control": `public, max-age=${RELEASES_CACHE_TTL_SECONDS}`,
+      "X-Vexis-Cache": "HIT",
+    });
+  }
+
+  try {
+    const res = await fetch(
+      "https://api.github.com/repos/Jacob-Rollin/Vexis/releases/latest",
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": UA,
+          "X-GitHub-Api-Version": "2022-11-28",
+        },
+      },
+    );
+    if (!res.ok) {
+      return jsonResponse(
+        { error: `GitHub ${res.status}` },
+        res.status === 404 ? 404 : 502,
+        origin,
+        { "Cache-Control": "no-store" },
+      );
+    }
+    const raw = (await res.json()) as Record<string, unknown>;
+    const assets = Array.isArray(raw.assets)
+      ? (raw.assets as Array<Record<string, unknown>>).map((a) => ({
+          name: a.name,
+          browser_download_url: a.browser_download_url,
+          size: a.size,
+          content_type: a.content_type,
+        }))
+      : [];
+    const slim = {
+      tag_name: raw.tag_name ?? null,
+      name: raw.name ?? null,
+      published_at: raw.published_at ?? null,
+      html_url: raw.html_url ?? null,
+      body: typeof raw.body === "string" ? raw.body.slice(0, 4000) : null,
+      assets,
+      cached: false,
+    };
+    await writeEdgeJson("releases", cacheKey, slim, RELEASES_CACHE_TTL_SECONDS);
+    return jsonResponse(slim, 200, origin, {
+      "Cache-Control": `public, max-age=${RELEASES_CACHE_TTL_SECONDS}`,
+      "X-Vexis-Cache": "MISS",
+    });
+  } catch {
+    return jsonResponse(
+      { error: "Could not reach GitHub releases" },
+      502,
+      origin,
+      { "Cache-Control": "no-store" },
+    );
+  }
 }
 
 function normalizeApiPath(pathname: string): string {
@@ -685,6 +821,13 @@ export default {
 
     if (apiPath === "/api/game-metadata") {
       return handleGameMetadata(request, env);
+    }
+
+    if (
+      apiPath === "/api/releases/latest" ||
+      apiPath === "/api/news/latest"
+    ) {
+      return handleReleasesLatest(request);
     }
 
     // Health for smoke tests — accept with or without trailing slash.

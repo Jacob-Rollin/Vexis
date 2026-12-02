@@ -540,11 +540,16 @@ export default function ProfileView({ username }: Props) {
     let cancelled = false;
     (async () => {
       try {
-        const next = await updateProfile(clients, profile.id, {
-          status: "online",
-          current_game_title: null,
-          current_console: null,
-        });
+        const next = await updateProfile(
+          clients,
+          profile.id,
+          {
+            status: "online",
+            current_game_title: null,
+            current_console: null,
+          },
+          { current: profile },
+        );
         if (cancelled) return;
         setProfile(next);
         setSession((s) =>

@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ensureProgressLoaded,
   getSession,
   VexisFooter,
   VexisLogo,
@@ -77,7 +78,12 @@ export default function SiteChrome({
       }
       try {
         const s = await getSession(clients);
-        if (!cancelled) setSession(s);
+        if (!cancelled) {
+          setSession(s);
+          if (s?.user?.$id) {
+            void ensureProgressLoaded(clients, s.user.$id);
+          }
+        }
       } catch {
         if (!cancelled) setSession(null);
       } finally {
@@ -359,7 +365,12 @@ export function useCompanionSession() {
       }
       try {
         const s = await getSession(clients);
-        if (!cancelled) setSession(s);
+        if (!cancelled) {
+          setSession(s);
+          if (s?.user?.$id) {
+            void ensureProgressLoaded(clients, s.user.$id);
+          }
+        }
       } catch {
         if (!cancelled) setSession(null);
       } finally {
