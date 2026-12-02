@@ -27,7 +27,12 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { displayAvatarSrc, friendAvatarSrc } from "../lib/avatars";
-import { formatAbsolute, formatRelative } from "../lib/format";
+import {
+  formatAbsolute,
+  formatChatStamp,
+  formatRelative,
+  shouldShowChatStamp,
+} from "../lib/format";
 import { listFavorites } from "../lib/favorites";
 import { loadQuickChatSlots } from "../lib/quickChat";
 import {
@@ -138,6 +143,9 @@ export default function FriendsChatPanel({
   initialPeerLabel = null,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const bubblesRef = useRef<HTMLDivElement>(null);
+  /** Pin to latest unless the user scrolls up in the message list. */
+  const stickChatToBottomRef = useRef(true);
   const openedRef = useRef(false);
   const lastFocusTabRef = useRef<FriendsPanelTab | null>(null);
   const onNotificationsOpenedRef = useRef(onNotificationsOpened);
@@ -279,6 +287,17 @@ export default function FriendsChatPanel({
     if (tab !== "friends") onTabChange("friends");
   }, [open, initialPeerId, initialPeerLabel, rows, tab, onTabChange]);
 
+  const scrollChatToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
+    const el = bubblesRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+  }, []);
+
+  // New peer → always land on latest.
+  useEffect(() => {
+    stickChatToBottomRef.current = true;
+  }, [selectedPeer?.id]);
+
   // Load DM thread for selected peer.
   useEffect(() => {
     if (!selectedPeer) {
@@ -289,7 +308,10 @@ export default function FriendsChatPanel({
     async function load(showBusy: boolean) {
       const clients = getAppwrite();
       if (!clients || !selectedPeer) return;
-      if (showBusy) setError(null);
+      if (showBusy) {
+        setError(null);
+        stickChatToBottomRef.current = true;
+      }
       try {
         const list = await listDirectMessages(
           clients,
@@ -316,6 +338,15 @@ export default function FriendsChatPanel({
       unsub();
     };
   }, [selectedPeer, userId]);
+
+  // Default to latest when pinned (load / send / inbound while near bottom).
+  useEffect(() => {
+    if (!selectedPeer || !stickChatToBottomRef.current) return;
+    const id = window.requestAnimationFrame(() => {
+      scrollChatToBottom("auto");
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [messages, selectedPeer, scrollChatToBottom]);
 
   // Hold Select/View (buttons[8]) while chat is focused → Quick Chat radial.
   useEffect(() => {
@@ -491,9 +522,11 @@ export default function FriendsChatPanel({
         selectedPeer.id,
         trimmed,
       );
+      stickChatToBottomRef.current = true;
       setMessages((prev) => [...prev, msg]);
       setDraft("");
       onMedalUnlock?.("sys_first_dm");
+      window.requestAnimationFrame(() => scrollChatToBottom("smooth"));
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -896,7 +929,8 @@ export default function FriendsChatPanel({
                 </div>
                 {chatFocused ? (
                   <p className="friends-bpm-chat-hint">
-                    Hold Select to send quick message · Start / Options for friend menu
+                    Up from compose scrolls messages · Hold Select for quick chat ·
+                    Start sends
                   </p>
                 ) : (
                   <p className="friends-bpm-chat-hint">
@@ -904,7 +938,21 @@ export default function FriendsChatPanel({
                   </p>
                 )}
               </header>
-              <div className="friends-bpm-chat-bubbles chat-bubbles">
+              <div
+                ref={bubblesRef}
+                className="friends-bpm-chat-bubbles chat-bubbles console-focusable"
+                data-console-focus="friends-chat-messages"
+                tabIndex={0}
+                role="log"
+                aria-label={`Messages with ${selectedPeer.label}`}
+                aria-live="polite"
+                onFocus={() => setChatFocused(true)}
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  stickChatToBottomRef.current =
+                    el.scrollHeight - el.scrollTop - el.clientHeight < 96;
+                }}
+              >
                 {messages.length === 0 ? (
                   <p className="text-sm text-console-muted">
                     No messages yet — say hello.
@@ -913,24 +961,32 @@ export default function FriendsChatPanel({
                   messages.map((m, i) => {
                     const mine = m.sender_id === userId;
                     const prev = messages[i - 1];
+                    const next = messages[i + 1];
                     const sameSender =
                       Boolean(prev) && prev!.sender_id === m.sender_id;
+                    const sameSenderAsNext =
+                      Boolean(next) && next!.sender_id === m.sender_id;
                     const when = m.created_at ?? null;
+                    const showStamp = shouldShowChatStamp(
+                      when,
+                      next?.created_at ?? null,
+                      sameSenderAsNext,
+                    );
                     const stamp =
-                      formatAbsolute(when) || formatRelative(when);
+                      formatAbsolute(when) || formatChatStamp(when);
                     return (
                       <div
                         key={m.id}
                         className={`chat-bubble ${mine ? "is-mine" : ""} ${sameSender ? "is-tight" : ""}`}
-                        title={stamp}
+                        title={stamp || undefined}
                       >
                         <span className="chat-bubble-body">{m.body}</span>
-                        {when ? (
+                        {showStamp && when ? (
                           <time
                             className="chat-bubble-time"
                             dateTime={when}
                           >
-                            {formatRelative(when)}
+                            {formatChatStamp(when)}
                           </time>
                         ) : null}
                       </div>

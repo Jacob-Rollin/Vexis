@@ -1347,6 +1347,7 @@ export default function ConsoleShell({
       setHint(`Selected ${t.id}`);
     },
     // Friends list: Right from a hovered/focused player → Write a message.
+    // Chat: focusable message list scrolls with Up/Down / stick; compose above.
     onDirection: (direction, from) => {
       if (
         direction === "right" &&
@@ -1356,6 +1357,46 @@ export default function ConsoleShell({
         from.id.startsWith("friends-row-")
       ) {
         return "friends-chat-compose";
+      }
+      if (!friendsPageActive || friendsPanelTab !== "friends") return;
+
+      if (from.id === "friends-chat-messages") {
+        const bubbles = document.querySelector<HTMLElement>(
+          ".friends-bpm-chat-bubbles",
+        );
+        if (direction === "up" || direction === "down") {
+          if (!bubbles) return false;
+          const step = Math.max(72, Math.floor(bubbles.clientHeight * 0.45));
+          if (direction === "up") {
+            bubbles.scrollBy({ top: -step, behavior: "smooth" });
+            return false;
+          }
+          const atBottom =
+            bubbles.scrollTop + bubbles.clientHeight >=
+            bubbles.scrollHeight - 12;
+          if (atBottom) return "friends-chat-compose";
+          bubbles.scrollBy({ top: step, behavior: "smooth" });
+          return false;
+        }
+        if (direction === "right") return "friends-chat-compose";
+        if (direction === "left") {
+          const selected = document.querySelector<HTMLElement>(
+            '[data-friends-chat-panel] .friend-row.is-selected[data-console-focus], [data-friends-chat-panel] .friend-row.is-focused[data-console-focus]',
+          );
+          const id = selected?.getAttribute("data-console-focus");
+          if (id) return id;
+          const first = document.querySelector<HTMLElement>(
+            '[data-friends-chat-panel] [data-console-focus^="friends-row-"]',
+          );
+          return first?.getAttribute("data-console-focus") || false;
+        }
+      }
+
+      if (
+        direction === "up" &&
+        (from.id === "friends-chat-compose" || from.id === "friends-chat-send")
+      ) {
+        return "friends-chat-messages";
       }
     },
     onBack: () => {
@@ -1914,11 +1955,14 @@ export default function ConsoleShell({
         libraryGames={games}
         friendsCount={friendsCount}
         onProgress={(vx, sync) => {
-          if (!session.profile) return;
-          onSessionChange({
-            user: session.user,
+          // Use sessionRef — render `session` can be stale after RA link
+          // (or other profile writes) and would wipe fields like ra_username.
+          const current = sessionRef.current;
+          if (!current.profile) return;
+          onSessionChangeRef.current({
+            user: current.user,
             profile: {
-              ...session.profile,
+              ...current.profile,
               vx_score: vx,
               sync_level: sync,
             },
@@ -1984,21 +2028,23 @@ export default function ConsoleShell({
           <span className="console-primary-shoulder" aria-hidden>
             {padHintLabels(gamepad.padFamily).shoulderLeft}
           </span>
-          {PRIMARY_TABS.map((tab) => {
-            const active = tab.id === activePrimaryTab && !selected;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                className={`console-primary-item ${active ? "is-active" : ""}`}
-                aria-current={active ? "page" : undefined}
-                tabIndex={-1}
-                onClick={() => goPrimaryTab(tab.id)}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+          <div className="console-primary-tabs" data-console-scroll-row>
+            {PRIMARY_TABS.map((tab) => {
+              const active = tab.id === activePrimaryTab && !selected;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`console-primary-item ${active ? "is-active" : ""}`}
+                  aria-current={active ? "page" : undefined}
+                  tabIndex={-1}
+                  onClick={() => goPrimaryTab(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
           <span className="console-primary-shoulder" aria-hidden>
             {padHintLabels(gamepad.padFamily).shoulderRight}
           </span>

@@ -180,9 +180,15 @@ export default function AccountScreen({
       const next = await updateProfile(clients, localProfile.id, {
         ra_username: nextName,
       });
-      setLocalProfile(next);
-      onSessionChange({ user, profile: next });
-      setNotice(`Linked RetroAchievements as ${nextName}.`);
+      // Keep Linked UI even if a medal onProgress patch races with a stale session.
+      const linked = {
+        ...next,
+        ra_username: next.ra_username?.trim() || nextName,
+      };
+      setLocalProfile(linked);
+      setRaDraft(linked.ra_username ?? nextName);
+      onSessionChange({ user, profile: linked });
+      setNotice(`Linked RetroAchievements as ${linked.ra_username}.`);
       rememberUnlock("sys_ra_linked");
     } catch (err) {
       setError(formatErr(err));
