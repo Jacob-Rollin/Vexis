@@ -28,7 +28,6 @@ import {
   updateProfile,
   useGamepadNavigation,
   padHintLabels,
-  SYSTEM_MEDALS_SEED,
   dedupeBinWhenCueExists,
   type AuthSession,
   type GamepadFocusTarget,
@@ -1567,10 +1566,10 @@ export default function ConsoleShell({
           setHint(
             `Sort · ${
               next === "title"
-                ? "Title A–Z"
+                ? "Title A-Z"
                 : next === "recent"
-                  ? "Recently played"
-                  : "System"
+                  ? "Recently Played"
+                  : "Console System"
             }`,
           );
         }
@@ -1851,19 +1850,6 @@ export default function ConsoleShell({
   const vxScore = session.profile?.vx_score ?? 0;
   const syncLevel = session.profile?.sync_level ?? 1;
 
-  const unlockedMedalCount = (() => {
-    try {
-      const raw = window.localStorage.getItem(
-        `vexis.medals.unlocked.${session.user.$id}`,
-      );
-      if (!raw) return 0;
-      const parsed = JSON.parse(raw) as string[];
-      return Array.isArray(parsed) ? parsed.length : 0;
-    } catch {
-      return 0;
-    }
-  })();
-
   function awardMedal(medalId: string) {
     medalUnlockRef.current?.(medalId);
   }
@@ -2065,6 +2051,8 @@ export default function ConsoleShell({
           ) : nav === "library" ? (
             <LibraryScreen
               games={games}
+              userId={session.user.$id}
+              raUsername={session.profile?.ra_username ?? null}
               onOpenGame={openGame}
               onRefreshGames={() => void refreshGames()}
               onAddFolder={() => void addFolder()}
@@ -2074,8 +2062,6 @@ export default function ConsoleShell({
               onFilterIdChange={setLibraryFilterId}
               sortMode={librarySortMode}
               onSortModeChange={setLibrarySortMode}
-              medalsUnlocked={unlockedMedalCount}
-              medalsTotal={SYSTEM_MEDALS_SEED.length}
             />
           ) : peerProfile ? (
             <FriendProfileScreen
