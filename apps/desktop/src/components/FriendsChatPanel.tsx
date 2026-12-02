@@ -103,7 +103,7 @@ type Props = {
   onMedalUnlock?: (medalId: string) => void;
   /** Options popup open request from shell Start button. */
   optionsRequestKey?: number;
-  /** Y / shell request — open Hold-Select Quick Chat radial presets. */
+  /** Y / shell request — toggle Quick Chat radial presets. */
   quickChatRequestKey?: number;
   /** Bump from shell B to dismiss Options / Quick Chat without leaving Friends. */
   overlayDismissKey?: number;
@@ -255,7 +255,7 @@ export default function FriendsChatPanel({
     setOptionsOpen(true);
   }, [optionsRequestKey, open, selectedPeer, tab]);
 
-  // Shell Y → same Quick Chat radial as hold Select/View (no always-on pills).
+  // Shell Y → toggle Quick Chat radial (same as Select press; no hold).
   const lastQuickChatKeyRef = useRef(0);
   useEffect(() => {
     if (!open || !quickChatRequestKey) return;
@@ -263,7 +263,7 @@ export default function FriendsChatPanel({
     lastQuickChatKeyRef.current = quickChatRequestKey;
     if (!selectedPeer) return;
     setQuickSlots(loadQuickChatSlots(userId));
-    setQuickChatOpen(true);
+    setQuickChatOpen((was) => !was);
     setChatFocused(true);
   }, [quickChatRequestKey, open, selectedPeer, userId]);
 
@@ -363,9 +363,12 @@ export default function FriendsChatPanel({
     return () => window.cancelAnimationFrame(id);
   }, [messages, selectedPeer, scrollChatToBottom]);
 
-  // Hold Select/View (buttons[8]) while chat is focused → Quick Chat radial.
+  // Select/View press (buttons[8]) while chat focused → toggle Quick Chat.
+  // Skip while already open — radial owns Select/Y/B for close / send.
   useEffect(() => {
-    if (!open || !selectedPeer || !chatFocused || optionsOpen) return;
+    if (!open || !selectedPeer || !chatFocused || optionsOpen || quickChatOpen) {
+      return;
+    }
     let raf = 0;
     let wasHeld = false;
     const tick = () => {
@@ -381,7 +384,7 @@ export default function FriendsChatPanel({
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [open, selectedPeer, chatFocused, optionsOpen, userId]);
+  }, [open, selectedPeer, chatFocused, optionsOpen, quickChatOpen, userId]);
 
   useEffect(() => {
     if (!onFocusContextChange) return;

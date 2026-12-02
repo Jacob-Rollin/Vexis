@@ -63,6 +63,8 @@ describe("seamless session appendconfig", () => {
     });
     assert.match(body, /sort_savefiles_enable = "false"/);
     assert.match(body, /sort_savestates_enable = "false"/);
+    assert.match(body, /sort_savestates_by_content_enable = "false"/);
+    assert.match(body, /savestates_in_content_dir = "false"/);
     assert.match(
       body,
       /savefile_directory = "C:\/Users\/Jacob\/AppData\/Roaming\/Vexis\/users\/u1\/saves"/,

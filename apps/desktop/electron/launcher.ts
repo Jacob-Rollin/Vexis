@@ -30,6 +30,7 @@ import {
 import { injectSeamlessFlags } from "./seamless-session-cfg";
 import {
   loadRetroArchStateSlot,
+  saveOrLoadViaSlotHoming,
   saveRetroArchStateSlot,
 } from "./retroarch-network-cmd";
 import { loadSettings } from "./settings";
@@ -168,19 +169,19 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * NCI SAVE_STATE_SLOT replies before the file finishes writing (Leaf/RA
- * convention). Poll until the slot file exists and size is stable — a fixed
- * 350ms wait left slots looking Empty after a successful save.
+ * NCI may reply before (older RA) or after (modern deferred reply) the write.
+ * Poll until the slot file exists and size is stable — including one-level
+ * core/content subdirs via listStateSlots → resolveStateSlotFile.
  */
 async function waitForSavedSlotFile(
   slot: number,
   before: { mtimeMs: number; existed: boolean; size: number },
-  timeoutMs = 8_000,
+  timeoutMs = 12_000,
 ): Promise<{ slots: StateSlotInfo[]; wrote: boolean }> {
   const deadline = Date.now() + timeoutMs;
   let lastSize = -1;
   let stableHits = 0;
-  let delay = 80;
+  let delay = 50;
 
   while (Date.now() < deadline) {
     const slots = listActiveStateSlots(3);
@@ -194,25 +195,26 @@ async function waitForSavedSlotFile(
       }
       const mtime = info.mtimeMs ?? 0;
       // Fresh write: new file, newer mtime, or size changed after NCI save.
+      // Also accept same-size overwrite when mtime advanced (common on NTFS).
       const looksFresh =
         size > 0 &&
-        (mtime > before.mtimeMs ||
+        (mtime > before.mtimeMs + 0.5 ||
           size !== before.size ||
           !before.existed);
       if (looksFresh) {
-        if (size === lastSize) {
+        if (size === lastSize && size > 0) {
           stableHits += 1;
           if (stableHits >= 2) {
             return { slots, wrote: true };
           }
         } else {
           lastSize = size;
-          stableHits = 0;
+          stableHits = size > 0 ? 1 : 0;
         }
       }
     }
     await sleep(delay);
-    delay = Math.min(Math.floor(delay * 1.4), 400);
+    delay = Math.min(Math.floor(delay * 1.35), 350);
   }
 
   const slots = listActiveStateSlots(3);
@@ -228,7 +230,7 @@ async function waitForSavedSlotFile(
   const wrote =
     Boolean(info?.exists) &&
     size > 0 &&
-    ((info?.mtimeMs ?? 0) > before.mtimeMs ||
+    ((info?.mtimeMs ?? 0) > before.mtimeMs + 0.5 ||
       size !== before.size ||
       !before.existed);
   return { slots, wrote };
@@ -256,7 +258,7 @@ function slotsForOverlay(slots: StateSlotInfo[]): Array<{
   }));
 }
 
-/** Guide overlay: SAVE_STATE_SLOT then re-probe disk until the slot fills. */
+/** Guide overlay: SAVE_STATE_SLOT (0–2) then re-probe disk until the slot fills. */
 export async function saveActiveStateSlot(
   slot: number,
 ): Promise<{
@@ -271,15 +273,30 @@ export async function saveActiveStateSlot(
       slots: [],
     };
   }
-  const n = Math.max(0, Math.min(2, Math.floor(slot)));
+  const n = Math.max(0, Math.min(2, Math.floor(Number(slot) || 0)));
   const before = listActiveStateSlots(3);
   const beforeInfo = before.find((s) => s.slot === n);
-  const result = await saveRetroArchStateSlot(n);
-  const { slots, wrote } = await waitForSavedSlotFile(n, {
+  const beforeSnap = {
     mtimeMs: beforeInfo?.mtimeMs ?? 0,
     existed: Boolean(beforeInfo?.exists),
     size: slotDiskSize(beforeInfo),
-  });
+  };
+  const result = await saveRetroArchStateSlot(n);
+  let { slots, wrote } = await waitForSavedSlotFile(n, beforeSnap);
+  // Late flush (large cores / slow disks) after deferred NCI reply timeout.
+  if (!wrote) {
+    await sleep(400);
+    const retry = await waitForSavedSlotFile(n, beforeSnap, 2_500);
+    slots = retry.slots;
+    wrote = retry.wrote;
+  }
+  // Older RetroArch without SAVE_STATE_SLOT: home slot index + SAVE_STATE.
+  if (!wrote && !result.reply) {
+    await saveOrLoadViaSlotHoming(n, "save");
+    const homed = await waitForSavedSlotFile(n, beforeSnap, 6_000);
+    slots = homed.slots;
+    wrote = homed.wrote;
+  }
   if (wrote) {
     return {
       ok: true,
@@ -290,9 +307,7 @@ export async function saveActiveStateSlot(
   // Do not flash "Saved" when the slot file is missing or unchanged.
   return {
     ok: false,
-    message: result.ok
-      ? "Save sent — if the slot stays empty, update RetroArch (needs SAVE_STATE_SLOT)."
-      : result.message || "Could not save state.",
+    message: result.message || "Could not save state.",
     slots: slotsForOverlay(slots),
   };
 }

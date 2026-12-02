@@ -574,8 +574,9 @@ export default function SettingsScreen({
               <section className="settings-block">
                 <h2>Quick Chat</h2>
                 <p className="mb-4 text-sm text-console-muted">
-                  Eight radial slots for Hold Select in Friends chat (Steam BPM
-                  style). Customize the phrases below.
+                  Eight radial slots for Friends Quick Chat (Steam BPM style).
+                  Press Y or Select to open; A to send; Select again or B to
+                  close. Customize the phrases below.
                 </p>
                 <div className="settings-quick-chat-grid">
                   {Array.from({ length: QUICK_CHAT_SLOT_COUNT }, (_, i) => (

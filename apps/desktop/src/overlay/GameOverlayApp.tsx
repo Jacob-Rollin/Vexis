@@ -858,8 +858,12 @@ function viewSubtitle(
 }
 
 function formatSlotMeta(slot: StateSlot | undefined, mode: "save" | "load") {
-  if (!slot?.exists || slot.mtimeMs == null) {
+  // exists alone is enough — never show Empty when the probe found a file.
+  if (!slot?.exists) {
     return mode === "load" ? "Empty" : "Empty · overwrite on save";
+  }
+  if (slot.mtimeMs == null) {
+    return mode === "load" ? "Ready" : "Saved";
   }
   try {
     const d = new Date(slot.mtimeMs);

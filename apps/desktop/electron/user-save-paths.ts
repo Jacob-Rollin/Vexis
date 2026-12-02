@@ -74,6 +74,59 @@ export type StateSlotInfo = {
   path: string;
 };
 
+/**
+ * Resolve a slot file under the states root. Prefers the flat libretro path;
+ * if missing, walks one level of subdirs (core / content-dir sort leftovers)
+ * and picks the newest matching basename.state[N].
+ */
+export function resolveStateSlotFile(
+  statesDir: string,
+  contentBasename: string,
+  slot: number,
+): { path: string; exists: boolean; mtimeMs: number | null; size: number } {
+  const preferred = stateFilePath(statesDir, contentBasename, slot);
+  const name = stateFileNameForSlot(contentBasename, slot);
+  let best: {
+    path: string;
+    exists: boolean;
+    mtimeMs: number | null;
+    size: number;
+  } = { path: preferred, exists: false, mtimeMs: null, size: 0 };
+
+  const consider = (filePath: string) => {
+    try {
+      const st = fs.statSync(filePath);
+      if (!st.isFile() || st.size <= 0) return;
+      if (
+        !best.exists ||
+        st.mtimeMs > (best.mtimeMs ?? 0) ||
+        (st.mtimeMs === best.mtimeMs && st.size > best.size)
+      ) {
+        best = {
+          path: filePath,
+          exists: true,
+          mtimeMs: st.mtimeMs,
+          size: st.size,
+        };
+      }
+    } catch {
+      // missing
+    }
+  };
+
+  consider(preferred);
+  try {
+    const entries = fs.readdirSync(statesDir, { withFileTypes: true });
+    for (const ent of entries) {
+      if (!ent.isDirectory()) continue;
+      consider(path.join(statesDir, ent.name, name));
+    }
+  } catch {
+    // states dir missing
+  }
+  return best;
+}
+
 /** Probe slots 0..count-1 for existing state files. */
 export function listStateSlots(
   statesDir: string,
@@ -83,19 +136,13 @@ export function listStateSlots(
   const n = Math.max(1, Math.min(10, Math.floor(count)));
   const out: StateSlotInfo[] = [];
   for (let slot = 0; slot < n; slot++) {
-    const filePath = stateFilePath(statesDir, contentBasename, slot);
-    let exists = false;
-    let mtimeMs: number | null = null;
-    try {
-      const st = fs.statSync(filePath);
-      if (st.isFile()) {
-        exists = true;
-        mtimeMs = st.mtimeMs;
-      }
-    } catch {
-      // missing
-    }
-    out.push({ slot, exists, mtimeMs, path: filePath });
+    const found = resolveStateSlotFile(statesDir, contentBasename, slot);
+    out.push({
+      slot,
+      exists: found.exists,
+      mtimeMs: found.mtimeMs,
+      path: found.path,
+    });
   }
   return out;
 }
