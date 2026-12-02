@@ -109,6 +109,10 @@ input_quit_gamepad_combo = "0"
 input_menu_toggle = "nul"
 input_menu_toggle_btn = "nul"
 input_menu_toggle_gamepad_combo = "0"
+# Fail-closed: disable the menu driver for this session so Guide / Steam / residual
+# binds cannot leave Quick Menu open under the Vexis overlay (Resume = game).
+menu_enable = "false"
+desktop_menu_enable = "false"
 
 # Localhost network commands: Vexis pauses RA while Guide overlay has the pad.
 network_cmd_enable = "true"

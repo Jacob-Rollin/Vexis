@@ -85,6 +85,10 @@ import {
   pauseRetroArchForOverlay,
   resumeRetroArchAfterOverlay,
 } from "./retroarch-network-cmd";
+import {
+  dismissOsGuideStealersBurst,
+  dismissSteamBigPictureWindows,
+} from "./game-bar-suppress";
 
 // Custom cover protocol must be registered before ready.
 registerCoverArtScheme();
@@ -354,6 +358,9 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
 
   // Suppress shell minimize reclaim while we steal focus for the overlay only.
   guideOwnership?.ignoreNextMinimize(4_000);
+  // Guide chord often opens Steam BPM / Game Bar in parallel — fight them
+  // before and while the overlay owns focus.
+  dismissOsGuideStealersBurst();
 
   // Explicit hide on intentional close — never touch the shell.
   if (mode === "toggle") {
@@ -896,11 +903,16 @@ app.whenReady().then(() => {
   gameOverlay = createGameOverlayController({
     preloadPath: path.join(__dirname, "preload.js"),
     onShown: () => {
+      // Guide often opens Steam BPM / Game Bar a beat after the chord —
+      // keep them from sitting under the overlay while we own the pad.
+      dismissOsGuideStealersBurst();
       void pauseRetroArchForOverlay();
     },
     onHidden: () => {
       void (async () => {
         await resumeRetroArchAfterOverlay();
+        // Keep Steam BPM minimized so Resume lands on RA, not Steam.
+        dismissSteamBigPictureWindows();
         const session = getActiveEmulatorSession();
         if (session?.pid) {
           focusProcessWindows(session.pid);
