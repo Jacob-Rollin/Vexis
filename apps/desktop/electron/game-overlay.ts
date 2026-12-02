@@ -28,10 +28,24 @@ export type GameOverlayState = {
   canSaveLoad?: boolean;
 };
 
+export type GameOverlayFocusMode = "full" | "light" | "none";
+
 export type GameOverlayShowOptions = {
   /** Game window bounds (Win32 / Electron) — picks the matching display. */
   gameWindowBounds?: Rect | null;
+  /**
+   * Focus reclaim intensity.
+   * - `full` — fresh Guide open (short burst)
+   * - `light` — steal/ensure while already visible (one + delayed reclaim)
+   * - `none` — bounds-only refine (no PowerShell / pad rebind storm)
+   */
+  focusMode?: GameOverlayFocusMode;
 };
+
+/** Fresh open — short burst; long tails used to spawn PS storms on N64. */
+const FULL_FOCUS_BURST_MS = [40, 180, 500] as const;
+/** Steal/ensure while visible — do not restart a full burst every frame. */
+const LIGHT_FOCUS_BURST_MS = [0, 220] as const;
 
 export type GameOverlayController = {
   show: (state: GameOverlayState, opts?: GameOverlayShowOptions) => boolean;
@@ -123,10 +137,15 @@ export function createGameOverlayController(options: {
   let state: GameOverlayState | null = null;
   let disposed = false;
   const focusTimers: ReturnType<typeof setTimeout>[] = [];
+  let blurReclaimTimer: ReturnType<typeof setTimeout> | null = null;
 
   const clearFocusTimers = () => {
     for (const t of focusTimers) clearTimeout(t);
     focusTimers.length = 0;
+    if (blurReclaimTimer) {
+      clearTimeout(blurReclaimTimer);
+      blurReclaimTimer = null;
+    }
   };
 
   const ensureWindow = (bounds: Rect): BrowserWindow | null => {
@@ -170,12 +189,16 @@ export function createGameOverlayController(options: {
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
     // Never let blur during overlay lifetime refocus the shell / other apps.
+    // Debounced — Steam minimize + SetForegroundWindow can blur/focus loop
+    // and previously forked a PowerShell per oscillation (N64 freeze).
     win.on("blur", () => {
       if (!visible || !win || win.isDestroyed()) return;
-      setTimeout(() => {
+      if (blurReclaimTimer) clearTimeout(blurReclaimTimer);
+      blurReclaimTimer = setTimeout(() => {
+        blurReclaimTimer = null;
         if (!visible || !win || win.isDestroyed()) return;
         forceForegroundWindow(win);
-      }, 30);
+      }, 100);
     });
 
     win.on("closed", () => {
@@ -219,13 +242,22 @@ export function createGameOverlayController(options: {
     const w = ensureWindow(bounds);
     if (!w) return false;
 
+    const focusMode: GameOverlayFocusMode =
+      opts?.focusMode ?? (visible ? "light" : "full");
+
     try {
       w.setBounds(bounds);
       w.setAlwaysOnTop(true, "screen-saver");
       w.setIgnoreMouseEvents(false);
+      // Explicit show before focus — fail-closed callers key off isVisible().
+      try {
+        w.show();
+      } catch {
+        visible = false;
+        return false;
+      }
       const wasVisible = visible;
       visible = true;
-      captureInputFocus(w);
       // Fresh open → full state (renderer resets to root menu).
       // Ensure / re-show while already visible → sync only (keep Save/Friends/DM).
       if (!wasVisible) {
@@ -233,21 +265,34 @@ export function createGameOverlayController(options: {
       } else {
         w.webContents.send("overlay:sync", next);
       }
-      clearFocusTimers();
-      // Burst focus — RetroArch windowed-fullscreen often reclaims once after
-      // show, especially on a secondary monitor. Without this, D-pad/A are dead.
-      for (const ms of [40, 120, 280, 500, 900, 1400, 2200] as const) {
-        focusTimers.push(
-          setTimeout(() => {
-            if (!visible || !win || win.isDestroyed() || win !== w) return;
-            captureInputFocus(w);
-          }, ms),
-        );
+
+      if (focusMode !== "none") {
+        clearFocusTimers();
+        captureInputFocus(w);
+        const burst =
+          focusMode === "light" ? LIGHT_FOCUS_BURST_MS : FULL_FOCUS_BURST_MS;
+        for (const ms of burst) {
+          // Immediate capture already ran; skip duplicate 0ms light tick.
+          if (ms === 0) continue;
+          focusTimers.push(
+            setTimeout(() => {
+              if (!visible || !win || win.isDestroyed() || win !== w) return;
+              captureInputFocus(w);
+            }, ms),
+          );
+        }
       }
+      // focusMode "none" = bounds-only refine; leave existing focus timers alone.
+
       if (!wasVisible) options.onShown?.();
       return true;
     } catch {
       visible = false;
+      try {
+        w.hide();
+      } catch {
+        /* ignore */
+      }
       return false;
     }
   };

@@ -14,6 +14,20 @@ export type Rect = {
   height: number;
 };
 
+/** True when two rects match exactly (Guide bounds refine skip). */
+export function rectsEqual(
+  a: Rect | null | undefined,
+  b: Rect | null | undefined,
+): boolean {
+  if (!a || !b) return false;
+  return (
+    a.x === b.x &&
+    a.y === b.y &&
+    a.width === b.width &&
+    a.height === b.height
+  );
+}
+
 export type DisplayLike = {
   id?: number;
   bounds: Rect;

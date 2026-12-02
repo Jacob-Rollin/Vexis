@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { pickDisplayBoundsForGameWindow } from "./display-match.ts";
+import {
+  pickDisplayBoundsForGameWindow,
+  rectsEqual,
+} from "./display-match.ts";
+
+describe("rectsEqual", () => {
+  it("matches identical rects and rejects null / drift", () => {
+    const a = { x: 1, y: 2, width: 3, height: 4 };
+    assert.equal(rectsEqual(a, { ...a }), true);
+    assert.equal(rectsEqual(a, { ...a, x: 0 }), false);
+    assert.equal(rectsEqual(a, null), false);
+    assert.equal(rectsEqual(null, null), false);
+  });
+});
 
 describe("pickDisplayBoundsForGameWindow", () => {
   const primary = {

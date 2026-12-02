@@ -61,7 +61,7 @@ const FOCUS_BURST_MS = [0, 80, 200, 450, 900] as const;
 const XINPUT_FOCUS_GRACE_MS = 60;
 const GUIDE_EDGE_MS = 900;
 /** Debounce duplicate GUIDE + SELECT_START edges from the same physical press. */
-const CHORD_DEBOUNCE_MS = 280;
+const CHORD_DEBOUNCE_MS = 360;
 
 type XInputPoller = {
   stop: () => void;
