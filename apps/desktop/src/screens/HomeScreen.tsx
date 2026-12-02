@@ -1,5 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { isNetplayAllowlistedSystem } from "@retro-gaming/shared";
+import {
+  DEFAULT_GAME_METADATA_WORKER_ORIGIN,
+  isNetplayAllowlistedSystem,
+  raProgressUrl,
+  type RaProgressResponse,
+} from "@retro-gaming/shared";
 import { formatRelative } from "../lib/format";
 import {
   dedupeBinWhenCueExists,
@@ -19,6 +24,7 @@ type LocalGame = {
   remoteGameId: string | null;
   coverArtUrl: string | null;
   bannerArtUrl?: string | null;
+  raGameId?: number | null;
 };
 
 type Props = {
@@ -30,8 +36,8 @@ type Props = {
   onOpenEmulatorSettings?: () => void;
   onPlayGame?: (game: LocalGame) => void;
   onHostCoOp?: (game: LocalGame) => void;
-  medalsUnlocked?: number;
-  medalsTotal?: number;
+  /** Linked RetroAchievements username — enables game-specific hero progress. */
+  raUsername?: string | null;
   busy?: boolean;
 };
 
@@ -44,8 +50,7 @@ export default function HomeScreen({
   onOpenEmulatorSettings,
   onPlayGame,
   onHostCoOp,
-  medalsUnlocked = 0,
-  medalsTotal = 0,
+  raUsername = null,
   busy,
 }: Props) {
   const visible = dedupeBinWhenCueExists(games);
@@ -66,6 +71,7 @@ export default function HomeScreen({
   const [bgA, setBgA] = useState<string | null>(heroArt);
   const [bgB, setBgB] = useState<string | null>(null);
   const [showA, setShowA] = useState(true);
+  const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
 
   useEffect(() => {
     if (!heroArt) {
@@ -85,15 +91,50 @@ export default function HomeScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- crossfade only on art URL
   }, [heroArt]);
 
+  // Game-specific RA progress for Continue hero — never OS medal totals.
+  useEffect(() => {
+    const user = (raUsername || "").trim();
+    const raId = continueGame?.raGameId;
+    if (!user || raId == null || raId <= 0) {
+      setRaProgress(null);
+      return;
+    }
+    let cancelled = false;
+    const url = raProgressUrl(DEFAULT_GAME_METADATA_WORKER_ORIGIN, {
+      username: user,
+      raGameId: raId,
+    });
+    void (async () => {
+      try {
+        const res = await fetch(url, { headers: { Accept: "application/json" } });
+        if (!res.ok) {
+          if (!cancelled) setRaProgress(null);
+          return;
+        }
+        const data = (await res.json()) as RaProgressResponse;
+        if (!cancelled) setRaProgress(data);
+      } catch {
+        if (!cancelled) setRaProgress(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [raUsername, continueGame?.id, continueGame?.raGameId]);
+
   const playtimeLabel = continueGame?.lastPlayedAt
     ? formatRelative(continueGame.lastPlayedAt)
     : "Not played";
-  const medalLabel =
-    medalsTotal > 0
-      ? `${medalsUnlocked}/${medalsTotal} Medals`
-      : medalsUnlocked > 0
-        ? `${medalsUnlocked} Medals`
-        : "Medals";
+  const consoleLabel = continueGame
+    ? displayConsoleSystem(continueGame)
+    : "";
+  const gameProgressLabel =
+    raProgress && raProgress.numAchievements > 0
+      ? `${raProgress.numAwarded}/${raProgress.numAchievements} Medals`
+      : null;
+  const continueMeta = gameProgressLabel
+    ? `${consoleLabel} · ${playtimeLabel} · ${gameProgressLabel}`
+    : `${consoleLabel} · ${playtimeLabel}`;
   const canHostContinue = Boolean(
     onHostCoOp &&
       continueGame &&
@@ -130,11 +171,7 @@ export default function HomeScreen({
                 <h1 className="home-continue-title">
                   {gameDisplayTitle(continueGame.title)}
                 </h1>
-                <p className="home-continue-meta">
-                  {displayConsoleSystem(continueGame)}
-                  {` · ${playtimeLabel}`}
-                  {` · ${medalLabel}`}
-                </p>
+                <p className="home-continue-meta">{continueMeta}</p>
                 <div className="home-continue-actions">
                   <button
                     type="button"

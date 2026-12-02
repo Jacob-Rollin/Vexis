@@ -27,7 +27,12 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { displayAvatarSrc, friendAvatarSrc } from "../lib/avatars";
-import { formatAbsolute, formatRelative } from "../lib/format";
+import {
+  formatAbsolute,
+  formatChatStamp,
+  formatRelative,
+  shouldShowChatStamp,
+} from "../lib/format";
 import { listFavorites } from "../lib/favorites";
 import { loadQuickChatSlots } from "../lib/quickChat";
 import {
@@ -913,24 +918,32 @@ export default function FriendsChatPanel({
                   messages.map((m, i) => {
                     const mine = m.sender_id === userId;
                     const prev = messages[i - 1];
+                    const next = messages[i + 1];
                     const sameSender =
                       Boolean(prev) && prev!.sender_id === m.sender_id;
+                    const sameSenderAsNext =
+                      Boolean(next) && next!.sender_id === m.sender_id;
                     const when = m.created_at ?? null;
+                    const showStamp = shouldShowChatStamp(
+                      when,
+                      next?.created_at ?? null,
+                      sameSenderAsNext,
+                    );
                     const stamp =
-                      formatAbsolute(when) || formatRelative(when);
+                      formatAbsolute(when) || formatChatStamp(when);
                     return (
                       <div
                         key={m.id}
                         className={`chat-bubble ${mine ? "is-mine" : ""} ${sameSender ? "is-tight" : ""}`}
-                        title={stamp}
+                        title={stamp || undefined}
                       >
                         <span className="chat-bubble-body">{m.body}</span>
-                        {when ? (
+                        {showStamp && when ? (
                           <time
                             className="chat-bubble-time"
                             dateTime={when}
                           >
-                            {formatRelative(when)}
+                            {formatChatStamp(when)}
                           </time>
                         ) : null}
                       </div>

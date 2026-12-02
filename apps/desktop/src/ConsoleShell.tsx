@@ -2089,8 +2089,7 @@ export default function ConsoleShell({
               onGoLibrary={() => goNav("library")}
               onOpenSetup={() => setWizardOpen(true)}
               onOpenEmulatorSettings={() => openSettings("emulator")}
-              medalsUnlocked={unlockedMedalCount}
-              medalsTotal={SYSTEM_MEDALS_SEED.length}
+              raUsername={session.profile?.ra_username ?? null}
               busy={busy}
             />
           ) : nav === "library" ? (

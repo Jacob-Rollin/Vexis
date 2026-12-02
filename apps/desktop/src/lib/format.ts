@@ -39,3 +39,69 @@ export function formatAbsolute(iso: string | null | undefined): string {
     return new Date(t).toLocaleString();
   }
 }
+
+/**
+ * Compact chat stamp — clock for today, weekday+time within a week,
+ * short date otherwise. Prefer over per-bubble "Xm ago" clutter.
+ * Compatible with PR #141 helpers of the same names.
+ */
+export function formatChatStamp(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const d = new Date(t);
+  const now = new Date();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const startOfMsg = new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate(),
+  ).getTime();
+  const dayDiff = Math.round((startOfToday - startOfMsg) / 86_400_000);
+  try {
+    if (dayDiff <= 0) {
+      return d.toLocaleTimeString(undefined, {
+        hour: "numeric",
+        minute: "2-digit",
+      });
+    }
+    if (dayDiff < 7) {
+      return d.toLocaleString(undefined, {
+        weekday: "short",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+    }
+    return d.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    });
+  } catch {
+    return formatRelative(iso);
+  }
+}
+
+/** Gap (ms) before a same-sender burst gets its own stamp again. */
+export const CHAT_STAMP_GAP_MS = 5 * 60 * 1000;
+
+/**
+ * Show a stamp on the last message of a same-sender run, or when the gap
+ * to the next message exceeds {@link CHAT_STAMP_GAP_MS}.
+ */
+export function shouldShowChatStamp(
+  createdAt: string | null | undefined,
+  nextCreatedAt: string | null | undefined,
+  sameSenderAsNext: boolean,
+): boolean {
+  if (!createdAt) return false;
+  if (!sameSenderAsNext) return true;
+  if (!nextCreatedAt) return true;
+  const a = Date.parse(createdAt);
+  const b = Date.parse(nextCreatedAt);
+  if (Number.isNaN(a) || Number.isNaN(b)) return true;
+  return b - a >= CHAT_STAMP_GAP_MS;
+}
