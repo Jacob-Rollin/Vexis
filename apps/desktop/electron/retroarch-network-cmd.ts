@@ -158,11 +158,22 @@ export async function saveRetroArchStateSlot(
     port: opts?.port,
     timeoutMs: opts?.timeoutMs ?? 2_500,
   });
-  // Action may finish with a reply, or with silence on older RA builds —
-  // treat either as attempted; filesystem probe is the source of truth for UI.
+  const upper = (reply ?? "").toUpperCase();
+  if (upper.includes("FAILED") || upper.includes("ERROR")) {
+    return {
+      ok: false,
+      message: `Could not save slot ${n + 1}`,
+      slot: n,
+      reply,
+    };
+  }
+  // Filesystem probe in launcher is the source of truth for UI "Saved".
+  // Do not claim ok here — empty-slot flash after soft success was P2.25.
   return {
-    ok: true,
-    message: `Saved to slot ${n + 1}`,
+    ok: Boolean(reply),
+    message: reply
+      ? `Saved to slot ${n + 1}`
+      : `Save sent to slot ${n + 1}`,
     slot: n,
     reply,
   };

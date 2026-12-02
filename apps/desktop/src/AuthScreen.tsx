@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -15,7 +16,10 @@ import {
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
-import { isOskField } from "./components/OnScreenKeyboard";
+import OnScreenKeyboard, {
+  isOskField,
+  type OskTarget,
+} from "./components/OnScreenKeyboard";
 import { getAppwrite } from "./lib/appwrite";
 import { VEXIS_BRAND_BASE } from "./lib/assets";
 import {
@@ -53,6 +57,7 @@ export default function AuthScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
+  const [oskTarget, setOskTarget] = useState<OskTarget | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   /**
    * Ignore residual A from Who's Playing “Add new” / profile Sign in.
@@ -88,23 +93,37 @@ export default function AuthScreen({
         (el, i) => el.getAttribute("data-console-focus") || `auth-${i}`,
       ),
     );
-  }, [mode, busy, error]);
+  }, [mode, busy, error, oskTarget]);
+
+  const openOskFor = useCallback((el: HTMLInputElement | HTMLTextAreaElement) => {
+    const id =
+      el.getAttribute("data-console-focus") ||
+      el.getAttribute("data-osk") ||
+      el.id ||
+      "auth-osk-field";
+    setOskTarget({ id, element: el });
+  }, []);
 
   const initialFocusId =
     mode === "sign-up" ? "auth-username" : "auth-email";
 
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
-    enabled: true,
+    enabled: !oskTarget,
     mode: "spatial",
     focusResetKey: mode,
     initialFocusId,
     onConfirm: (t) => {
       if (!confirmArmedRef.current) return false;
       if (isOskField(t.element)) {
-        // Auth runs outside ConsoleShell OSK — native keyboard / click.
-        t.element?.focus();
-        return false;
+        const el = t.element;
+        if (
+          el instanceof HTMLInputElement ||
+          el instanceof HTMLTextAreaElement
+        ) {
+          openOskFor(el);
+          return true;
+        }
       }
     },
     onBack: () => {
@@ -294,7 +313,7 @@ export default function AuthScreen({
         <div className="console-hint-row">
           <span className="inline-flex items-center gap-1.5">
             <kbd className="console-hint-key">{hints.confirm}</kbd>
-            <span>Select</span>
+            <span>{oskTarget ? "Type" : "Select"}</span>
           </span>
           {onBack ? (
             <span className="inline-flex items-center gap-1.5">
@@ -304,6 +323,24 @@ export default function AuthScreen({
           ) : null}
         </div>
       </footer>
+
+      {oskTarget && (
+        <OnScreenKeyboard
+          target={oskTarget}
+          padFamily={gamepad.padFamily}
+          onClose={() => {
+            const el = oskTarget.element;
+            setOskTarget(null);
+            window.requestAnimationFrame(() => {
+              try {
+                el.focus({ preventScroll: true });
+              } catch {
+                /* ignore */
+              }
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

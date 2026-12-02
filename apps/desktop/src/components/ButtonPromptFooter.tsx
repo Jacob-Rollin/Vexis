@@ -173,7 +173,8 @@ function promptsForScreen(
         ],
         right: [
           { glyph: "Select", label: "Hold Quick Chat" },
-          { glyph: keys.confirm, label: "Send" },
+          { glyph: keys.confirm, label: "Keyboard" },
+          { glyph: keys.start, label: "Send" },
           { glyph: keys.back, label: "Back" },
         ],
       };
@@ -216,8 +217,9 @@ function promptsForScreen(
         ],
       };
     case "home": {
+      // Resume CTA launches; Jump Back In / Library tiles open Details.
       const right: Prompt[] = [
-        { glyph: keys.confirm, label: "Launch" },
+        { glyph: keys.confirm, label: "Select" },
         { glyph: keys.faceNorth, label: "Favorite" },
       ];
       if (opts.hostCoOpAvailable) {

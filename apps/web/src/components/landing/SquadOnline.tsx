@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 const SQUAD = [
   {
     name: "KeelRunner",
@@ -21,6 +23,7 @@ const SQUAD = [
   },
 ] as const;
 
+/** Landing mock — Join Co-Op routes to the real multiplayer hub (not a dead control). */
 export default function SquadOnline() {
   return (
     <div className="squad-widget">
@@ -46,9 +49,9 @@ export default function SquadOnline() {
               <span className="squad-vx" title="VX score">
                 <span>VX</span> {friend.vx.toLocaleString()}
               </span>
-              <button type="button" className="squad-join" tabIndex={-1}>
+              <Link href="/multiplayer" className="squad-join">
                 Join Co-Op
-              </button>
+              </Link>
             </div>
           </li>
         ))}

@@ -32,8 +32,9 @@ type AboutStatus =
 
 /**
  * BPM-style centered System / Power menu.
- * Close game (when playing), Invite friends / Pass controller (netplay),
- * UI mute, Switch profile, About, Quit app, Cancel.
+ * Close game (when playing), Pass controller (netplay), UI mute,
+ * Switch profile, About, Quit app, Cancel.
+ * Party invites live under Friends & Chat / Guide overlay — not here.
  * About → Check for updates uses electron-updater.
  */
 export default function SystemPowerMenu({
@@ -257,20 +258,7 @@ export default function SystemPowerMenu({
                 </button>
               ) : null}
 
-              {canInviteToSession && onInviteFriends ? (
-                <button
-                  type="button"
-                  className="system-power-item console-focusable"
-                  data-console-focus="system-invite-friends"
-                  tabIndex={0}
-                  onClick={onInviteFriends}
-                >
-                  <span className="system-power-item-label">Invite friends</span>
-                  <span className="system-power-item-meta">
-                    Party invite to this relay lobby (N64 uses a locked preset; still flakier than 8/16-bit)
-                  </span>
-                </button>
-              ) : null}
+              {/* Invite friends lives under Friends & Chat / Guide overlay only. */}
 
               {canPassController && onPassController ? (
                 <button

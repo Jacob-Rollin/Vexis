@@ -44,6 +44,8 @@ export {
   signUp,
   signIn,
   signOut,
+  requestPasswordRecovery,
+  completePasswordRecovery,
   getSession,
   getProfileForCurrentUser,
   ensureProfile,

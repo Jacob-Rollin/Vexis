@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
+  requestPasswordRecovery,
   signIn,
-  signUp,
   type AuthSession,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 
-export type AuthMode = "sign-in" | "sign-up";
+export type AuthMode = "sign-in" | "sign-up" | "forgot";
 
 type Props = {
   onAuthed: (session: AuthSession) => void;
@@ -22,30 +23,22 @@ function formatError(err: unknown): string {
   return "Something went wrong. Try again.";
 }
 
+/**
+ * Compact sign-in (drawer / modal). Sign-up always routes to full `/signup`
+ * so starter avatar + First Light medals stay in parity with AuthPages.
+ */
 export default function AuthPanel({ onAuthed, initialMode = "sign-in" }: Props) {
-  const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [mode, setMode] = useState<AuthMode>(
+    initialMode === "sign-up" ? "sign-up" : initialMode,
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [username, setUsername] = useState("");
-  const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const isSignup = mode === "sign-up";
-  const passwordsMatch =
-    !isSignup ||
-    (password.length > 0 &&
-      confirmPassword.length > 0 &&
-      password === confirmPassword);
-  const showConfirmHint = isSignup && confirmPassword.length > 0;
+  const [recoverySent, setRecoverySent] = useState(false);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (isSignup && password !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
     const clients = getAppwrite();
     if (!clients) {
       setError("Sign-in is not configured. Check NEXT_PUBLIC_APPWRITE_* env.");
@@ -54,14 +47,13 @@ export default function AuthPanel({ onAuthed, initialMode = "sign-in" }: Props) 
     setBusy(true);
     setError(null);
     try {
-      const session = isSignup
-        ? await signUp(clients, {
-            email,
-            password,
-            username,
-            displayName: displayName || undefined,
-          })
-        : await signIn(clients, { email, password });
+      if (mode === "forgot") {
+        const redirectUrl = `${window.location.origin}/reset-password`;
+        await requestPasswordRecovery(clients, email, redirectUrl);
+        setRecoverySent(true);
+        return;
+      }
+      const session = await signIn(clients, { email, password });
       onAuthed(session);
     } catch (err) {
       setError(formatError(err));
@@ -70,121 +62,142 @@ export default function AuthPanel({ onAuthed, initialMode = "sign-in" }: Props) 
     }
   }
 
+  if (mode === "sign-up") {
+    return (
+      <section className="w-full max-w-md text-center">
+        <p className="text-sm leading-relaxed text-[var(--muted)]">
+          Create your account on the full signup page — pick a starter avatar
+          and unlock First Light medals.
+        </p>
+        <Link href="/signup" className="vx-cta mt-5 inline-flex w-full justify-center">
+          Continue to sign up
+        </Link>
+        <button
+          type="button"
+          className="vx-ghost mt-3 w-full"
+          onClick={() => setMode("sign-in")}
+        >
+          Already have an account? Sign in
+        </button>
+      </section>
+    );
+  }
+
   return (
     <section className="w-full max-w-md">
       <div className="mb-5 flex gap-2">
         <button
           type="button"
-          className={`vx-tab ${mode === "sign-in" ? "is-active" : ""}`}
-          onClick={() => setMode("sign-in")}
+          className={`vx-tab ${mode === "sign-in" || mode === "forgot" ? "is-active" : ""}`}
+          onClick={() => {
+            setMode("sign-in");
+            setRecoverySent(false);
+            setError(null);
+          }}
         >
           Sign in
         </button>
-        <button
-          type="button"
-          className={`vx-tab ${mode === "sign-up" ? "is-active" : ""}`}
-          onClick={() => setMode("sign-up")}
-        >
+        <Link href="/signup" className="vx-tab">
           Sign up
-        </button>
+        </Link>
       </div>
 
-      <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-        {mode === "sign-up" && (
-          <>
-            <label className="vx-field">
-              <span>Username</span>
-              <input
-                required
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="player_one"
-                minLength={3}
-                maxLength={32}
-                pattern="[a-zA-Z0-9_]{3,32}"
-              />
-            </label>
-            <label className="vx-field">
-              <span>Display name</span>
-              <input
-                autoComplete="nickname"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Optional"
-                maxLength={64}
-              />
-            </label>
-          </>
-        )}
-        <label className="vx-field">
-          <span>Email</span>
-          <input
-            required
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-        <label className="vx-field">
-          <span>Password</span>
-          <input
-            required
-            type="password"
-            autoComplete={isSignup ? "new-password" : "current-password"}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            minLength={8}
-          />
-        </label>
-        {isSignup && (
+      {mode === "forgot" ? (
+        <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+          <p className="text-sm leading-relaxed text-[var(--muted)]">
+            Enter your account email and we&apos;ll send a reset link.
+          </p>
           <label className="vx-field">
-            <span>Confirm password</span>
+            <span>Email</span>
+            <input
+              required
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          {recoverySent && (
+            <p
+              className="rounded-[10px] border border-[rgba(34,197,94,0.35)] bg-[rgba(34,197,94,0.08)] px-3 py-2 text-sm text-[var(--text)]"
+              role="status"
+            >
+              If that email is registered, a reset link is on the way. Check
+              your inbox (and spam).
+            </p>
+          )}
+          {error && (
+            <p
+              className="rounded-[10px] border border-[rgba(217,45,32,0.35)] bg-[rgba(217,45,32,0.06)] px-3 py-2 text-sm text-[var(--danger)]"
+              role="alert"
+            >
+              {error}
+            </p>
+          )}
+          <button type="submit" className="vx-cta w-full" disabled={busy}>
+            {busy ? "Sending…" : "Send reset link"}
+          </button>
+          <button
+            type="button"
+            className="vx-ghost w-full"
+            onClick={() => {
+              setMode("sign-in");
+              setRecoverySent(false);
+              setError(null);
+            }}
+          >
+            Back to sign in
+          </button>
+        </form>
+      ) : (
+        <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+          <label className="vx-field">
+            <span>Email</span>
+            <input
+              required
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          <label className="vx-field">
+            <span>Password</span>
             <input
               required
               type="password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               minLength={8}
-              aria-invalid={showConfirmHint && !passwordsMatch}
-              aria-describedby={
-                showConfirmHint ? "auth-panel-password-match" : undefined
-              }
             />
-            {showConfirmHint && (
-              <span
-                id="auth-panel-password-match"
-                className={`auth-password-match${
-                  passwordsMatch ? " is-match" : " is-mismatch"
-                }`}
-                role="status"
-                aria-live="polite"
-              >
-                {passwordsMatch ? "Passwords match" : "Passwords do not match"}
-              </span>
-            )}
           </label>
-        )}
 
-        {error && (
-          <p
-            className="rounded-[10px] border border-[rgba(217,45,32,0.35)] bg-[rgba(217,45,32,0.06)] px-3 py-2 text-sm text-[var(--danger)]"
-            role="alert"
+          {error && (
+            <p
+              className="rounded-[10px] border border-[rgba(217,45,32,0.35)] bg-[rgba(217,45,32,0.06)] px-3 py-2 text-sm text-[var(--danger)]"
+              role="alert"
+            >
+              {error}
+            </p>
+          )}
+
+          <button type="submit" className="vx-cta w-full" disabled={busy}>
+            {busy ? "Working…" : "Sign in"}
+          </button>
+          <button
+            type="button"
+            className="text-left text-[0.82rem] text-[var(--vx)] underline"
+            onClick={() => {
+              setMode("forgot");
+              setError(null);
+              setRecoverySent(false);
+            }}
           >
-            {error}
-          </p>
-        )}
-
-        <button
-          type="submit"
-          className="vx-cta w-full"
-          disabled={busy || (isSignup && !passwordsMatch)}
-        >
-          {busy ? "Working…" : isSignup ? "Create account" : "Sign in"}
-        </button>
-      </form>
+            Forgot password?
+          </button>
+        </form>
+      )}
     </section>
   );
 }

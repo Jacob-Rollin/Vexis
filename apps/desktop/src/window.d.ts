@@ -201,6 +201,8 @@ type GameOverlayStatePayload = {
   canInvite: boolean;
   sessionId: string | null;
   partyHint: string | null;
+  /** True when this session has per-user RetroArch savestate roots. */
+  canSaveLoad?: boolean;
 };
 
 type OverlayStateSlot = {
@@ -220,11 +222,15 @@ type OverlayApi = {
   getState: () => Promise<GameOverlayStatePayload | null>;
   show: () => Promise<boolean>;
   resume: () => Promise<boolean>;
+  /** Guide / Start+Select — main-owned toggle (debounced vs XInput). */
+  toggleGuide?: () => Promise<boolean>;
   closeGame: () => Promise<boolean>;
   listStateSlots?: () => Promise<OverlayStateSlot[]>;
   saveState?: (slot: number) => Promise<OverlaySaveLoadResult>;
   loadState?: (slot: number) => Promise<OverlaySaveLoadResult>;
   onState: (cb: (state: GameOverlayStatePayload) => void) => () => void;
+  /** State refresh without resetting nested Save/Load/Friends view. */
+  onSync?: (cb: (state: GameOverlayStatePayload) => void) => () => void;
   /** Fired when main steals OS focus onto the overlay window. */
   onFocusCapture?: (cb: () => void) => () => void;
 };

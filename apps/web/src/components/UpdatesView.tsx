@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { VexisLogo } from "@retro-gaming/shared";
 import { DESKTOP_DOWNLOAD_URL, DESKTOP_VERSION } from "../lib/downloads";
@@ -19,31 +19,44 @@ type ReleaseNote = {
   highlights?: string[];
 };
 
-const FEATURED: ReleaseNote = {
-  version: "0.2.19",
-  title: "Desktop sounds restored",
+/** Fallback featured notes when `/api/releases/latest` is unreachable. */
+const FEATURED_FALLBACK: ReleaseNote = {
+  version: DESKTOP_VERSION,
+  title: "Guide Save/Load + Friends sheet",
   summary:
-    "Boot, navigation SFX, and ambient pad work again after a Vite chunk split duplicated the shared audio graph (#99). Mute / volume / autoplay stay in sync.",
+    "In-game Guide Save/Load slots 1–3 with per-user local dirs, a slim Friends sheet, cover heal on web shelves, and free-tier Realtime chat efficiency — on top of console UI polish.",
   groups: [
     {
-      label: "Audio",
+      label: "Desktop Guide",
       items: [
-        "Single shared audio-*.js chunk so mute/volume/AudioContext stay one bus",
-        "Boot Sound A uses the same graph as UI SFX + ambient",
-        "Explicit autoplayPolicy + unlock/resume so short cues aren’t dropped",
+        "Save/Load slots 1–3 via NCI with per-user state dirs",
+        "Slim Friends sheet with quick-reply + party invite",
+        "RA Quick Menu suppressed on Guide chords (happy path)",
       ],
     },
     {
-      label: "Staying current",
+      label: "Companion + free tier",
       items: [
-        "Windows NSIS installs update via latest.yml to 0.2.19",
-        "System → About → Check for updates picks up this feed",
+        "Cover heal + soft-enrich on web/mobile shelves",
+        "Realtime chat / inbox; medals TTL; Worker edge cache",
+        `Windows download CTA pinned to v${DESKTOP_VERSION}`,
       ],
     },
   ],
 };
 
 const HISTORY: ReleaseNote[] = [
+  {
+    version: "0.2.19",
+    title: "Desktop sounds restored",
+    summary:
+      "Boot, navigation SFX, and ambient pad work again after a Vite chunk split duplicated the shared audio graph (#99).",
+    highlights: [
+      "Single shared audio chunk for mute/volume bus",
+      "Boot Sound A shares the UI SFX graph",
+      "Windows NSIS updates via latest.yml",
+    ],
+  },
   {
     version: "0.2.18",
     title: "Web covers + /messages",
@@ -70,7 +83,7 @@ const HISTORY: ReleaseNote[] = [
     version: "0.2.15",
     title: "Client-valid friendship ACL + friendly errors",
     summary:
-      "Friend send/Accept/Deny/Cancel and session invites work from Client SDKs (#83) — no more Appwrite “Permissions must be one of…” failures — on top of the 0.2.14 dual-party + focus stack.",
+      "Friend send/Accept/Deny/Cancel and session invites work from Client SDKs (#83).",
     highlights: [
       "users-scoped dualPartyPermissions for Client SDKs",
       "formatSocialError scrubs Appwrite permission strings",
@@ -81,7 +94,7 @@ const HISTORY: ReleaseNote[] = [
     version: "0.2.14",
     title: "Friend Accept ACL + app-wide D-pad focus",
     summary:
-      "Recipients can Accept friend requests (#80), and every interactive desktop control is D-pad reachable with nearest-band spatial snap (#81).",
+      "Recipients can Accept friend requests (#80), and every interactive desktop control is D-pad reachable (#81).",
     highlights: [
       "Dual-party friendship document ACL",
       "Nearest-band D-pad focus + Library Refresh/Invite",
@@ -92,7 +105,7 @@ const HISTORY: ReleaseNote[] = [
     version: "0.2.13",
     title: "Guide overlay, OSK, Library Refresh",
     summary:
-      "Steam-style Guide overlay + N64/handheld netplay (#75), spatial D-pad / bio OSK (#76), and Library Refresh games (#78) on top of the 0.2.12 party-invites stack.",
+      "Steam-style Guide overlay + N64/handheld netplay (#75), spatial D-pad / bio OSK (#76), and Library Refresh games (#78).",
     highlights: [
       "Guide overlay + N64/handheld netplay",
       "Spatial D-pad / bio OSK",
@@ -103,9 +116,9 @@ const HISTORY: ReleaseNote[] = [
     version: "0.2.12",
     title: "Party invites + landing mobile hamburger",
     summary:
-      "Living-room netplay party invites (#73) and landing mobile SiteChrome hamburger (#72) on top of the 0.2.11 friends/mobile stack.",
+      "Living-room netplay party invites (#73) and landing mobile SiteChrome hamburger (#72).",
     highlights: [
-      "Party invites + RetroArch MITM relay (NES / SNES / Genesis / N64)",
+      "Party invites + RetroArch MITM relay",
       "Landing mobile SiteChrome hamburger",
       "v0.2.12 update path for 0.2.11 installs",
     ],
@@ -114,7 +127,7 @@ const HISTORY: ReleaseNote[] = [
     version: "0.2.11",
     title: "Friends cancel, mobile chrome, Obsidian profiles",
     summary:
-      "Combined #67–#69: Obsidian profile bodies, cancel outgoing friend requests, and mobile Get App / avatar harden — plus everything already in 0.2.10.",
+      "Cancel outgoing friend requests, Obsidian profile bodies, and mobile Get App / avatar harden.",
     highlights: [
       "Cancel outgoing friend requests (web + desktop)",
       "Obsidian profile bodies + mobile Get App / avatar harden",
@@ -125,66 +138,11 @@ const HISTORY: ReleaseNote[] = [
     version: "0.2.10",
     title: "Ambient, Guide, Play/About, auto cores",
     summary:
-      "Post-#66 console era on Windows: ambient menu pad, Guide/Friends, Play→About, auto cores, plus companion profile Obsidian polish.",
+      "Ambient menu pad, Guide/Friends, Play→About, auto cores, plus companion profile Obsidian polish.",
     highlights: [
       "Ambient menu pad that ducks when a game launches",
       "Guide overlay + Friends flow improvements",
       "Profile Obsidian bodies + navbar search chrome",
-    ],
-  },
-  {
-    version: "0.2.9",
-    title: "About, picker glow, smoother updates",
-    summary:
-      "Check your installed version and updates from System → About. Who’s Playing focus rings stay fully visible, and the Vexis mark sits cleanly in the bottom prompt bar.",
-    highlights: [
-      "System → About with Check for updates",
-      "Who’s Playing focus glow no longer clips",
-      "v0.2.9 update path for 0.2.8 installs",
-    ],
-  },
-  {
-    version: "0.2.8",
-    title: "Desktop icon + auto-update",
-    summary:
-      "Windows Start Menu, desktop shortcut, and taskbar now use the locked Vexis mark. In-app updates are more reliable for published Windows builds.",
-    highlights: [
-      "Official Vexis mark embedded in the Windows app",
-      "Smoother check-for-updates from System → About",
-      "One-time reinstall if shortcuts still showed the old Electron icon",
-    ],
-  },
-  {
-    version: "0.2.7",
-    title: "Landing, profile, day-one console",
-    summary:
-      "Console-brand landing, gamer profile + System Software updates, day-one polish, and controller landing pad fix.",
-    highlights: [
-      "One-click Windows .exe download CTAs",
-      "Auto-update prompts + slimmer first-run wizard",
-      "Button-prompt footer, ambient pad, D-pad / shoulder SFX",
-    ],
-  },
-  {
-    version: "0.2.6",
-    title: "Brand lock, Medals, seamless play",
-    summary:
-      "Official logo boot, 37 neon avatars, Medals & VX, quieter RetroArch launches, and UI sound that respects mute.",
-    highlights: [
-      "CRT boot settle with indigo chrome accents",
-      "Medals & VX Score with Sync Level",
-      "Seamless fullscreen play + Guide overlay",
-    ],
-  },
-  {
-    version: "0.2.5",
-    title: "Console game hub",
-    summary:
-      "Xbox-Home-style chrome, Who’s Playing picker, game detail hub with Play primary, and hash/sidecar metadata slots.",
-    highlights: [
-      "Profile left · menu center · clock right top bar",
-      "Guide-style account panel; B / Esc never drops fullscreen",
-      "CRC / SHA-1 metadata index + Advanced details drawer",
     ],
   },
   {
@@ -198,33 +156,87 @@ const HISTORY: ReleaseNote[] = [
       "In-game status while you play",
     ],
   },
-  {
-    version: "0.1.0",
-    title: "First Windows build",
-    summary:
-      "Initial Windows installer — bring-your-own files only, no ROMs or BIOS bundled.",
-    highlights: [
-      "Packaged Electron console shell for Windows",
-      "Release feed ready for future in-app updates",
-      "BYO emulator + library foundation",
-    ],
-  },
 ];
 
+type LatestReleaseApi = {
+  tag_name?: string | null;
+  name?: string | null;
+  body?: string | null;
+  html_url?: string | null;
+  published_at?: string | null;
+};
+
+function versionFromTag(tag: string | null | undefined): string | null {
+  if (!tag) return null;
+  const m = String(tag).trim().match(/^v?(\d+\.\d+\.\d+)/i);
+  return m?.[1] ?? null;
+}
+
+function featuredFromApi(api: LatestReleaseApi): ReleaseNote | null {
+  const version = versionFromTag(api.tag_name) ?? DESKTOP_VERSION;
+  const title =
+    (typeof api.name === "string" && api.name.trim()) ||
+    FEATURED_FALLBACK.title;
+  const body =
+    typeof api.body === "string" && api.body.trim() ? api.body.trim() : "";
+  const summary =
+    body
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^#+\s*/, "").trim())
+      .find((l) => l.length > 12) || FEATURED_FALLBACK.summary;
+  const bullets = body
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^[-*•]\s+/, "").trim())
+    .filter((l) => l.length > 4 && !l.startsWith("#"))
+    .slice(0, 6);
+  return {
+    version,
+    title: title.replace(/^v?\d+\.\d+\.\d+\s*[-–—:]*\s*/i, "").trim() || title,
+    summary: summary.slice(0, 320),
+    groups:
+      bullets.length > 0
+        ? [{ label: "Highlights", items: bullets }]
+        : FEATURED_FALLBACK.groups,
+  };
+}
 
 export default function UpdatesView() {
+  const [featured, setFeatured] = useState<ReleaseNote>(FEATURED_FALLBACK);
+  const [releaseUrl, setReleaseUrl] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({
-    "0.2.8": true,
-    "0.2.7": false,
-    "0.2.6": false,
-    "0.2.5": false,
-    "0.2.0": false,
-    "0.1.0": false,
+    "0.2.19": true,
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/releases/latest", {
+          headers: { Accept: "application/json" },
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as LatestReleaseApi;
+        if (cancelled) return;
+        const next = featuredFromApi(data);
+        if (next) setFeatured(next);
+        if (typeof data.html_url === "string" && data.html_url) {
+          setReleaseUrl(data.html_url);
+        }
+      } catch {
+        /* keep FEATURED_FALLBACK — still matches DESKTOP_VERSION download CTA */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function toggle(version: string) {
     setOpen((prev) => ({ ...prev, [version]: !prev[version] }));
   }
+
+  const downloadLabel = `Download v${DESKTOP_VERSION}`;
+  const featuredCtaVersion = featured.version || DESKTOP_VERSION;
 
   return (
     <SiteChrome active="updates">
@@ -249,7 +261,7 @@ export default function UpdatesView() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <a href={DESKTOP_DOWNLOAD_URL} className="vx-cta">
-                Download v{DESKTOP_VERSION}
+                {downloadLabel}
               </a>
               <Link href="/#download" className="vx-ghost">
                 Companion home
@@ -263,28 +275,28 @@ export default function UpdatesView() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="font-mono text-[0.68rem] uppercase tracking-[0.18em] text-[var(--vx-deep)]">
-                  Featured · v{FEATURED.version}
+                  Featured · v{featured.version}
                 </p>
                 <h2
                   className="mt-2 text-2xl font-bold text-[var(--text)]"
                   style={{ fontFamily: "var(--font-display)" }}
                 >
-                  {FEATURED.title}
+                  {featured.title}
                 </h2>
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--muted)]">
-                  {FEATURED.summary}
+                  {featured.summary}
                 </p>
               </div>
               <a
                 href={DESKTOP_DOWNLOAD_URL}
                 className="vx-cta shrink-0 !px-3.5 !py-2 !text-[0.78rem]"
               >
-                Get v{FEATURED.version}
+                Get v{featuredCtaVersion}
               </a>
             </div>
 
             <div className="updates-cats">
-              {FEATURED.groups?.map((g) => (
+              {featured.groups?.map((g) => (
                 <div key={g.label} className="updates-cat">
                   <h3 className="updates-cat-label">{g.label}</h3>
                   <ul>
@@ -295,6 +307,19 @@ export default function UpdatesView() {
                 </div>
               ))}
             </div>
+            {releaseUrl && (
+              <p className="mt-4 text-[0.78rem] text-[var(--muted)]">
+                Full GitHub notes:{" "}
+                <a
+                  href={releaseUrl}
+                  className="text-[var(--vx)] underline"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  latest release
+                </a>
+              </p>
+            )}
           </article>
 
           <h2

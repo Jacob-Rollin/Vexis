@@ -327,6 +327,8 @@ function GameTile({
   preferred?: boolean;
 }) {
   const cover = game.coverArtUrl;
+  const [coverBroken, setCoverBroken] = useState(false);
+  const showCover = Boolean(cover) && !coverBroken;
   return (
     <button
       type="button"
@@ -335,13 +337,17 @@ function GameTile({
       onClick={() => onOpen(game)}
     >
       <span className="home-tile-art" aria-hidden>
-        {cover ? (
+        {showCover ? (
           <>
             <span
               className="home-tile-art-blur"
               style={{ backgroundImage: `url(${cover})` }}
             />
-            <img src={cover} alt="" />
+            <img
+              src={cover!}
+              alt=""
+              onError={() => setCoverBroken(true)}
+            />
           </>
         ) : (
           <span className="home-tile-fallback">{game.extension}</span>

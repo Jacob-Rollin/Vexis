@@ -11,6 +11,7 @@ import {
   canonicalPoolAvatarSrc,
   getSession,
   requestMedalAward,
+  requestPasswordRecovery,
   resolveAvatarSrc,
   signIn,
   signUp,
@@ -55,6 +56,8 @@ export default function AuthPages({ mode }: Props) {
   const [avatarId, setAvatarId] = useState(AVATAR_POOL[0]?.id ?? "01");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [recoverySent, setRecoverySent] = useState(false);
 
   const passwordsMatch =
     !isSignup ||
@@ -286,7 +289,65 @@ export default function AuthPages({ mode }: Props) {
                   ? "Create account"
                   : "Sign in"}
             </button>
+            {!isSignup && (
+              <button
+                type="button"
+                className="text-left text-[0.82rem] text-[var(--vx)] underline"
+                onClick={() => {
+                  setForgotOpen((v) => !v);
+                  setRecoverySent(false);
+                  setError(null);
+                }}
+              >
+                Forgot password?
+              </button>
+            )}
           </form>
+
+          {!isSignup && forgotOpen && (
+            <form
+              className="auth-page-form mt-4 border-t border-[var(--line)] pt-4"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const clients = getAppwrite();
+                if (!clients) {
+                  setError(
+                    "Sign-in is not configured. Check NEXT_PUBLIC_APPWRITE_* env.",
+                  );
+                  return;
+                }
+                setBusy(true);
+                setError(null);
+                try {
+                  await requestPasswordRecovery(
+                    clients,
+                    email,
+                    `${window.location.origin}/reset-password`,
+                  );
+                  setRecoverySent(true);
+                } catch (err) {
+                  setError(formatError(err));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <p className="mb-3 text-sm text-[var(--muted)]">
+                We&apos;ll email a reset link for this account.
+              </p>
+              {recoverySent && (
+                <p
+                  className="mb-3 rounded-[10px] border border-[rgba(34,197,94,0.35)] bg-[rgba(34,197,94,0.08)] px-3 py-2 text-sm"
+                  role="status"
+                >
+                  If that email is registered, a reset link is on the way.
+                </p>
+              )}
+              <button type="submit" className="vx-ghost w-full" disabled={busy}>
+                {busy ? "Sending…" : "Send reset link"}
+              </button>
+            </form>
+          )}
 
           <p className="auth-page-switch">
             {isSignup ? (

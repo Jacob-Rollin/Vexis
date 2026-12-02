@@ -984,8 +984,8 @@ export default function ProfileView({ username }: Props) {
           <p className="mt-3 text-sm text-[#94A3B8]">
             Your gamer card, Medals, and Sync Level live here.
           </p>
-          <Link href="/" className="vx-cta mt-8 inline-flex">
-            Sign in from home
+          <Link href="/login" className="vx-cta mt-8 inline-flex">
+            Sign in
           </Link>
         </div>
       </SiteChrome>

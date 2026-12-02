@@ -8,6 +8,8 @@ import {
   playUiSfx,
   sendDirectMessage,
   sendSessionInvite,
+  subscribeMessages,
+  subscribeProfiles,
   type AuthSession,
   type Message,
 } from "@retro-gaming/shared";
@@ -20,6 +22,7 @@ type OverlayState = {
   canInvite: boolean;
   sessionId: string | null;
   partyHint: string | null;
+  canSaveLoad?: boolean;
 };
 
 type FriendRow = {
@@ -70,6 +73,7 @@ export default function GameOverlayApp() {
     return loadQuickChatSlots(session.user.$id).slice(0, QUICK_REPLY_COUNT);
   }, [session]);
 
+  /** Fresh Guide open — land on first action. */
   const focusFirstAction = useCallback(() => {
     setFocusIdx(0);
     try {
@@ -81,6 +85,22 @@ export default function GameOverlayApp() {
       const el = listRef.current?.querySelectorAll<HTMLElement>(
         "[data-console-focus]",
       )?.[0];
+      el?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  /** Focus-capture burst / re-foreground — keep nested idx, reassert OS focus. */
+  const reassertFocus = useCallback(() => {
+    try {
+      void navigator.getGamepads?.();
+    } catch {
+      /* ignore */
+    }
+    requestAnimationFrame(() => {
+      const els = listRef.current?.querySelectorAll<HTMLElement>(
+        "[data-console-focus]",
+      );
+      const el = els?.[focusIdxRef.current] ?? els?.[0];
       el?.focus({ preventScroll: true });
     });
   }, []);
@@ -105,21 +125,26 @@ export default function GameOverlayApp() {
       focusFirstAction();
       void refreshSlots();
     });
+    const unsubSync = window.retroConsole?.overlay?.onSync?.((next) => {
+      setState(next);
+      reassertFocus();
+    });
     const unsubFocus = window.retroConsole?.overlay?.onFocusCapture?.(() => {
-      focusFirstAction();
+      reassertFocus();
     });
     void window.retroConsole?.overlay?.getState?.().then((s) => {
       if (s) setState(s);
     });
     void refreshSlots();
-    const onWinFocus = () => focusFirstAction();
+    const onWinFocus = () => reassertFocus();
     window.addEventListener("focus", onWinFocus);
     return () => {
       unsub?.();
+      unsubSync?.();
       unsubFocus?.();
       window.removeEventListener("focus", onWinFocus);
     };
-  }, [focusFirstAction, refreshSlots]);
+  }, [focusFirstAction, reassertFocus, refreshSlots]);
 
   useEffect(() => {
     let cancelled = false;
@@ -230,6 +255,36 @@ export default function GameOverlayApp() {
     if (view === "save" || view === "load") void refreshSlots();
   }, [view, refreshSlots]);
 
+  // Keep Friends / presence fresh while Guide stays open (Realtime + poll fallback).
+  useEffect(() => {
+    if (view !== "friends" && view !== "friend-dm" && view !== "invite") {
+      return;
+    }
+    const clients = getAppwrite();
+    if (!clients || !session) return;
+    const unsubProfiles = subscribeProfiles(clients, () => {
+      void loadFriends();
+    });
+    const unsubMessages =
+      view === "friends" || view === "friend-dm"
+        ? subscribeMessages(clients, () => {
+            void loadInbox();
+            if (view === "friend-dm" && dmPeer) {
+              void listDirectMessages(
+                clients,
+                session.user.$id,
+                dmPeer.userId,
+              ).then((msgs) => setDmMessages(msgs.slice(-5)))
+                .catch(() => undefined);
+            }
+          })
+        : null;
+    return () => {
+      unsubProfiles();
+      unsubMessages?.();
+    };
+  }, [view, session, loadFriends, loadInbox, dmPeer]);
+
   const menuItems = buildMenuItems(state);
   const sortedFriends = useMemo(() => {
     const rank = (s: string) =>
@@ -241,17 +296,23 @@ export default function GameOverlayApp() {
     });
   }, [friends]);
 
+  /** Friends sheet rows exclude inbox peeks so the same peer is not two focus targets. */
+  const friendsSheetRows = useMemo(() => {
+    const inboxIds = new Set(inbox.map((p) => p.peerUserId));
+    return sortedFriends.filter((f) => !inboxIds.has(f.userId));
+  }, [sortedFriends, inbox]);
+
   const friendsFocusCount =
-    inbox.length + sortedFriends.length + 1; /* + Back */
+    inbox.length + friendsSheetRows.length + 1; /* + Back */
   const friendDmFocusCount =
     quickReplies.length +
     (state?.netplay && state.canInvite && state.sessionId ? 1 : 0) +
     1; /* Back */
 
   const focusCount = (() => {
-    if (view === "menu") return menuItems.length;
+    if (view === "menu") return Math.max(menuItems.length, 1);
     if (view === "save" || view === "load") return SLOT_COUNT + 1;
-    if (view === "invite") return Math.max(friends.length + 1, 1);
+    if (view === "invite") return Math.max(sortedFriends.length + 1, 1);
     if (view === "friends") return Math.max(friendsFocusCount, 1);
     if (view === "friend-dm") return Math.max(friendDmFocusCount, 1);
     return 1;
@@ -338,9 +399,9 @@ export default function GameOverlayApp() {
           return;
         }
         const friendIdx = idx - inbox.length;
-        if (friendIdx < sortedFriends.length) {
+        if (friendIdx < friendsSheetRows.length) {
           playUiSfx("confirm");
-          void openFriendDm(sortedFriends[friendIdx]!);
+          void openFriendDm(friendsSheetRows[friendIdx]!);
           return;
         }
         goBack();
@@ -412,11 +473,11 @@ export default function GameOverlayApp() {
       }
 
       if (view === "invite") {
-        if (idx >= friends.length) {
+        if (idx >= sortedFriends.length) {
           goBack();
           return;
         }
-        const friend = friends[idx];
+        const friend = sortedFriends[idx];
         if (!friend || !state?.sessionId || !session) return;
         const clients = getAppwrite();
         if (!clients) {
@@ -487,6 +548,7 @@ export default function GameOverlayApp() {
       view,
       friends,
       sortedFriends,
+      friendsSheetRows,
       inbox,
       state,
       session,
@@ -599,8 +661,10 @@ export default function GameOverlayApp() {
           (pad.axes[0] ?? 0) > 0.55;
 
         if ((guide && !prevGuide) || (combo && !prevCombo)) {
+          // Main owns Guide / Start+Select toggle (debounced vs XInput) —
+          // never call resume here or toggle can bounce-reopen after hide.
           playUiSfx("guideClose");
-          void window.retroConsole?.overlay?.resume?.();
+          void window.retroConsole?.overlay?.toggleGuide?.();
           prevCombo = combo;
           prevGuide = guide;
           prevA = a;
@@ -737,6 +801,7 @@ export default function GameOverlayApp() {
             slots,
             friends,
             sortedFriends,
+            friendsSheetRows,
             inbox,
             quickReplies,
             canInvite: Boolean(
@@ -813,6 +878,7 @@ function renderList(args: {
   slots: StateSlot[];
   friends: FriendRow[];
   sortedFriends: FriendRow[];
+  friendsSheetRows: FriendRow[];
   inbox: InboxPeek[];
   quickReplies: string[];
   canInvite: boolean;
@@ -825,8 +891,8 @@ function renderList(args: {
     menuItems,
     focusIdx,
     slots,
-    friends,
     sortedFriends,
+    friendsSheetRows,
     inbox,
     quickReplies,
     canInvite,
@@ -915,7 +981,7 @@ function renderList(args: {
           </span>
         </button>
       )),
-      ...sortedFriends.map((f, i) => {
+      ...friendsSheetRows.map((f, i) => {
         const idx = inbox.length + i;
         return (
           <button
@@ -940,12 +1006,12 @@ function renderList(args: {
         key="back"
         type="button"
         className={`system-power-item console-focusable${
-          focusIdx >= inbox.length + sortedFriends.length ? " is-focused" : ""
+          focusIdx >= inbox.length + friendsSheetRows.length ? " is-focused" : ""
         }`}
         data-console-focus="overlay-friends-back"
         tabIndex={0}
-        onClick={() => void activate(inbox.length + sortedFriends.length)}
-        onFocus={() => setFocusIdx(inbox.length + sortedFriends.length)}
+        onClick={() => void activate(inbox.length + friendsSheetRows.length)}
+        onFocus={() => setFocusIdx(inbox.length + friendsSheetRows.length)}
       >
         <span className="system-power-item-label">Back</span>
         <span className="system-power-item-meta">Return to Guide menu</span>
@@ -1014,9 +1080,9 @@ function renderList(args: {
     return items;
   }
 
-  // invite
+  // invite — same presence sort as Friends sheet
   return [
-    ...friends.map((f, i) => (
+    ...sortedFriends.map((f, i) => (
       <button
         key={f.userId}
         type="button"
@@ -1038,12 +1104,12 @@ function renderList(args: {
       key="back"
       type="button"
       className={`system-power-item console-focusable${
-        focusIdx >= friends.length ? " is-focused" : ""
+        focusIdx >= sortedFriends.length ? " is-focused" : ""
       }`}
       data-console-focus="overlay-invite-back"
       tabIndex={0}
-      onClick={() => void activate(friends.length)}
-      onFocus={() => setFocusIdx(friends.length)}
+      onClick={() => void activate(sortedFriends.length)}
+      onFocus={() => setFocusIdx(sortedFriends.length)}
     >
       <span className="system-power-item-label">Back</span>
       <span className="system-power-item-meta">Return to Guide menu</span>
@@ -1064,22 +1130,28 @@ function buildMenuItems(state: OverlayState | null) {
       label: "Resume",
       meta: "Dismiss overlay · return to game",
     },
-    {
-      id: "save",
-      label: "Save",
-      meta: "Savestate slots · your Vexis account folder",
-    },
-    {
-      id: "load",
-      label: "Load",
-      meta: "Restore a savestate for this game",
-    },
-    {
-      id: "friends",
-      label: "Friends",
-      meta: "Online friends · recent DMs · quick reply",
-    },
   ];
+  if (state.canSaveLoad !== false) {
+    // Omit only when main explicitly reports no savestate roots (non-RA / fail).
+    // Undefined → show (older payloads / first paint before sync).
+    items.push(
+      {
+        id: "save",
+        label: "Save",
+        meta: "Savestate slots · your Vexis account folder",
+      },
+      {
+        id: "load",
+        label: "Load",
+        meta: "Restore a savestate for this game",
+      },
+    );
+  }
+  items.push({
+    id: "friends",
+    label: "Friends",
+    meta: "Online friends · recent DMs · quick reply",
+  });
   if (state.netplay) {
     items.push({
       id: "pass",
