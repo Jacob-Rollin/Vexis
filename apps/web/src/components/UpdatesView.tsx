@@ -22,22 +22,23 @@ type ReleaseNote = {
 /** Fallback featured notes when `/api/releases/latest` is unreachable. */
 const FEATURED_FALLBACK: ReleaseNote = {
   version: DESKTOP_VERSION,
-  title: "Controller Tester + landing pad art",
+  title: "Console polish + Game Details hub",
   summary:
-    "Pre-rendered Standard / Dual-Stick Controller Tester with Jacob’s hotspot table, Electric Indigo rings, and matching landing Controllers art — plus medals seed already live on Appwrite.",
+    "Update-dialog pad isolation, Friends chrome/chat stamps, Guide Menu without System leak, Home/Library/Profile cleanup, and a PS5/Xbox-style Game Details hub.",
   groups: [
     {
       label: "Desktop",
       items: [
-        "Settings → Controllers embeds shared ControllerTester",
-        "Standard | Dual-Stick toggle with PS auto Dual-Stick",
-        "Verbatim hotspot % + Adjust Alignment nudge",
+        "Update toast owns pad focus on Who’s Playing / Auth / Friends",
+        "Friends LB/RB rings + chat scroll/stamps; RA link stays Linked",
+        "Guide opens Menu only; Steam/BPM + RA Quick Menu stay out of Resume",
+        "Console cleanup: Profile hub, cover contain-over-blur, hero meta",
+        "Game Details hub: Ready to Launch, screenshots, Medals CTA",
       ],
     },
     {
       label: "Companion + updates",
       items: [
-        "Landing Controllers section uses sliced PNG art",
         "Updates featured from /api/releases/latest",
         `Windows download CTA pinned to v${DESKTOP_VERSION}`,
       ],

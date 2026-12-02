@@ -8,14 +8,21 @@ import {
   isConsoleFocusCandidate,
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
+import {
+  dispatchUpdatePromptBlocking,
+  UPDATE_PROMPT_EVENT,
+} from "./lib/updatePromptPad";
 
 type Phase = "hidden" | "available" | "downloading" | "ready" | "error";
 
-export const UPDATE_PROMPT_EVENT = "vexis:update-prompt";
+/** @deprecated Prefer importing from `./lib/updatePromptPad`. */
+export { UPDATE_PROMPT_EVENT };
 
 /**
- * Non-blocking living-room toast for electron-updater.
- * Controller: D-pad moves between actions; A confirms; B dismisses / cancels.
+ * Living-room toast for electron-updater.
+ * While interactive (available / ready / error), owns pad exclusively via
+ * `vexis:update-prompt` — shell / Who's Playing / auth must disable spatial nav.
+ * Controller: D-pad between actions; A confirms; B dismisses / cancels.
  * "Restart & install" calls quitAndInstall immediately (silent NSIS + relaunch).
  */
 export default function UpdatePrompt() {
@@ -61,15 +68,9 @@ export default function UpdatePrompt() {
     phase === "available" || phase === "ready" || phase === "error";
 
   useEffect(() => {
-    window.dispatchEvent(
-      new CustomEvent(UPDATE_PROMPT_EVENT, {
-        detail: { blocking: interactive },
-      }),
-    );
+    dispatchUpdatePromptBlocking(interactive);
     return () => {
-      window.dispatchEvent(
-        new CustomEvent(UPDATE_PROMPT_EVENT, { detail: { blocking: false } }),
-      );
+      dispatchUpdatePromptBlocking(false);
     };
   }, [interactive]);
 

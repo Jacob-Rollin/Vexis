@@ -15,8 +15,9 @@
  *      Vexis shell (that leaked LB/RB tab changes and other-monitor apps).
  *   4. Overlay focus + RetroArch pause → exclusive pad for the menu.
  *   5. While ownership is on: disable controller→Game Bar nexus
- *      (`UseNexusForGameBarEnabled=0`) and dismiss Game Bar windows that
- *      still spawn after a Guide edge so the overlay keeps the pad.
+ *      (`UseNexusForGameBarEnabled=0`), dismiss Game Bar windows, and
+ *      minimize Steam Big Picture that still spawns after a Guide edge so
+ *      the overlay keeps the pad (RA stays under the overlay, not Steam).
  *
  * Tips: disable Steam “Xbox button opens Big Picture”.
  */
@@ -25,7 +26,7 @@ import { BrowserWindow, ipcMain } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
 import {
   applyGameBarNexusSuppress,
-  dismissGameBarBurst,
+  dismissOsGuideStealersBurst,
   restoreGameBarNexusSuppress,
 } from "./game-bar-suppress";
 import { loadSettings } from "./settings";
@@ -218,16 +219,17 @@ export function attachGuideOwnership(options: {
     guideEdgeUntil = Date.now() + GUIDE_EDGE_MS;
   };
 
-  const fightGameBar = () => {
+  /** Game Bar close + Steam BPM minimize after a Guide edge. */
+  const fightOsGuideStealers = () => {
     if (!enabled || disposed) return;
-    dismissGameBarBurst();
+    dismissOsGuideStealersBurst();
   };
 
   /** Shell-only reclaim. Never used while RetroArch is running. */
   const reclaimShell = (_reason: string) => {
     if (!enabled || disposed) return;
     if (options.isEmulatorRunning?.()) {
-      fightGameBar();
+      fightOsGuideStealers();
       options.onGuideWhileEmulating?.("chord");
       return;
     }
@@ -238,7 +240,7 @@ export function attachGuideOwnership(options: {
     const win = options.getWindow();
     if (!win || win.isDestroyed()) return;
 
-    fightGameBar();
+    fightOsGuideStealers();
     for (const ms of FOCUS_BURST_MS) {
       setTimeout(() => {
         if (disposed) return;
@@ -254,7 +256,7 @@ export function attachGuideOwnership(options: {
     // While emulating: Steam BPM / Game Bar minimize → keep overlay, not shell.
     if (options.isEmulatorRunning?.()) {
       markGuideEdge();
-      fightGameBar();
+      fightOsGuideStealers();
       options.onGuideWhileEmulating?.("steal");
       return;
     }
@@ -270,7 +272,7 @@ export function attachGuideOwnership(options: {
     // (often on another monitor) and changes shell LB/RB tabs. Reassert
     // overlay instead of toggling it closed when Game Bar steals focus.
     if (options.isEmulatorRunning?.()) {
-      fightGameBar();
+      fightOsGuideStealers();
       options.onGuideWhileEmulating?.("steal");
       return;
     }
@@ -301,14 +303,15 @@ export function attachGuideOwnership(options: {
   bindWindow(options.getWindow());
 
   /**
-   * Renderer already toggled System/Menu for buttons[16] (shell only).
+   * Renderer already toggled Guide Menu for buttons[16] / Y (shell only).
    * Only reclaim focus if Steam/Game Bar already stole it — never during play.
+   * Reclaim must open Guide Menu (ensure), never the System power modal.
    */
   const onRendererGuide = () => {
     if (!enabled || disposed) return;
     markGuideEdge();
     guideButtonSeen = true;
-    fightGameBar();
+    fightOsGuideStealers();
     if (options.isEmulatorRunning?.()) {
       options.onGuideWhileEmulating?.("chord");
       return;
@@ -322,6 +325,18 @@ export function attachGuideOwnership(options: {
 
   ipcMain.on("guide:pressed", onRendererGuide);
 
+  /** Shell: reclaim only when focus already lost — renderer owns the toggle when focused. */
+  const reclaimShellIfStolen = (reason: string) => {
+    const win = options.getWindow();
+    if (!win || win.isDestroyed()) {
+      reclaimShell(reason);
+      return;
+    }
+    if (win.isMinimized() || !win.isFocused()) {
+      reclaimShell(reason);
+    }
+  };
+
   const onXInputChord = (kind: ChordKind) => {
     if (!enabled || disposed) return;
 
@@ -333,7 +348,10 @@ export function attachGuideOwnership(options: {
     markGuideEdge();
     if (kind === "GUIDE") {
       guideButtonSeen = true;
-      fightGameBar();
+      fightOsGuideStealers();
+    } else {
+      // Start+Select can also surface Game Bar / taskbar on some hosts.
+      fightOsGuideStealers();
     }
 
     // In-game: exclusive overlay path — Guide (primary) and Start+Select
@@ -343,33 +361,23 @@ export function attachGuideOwnership(options: {
       return;
     }
 
-    // Shell path: Select+Start opens System like Guide (fallback chord).
+    // Shell path: both chords use the same reclaim-if-stolen policy.
+    // When focused, Chromium Gamepad (Guide / Start+Select / Y) owns toggle
+    // of the left Menu flyout — never force-open System from main.
     if (kind === "SELECT_START") {
-      reclaimShell("xinput-select-start");
+      reclaimShellIfStolen("xinput-select-start");
       return;
     }
 
-    const win = options.getWindow();
-    if (!win || win.isDestroyed()) {
-      reclaimShell("xinput-guide");
-      return;
-    }
-    if (win.isMinimized() || !win.isFocused()) {
-      reclaimShell("xinput-guide");
-      return;
-    }
+    reclaimShellIfStolen("xinput-guide");
     setTimeout(() => {
       if (disposed || !enabled) return;
       if (options.isEmulatorRunning?.()) {
-        fightGameBar();
+        fightOsGuideStealers();
         options.onGuideWhileEmulating?.("chord");
         return;
       }
-      const w = options.getWindow();
-      if (!w || w.isDestroyed()) return;
-      if (w.isMinimized() || !w.isFocused()) {
-        reclaimShell("xinput-guide-delayed");
-      }
+      reclaimShellIfStolen("xinput-guide-delayed");
       // Still focused → renderer Gamepad path owns the toggle.
     }, XINPUT_FOCUS_GRACE_MS);
   };

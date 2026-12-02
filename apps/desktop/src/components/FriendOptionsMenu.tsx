@@ -8,6 +8,7 @@ import {
   isConsoleFocusCandidate,
   toConsoleFocusTargets,
 } from "../lib/consoleFocus";
+import { useUpdatePromptBlocksPad } from "../lib/updatePromptPad";
 
 export type FriendOptionsAction =
   | "message"
@@ -67,9 +68,11 @@ export default function FriendOptionsMenu({
     );
   }, [open, friendName]);
 
+  const updateBlocksPad = useUpdatePromptBlocksPad();
+
   useGamepadNavigation({
     targets,
-    enabled: open && targets.length > 0,
+    enabled: open && targets.length > 0 && !updateBlocksPad,
     mode: "index",
     columns: 1,
     wrap: true,

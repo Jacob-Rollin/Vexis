@@ -190,10 +190,107 @@ public static class VexisGb {
   }
 }
 
+/**
+ * Best-effort: push Steam Big Picture / Guide-spawned Steam UI behind the
+ * Vexis overlay without quitting Steam. Guide still opens BPM when Steam's
+ * "Xbox button opens Big Picture" is on — we minimize those windows so RA
+ * stays under the overlay and Resume doesn't land on Steam.
+ */
+export function dismissSteamBigPictureWindows(): void {
+  if (process.platform !== "win32") return;
+
+  const script = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class VexisSteamBp {
+  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lp, int max);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  const int SW_MINIMIZE = 6;
+  static bool LooksLikeBigPicture(string title, int w, int h) {
+    var t = title ?? "";
+    if (t.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+    if (t.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+    // BPM / Guide-spawned Steam UI is usually a large top-level window.
+    if (t.IndexOf("Steam", StringComparison.OrdinalIgnoreCase) >= 0 && w >= 800 && h >= 600)
+      return true;
+    return false;
+  }
+  public static void MinimizeMatching() {
+    string[] names = new string[] { "steam", "steamwebhelper" };
+    EnumWindows((h, _) => {
+      if (!IsWindowVisible(h)) return true;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      try {
+        var p = System.Diagnostics.Process.GetProcessById((int)pid);
+        var pn = p.ProcessName ?? "";
+        bool steam = false;
+        foreach (var n in names) {
+          if (string.Equals(pn, n, StringComparison.OrdinalIgnoreCase)) { steam = true; break; }
+        }
+        if (!steam) return true;
+        var sb = new StringBuilder(512);
+        GetWindowText(h, sb, sb.Capacity);
+        RECT r; GetWindowRect(h, out r);
+        int w = Math.Abs(r.R - r.L);
+        int ht = Math.Abs(r.B - r.T);
+        if (LooksLikeBigPicture(sb.ToString(), w, ht)) {
+          ShowWindow(h, SW_MINIMIZE);
+        }
+      } catch { }
+      return true;
+    }, IntPtr.Zero);
+  }
+}
+"@
+[VexisSteamBp]::MinimizeMatching()
+`;
+
+  try {
+    spawn(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        script,
+      ],
+      { windowsHide: true, stdio: "ignore" },
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Schedule a few dismiss passes — Game Bar often spawns a beat after Guide. */
 export function dismissGameBarBurst(delaysMs: readonly number[] = [0, 80, 220, 500, 1100]): void {
   for (const ms of delaysMs) {
     setTimeout(() => dismissGameBarWindows(), ms);
+  }
+}
+
+/**
+ * Guide edge while Vexis owns the pad: dismiss Game Bar (WM_CLOSE) and
+ * minimize Steam Big Picture so neither sits under / steals from the overlay.
+ */
+export function dismissOsGuideStealersBurst(
+  delaysMs: readonly number[] = [0, 80, 220, 500, 1100, 1800],
+): void {
+  for (const ms of delaysMs) {
+    setTimeout(() => {
+      dismissGameBarWindows();
+      dismissSteamBigPictureWindows();
+    }, ms);
   }
 }
 

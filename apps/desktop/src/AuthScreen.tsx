@@ -26,6 +26,7 @@ import {
   isConsoleFocusCandidate,
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
+import { useUpdatePromptBlocksPad } from "./lib/updatePromptPad";
 
 type Mode = "sign-in" | "sign-up";
 
@@ -107,9 +108,11 @@ export default function AuthScreen({
   const initialFocusId =
     mode === "sign-up" ? "auth-username" : "auth-email";
 
+  const updateBlocksPad = useUpdatePromptBlocksPad();
+
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
-    enabled: !oskTarget,
+    enabled: !oskTarget && !updateBlocksPad,
     mode: "spatial",
     focusResetKey: mode,
     initialFocusId,

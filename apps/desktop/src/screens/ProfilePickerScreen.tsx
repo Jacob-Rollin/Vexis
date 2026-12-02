@@ -19,6 +19,7 @@ import {
   listLocalProfiles,
   type LocalProfile,
 } from "../lib/localProfiles";
+import { useUpdatePromptBlocksPad } from "../lib/updatePromptPad";
 
 type Props = {
   /** Active Appwrite session if already signed in (cold boot). */
@@ -47,6 +48,7 @@ export default function ProfilePickerScreen({
   const rootRef = useRef<HTMLDivElement>(null);
   /** Ignore residual A from Switch profile / Guide so we stay on Who's Playing. */
   const confirmArmedRef = useRef(false);
+  const updateBlocksPad = useUpdatePromptBlocksPad();
 
   useEffect(() => {
     setProfiles(listLocalProfiles());
@@ -79,7 +81,8 @@ export default function ProfilePickerScreen({
 
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
-    enabled: true,
+    // Update toast owns pad exclusively while interactive (same as ConsoleShell).
+    enabled: !updateBlocksPad,
     mode: "spatial",
     focusResetKey: initialFocusId || "picker",
     initialFocusId,

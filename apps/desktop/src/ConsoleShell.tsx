@@ -38,7 +38,7 @@ import {
   isConsoleFocusCandidate,
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
-import { toggleFavoriteAndSync } from "./lib/favorites";
+import { useUpdatePromptBlocksPad } from "./lib/updatePromptPad";
 import {
   medalIdsForPlayStats,
   recordPlaySession,
@@ -48,7 +48,6 @@ import { notifyFriendshipAccepted } from "./lib/notifications";
 import { syncGameArtToCloud, syncPlayedToCloud } from "./lib/userGamesSync";
 import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
-import { gameDisplayTitle } from "./lib/libraryDisplay";
 
 function romBasename(filePath: string): string {
   const parts = filePath.replace(/\\/g, "/").split("/");
@@ -527,6 +526,10 @@ export default function ConsoleShell({
       if (document.querySelector("[data-profile-edit]")) {
         return Boolean(el.closest("[data-profile-edit]"));
       }
+      // Game Details screenshot lightbox owns pad until closed.
+      if (document.querySelector("[data-shot-lightbox]")) {
+        return Boolean(el.closest("[data-shot-lightbox]"));
+      }
       return (
         !el.closest("[data-system-power]") &&
         !el.closest("[data-account-menu]") &&
@@ -985,13 +988,15 @@ export default function ConsoleShell({
           void window.retroConsole?.overlay?.show?.();
           return;
         }
-        // Ignore reclaim-driven opens while Play is in flight.
-        openSystemMenu();
+        // Main reclaim / Start+Select / Ctrl+Shift+G → Guide flyout (ensure),
+        // never the System power modal (that was the Guide→System leak).
+        if (busyRef.current) return;
+        openGuideMenu();
         return;
       }
       if (payload.type === "exited") {
         setEmulatorRunning(false);
-        // End lobby + clear in_game; restore System menu after clearPresence.
+        // End lobby + clear in_game; restore Guide flyout after clearPresence.
         void (async () => {
           await clearPresenceRef.current({ hint: null });
           setHint(
@@ -1000,7 +1005,7 @@ export default function ConsoleShell({
               : `Left ${payload.title}`,
           );
           if (payload.openGuide || payload.reason === "guide") {
-            openSystemMenu({ force: true });
+            openGuideMenu();
           }
         })();
       }
@@ -1008,7 +1013,7 @@ export default function ConsoleShell({
     return () => {
       unsub?.();
     };
-  }, [openSystemMenu]);
+  }, [openGuideMenu]);
 
   const goNav = useCallback((id: NavId) => {
     setNav(id);
@@ -1171,17 +1176,8 @@ export default function ConsoleShell({
     [games, libraryFilterId],
   );
 
-  // Wizard / OSK block shell pad; settings stays closed via shoulders / B.
-  const [updateBlocksPad, setUpdateBlocksPad] = useState(false);
-  useEffect(() => {
-    const onUpdatePrompt = (e: Event) => {
-      const detail = (e as CustomEvent<{ blocking?: boolean }>).detail;
-      setUpdateBlocksPad(Boolean(detail?.blocking));
-    };
-    window.addEventListener("vexis:update-prompt", onUpdatePrompt);
-    return () =>
-      window.removeEventListener("vexis:update-prompt", onUpdatePrompt);
-  }, []);
+  // Wizard / OSK / update toast block shell pad; settings stays closed via shoulders / B.
+  const updateBlocksPad = useUpdatePromptBlocksPad();
 
   // While RetroArch is alive, shell must NOT see the pad — Start+Select / Guide
   // are owned by main → overlay only. Enabling shell pad leaked LB/RB tab changes.
@@ -1263,32 +1259,6 @@ export default function ConsoleShell({
     friendsFocusCtx !== "options" &&
     friendsFocusCtx !== "quickchat";
 
-  /** Game under pad focus for Home/Details Y Favorite + X Host Co-Op. */
-  function resolvePadContextGame(): LocalGame | null {
-    if (selected) return selected;
-    const focused = focusTargets.find((x) =>
-      Boolean(x.element?.classList.contains("is-focused")),
-    );
-    const id = focused?.id ?? "";
-    const tileMatch = /^(?:home-recent|home-feat|library-card)-(.+)$/.exec(id);
-    if (tileMatch?.[1]) {
-      return games.find((g) => g.id === tileMatch[1]) ?? null;
-    }
-    const heroCta =
-      id === "home-resume" ||
-      id === "home-open-detail" ||
-      id === "home-host-coop" ||
-      id === "";
-    if (!heroCta) return null;
-    const visible = dedupeBinWhenCueExists(games);
-    const recent = [...visible]
-      .filter((g) => g.lastPlayedAt)
-      .sort((a, b) =>
-        (b.lastPlayedAt ?? "").localeCompare(a.lastPlayedAt ?? ""),
-      );
-    return recent[0] ?? visible[0] ?? null;
-  }
-
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
     enabled: !overlaysBlockPad,
@@ -1324,7 +1294,7 @@ export default function ConsoleShell({
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on
-      // the game — don't let held A activate Back, Favorite, or the System rail.
+      // the game — don't let held A activate Back or other chrome.
       if (busy && !systemOpen && t.id !== "detail-back" && t.id !== "detail-play") {
         return false;
       }
@@ -1347,6 +1317,7 @@ export default function ConsoleShell({
       setHint(`Selected ${t.id}`);
     },
     // Friends list: Right from a hovered/focused player → Write a message.
+    // Chat: focusable message list scrolls with Up/Down / stick; compose above.
     onDirection: (direction, from) => {
       if (
         direction === "right" &&
@@ -1356,6 +1327,46 @@ export default function ConsoleShell({
         from.id.startsWith("friends-row-")
       ) {
         return "friends-chat-compose";
+      }
+      if (!friendsPageActive || friendsPanelTab !== "friends") return;
+
+      if (from.id === "friends-chat-messages") {
+        const bubbles = document.querySelector<HTMLElement>(
+          ".friends-bpm-chat-bubbles",
+        );
+        if (direction === "up" || direction === "down") {
+          if (!bubbles) return false;
+          const step = Math.max(72, Math.floor(bubbles.clientHeight * 0.45));
+          if (direction === "up") {
+            bubbles.scrollBy({ top: -step, behavior: "smooth" });
+            return false;
+          }
+          const atBottom =
+            bubbles.scrollTop + bubbles.clientHeight >=
+            bubbles.scrollHeight - 12;
+          if (atBottom) return "friends-chat-compose";
+          bubbles.scrollBy({ top: step, behavior: "smooth" });
+          return false;
+        }
+        if (direction === "right") return "friends-chat-compose";
+        if (direction === "left") {
+          const selected = document.querySelector<HTMLElement>(
+            '[data-friends-chat-panel] .friend-row.is-selected[data-console-focus], [data-friends-chat-panel] .friend-row.is-focused[data-console-focus]',
+          );
+          const id = selected?.getAttribute("data-console-focus");
+          if (id) return id;
+          const first = document.querySelector<HTMLElement>(
+            '[data-friends-chat-panel] [data-console-focus^="friends-row-"]',
+          );
+          return first?.getAttribute("data-console-focus") || false;
+        }
+      }
+
+      if (
+        direction === "up" &&
+        (from.id === "friends-chat-compose" || from.id === "friends-chat-send")
+      ) {
+        return "friends-chat-messages";
       }
     },
     onBack: () => {
@@ -1389,6 +1400,15 @@ export default function ConsoleShell({
       if (menuOpen) {
         setMenuOpen(false);
         setHint("Closed account menu");
+        return;
+      }
+      // Screenshot lightbox: B closes fullscreen only (stay on Game Details).
+      if (document.querySelector("[data-shot-lightbox]")) {
+        const closeBtn = document.querySelector<HTMLElement>(
+          '[data-console-focus="detail-shot-close"]',
+        );
+        closeBtn?.click();
+        setHint("Closed screenshot");
         return;
       }
       if (selected) {
@@ -1426,6 +1446,7 @@ export default function ConsoleShell({
         return;
       }
       if (systemOpen) {
+        // Guide while System is up → close power modal (back to page).
         playUiSfx("guideClose");
         closeSystemMenu();
         return;
@@ -1434,8 +1455,9 @@ export default function ConsoleShell({
         closeGuideMenu();
         return;
       }
-      // Y / Guide opens the flyout over the current page — never jump Home
-      // or tear down Friends / Profile / Library underneath.
+      // Guide / Y / Start+Select → left Menu flyout over the current page.
+      // Never jump Home or tear down Friends / Profile / Library underneath.
+      // Never auto-open System — that is a Menu item (Y Menu → System).
       openGuideMenu();
     },
     onShoulderLeft: () => {
@@ -1519,20 +1541,8 @@ export default function ConsoleShell({
       }
       if (busy) return;
 
-      // Home / Details: X Host Co-Op for the contextual game when allowlisted.
-      const hostGame = resolvePadContextGame();
-      if (
-        hostGame &&
-        (nav === "home" || selected) &&
-        !friendsPageActive &&
-        isNetplayAllowlistedSystem(hostGame.consoleSystem)
-      ) {
-        void playGame(hostGame, { hostNetplay: true });
-        setHint(`Hosting ${gameDisplayTitle(hostGame.title)}`);
-        return;
-      }
-
-      // Otherwise X mirrors A on focused content (covers, CTAs, forms).
+      // X mirrors A on focused content (covers, CTAs, forms).
+      // Host Party stays on Game Details as an on-screen CTA — not a Home pad chord.
       const t = focusTargets.find((x) =>
         Boolean(x.element?.classList.contains("is-focused")),
       );
@@ -1547,51 +1557,24 @@ export default function ConsoleShell({
         el.click();
       }
     },
-    // Y Favorite on Home/Details, Sort on Library. Elsewhere leave undefined
-    // so Y keeps living-room Guide fallback when OS hides buttons[16].
-    onFaceNorth:
-      libraryActive ||
-      ((nav === "home" || Boolean(selected)) &&
-        !friendsPageActive &&
-        !wizardOpen &&
-        !oskTarget &&
-        !systemOpen &&
-        !settingsOpen &&
-        !guideMenuOpen &&
-        !peerProfile)
-        ? () => {
-            if (libraryActive) {
-              const next = nextLibrarySort(librarySortMode);
-              setLibrarySortMode(next);
-              setHint(
-                `Sort · ${
-                  next === "title"
-                    ? "Title A–Z"
-                    : next === "recent"
-                      ? "Recently played"
-                      : "System"
-                }`,
-              );
-              return;
-            }
-            const favGame = resolvePadContextGame();
-            if (!favGame) return;
-            void (async () => {
-              const next = await toggleFavoriteAndSync(
-                getAppwrite(),
-                session.user.$id,
-                favGame,
-              );
-              const on = next.includes(favGame.id);
-              setHint(
-                on
-                  ? `Favorited ${gameDisplayTitle(favGame.title)}`
-                  : `Removed favorite · ${gameDisplayTitle(favGame.title)}`,
-              );
-              if (next.length >= 5) awardMedal("sys_favorites_5");
-            })();
-          }
-        : undefined,
+    // Library Sort owns Y. Everywhere else leave undefined so Y / △ falls
+    // through to Guide (left Menu flyout) — living-room fallback when OS
+    // hides buttons[16]. Favorite stays on Game Details as an on-screen CTA.
+    onFaceNorth: libraryActive
+      ? () => {
+          const next = nextLibrarySort(librarySortMode);
+          setLibrarySortMode(next);
+          setHint(
+            `Sort · ${
+              next === "title"
+                ? "Title A–Z"
+                : next === "recent"
+                  ? "Recently played"
+                  : "System"
+            }`,
+          );
+        }
+      : undefined,
   });
 
   const promptScreen = ((): PromptScreen => {
@@ -1611,25 +1594,6 @@ export default function ConsoleShell({
     if (nav === "chat") return "chat";
     if (nav === "account") return "account";
     return "home";
-  })();
-
-  const hostCoOpPromptAvailable = ((): boolean => {
-    if (promptScreen === "detail") {
-      return Boolean(
-        selected && isNetplayAllowlistedSystem(selected.consoleSystem),
-      );
-    }
-    if (promptScreen !== "home") return false;
-    const visible = dedupeBinWhenCueExists(games);
-    const recent = [...visible]
-      .filter((g) => g.lastPlayedAt)
-      .sort((a, b) =>
-        (b.lastPlayedAt ?? "").localeCompare(a.lastPlayedAt ?? ""),
-      );
-    const continueGame = recent[0] ?? visible[0] ?? null;
-    return Boolean(
-      continueGame && isNetplayAllowlistedSystem(continueGame.consoleSystem),
-    );
   })();
 
   async function addFiles() {
@@ -1914,11 +1878,14 @@ export default function ConsoleShell({
         libraryGames={games}
         friendsCount={friendsCount}
         onProgress={(vx, sync) => {
-          if (!session.profile) return;
-          onSessionChange({
-            user: session.user,
+          // Use sessionRef — render `session` can be stale after RA link
+          // (or other profile writes) and would wipe fields like ra_username.
+          const current = sessionRef.current;
+          if (!current.profile) return;
+          onSessionChangeRef.current({
+            user: current.user,
             profile: {
-              ...session.profile,
+              ...current.profile,
               vx_score: vx,
               sync_level: sync,
             },
@@ -1984,21 +1951,23 @@ export default function ConsoleShell({
           <span className="console-primary-shoulder" aria-hidden>
             {padHintLabels(gamepad.padFamily).shoulderLeft}
           </span>
-          {PRIMARY_TABS.map((tab) => {
-            const active = tab.id === activePrimaryTab && !selected;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                className={`console-primary-item ${active ? "is-active" : ""}`}
-                aria-current={active ? "page" : undefined}
-                tabIndex={-1}
-                onClick={() => goPrimaryTab(tab.id)}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+          <div className="console-primary-tabs" data-console-scroll-row>
+            {PRIMARY_TABS.map((tab) => {
+              const active = tab.id === activePrimaryTab && !selected;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`console-primary-item ${active ? "is-active" : ""}`}
+                  aria-current={active ? "page" : undefined}
+                  tabIndex={-1}
+                  onClick={() => goPrimaryTab(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
           <span className="console-primary-shoulder" aria-hidden>
             {padHintLabels(gamepad.padFamily).shoulderRight}
           </span>
@@ -2053,6 +2022,10 @@ export default function ConsoleShell({
                   : undefined
               }
               onRemove={() => void removeGame(selected)}
+              onOpenProfile={() => {
+                setSelected(null);
+                goNav("account");
+              }}
               onCoverChange={(g) => {
                 setSelected(g);
                 setGames((prev) => prev.map((x) => (x.id === g.id ? g : x)));
@@ -2082,15 +2055,11 @@ export default function ConsoleShell({
               games={games}
               onOpenGame={openGame}
               onPlayGame={(g) => void playGame(g)}
-              onHostCoOp={(g) =>
-                void playGame(g, { hostNetplay: true })
-              }
               onAddFolder={() => void addFolder()}
               onGoLibrary={() => goNav("library")}
               onOpenSetup={() => setWizardOpen(true)}
               onOpenEmulatorSettings={() => openSettings("emulator")}
-              medalsUnlocked={unlockedMedalCount}
-              medalsTotal={SYSTEM_MEDALS_SEED.length}
+              raUsername={session.profile?.ra_username ?? null}
               busy={busy}
             />
           ) : nav === "library" ? (
@@ -2254,7 +2223,6 @@ export default function ConsoleShell({
         padFamily={gamepad.padFamily}
         status={hint}
         hidden={Boolean(wizardOpen)}
-        hostCoOpAvailable={hostCoOpPromptAvailable}
       />
 
       <SettingsScreen

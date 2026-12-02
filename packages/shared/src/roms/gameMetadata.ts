@@ -86,15 +86,27 @@ const RA_SITE_HOST = "https://retroachievements.org";
 /**
  * Heal RetroAchievements media paths to absolute URLs.
  * RA APIs often return `/Images/…` (or bare relative paths) that must be
- * prefixed with media.retroachievements.org (or the site host when already
- * absolute-ish). Leaves http(s) URLs untouched.
+ * prefixed with media.retroachievements.org. Site-hosted `/Images/` http(s)
+ * URLs are rewritten onto the media CDN; other http(s) URLs stay untouched.
  */
 export function raMediaUrl(path: string | undefined | null): string | null {
   if (!path || typeof path !== "string") return null;
   const p = path.trim();
   if (!p) return null;
-  if (/^https?:\/\//i.test(p)) return p;
-  if (p.startsWith("//")) return `https:${p}`;
+  if (/^https?:\/\//i.test(p) || p.startsWith("//")) {
+    try {
+      const u = new URL(p.startsWith("//") ? `https:${p}` : p);
+      if (
+        /(^|\.)retroachievements\.org$/i.test(u.hostname) &&
+        /^\/Images\//i.test(u.pathname)
+      ) {
+        return `${RA_MEDIA_HOST}${u.pathname}${u.search}`;
+      }
+      return u.toString();
+    } catch {
+      return p.startsWith("//") ? `https:${p}` : p;
+    }
+  }
   // Site-relative media sometimes omits the host but includes Images/.
   if (/^\/?Images\//i.test(p) || p.startsWith("/")) {
     return `${RA_MEDIA_HOST}${p.startsWith("/") ? "" : "/"}${p}`;
@@ -105,17 +117,16 @@ export function raMediaUrl(path: string | undefined | null): string | null {
 
 /**
  * Public cover/banner URL for Cloud sync and web/mobile `<img>` tags.
- * Heals RA-relative paths; accepts only http(s). Rejects `vexis-art://`,
- * `file://`, and other local schemes that desktop uses for cached art.
+ * Heals RA-relative paths and site `/Images/` hosts; accepts only http(s).
+ * Rejects `vexis-art://`, `file://`, and other local schemes that desktop
+ * uses for cached art.
  */
 export function httpsArtUrl(path: string | undefined | null): string | null {
   if (!path || typeof path !== "string") return null;
   const p = path.trim();
   if (!p) return null;
-  if (/^https?:\/\//i.test(p)) return p.slice(0, 2048);
-  if (p.startsWith("//")) return `https:${p}`.slice(0, 2048);
   // Local / custom schemes are never browser-loadable.
-  if (/^[a-z][a-z0-9+.-]*:/i.test(p)) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(p) && !/^https?:/i.test(p)) return null;
   const healed = raMediaUrl(p);
   if (!healed || !/^https?:\/\//i.test(healed)) return null;
   return healed.slice(0, 2048);

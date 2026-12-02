@@ -28,8 +28,6 @@ type Props = {
   /** Optional live status line (screen reader + quiet meta). */
   status?: string;
   hidden?: boolean;
-  /** When false, omit X Host Co-Op on home/detail (non-allowlisted). */
-  hostCoOpAvailable?: boolean;
 };
 
 /**
@@ -42,14 +40,11 @@ export default function ButtonPromptFooter({
   padFamily,
   status,
   hidden = false,
-  hostCoOpAvailable = false,
 }: Props) {
   if (hidden) return null;
 
   const keys = padHintLabels(padFamily);
-  const { left, right } = promptsForScreen(screen, keys, {
-    hostCoOpAvailable,
-  });
+  const { left, right } = promptsForScreen(screen, keys);
 
   return (
     <footer className="button-prompt-footer is-bpm" aria-label="Controller prompts">
@@ -96,22 +91,20 @@ export default function ButtonPromptFooter({
 function promptsForScreen(
   screen: PromptScreen,
   keys: ReturnType<typeof padHintLabels>,
-  opts: { hostCoOpAvailable: boolean },
 ): { left: Prompt[]; right: Prompt[] } {
   const menu: Prompt = { glyph: keys.guide, label: "Menu" };
 
   switch (screen) {
-    case "detail": {
-      const right: Prompt[] = [
-        { glyph: keys.confirm, label: "Launch" },
-        { glyph: keys.faceNorth, label: "Favorite" },
-      ];
-      if (opts.hostCoOpAvailable) {
-        right.push({ glyph: keys.faceWest, label: "Host Co-Op" });
-      }
-      right.push({ glyph: keys.back, label: "Back" });
-      return { left: [menu], right };
-    }
+    case "detail":
+      // Favorite + Host Party are on-screen CTAs on Game Details (A Select).
+      // Y falls through to Menu; X is not a Host Co-Op chord.
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.confirm, label: "Launch" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
     case "library":
       return {
         left: [
@@ -172,6 +165,7 @@ function promptsForScreen(
           { glyph: keys.triggers, label: "Sections" },
         ],
         right: [
+          { glyph: "D-pad", label: "Scroll" },
           { glyph: "Select", label: "Hold Quick Chat" },
           { glyph: keys.confirm, label: "Keyboard" },
           { glyph: keys.start, label: "Send" },
@@ -216,18 +210,16 @@ function promptsForScreen(
           { glyph: keys.back, label: "Close" },
         ],
       };
-    case "home": {
-      // Resume CTA launches; Jump Back In / Library tiles open Details.
-      const right: Prompt[] = [
-        { glyph: keys.confirm, label: "Select" },
-        { glyph: keys.faceNorth, label: "Favorite" },
-      ];
-      if (opts.hostCoOpAvailable) {
-        right.push({ glyph: keys.faceWest, label: "Host Co-Op" });
-      }
-      right.push({ glyph: keys.back, label: "Back" });
-      return { left: [menu], right };
-    }
+    case "home":
+      // Resume CTA launches; Jump Back In tiles open Details.
+      // Y / Guide → Menu (left). Favorite / Host Party live on Details CTAs.
+      return {
+        left: [menu],
+        right: [
+          { glyph: keys.confirm, label: "Select" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
     default:
       return {
         left: [menu, { glyph: keys.shoulders, label: "Tabs" }],
