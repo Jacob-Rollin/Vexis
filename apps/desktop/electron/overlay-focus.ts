@@ -11,7 +11,8 @@ import { BrowserWindow } from "electron";
 import { spawn } from "node:child_process";
 import type { Rect } from "./display-match";
 
-function hwndFromNativeHandle(buf: Buffer): string | null {
+/** Read Electron BrowserWindow native handle → decimal HWND string. */
+export function hwndFromNativeHandle(buf: Buffer): string | null {
   try {
     if (buf.length >= 8) {
       return buf.readBigUInt64LE(0).toString();

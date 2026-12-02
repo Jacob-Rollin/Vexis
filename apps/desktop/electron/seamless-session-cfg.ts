@@ -109,10 +109,18 @@ input_quit_gamepad_combo = "0"
 input_menu_toggle = "nul"
 input_menu_toggle_btn = "nul"
 input_menu_toggle_gamepad_combo = "0"
-# Fail-closed: disable the menu driver for this session so Guide / Steam / residual
-# binds cannot leave Quick Menu open under the Vexis overlay (Resume = game).
+# Also null pause hotkeys — residual Guide/Steam focus races must not leave
+# RA paused-via-hotkey under a half-open menu when Vexis Resume fires.
+input_pause_toggle = "nul"
+input_pause_toggle_btn = "nul"
+
+# Fail-closed menu isolation for this session (stronger than menu_enable alone):
+# null driver + disabled enable flags so Resume always returns to the paused
+# game surface, never Ozone/XMB Quick Menu left open by a Guide/Steam race.
+menu_driver = "null"
 menu_enable = "false"
 desktop_menu_enable = "false"
+menu_pause_libretro = "false"
 
 # Localhost network commands: Vexis pauses RA while Guide overlay has the pad.
 network_cmd_enable = "true"
