@@ -34,6 +34,7 @@ import {
   useGamepadNavigation,
   padHintLabels,
   dedupeBinWhenCueExists,
+  getProgressSnapshot,
   syncRaHardcoreUnlocks,
   type AuthSession,
   type GamepadFocusTarget,
@@ -1187,6 +1188,8 @@ export default function ConsoleShell({
           ) {
             const sync = await syncRaHardcoreUnlocks(clients, {
               username: raUser,
+              userId: sessionRef.current.user.$id,
+              knownUnlockedIds: getProgressSnapshot()?.unlockedIds,
               targets: [
                 {
                   raGameId,

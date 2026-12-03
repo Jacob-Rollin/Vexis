@@ -343,9 +343,16 @@ export {
   listMedalsCatalog,
   listUserMedals,
   invalidateUserMedalsCache,
+  seedUserMedalsCache,
   requestMedalAward,
 } from "./medals/api";
 export type { AwardMedalResult } from "./medals/api";
+export {
+  wasAwardedThisSession,
+  markAwardedThisSession,
+  unmarkAwardedThisSession,
+  clearSessionAwardedGate,
+} from "./medals/sessionAwardGate";
 
 export {
   MEDALS_CATALOG_CACHE_VERSION,
@@ -355,8 +362,17 @@ export {
 } from "./medals/catalogCache";
 
 export {
+  localUnlockedStorageKey,
+  readLocalUnlockedMedals,
+  persistLocalUnlockedMedal,
+  persistLocalUnlockedMedals,
+} from "./medals/localUnlocked";
+
+export {
   ensureProgressLoaded,
   getProgressSnapshot,
+  isProgressServerHydrated,
+  seedProgressFromLocalCache,
   subscribeProgress,
   setProgressProfile,
   optimisticUnlockMedal,

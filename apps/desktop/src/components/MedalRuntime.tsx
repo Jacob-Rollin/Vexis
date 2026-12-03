@@ -2,12 +2,18 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
   type MutableRefObject,
 } from "react";
 import {
   MedalToast,
+  getProgressSnapshot,
   isNightOwlLocalHour,
+  isProgressServerHydrated,
   medalById,
+  persistLocalUnlockedMedal,
+  seedProgressFromLocalCache,
+  subscribeProgress,
   syncRaHardcoreUnlocks,
   useMedalUnlock,
   type AuthSession,
@@ -71,6 +77,12 @@ const KONAMI = [
 
 /**
  * Owns Medal toast FIFO + detectable unlock triggers for the desktop shell.
+ *
+ * Free-tier guardrails (Dec 2026 Appwrite spike):
+ * - Seed local unlocked ids before any detector fires
+ * - Wait for server hydrate before ambient awardMedal calls
+ * - Once-guards so render/RAF storms cannot re-enter detectors
+ * - Stable unlock callback (does not depend on inline onProgress identity)
  */
 export default function MedalRuntime({
   session,
@@ -85,7 +97,20 @@ export default function MedalRuntime({
   const userId = session.user.$id;
   const bootFired = useRef(false);
   const padNavFired = useRef(false);
+  const dualPadsFired = useRef(false);
+  const nightOwlFired = useRef(false);
+  const fullscreenFired = useRef(false);
+  const emulatorFired = useRef(false);
+  const avatarFired = useRef(false);
+  const bioFired = useRef(false);
+  const favoritesFired = useRef(false);
+  const raLinkedFired = useRef(false);
+  const libraryKeyFired = useRef<string>("");
+  const friendsFired = useRef(false);
+  const playStatsFired = useRef(false);
   const konamiIdx = useRef(0);
+  const progressReadyRef = useRef(isProgressServerHydrated(userId));
+  const [ready, setReady] = useState(() => progressReadyRef.current);
 
   const medals = useMedalUnlock({
     clients,
@@ -94,24 +119,35 @@ export default function MedalRuntime({
     onProfileProgress: onProgress,
   });
 
+  // Stable function identity from the hook (no longer tied to onProgress / catalog).
+  const unlockMedal = medals.unlock;
+  const celebrateFn = medals.celebrate;
+
   const unlock = useCallback(
     (medalId: string) => {
-      void medals.unlock(medalId).then((result) => {
+      void unlockMedal(medalId).then((result) => {
         if (!result) return;
         if (result.awarded || result.alreadyHad) {
-          persistUnlocked(userId, medalId);
+          persistLocalUnlockedMedal(userId, medalId);
         }
         if (result.awarded) notifyMedal(userId, medalId);
-        if (result.pioneer && (result.pioneer.awarded || result.pioneer.alreadyHad)) {
-          persistUnlocked(userId, result.pioneer.medalId);
+        if (
+          result.pioneer &&
+          (result.pioneer.awarded || result.pioneer.alreadyHad)
+        ) {
+          persistLocalUnlockedMedal(userId, result.pioneer.medalId);
         }
         if (result.pioneer?.awarded) {
           notifyMedal(userId, result.pioneer.medalId);
         }
       });
     },
-    [medals, userId],
+    [unlockMedal, userId],
   );
+
+  useEffect(() => {
+    seedProgressFromLocalCache(userId);
+  }, [userId]);
 
   useEffect(() => {
     unlockRef.current = unlock;
@@ -123,88 +159,134 @@ export default function MedalRuntime({
   useEffect(() => {
     if (!celebrateRef) return;
     celebrateRef.current = (medalId: string) => {
-      medals.celebrate(medalId);
+      celebrateFn(medalId);
       notifyMedal(userId, medalId);
-      persistUnlocked(userId, medalId);
+      persistLocalUnlockedMedal(userId, medalId);
     };
     return () => {
       celebrateRef.current = null;
     };
-  }, [celebrateRef, medals, userId]);
+  }, [celebrateRef, celebrateFn, userId]);
+
+  // Gate ambient Function calls until user_medals has hydrated (or local seed exists).
+  useEffect(() => {
+    const markReady = () => {
+      progressReadyRef.current = true;
+      setReady(true);
+    };
+    if (isProgressServerHydrated(userId)) {
+      markReady();
+      return;
+    }
+    const snap = getProgressSnapshot();
+    if (snap?.userId === userId && snap.unlockedIds.size > 0) {
+      // Local seed is enough to short-circuit already-owned medals.
+      markReady();
+    }
+    return subscribeProgress((next) => {
+      if (!next || next.userId !== userId) return;
+      if (next.serverHydrated || next.unlockedIds.size > 0) {
+        markReady();
+      }
+    });
+  }, [userId]);
 
   // Mirror server unlocks into local showcase cache
   useEffect(() => {
     for (const id of medals.unlockedIds) {
-      persistUnlocked(userId, id);
+      persistLocalUnlockedMedal(userId, id);
     }
   }, [medals.unlockedIds, userId]);
 
   // First boot into console
   useEffect(() => {
-    if (bootFired.current) return;
+    if (!ready || bootFired.current) return;
     bootFired.current = true;
     unlock("sys_first_boot");
-  }, [unlock]);
+  }, [ready, unlock]);
 
   // Night Owl — midnight–5 AM client local wall clock (never UTC/server).
   useEffect(() => {
+    if (!ready || nightOwlFired.current) return;
     if (isNightOwlLocalHour(new Date())) {
+      nightOwlFired.current = true;
       unlock("sys_night_owl");
     }
-  }, [unlock]);
+  }, [ready, unlock]);
 
   // Fullscreen
   useEffect(() => {
-    if (fullscreen) unlock("sys_fullscreen");
-  }, [fullscreen, unlock]);
+    if (!ready || !fullscreen || fullscreenFired.current) return;
+    fullscreenFired.current = true;
+    unlock("sys_fullscreen");
+  }, [ready, fullscreen, unlock]);
 
   // Emulator path already set
   useEffect(() => {
+    if (!ready || emulatorFired.current) return;
     let cancelled = false;
     (async () => {
       const settings = await window.retroConsole?.settings?.get();
       if (cancelled || !settings) return;
-      if (settings.emulatorPath?.trim()) unlock("sys_emulator_path");
+      if (settings.emulatorPath?.trim()) {
+        emulatorFired.current = true;
+        unlock("sys_emulator_path");
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [unlock]);
+  }, [ready, unlock]);
 
   // Avatar already set
   useEffect(() => {
-    if (session.profile?.avatar_url) unlock("sys_set_avatar");
-  }, [session.profile?.avatar_url, unlock]);
+    if (!ready || avatarFired.current) return;
+    if (session.profile?.avatar_url) {
+      avatarFired.current = true;
+      unlock("sys_set_avatar");
+    }
+  }, [ready, session.profile?.avatar_url, unlock]);
 
   // Display name / bio already customized
   useEffect(() => {
+    if (!ready || bioFired.current) return;
     const p = session.profile;
     if (!p) return;
     const customName =
-      Boolean(p.display_name?.trim()) &&
-      p.display_name !== p.username;
+      Boolean(p.display_name?.trim()) && p.display_name !== p.username;
     const hasBio = Boolean(p.bio?.trim());
-    if (customName || hasBio) unlock("sys_profile_bio");
-  }, [session.profile, unlock]);
+    if (customName || hasBio) {
+      bioFired.current = true;
+      unlock("sys_profile_bio");
+    }
+  }, [ready, session.profile, unlock]);
 
   // Favorites ≥ 5
   useEffect(() => {
-    if (listFavorites(userId).length >= 5) unlock("sys_favorites_5");
-  }, [userId, unlock]);
+    if (!ready || favoritesFired.current) return;
+    if (listFavorites(userId).length >= 5) {
+      favoritesFired.current = true;
+      unlock("sys_favorites_5");
+    }
+  }, [ready, userId, unlock]);
 
   // RA username already linked
   useEffect(() => {
-    if (session.profile?.ra_username?.trim()) unlock("sys_ra_linked");
-  }, [session.profile?.ra_username, unlock]);
+    if (!ready || raLinkedFired.current) return;
+    if (session.profile?.ra_username?.trim()) {
+      raLinkedFired.current = true;
+      unlock("sys_ra_linked");
+    }
+  }, [ready, session.profile?.ra_username, unlock]);
 
   // Periodic hardcore RA → medal sync (Worker progress + awardMedal Function).
-  const celebrateFn = medals.celebrate;
   const raGameKey = libraryGames
     .map((g) => g.raGameId)
     .filter((id): id is number => typeof id === "number" && id > 0)
     .slice(0, 12)
     .join(",");
   useEffect(() => {
+    if (!ready) return;
     const raUser = session.profile?.ra_username?.trim();
     if (!clients || !raUser || !raGameKey) return;
     const targets = libraryGames
@@ -223,10 +305,13 @@ export default function MedalRuntime({
 
     let cancelled = false;
     async function run() {
+      const known = new Set(getProgressSnapshot()?.unlockedIds ?? []);
       const sync = await syncRaHardcoreUnlocks(clients!, {
         username: raUser!,
         targets,
         limit: 16,
+        knownUnlockedIds: known,
+        userId,
       }).catch(() => null);
       if (cancelled || !sync) return;
       for (const award of sync.awards) {
@@ -236,7 +321,7 @@ export default function MedalRuntime({
             sync_level: award.sync_level,
           });
           notifyMedal(userId, award.medalId);
-          persistUnlocked(userId, award.medalId);
+          persistLocalUnlockedMedal(userId, award.medalId);
         }
       }
       if (
@@ -256,6 +341,7 @@ export default function MedalRuntime({
     // libraryGames identity changes often — key off raGameKey instead.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional
   }, [
+    ready,
     clients,
     session.profile?.ra_username,
     raGameKey,
@@ -264,30 +350,49 @@ export default function MedalRuntime({
     onProgress,
   ]);
 
-  // Library depth + systems
+  // Library depth + covers — fire once per library signature.
+  const libraryKey = `${libraryGames.length}:${libraryGames
+    .map((g) => `${g.consoleSystem ?? ""}:${g.customCoverOverride ? 1 : 0}`)
+    .join("|")
+    .slice(0, 200)}`;
   useEffect(() => {
+    if (!ready) return;
+    if (libraryKeyFired.current === libraryKey) return;
+    libraryKeyFired.current = libraryKey;
     for (const id of medalIdsForLibrary(libraryGames)) unlock(id);
     if (libraryGames.some((g) => g.customCoverOverride)) {
       unlock("sys_cover_curator");
     }
-  }, [libraryGames, unlock]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- key captures library
+  }, [ready, libraryKey, unlock]);
 
   // Friends depth
   useEffect(() => {
-    if (friendsCount >= 5) unlock("sys_friends_5");
-  }, [friendsCount, unlock]);
+    if (!ready || friendsFired.current) return;
+    if (friendsCount >= 5) {
+      friendsFired.current = true;
+      unlock("sys_friends_5");
+    }
+  }, [ready, friendsCount, unlock]);
 
   // Playtime / sessions / streaks from local counters
   useEffect(() => {
+    if (!ready || playStatsFired.current) return;
+    playStatsFired.current = true;
     for (const id of medalIdsForPlayStats(getPlayStats(userId))) unlock(id);
-  }, [userId, unlock]);
+  }, [ready, userId, unlock]);
 
-  // Dual pads + first controller nav
+  // Dual pads — once only (was setInterval + RAF every frame → Function storm).
   useEffect(() => {
+    if (!ready) return;
     function checkPads() {
+      if (dualPadsFired.current) return;
       const pads = navigator.getGamepads?.() ?? [];
       const connected = pads.filter(Boolean).length;
-      if (connected >= 2) unlock("sys_dual_pads");
+      if (connected >= 2) {
+        dualPadsFired.current = true;
+        unlock("sys_dual_pads");
+      }
     }
     checkPads();
     window.addEventListener("gamepadconnected", checkPads);
@@ -296,61 +401,50 @@ export default function MedalRuntime({
       window.removeEventListener("gamepadconnected", checkPads);
       window.clearInterval(poll);
     };
-  }, [unlock]);
+  }, [ready, unlock]);
 
   // First gamepad confirm / directional input → Pad Pilot
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      // Keyboard arrows also count as console nav once
-      if (
-        !padNavFired.current &&
-        (e.key === "ArrowUp" ||
-          e.key === "ArrowDown" ||
-          e.key === "ArrowLeft" ||
-          e.key === "ArrowRight")
-      ) {
-        // Prefer true gamepad for this Medal — skip keyboard-only
-      }
-    }
-
+    if (!ready) return;
     let raf = 0;
-    let prevConfirm = false;
     const tick = () => {
+      if (padNavFired.current && dualPadsFired.current) return;
       const pads = navigator.getGamepads?.() ?? [];
       for (const pad of pads) {
         if (!pad) continue;
         const confirm = pad.buttons[0]?.pressed ?? false;
         const moved =
-          (pad.buttons[12]?.pressed ||
-            pad.buttons[13]?.pressed ||
-            pad.buttons[14]?.pressed ||
-            pad.buttons[15]?.pressed ||
-            Math.abs(pad.axes[0] ?? 0) > 0.55 ||
-            Math.abs(pad.axes[1] ?? 0) > 0.55) ??
-          false;
+          pad.buttons[12]?.pressed ||
+          pad.buttons[13]?.pressed ||
+          pad.buttons[14]?.pressed ||
+          pad.buttons[15]?.pressed ||
+          Math.abs(pad.axes[0] ?? 0) > 0.55 ||
+          Math.abs(pad.axes[1] ?? 0) > 0.55;
         if (!padNavFired.current && (confirm || moved)) {
-          if (!prevConfirm || moved) {
-            padNavFired.current = true;
-            unlock("sys_controller_nav");
-          }
+          padNavFired.current = true;
+          unlock("sys_controller_nav");
         }
-        prevConfirm = confirm;
-        if ((navigator.getGamepads?.() ?? []).filter(Boolean).length >= 2) {
+        if (
+          !dualPadsFired.current &&
+          (navigator.getGamepads?.() ?? []).filter(Boolean).length >= 2
+        ) {
+          dualPadsFired.current = true;
           unlock("sys_dual_pads");
         }
       }
-      raf = window.requestAnimationFrame(tick);
+      if (!padNavFired.current || !dualPadsFired.current) {
+        raf = window.requestAnimationFrame(tick);
+      }
     };
     raf = window.requestAnimationFrame(tick);
-    window.addEventListener("keydown", onKey);
     return () => {
       window.cancelAnimationFrame(raf);
-      window.removeEventListener("keydown", onKey);
     };
-  }, [unlock]);
+  }, [ready, unlock]);
 
   // Konami code
   useEffect(() => {
+    if (!ready) return;
     function onKey(e: KeyboardEvent) {
       const expected = KONAMI[konamiIdx.current];
       const code = e.code;
@@ -366,7 +460,7 @@ export default function MedalRuntime({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [unlock]);
+  }, [ready, unlock]);
 
   return (
     <>
@@ -386,17 +480,3 @@ export default function MedalRuntime({
 }
 
 export type MedalUnlockFn = (medalId: string) => void;
-
-function persistUnlocked(userId: string, medalId: string): void {
-  try {
-    const key = `vexis.medals.unlocked.${userId}`;
-    const raw = window.localStorage.getItem(key);
-    const list: string[] = raw ? (JSON.parse(raw) as string[]) : [];
-    if (!list.includes(medalId)) {
-      list.push(medalId);
-      window.localStorage.setItem(key, JSON.stringify(list));
-    }
-  } catch {
-    // ignore
-  }
-}

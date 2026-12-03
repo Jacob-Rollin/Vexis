@@ -6,7 +6,9 @@
 
 import type { AppwriteClients } from "../appwrite/client";
 import {
+  markAwardedThisSession,
   requestMedalAward,
+  wasAwardedThisSession,
   type AwardMedalResult,
 } from "../medals/api";
 import {
@@ -81,6 +83,10 @@ export async function syncRaHardcoreUnlocks(
     workerOrigin?: string;
     /** Cap awards per call (session end / periodic). */
     limit?: number;
+    /** Skip Function calls for medals already in the progress store / local cache. */
+    knownUnlockedIds?: Iterable<string>;
+    /** Auth user id — session short-circuit for requestMedalAward. */
+    userId?: string;
   },
 ): Promise<RaUnlockSyncResult> {
   const username = opts.username.trim();
@@ -101,6 +107,10 @@ export async function syncRaHardcoreUnlocks(
     (opts.workerOrigin || "").trim() || DEFAULT_GAME_METADATA_WORKER_ORIGIN;
   const limit = Math.max(1, opts.limit ?? 40);
   let awardedBudget = limit;
+  const known = new Set(
+    [...(opts.knownUnlockedIds ?? [])].map((id) => String(id || "").trim()),
+  );
+  const userId = typeof opts.userId === "string" ? opts.userId.trim() : "";
 
   for (const target of opts.targets) {
     if (awardedBudget <= 0) break;
@@ -121,9 +131,19 @@ export async function syncRaHardcoreUnlocks(
       if (awardedBudget <= 0) break;
       const medalId = raMedalIdForAchievement(badge.id);
       const awardKey = raAwardKeyForAchievement(badge.id, true);
+      if (
+        known.has(medalId) ||
+        (userId && wasAwardedThisSession(userId, medalId, awardKey))
+      ) {
+        result.alreadyHad += 1;
+        result.skipped += 1;
+        if (userId) markAwardedThisSession(userId, medalId, awardKey);
+        continue;
+      }
       try {
         const award = await requestMedalAward(clients, medalId, {
           awardKey,
+          userId: userId || undefined,
           raTrophy: {
             title: badge.title || `Achievement ${badge.id}`,
             description: badge.description || "",
@@ -141,8 +161,10 @@ export async function syncRaHardcoreUnlocks(
         if (award.awarded) {
           result.awarded += 1;
           awardedBudget -= 1;
+          known.add(medalId);
         } else if (award.alreadyHad) {
           result.alreadyHad += 1;
+          known.add(medalId);
         }
         if (typeof award.vx_score === "number") result.lastVx = award.vx_score;
         if (typeof award.sync_level === "number") {
