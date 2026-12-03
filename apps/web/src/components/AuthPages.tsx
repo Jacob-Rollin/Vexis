@@ -10,6 +10,7 @@ import {
   VexisLogo,
   canonicalPoolAvatarSrc,
   getSession,
+  isConvexConfigured,
   requestMedalAward,
   requestPasswordRecovery,
   resolveAvatarSrc,
@@ -19,6 +20,7 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { AVATAR_POOL } from "../lib/avatars";
+import ConvexAuthPages from "./ConvexAuthPages";
 import SiteChrome from "./SiteChrome";
 
 function formatError(err: unknown): string {
@@ -46,6 +48,13 @@ type Props = {
 
 /** Branded full-page login / signup with starter avatar picker on signup. */
 export default function AuthPages({ mode }: Props) {
+  if (isConvexConfigured()) {
+    return <ConvexAuthPages mode={mode} />;
+  }
+  return <AppwriteAuthPages mode={mode} />;
+}
+
+function AppwriteAuthPages({ mode }: Props) {
   const router = useRouter();
   const isSignup = mode === "signup";
   const [email, setEmail] = useState("");
