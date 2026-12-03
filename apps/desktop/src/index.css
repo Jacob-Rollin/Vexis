@@ -4136,12 +4136,14 @@ body,
   overflow-y: auto;
   scroll-behavior: smooth;
   /*
-   * Card cells own ring room (scale + outline + glow). Scrollport keeps a
-   * modest gutter so first/last row & column never clip against overflow.
+   * Edge clearance for scale(1.08) + 7px hard ring + glow.
+   * Cell padding owns neighbor overlap; this inset must stay larger than the
+   * cell's negative margin so first/last column & row rings never flatten
+   * against the scrollport (Crash Bandicoot top/left clip).
    */
-  --library-ring-inset-x: 0.35rem;
-  --library-ring-inset-top: 0.35rem;
-  --library-ring-inset-bottom: 0.65rem;
+  --library-ring-inset-x: 1.25rem;
+  --library-ring-inset-top: 1.1rem;
+  --library-ring-inset-bottom: 1.55rem;
   padding: var(--library-ring-inset-top) var(--library-ring-inset-x)
     var(--library-ring-inset-bottom);
   scroll-padding: var(--library-ring-inset-top) var(--library-ring-inset-x)
@@ -4258,12 +4260,16 @@ body,
     border-color var(--console-duration) var(--console-ease);
 }
 
-/* Ring room lives outside the scaled card so overflow never clips edges. */
+/*
+ * Ring room outside the scaled card. Padding clears scale + outline between
+ * neighbors; negative margin pulls visual card gap back toward grid gap
+ * without cancelling the scrollport inset (inset − |margin| + padding ≥ 1.1rem).
+ */
 .library-card-cell {
   position: relative;
   z-index: 0;
-  padding: 0.85rem;
-  margin: -0.35rem;
+  padding: 1.15rem;
+  margin: -0.55rem;
   box-sizing: border-box;
 }
 
@@ -4274,7 +4280,9 @@ body,
 }
 
 .library-grid.is-bpm .library-card {
-  scroll-margin: 1.1rem;
+  /* Match scrollport inset so focusIntoView never scrolls rings flush to clip */
+  scroll-margin: var(--library-ring-inset-top, 1.1rem)
+    var(--library-ring-inset-x, 1.25rem) var(--library-ring-inset-bottom, 1.55rem);
   width: 100%;
 }
 
@@ -4282,13 +4290,9 @@ body,
 .library-grid.is-bpm .library-card:focus-visible {
   transform: scale(1.08);
   border-color: #b84dff;
-  /* Outline paints in the cell padding — not clipped by card overflow. */
-  outline: 3px solid #b84dff;
-  outline-offset: 4px;
-  box-shadow:
-    0 0 0 3px rgba(9, 9, 11, 0.95),
-    0 0 22px rgba(184, 77, 255, 0.45),
-    0 18px 40px rgba(0, 0, 0, 0.45);
+  outline: none;
+  /* Full --console-focus-ring (7px hard + glow); cell + scrollport keep it unclipped */
+  box-shadow: var(--console-focus-ring), 0 18px 40px rgba(0, 0, 0, 0.45);
   z-index: 2;
 }
 
@@ -7487,6 +7491,68 @@ body,
   color: color-mix(in srgb, var(--medal-indigo, #6366f1) 75%, #fff);
 }
 
+/* Colored presence pill beside @handle (dot lives on VexisAvatar corner). */
+.account-gamer-status-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  border: 1px solid transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-gamer-status-pill.status-online {
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+.account-gamer-status-pill.status-away {
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.account-gamer-status-pill.status-in_game {
+  color: #c7d2fe;
+  background: rgba(99, 102, 241, 0.18);
+  border-color: rgba(99, 102, 241, 0.5);
+}
+
+.account-gamer-status-pill.status-offline {
+  color: #64748b;
+  background: rgba(100, 116, 139, 0.14);
+  border-color: rgba(100, 116, 139, 0.35);
+}
+
+.account-gamer-status-pill.is-pulse {
+  animation: account-status-pill-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes account-status-pill-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-gamer-status-pill.is-pulse {
+    animation: none;
+  }
+}
+
 .account-gamer-bio {
   margin: 0.15rem 0 0;
   max-width: 34rem;
@@ -8720,7 +8786,22 @@ body,
   padding: 0.7rem 0.85rem;
   border-radius: var(--console-radius-md);
   border: 1px solid color-mix(in srgb, var(--console-brand) 35%, transparent);
+  /* Tier top border: Elite #F59E0B · Enhanced #3B82F6 · Standard #94A3B8 · Apex #6366F1 */
+  border-top: 2px solid var(--medal-tier, #94a3b8);
   background: color-mix(in srgb, var(--console-brand) 10%, transparent);
+}
+
+.account-pinned-medal[data-tier="elite"] {
+  --medal-tier: #f59e0b;
+}
+.account-pinned-medal[data-tier="enhanced"] {
+  --medal-tier: #3b82f6;
+}
+.account-pinned-medal[data-tier="standard"] {
+  --medal-tier: #94a3b8;
+}
+.account-pinned-medal[data-tier="apex"] {
+  --medal-tier: #6366f1;
 }
 
 .account-pinned-title {

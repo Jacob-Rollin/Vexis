@@ -46,7 +46,14 @@ type InboxPeek = {
   createdAt: string;
 };
 
-type View = "menu" | "save" | "load" | "friends" | "friend-dm" | "invite";
+type View =
+  | "menu"
+  | "save"
+  | "load"
+  | "save-overwrite"
+  | "friends"
+  | "friend-dm"
+  | "invite";
 
 const SLOT_COUNT = 3;
 const QUICK_REPLY_COUNT = 4;
@@ -66,9 +73,14 @@ export default function GameOverlayApp() {
   const [slots, setSlots] = useState<StateSlot[]>([]);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [focusIdx, setFocusIdx] = useState(0);
+  /** Slot pending Yes/No overwrite confirm (controller-friendly). */
+  const [overwriteSlot, setOverwriteSlot] = useState<number | null>(null);
+  /** In-flight save — keep pad responsive, show progress, block double-save. */
+  const [savingSlot, setSavingSlot] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const focusIdxRef = useRef(0);
   focusIdxRef.current = focusIdx;
+  const savingRef = useRef(false);
 
   const quickReplies = useMemo(() => {
     if (!session) return [];
@@ -330,6 +342,7 @@ export default function GameOverlayApp() {
   const focusCount = (() => {
     if (view === "menu") return Math.max(menuItems.length, 1);
     if (view === "save" || view === "load") return SLOT_COUNT + 1;
+    if (view === "save-overwrite") return 2; /* Yes · No */
     if (view === "invite") return Math.max(sortedFriends.length + 1, 1);
     if (view === "friends") return Math.max(friendsFocusCount, 1);
     if (view === "friend-dm") return Math.max(friendDmFocusCount, 1);
@@ -338,11 +351,26 @@ export default function GameOverlayApp() {
 
   useEffect(() => {
     setFocusIdx(0);
-    // Intentionally omit slots — save/load refresh must not yank focus to Slot 1.
+    // Snap DOM focus to the top row when entering Save / Load / overwrite.
+    if (view === "save" || view === "load" || view === "save-overwrite") {
+      requestAnimationFrame(() => {
+        const el = listRef.current?.querySelectorAll<HTMLElement>(
+          "[data-console-focus]",
+        )?.[0];
+        el?.focus({ preventScroll: true });
+      });
+    }
+    // Intentionally omit slots — save/load refresh must not yank focus mid-list.
   }, [view, menuItems.length, friends.length, inbox.length]);
 
   const goBack = useCallback(() => {
+    if (savingRef.current) return;
     playUiSfx("back");
+    if (view === "save-overwrite") {
+      setOverwriteSlot(null);
+      setView("save");
+      return;
+    }
     if (view === "friend-dm") {
       setView("friends");
       setDmPeer(null);
@@ -362,21 +390,58 @@ export default function GameOverlayApp() {
     void window.retroConsole?.overlay?.resume?.();
   }, [view]);
 
+  const runSave = useCallback(
+    async (idx: number) => {
+      if (savingRef.current) return;
+      savingRef.current = true;
+      setSavingSlot(idx);
+      setStatus(`Saving to slot ${idx + 1}…`);
+      playUiSfx("confirm");
+      try {
+        const result = await window.retroConsole?.overlay?.saveState?.(idx);
+        setStatus(result?.message ?? "Save sent.");
+        if (result?.slots?.length) setSlots(result.slots);
+        else await refreshSlots();
+        if (result?.ok) playUiSfx("launch");
+        else playUiSfx("back");
+      } finally {
+        savingRef.current = false;
+        setSavingSlot(null);
+        setOverwriteSlot(null);
+        if (view === "save-overwrite") setView("save");
+      }
+    },
+    [refreshSlots, view],
+  );
+
   const activate = useCallback(
     async (idx: number) => {
+      if (view === "save-overwrite") {
+        if (idx === 0 && overwriteSlot != null) {
+          await runSave(overwriteSlot);
+          return;
+        }
+        playUiSfx("back");
+        setOverwriteSlot(null);
+        setView("save");
+        return;
+      }
+
       if (view === "save") {
         if (idx >= SLOT_COUNT) {
           goBack();
           return;
         }
-        playUiSfx("confirm");
-        const result = await window.retroConsole?.overlay?.saveState?.(idx);
-        setStatus(result?.message ?? "Save sent.");
-        // Prefer returned probe; always re-list so Empty → timestamp updates.
-        if (result?.slots?.length) setSlots(result.slots);
-        await refreshSlots();
-        if (result?.ok) playUiSfx("launch");
-        else playUiSfx("back");
+        if (savingRef.current) return;
+        const existing = slots.find((s) => s.slot === idx);
+        if (existing?.exists) {
+          playUiSfx("confirm");
+          setOverwriteSlot(idx);
+          setView("save-overwrite");
+          setStatus(null);
+          return;
+        }
+        await runSave(idx);
         return;
       }
 
@@ -530,14 +595,17 @@ export default function GameOverlayApp() {
         return;
       }
       if (item.id === "save") {
+        setOverwriteSlot(null);
         setView("save");
         setStatus(null);
+        setFocusIdx(0);
         void refreshSlots();
         return;
       }
       if (item.id === "load") {
         setView("load");
         setStatus(null);
+        setFocusIdx(0);
         void refreshSlots();
         return;
       }
@@ -575,11 +643,13 @@ export default function GameOverlayApp() {
       session,
       menuItems,
       slots,
+      overwriteSlot,
       dmPeer,
       quickReplies,
       goBack,
       openFriendDm,
       refreshSlots,
+      runSave,
     ],
   );
 
@@ -792,7 +862,7 @@ export default function GameOverlayApp() {
               ? state.partyHint ||
                 `Netplay · ${onlineCount} friend${onlineCount === 1 ? "" : "s"} online`
               : "Local session · Save / Load per your Vexis account"
-            : viewSubtitle(view, onlineCount, dmPeer)}
+            : viewSubtitle(view, onlineCount, dmPeer, overwriteSlot)}
         </p>
 
         {status ? (
@@ -820,6 +890,8 @@ export default function GameOverlayApp() {
             menuItems,
             focusIdx,
             slots,
+            overwriteSlot,
+            savingSlot,
             friends,
             sortedFriends,
             friendsSheetRows,
@@ -835,8 +907,9 @@ export default function GameOverlayApp() {
         </div>
 
         <p className="game-overlay-prompts">
-          A Confirm · B {promptBack} · D-pad move · Guide close · Start+Select
-          fallback
+          {view === "save-overwrite"
+            ? "A Confirm · B Cancel · D-pad move"
+            : `A Confirm · B ${promptBack} · D-pad move · Guide close · Start+Select fallback`}
         </p>
       </div>
     </div>
@@ -849,6 +922,7 @@ function viewTitle(
   dmPeer: FriendRow | null,
 ): string {
   if (view === "save") return "Save state";
+  if (view === "save-overwrite") return "Overwrite save?";
   if (view === "load") return "Load state";
   if (view === "friends") return "Friends";
   if (view === "friend-dm") return dmPeer?.label || "Message";
@@ -860,8 +934,13 @@ function viewSubtitle(
   view: View,
   onlineCount: number,
   dmPeer: FriendRow | null,
+  overwriteSlot?: number | null,
 ): string {
   if (view === "save") return "Writes to your Vexis user save folder";
+  if (view === "save-overwrite") {
+    const n = (overwriteSlot ?? 0) + 1;
+    return `Slot ${n} already has a save · replace it?`;
+  }
   if (view === "load") return "Restore a slot for this game";
   if (view === "friends") {
     return `${onlineCount} online · recent messages · quick reply`;
@@ -875,24 +954,32 @@ function viewSubtitle(
   return "";
 }
 
-function formatSlotMeta(slot: StateSlot | undefined, mode: "save" | "load") {
+function formatSlotMeta(
+  slot: StateSlot | undefined,
+  mode: "save" | "load",
+  savingSlot: number | null,
+) {
+  if (mode === "save" && savingSlot != null && slot?.slot === savingSlot) {
+    return "Saving…";
+  }
   // exists alone is enough — never show Empty when the probe found a file.
   if (!slot?.exists) {
-    return mode === "load" ? "Empty" : "Empty · overwrite on save";
+    return "Empty";
   }
   if (slot.mtimeMs == null) {
-    return mode === "load" ? "Ready" : "Saved";
+    return mode === "load" ? "Ready" : "Saved · A to overwrite";
   }
   try {
     const d = new Date(slot.mtimeMs);
-    return d.toLocaleString(undefined, {
+    const stamp = d.toLocaleString(undefined, {
       month: "short",
       day: "numeric",
       hour: "numeric",
       minute: "2-digit",
     });
+    return mode === "save" ? `${stamp} · A to overwrite` : stamp;
   } catch {
-    return "Saved";
+    return mode === "save" ? "Saved · A to overwrite" : "Saved";
   }
 }
 
@@ -901,6 +988,8 @@ function renderList(args: {
   menuItems: ReturnType<typeof buildMenuItems>;
   focusIdx: number;
   slots: StateSlot[];
+  overwriteSlot: number | null;
+  savingSlot: number | null;
   friends: FriendRow[];
   sortedFriends: FriendRow[];
   friendsSheetRows: FriendRow[];
@@ -916,6 +1005,8 @@ function renderList(args: {
     menuItems,
     focusIdx,
     slots,
+    overwriteSlot,
+    savingSlot,
     sortedFriends,
     friendsSheetRows,
     inbox,
@@ -944,6 +1035,46 @@ function renderList(args: {
     ));
   }
 
+  if (view === "save-overwrite") {
+    const n = (overwriteSlot ?? 0) + 1;
+    return [
+      <button
+        key="overwrite-yes"
+        type="button"
+        className={`system-power-item console-focusable${
+          focusIdx === 0 ? " is-focused" : ""
+        }`}
+        data-console-focus="overlay-overwrite-yes"
+        tabIndex={0}
+        disabled={savingSlot != null}
+        onClick={() => void activate(0)}
+        onFocus={() => setFocusIdx(0)}
+      >
+        <span className="system-power-item-label">Yes</span>
+        <span className="system-power-item-meta">
+          {savingSlot != null
+            ? `Saving slot ${n}…`
+            : `Replace slot ${n} save`}
+        </span>
+      </button>,
+      <button
+        key="overwrite-no"
+        type="button"
+        className={`system-power-item console-focusable${
+          focusIdx === 1 ? " is-focused" : ""
+        }`}
+        data-console-focus="overlay-overwrite-no"
+        tabIndex={0}
+        disabled={savingSlot != null}
+        onClick={() => void activate(1)}
+        onFocus={() => setFocusIdx(1)}
+      >
+        <span className="system-power-item-label">No</span>
+        <span className="system-power-item-meta">Keep existing save</span>
+      </button>,
+    ];
+  }
+
   if (view === "save" || view === "load") {
     const items = [];
     for (let i = 0; i < SLOT_COUNT; i++) {
@@ -957,12 +1088,13 @@ function renderList(args: {
           }`}
           data-console-focus={`overlay-${view}-slot-${i}`}
           tabIndex={0}
+          disabled={savingSlot != null}
           onClick={() => void activate(i)}
           onFocus={() => setFocusIdx(i)}
         >
           <span className="system-power-item-label">Slot {i + 1}</span>
           <span className="system-power-item-meta">
-            {formatSlotMeta(slot, view)}
+            {formatSlotMeta(slot, view, savingSlot)}
           </span>
         </button>,
       );
@@ -976,6 +1108,7 @@ function renderList(args: {
         }`}
         data-console-focus={`overlay-${view}-back`}
         tabIndex={0}
+        disabled={savingSlot != null}
         onClick={() => void activate(SLOT_COUNT)}
         onFocus={() => setFocusIdx(SLOT_COUNT)}
       >

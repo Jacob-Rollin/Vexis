@@ -170,18 +170,17 @@ function sleep(ms: number): Promise<void> {
 
 /**
  * NCI may reply before (older RA) or after (modern deferred reply) the write.
- * Poll until the slot file exists and size is stable — including one-level
- * core/content subdirs via listStateSlots → resolveStateSlotFile.
+ * Poll until the slot file looks fresh. One stable size hit is enough — waiting
+ * for two with backoff made Guide Save feel frozen even when the file was ready.
  */
 async function waitForSavedSlotFile(
   slot: number,
   before: { mtimeMs: number; existed: boolean; size: number },
-  timeoutMs = 12_000,
+  timeoutMs = 4_000,
 ): Promise<{ slots: StateSlotInfo[]; wrote: boolean }> {
   const deadline = Date.now() + timeoutMs;
   let lastSize = -1;
-  let stableHits = 0;
-  let delay = 50;
+  let delay = 25;
 
   while (Date.now() < deadline) {
     const slots = listActiveStateSlots(3);
@@ -202,19 +201,19 @@ async function waitForSavedSlotFile(
           size !== before.size ||
           !before.existed);
       if (looksFresh) {
-        if (size === lastSize && size > 0) {
-          stableHits += 1;
-          if (stableHits >= 2) {
-            return { slots, wrote: true };
-          }
-        } else {
-          lastSize = size;
-          stableHits = size > 0 ? 1 : 0;
+        // New file: accept on first sight. Overwrite: require one stable size
+        // re-read so we don't catch a half-written replace.
+        if (!before.existed && size > 0) {
+          return { slots, wrote: true };
         }
+        if (size === lastSize && size > 0) {
+          return { slots, wrote: true };
+        }
+        lastSize = size;
       }
     }
     await sleep(delay);
-    delay = Math.min(Math.floor(delay * 1.35), 350);
+    delay = Math.min(Math.floor(delay * 1.25), 120);
   }
 
   const slots = listActiveStateSlots(3);
@@ -281,19 +280,29 @@ export async function saveActiveStateSlot(
     existed: Boolean(beforeInfo?.exists),
     size: slotDiskSize(beforeInfo),
   };
-  const result = await saveRetroArchStateSlot(n);
-  let { slots, wrote } = await waitForSavedSlotFile(n, beforeSnap);
-  // Late flush (large cores / slow disks) after deferred NCI reply timeout.
+  // Race NCI with disk probe — modern RA replies only after the write, so
+  // awaiting NCI first froze the Guide UI for the full save duration.
+  const nciPromise = saveRetroArchStateSlot(n, { timeoutMs: 8_000 });
+  let { slots, wrote } = await waitForSavedSlotFile(n, beforeSnap, 3_500);
+  if (wrote) {
+    void nciPromise;
+    return {
+      ok: true,
+      message: `Saved to slot ${n + 1}`,
+      slots: slotsForOverlay(slots),
+    };
+  }
+  const result = await nciPromise;
   if (!wrote) {
-    await sleep(400);
-    const retry = await waitForSavedSlotFile(n, beforeSnap, 2_500);
+    const retry = await waitForSavedSlotFile(n, beforeSnap, 1_500);
     slots = retry.slots;
     wrote = retry.wrote;
   }
-  // Older RetroArch without SAVE_STATE_SLOT: home slot index + SAVE_STATE.
+  // Timed out with no NCI reply — try older SAVE_STATE slot-homing once.
+  // (Unknown-command path already homes inside saveRetroArchStateSlot.)
   if (!wrote && !result.reply) {
     await saveOrLoadViaSlotHoming(n, "save");
-    const homed = await waitForSavedSlotFile(n, beforeSnap, 6_000);
+    const homed = await waitForSavedSlotFile(n, beforeSnap, 4_000);
     slots = homed.slots;
     wrote = homed.wrote;
   }

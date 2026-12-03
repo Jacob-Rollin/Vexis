@@ -3,6 +3,7 @@ import {
   MedalBadge,
   MedalsShowcase,
   MEDAL_INDIGO,
+  MEDAL_TIER_COLORS,
   SYSTEM_MEDALS_SEED,
   displayConsoleSystem,
   medalById,
@@ -12,6 +13,8 @@ import {
   uploadAvatar,
   VexisAvatar,
   type AuthSession,
+  type MedalTier,
+  type ProfileStatus,
 } from "@retro-gaming/shared";
 import AvatarPicker from "../components/AvatarPicker";
 import ProfileEditModal from "../components/ProfileEditModal";
@@ -27,6 +30,56 @@ import { getAppwrite } from "../lib/appwrite";
 import { listFavorites } from "../lib/favorites";
 import { copyText, formatGamertag } from "../lib/identity";
 import { getPresencePreference } from "../lib/presencePreference";
+
+type DisplayStatus = ProfileStatus | "away";
+
+function statusPillLabel(
+  status: DisplayStatus,
+  gameTitle: string | null | undefined,
+): string {
+  if (status === "in_game") {
+    return gameTitle ? `Playing ${gameTitle}` : "Playing";
+  }
+  if (status === "online") return "Online";
+  if (status === "away") return "Away";
+  return "Offline";
+}
+
+/** 3:4 contain-over-blur — letter fallback only when no usable cover. */
+function ShelfCoverArt({
+  cover,
+  title,
+}: {
+  cover: string | null;
+  title: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const showCover = Boolean(cover) && !failed;
+  return (
+    <span className="account-games-cover-art" aria-hidden>
+      {showCover ? (
+        <>
+          <img
+            className="account-games-cover-blur"
+            src={cover!}
+            alt=""
+            aria-hidden
+          />
+          <img
+            className="account-games-cover-contain"
+            src={cover!}
+            alt=""
+            onError={() => setFailed(true)}
+          />
+        </>
+      ) : (
+        <span className="account-games-cover-fallback">
+          {title.slice(0, 1)}
+        </span>
+      )}
+    </span>
+  );
+}
 
 type LocalGame = {
   id: string;
@@ -105,14 +158,19 @@ export default function AccountScreen({
     .filter(Boolean)
     .slice(0, 3);
 
-  const presenceLabel = (() => {
+  const displayStatus: DisplayStatus = (() => {
     const status = localProfile?.status ?? "offline";
-    if (status === "in_game") return "In Game";
+    if (status === "in_game") return "in_game";
+    if (status === "offline") return "offline";
     const choice = getPresencePreference(user.$id, status);
-    if (choice === "away") return "Away";
-    if (choice === "offline") return "Appear Offline";
-    return "Online";
+    if (choice === "away") return "away";
+    if (choice === "offline") return "offline";
+    return "online";
   })();
+  const presenceLabel = statusPillLabel(
+    displayStatus,
+    localProfile?.current_game_title,
+  );
 
   const shelfGames = useMemo(() => {
     const favIds = new Set(listFavorites(user.$id));
@@ -332,6 +390,8 @@ export default function AccountScreen({
               name={display || "Player"}
               size="lg"
               frameId={localProfile?.avatar_frame}
+              status={displayStatus}
+              showStatus
               className="vx-profile-avatar account-gamer-avatar"
             />
             <div className="account-gamer-stack">
@@ -360,10 +420,13 @@ export default function AccountScreen({
                 <span className="account-gamer-handle">
                   {copied ? "Copied!" : handle}
                 </span>
-                <span className="account-gamer-dot" aria-hidden>
-                  ·
+                <span
+                  className={`account-gamer-status-pill status-${displayStatus}${
+                    displayStatus === "in_game" ? " is-pulse" : ""
+                  }`}
+                >
+                  {presenceLabel}
                 </span>
-                <span className="account-gamer-presence">{presenceLabel}</span>
                 <span className="account-gamer-dot" aria-hidden>
                   ·
                 </span>
@@ -473,7 +536,18 @@ export default function AccountScreen({
               <ul className="account-pinned-medals account-pinned-medals--showcase">
                 {pinnedMedals.map((medal) =>
                   medal ? (
-                    <li key={medal.id} className="account-pinned-medal">
+                    <li
+                      key={medal.id}
+                      className="account-pinned-medal"
+                      data-tier={medal.tier}
+                      style={
+                        {
+                          "--medal-tier":
+                            MEDAL_TIER_COLORS[medal.tier as MedalTier] ??
+                            MEDAL_TIER_COLORS.standard,
+                        } as CSSProperties
+                      }
+                    >
                       <MedalBadge
                         medalId={medal.id}
                         iconName={medal.icon_name}
@@ -574,34 +648,7 @@ export default function AccountScreen({
                         isFav ? `${title} · Favorite` : `${title} · Recent`
                       }
                     >
-                      <span className="account-games-cover-art" aria-hidden>
-                        <span className="account-games-cover-fallback">
-                          {title.slice(0, 1)}
-                        </span>
-                        {cover ? (
-                          <>
-                            <img
-                              className="account-games-cover-blur"
-                              src={cover}
-                              alt=""
-                              aria-hidden
-                            />
-                            <img
-                              className="account-games-cover-contain"
-                              src={cover}
-                              alt=""
-                              onError={(e) => {
-                                e.currentTarget.style.display = "none";
-                                const blur =
-                                  e.currentTarget.previousElementSibling;
-                                if (blur instanceof HTMLElement) {
-                                  blur.style.display = "none";
-                                }
-                              }}
-                            />
-                          </>
-                        ) : null}
-                      </span>
+                      <ShelfCoverArt cover={cover} title={title} />
                       <span className="account-games-cover-label">{title}</span>
                     </li>
                   );

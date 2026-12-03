@@ -14,13 +14,21 @@
  * Prior values are restored when ownership turns off or the app quits.
  */
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 
 const GAME_BAR_KEY = "HKCU\\Software\\Microsoft\\GameBar";
 const NEXUS_VALUE = "UseNexusForGameBarEnabled";
 
 const STEAM_KEY = "HKCU\\Software\\Valve\\Steam";
 const STEAM_GUIDE_VALUE = "bUseXboxGuideButton";
+
+/**
+ * Long-lived PowerShell that keeps Add-Type JIT warm. First Guide used to pay
+ * a cold EnumWindows + Add-Type spawn cost → Steam painted for ~1s; later
+ * opens felt fine. Worker stdin: `DISMISS <hwnd>` / `QUIT`.
+ */
+let stealerWorker: ChildProcess | null = null;
+let stealerWorkerReady = false;
 
 export type NexusRestore = {
   /** Prior DWORD, or null if the value was absent. */
@@ -190,28 +198,46 @@ export async function restoreOsGuideSuppressors(): Promise<void> {
   ]);
 }
 
-/**
- * Best-effort: close Game Bar / Xbox Gaming Overlay windows that stole focus
- * after a Guide press. Does not uninstall packages — only posts WM_CLOSE.
- */
-export function dismissGameBarWindows(): void {
-  if (process.platform !== "win32") return;
-
-  const script = `
-$ErrorActionPreference = 'SilentlyContinue'
-Add-Type @"
+/** Combined Game Bar close + Steam BPM minimize C# (shared by worker + oneshot). */
+const STEALER_CSHARP = `
 using System;
+using System.Text;
 using System.Runtime.InteropServices;
-public static class VexisGb {
+public static class VexisStealers {
   public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc lpEnumFunc, IntPtr lParam);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lp, int max);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   const uint WM_CLOSE = 0x0010;
-  public static void CloseMatching() {
-    // Only known Game Bar / Xbox Gaming Overlay hosts — never Start,
-    // Action Center, or Widget Board (ShellExperienceHost).
+  const int SW_SHOWMINNOACTIVE = 7;
+  const int SW_HIDE = 0;
+  const int SW_RESTORE = 9;
+  const int ASFW_ANY = -1;
+  static bool LooksLikeGuideSteal(string title, int w, int h) {
+    var t = title ?? "";
+    if (t.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+    if (t.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+    if (t.IndexOf("Steam Big Picture", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+    if (w >= 640 && h >= 480) return true;
+    if (t.IndexOf("Steam", StringComparison.OrdinalIgnoreCase) >= 0 && w >= 400 && h >= 300)
+      return true;
+    return false;
+  }
+  static bool IsSteamProcess(string pn) {
+    return string.Equals(pn, "steam", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(pn, "steamwebhelper", StringComparison.OrdinalIgnoreCase);
+  }
+  public static void CloseGameBar() {
     string[] names = new string[] {
       "GameBar", "XboxGameBar", "XboxGamingOverlay", "GameBarFTServer"
     };
@@ -231,11 +257,169 @@ public static class VexisGb {
       return true;
     }, IntPtr.Zero);
   }
+  public static void MinimizeSteam(long refocusHwnd) {
+    IntPtr fg = GetForegroundWindow();
+    EnumWindows((h, _) => {
+      if (!IsWindowVisible(h) && !IsIconic(h)) return true;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      try {
+        var p = System.Diagnostics.Process.GetProcessById((int)pid);
+        var pn = p.ProcessName ?? "";
+        if (!IsSteamProcess(pn)) return true;
+        var sb = new StringBuilder(512);
+        GetWindowText(h, sb, sb.Capacity);
+        RECT r; GetWindowRect(h, out r);
+        int w = Math.Abs(r.R - r.L);
+        int ht = Math.Abs(r.B - r.T);
+        var title = sb.ToString();
+        bool steal = LooksLikeGuideSteal(title, w, ht);
+        if (!steal && h == fg) steal = true;
+        if (!steal) return true;
+        ShowWindow(h, SW_SHOWMINNOACTIVE);
+        bool bpm =
+          title.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0
+          || title.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0
+          || h == fg;
+        if (bpm) ShowWindow(h, SW_HIDE);
+      } catch { }
+      return true;
+    }, IntPtr.Zero);
+    if (refocusHwnd != 0) {
+      IntPtr overlay = new IntPtr(refocusHwnd);
+      AllowSetForegroundWindow(ASFW_ANY);
+      if (IsIconic(overlay)) ShowWindow(overlay, SW_RESTORE);
+      BringWindowToTop(overlay);
+      SetForegroundWindow(overlay);
+    }
+  }
+  public static void Dismiss(long refocusHwnd) {
+    CloseGameBar();
+    MinimizeSteam(refocusHwnd);
+  }
 }
-"@
-[VexisGb]::CloseMatching()
 `;
 
+function stealerWorkerScript(): string {
+  return `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @"
+${STEALER_CSHARP}
+"@
+[Console]::Out.WriteLine('READY')
+[Console]::Out.Flush()
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line) { break }
+  $line = $line.Trim()
+  if ($line -eq 'QUIT') { break }
+  if ($line.StartsWith('DISMISS')) {
+    $hwnd = 0L
+    $parts = $line.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)
+    if ($parts.Length -gt 1) { [void][long]::TryParse($parts[1], [ref]$hwnd) }
+    [VexisStealers]::Dismiss($hwnd)
+  }
+}
+`;
+}
+
+function clearStealerWorker(): void {
+  stealerWorkerReady = false;
+  const child = stealerWorker;
+  stealerWorker = null;
+  if (!child) return;
+  try {
+    child.stdin?.write("QUIT\n");
+  } catch {
+    /* ignore */
+  }
+  try {
+    child.kill();
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Start (or reuse) the warm stealer dismiss worker so first Guide does not
+ * pay cold PowerShell Add-Type. Safe to call repeatedly; no-op off Windows.
+ */
+export function prewarmOsGuideStealers(): void {
+  if (process.platform !== "win32") return;
+  if (stealerWorker && !stealerWorker.killed) return;
+  clearStealerWorker();
+  try {
+    const child = spawn(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        stealerWorkerScript(),
+      ],
+      {
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "ignore"],
+      },
+    );
+    stealerWorker = child;
+    stealerWorkerReady = false;
+    let buf = "";
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      buf += chunk;
+      if (buf.includes("READY")) stealerWorkerReady = true;
+    });
+    child.on("exit", () => {
+      if (stealerWorker === child) {
+        stealerWorker = null;
+        stealerWorkerReady = false;
+      }
+    });
+    child.on("error", () => {
+      if (stealerWorker === child) {
+        stealerWorker = null;
+        stealerWorkerReady = false;
+      }
+    });
+  } catch {
+    stealerWorker = null;
+    stealerWorkerReady = false;
+  }
+}
+
+/** Tear down the warm stealer worker (session exit / tests). */
+export function stopOsGuideStealersWorker(): void {
+  clearStealerWorker();
+}
+
+function dismissViaWarmWorker(refocusHwnd: string | null): boolean {
+  if (!stealerWorker || stealerWorker.killed || !stealerWorkerReady) {
+    return false;
+  }
+  const hwnd =
+    refocusHwnd && /^\d+$/.test(refocusHwnd) ? refocusHwnd : "0";
+  try {
+    stealerWorker.stdin?.write(`DISMISS ${hwnd}\n`);
+    return true;
+  } catch {
+    clearStealerWorker();
+    return false;
+  }
+}
+
+function dismissStealersOneShot(refocusHwnd: string | null): void {
+  if (process.platform !== "win32") return;
+  const hwnd =
+    refocusHwnd && /^\d+$/.test(refocusHwnd) ? refocusHwnd : "0";
+  const script = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @"
+${STEALER_CSHARP}
+"@
+[VexisStealers]::Dismiss([int64](${hwnd}))
+`;
   try {
     spawn(
       "powershell.exe",
@@ -255,6 +439,16 @@ public static class VexisGb {
 }
 
 /**
+ * Best-effort: close Game Bar / Xbox Gaming Overlay windows that stole focus
+ * after a Guide press. Does not uninstall packages — only posts WM_CLOSE.
+ */
+export function dismissGameBarWindows(): void {
+  // Prefer warm combined pass; fall back keeps Game Bar-only oneshot semantics.
+  if (dismissViaWarmWorker(null)) return;
+  dismissStealersOneShot(null);
+}
+
+/**
  * Best-effort: push Steam Big Picture / Guide-spawned Steam UI behind the
  * Vexis overlay without quitting Steam. Guide still opens BPM when Steam's
  * "Xbox button opens Big Picture" is on — we hide/minimize those windows so
@@ -268,115 +462,9 @@ public static class VexisGb {
 export function dismissSteamBigPictureWindows(opts?: {
   refocusHwnd?: string | null;
 }): void {
-  if (process.platform !== "win32") return;
-
-  const refocus =
-    opts?.refocusHwnd && /^\d+$/.test(opts.refocusHwnd)
-      ? opts.refocusHwnd
-      : "";
-
-  const script = `
-$ErrorActionPreference = 'SilentlyContinue'
-Add-Type @"
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-public static class VexisSteamBp {
-  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
-  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc lpEnumFunc, IntPtr lParam);
-  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
-  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-  [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lp, int max);
-  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
-  [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);
-  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
-  // Minimize WITHOUT activating the next window (avoids Steam flash → RA).
-  const int SW_SHOWMINNOACTIVE = 7;
-  const int SW_HIDE = 0;
-  const int SW_RESTORE = 9;
-  const int ASFW_ANY = -1;
-  static bool LooksLikeGuideSteal(string title, int w, int h) {
-    var t = title ?? "";
-    if (t.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-    if (t.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-    if (t.IndexOf("Steam Big Picture", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-    // Guide-spawned Steam UI is usually a large top-level window (incl. blank title).
-    if (w >= 640 && h >= 480) return true;
-    if (t.IndexOf("Steam", StringComparison.OrdinalIgnoreCase) >= 0 && w >= 400 && h >= 300)
-      return true;
-    return false;
-  }
-  static bool IsSteamProcess(string pn) {
-    return string.Equals(pn, "steam", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(pn, "steamwebhelper", StringComparison.OrdinalIgnoreCase);
-  }
-  public static void MinimizeMatching(long refocusHwnd) {
-    IntPtr fg = GetForegroundWindow();
-    EnumWindows((h, _) => {
-      // Include iconic? No — already minimized. Include invisible that just
-      // flashed: still catch IsWindowVisible so we act on the flash frame.
-      if (!IsWindowVisible(h) && !IsIconic(h)) return true;
-      uint pid; GetWindowThreadProcessId(h, out pid);
-      try {
-        var p = System.Diagnostics.Process.GetProcessById((int)pid);
-        var pn = p.ProcessName ?? "";
-        if (!IsSteamProcess(pn)) return true;
-        var sb = new StringBuilder(512);
-        GetWindowText(h, sb, sb.Capacity);
-        RECT r; GetWindowRect(h, out r);
-        int w = Math.Abs(r.R - r.L);
-        int ht = Math.Abs(r.B - r.T);
-        var title = sb.ToString();
-        bool steal = LooksLikeGuideSteal(title, w, ht);
-        // Always suppress whatever Steam window currently owns foreground.
-        if (!steal && h == fg) steal = true;
-        if (!steal) return true;
-        // Prefer no-activate minimize (avoids focus handoff flash).
-        ShowWindow(h, SW_SHOWMINNOACTIVE);
-        // Hide only clear Guide stealers — never the everyday Steam client.
-        bool bpm =
-          title.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0
-          || title.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0
-          || h == fg;
-        if (bpm) ShowWindow(h, SW_HIDE);
-      } catch { }
-      return true;
-    }, IntPtr.Zero);
-    if (refocusHwnd != 0) {
-      IntPtr overlay = new IntPtr(refocusHwnd);
-      // Never focus Steam — only the Vexis overlay HWND.
-      AllowSetForegroundWindow(ASFW_ANY);
-      if (IsIconic(overlay)) ShowWindow(overlay, SW_RESTORE);
-      BringWindowToTop(overlay);
-      SetForegroundWindow(overlay);
-    }
-  }
-}
-"@
-[VexisSteamBp]::MinimizeMatching([int64](${refocus || "0"}))
-`;
-
-  try {
-    spawn(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-Command",
-        script,
-      ],
-      { windowsHide: true, stdio: "ignore" },
-    );
-  } catch {
-    /* ignore */
-  }
+  const refocus = opts?.refocusHwnd ?? null;
+  if (dismissViaWarmWorker(refocus)) return;
+  dismissStealersOneShot(refocus);
 }
 
 /** Schedule a few dismiss passes — Game Bar often spawns a beat after Guide. */
@@ -403,8 +491,8 @@ export type DismissStealersOptions = {
  * fightGuideStealers call (open + onShown + XInput) froze N64 cores.
  */
 const STEALER_BURST_COALESCE_MS = 700;
-/** Shorter than pre-0.2.36 — early hits matter; long tail is the watchdog. */
-const DEFAULT_STEALER_BURST_MS = [0, 40, 120, 320, 900] as const;
+/** Front-load early hits — first Steam paint is sub-frame if worker is warm. */
+const DEFAULT_STEALER_BURST_MS = [0, 16, 48, 120, 320, 900] as const;
 
 let stealerBurstGeneration = 0;
 let lastStealerBurstAt = 0;
@@ -427,10 +515,12 @@ function resolveOverlayHwnd(
 export function dismissOsGuideStealersOnce(
   opts?: Pick<DismissStealersOptions, "overlayHwnd">,
 ): void {
-  dismissGameBarWindows();
-  dismissSteamBigPictureWindows({
-    refocusHwnd: resolveOverlayHwnd(opts?.overlayHwnd),
-  });
+  const hwnd = resolveOverlayHwnd(opts?.overlayHwnd);
+  // Single warm-worker pass (Game Bar + Steam). Avoid dual cold PS spawns.
+  if (dismissViaWarmWorker(hwnd)) return;
+  // Ensure worker is warming for the next tick even if this oneshot is cold.
+  prewarmOsGuideStealers();
+  dismissStealersOneShot(hwnd);
 }
 
 /**
@@ -474,6 +564,7 @@ export function _resetGameBarSuppressForTests(): void {
   stealerBurstGeneration = 0;
   lastStealerBurstAt = 0;
   stealerBurstTimerCount = 0;
+  clearStealerWorker();
 }
 
 /** Test helper — inspect coalesce bookkeeping. */
