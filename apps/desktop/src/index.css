@@ -3903,9 +3903,7 @@ body,
   gap: 0.35rem;
   min-width: 0;
   overflow-x: auto;
-  /* Focus ring is 7px + glow — keep full rounded outline inside the scrollport */
-  padding: 0.55rem 0.55rem;
-  margin: -0.4rem -0.2rem;
+  padding: 0.2rem 0.1rem;
   scroll-behavior: smooth;
 }
 
@@ -3934,20 +3932,29 @@ body,
   letter-spacing: 0.02em;
 }
 
+/* Active filter = solid Electric Indigo fill only (LT/RT / click; no pad ring). */
 .library-lb-tab.is-active {
-  background: color-mix(in srgb, #b84dff 28%, rgba(18, 20, 26, 0.72));
+  background: var(--medal-indigo, #6366f1);
   color: var(--console-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, #b84dff 55%, transparent);
+  box-shadow: none;
 }
 
+.library-lb-tab.is-active .library-lb-tab-count {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* Pad uses LT/RT — chips are excluded from D-pad harvest; never draw a focus ring. */
 .library-lb-tab.is-focused,
-.library-lb-tab:focus-visible {
+.library-lb-tab:focus-visible,
+.library-lb-tab.console-focusable.is-focused,
+.library-lb-tab.console-focusable:focus-visible,
+.library-lb-tabs [data-console-focus].is-focused,
+.library-lb-tabs [data-console-focus]:focus-visible {
   outline: none;
-  border-color: #b84dff;
-  box-shadow: var(--console-focus-ring);
-  /* Override global focus scale — keeps ring inside the scrollport */
-  transform: none;
-  z-index: 2;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  z-index: 1;
 }
 
 .library-sort-row {
