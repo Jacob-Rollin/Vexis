@@ -3,6 +3,7 @@ import {
   MedalBadge,
   MedalsShowcase,
   MEDAL_INDIGO,
+  MEDAL_TIER_COLORS,
   VexisAvatar,
   displayConsoleSystem,
   formatSocialError,
@@ -16,12 +17,28 @@ import {
   medalById,
   resolvePresence,
   type MedalCatalogEntry,
+  type MedalTier,
   type Profile,
+  type ProfileStatus,
   type UserGameShelfItem,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { friendAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
+
+type DisplayStatus = ProfileStatus | "away";
+
+function statusPillLabel(
+  status: DisplayStatus,
+  gameTitle: string | null,
+): string {
+  if (status === "in_game") {
+    return gameTitle ? `Playing ${gameTitle}` : "Playing";
+  }
+  if (status === "online") return "Online";
+  if (status === "away") return "Away";
+  return "Offline";
+}
 
 type LocalCoverGame = {
   id: string;
@@ -45,17 +62,52 @@ type Props = {
   onJoinGame?: (game: LocalCoverGame) => void;
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  online: "Online",
-  in_game: "In Game",
-  offline: "Offline",
-};
-
 function formatPlayHours(playSeconds: number | null): string | null {
   if (playSeconds == null || playSeconds <= 0) return null;
   const hours = playSeconds / 3600;
   if (hours < 0.1) return "<0.1h";
   return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)}h`;
+}
+
+/** 3:4 contain-over-blur — letter fallback only when no usable cover. */
+function ShelfCoverArt({
+  cover,
+  title,
+  badge,
+}: {
+  cover: string | null;
+  title: string;
+  badge?: string | null;
+}) {
+  const [failed, setFailed] = useState(false);
+  const showCover = Boolean(cover) && !failed;
+  return (
+    <span className="account-games-cover-art" aria-hidden>
+      {showCover ? (
+        <>
+          <img
+            className="account-games-cover-blur"
+            src={cover!}
+            alt=""
+            aria-hidden
+          />
+          <img
+            className="account-games-cover-contain"
+            src={cover!}
+            alt=""
+            onError={() => setFailed(true)}
+          />
+        </>
+      ) : (
+        <span className="account-games-cover-fallback">
+          {title.slice(0, 1)}
+        </span>
+      )}
+      {badge ? (
+        <span className="friend-profile-cover-badge">{badge}</span>
+      ) : null}
+    </span>
+  );
 }
 
 function normalizeTitleKey(title: string): string {
@@ -192,11 +244,17 @@ export default function FriendProfileScreen({
   const avatarSrc = friendAvatarSrc(profile?.avatar_url);
   const presence = profile
     ? resolvePresence(profile)
-    : { status: "offline" as const, current_game_title: null };
-  const presenceLabel =
-    presence.status === "in_game" && presence.current_game_title
-      ? `In Game · ${presence.current_game_title}`
-      : STATUS_LABEL[presence.status] ?? "Offline";
+    : {
+        status: "offline" as const,
+        current_game_title: null,
+        current_console: null,
+        stale: false,
+      };
+  const displayStatus: DisplayStatus = presence.status;
+  const presenceLabel = statusPillLabel(
+    displayStatus,
+    presence.current_game_title,
+  );
 
   const pinnedSlots = useMemo(() => {
     const ids = profile?.pinned_medals ?? [];
@@ -290,6 +348,8 @@ export default function FriendProfileScreen({
               name={display || "Player"}
               size="lg"
               frameId={profile?.avatar_frame}
+              status={displayStatus}
+              showStatus
               className="vx-profile-avatar account-gamer-avatar"
             />
             <div className="account-gamer-stack">
@@ -312,10 +372,13 @@ export default function FriendProfileScreen({
               </div>
               <p className="account-gamer-meta">
                 <span className="account-gamer-handle">{handle}</span>
-                <span className="account-gamer-dot" aria-hidden>
-                  ·
+                <span
+                  className={`account-gamer-status-pill status-${displayStatus}${
+                    displayStatus === "in_game" ? " is-pulse" : ""
+                  }`}
+                >
+                  {presenceLabel}
                 </span>
-                <span className="account-gamer-presence">{presenceLabel}</span>
               </p>
               {profile?.bio ? (
                 <p className="account-gamer-bio">{profile.bio}</p>
@@ -417,7 +480,18 @@ export default function FriendProfileScreen({
             <ul className="friend-profile-pinned-slots">
               {pinnedSlots.map((medal, i) =>
                 medal ? (
-                  <li key={medal.id} className="account-pinned-medal">
+                  <li
+                    key={medal.id}
+                    className="account-pinned-medal"
+                    data-tier={medal.tier}
+                    style={
+                      {
+                        "--medal-tier":
+                          MEDAL_TIER_COLORS[medal.tier as MedalTier] ??
+                          MEDAL_TIER_COLORS.standard,
+                      } as CSSProperties
+                    }
+                  >
                     <MedalBadge
                       medalId={medal.id}
                       iconName={medal.icon_name}
@@ -475,37 +549,7 @@ export default function FriendProfileScreen({
                       className="friend-profile-cover-card"
                       title={title}
                     >
-                      <span className="account-games-cover-art" aria-hidden>
-                        <span className="account-games-cover-fallback">
-                          {title.slice(0, 1)}
-                        </span>
-                        {cover ? (
-                          <>
-                            <img
-                              className="account-games-cover-blur"
-                              src={cover}
-                              alt=""
-                              aria-hidden
-                            />
-                            <img
-                              className="account-games-cover-contain"
-                              src={cover}
-                              alt=""
-                              onError={(e) => {
-                                e.currentTarget.style.display = "none";
-                                const blur =
-                                  e.currentTarget.previousElementSibling;
-                                if (blur instanceof HTMLElement) {
-                                  blur.style.display = "none";
-                                }
-                              }}
-                            />
-                          </>
-                        ) : null}
-                        <span className="friend-profile-cover-badge">
-                          {badge}
-                        </span>
-                      </span>
+                      <ShelfCoverArt cover={cover} title={title} badge={badge} />
                       <span className="account-games-cover-label">{title}</span>
                     </li>
                   );

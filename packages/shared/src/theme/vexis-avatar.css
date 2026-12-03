@@ -90,7 +90,8 @@
   }
 }
 
-/* Xbox-style presence: sit on the outer rim, outside the portrait clip. */
+/* Xbox-style presence: sit on the outer rim, outside the portrait clip.
+   Frame rings stay on avatar_frame only — status is corner dot, not a ring. */
 .vexis-avatar-status {
   position: absolute;
   right: -6%;
@@ -102,7 +103,8 @@
   max-width: 0.95rem;
   max-height: 0.95rem;
   border-radius: 999px;
-  border: 2px solid #16161d;
+  /* ring-2 ring-[#09090B] */
+  border: 2px solid #09090b;
   background: #64748b;
   box-sizing: border-box;
   z-index: 2;
@@ -110,7 +112,10 @@
 }
 
 .vexis-avatar-status.status-online {
-  background: #3dff9a;
+  background: #10b981;
+}
+.vexis-avatar-status.status-away {
+  background: #f59e0b;
 }
 .vexis-avatar-status.status-in_game {
   background: #6366f1;

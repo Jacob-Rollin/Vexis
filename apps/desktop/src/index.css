@@ -7455,6 +7455,68 @@ body,
   color: color-mix(in srgb, var(--medal-indigo, #6366f1) 75%, #fff);
 }
 
+/* Colored presence pill beside @handle (dot lives on VexisAvatar corner). */
+.account-gamer-status-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  border: 1px solid transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-gamer-status-pill.status-online {
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+.account-gamer-status-pill.status-away {
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.account-gamer-status-pill.status-in_game {
+  color: #c7d2fe;
+  background: rgba(99, 102, 241, 0.18);
+  border-color: rgba(99, 102, 241, 0.5);
+}
+
+.account-gamer-status-pill.status-offline {
+  color: #64748b;
+  background: rgba(100, 116, 139, 0.14);
+  border-color: rgba(100, 116, 139, 0.35);
+}
+
+.account-gamer-status-pill.is-pulse {
+  animation: account-status-pill-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes account-status-pill-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-gamer-status-pill.is-pulse {
+    animation: none;
+  }
+}
+
 .account-gamer-bio {
   margin: 0.15rem 0 0;
   max-width: 34rem;
@@ -8635,7 +8697,22 @@ body,
   padding: 0.7rem 0.85rem;
   border-radius: var(--console-radius-md);
   border: 1px solid color-mix(in srgb, var(--console-brand) 35%, transparent);
+  /* Tier top border: Elite #F59E0B · Enhanced #3B82F6 · Standard #94A3B8 · Apex #6366F1 */
+  border-top: 2px solid var(--medal-tier, #94a3b8);
   background: color-mix(in srgb, var(--console-brand) 10%, transparent);
+}
+
+.account-pinned-medal[data-tier="elite"] {
+  --medal-tier: #f59e0b;
+}
+.account-pinned-medal[data-tier="enhanced"] {
+  --medal-tier: #3b82f6;
+}
+.account-pinned-medal[data-tier="standard"] {
+  --medal-tier: #94a3b8;
+}
+.account-pinned-medal[data-tier="apex"] {
+  --medal-tier: #6366f1;
 }
 
 .account-pinned-title {

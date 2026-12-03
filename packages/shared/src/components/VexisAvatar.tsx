@@ -36,8 +36,8 @@ export type VexisAvatarProps = {
   /** Optional override when `src` is empty (still run through resolve). */
   fallbackSrc?: string | null;
   size?: VexisAvatarSize;
-  /** Presence status — only rendered when `showStatus`. */
-  status?: ProfileStatus | null;
+  /** Presence status — only rendered when `showStatus`. Includes UI-only `away`. */
+  status?: ProfileStatus | "away" | null;
   showStatus?: boolean;
   /**
    * Indigo glow for profile banner hero.
