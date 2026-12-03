@@ -1009,15 +1009,28 @@ html.pad-active * {
   /* Widescreen SteamGridDB hero (~1920×620) — upper-right, crisp. */
   top: 0;
   right: 0;
-  left: 28%;
+  left: 22%;
   width: auto;
-  height: min(72%, 36rem);
+  height: min(78%, 38rem);
   background-size: cover;
   background-position: center 22%;
   opacity: 0;
   transform: none;
   filter: none;
   transition: opacity 520ms var(--console-ease);
+  /* Soften left + bottom into #09090B — no hard rectangular cutoff. */
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+  mask-image:
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
 }
 
 .home-console-art.is-active {
@@ -1046,23 +1059,23 @@ html.pad-active * {
   inset: 0;
   pointer-events: none;
   background:
-    /* Left-to-right: keep title + CTAs fully legible over charcoal */
+    /* Left-to-right: keep title + CTAs fully legible; bleed art into charcoal */
     linear-gradient(
       90deg,
       #09090b 0%,
-      rgba(9, 9, 11, 0.96) 18%,
-      rgba(9, 9, 11, 0.72) 36%,
-      rgba(9, 9, 11, 0.28) 58%,
-      rgba(9, 9, 11, 0.08) 78%,
+      rgba(9, 9, 11, 0.97) 16%,
+      rgba(9, 9, 11, 0.78) 32%,
+      rgba(9, 9, 11, 0.35) 48%,
+      rgba(9, 9, 11, 0.1) 68%,
       transparent 100%
     ),
-    /* Top-to-bottom: settle art into Jump Back In charcoal */
+    /* Top-to-bottom: settle art into Jump Back In charcoal (no hard shelf) */
     linear-gradient(
       180deg,
-      rgba(9, 9, 11, 0.08) 0%,
-      rgba(9, 9, 11, 0.12) 32%,
-      rgba(9, 9, 11, 0.55) 62%,
-      rgba(9, 9, 11, 0.92) 82%,
+      rgba(9, 9, 11, 0.05) 0%,
+      rgba(9, 9, 11, 0.1) 28%,
+      rgba(9, 9, 11, 0.45) 55%,
+      rgba(9, 9, 11, 0.88) 78%,
       #09090b 100%
     );
 }
