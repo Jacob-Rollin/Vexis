@@ -371,9 +371,13 @@ export default function StoreGameDetailScreen({
               </div>
             ) : busy || status?.trim() || installed ? (
               <p className="game-detail-ready" aria-live="polite">
-                {busy || status?.trim()
-                  ? status?.trim() || "Starting…"
-                  : `${systemLabel} • Ready to Launch`}
+                {(() => {
+                  const raw = status?.trim() || "";
+                  const isLaunchSpam = /^launched\b/i.test(raw);
+                  if (busy && (!raw || isLaunchSpam)) return "Starting…";
+                  if (raw && !isLaunchSpam) return raw;
+                  return `${systemLabel} • Ready to Launch`;
+                })()}
               </p>
             ) : null}
           </div>

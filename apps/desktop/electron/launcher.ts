@@ -45,7 +45,10 @@ import {
   listStateSlots,
   type StateSlotInfo,
 } from "./user-save-paths";
-import { forceKillEmulatorTree } from "./emulator-kill";
+import {
+  forceKillEmulatorTree,
+  forceKillRetroArchByImage,
+} from "./emulator-kill";
 
 export { expandArgs, formatArgvForDisplay } from "./launch-argv";
 export {
@@ -404,35 +407,55 @@ function attachExitTracking(launch: ActiveLaunch): void {
 
 /**
  * Force-quit the running emulator (Close game / Guide / Quit app).
- * Always hard-kills the process tree — soft close alone is insufficient.
+ * Always hard-kills RetroArch by PID + image name — even when tracking was
+ * lost (activeLaunch null). Soft close alone leaves RA in the taskbar with
+ * sticky Now Playing + a dead shell pad.
  */
 export async function quitActiveEmulator(
   reason: "quit" | "guide" = "quit",
 ): Promise<boolean> {
   const launch = activeLaunch;
-  if (!launch) return false;
-  launch.quitReason = reason;
 
-  const { pid } = launch;
-  try {
-    await forceKillEmulatorTree({
-      pid: launch.pid,
-      child: launch.child,
-      exeName: launch.exeName,
-    });
-  } catch {
+  if (launch) {
+    launch.quitReason = reason;
+    const { pid } = launch;
     try {
-      launch.child.kill();
+      await forceKillEmulatorTree({
+        pid: launch.pid,
+        child: launch.child,
+        exeName: launch.exeName,
+      });
     } catch {
-      /* ignore */
+      try {
+        launch.child.kill();
+      } catch {
+        /* ignore */
+      }
+      await forceKillRetroArchByImage().catch(() => undefined);
     }
+
+    // Detached children often skip the ChildProcess "exit" event after taskkill.
+    // Emit exited once the tree is dead (or after best-effort kill).
+    if (activeLaunch?.pid === pid) {
+      clearActive(reason, null);
+    }
+    return true;
   }
 
-  // Detached children often skip the ChildProcess "exit" event after taskkill.
-  // Emit exited once the tree is dead (or after best-effort kill).
-  if (activeLaunch?.pid === pid) {
-    clearActive(reason, null);
+  // Tracking lost / false exit — still nuke RA and tell the renderer to
+  // clear Now Playing + reclaim the pad.
+  try {
+    await forceKillRetroArchByImage();
+  } catch {
+    /* ignore */
   }
+  emit({
+    type: "exited",
+    gameId: "",
+    title: "game",
+    code: null,
+    reason,
+  });
   return true;
 }
 

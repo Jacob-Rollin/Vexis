@@ -2294,8 +2294,8 @@ export default function ConsoleShell({
         setLaunchStatus("Launcher unavailable outside Electron.");
         return;
       }
-      setLaunchStatus(result.message);
       if (result.needsSetup) {
+        setLaunchStatus(result.message);
         setSystemOpen(false);
         setWizardOpen(true);
         return;
@@ -2303,6 +2303,7 @@ export default function ConsoleShell({
       if (result.needsCore) {
         // Soft failure: stay on the game — Play again retries download.
         // Never dump into RetroArch core picker / Settings / About.
+        setLaunchStatus(result.message);
         setSystemOpen(false);
         setSelected(game);
         setCoreProgress(null);
@@ -2321,10 +2322,14 @@ export default function ConsoleShell({
 
       // Never set Now Playing / in_game presence if spawn failed or exited immediately.
       if (!result.ok) {
+        setLaunchStatus(result.message);
         setSystemOpen(false);
         setSelected(result.game ?? game);
         return;
       }
+
+      // Success — keep Game Details clean (no "LAUNCHED FULLSCREEN WITH … CORE …").
+      setLaunchStatus(null);
 
       // Weekly bounty launch hooks + play streak bump.
       trackBountyGameLaunch(session.user.$id, {
@@ -2453,11 +2458,12 @@ export default function ConsoleShell({
     setBusy(true);
     try {
       setExitTip(null);
-      // Always hard-quit — emulatorRunning can desync while RetroArch still lives.
-      await window.retroConsole?.emulator?.quit("quit");
+      // Clear local chrome first — never wait on kill/cloud for sticky NP.
       setEmulatorRunning(false);
       closeSystemMenu();
       await clearPresence({ hint: "Game closed · back in Vexis" });
+      // Always hard-quit — tracking can be null while RetroArch still lives.
+      await window.retroConsole?.emulator?.quit("quit");
       try {
         void navigator.getGamepads?.();
       } catch {
