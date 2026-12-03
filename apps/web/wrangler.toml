@@ -21,14 +21,8 @@
 #   binding = "METADATA_CACHE"
 #   id = "<kv_namespace_id>"
 #
-# D1 leaderboard snapshots (create once, then uncomment + paste database_id):
-#   cd apps/web && npx wrangler d1 create vexis-db --config wrangler.toml
-#   npx wrangler d1 migrations apply vexis-db --remote --config wrangler.toml
-#   [[d1_databases]]
-#   binding = "vexis-db"
-#   database_name = "vexis-db"
-#   database_id = "<paste_id_from_create>"
-#   migrations_dir = "migrations"
+# D1 leaderboard snapshots (bound; apply migrations once if not yet applied):
+#   cd apps/web && npx wrangler d1 migrations apply vexis-db --remote --config wrangler.toml
 #
 # Env (Build only): NODE_VERSION=20, NEXT_PUBLIC_APPWRITE_* — never APPWRITE_API_KEY
 # or RA/SGDB keys in Build variables.
@@ -56,13 +50,12 @@ html_handling = "none"
 not_found_handling = "404-page"
 run_worker_first = ["/api/*"]
 
-# Leaderboard snapshot refresh (~10m). No-ops until `vexis-db` + APPWRITE_API_KEY.
+# Leaderboard snapshot refresh (~10m). No-ops until APPWRITE_API_KEY is set.
 [triggers]
 crons = ["*/10 * * * *"]
 
-# Uncomment after `wrangler d1 create vexis-db` (binding name must stay `vexis-db`):
-# [[d1_databases]]
-# binding = "vexis-db"
-# database_name = "vexis-db"
-# database_id = "<paste_id_from_create>"
-# migrations_dir = "migrations"
+[[d1_databases]]
+binding = "vexis-db"
+database_name = "vexis-db"
+database_id = "d909ade9-c898-440b-aa7c-8552e728d8a4"
+migrations_dir = "migrations"
