@@ -5,15 +5,17 @@ import {
   MEDAL_INDIGO,
   MEDAL_TIER_COLORS,
   VexisAvatar,
+  computeSyncLevel,
   displayConsoleSystem,
   formatSocialError,
   gameDisplayTitle,
-  httpsArtUrl,
   getProgressSnapshot,
+  httpsArtUrl,
   listMedalsCatalog,
   listProfilesByIds,
   listUserGameShelf,
   listUserMedals,
+  listUserTrophies,
   medalById,
   resolvePresence,
   type MedalCatalogEntry,
@@ -21,6 +23,7 @@ import {
   type Profile,
   type ProfileStatus,
   type UserGameShelfItem,
+  type UserTrophy,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { friendAvatarSrc } from "../lib/avatars";
@@ -162,16 +165,19 @@ export default function FriendProfileScreen({
   onJoinGame,
 }: Props) {
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [viewerProfile, setViewerProfile] = useState<Profile | null>(null);
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
   const [viewerUnlockedIds, setViewerUnlockedIds] = useState<Set<string>>(
     () => new Set(),
   );
   const [shelfGames, setShelfGames] = useState<UserGameShelfItem[]>([]);
+  const [trophies, setTrophies] = useState<UserTrophy[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [inviteBusy, setInviteBusy] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -185,38 +191,101 @@ export default function FriendProfileScreen({
       setLoading(true);
       setError(null);
       try {
-        const list = await listProfilesByIds(clients, [peerUserId]);
-        const found = list[0] ?? null;
+        // Card select includes pinned_medals / bio / signature (friends rail omits them).
+        const list = await listProfilesByIds(
+          clients,
+          [peerUserId, viewerUserId],
+          { select: "card" },
+        );
+        const found =
+          list.find(
+            (p) => p.id === peerUserId || p.user_id === peerUserId,
+          ) ??
+          list[0] ??
+          null;
+        const viewerFound =
+          list.find(
+            (p) => p.id === viewerUserId || p.user_id === viewerUserId,
+          ) ?? null;
         if (!cancelled) {
           setProfile(found);
+          setViewerProfile(viewerFound);
           if (!found) setError("Profile not found.");
         }
         if (!found) return;
 
         // Viewer medals: prefer shared progress store (already loaded at boot).
+        // Never use the signed-in progress store for the peer's unlock set.
         const progress = getProgressSnapshot();
         const viewerFromStore =
           progress?.userId === viewerUserId
             ? progress.unlockedIds
             : null;
-        const [cat, owned, viewerOwned, shelf] = await Promise.all([
-          listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
-          listUserMedals(clients, peerUserId).catch(() => []),
-          viewerFromStore
-            ? Promise.resolve(null)
-            : listUserMedals(clients, viewerUserId).catch(() => []),
-          listUserGameShelf(clients, peerUserId, 24).catch(
-            () => [] as UserGameShelfItem[],
-          ),
-        ]);
+        const [cat, ownedRaw, viewerOwned, shelf, trophyRaw] =
+          await Promise.all([
+            listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
+            listUserMedals(clients, peerUserId).catch(() => []),
+            viewerFromStore
+              ? Promise.resolve(null)
+              : listUserMedals(clients, viewerUserId).catch(() => []),
+            listUserGameShelf(clients, peerUserId, 24).catch(
+              () => [] as UserGameShelfItem[],
+            ),
+            listUserTrophies(clients, peerUserId).catch(
+              () => [] as UserTrophy[],
+            ),
+          ]);
         if (cancelled) return;
-        setCatalog(cat);
-        setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
+        const owned = ownedRaw.filter((m) => m.user_id === peerUserId);
+        const peerTrophies = trophyRaw.filter((t) => t.user_id === peerUserId);
+        const unlocked = new Set(owned.map((m) => m.medal_id));
+        // Synthesize RA stubs from peer trophies/unlocks — never Jacob's cache.
+        const byId = new Map<string, MedalCatalogEntry>();
+        for (const m of cat) {
+          if (m?.id) byId.set(m.id, m);
+        }
+        for (const t of peerTrophies) {
+          if (t.ra_achievement_id == null) continue;
+          const id = `ra-${t.ra_achievement_id}`;
+          if (byId.has(id)) continue;
+          byId.set(id, {
+            id,
+            unlock_type: "game",
+            game_id: t.game_id,
+            title: t.title || `Achievement ${t.ra_achievement_id}`,
+            description: t.description || "RetroAchievements hardcore unlock",
+            tier: "standard",
+            vx_value: t.points || 0,
+            icon_name: "ra",
+            is_secret: false,
+          });
+        }
+        for (const id of unlocked) {
+          if (byId.has(id) || !/^ra-\d+$/.test(id)) continue;
+          byId.set(id, {
+            id,
+            unlock_type: "game",
+            game_id: null,
+            title: `Achievement ${id.slice(3)}`,
+            description: "RetroAchievements hardcore unlock",
+            tier: "standard",
+            vx_value: 0,
+            icon_name: "ra",
+            is_secret: false,
+          });
+        }
+        setCatalog(Array.from(byId.values()));
+        setUnlockedIds(unlocked);
         setViewerUnlockedIds(
           viewerFromStore ??
-            new Set((viewerOwned ?? []).map((m) => m.medal_id)),
+            new Set(
+              (viewerOwned ?? [])
+                .filter((m) => m.user_id === viewerUserId)
+                .map((m) => m.medal_id),
+            ),
         );
         setShelfGames(shelf);
+        setTrophies(peerTrophies);
       } catch (err) {
         if (!cancelled) {
           setError(formatSocialError(err));
@@ -261,7 +330,24 @@ export default function FriendProfileScreen({
     return [0, 1, 2].map((i) => {
       const id = ids[i];
       if (!id) return null;
-      return medalById(id) ?? catalog.find((c) => c.id === id) ?? null;
+      const known =
+        medalById(id) ?? catalog.find((c) => c.id === id) ?? null;
+      if (known) return known;
+      // Pin id present but not in viewer catalog yet — still show the slot.
+      const stub: MedalCatalogEntry = {
+        id,
+        unlock_type: /^ra-\d+$/.test(id) ? "game" : "system",
+        game_id: null,
+        title: /^ra-\d+$/.test(id)
+          ? `Achievement ${id.slice(3)}`
+          : id.replace(/^sys_/, "").replace(/_/g, " "),
+        description: "",
+        tier: "standard",
+        vx_value: 0,
+        icon_name: /^ra-\d+$/.test(id) ? "ra" : "medal",
+        is_secret: false,
+      };
+      return stub;
     });
   }, [profile?.pinned_medals, catalog]);
 
@@ -272,6 +358,31 @@ export default function FriendProfileScreen({
         .slice(0, 8),
     [shelfGames],
   );
+
+  const medalImageById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const t of trophies) {
+      if (t.ra_achievement_id == null || !t.badge_url) continue;
+      map[`ra-${t.ra_achievement_id}`] = t.badge_url;
+    }
+    return map;
+  }, [trophies]);
+
+  const medalCoverById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const t of trophies) {
+      if (t.ra_achievement_id == null || !t.game_id) continue;
+      const shelf = shelfGames.find((g) => g.id === t.game_id);
+      const cover = shelf
+        ? resolveShelfCover(shelf, localGames)
+        : httpsArtUrl(
+            localGames.find((lg) => lg.id === t.game_id)?.coverRemoteUrl ||
+              localGames.find((lg) => lg.id === t.game_id)?.coverArtUrl,
+          );
+      if (cover) map[`ra-${t.ra_achievement_id}`] = cover;
+    }
+    return map;
+  }, [trophies, shelfGames, localGames]);
 
   const vxScore = profile?.vx_score ?? 0;
   const syncLevel = profile?.sync_level ?? 1;
@@ -334,11 +445,18 @@ export default function FriendProfileScreen({
       <div className="account-profile-hub friend-profile-hub">
         <div className="account-profile-hub-left">
           <header
-            className={`account-gamer-identity${profile?.signature_game_cover ? " has-signature" : ""}`}
+            className={`account-gamer-identity${
+              httpsArtUrl(profile?.signature_game_cover) ||
+              profile?.signature_game_title
+                ? " has-signature"
+                : ""
+            }`}
             style={
-              profile?.signature_game_cover
+              httpsArtUrl(profile?.signature_game_cover)
                 ? ({
-                    "--vx-signature-cover": `url(${JSON.stringify(profile.signature_game_cover)})`,
+                    "--vx-signature-cover": `url(${JSON.stringify(
+                      httpsArtUrl(profile?.signature_game_cover),
+                    )})`,
                   } as CSSProperties)
                 : undefined
             }
@@ -380,6 +498,11 @@ export default function FriendProfileScreen({
                   {presenceLabel}
                 </span>
               </p>
+              {profile?.signature_game_title ? (
+                <p className="account-gamer-signature" title="Signature game">
+                  Signature · {profile.signature_game_title}
+                </p>
+              ) : null}
               {profile?.bio ? (
                 <p className="account-gamer-bio">{profile.bio}</p>
               ) : !loading && profile ? (
@@ -448,6 +571,14 @@ export default function FriendProfileScreen({
             <button
               type="button"
               className="account-profile-action"
+              data-console-focus="friend-profile-compare"
+              onClick={() => setCompareOpen(true)}
+            >
+              Compare
+            </button>
+            <button
+              type="button"
+              className="account-profile-action"
               data-console-focus="friend-profile-back"
               onClick={onBack}
             >
@@ -497,6 +628,8 @@ export default function FriendProfileScreen({
                       iconName={medal.icon_name}
                       tier={medal.tier}
                       size={22}
+                      imageSrc={medalImageById[medal.id]}
+                      fallbackImageSrc={medalCoverById[medal.id]}
                     />
                     <div>
                       <p className="account-pinned-title">{medal.title}</p>
@@ -567,6 +700,8 @@ export default function FriendProfileScreen({
             unlockedIds={unlockedIds}
             alsoOwnedIds={viewerUnlockedIds}
             initialFilter="unlocked"
+            imageByMedalId={medalImageById}
+            coverByMedalId={medalCoverById}
           />
         </div>
       ) : !loading && profile ? (
@@ -576,6 +711,76 @@ export default function FriendProfileScreen({
           </h2>
           <p className="text-sm text-console-muted">No medals unlocked yet.</p>
         </section>
+      ) : null}
+
+      {compareOpen && profile ? (
+        <div
+          className="friend-profile-compare-backdrop"
+          role="presentation"
+          onClick={() => setCompareOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Compare profiles"
+            className="friend-profile-compare-modal"
+            data-console-focus="friend-profile-compare-modal"
+            tabIndex={0}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="friend-profile-compare-head">
+              <h2>Head-to-head</h2>
+              <button
+                type="button"
+                className="account-profile-action"
+                data-console-focus="friend-profile-compare-close"
+                onClick={() => setCompareOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+            <p className="friend-profile-compare-hint">
+              Quick VX / Sync / Medals compare.
+            </p>
+            <table className="friend-profile-compare-table">
+              <thead>
+                <tr>
+                  <th>Stat</th>
+                  <th>You</th>
+                  <th>{display}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Total VX</td>
+                  <td>{viewerProfile?.vx_score ?? 0}</td>
+                  <td>{profile.vx_score ?? 0}</td>
+                </tr>
+                <tr>
+                  <td>Sync Level</td>
+                  <td>
+                    {viewerProfile?.sync_level ??
+                      computeSyncLevel(viewerProfile?.vx_score ?? 0)}
+                  </td>
+                  <td>
+                    {profile.sync_level ??
+                      computeSyncLevel(profile.vx_score ?? 0)}
+                  </td>
+                </tr>
+                <tr>
+                  <td>Medals</td>
+                  <td>{viewerUnlockedIds.size}</td>
+                  <td>{unlockedIds.size}</td>
+                </tr>
+                <tr>
+                  <td>Play streak</td>
+                  <td>{viewerProfile?.play_streak_days ?? 0}</td>
+                  <td>{profile.play_streak_days ?? 0}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : null}
     </div>
   );

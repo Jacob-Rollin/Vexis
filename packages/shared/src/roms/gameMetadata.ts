@@ -156,6 +156,100 @@ export function normalizeMediaUrls(
   return out;
 }
 
+/** Collapse Libretro regional near-dupes for gallery rails. */
+function galleryDedupeKey(url: string): string {
+  try {
+    const u = new URL(url);
+    const file = decodeURIComponent(u.pathname.split("/").pop() || "");
+    const stem = file
+      .replace(/\.(png|jpe?g|webp|gif)$/i, "")
+      .replace(
+        /\s*\((?:USA|Europe|Japan|World|En|Fr|De|Es|It|Nl|Pt|Ru|Ko|Zh)[^)]*\)/gi,
+        "",
+      )
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    if (/Named_(Snaps|Titles|Boxarts)/i.test(u.pathname) && stem) {
+      const kind = /Named_Titles/i.test(u.pathname)
+        ? "titles"
+        : /Named_Boxarts/i.test(u.pathname)
+          ? "box"
+          : "snaps";
+      return `lr:${kind}:${stem}`;
+    }
+    return u.href.toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
+}
+
+/**
+ * Game Details gallery: Title first, then Gameplay, then extras.
+ * Uses banner/title hints + Named_Titles / Named_Snaps when present.
+ */
+export function orderGameDetailShots(
+  urls: ReadonlyArray<string | null | undefined> | null | undefined,
+  titleHints: ReadonlyArray<string | null | undefined> = [],
+  limit = 8,
+): {
+  ordered: string[];
+  feature: string[];
+  rail: string[];
+  titleUrl: string | null;
+  gameplayUrl: string | null;
+} {
+  const raw = normalizeMediaUrls(urls, limit * 2);
+  const shots: string[] = [];
+  const seenKeys = new Set<string>();
+  for (const u of raw) {
+    const key = galleryDedupeKey(u);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    shots.push(u);
+    if (shots.length >= limit) break;
+  }
+
+  const hints = new Set<string>();
+  for (const h of titleHints) {
+    const healed = httpsArtUrl(h);
+    if (healed) hints.add(healed);
+  }
+
+  let titleUrl: string | null = null;
+  for (const u of shots) {
+    if (hints.has(u) || /Named_Titles/i.test(u)) {
+      titleUrl = u;
+      break;
+    }
+  }
+  let gameplayUrl: string | null = null;
+  for (const u of shots) {
+    if (u === titleUrl) continue;
+    if (/Named_Snaps/i.test(u)) {
+      gameplayUrl = u;
+      break;
+    }
+  }
+  for (const u of shots) {
+    if (!titleUrl) titleUrl = u;
+    else if (!gameplayUrl && u !== titleUrl) gameplayUrl = u;
+  }
+
+  const used = new Set<string>();
+  if (titleUrl) used.add(titleUrl);
+  if (gameplayUrl) used.add(gameplayUrl);
+  const rail = shots.filter((u) => !used.has(u));
+  const feature = [titleUrl, gameplayUrl].filter(Boolean) as string[];
+  return {
+    ordered: [...feature, ...rail],
+    feature,
+    rail,
+    titleUrl,
+    gameplayUrl,
+  };
+}
+
 /** @deprecated Prefer {@link raMediaUrl}; kept for call-site clarity. */
 export function raSiteUrl(path: string | undefined | null): string | null {
   const healed = raMediaUrl(path);

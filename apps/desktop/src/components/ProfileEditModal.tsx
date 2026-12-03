@@ -29,6 +29,8 @@ type LocalGame = {
   id: string;
   title: string;
   coverArtUrl: string | null;
+  /** Public https cover — preferred for peer-visible signature backdrops. */
+  coverRemoteUrl?: string | null;
   consoleSystem?: string;
 };
 
@@ -242,7 +244,14 @@ export default function ProfileEditModal({
       return;
     }
     setSigTitle(game.title);
-    setSigCover(game.coverArtUrl || "");
+    // Prefer a public https cover so other players see the same backdrop.
+    const remote =
+      (typeof game.coverRemoteUrl === "string" && game.coverRemoteUrl.trim()) ||
+      (typeof game.coverArtUrl === "string" &&
+      /^https?:\/\//i.test(game.coverArtUrl.trim())
+        ? game.coverArtUrl.trim()
+        : "");
+    setSigCover(remote || game.coverArtUrl || "");
     playUiSfx("confirm");
   }
 

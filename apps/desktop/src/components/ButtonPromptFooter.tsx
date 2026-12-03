@@ -129,6 +129,7 @@ function promptsForScreen(
         ],
       };
     case "library":
+      // Filters = LT/RT only; X = Sort By; Y falls through to Menu (left).
       return {
         left: [
           menu,
@@ -136,8 +137,7 @@ function promptsForScreen(
           { glyph: keys.triggers, label: "Filter" },
         ],
         right: [
-          { glyph: keys.faceWest, label: "Filter" },
-          { glyph: keys.faceNorth, label: "Sort by" },
+          { glyph: keys.faceWest, label: "Sort by" },
           { glyph: keys.confirm, label: "Confirm" },
           { glyph: keys.back, label: "Back" },
         ],
@@ -184,7 +184,7 @@ function promptsForScreen(
         ],
       };
     case "chat":
-      // Living-room chat: A Type · Y / Select Quick Chat · X Invite · B Back
+      // Living-room chat: A Type · Y Quick Chat · Select Scroll · X Invite · B Back
       return {
         left: [
           menu,
@@ -194,6 +194,7 @@ function promptsForScreen(
         right: [
           { glyph: keys.confirm, label: "Type" },
           { glyph: keys.faceNorth, label: "Quick Chat" },
+          { glyph: "Select", label: "Scroll" },
           { glyph: keys.faceWest, label: "Invite" },
           { glyph: keys.back, label: "Back" },
         ],

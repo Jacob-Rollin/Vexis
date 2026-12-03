@@ -79,6 +79,7 @@ import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
 import MedalRuntime, {
   type MedalCelebrateOpts,
 } from "./components/MedalRuntime";
+import ChatToast from "./components/ChatToast";
 import NowPlayingOverlay from "./components/NowPlayingOverlay";
 import OnScreenKeyboard, {
   isOskField,
@@ -972,6 +973,15 @@ export default function ConsoleShell({
     void notifications.refresh();
   }, [notifications.refresh]);
 
+  // Active DM thread — swallow toast for that peer (badge still bumps).
+  useEffect(() => {
+    const toast = notifications.chatToast;
+    if (!toast?.fromUserId || !chatPeer?.id) return;
+    if (toast.fromUserId === chatPeer.id) {
+      notifications.dismissChatToast();
+    }
+  }, [notifications.chatToast, notifications.dismissChatToast, chatPeer?.id]);
+
   const openChat = useCallback((peerUserId: string, label: string) => {
     setChatPeer({ id: peerUserId, label });
     setFriendsLeaveOff({
@@ -1399,6 +1409,11 @@ export default function ConsoleShell({
     setMenuOpen(false);
     setGuideMenuOpen(false);
     setPeerProfile(null);
+    // Leaving via primary tabs must not restore Friend Profile on next Friends visit.
+    setFriendsLeaveOff((prev) =>
+      prev.profileOpen ? { ...prev, profileOpen: false } : prev,
+    );
+    setFriendsFocusCtx("list");
     setFriendsPanelOpen(id === "friends");
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
@@ -1629,6 +1644,7 @@ export default function ConsoleShell({
 
   const friendsPageActive =
     (nav === "friends" || friendsPanelOpen) &&
+    !peerProfile &&
     !selected &&
     !selectedStoreEntry &&
     !systemOpen &&
@@ -1707,6 +1723,8 @@ export default function ConsoleShell({
     return () => window.clearTimeout(t);
   }, [oskTarget]);
 
+  // Friend Profile + Own Profile keep LB/RB live even if Friends options/
+  // quickchat ctx was left stale (would otherwise eat shoulders).
   const primaryTabsActive =
     !oskTarget &&
     !systemOpen &&
@@ -1715,8 +1733,9 @@ export default function ConsoleShell({
     !menuOpen &&
     !wizardOpen &&
     !portalPadLock &&
-    friendsFocusCtx !== "options" &&
-    friendsFocusCtx !== "quickchat";
+    (Boolean(peerProfile) ||
+      nav === "account" ||
+      (friendsFocusCtx !== "options" && friendsFocusCtx !== "quickchat"));
 
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
@@ -1789,17 +1808,17 @@ export default function ConsoleShell({
         enterSettingsContentPane();
         return false;
       }
-      // Friends list: A opens Options popup (not enter chat). Hover/focus
-      // already filled the right pane; click would also open Options.
+      // Friends list: A opens Options via the row click (previewFriend + menu).
+      // Do not suppress click / bump optionsRequestKey alone — that races
+      // selectedPeer and feels like a no-op on the first press.
       if (
         friendsPageActive &&
         friendsPanelTab === "friends" &&
         friendsFocusCtx === "list" &&
         t.id.startsWith("friends-row-")
       ) {
-        setFriendsOptionsKey((n) => n + 1);
         setHint("Options");
-        return false;
+        return;
       }
       setHint(`Selected ${t.id}`);
     },
@@ -1924,7 +1943,23 @@ export default function ConsoleShell({
         direction === "up" &&
         (from.id === "friends-chat-compose" || from.id === "friends-chat-send")
       ) {
-        return "friends-chat-messages";
+        // Skip the message log — Up from the chat box lands on header actions
+        // (Start Voice / Invite / View Profile). Select focuses the log to scroll.
+        if (from.id === "friends-chat-send") {
+          return "friends-chat-view-profile";
+        }
+        return "friends-chat-start-voice";
+      }
+      if (
+        direction === "down" &&
+        (from.id === "friends-chat-start-voice" ||
+          from.id === "friends-chat-invite-header" ||
+          from.id === "friends-chat-view-profile")
+      ) {
+        if (from.id === "friends-chat-view-profile") {
+          return "friends-chat-send";
+        }
+        return "friends-chat-compose";
       }
     },
     onBack: () => {
@@ -1938,6 +1973,14 @@ export default function ConsoleShell({
       }
       if (guideMenuOpen) {
         closeGuideMenu();
+        return;
+      }
+      // Friend profile owns B before Friends overlays — one press returns to list.
+      // (Opening Profile from Options left friendsFocusCtx="options" after unmount,
+      // so the overlay dismiss branch used to steal the first B.)
+      if (peerProfile) {
+        closePeerProfile();
+        setFriendsFocusCtx("list");
         return;
       }
       // Options / Quick Chat: B closes overlay only — stay on Friends (LB/RB stay live).
@@ -2012,11 +2055,6 @@ export default function ConsoleShell({
         setHint("Back");
         return;
       }
-      // Friend profile: B returns to Friends list (not Home).
-      if (peerProfile) {
-        closePeerProfile();
-        return;
-      }
       if (nav === "chat") {
         openFriendsPanel("friends");
         return;
@@ -2026,7 +2064,10 @@ export default function ConsoleShell({
         return;
       }
       if (nav === "account") {
-        setNav("home");
+        // Mirror Friend Profile B: clear sticky Friends overlay ctx so the
+        // next page's LB/RB aren't eaten after leaving Own Profile.
+        setFriendsFocusCtx("list");
+        goNav("home");
         setHint("Home");
         return;
       }
@@ -2170,8 +2211,19 @@ export default function ConsoleShell({
           return;
         }
       }
+      // Library: X = Sort By (filters stay LT/RT only).
       if (libraryActive) {
-        cycleLibraryFilters(1);
+        const next = nextLibrarySort(librarySortMode);
+        setLibrarySortMode(next);
+        setHint(
+          `Sort · ${
+            next === "title"
+              ? "Title A-Z"
+              : next === "recent"
+                ? "Recently Played"
+                : "Console System"
+          }`,
+        );
         return;
       }
       // Store: X = Quick Install (stay on grid) — not Open Page.
@@ -2198,26 +2250,14 @@ export default function ConsoleShell({
         el.click();
       }
     },
-    // Library Sort owns Y. Friends chat: Y toggles Quick Chat radial.
+    // Library Y = Guide/Menu like other pages (Sort moved to X).
+    // Friends chat: Y toggles Quick Chat radial.
     // Elsewhere leave undefined so Y / △ falls through to Guide (Menu).
-    onFaceNorth: libraryActive
-      ? () => {
-          const next = nextLibrarySort(librarySortMode);
-          setLibrarySortMode(next);
-          setHint(
-            `Sort · ${
-              next === "title"
-                ? "Title A-Z"
-                : next === "recent"
-                  ? "Recently Played"
-                  : "Console System"
-            }`,
-          );
-        }
-      : friendsPageActive && friendsFocusCtx === "chat"
+    onFaceNorth:
+      friendsPageActive && friendsFocusCtx === "chat"
         ? () => {
             setFriendsQuickChatKey((n) => n + 1);
-            setHint("Quick Chat · Y / Select · B close");
+            setHint("Quick Chat · Y · B close");
           }
         : undefined,
   });
@@ -2642,6 +2682,18 @@ export default function ConsoleShell({
           });
         }}
       />
+      {notifications.chatToast &&
+      notifications.chatToast.fromUserId !== chatPeer?.id ? (
+        <div className="medal-toast-host" data-toast="chat">
+          <ChatToast
+            toast={notifications.chatToast}
+            onDismiss={notifications.dismissChatToast}
+            onOpen={openChat}
+            durationMs={6000}
+            muted={uiMuted}
+          />
+        </div>
+      ) : null}
       <header className="console-topbar">
         <div className="console-topbar-left">
           <div className="console-profile-wrap">
@@ -2747,8 +2799,10 @@ export default function ConsoleShell({
               friendsPageActive && friendsPanelTab === "notifications"
             }
             onClick={() => {
+              // Already on Notifications — stay put (A/Select on the bell must
+              // not close Friends and dump the user on Home).
               if (friendsPageActive && friendsPanelTab === "notifications") {
-                closeFriendsPanel();
+                setHint("Notifications");
                 return;
               }
               openFriendsPanel("notifications");
@@ -2929,6 +2983,10 @@ export default function ConsoleShell({
                   id: peerUserId,
                   label: labelText,
                 });
+                // Clear Options/Quick Chat pad ctx — panel unmounts and would
+                // otherwise leave shoulders/B stuck on overlay handlers.
+                setFriendsFocusCtx("list");
+                setFriendsOverlayDismissKey((n) => n + 1);
                 setFriendsLeaveOff((prev) => ({
                   peer: {
                     id: peerUserId,

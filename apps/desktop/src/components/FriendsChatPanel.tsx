@@ -377,19 +377,7 @@ export default function FriendsChatPanel({
     });
   }, [rows, selectedPeer]);
 
-  // Shell Start / Options → open friend options only on a *new* Start press.
-  // Do NOT re-open when LT/RT returns to the Friends sub-tab, focus restores,
-  // or selectedPeer is still set from an earlier A confirm.
-  const lastOptionsKeyRef = useRef(0);
-  useEffect(() => {
-    if (!open || !optionsRequestKey) return;
-    if (optionsRequestKey === lastOptionsKeyRef.current) return;
-    lastOptionsKeyRef.current = optionsRequestKey;
-    if (!selectedPeer || tab !== "friends") return;
-    setOptionsOpen(true);
-  }, [optionsRequestKey, open, selectedPeer, tab]);
-
-  // Shell Y → toggle Quick Chat radial (same as Select press; no hold).
+  // Shell Y → toggle Quick Chat radial (Select focuses the message log instead).
   const lastQuickChatKeyRef = useRef(0);
   useEffect(() => {
     if (!open || !quickChatRequestKey) return;
@@ -557,8 +545,8 @@ export default function FriendsChatPanel({
     return () => window.cancelAnimationFrame(id);
   }, [messages, selectedPeer, scrollChatToBottom]);
 
-  // Select/View press (buttons[8]) while chat focused → toggle Quick Chat.
-  // Skip while already open — radial owns Select/Y/B for close / send.
+  // Select/View (buttons[8]) while chat focused → focus message log so
+  // D-pad scrolls history (same as Guide overlay). Y still opens Quick Chat.
   useEffect(() => {
     if (!open || !selectedPeer || !chatFocused || optionsOpen || quickChatOpen) {
       return;
@@ -568,17 +556,22 @@ export default function FriendsChatPanel({
     const tick = () => {
       const pads = navigator.getGamepads?.() ?? [];
       const pad = Array.from(pads).find((p) => p != null) ?? null;
+      const start = Boolean(pad?.buttons[9]?.pressed);
       const held = Boolean(pad?.buttons[8]?.pressed);
-      if (held && !wasHeld) {
-        setQuickSlots(loadQuickChatSlots(userId));
-        setQuickChatOpen(true);
+      // Ignore Start+Select Guide chord.
+      if (held && !wasHeld && !start) {
+        const log = panelRef.current?.querySelector<HTMLElement>(
+          '[data-console-focus="friends-chat-messages"]',
+        );
+        log?.focus({ preventScroll: true });
+        setChatFocused(true);
       }
       wasHeld = held;
       raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [open, selectedPeer, chatFocused, optionsOpen, quickChatOpen, userId]);
+  }, [open, selectedPeer, chatFocused, optionsOpen, quickChatOpen]);
 
   useEffect(() => {
     if (!onFocusContextChange) return;
@@ -621,34 +614,75 @@ export default function FriendsChatPanel({
     setChatFocused(false);
   }, []);
 
-  /** Options → Send Message / Message button — land on compose. */
-  const enterChat = useCallback((row: FriendRow) => {
-    const label =
-      row.peer?.display_name ||
-      row.peer?.username ||
-      row.peerUserId.slice(0, 8);
-    setSelectedPeer({
-      id: row.peerUserId,
-      label,
-      friendshipId: row.friendship.id,
-    });
-    setDraft("");
-    setNotice(null);
-    setChatFocused(true);
-    setOptionsOpen(false);
+  /** Focus compose and raise OSK — used by Send Message / Message. */
+  const focusComposeWithOsk = useCallback(() => {
     window.requestAnimationFrame(() => {
-      panelRef.current
-        ?.querySelector<HTMLElement>(
-          '[data-console-focus="friends-chat-compose"]',
-        )
-        ?.focus();
+      const el = panelRef.current?.querySelector<HTMLInputElement>(
+        '[data-console-focus="friends-chat-compose"]',
+      );
+      el?.focus({ preventScroll: true });
+      if (el) {
+        window.dispatchEvent(
+          new CustomEvent("vexis:open-osk", { detail: el }),
+        );
+      }
     });
   }, []);
 
-  const openFriendOptions = useCallback((row: FriendRow) => {
-    previewFriend(row);
+  /** Options → Send Message / Message button — land on compose + OSK. */
+  const enterChat = useCallback(
+    (row: FriendRow) => {
+      const label =
+        row.peer?.display_name ||
+        row.peer?.username ||
+        row.peerUserId.slice(0, 8);
+      setSelectedPeer({
+        id: row.peerUserId,
+        label,
+        friendshipId: row.friendship.id,
+      });
+      setDraft("");
+      setNotice(null);
+      setChatFocused(true);
+      setOptionsOpen(false);
+      focusComposeWithOsk();
+    },
+    [focusComposeWithOsk],
+  );
+
+  const openFriendOptions = useCallback(
+    (row: FriendRow) => {
+      previewFriend(row);
+      setOptionsOpen(true);
+    },
+    [previewFriend],
+  );
+
+  // Shell Start → open friend options only on a *new* Start press.
+  // Resolve the focused row when selectedPeer is stale so first press works.
+  const lastOptionsKeyRef = useRef(0);
+  useEffect(() => {
+    if (!open || !optionsRequestKey) return;
+    if (optionsRequestKey === lastOptionsKeyRef.current) return;
+    lastOptionsKeyRef.current = optionsRequestKey;
+    if (tab !== "friends") return;
+    const focused = panelRef.current?.querySelector<HTMLElement>(
+      ".friend-row.is-focused[data-console-focus], .friend-row.is-selected[data-console-focus]",
+    );
+    const focusId = focused?.getAttribute("data-console-focus") ?? "";
+    const friendshipId = focusId.startsWith("friends-row-")
+      ? focusId.slice("friends-row-".length)
+      : "";
+    const focusedRow = friendshipId
+      ? rows.find((r) => r.friendship.id === friendshipId)
+      : null;
+    if (focusedRow) {
+      openFriendOptions(focusedRow);
+      return;
+    }
+    if (!selectedPeer) return;
     setOptionsOpen(true);
-  }, [previewFriend]);
+  }, [optionsRequestKey, open, selectedPeer, tab, rows, openFriendOptions]);
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
@@ -788,13 +822,7 @@ export default function FriendsChatPanel({
       setOptionsOpen(false);
       setChatFocused(true);
       onOpenChat?.(selectedPeer.id, selectedPeer.label);
-      window.requestAnimationFrame(() => {
-        panelRef.current
-          ?.querySelector<HTMLElement>(
-            '[data-console-focus="friends-chat-compose"]',
-          )
-          ?.focus();
-      });
+      focusComposeWithOsk();
       return;
     }
     if (action === "profile") {
@@ -841,7 +869,6 @@ export default function FriendsChatPanel({
 
   const activeTabLabel =
     FRIENDS_SUB_TABS.find((t) => t.id === tab)?.label ?? "Friends";
-  const quickReplySlots = quickSlots.filter((s) => s.trim()).slice(0, 4);
 
   function renderAcceptedCard(row: FriendRow) {
     const label =
@@ -1340,28 +1367,6 @@ export default function FriendsChatPanel({
                   )}
                 </div>
               </div>
-              {quickReplySlots.length > 0 ? (
-                <div
-                  className="friends-quick-replies"
-                  role="group"
-                  aria-label="Quick replies"
-                >
-                  {quickReplySlots.map((text, i) => (
-                    <button
-                      key={`${i}-${text}`}
-                      type="button"
-                      className="friends-quick-reply console-focusable"
-                      data-console-focus={`friends-quick-reply-${i}`}
-                      tabIndex={0}
-                      disabled={actionBusy}
-                      onClick={() => void sendMessage(text)}
-                      onFocus={() => setChatFocused(true)}
-                    >
-                      {text}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
               <form
                 className="chat-compose friends-bpm-compose"
                 onSubmit={onComposeSubmit}

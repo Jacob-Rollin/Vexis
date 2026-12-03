@@ -7,6 +7,7 @@ import {
   httpsArtUrl,
   isPublicHttpsUrl,
   normalizeMediaUrls,
+  orderGameDetailShots,
   raMediaUrl,
 } from "./gameMetadata.ts";
 
@@ -88,6 +89,24 @@ describe("gameMetadata helpers", () => {
         "https://cdn.example/shot.png",
       ],
     );
+  });
+
+  it("orderGameDetailShots puts Title first via hints / Named_Titles", () => {
+    const ingame = "https://media.retroachievements.org/Images/ingame.png";
+    const title = "https://media.retroachievements.org/Images/title.png";
+    const snap =
+      "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/Named_Snaps/Game%20(USA).png";
+    const snapEu =
+      "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/Named_Snaps/Game%20(Europe).png";
+    const ordered = orderGameDetailShots(
+      [ingame, title, snap, snapEu],
+      [title],
+      8,
+    );
+    assert.equal(ordered.titleUrl, title);
+    assert.equal(ordered.gameplayUrl, snap);
+    assert.deepEqual(ordered.feature, [title, snap]);
+    assert.deepEqual(ordered.rail, [ingame]);
   });
 
   it("httpsArtUrl heals RA paths and rejects local schemes", () => {

@@ -4,7 +4,13 @@ import {
   APPWRITE_COLLECTIONS,
   APPWRITE_FUNCTIONS,
 } from "../appwrite/constants";
-import type { MedalCatalogEntry, MedalTier, MedalUnlockType, UserMedal } from "../types";
+import type {
+  MedalCatalogEntry,
+  MedalTier,
+  MedalUnlockType,
+  UserMedal,
+  UserTrophy,
+} from "../types";
 import { SYSTEM_MEDALS_SEED, medalById } from "./catalog";
 import {
   MEDALS_CATALOG_CACHE_VERSION,
@@ -167,7 +173,10 @@ export async function listUserMedals(
       [Query.equal("user_id", userId), Query.limit(100)],
     )
     .then((list) => {
-      const data = list.documents.map(mapUserMedal);
+      // Hard-scope: never surface another user's rows if Query/perms misbehave.
+      const data = list.documents
+        .map(mapUserMedal)
+        .filter((m) => m.user_id === userId);
       userMedalsMem.set(userId, { at: Date.now(), data });
       return data;
     })
@@ -184,6 +193,110 @@ export async function listUserMedals(
     });
 
   userMedalsMem.set(userId, {
+    at: hit?.at ?? 0,
+    data: hit?.data ?? [],
+    inflight: request,
+  });
+  return request;
+}
+
+type TrophyDoc = Models.Document & {
+  user_id?: string;
+  game_id?: string | null;
+  ra_achievement_id?: number | null;
+  title?: string;
+  description?: string | null;
+  badge_url?: string | null;
+  points?: number;
+  unlocked_at?: string | null;
+  is_hardcore?: boolean;
+};
+
+function mapUserTrophy(doc: Models.Document): UserTrophy {
+  const d = doc as TrophyDoc;
+  return {
+    id: d.$id,
+    user_id: String(d.user_id ?? ""),
+    game_id: d.game_id ? String(d.game_id) : null,
+    ra_achievement_id:
+      typeof d.ra_achievement_id === "number" &&
+      Number.isFinite(d.ra_achievement_id)
+        ? Math.floor(d.ra_achievement_id)
+        : null,
+    title: String(d.title ?? ""),
+    description:
+      typeof d.description === "string" ? d.description : null,
+    badge_url:
+      typeof d.badge_url === "string" && d.badge_url.trim()
+        ? d.badge_url.trim()
+        : null,
+    points: Math.max(0, Math.floor(Number(d.points ?? 0) || 0)),
+    unlocked_at:
+      typeof d.unlocked_at === "string" ? d.unlocked_at : null,
+    is_hardcore: Boolean(d.is_hardcore),
+    created_at: d.$createdAt,
+  };
+}
+
+const USER_TROPHIES_TTL_MS = 60_000;
+const userTrophiesMem = new Map<
+  string,
+  { at: number; data: UserTrophy[]; inflight?: Promise<UserTrophy[]> }
+>();
+
+/** Drop cached `user_trophies` for a player. */
+export function invalidateUserTrophiesCache(userId?: string): void {
+  if (!userId) {
+    userTrophiesMem.clear();
+    return;
+  }
+  userTrophiesMem.delete(userId);
+}
+
+/**
+ * RA trophy rows for a player (badge art + titles). Always filtered to `userId`.
+ */
+export async function listUserTrophies(
+  clients: AppwriteClients,
+  userId: string,
+  opts?: { force?: boolean; limit?: number },
+): Promise<UserTrophy[]> {
+  if (!userId) return [];
+  const hit = userTrophiesMem.get(userId);
+  if (!opts?.force) {
+    if (hit && !hit.inflight && Date.now() - hit.at < USER_TROPHIES_TTL_MS) {
+      return hit.data;
+    }
+    if (hit?.inflight) return hit.inflight;
+  }
+
+  const limit = Math.max(1, Math.min(200, opts?.limit ?? 100));
+  const request = clients.databases
+    .listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.user_trophies,
+      [Query.equal("user_id", userId), Query.limit(limit)],
+    )
+    .then((list) => {
+      const data = list.documents
+        .map(mapUserTrophy)
+        .filter((t) => t.user_id === userId);
+      userTrophiesMem.set(userId, { at: Date.now(), data });
+      return data;
+    })
+    .catch((err) => {
+      const cur = userTrophiesMem.get(userId);
+      if (cur?.inflight === request) {
+        if (cur.data.length) {
+          userTrophiesMem.set(userId, { at: cur.at, data: cur.data });
+        } else {
+          userTrophiesMem.delete(userId);
+        }
+      }
+      throw err;
+    });
+
+  userTrophiesMem.set(userId, {
     at: hit?.at ?? 0,
     data: hit?.data ?? [],
     inflight: request,

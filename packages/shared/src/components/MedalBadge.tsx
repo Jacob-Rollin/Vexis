@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
   Archive,
   Award,
@@ -121,10 +121,17 @@ export type MedalBadgeProps = {
   /** Secret + locked: show help glyph instead of the real icon. */
   secretLocked?: boolean;
   style?: CSSProperties;
+  /**
+   * Prefer RA badge art (or any https icon) inside the existing tier circle.
+   * Falls back to `fallbackImageSrc`, then Lucide.
+   */
+  imageSrc?: string | null;
+  /** Smaller game-cover fallback when badge art is missing/broken. */
+  fallbackImageSrc?: string | null;
 };
 
 /**
- * Tier-ring Medal glyph — Lucide icons, never a single letter.
+ * Tier-ring Medal glyph — RA badge / cover image when provided, else Lucide.
  * Rings: Standard `#94A3B8`, Enhanced `#3B82F6`, Elite `#F59E0B`, Apex `#6366F1`.
  */
 export function MedalBadge({
@@ -135,15 +142,30 @@ export function MedalBadge({
   className = "",
   secretLocked = false,
   style,
+  imageSrc = null,
+  fallbackImageSrc = null,
 }: MedalBadgeProps) {
   const Icon = secretLocked
     ? HelpCircle
     : resolveMedalIcon(medalId, iconName);
   const color = MEDAL_TIER_COLORS[tier] ?? MEDAL_TIER_COLORS.standard;
+  const primary = !secretLocked && imageSrc?.trim() ? imageSrc.trim() : null;
+  const cover =
+    !secretLocked && fallbackImageSrc?.trim()
+      ? fallbackImageSrc.trim()
+      : null;
+  const [phase, setPhase] = useState<"primary" | "cover" | "icon">(
+    primary ? "primary" : cover ? "cover" : "icon",
+  );
+  useEffect(() => {
+    setPhase(primary ? "primary" : cover ? "cover" : "icon");
+  }, [primary, cover]);
+  const showPrimary = phase === "primary" && primary;
+  const showCover = phase === "cover" && cover;
 
   return (
     <span
-      className={`medal-badge${tier === "apex" ? " is-apex" : ""} ${className}`.trim()}
+      className={`medal-badge${tier === "apex" ? " is-apex" : ""}${showPrimary || showCover ? " has-image" : ""} ${className}`.trim()}
       style={
         {
           "--medal-tier": color,
@@ -153,7 +175,23 @@ export function MedalBadge({
       }
       aria-hidden
     >
-      <Icon size={size} color={color} strokeWidth={2.1} absoluteStrokeWidth />
+      {showPrimary ? (
+        <img
+          className="medal-badge-img"
+          src={primary}
+          alt=""
+          onError={() => setPhase(cover ? "cover" : "icon")}
+        />
+      ) : showCover ? (
+        <img
+          className="medal-badge-img medal-badge-img--cover"
+          src={cover}
+          alt=""
+          onError={() => setPhase("icon")}
+        />
+      ) : (
+        <Icon size={size} color={color} strokeWidth={2.1} absoluteStrokeWidth />
+      )}
     </span>
   );
 }

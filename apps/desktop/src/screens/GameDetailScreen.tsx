@@ -7,6 +7,7 @@ import {
   formatDisplayTitle,
   medalById,
   normalizeMediaUrls,
+  orderGameDetailShots,
   raProgressUrl,
   type RaProgressResponse,
 } from "@retro-gaming/shared";
@@ -119,15 +120,32 @@ export default function GameDetailScreen({
 
   const displayTitle = formatDisplayTitle(game.title) || game.title;
   const systemLabel = displayConsoleSystem(game);
-  const shots = useMemo(() => {
-    const healed = normalizeMediaUrls(game.screenshotUrls, 8);
-    return healed.filter((u) => !failedShots.has(u));
-  }, [game.screenshotUrls, failedShots]);
-  const featureShots = shots.slice(0, 2);
-  /** Secondary strip only when more than the Title/Gameplay pair exist. */
-  const railShots = shots.length > 2 ? shots.slice(2) : [];
+  const gallery = useMemo(() => {
+    const ordered = orderGameDetailShots(
+      game.screenshotUrls,
+      [game.bannerRemoteUrl, game.bannerArtUrl],
+      8,
+    );
+    const alive = (u: string) => !failedShots.has(u);
+    const feature = ordered.feature.filter(alive);
+    const rail = ordered.rail.filter(alive);
+    return {
+      shots: [...feature, ...rail],
+      featureShots: feature,
+      railShots: rail,
+      titleUrl: ordered.titleUrl,
+      gameplayUrl: ordered.gameplayUrl,
+    };
+  }, [
+    game.screenshotUrls,
+    game.bannerRemoteUrl,
+    game.bannerArtUrl,
+    failedShots,
+  ]);
+  const { shots, featureShots, railShots } = gallery;
   // Soft RA cinematic wash: Title/screenshot preferred, then Named_Titles banner, then cover.
   const heroUrl =
+    gallery.titleUrl ||
     shots[0] ||
     game.bannerArtUrl ||
     game.bannerRemoteUrl ||
@@ -479,43 +497,60 @@ export default function GameDetailScreen({
                 <div
                   className={`game-detail-shots-pair${featureShots.length < 2 ? " is-single" : ""}`}
                 >
-                  {featureShots.map((url, i) => (
-                    <button
-                      key={`feature-${url}-${i}`}
-                      type="button"
-                      className="game-detail-shot-frame"
-                      {...focusWhenOpen(`detail-shot-${i}`)}
-                      onClick={() => openShot(i)}
-                      aria-label={`${i === 0 ? "Title" : "Gameplay"} screenshot — open fullscreen`}
-                    >
-                      <span className="game-detail-shot-caption">
-                        {i === 0 ? "Title" : "Gameplay"}
-                      </span>
-                      <img
-                        src={url}
-                        alt=""
-                        onError={(e) => onShotError(url, e.currentTarget)}
-                      />
-                    </button>
-                  ))}
+                  {featureShots.map((url, i) => {
+                    const label =
+                      url === gallery.titleUrl
+                        ? "Title"
+                        : url === gallery.gameplayUrl
+                          ? "Gameplay"
+                          : i === 0
+                            ? "Title"
+                            : "Gameplay";
+                    const shotIndex = shots.indexOf(url);
+                    return (
+                      <button
+                        key={`feature-${url}-${i}`}
+                        type="button"
+                        className="game-detail-shot-frame"
+                        {...focusWhenOpen(`detail-shot-${i}`)}
+                        onClick={() =>
+                          openShot(shotIndex >= 0 ? shotIndex : i)
+                        }
+                        aria-label={`${label} screenshot — open fullscreen`}
+                      >
+                        <span className="game-detail-shot-caption">
+                          {label}
+                        </span>
+                        <img
+                          src={url}
+                          alt=""
+                          onError={(e) => onShotError(url, e.currentTarget)}
+                        />
+                      </button>
+                    );
+                  })}
                 </div>
                 {railShots.length > 0 ? (
                   <ul className="game-detail-shots-rail">
-                    {railShots.map((url, i) => {
-                      const shotIndex = i + 2;
+                    {railShots.map((url) => {
+                      const shotIndex = shots.indexOf(url);
                       return (
-                        <li key={`${url}-${shotIndex}`}>
+                        <li key={`rail-${url}`}>
                           <button
                             type="button"
                             className="game-detail-shot-thumb"
-                            {...focusWhenOpen(`detail-shot-rail-${shotIndex}`)}
+                            {...focusWhenOpen(
+                              `detail-shot-rail-${shotIndex}`,
+                            )}
                             onClick={() => openShot(shotIndex)}
                             aria-label={`Screenshot ${shotIndex + 1} — open fullscreen`}
                           >
                             <img
                               src={url}
                               alt=""
-                              onError={(e) => onShotError(url, e.currentTarget)}
+                              onError={(e) =>
+                                onShotError(url, e.currentTarget)
+                              }
                             />
                           </button>
                         </li>
@@ -715,6 +750,20 @@ export default function GameDetailScreen({
                               loading="lazy"
                               width={40}
                               height={40}
+                              onError={(e) => {
+                                const cover =
+                                  game.coverArtUrl || game.coverRemoteUrl;
+                                const el = e.currentTarget;
+                                if (
+                                  cover &&
+                                  el.dataset.coverFallback !== "1"
+                                ) {
+                                  el.dataset.coverFallback = "1";
+                                  el.src = cover;
+                                  return;
+                                }
+                                el.style.visibility = "hidden";
+                              }}
                             />
                           </button>
                         </li>

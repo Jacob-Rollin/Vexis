@@ -47,7 +47,7 @@ export default function WeeklyBountiesBanner({ userId, onClaimed }: Props) {
       setResetLabel(formatWeeklyBountyResetCountdown());
     };
     tick();
-    const id = window.setInterval(tick, 15_000);
+    const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, []);
 

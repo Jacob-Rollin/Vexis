@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   listFriends,
   listInboxMessages,
@@ -26,6 +26,14 @@ type SenderLite = {
   userId: string;
   name: string;
   avatarUrl: string | null;
+};
+
+export type ChatToastPayload = {
+  id: string;
+  fromUserId?: string;
+  fromName: string;
+  fromAvatarUrl?: string | null;
+  body: string;
 };
 
 function mergeUnique(items: ShellNotification[]): ShellNotification[] {
@@ -78,11 +86,55 @@ function senderMapFromFriends(friends: FriendRow[]): Map<string, SenderLite> {
 /**
  * Aggregate unread shell notifications: pending friend requests, chats,
  * session invites, and local Medal unlocks.
+ *
+ * Also surfaces ambient DM toasts for newly arrived chat rows and keeps the
+ * bell unread count live on every Realtime refresh — opening the inbox is not
+ * required for the badge to bump again after it was cleared.
  */
 export function useNotifications({ session, enabled = true }: Options) {
   const userId = session.user.$id;
   const [items, setItems] = useState<ShellNotification[]>([]);
   const [unread, setUnread] = useState(0);
+  const [chatToast, setChatToast] = useState<ChatToastPayload | null>(null);
+
+  const knownIdsRef = useRef<Set<string> | null>(null);
+  const toastQueueRef = useRef<ChatToastPayload[]>([]);
+  const chatToastRef = useRef<ChatToastPayload | null>(null);
+  chatToastRef.current = chatToast;
+
+  const enqueueChatToasts = useCallback((next: ShellNotification[]) => {
+    const known = knownIdsRef.current;
+    if (!known) {
+      // First successful hydrate — seed without toasting historical inbox.
+      knownIdsRef.current = new Set(next.map((n) => n.id));
+      return;
+    }
+    const freshChats: ChatToastPayload[] = [];
+    for (const item of next) {
+      if (known.has(item.id)) continue;
+      known.add(item.id);
+      if (item.kind !== "chat") continue;
+      freshChats.push({
+        id: item.id,
+        fromUserId: item.fromUserId,
+        fromName: item.fromName || item.title || "Someone",
+        fromAvatarUrl: item.fromAvatarUrl,
+        body: item.body,
+      });
+    }
+    if (freshChats.length === 0) return;
+    // Newest last in queue so we show oldest-first; prefer the latest if idle.
+    toastQueueRef.current.push(...freshChats);
+    if (!chatToastRef.current) {
+      const first = toastQueueRef.current.shift() ?? null;
+      setChatToast(first);
+    }
+  }, []);
+
+  const dismissChatToast = useCallback(() => {
+    const next = toastQueueRef.current.shift() ?? null;
+    setChatToast(next);
+  }, []);
 
   const refresh = useCallback(async () => {
     const local = listLocalNotifications(userId);
@@ -208,30 +260,75 @@ export function useNotifications({ session, enabled = true }: Options) {
     }
 
     const next = mergeUnique([...local, ...remote]);
+    enqueueChatToasts(next);
     setItems(next);
+    // Always recompute from the seen-id set so new chat rows bump the badge
+    // after a prior markAllSeen — no need to re-open the bell.
     setUnread(countBellUnread(next, userId));
-  }, [userId]);
+  }, [enqueueChatToasts, userId]);
 
   useEffect(() => {
     if (!enabled) return;
     void refresh();
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const scheduleRefresh = () => {
+    const scheduleRefresh = (delayMs = 400) => {
       // Burst chat/invite Realtime → one listFriends/inbox pass (cache helps too).
       if (debounceTimer != null) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         debounceTimer = null;
         void refresh();
-      }, 1500);
+      }, delayMs);
     };
     const clients = getAppwrite();
     const unsub = clients
-      ? subscribeSocialInbox(clients, () => {
-          scheduleRefresh();
+      ? subscribeSocialInbox(clients, (event) => {
+          const payload = event.payload as {
+            $id?: string;
+            receiver_id?: string | null;
+            sender_id?: string | null;
+            body?: string | null;
+            session_invite_id?: string | null;
+            $createdAt?: string;
+          } | null;
+          // Snappy path for inbound DMs — keep badge live without waiting on
+          // the slower friends+inbox coalesce when the payload is already here.
+          if (
+            payload &&
+            payload.receiver_id === userId &&
+            payload.sender_id &&
+            payload.sender_id !== userId &&
+            !payload.session_invite_id &&
+            typeof payload.body === "string" &&
+            payload.$id
+          ) {
+            const id = `chat-${payload.$id}`;
+            const known = knownIdsRef.current;
+            if (known && !known.has(id)) {
+              known.add(id);
+              const name = payload.sender_id.slice(0, 8);
+              const toast: ChatToastPayload = {
+                id,
+                fromUserId: payload.sender_id,
+                fromName: name,
+                fromAvatarUrl: null,
+                body: payload.body.slice(0, 120),
+              };
+              toastQueueRef.current.push(toast);
+              if (!chatToastRef.current) {
+                const first = toastQueueRef.current.shift() ?? null;
+                setChatToast(first);
+              }
+              // Optimistic unread bump — full refresh reconciles names/count.
+              setUnread((prev) => prev + 1);
+              scheduleRefresh(250);
+              return;
+            }
+          }
+          scheduleRefresh(400);
         })
       : () => undefined;
     const onFocus = () => void refresh();
-    const onLocal = () => scheduleRefresh();
+    const onLocal = () => scheduleRefresh(400);
     window.addEventListener("focus", onFocus);
     window.addEventListener("vexis:notifications", onLocal);
     return () => {
@@ -240,10 +337,19 @@ export function useNotifications({ session, enabled = true }: Options) {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("vexis:notifications", onLocal);
     };
-  }, [enabled, refresh]);
+  }, [enabled, refresh, userId]);
+
+  // Reset hydrate tracking on account swap.
+  useEffect(() => {
+    knownIdsRef.current = null;
+    toastQueueRef.current = [];
+    setChatToast(null);
+  }, [userId]);
 
   const markAllSeen = useCallback(() => {
     // Friend requests + party invites stay on the gold bell until acted on.
+    // Chat / medal / friendship rows clear once — further DMs still count as
+    // unread on the next refresh because they get fresh ids.
     const seenIds = items
       .filter((i) => i.kind !== "friend_request" && i.kind !== "invite")
       .map((i) => i.id);
@@ -251,5 +357,12 @@ export function useNotifications({ session, enabled = true }: Options) {
     setUnread(countBellUnread(items, userId));
   }, [items, userId]);
 
-  return { items, unread, refresh, markAllSeen };
+  return {
+    items,
+    unread,
+    refresh,
+    markAllSeen,
+    chatToast,
+    dismissChatToast,
+  };
 }
