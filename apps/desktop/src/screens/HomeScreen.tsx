@@ -382,10 +382,20 @@ function EmptyLibrary({
         Vexis never ships copyrighted commercial ROMs.
       </p>
       <div className="home-continue-actions">
+        {/* Add games first — pad lands here so empty Home never feels like Store. */}
+        <button
+          type="button"
+          className="console-cta home-resume"
+          data-console-focus="home-scan"
+          onClick={onAddFolder}
+          disabled={busy}
+        >
+          Add games
+        </button>
         {onGoStore ? (
           <button
             type="button"
-            className="console-cta home-resume"
+            className="home-hero-pill home-hero-pill--glass"
             data-console-focus="home-browse-store"
             onClick={onGoStore}
             disabled={busy}
@@ -404,15 +414,6 @@ function EmptyLibrary({
             Open setup
           </button>
         )}
-        <button
-          type="button"
-          className="home-hero-pill home-hero-pill--glass"
-          data-console-focus="home-scan"
-          onClick={onAddFolder}
-          disabled={busy}
-        >
-          Add games
-        </button>
         {onOpenEmulatorSettings && (
           <button
             type="button"

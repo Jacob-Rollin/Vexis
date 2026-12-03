@@ -70,6 +70,29 @@ describe("applyStoreCatalogCovers", () => {
     assert.equal(games[0]!.metadataSource, "vexis-store");
   });
 
+  it("accepts bundled /store-covers paths when https is unavailable", () => {
+    const apotris = {
+      ...felineEntry,
+      id: "apotris",
+      title: "Apotris",
+      romFilename: "Apotris.gba",
+      coverUrl: "/store-covers/apotris.png",
+    } as StoreCatalogEntry;
+    const { games, changed } = applyStoreCatalogCovers(
+      [
+        game({
+          id: "2",
+          title: "Apotris",
+          filePath: "D:/Docs/Vexis Games/Apotris.gba",
+        }),
+      ],
+      [apotris],
+    );
+    assert.equal(changed, true);
+    assert.equal(games[0]!.coverArtUrl, "/store-covers/apotris.png");
+    assert.equal(games[0]!.coverRemoteUrl, "/store-covers/apotris.png");
+  });
+
   it("does not override custom covers", () => {
     const { games, changed } = applyStoreCatalogCovers(
       [

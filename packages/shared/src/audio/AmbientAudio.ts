@@ -84,10 +84,12 @@ type PresetRecipe = {
 const PRESETS: Record<Exclude<AmbientPadPackId, "off">, PresetRecipe> = {
   "cartridge-wave": {
     kind: "cartridge-wave",
-    subGain: 0.024,
-    padGain: 0.026,
-    noiseGain: 0.001,
-    tapeGain: 0.0015,
+    // Dogfood: master is already 1.0 — raise bed voices so Cartridge Wave
+    // reads clearly under SFX without competing as a second layer.
+    subGain: 0.036,
+    padGain: 0.04,
+    noiseGain: 0.0014,
+    tapeGain: 0.0022,
     wet: 0.3,
     filterMin: 240,
     filterMax: 560,

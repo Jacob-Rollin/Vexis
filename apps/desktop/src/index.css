@@ -9854,6 +9854,15 @@ html.pad-active * {
   border-radius: var(--console-radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(14, 16, 24, 0.96);
+  /* Never paint a pad ring on the whole dialog — only Close is focusable. */
+  outline: none;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+}
+
+.friend-profile-compare-modal:focus,
+.friend-profile-compare-modal:focus-visible,
+.friend-profile-compare-modal.is-focused {
+  outline: none;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
 }
 

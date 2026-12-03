@@ -15,9 +15,10 @@ export const AMBIENT_RISE_SECONDS = 1.5;
 export const AMBIENT_CYCLE_SECONDS = 32;
 /**
  * Soft UI bed — scales ambient under the shared UI master.
- * Audible atmosphere under SFX (not a competing layer). Tuned ~0.9 for dogfood (~2× prior 0.45).
+ * Audible atmosphere under SFX (not a competing layer). Tuned ~1.0 for dogfood
+ * (master capped; cartridge-wave recipe gains also raised for clear bed).
  */
-export const AMBIENT_MASTER_GAIN = 0.9;
+export const AMBIENT_MASTER_GAIN = 1;
 /** Soft pack-switch fade before rebuild (avoids hard cutoff). */
 export const AMBIENT_CROSSFADE_SECONDS = 0.4;
 
