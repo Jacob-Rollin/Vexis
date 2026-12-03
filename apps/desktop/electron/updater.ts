@@ -1,5 +1,10 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import { autoUpdater, NsisUpdater } from "electron-updater";
+import {
+  DOGFOOD_MIN_VERSION,
+  isPortableBuild,
+  shouldForceUpdate,
+} from "./updater-policy";
 
 /** Match GitHub canonical owner/repo casing (public Jacob-Rollin/Vexis). */
 const FEED = {
@@ -13,9 +18,37 @@ const FEED = {
 /** Quiet re-check while the console is open (living-room / always-on). */
 const INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
 
+let updaterStarted = false;
+/** True while a force (below dogfood floor) update is in flight. */
+let forcePending = false;
+
+function registerStubHandlers(
+  getMainWindow: () => BrowserWindow | null,
+  reason: string,
+) {
+  ipcMain.handle("updater:check", () => {
+    const win = getMainWindow();
+    if (win && !win.isDestroyed()) {
+      win.webContents.send("updater:error", { message: reason });
+    }
+    return false;
+  });
+  ipcMain.handle("updater:download", async () => false);
+  ipcMain.handle("updater:install", () => false);
+  ipcMain.handle("updater:dismiss", () => true);
+  ipcMain.handle("updater:get-info", () => ({
+    version: app.getVersion(),
+    portable: isPortableBuild(),
+    packaged: app.isPackaged,
+    dogfoodMinVersion: DOGFOOD_MIN_VERSION,
+    channel: "latest",
+    forcePending: false,
+  }));
+}
+
 /**
- * Quiet GitHub Releases auto-update for packaged builds only.
- * Dev / unpackaged skips entirely.
+ * Quiet GitHub Releases auto-update for packaged **NSIS** builds only.
+ * Dev / unpackaged skips entirely. Portable skips (no NSIS install path).
  *
  * Releases must be **published** (not left as draft) for electron-updater to
  * see `latest.yml` + NSIS. Unsigned dogfood matches electron-builder
@@ -31,20 +64,23 @@ const INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
  * - Portable builds do not follow this path.
  */
 export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
+  // Single updater instance — main must not call this twice.
+  if (updaterStarted) return;
+  updaterStarted = true;
+
   if (!app.isPackaged) {
-    ipcMain.handle("updater:check", () => {
-      const win = getMainWindow();
-      if (win && !win.isDestroyed()) {
-        win.webContents.send("updater:error", {
-          message:
-            "Update checks run only in packaged NSIS installs (not portable / not `pnpm dev`).",
-        });
-      }
-      return false;
-    });
-    ipcMain.handle("updater:download", async () => false);
-    ipcMain.handle("updater:install", () => false);
-    ipcMain.handle("updater:dismiss", () => true);
+    registerStubHandlers(
+      getMainWindow,
+      "Update checks run only in packaged NSIS installs (not portable / not `pnpm dev`).",
+    );
+    return;
+  }
+
+  if (isPortableBuild()) {
+    registerStubHandlers(
+      getMainWindow,
+      "Portable builds do not auto-update. Install the NSIS build (Vexis-*-win-x64.exe) and quit this portable copy so only one Vexis hits Appwrite.",
+    );
     return;
   }
 
@@ -83,13 +119,21 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   };
 
   autoUpdater.on("update-available", (info) => {
+    const force = shouldForceUpdate({
+      currentVersion: app.getVersion(),
+      availableVersion: info.version,
+    });
+    forcePending = force;
     send("updater:available", {
       version: info.version,
       releaseNotes: info.releaseNotes ?? null,
+      force,
+      dogfoodMinVersion: DOGFOOD_MIN_VERSION,
     });
   });
 
   autoUpdater.on("update-not-available", (info) => {
+    forcePending = false;
     send("updater:not-available", {
       version: info?.version ?? app.getVersion(),
     });
@@ -104,7 +148,16 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   });
 
   autoUpdater.on("update-downloaded", (info) => {
-    send("updater:downloaded", { version: info.version });
+    const force = shouldForceUpdate({
+      currentVersion: app.getVersion(),
+      availableVersion: info.version,
+    });
+    forcePending = force;
+    send("updater:downloaded", {
+      version: info.version,
+      force,
+      dogfoodMinVersion: DOGFOOD_MIN_VERSION,
+    });
   });
 
   autoUpdater.on("error", (err) => {
@@ -126,12 +179,25 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
     return true;
   });
 
-  ipcMain.handle("updater:dismiss", () => true);
+  ipcMain.handle("updater:dismiss", () => {
+    // Below dogfood floor — refuse soft-dismiss so old clients keep thrashing.
+    if (forcePending) return false;
+    return true;
+  });
 
   ipcMain.handle("updater:check", () => {
     checkQuiet();
     return true;
   });
+
+  ipcMain.handle("updater:get-info", () => ({
+    version: app.getVersion(),
+    portable: false,
+    packaged: true,
+    dogfoodMinVersion: DOGFOOD_MIN_VERSION,
+    channel: "latest",
+    forcePending,
+  }));
 
   // Quiet check shortly after launch so the window is ready for IPC
   setTimeout(checkQuiet, 2500);

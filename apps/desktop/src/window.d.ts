@@ -1,6 +1,8 @@
 type UpdateAvailablePayload = {
   version: string;
   releaseNotes: string | string[] | null;
+  force?: boolean;
+  dogfoodMinVersion?: string;
 };
 
 type UpdateProgressPayload = {
@@ -11,6 +13,8 @@ type UpdateProgressPayload = {
 
 type UpdateDownloadedPayload = {
   version: string;
+  force?: boolean;
+  dogfoodMinVersion?: string;
 };
 
 type UpdateErrorPayload = {
@@ -19,6 +23,15 @@ type UpdateErrorPayload = {
 
 type UpdateNotAvailablePayload = {
   version: string;
+};
+
+type UpdaterInfoPayload = {
+  version: string;
+  portable: boolean;
+  packaged: boolean;
+  dogfoodMinVersion: string;
+  channel: string;
+  forcePending: boolean;
 };
 
 type UpdaterApi = {
@@ -33,6 +46,7 @@ type UpdaterApi = {
   install: () => Promise<boolean>;
   dismiss: () => Promise<boolean>;
   check?: () => Promise<boolean>;
+  getInfo?: () => Promise<UpdaterInfoPayload>;
 };
 
 type DesktopSettings = {

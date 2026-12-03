@@ -56,6 +56,7 @@ export default function SystemPowerMenu({
   const panelRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<"menu" | "about">("menu");
   const [appVersion, setAppVersion] = useState<string>("…");
+  const [installChannel, setInstallChannel] = useState<string>("");
   const [aboutStatus, setAboutStatus] = useState<AboutStatus>({
     kind: "idle",
     detail: "Check GitHub Releases for a newer build.",
@@ -101,6 +102,21 @@ export default function SystemPowerMenu({
     void (async () => {
       const version = await window.retroConsole?.shell?.getVersion?.();
       if (!cancelled && version) setAppVersion(version);
+      const info = await window.retroConsole?.updater?.getInfo?.();
+      if (cancelled || !info) return;
+      if (info.version) setAppVersion(info.version);
+      if (info.portable) {
+        setInstallChannel("Portable (no auto-update — use NSIS)");
+        setAboutStatus({
+          kind: "idle",
+          detail:
+            "Portable sideload detected. Install Vexis-*-win-x64.exe and quit this portable copy so only one build hits Appwrite.",
+        });
+      } else if (info.packaged) {
+        setInstallChannel(`NSIS · channel ${info.channel}`);
+      } else {
+        setInstallChannel("Dev (unpackaged)");
+      }
     })();
     return () => {
       cancelled = true;
@@ -371,6 +387,9 @@ export default function SystemPowerMenu({
                 Installed version{" "}
                 <span className="system-power-about-ver">{appVersion}</span>
               </p>
+              {installChannel ? (
+                <p className="system-power-about-version">{installChannel}</p>
+              ) : null}
               <p
                 className={`system-power-about-status is-${aboutStatus.kind}`}
                 role="status"

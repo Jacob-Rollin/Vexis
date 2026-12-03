@@ -1,0 +1,68 @@
+/**
+ * Dogfood update policy — pure helpers (safe for node:test without Electron).
+ *
+ * Floor: clients below DOGFOOD_MIN_VERSION must not keep dogfooding against
+ * Appwrite (post-#194 read cuts). Raising this constant in a later cut makes
+ * that build refuse dismiss for anyone still below the new floor *once they
+ * already run a build that includes this gate*.
+ */
+export const DOGFOOD_MIN_VERSION = "0.2.43";
+
+/** Parse leading `major.minor.patch` (ignores prerelease / build metadata). */
+export function parseSemver(
+  version: string,
+): [number, number, number] | null {
+  const m = String(version)
+    .trim()
+    .match(/^(\d+)\.(\d+)\.(\d+)/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+/** -1 if a < b, 0 if equal, 1 if a > b. Invalid → null. */
+export function compareSemver(a: string, b: string): number | null {
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  if (!pa || !pb) return null;
+  for (let i = 0; i < 3; i++) {
+    if (pa[i]! < pb[i]!) return -1;
+    if (pa[i]! > pb[i]!) return 1;
+  }
+  return 0;
+}
+
+export function isBelowDogfoodMin(
+  currentVersion: string,
+  minVersion: string = DOGFOOD_MIN_VERSION,
+): boolean {
+  const cmp = compareSemver(currentVersion, minVersion);
+  return cmp !== null && cmp < 0;
+}
+
+/**
+ * Force (non-dismissible) when the installed build is below the dogfood floor
+ * and a newer feed target exists. Optional updates above the floor stay
+ * dismissible so polish cuts are not hard-blocking.
+ */
+export function shouldForceUpdate(opts: {
+  currentVersion: string;
+  availableVersion: string;
+  minVersion?: string;
+}): boolean {
+  const min = opts.minVersion ?? DOGFOOD_MIN_VERSION;
+  if (!isBelowDogfoodMin(opts.currentVersion, min)) return false;
+  const cmp = compareSemver(opts.currentVersion, opts.availableVersion);
+  return cmp !== null && cmp < 0;
+}
+
+/**
+ * electron-builder portable sets PORTABLE_EXECUTABLE_DIR (and often
+ * PORTABLE_EXECUTABLE_FILE). NSIS installs do not.
+ */
+export function isPortableBuild(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return Boolean(
+    env.PORTABLE_EXECUTABLE_DIR || env.PORTABLE_EXECUTABLE_FILE,
+  );
+}
