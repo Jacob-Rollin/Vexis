@@ -160,6 +160,8 @@ function promptsForScreen(
         ],
       };
     case "friends":
+      // No DM open yet — A Select / X Options once a friend is highlighted
+      // (highlight previews the thread and switches footer to `chat`).
       return {
         left: [
           menu,
@@ -167,7 +169,7 @@ function promptsForScreen(
           { glyph: keys.triggers, label: "Sections" },
         ],
         right: [
-          { glyph: keys.confirm, label: "Options" },
+          { glyph: keys.confirm, label: "Select" },
           { glyph: keys.faceWest, label: "Options" },
           { glyph: keys.back, label: "Back" },
         ],
@@ -184,7 +186,7 @@ function promptsForScreen(
         ],
       };
     case "chat":
-      // Living-room chat: A Type · Y Quick Chat · Select Scroll · X Invite · B Back
+      // DM open: A Message/OSK · Y Quick Chat · RS Scroll (highlight history) · X Options
       return {
         left: [
           menu,
@@ -192,10 +194,10 @@ function promptsForScreen(
           { glyph: keys.triggers, label: "Sections" },
         ],
         right: [
-          { glyph: keys.confirm, label: "Type" },
+          { glyph: keys.confirm, label: "Message" },
           { glyph: keys.faceNorth, label: "Quick Chat" },
-          { glyph: "Select", label: "Scroll" },
-          { glyph: keys.faceWest, label: "Invite" },
+          { glyph: "RS", label: "Scroll" },
+          { glyph: keys.faceWest, label: "Options" },
           { glyph: keys.back, label: "Back" },
         ],
       };
