@@ -71,6 +71,7 @@ export function notifyFriendshipAccepted(
   userId: string,
   peerName: string,
   friendshipId: string,
+  peerUserId?: string | null,
 ): void {
   pushLocalNotification(userId, {
     id: `friendship-${friendshipId}`,
@@ -78,6 +79,8 @@ export function notifyFriendshipAccepted(
     title: "New friend",
     body: `You and ${peerName} are now friends`,
     friendshipId,
+    fromUserId: peerUserId || undefined,
+    fromName: peerName,
   });
   window.dispatchEvent(new Event("vexis:notifications"));
 }

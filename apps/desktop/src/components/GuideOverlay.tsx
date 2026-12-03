@@ -57,7 +57,7 @@ export default function GuideOverlay({
   gameTitle = null,
   emulatorRunning = false,
   hasNowPlaying = false,
-  hotkeyHint = "Guide · Start+Select fallback · Ctrl+Shift+G · Y",
+  hotkeyHint = "Guide / Start+Select · Ctrl+Shift+G",
   uiVolume = 1,
   uiMuted = false,
   activeTab = "system",
@@ -340,7 +340,7 @@ export default function GuideOverlay({
 
           <p className="guide-overlay-hint">
             {hotkeyHint ||
-              "Close game · Guide · Start+Select fallback · F12 · B Back"}
+              "Close game · Guide / Start+Select · Ctrl+Shift+G · B Back"}
           </p>
         </div>
       </div>

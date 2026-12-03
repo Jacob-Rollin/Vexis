@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_GAME_METADATA_WORKER_ORIGIN } from "@retro-gaming/shared";
+import StoreCoverArt from "../components/StoreCoverArt";
+import {
+  storeSummary,
+  type StoreCatalogEntry,
+  type StoreDownloadKind,
+} from "./StoreGameDetailScreen";
 
 type LocalGame = {
   id: string;
@@ -19,43 +25,6 @@ type LocalGame = {
   developer?: string | null;
   publisher?: string | null;
   metadataSource?: string | null;
-};
-
-type StoreDownloadKind =
-  | "github_release"
-  | "direct_zip"
-  | "direct_rom"
-  | "itch_click"
-  | "build_from_source";
-
-type StoreCatalogEntry = {
-  id: string;
-  title: string;
-  console: string;
-  developer: string;
-  publisher?: string;
-  license: string;
-  licenseUrl?: string | null;
-  attribution?: string | null;
-  attributionUrl?: string | null;
-  projectUrl?: string | null;
-  itchUrl?: string | null;
-  downloadUrl: string | null;
-  downloadKind: StoreDownloadKind;
-  downloadNote?: string | null;
-  romFilename: string;
-  extractRomPath?: string | null;
-  sourceUrl?: string | null;
-  redistributionAllowed: boolean;
-  requiresAccompanyingNotice?: boolean;
-  accompanyingNotice?: string | null;
-  coverUrl?: string | null;
-  coverAttribution?: string | null;
-  featured?: boolean;
-  genre?: string | null;
-  blurb?: string | null;
-  confidence: string;
-  phase: number;
 };
 
 type StoreCatalog = {
@@ -78,22 +47,27 @@ type InstallToast = {
   message: string;
 };
 
-type ConsoleFilter = "all" | "nes" | "gbc" | "gba";
+export type StoreConsoleFilter = "all" | "nes" | "gbc" | "gba";
 
-type Props = {
-  games: LocalGame[];
-  onGamesChange: (games: LocalGame[]) => void;
-  onLaunchGame: (game: LocalGame) => void;
-  onHint?: (text: string) => void;
-  busy?: boolean;
-};
-
-const FILTERS: { id: ConsoleFilter; label: string }[] = [
+export const STORE_FILTERS: { id: StoreConsoleFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "nes", label: "NES" },
   { id: "gbc", label: "GB / GBC" },
   { id: "gba", label: "GBA" },
 ];
+
+type Props = {
+  games: LocalGame[];
+  onGamesChange: (games: LocalGame[]) => void;
+  onOpenDetails: (entry: StoreCatalogEntry) => void;
+  onLaunchGame: (game: LocalGame) => void;
+  onHint?: (text: string) => void;
+  busy?: boolean;
+  filterId?: StoreConsoleFilter;
+  onFilterIdChange?: (id: StoreConsoleFilter) => void;
+  /** Shell increments to trigger X Quick Install on focused card / hero. */
+  quickInstallNonce?: number;
+};
 
 const CONSOLE_LABEL: Record<string, string> = {
   nes: "NES",
@@ -121,7 +95,7 @@ function featuredMetaLine(entry: StoreCatalogEntry): string {
   return `${system} • ${genre} • By ${by}`;
 }
 
-function matchInstalled(
+export function matchStoreInstalled(
   entry: StoreCatalogEntry,
   games: LocalGame[],
 ): LocalGame | null {
@@ -200,16 +174,36 @@ async function loadCatalog(): Promise<StoreCatalog> {
   throw new Error("Could not load Store catalog.");
 }
 
+export function cycleStoreFilter(
+  current: StoreConsoleFilter,
+  direction: -1 | 1,
+): StoreConsoleFilter {
+  const idx = STORE_FILTERS.findIndex((f) => f.id === current);
+  const i = idx >= 0 ? idx : 0;
+  const next =
+    (i + direction + STORE_FILTERS.length) % STORE_FILTERS.length;
+  return STORE_FILTERS[next]!.id;
+}
+
 export default function StoreScreen({
   games,
   onGamesChange,
+  onOpenDetails,
   onLaunchGame,
   onHint,
   busy,
+  filterId,
+  onFilterIdChange,
+  quickInstallNonce = 0,
 }: Props) {
   const [catalog, setCatalog] = useState<StoreCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<ConsoleFilter>("all");
+  const [localFilter, setLocalFilter] = useState<StoreConsoleFilter>("all");
+  const filter = filterId ?? localFilter;
+  const setFilter = (id: StoreConsoleFilter) => {
+    onFilterIdChange?.(id);
+    if (filterId == null) setLocalFilter(id);
+  };
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
@@ -218,6 +212,7 @@ export default function StoreScreen({
   const [progress, setProgress] = useState<InstallProgress | null>(null);
   const [toast, setToast] = useState<InstallToast | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const lastQuickNonce = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -328,11 +323,12 @@ export default function StoreScreen({
     null;
 
   const featuredInstalled = featured
-    ? matchInstalled(featured, games)
+    ? matchStoreInstalled(featured, games)
     : null;
   const featuredCover = featured
     ? resolveCoverUrl(featured, featuredInstalled)
     : null;
+  const featuredSummary = featured ? storeSummary(featured) : "";
 
   function pinHero(entryId: string) {
     setFocusedId(entryId);
@@ -347,8 +343,8 @@ export default function StoreScreen({
     setHeroPaused(false);
   }
 
-  async function handlePrimary(entry: StoreCatalogEntry) {
-    const installed = matchInstalled(entry, games);
+  async function quickInstall(entry: StoreCatalogEntry) {
+    const installed = matchStoreInstalled(entry, games);
     if (installed) {
       onLaunchGame(installed);
       return;
@@ -384,7 +380,6 @@ export default function StoreScreen({
           );
         }, 1600);
       } else {
-        // Catalog is install-only — never open itch/browser exits.
         onHint?.(result.message || "Install failed.");
         setProgress({
           catalogId: entry.id,
@@ -397,6 +392,38 @@ export default function StoreScreen({
       resumeHeroRotation();
     }
   }
+
+  // X Quick Install — shell bumps nonce when Store owns the pad.
+  useEffect(() => {
+    if (!quickInstallNonce || quickInstallNonce === lastQuickNonce.current) {
+      return;
+    }
+    lastQuickNonce.current = quickInstallNonce;
+    if (busy || installingId) return;
+
+    const focused = document.querySelector<HTMLElement>(
+      '.store-bpm [data-console-focus].is-focused, .store-bpm [data-console-focus]:focus-visible',
+    );
+    const focusId = focused?.getAttribute("data-console-focus") || "";
+    let entryId: string | null = null;
+    if (focusId.startsWith("store-card-")) {
+      entryId = focusId.slice("store-card-".length);
+    } else if (
+      focusId === "store-hero-primary" ||
+      focusId === "store-hero-details"
+    ) {
+      entryId = featured?.id ?? null;
+    } else if (focusedId) {
+      entryId = focusedId;
+    } else {
+      entryId = featured?.id ?? null;
+    }
+    if (!entryId) return;
+    const entry = phase1.find((g) => g.id === entryId);
+    if (!entry) return;
+    void quickInstall(entry);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional nonce trigger
+  }, [quickInstallNonce]);
 
   const heroProgress =
     featured && progress?.catalogId === featured.id ? progress : null;
@@ -437,27 +464,36 @@ export default function StoreScreen({
             <p className="mt-2 text-sm text-console-muted">{error}</p>
           </div>
         ) : (
-          <>
+          <div className="store-scroll" data-console-scroll-y>
             {featured ? (
               <section
-                className="store-hero"
+                className="store-hero store-hero--cinematic"
                 onMouseEnter={() => setHeroPaused(true)}
                 onMouseLeave={() => {
                   if (!installingId) resumeHeroRotation();
                 }}
               >
+                <div className="store-hero-bg" aria-hidden>
+                  {featuredCover ? (
+                    <div
+                      className="store-hero-art-wash is-active"
+                      style={{ backgroundImage: `url(${featuredCover})` }}
+                    />
+                  ) : (
+                    <div className="store-hero-art-wash store-hero-art-wash--empty is-active" />
+                  )}
+                  <div className="store-hero-scrim" />
+                </div>
+
                 <div className="store-hero-copy">
                   <p className="store-hero-kicker">Featured · Free</p>
                   <h2 className="store-hero-title">{featured.title}</h2>
                   <p className="store-hero-meta">
                     {featuredMetaLine(featured)}
                   </p>
-                  <p className="store-hero-blurb">
-                    {featured.blurb || featured.attribution}
-                  </p>
-                  <span className="store-license-badge" title={featured.license}>
-                    {featured.license}
-                  </span>
+                  {featuredSummary ? (
+                    <p className="store-hero-blurb">{featuredSummary}</p>
+                  ) : null}
                   {heroShowProgress && heroProgress ? (
                     <div className="store-progress" aria-live="polite">
                       <div className="store-progress-bar">
@@ -481,13 +517,13 @@ export default function StoreScreen({
                   <div className="store-hero-actions">
                     <button
                       type="button"
-                      className="console-cta home-resume console-focusable"
+                      className="console-cta home-resume home-hero-pill console-focusable"
                       data-console-focus="store-hero-primary"
                       disabled={busy || installingId === featured.id}
                       onFocus={() => {
                         pinHero(featured.id);
                       }}
-                      onClick={() => void handlePrimary(featured)}
+                      onClick={() => void quickInstall(featured)}
                     >
                       {featuredInstalled
                         ? "Launch"
@@ -495,7 +531,16 @@ export default function StoreScreen({
                           ? heroProgress?.percent != null
                             ? `Installing ${heroProgress.percent}%`
                             : "Installing…"
-                          : "Install"}
+                          : "Install Free"}
+                    </button>
+                    <button
+                      type="button"
+                      className="home-hero-pill home-hero-pill--glass console-focusable"
+                      data-console-focus="store-hero-details"
+                      onFocus={() => pinHero(featured.id)}
+                      onClick={() => onOpenDetails(featured)}
+                    >
+                      Details
                     </button>
                     {featuredInstalled ? (
                       <span className="store-badge is-installed">
@@ -505,38 +550,36 @@ export default function StoreScreen({
                       <span className="store-badge is-free">Free</span>
                     )}
                   </div>
-                </div>
-                <div className="store-hero-art" aria-hidden>
-                  {featuredCover ? (
-                    <>
-                      <span
-                        className="store-hero-art-blur"
-                        style={{
-                          backgroundImage: `url(${featuredCover})`,
-                        }}
-                      />
-                      <img src={featuredCover} alt="" />
-                    </>
-                  ) : (
-                    <span className="store-hero-fallback">
-                      {consoleLabel(featured.console)}
-                    </span>
-                  )}
-                  {heroShowProgress &&
-                  heroProgress &&
-                  heroProgress.phase !== "ready" &&
-                  heroProgress.phase !== "error" ? (
-                    <div className="store-hero-art-progress">
-                      <div className="store-progress-bar">
-                        <span
-                          style={{ width: `${progressWidth(heroProgress)}%` }}
+                  {featuredPool.length > 1 ? (
+                    <div
+                      className="store-hero-dots"
+                      role="tablist"
+                      aria-label="Featured rotation"
+                    >
+                      {featuredPool.map((g, i) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={
+                            (pinnedHeroId
+                              ? pinnedHeroId === g.id
+                              : heroIndex % featuredPool.length === i)
+                          }
+                          className={`store-hero-dot ${
+                            (pinnedHeroId
+                              ? pinnedHeroId === g.id
+                              : heroIndex % featuredPool.length === i)
+                              ? "is-active"
+                              : ""
+                          }`}
+                          onClick={() => {
+                            setHeroIndex(i);
+                            pinHero(g.id);
+                          }}
+                          aria-label={`Feature ${g.title}`}
                         />
-                      </div>
-                      <span>
-                        {heroProgress.percent != null
-                          ? `${heroProgress.percent}%`
-                          : "…"}
-                      </span>
+                      ))}
                     </div>
                   ) : null}
                 </div>
@@ -548,7 +591,7 @@ export default function StoreScreen({
               role="tablist"
               aria-label="Console filters"
             >
-              {FILTERS.map((tab) => (
+              {STORE_FILTERS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
@@ -567,7 +610,7 @@ export default function StoreScreen({
 
             <div className="store-grid">
               {filtered.map((entry) => {
-                const installed = matchInstalled(entry, games);
+                const installed = matchStoreInstalled(entry, games);
                 const installing = installingId === entry.id;
                 const cardProgress =
                   progress?.catalogId === entry.id ? progress : null;
@@ -589,28 +632,23 @@ export default function StoreScreen({
                         focusedId === entry.id ? "is-focused" : ""
                       }`}
                       data-console-focus={`store-card-${entry.id}`}
+                      data-store-entry-id={entry.id}
                       onFocus={() => pinHero(entry.id)}
                       onMouseEnter={() => pinHero(entry.id)}
                       onMouseLeave={() => {
                         if (!installingId) resumeHeroRotation();
                       }}
-                      onClick={() => void handlePrimary(entry)}
-                      disabled={busy || installing}
+                      onClick={() => onOpenDetails(entry)}
+                      disabled={busy}
                     >
                       <span className="store-card-art" aria-hidden>
-                        {cover ? (
-                          <>
-                            <span
-                              className="store-card-art-blur"
-                              style={{ backgroundImage: `url(${cover})` }}
-                            />
-                            <img src={cover} alt="" />
-                          </>
-                        ) : (
-                          <span className="store-card-fallback">
-                            {entry.romFilename.split(".").pop()?.toUpperCase()}
-                          </span>
-                        )}
+                        <StoreCoverArt
+                          title={entry.title}
+                          consoleId={entry.console}
+                          consoleLabel={consoleLabel(entry.console)}
+                          coverUrl={cover}
+                        />
+                        <span className="store-card-sheen" aria-hidden />
                         <span className="store-card-console">
                           {consoleLabel(entry.console)}
                         </span>
@@ -651,7 +689,7 @@ export default function StoreScreen({
                 );
               })}
             </div>
-          </>
+          </div>
         )}
       </div>
 

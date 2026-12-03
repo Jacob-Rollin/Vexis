@@ -119,15 +119,21 @@ export default function FriendsRail({
   ) {
     const clients = getAppwrite();
     if (!clients) return;
+    const peerRow = rows.find((r) => r.friendship.id === friendshipId);
     const peerName =
-      rows.find((r) => r.friendship.id === friendshipId)?.peer?.display_name ||
-      rows.find((r) => r.friendship.id === friendshipId)?.peer?.username ||
+      peerRow?.peer?.display_name ||
+      peerRow?.peer?.username ||
       "your friend";
     setBusy(true);
     try {
       await respondToFriendRequest(clients, friendshipId, status);
       if (status === "accepted") {
-        notifyFriendshipAccepted(userId, peerName, friendshipId);
+        notifyFriendshipAccepted(
+          userId,
+          peerName,
+          friendshipId,
+          peerRow?.peerUserId,
+        );
         onMedalUnlock?.("sys_first_friend");
       }
       await refresh({ force: true });

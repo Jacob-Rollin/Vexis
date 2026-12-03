@@ -251,9 +251,9 @@ export function attachGuideOwnership(options: {
   };
 
   /**
-   * Soft shell focus — Win32 SetForeground + webContents, no always-on-top
-   * thrash (AOT clear flashes the taskbar and kills Chromium Gamepad until
-   * a mouse click). Re-assert fullscreen when the living-room setting wants it.
+   * Soft shell focus — Electron restore + setFullScreen first, then Win32
+   * SetForeground without SW_RESTORE / AOT thrash. Order matters: SW_RESTORE
+   * or stealer-before-hold flashes the taskbar out of exclusive fullscreen.
    */
   const holdShellFocus = () => {
     if (options.isEmulatorRunning?.()) return;
@@ -261,13 +261,16 @@ export function attachGuideOwnership(options: {
     if (!win || win.isDestroyed()) return;
     try {
       if (win.isMinimized()) win.restore();
-      forceForegroundWindow(win, { alwaysOnTop: false });
       const wantFullscreen = loadSettings().fullscreenOnLaunch !== false;
       if (wantFullscreen && !win.isFullScreen()) {
         win.setFullScreen(true);
         win.setMenuBarVisibility(false);
         win.setAutoHideMenuBar(true);
       }
+      forceForegroundWindow(win, {
+        alwaysOnTop: false,
+        restoreIfMinimized: false,
+      });
     } catch {
       /* best-effort */
     }
@@ -276,16 +279,32 @@ export function attachGuideOwnership(options: {
   /** Game Bar close + Steam BPM minimize + correct HWND refocus after Guide. */
   const fightOsGuideStealers = () => {
     if (!enabled || disposed) return;
+    const emulating = Boolean(options.isEmulatorRunning?.());
     // Live provider — in-game later ticks still see overlay after prewarm/show;
     // shell ticks always re-assert the main window (never a hidden overlay).
+    // Shell: NOSHOW so Win32 never SW_RESTORE (exclusive FS flash).
     dismissOsGuideStealersBurst({
       overlayHwnd: () =>
         resolveGuideStealerRefocusHwnd({
-          emulating: Boolean(options.isEmulatorRunning?.()),
+          emulating,
           overlayHwnd: overlayHwndProvider?.() ?? null,
           shellHwnd: shellHwnd(),
         }),
+      noShow: !emulating,
     });
+  };
+
+  /** Soft-hold first, then stealer dismiss — keep FS foreground during CloseGameBar. */
+  const softHoldThenFightStealers = () => {
+    if (options.isEmulatorRunning?.()) {
+      fightOsGuideStealers();
+      return;
+    }
+    // Suppress Game Bar minimize → reclaim fork while soft-hold is running.
+    const until = Date.now() + 1500;
+    if (until > ignoreMinimizeUntil) ignoreMinimizeUntil = until;
+    holdShellFocus();
+    fightOsGuideStealers();
   };
 
   /** Shell-only reclaim. Never used while RetroArch is running. */
@@ -303,7 +322,7 @@ export function attachGuideOwnership(options: {
     const win = options.getWindow();
     if (!win || win.isDestroyed()) return;
 
-    fightOsGuideStealers();
+    softHoldThenFightStealers();
     for (const ms of FOCUS_BURST_MS) {
       setTimeout(() => {
         if (disposed) return;
@@ -339,11 +358,17 @@ export function attachGuideOwnership(options: {
       options.onGuideWhileEmulating?.("steal");
       return;
     }
+    // Immediate soft-hold — do not wait 100ms while taskbar can paint.
+    holdShellFocus();
     setTimeout(() => {
       if (disposed || !enabled) return;
       const win = options.getWindow();
       if (!win || win.isDestroyed()) return;
-      if (win.isFocused()) return;
+      if (win.isFocused() && win.isFullScreen()) return;
+      if (win.isFocused()) {
+        holdShellFocus();
+        return;
+      }
       reclaimShell("blur-after-guide");
     }, 100);
   };
@@ -374,8 +399,8 @@ export function attachGuideOwnership(options: {
     if (!enabled || disposed) return;
     markGuideEdge();
     guideButtonSeen = true;
-    fightOsGuideStealers();
     if (options.isEmulatorRunning?.()) {
+      fightOsGuideStealers();
       options.onGuideWhileEmulating?.("chord");
       return;
     }
@@ -385,9 +410,9 @@ export function attachGuideOwnership(options: {
       reclaimShell("renderer-guide-stolen");
       return;
     }
-    // Still "focused" in Electron, but OS Guide / Game Bar may steal a beat
-    // later — hold shell so fullscreen + pad stay on the Guide Menu flyout.
-    holdShellFocus();
+    // Soft-hold (FS + FG) before stealer dismiss so CloseGameBar cannot land
+    // on desktop / taskbar paint. Burst re-holds after Game Bar's late flash.
+    softHoldThenFightStealers();
     for (const ms of [40, 120, 320, 700, 1200] as const) {
       setTimeout(() => {
         if (disposed || !enabled) return;
@@ -422,26 +447,24 @@ export function attachGuideOwnership(options: {
     markGuideEdge();
     if (kind === "GUIDE") {
       guideButtonSeen = true;
-      fightOsGuideStealers();
-    } else {
-      // Start+Select can also surface Game Bar / taskbar on some hosts.
-      fightOsGuideStealers();
     }
 
     // In-game: exclusive overlay path — Guide (primary) and Start+Select
     // (fallback) never touch shell or other-monitor apps.
     if (options.isEmulatorRunning?.()) {
+      fightOsGuideStealers();
       options.onGuideWhileEmulating?.("chord");
       return;
     }
 
+    // Shell: soft-hold FS+FG first, then stealer dismiss (NOSHOW). Order stops
+    // CloseGameBar from painting the taskbar before we re-foreground.
+    softHoldThenFightStealers();
+
     // Shell path: both chords use the same reclaim-if-stolen policy.
     // When focused, Chromium Gamepad (Guide / Start+Select / Y) owns toggle
     // of the left Menu flyout — never force-open System from main.
-    // Always soft-hold shell after the stealer dismiss so fullscreen + pad
-    // survive Game Bar's brief flash even when Electron still reports focused.
     const holdShellAfterChord = () => {
-      // Longer soft burst — Game Bar / nexus often paints a beat after Guide.
       holdShellFocus();
       for (const ms of [40, 120, 320, 700, 1200] as const) {
         setTimeout(() => {

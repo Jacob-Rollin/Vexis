@@ -170,6 +170,7 @@ export function useNotifications({ session, enabled = true }: Options) {
         for (const msg of inbox) {
           if (msg.session_invite_id) {
             if (seenInviteIds.has(msg.session_invite_id)) continue;
+            const inviteSender = senders.get(msg.sender_id);
             remote.push({
               id: `invite-msg-${msg.id}`,
               kind: "invite",
@@ -178,6 +179,11 @@ export function useNotifications({ session, enabled = true }: Options) {
               createdAt: msg.created_at ?? new Date().toISOString(),
               sessionInviteId: msg.session_invite_id,
               sessionId: msg.session_id ?? undefined,
+              fromUserId: msg.sender_id || undefined,
+              fromName:
+                inviteSender?.name ||
+                (msg.sender_id ? msg.sender_id.slice(0, 8) : undefined),
+              fromAvatarUrl: inviteSender?.avatarUrl ?? null,
             });
           } else {
             const sender = senders.get(msg.sender_id);

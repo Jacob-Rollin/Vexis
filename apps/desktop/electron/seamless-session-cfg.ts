@@ -12,8 +12,9 @@ export const GUIDE_EXIT = {
   /**
    * Primary: Xbox Guide / PS (XInputGetStateEx). Fallback: Start+Select.
    * Both are main-process chords — not RetroArch exit bindings.
+   * Keep this short — UI composes it into tips/footer (no nested "Guide ·").
    */
-  controllerComboLabel: "Guide · Start+Select fallback",
+  controllerComboLabel: "Guide / Start+Select",
   guidePrimaryLabel: "Guide",
   controllerFallbackLabel: "Start+Select",
   selectBtn: "6",

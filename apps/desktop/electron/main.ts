@@ -342,10 +342,14 @@ function restoreVexisShellSoft(): void {
     } catch {
       /* ignore */
     }
-    forceForegroundWindow(win, { alwaysOnTop: false });
+    // Electron FS before Win32 FG — never SW_RESTORE (taskbar flash).
     if (wantFullscreen && !win.isFullScreen()) {
       applyFullscreenOnLaunch(win, true);
     }
+    forceForegroundWindow(win, {
+      alwaysOnTop: false,
+      restoreIfMinimized: false,
+    });
     try {
       if (!win.webContents.isDestroyed()) {
         win.webContents.send("shell:focus-restored");
@@ -868,9 +872,10 @@ function registerIpc() {
     gameOverlay?.hide();
     overlaySession = null;
     guideOwnership?.ignoreNextMinimize(2_000);
-    if (isEmulatorRunning()) {
-      await quitActiveEmulator("quit");
-    }
+    // Always hard-kill — soft hide/unpause alone leaves RetroArch running
+    // (sticky Now Playing + dead shell pad). quitActiveEmulator is a no-op
+    // when already tracked-dead.
+    await quitActiveEmulator("quit");
     restoreVexisShell();
     return true;
   });
@@ -881,7 +886,11 @@ function registerIpc() {
     return true;
   });
 
-  ipcMain.handle("ra:get-status", () => getRaCredentialStatus());
+  ipcMain.handle(
+    "ra:get-status",
+    (_e, preferUsername?: string | null) =>
+      getRaCredentialStatus(preferUsername ?? null),
+  );
 
   ipcMain.handle(
     "ra:link",

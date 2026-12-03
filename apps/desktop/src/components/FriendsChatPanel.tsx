@@ -37,7 +37,6 @@ import {
   formatRelative,
   shouldShowChatDivider,
 } from "../lib/format";
-import { listFavorites } from "../lib/favorites";
 import { loadQuickChatSlots } from "../lib/quickChat";
 import {
   medalIdFromNotification,
@@ -49,19 +48,13 @@ import FriendOptionsMenu, {
 } from "./FriendOptionsMenu";
 import QuickChatRadial from "./QuickChatRadial";
 
-export type FriendsPanelTab =
-  | "notifications"
-  | "favorites"
-  | "friends"
-  | "groups"
-  | "recent";
+/** LT/RT Friends sub-tabs — Favorites / Recent removed (1.2.1). */
+export type FriendsPanelTab = "friends" | "parties" | "notifications";
 
 export const FRIENDS_SUB_TABS: { id: FriendsPanelTab; label: string }[] = [
-  { id: "notifications", label: "Notifications" },
-  { id: "favorites", label: "Favorites" },
   { id: "friends", label: "Friends" },
-  { id: "groups", label: "Groups" },
-  { id: "recent", label: "Recent" },
+  { id: "parties", label: "Parties & Groups" },
+  { id: "notifications", label: "Notifications" },
 ];
 
 type LocalGameLite = {
@@ -70,6 +63,14 @@ type LocalGameLite = {
   coverArtUrl?: string | null;
   lastPlayedAt?: string | null;
 };
+
+function presenceRank(
+  status: ReturnType<typeof resolvePresence>["status"],
+): number {
+  if (status === "in_game") return 0;
+  if (status === "online") return 1;
+  return 2;
+}
 
 export type FriendsFocusContext =
   | "list"
@@ -153,8 +154,6 @@ export default function FriendsChatPanel({
   activeSessionId = null,
   activeGameTitle = null,
   onInviteToSession,
-  games = [],
-  onOpenGame,
   onMedalUnlock,
   optionsRequestKey = 0,
   quickChatRequestKey = 0,
@@ -428,6 +427,44 @@ export default function FriendsChatPanel({
     onTabChange,
   ]);
 
+  // Auto-select first online (then in-game, then any) when Friends opens empty.
+  const autoSelectDoneRef = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      autoSelectDoneRef.current = false;
+      return;
+    }
+    if (tab !== "friends") return;
+    if (autoSelectDoneRef.current) return;
+    if (selectedPeerRef.current || leaveOff?.peer || initialPeerId) {
+      autoSelectDoneRef.current = true;
+      return;
+    }
+    const accepted = rows.filter((r) => r.friendship.status === "accepted");
+    if (accepted.length === 0) return;
+    const ranked = [...accepted].sort((a, b) => {
+      const pa = a.peer
+        ? presenceRank(resolvePresence(a.peer).status)
+        : 3;
+      const pb = b.peer
+        ? presenceRank(resolvePresence(b.peer).status)
+        : 3;
+      return pa - pb;
+    });
+    const pick = ranked[0];
+    if (!pick) return;
+    autoSelectDoneRef.current = true;
+    const label =
+      pick.peer?.display_name ||
+      pick.peer?.username ||
+      pick.peerUserId.slice(0, 8);
+    setSelectedPeer({
+      id: pick.peerUserId,
+      label,
+      friendshipId: pick.friendship.id,
+    });
+  }, [open, tab, rows, leaveOff?.peer, initialPeerId]);
+
   const scrollChatToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
     const el = bubblesRef.current;
     if (!el) return;
@@ -606,9 +643,10 @@ export default function FriendsChatPanel({
     friendshipId: string,
     status: "accepted" | "blocked",
   ) {
+    const peerRow = rows.find((r) => r.friendship.id === friendshipId);
     const peerName =
-      rows.find((r) => r.friendship.id === friendshipId)?.peer?.display_name ||
-      rows.find((r) => r.friendship.id === friendshipId)?.peer?.username ||
+      peerRow?.peer?.display_name ||
+      peerRow?.peer?.username ||
       "your friend";
     setActionBusy(true);
     setError(null);
@@ -620,7 +658,12 @@ export default function FriendsChatPanel({
         if (!clients) return;
         await respondToFriendRequest(clients, friendshipId, status);
         if (status === "accepted") {
-          notifyFriendshipAccepted(userId, peerName, friendshipId);
+          notifyFriendshipAccepted(
+            userId,
+            peerName,
+            friendshipId,
+            peerRow?.peerUserId,
+          );
         }
         onNotificationsRefreshRef.current?.();
       }
@@ -760,17 +803,10 @@ export default function FriendsChatPanel({
       r.friendship.requester_id === userId,
   );
   const accepted = rows.filter((r) => r.friendship.status === "accepted");
-  const favoriteIds = listFavorites(userId);
-  const favoriteGames = games.filter((g) => favoriteIds.includes(g.id));
-  const recentGames = [...games]
-    .filter((g) => g.lastPlayedAt)
-    .sort((a, b) =>
-      String(b.lastPlayedAt).localeCompare(String(a.lastPlayedAt)),
-    )
-    .slice(0, 12);
 
   const activeTabLabel =
     FRIENDS_SUB_TABS.find((t) => t.id === tab)?.label ?? "Friends";
+  const quickReplySlots = quickSlots.filter((s) => s.trim()).slice(0, 4);
 
   const selectedRow = selectedPeer
     ? accepted.find((r) => r.peerUserId === selectedPeer.id) ??
@@ -836,23 +872,20 @@ export default function FriendsChatPanel({
               onRespond={onRespond}
               onRespondInvite={onRespondSessionInvite}
               onOpenChat={(peerId, label) => {
+                const row = rows.find((r) => r.peerUserId === peerId);
                 setSelectedPeer({
                   id: peerId,
-                  label,
-                  friendshipId: "",
+                  label:
+                    label ||
+                    row?.peer?.display_name ||
+                    row?.peer?.username ||
+                    peerId.slice(0, 8),
+                  friendshipId: row?.friendship.id ?? "",
                 });
                 setChatFocused(true);
+                focusIdRef.current = "friends-chat-compose";
+                onTabChange("friends");
               }}
-            />
-          ) : null}
-
-          {tab === "favorites" ? (
-            <GamesListBody
-              emptyTitle="No favorites yet"
-              emptyHint="Star games from Library or Game Detail to pin them here."
-              games={favoriteGames}
-              onOpenGame={onOpenGame}
-              focusPrefix="friends-fav"
             />
           ) : null}
 
@@ -1044,23 +1077,30 @@ export default function FriendsChatPanel({
             </div>
           ) : null}
 
-          {tab === "groups" ? (
-            <div className="console-empty friends-chat-empty">
-              <p className="font-display text-lg">No groups yet</p>
-              <p className="mt-2 text-sm text-console-muted">
-                Party and club groups will show up here when available.
-              </p>
+          {tab === "parties" ? (
+            <div className="friends-parties-empty">
+              <button
+                type="button"
+                className="friends-start-party-card console-focusable"
+                data-console-focus="friends-start-party"
+                tabIndex={0}
+                onClick={() => {
+                  setNotice(
+                    "Open a game and press Host Co-Op to start a party.",
+                  );
+                  setError(null);
+                }}
+              >
+                <span className="friends-start-party-kicker">Empty</span>
+                <span className="friends-start-party-title">Start a Party</span>
+                <span className="friends-start-party-meta">
+                  Host Co-Op from a game · invite friends here
+                </span>
+                <span className="friends-start-party-prompt" aria-hidden>
+                  A Confirm
+                </span>
+              </button>
             </div>
-          ) : null}
-
-          {tab === "recent" ? (
-            <GamesListBody
-              emptyTitle="No recent activity"
-              emptyHint="Games you jump back into will appear here."
-              games={recentGames}
-              onOpenGame={onOpenGame}
-              focusPrefix="friends-recent"
-            />
           ) : null}
         </div>
 
@@ -1125,13 +1165,27 @@ export default function FriendsChatPanel({
                   <button
                     type="button"
                     className="friends-chat-head-action console-focusable"
+                    data-console-focus="friends-chat-start-voice"
+                    tabIndex={0}
+                    title="Voice chat coming soon"
+                    onClick={() => {
+                      setNotice("Voice chat coming soon");
+                      setError(null);
+                    }}
+                    onFocus={() => setChatFocused(true)}
+                  >
+                    Start Voice
+                  </button>
+                  <button
+                    type="button"
+                    className="friends-chat-head-action console-focusable"
                     data-console-focus="friends-chat-invite-header"
                     tabIndex={0}
                     disabled={actionBusy || !onInviteToSession}
                     onClick={() => inviteSelectedToCoOp()}
                     onFocus={() => setChatFocused(true)}
                   >
-                    Invite to Co-Op
+                    Invite
                   </button>
                   <button
                     type="button"
@@ -1230,6 +1284,28 @@ export default function FriendsChatPanel({
                   )}
                 </div>
               </div>
+              {quickReplySlots.length > 0 ? (
+                <div
+                  className="friends-quick-replies"
+                  role="group"
+                  aria-label="Quick replies"
+                >
+                  {quickReplySlots.map((text, i) => (
+                    <button
+                      key={`${i}-${text}`}
+                      type="button"
+                      className="friends-quick-reply console-focusable"
+                      data-console-focus={`friends-quick-reply-${i}`}
+                      tabIndex={0}
+                      disabled={actionBusy}
+                      onClick={() => void sendMessage(text)}
+                      onFocus={() => setChatFocused(true)}
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               <form
                 className="chat-compose friends-bpm-compose"
                 onSubmit={onComposeSubmit}
@@ -1238,7 +1314,7 @@ export default function FriendsChatPanel({
                 <input
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Write a message…"
+                  placeholder="Type a message…"
                   maxLength={4096}
                   disabled={actionBusy}
                   className="console-focusable"
@@ -1362,22 +1438,38 @@ function NotificationsBody({
           item.kind === "friend_request";
         const senderSrc = displayAvatarSrc(item.fromAvatarUrl);
         const senderInitial = (item.fromName || item.title || "?").slice(0, 1);
-        const canOpenChat = item.kind === "chat" && Boolean(item.fromUserId);
+        // Any social row with a peer id opens that friend's chat on click.
+        const canOpenChat =
+          Boolean(item.fromUserId) &&
+          (item.kind === "chat" ||
+            item.kind === "friend_request" ||
+            item.kind === "friendship" ||
+            item.kind === "invite");
         const medalId = medalIdFromNotification(item);
         const medal = medalId ? medalById(medalId) : undefined;
+        const openPeerChat = () => {
+          if (!item.fromUserId) return;
+          onOpenChat?.(item.fromUserId, item.fromName || item.title);
+        };
 
         return (
           <li key={item.id} className="friends-chat-notify-item">
             <div
-              className={`friends-chat-notify-row${item.kind === "medal" ? " has-medal" : ""}`}
+              className={`friends-chat-notify-row${item.kind === "medal" ? " has-medal" : ""}${canOpenChat ? " is-openable console-focusable" : ""}`}
               role={canOpenChat ? "button" : undefined}
-              onClick={
+              data-console-focus={
+                canOpenChat ? `friends-notify-open-${item.id}` : undefined
+              }
+              tabIndex={canOpenChat ? 0 : undefined}
+              onClick={canOpenChat ? openPeerChat : undefined}
+              onKeyDown={
                 canOpenChat
-                  ? () =>
-                      onOpenChat?.(
-                        item.fromUserId!,
-                        item.fromName || item.title,
-                      )
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        openPeerChat();
+                      }
+                    }
                   : undefined
               }
             >
@@ -1486,49 +1578,6 @@ function NotificationsBody({
           </li>
         );
       })}
-    </ul>
-  );
-}
-
-function GamesListBody({
-  games,
-  emptyTitle,
-  emptyHint,
-  onOpenGame,
-  focusPrefix,
-}: {
-  games: LocalGameLite[];
-  emptyTitle: string;
-  emptyHint: string;
-  onOpenGame?: (gameId: string) => void;
-  focusPrefix: string;
-}) {
-  if (games.length === 0) {
-    return (
-      <div className="console-empty friends-chat-empty">
-        <p className="font-display text-lg">{emptyTitle}</p>
-        <p className="mt-2 text-sm text-console-muted">{emptyHint}</p>
-      </div>
-    );
-  }
-  return (
-    <ul className="friends-chat-game-list">
-      {games.map((g) => (
-        <li key={g.id}>
-          <button
-            type="button"
-            className="friends-chat-game-row console-focusable"
-            data-console-focus={`${focusPrefix}-${g.id}`}
-            tabIndex={0}
-            onClick={() => onOpenGame?.(g.id)}
-          >
-            <span className="friends-chat-game-cover" aria-hidden>
-              {g.coverArtUrl ? <img src={g.coverArtUrl} alt="" /> : null}
-            </span>
-            <span className="friends-chat-game-title">{g.title}</span>
-          </button>
-        </li>
-      ))}
     </ul>
   );
 }

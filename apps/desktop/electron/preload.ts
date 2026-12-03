@@ -191,6 +191,9 @@ export type GameOverlayStatePayload = {
   canInvite: boolean;
   sessionId: string | null;
   partyHint: string | null;
+  canSaveLoad?: boolean;
+  coverArtUrl?: string | null;
+  consoleSystem?: string | null;
 };
 
 export type GuideHotkeys = {
@@ -358,8 +361,8 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("session:set-vexis-user", userId) as Promise<boolean>,
   },
   ra: {
-    getStatus: () =>
-      ipcRenderer.invoke("ra:get-status") as Promise<{
+    getStatus: (preferUsername?: string | null) =>
+      ipcRenderer.invoke("ra:get-status", preferUsername ?? null) as Promise<{
         username: string | null;
         hasToken: boolean;
         hardcoreEnabled: boolean;

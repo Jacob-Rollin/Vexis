@@ -207,6 +207,8 @@ type GameOverlayStatePayload = {
   partyHint: string | null;
   /** True when this session has per-user RetroArch savestate roots. */
   canSaveLoad?: boolean;
+  coverArtUrl?: string | null;
+  consoleSystem?: string | null;
 };
 
 type OverlayStateSlot = {
@@ -254,7 +256,10 @@ type RaCredentialStatus = {
 };
 
 type RaApi = {
-  getStatus?: () => Promise<RaCredentialStatus>;
+  /** Optional cloud `ra_username` so status copy matches Profile when token is missing. */
+  getStatus?: (
+    preferUsername?: string | null,
+  ) => Promise<RaCredentialStatus>;
   link?: (input: {
     username: string;
     password?: string | null;
@@ -302,7 +307,12 @@ type StoreCatalogEntry = {
   coverUrl?: string | null;
   coverAttribution?: string | null;
   featured?: boolean;
+  genre?: string | null;
   blurb?: string | null;
+  summary?: string | null;
+  screenshotUrl?: string | null;
+  screenshotUrls?: string[] | null;
+  fileSize?: number | null;
   confidence: string;
   phase: number;
 };

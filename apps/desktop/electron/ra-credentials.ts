@@ -82,21 +82,30 @@ function statusLabelFor(s: {
     return "Not linked — add your RA username on Profile.";
   }
   if (!s.hasToken) {
-    return "Username linked — add RA password once so RetroArch hardcore unlocks fire in-game.";
+    return "Username linked — enter your RA password once to enable in-game hardcore.";
   }
   return "Ready — hardcore cheevos inject into RetroArch on Play.";
 }
 
-export function getRaCredentialStatus(): RaCredentialStatus {
+/**
+ * @param preferUsername Cloud `profiles.ra_username` when local store has no
+ *   row yet (username-only link). Avoids "Not linked" while Profile shows
+ *   "Linked as … / Needs password".
+ */
+export function getRaCredentialStatus(
+  preferUsername?: string | null,
+): RaCredentialStatus {
   const stored = readStored();
-  const username = stored?.username?.trim() || null;
+  const storedUser = stored?.username?.trim() || null;
+  const preferred = preferUsername?.trim() || null;
+  const username = storedUser || preferred || null;
   const hasToken = Boolean(stored && decodeToken(stored));
   const hardcoreEnabled = stored?.hardcoreEnabled !== false;
   return {
     username,
     hasToken,
     hardcoreEnabled,
-    source: stored?.source ?? "none",
+    source: stored?.source ?? (username ? "none" : "none"),
     readyForInGame: Boolean(username && hasToken),
     statusLabel: statusLabelFor({ username, hasToken }),
   };
@@ -309,19 +318,41 @@ export async function linkRaCredentials(input: {
 
   if (password) {
     const login = await loginRetroAchievements(username, password);
-    if (!login.ok) {
-      return { ok: false, status: getRaCredentialStatus(), message: login.message };
+    if (login.ok) {
+      const status = saveRaCredentials({
+        username: login.username,
+        token: login.token,
+        hardcoreEnabled: input.hardcoreEnabled !== false,
+        source: "vexis",
+      });
+      return {
+        ok: true,
+        status,
+        message: `Linked ${login.username} — RetroArch hardcore ready.`,
+      };
     }
-    const status = saveRaCredentials({
-      username: login.username,
-      token: login.token,
-      hardcoreEnabled: input.hardcoreEnabled !== false,
-      source: "vexis",
-    });
+    // Users sometimes paste a Connect/web API token into the password field.
+    if (password.length >= 16 && !/\s/.test(password)) {
+      try {
+        const status = saveRaCredentials({
+          username,
+          token: password,
+          hardcoreEnabled: input.hardcoreEnabled !== false,
+          source: "vexis",
+        });
+        return {
+          ok: true,
+          status,
+          message: `Stored token for ${username} — RetroArch hardcore ready.`,
+        };
+      } catch {
+        /* fall through to login error */
+      }
+    }
     return {
-      ok: true,
-      status,
-      message: `Linked ${login.username} — RetroArch hardcore ready.`,
+      ok: false,
+      status: getRaCredentialStatus(username),
+      message: login.message,
     };
   }
 

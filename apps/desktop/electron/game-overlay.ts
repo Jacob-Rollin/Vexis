@@ -26,6 +26,9 @@ export type GameOverlayState = {
   partyHint: string | null;
   /** True when this session has per-user RetroArch savestate roots. */
   canSaveLoad?: boolean;
+  /** Cover / console for Pause blade header. */
+  coverArtUrl?: string | null;
+  consoleSystem?: string | null;
 };
 
 export type GameOverlayFocusMode = "full" | "light" | "none";

@@ -99,6 +99,14 @@ export type ForceForegroundOptions = {
    * and kills Chromium Gamepad until a mouse click.
    */
   alwaysOnTop?: boolean;
+  /**
+   * When true (default), Win32 ShowWindow(SW_RESTORE) if iconic.
+   * Shell Guide soft-hold must pass false — SW_RESTORE on a previously
+   * exclusive-fullscreen HWND restores the windowed frame and flashes the
+   * taskbar before Electron re-enters setFullScreen(true). Minimized recovery
+   * stays on Electron restore() + setFullScreen first.
+   */
+  restoreIfMinimized?: boolean;
 };
 
 /**
@@ -117,6 +125,7 @@ export function forceForegroundWindow(
   if (!win || win.isDestroyed()) return;
 
   const useAlwaysOnTop = opts?.alwaysOnTop !== false;
+  const restoreIfMinimized = opts?.restoreIfMinimized !== false;
 
   try {
     win.setIgnoreMouseEvents(false);
@@ -151,12 +160,19 @@ export function forceForegroundWindow(
   lastFgPsHwnd = hwnd;
   lastFgPsAt = now;
 
+  // Unique type name when skipping SW_RESTORE so Add-Type does not collide
+  // with a prior VexisFg definition in a reused PowerShell process.
+  const typeName = restoreIfMinimized ? "VexisFg" : "VexisFgNoRestore";
+  const restoreLine = restoreIfMinimized
+    ? "    if (IsIconic(h)) ShowWindow(h, SW_RESTORE);"
+    : "    // Shell soft-hold: never SW_RESTORE — Electron owns FS restore.";
+
   const script = `
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type @"
 using System;
 using System.Runtime.InteropServices;
-public static class VexisFg {
+public static class ${typeName} {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
@@ -170,7 +186,7 @@ public static class VexisFg {
   const int ASFW_ANY = -1;
   public static void Focus(IntPtr h) {
     AllowSetForegroundWindow(ASFW_ANY);
-    if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+${restoreLine}
     IntPtr fg = GetForegroundWindow();
     uint fgPid; uint fgTid = GetWindowThreadProcessId(fg, out fgPid);
     uint our = GetCurrentThreadId();
@@ -181,7 +197,7 @@ public static class VexisFg {
   }
 }
 "@
-[VexisFg]::Focus([IntPtr]${hwnd})
+[${typeName}]::Focus([IntPtr]${hwnd})
 `;
 
   try {

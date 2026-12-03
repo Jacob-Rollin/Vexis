@@ -275,22 +275,28 @@ export default function HomeScreen({
 
             <div className="home-rows">
               <Row label="Jump Back In">
-                {recentRow.map((game, i) => (
-                  <GameTile
-                    key={game.id}
-                    game={game}
-                    onOpen={onOpenGame}
-                    onHighlight={setFocusedId}
-                    meta={
-                      game.lastPlayedAt
-                        ? formatRelative(game.lastPlayedAt)
-                        : displayConsoleSystem(game)
-                    }
-                    size="lg"
-                    focusId={`home-recent-${game.id}`}
-                    preferred={i === 0}
-                  />
-                ))}
+                {recentRow.map((game, i) => {
+                  const consoleLabel = displayConsoleSystem(game);
+                  const ago = game.lastPlayedAt
+                    ? formatRelative(game.lastPlayedAt)
+                    : null;
+                  const meta =
+                    consoleLabel && ago
+                      ? `${consoleLabel} • ${ago}`
+                      : consoleLabel || ago || "";
+                  return (
+                    <GameTile
+                      key={game.id}
+                      game={game}
+                      onOpen={onOpenGame}
+                      onHighlight={setFocusedId}
+                      meta={meta}
+                      size="lg"
+                      focusId={`home-recent-${game.id}`}
+                      preferred={i === 0}
+                    />
+                  );
+                })}
                 <div className="home-tile-cell">
                   <button
                     type="button"

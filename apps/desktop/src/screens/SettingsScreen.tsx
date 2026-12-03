@@ -37,7 +37,7 @@ function RaLinkStatusCard({
     void (async () => {
       const cloudUser = raUsername?.trim() || null;
       setLinked(Boolean(cloudUser));
-      let status = await window.retroConsole?.ra?.getStatus?.();
+      let status = await window.retroConsole?.ra?.getStatus?.(cloudUser);
       if (cloudUser && status && !status.hasToken) {
         status =
           (await window.retroConsole?.ra?.importFromRetroArch?.(cloudUser)) ??
@@ -57,7 +57,13 @@ function RaLinkStatusCard({
         return;
       }
       setReady(status.readyForInGame);
-      setLabel(status.statusLabel);
+      setLabel(
+        status.readyForInGame
+          ? status.statusLabel
+          : /not linked/i.test(status.statusLabel)
+            ? "Username linked — enter your RA password once on Profile to enable in-game hardcore."
+            : status.statusLabel,
+      );
     })();
     return () => {
       cancelled = true;
