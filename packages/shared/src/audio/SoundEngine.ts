@@ -14,10 +14,10 @@ export const AMBIENT_DUCK_SECONDS = 0.8;
 export const AMBIENT_RISE_SECONDS = 1.5;
 export const AMBIENT_CYCLE_SECONDS = 32;
 /**
- * Quiet clean UI bed — scales ambient under the shared UI master.
- * Keep well below SFX so the bed sits as atmosphere, not a layer.
+ * Soft UI bed — scales ambient under the shared UI master.
+ * Audible atmosphere under SFX (not a competing layer). Tuned ~0.45 for dogfood.
  */
-export const AMBIENT_MASTER_GAIN = 0.26;
+export const AMBIENT_MASTER_GAIN = 0.45;
 /** Soft pack-switch fade before rebuild (avoids hard cutoff). */
 export const AMBIENT_CROSSFADE_SECONDS = 0.4;
 
