@@ -64,12 +64,38 @@ type LocalGameLite = {
   lastPlayedAt?: string | null;
 };
 
+/** Sort key inside the Online group — in_game, then online/away, then other. */
 function presenceRank(
-  status: ReturnType<typeof resolvePresence>["status"],
+  status: ReturnType<typeof resolvePresence>["status"] | "away" | string,
 ): number {
   if (status === "in_game") return 0;
-  if (status === "online") return 1;
+  if (status === "online" || status === "away") return 1;
+  if (status === "offline") return 3;
   return 2;
+}
+
+function isFriendOnline(row: FriendRow): boolean {
+  const status = row.peer ? resolvePresence(row.peer).status : "offline";
+  return status !== "offline";
+}
+
+function friendSortLabel(row: FriendRow): string {
+  return (
+    row.peer?.display_name ||
+    row.peer?.username ||
+    row.peerUserId
+  ).toLowerCase();
+}
+
+function sortFriendsByPresence(rows: FriendRow[]): FriendRow[] {
+  return [...rows].sort((a, b) => {
+    const sa = a.peer ? resolvePresence(a.peer).status : "offline";
+    const sb = b.peer ? resolvePresence(b.peer).status : "offline";
+    const ra = presenceRank(sa);
+    const rb = presenceRank(sb);
+    if (ra !== rb) return ra - rb;
+    return friendSortLabel(a).localeCompare(friendSortLabel(b));
+  });
 }
 
 export type FriendsFocusContext =
@@ -808,10 +834,71 @@ export default function FriendsChatPanel({
       r.friendship.requester_id === userId,
   );
   const accepted = rows.filter((r) => r.friendship.status === "accepted");
+  const onlineFriends = sortFriendsByPresence(accepted.filter(isFriendOnline));
+  const offlineFriends = sortFriendsByPresence(
+    accepted.filter((r) => !isFriendOnline(r)),
+  );
 
   const activeTabLabel =
     FRIENDS_SUB_TABS.find((t) => t.id === tab)?.label ?? "Friends";
   const quickReplySlots = quickSlots.filter((s) => s.trim()).slice(0, 4);
+
+  function renderAcceptedCard(row: FriendRow) {
+    const label =
+      row.peer?.display_name ||
+      row.peer?.username ||
+      row.peerUserId.slice(0, 8);
+    const selected = selectedPeer?.id === row.peerUserId;
+    return (
+      <FriendCard
+        key={row.friendship.id}
+        row={row}
+        selected={selected}
+        onPreview={() => previewFriend(row)}
+        onOpenOptions={() => openFriendOptions(row)}
+        focusId={`friends-row-${row.friendship.id}`}
+        trailing={
+          <div className="friends-chat-actions">
+            {activeSessionId && onInviteToSession ? (
+              <button
+                type="button"
+                className="console-cta console-focusable"
+                disabled={actionBusy}
+                data-console-focus={`friends-panel-invite-game-${row.friendship.id}`}
+                tabIndex={0}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActionBusy(true);
+                  setError(null);
+                  void onInviteToSession(row.peerUserId, label)
+                    .then(() => {
+                      setNotice(`Invited ${label} to play`);
+                    })
+                    .catch((err) => {
+                      setError(formatErr(err));
+                    })
+                    .finally(() => setActionBusy(false));
+                }}
+              >
+                Invite to game
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="console-ghost-btn"
+              tabIndex={-1}
+              onClick={(e) => {
+                e.stopPropagation();
+                enterChat(row);
+              }}
+            >
+              Message
+            </button>
+          </div>
+        }
+      />
+    );
+  }
 
   const selectedRow = selectedPeer
     ? accepted.find((r) => r.peerUserId === selectedPeer.id) ??
@@ -1012,73 +1099,37 @@ export default function FriendsChatPanel({
                 </p>
               ) : null}
 
-              <Section title={tab === "friends" ? activeTabLabel : "Friends"}>
-                {accepted.length === 0 ? (
+              {accepted.length === 0 ? (
+                <Section title="Friends">
                   <div className="console-empty friends-chat-empty">
                     <p className="font-display text-lg">No friends yet</p>
                     <p className="mt-2 text-sm text-console-muted">
                       Add someone by username once they have a Vexis profile.
                     </p>
                   </div>
-                ) : (
-                  accepted.map((row) => {
-                    const label =
-                      row.peer?.display_name ||
-                      row.peer?.username ||
-                      row.peerUserId.slice(0, 8);
-                    const selected = selectedPeer?.id === row.peerUserId;
-                    return (
-                      <FriendCard
-                        key={row.friendship.id}
-                        row={row}
-                        selected={selected}
-                        onPreview={() => previewFriend(row)}
-                        onOpenOptions={() => openFriendOptions(row)}
-                        focusId={`friends-row-${row.friendship.id}`}
-                        trailing={
-                          <div className="friends-chat-actions">
-                            {activeSessionId && onInviteToSession ? (
-                              <button
-                                type="button"
-                                className="console-cta console-focusable"
-                                disabled={actionBusy}
-                                data-console-focus={`friends-panel-invite-game-${row.friendship.id}`}
-                                tabIndex={0}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActionBusy(true);
-                                  setError(null);
-                                  void onInviteToSession(row.peerUserId, label)
-                                    .then(() => {
-                                      setNotice(`Invited ${label} to play`);
-                                    })
-                                    .catch((err) => {
-                                      setError(formatErr(err));
-                                    })
-                                    .finally(() => setActionBusy(false));
-                                }}
-                              >
-                                Invite to game
-                              </button>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="console-ghost-btn"
-                              tabIndex={-1}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                enterChat(row);
-                              }}
-                            >
-                              Message
-                            </button>
-                          </div>
-                        }
-                      />
-                    );
-                  })
-                )}
-              </Section>
+                </Section>
+              ) : (
+                <>
+                  <Section
+                    title={`Online${onlineFriends.length ? ` · ${onlineFriends.length}` : ""}`}
+                  >
+                    {onlineFriends.length === 0 ? (
+                      <p className="friends-chat-pending">No one online</p>
+                    ) : (
+                      onlineFriends.map((row) => renderAcceptedCard(row))
+                    )}
+                  </Section>
+                  <Section
+                    title={`Offline${offlineFriends.length ? ` · ${offlineFriends.length}` : ""}`}
+                  >
+                    {offlineFriends.length === 0 ? (
+                      <p className="friends-chat-pending">No offline friends</p>
+                    ) : (
+                      offlineFriends.map((row) => renderAcceptedCard(row))
+                    )}
+                  </Section>
+                </>
+              )}
             </div>
           ) : null}
 
