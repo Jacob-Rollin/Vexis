@@ -1163,7 +1163,8 @@ html.pad-active * {
   max-width: 36rem;
   margin-bottom: auto;
   padding-top: 2.75rem;
-  min-height: 12.5rem;
+  /* Reserved for 1-line title + pills + CTAs — focus swap must not reflow. */
+  min-height: 11.5rem;
 }
 
 /* Seamless continue hero — no boxed CTA panel border; banner wash behind. */
@@ -1177,8 +1178,7 @@ html.pad-active * {
   box-shadow: none;
 }
 
-.home-continue-label,
-.home-row-label {
+.home-continue-label {
   margin: 0 0 0.45rem;
   font-family: var(--console-font-mono);
   font-size: 0.72rem;
@@ -1187,13 +1187,30 @@ html.pad-active * {
   color: var(--console-text-muted);
 }
 
+/* JUMP BACK IN / LIBRARY — slightly larger, cleaner than the old 0.72rem caps. */
+.home-row-label {
+  margin: 0 0 0.55rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--console-text) 72%, var(--console-text-muted));
+}
+
 .home-continue-title {
   margin: 0;
+  max-width: 100%;
   font-family: var(--console-font-display);
   font-size: clamp(2.2rem, 4.5vw, 3.4rem);
   font-weight: 700;
   letter-spacing: -0.02em;
-  line-height: 1.05;
+  line-height: 1.1;
+  /* One line + ellipsis — long titles must not grow the hero on focus swap. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 1.1em;
 }
 
 .home-continue-meta {
@@ -1468,23 +1485,35 @@ html.pad-active * {
   flex-direction: column;
   gap: 0.15rem;
   padding: 0.5rem 0.2rem 0.15rem;
+  min-width: 0;
+  /* Fixed caption block so focus scale / title length never reflows the row. */
+  min-height: 2.55rem;
 }
 
 .home-tile-title {
+  display: block;
+  min-width: 0;
   font-family: var(--console-font-display);
   font-weight: 600;
   font-size: 0.92rem;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .home-tile-meta {
+  display: block;
+  min-width: 0;
   font-family: var(--console-font-mono);
   font-size: 0.62rem;
-  letter-spacing: 0.08em;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--console-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .home-tile-action .home-tile-art {
