@@ -42,6 +42,7 @@ import {
   isConsoleFocusCandidate,
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
+import { accountMenuColumnJump } from "./lib/accountMenuFocus";
 import { useUpdatePromptBlocksPad } from "./lib/updatePromptPad";
 import {
   medalIdsForPlayStats,
@@ -224,6 +225,14 @@ export default function ConsoleShell({
   const [friendsOverlayDismissKey, setFriendsOverlayDismissKey] = useState(0);
   /** A / X / Right from a settings category → land on first right-pane control. */
   const [settingsPaneFocus, setSettingsPaneFocus] = useState<{
+    id: string;
+    nonce: number;
+  } | null>(null);
+  /**
+   * Account menu column jump (D-pad L/R + LT/RT) → land on menu row or
+   * Weekly Bounty card. Spatial row-band often misses the right column.
+   */
+  const [accountMenuFocus, setAccountMenuFocus] = useState<{
     id: string;
     nonce: number;
   } | null>(null);
@@ -938,6 +947,24 @@ export default function ConsoleShell({
     setHint("Settings");
   }, [firstSettingsContentFocusId]);
 
+  const firstAccountBountyFocusId = useCallback((): string | null => {
+    const el = document.querySelector<HTMLElement>(
+      '[data-account-menu] [data-console-focus^="account-bounty-"]',
+    );
+    return el?.getAttribute("data-console-focus") || null;
+  }, []);
+
+  const jumpAccountMenuFocus = useCallback((id: string) => {
+    setAccountMenuFocus((prev) => ({
+      id,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) setAccountMenuFocus(null);
+  }, [menuOpen]);
+
   const busyRef = useRef(false);
   busyRef.current = busy;
 
@@ -1399,7 +1426,9 @@ export default function ConsoleShell({
             ? `settings-pane:${settingsPaneFocus.nonce}`
             : "settings"
           : menuOpen
-            ? "account-menu"
+            ? accountMenuFocus
+              ? `account-menu:${accountMenuFocus.nonce}`
+              : "account-menu"
             : peerProfile
               ? `friend-profile:${peerProfile.id}`
               : friendsPageActive
@@ -1412,11 +1441,13 @@ export default function ConsoleShell({
     initialFocusId:
       settingsOpen && settingsPaneFocus
         ? settingsPaneFocus.id
-        : guideMenuOpen
-          ? `guide-menu-${activeGuideMenuId}`
-          : selected
-            ? "detail-play"
-            : null,
+        : menuOpen && accountMenuFocus
+          ? accountMenuFocus.id
+          : guideMenuOpen
+            ? `guide-menu-${activeGuideMenuId}`
+            : selected
+              ? "detail-play"
+              : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on
@@ -1466,6 +1497,16 @@ export default function ConsoleShell({
           );
           return active?.getAttribute("data-console-focus") || false;
         }
+      }
+      // Account menu: two columns — menu left, Weekly Bounties right.
+      // Spatial row-band (~40px) often skips the bounty stack; force the jump.
+      if (menuOpen) {
+        const jump = accountMenuColumnJump(
+          direction,
+          from.id,
+          firstAccountBountyFocusId(),
+        );
+        if (jump !== undefined) return jump;
       }
       if (
         direction === "right" &&
@@ -1619,6 +1660,12 @@ export default function ConsoleShell({
     onTriggerLeft: () => {
       if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
         return;
+      // Account menu: LT → menu column (same idea as Settings left pane).
+      if (menuOpen) {
+        jumpAccountMenuFocus("account-profile");
+        setHint("Account menu");
+        return;
+      }
       if (friendsPageActive) {
         cycleFriendsSubTabs(-1);
         return;
@@ -1628,6 +1675,14 @@ export default function ConsoleShell({
     onTriggerRight: () => {
       if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
         return;
+      // Account menu: RT → Weekly Bounties (claimable with A).
+      if (menuOpen) {
+        const id = firstAccountBountyFocusId();
+        if (!id) return;
+        jumpAccountMenuFocus(id);
+        setHint("Weekly Bounties");
+        return;
+      }
       if (friendsPageActive) {
         cycleFriendsSubTabs(1);
         return;
@@ -2081,6 +2136,7 @@ export default function ConsoleShell({
               onClick={() => {
                 setMenuOpen((v) => {
                   const next = !v;
+                  if (!next) setAccountMenuFocus(null);
                   playUiSfx(next ? "modalOpen" : "modalClose");
                   return next;
                 });
