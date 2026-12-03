@@ -261,9 +261,18 @@ export {
 } from "./profile/identity";
 
 export {
+  ON_THIS_DAY_ENTRIES,
+  onThisDayKey,
+  getOnThisDay,
+} from "./trivia/onThisDay";
+export type { OnThisDayEntry } from "./trivia/onThisDay";
+
+export {
   BOUNTY_MEDAL_IDS,
+  BOUNTY_POOL,
   WEEKLY_BOUNTIES,
   getWeekId,
+  hashWeekId,
   getWeeklyBounties,
   bountyAwardKey,
   emptyBountyProgress,
@@ -273,14 +282,25 @@ export {
   bountyStorageKey,
   readBountyProgress,
   writeBountyProgress,
+  isHandheldSystem,
+  isPolygonSystem,
+  isNightShiftHour,
+  trackBountyGameLaunch,
   trackBountyConsoleLaunch,
   trackBountySquad,
+  trackBountySquadChat,
+  trackBountySquadPlay,
+  trackBountyFriendInvite,
+  trackBountyFavoriteLaunch,
   trackBountyPlayMs,
   markBountyClaimed,
   isBountyMedalId,
 } from "./bounties/weeklyBounties";
 export type {
   BountyMedalId,
+  BountyCategory,
+  BountyKind,
+  BountyLaunchInput,
   WeeklyBountyDef,
   WeeklyBountyProgress,
 } from "./bounties/weeklyBounties";

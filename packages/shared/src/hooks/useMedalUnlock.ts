@@ -45,6 +45,14 @@ export type UseMedalUnlockResult = {
   dismissToast: () => void;
   /** Request award; FIFO toast when newly awarded (or pioneer chain). */
   unlock: (medalId: string) => Promise<AwardMedalResult | null>;
+  /**
+   * Enqueue a Recently Earned toast without calling awardMedal.
+   * Use after weekly bounty claims (awardKey path already wrote the medal).
+   */
+  celebrate: (
+    medalId: string,
+    opts?: { vx_score?: number; sync_level?: number },
+  ) => void;
   refresh: () => Promise<void>;
   pendingRef: MutableRefObject<Set<string>>;
 };
@@ -87,6 +95,24 @@ export function useMedalUnlock(
   const dismissToast = useCallback(() => {
     setToastQueue((q) => q.slice(1));
   }, []);
+
+  const celebrate = useCallback(
+    (
+      medalId: string,
+      opts?: { vx_score?: number; sync_level?: number },
+    ) => {
+      const medal =
+        medalById(medalId) ?? catalog.find((m) => m.id === medalId) ?? null;
+      if (!medal) return;
+      enqueue({
+        queueId: nextQueueId(),
+        medal,
+        vx_score: opts?.vx_score ?? medal.vx_value,
+        sync_level: opts?.sync_level ?? 1,
+      });
+    },
+    [catalog, enqueue],
+  );
 
   const refresh = useCallback(async () => {
     if (!clients || !userId) return;
@@ -243,6 +269,7 @@ export function useMedalUnlock(
     currentToast: toastQueue[0] ?? null,
     dismissToast,
     unlock,
+    celebrate,
     refresh,
     pendingRef,
   };

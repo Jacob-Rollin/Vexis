@@ -10,6 +10,7 @@ import {
   displayConsoleSystem,
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
+import OnThisDayPill from "../components/OnThisDayPill";
 import WeeklyBountiesStrip from "../components/WeeklyBountiesStrip";
 
 type LocalGame = {
@@ -41,7 +42,8 @@ type Props = {
   busy?: boolean;
   /** Auth user id for weekly bounty local progress. */
   userId?: string | null;
-  onMedalUnlock?: (medalId: string) => void;
+  /** Toast-only celebrate after bounty claim (FIFO MedalToast). */
+  onCelebrateMedal?: (medalId: string) => void;
 };
 
 /** Prefer RA Named_Titles / banner URLs; cover is last-resort wash. */
@@ -66,7 +68,7 @@ export default function HomeScreen({
   raUsername = null,
   busy,
   userId = null,
-  onMedalUnlock,
+  onCelebrateMedal,
 }: Props) {
   const visible = dedupeBinWhenCueExists(games);
   const recent = [...visible]
@@ -176,6 +178,7 @@ export default function HomeScreen({
       <div className="home-console-scrim" aria-hidden />
 
       <div className="home-console-content">
+        <OnThisDayPill />
         {visible.length === 0 ? (
           <EmptyLibrary
             onAddFolder={onAddFolder}
@@ -221,7 +224,7 @@ export default function HomeScreen({
             {userId ? (
               <WeeklyBountiesStrip
                 userId={userId}
-                onMedalUnlock={onMedalUnlock}
+                onCelebrateMedal={onCelebrateMedal}
               />
             ) : null}
 

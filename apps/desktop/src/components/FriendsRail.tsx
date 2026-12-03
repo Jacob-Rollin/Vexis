@@ -8,6 +8,7 @@ import {
   respondToFriendRequest,
   sendFriendRequest,
   subscribeProfiles,
+  trackBountyFriendInvite,
   type AuthSession,
   type FriendRow,
 } from "@retro-gaming/shared";
@@ -86,6 +87,7 @@ export default function FriendsRail({
     setError(null);
     try {
       await sendFriendRequest(clients, userId, username);
+      trackBountyFriendInvite(userId);
       setUsername("");
       await refresh();
       onMedalUnlock?.("sys_first_friend");

@@ -23,6 +23,7 @@ export type UiSfxKind =
   | "confirm"
   | "back"
   | "launch"
+  | "medalUnlock"
   | "guideOpen"
   | "guideClose"
   | "modalOpen"
@@ -243,6 +244,12 @@ function playPatchIndigo(
       tone(ctx, master, 780, t + 0.045, 0.1, "sine", 0.085);
       tone(ctx, master, 1170, t + 0.1, 0.14, "sine", 0.055);
       break;
+    case "medalUnlock":
+      // Harmonic E5 → G5 → B5 chime (Recently Earned).
+      tone(ctx, master, 659.25, t, 0.1, "sine", 0.1);
+      tone(ctx, master, 783.99, t + 0.09, 0.11, "sine", 0.09);
+      tone(ctx, master, 987.77, t + 0.18, 0.16, "triangle", 0.07);
+      break;
     case "back":
       tone(ctx, master, 520, t, 0.06, "triangle", 0.08);
       tone(ctx, master, 340, t + 0.035, 0.08, "sine", 0.06);
@@ -309,6 +316,12 @@ function playPatchChiptune(
       tone(ctx, master, 523, t + 0.05, 0.06, "square", 0.06);
       tone(ctx, master, 659, t + 0.1, 0.08, "square", 0.05);
       tone(ctx, master, 784, t + 0.16, 0.1, "square", 0.04);
+      break;
+    case "medalUnlock":
+      tone(ctx, master, 523, t, 0.06, "square", 0.065);
+      tone(ctx, master, 659, t + 0.08, 0.06, "square", 0.055);
+      tone(ctx, master, 784, t + 0.16, 0.08, "square", 0.05);
+      tone(ctx, master, 988, t + 0.24, 0.1, "square", 0.04);
       break;
     case "back":
       tone(ctx, master, 659, t, 0.05, "square", 0.055);

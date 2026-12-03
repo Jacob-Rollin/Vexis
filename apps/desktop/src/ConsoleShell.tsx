@@ -26,9 +26,9 @@ import {
   setUiVolume,
   startAmbientPad,
   stopAmbientPad,
-  trackBountyConsoleLaunch,
+  trackBountyGameLaunch,
   trackBountyPlayMs,
-  trackBountySquad,
+  trackBountySquadPlay,
   updateGameSession,
   updateProfile,
   useGamepadNavigation,
@@ -248,6 +248,7 @@ export default function ConsoleShell({
   const [uiMuted, setUiMutedState] = useState(false);
   const shellRef = useRef<HTMLDivElement>(null);
   const medalUnlockRef = useRef<((medalId: string) => void) | null>(null);
+  const medalCelebrateRef = useRef<((medalId: string) => void) | null>(null);
   const nowPlayingRef = useRef<NowPlaying | null>(null);
   nowPlayingRef.current = nowPlaying;
   const sessionRef = useRef(session);
@@ -285,8 +286,8 @@ export default function ConsoleShell({
       setUiVolume(vol);
       setUiMutedState(muted);
       const pack =
-        s && typeof (s as { uiSfxPack?: string }).uiSfxPack === "string"
-          ? (s as { uiSfxPack: string }).uiSfxPack
+        s && typeof s.uiSfxPack === "string" && s.uiSfxPack.trim()
+          ? s.uiSfxPack
           : readLocalUiSfxPack(session.user.$id);
       setUiSfxPack(pack);
     });
@@ -979,12 +980,16 @@ export default function ConsoleShell({
         for (const id of medalIdsForPlayStats(stats)) {
           medalUnlockRef.current?.(id);
         }
-        // Weekly Dedicated Player bounty — local playMs only.
+        // Weekly playtime / handheld / marathon bounties — local only.
         if (elapsedSec > 0) {
-          trackBountyPlayMs(authUserId, elapsedSec * 1000);
+          const ms = elapsedSec * 1000;
+          trackBountyPlayMs(authUserId, ms, {
+            consoleSystem: playing.game.consoleSystem,
+            sessionMs: ms,
+          });
         }
         if (playing.netplay) {
-          trackBountySquad(authUserId);
+          trackBountySquadPlay(authUserId);
         }
       }
       if (clients && profile) {
@@ -1831,11 +1836,16 @@ export default function ConsoleShell({
         return;
       }
 
-      // Weekly bounty: Console Hopper + play streak bump on successful launch.
-      trackBountyConsoleLaunch(session.user.$id, game.consoleSystem);
+      // Weekly bounty launch hooks + play streak bump.
+      trackBountyGameLaunch(session.user.$id, {
+        consoleSystem: game.consoleSystem,
+        gameId: game.id,
+        priorPlaySeconds: game.lastPlayedAt ? 1 : 0,
+        favorited: isFavorite(session.user.$id, game.id),
+      });
       bumpLocalPlayStreak(session.user.$id);
       if (wantHost) {
-        trackBountySquad(session.user.$id);
+        trackBountySquadPlay(session.user.$id);
       }
 
       let sessionId: string | null = null;
@@ -2014,6 +2024,10 @@ export default function ConsoleShell({
     medalUnlockRef.current?.(medalId);
   }
 
+  function celebrateMedal(medalId: string) {
+    medalCelebrateRef.current?.(medalId);
+  }
+
   return (
     <div className="xbox-shell console-home" ref={shellRef}>
       <ConsoleAtmosphere />
@@ -2021,6 +2035,7 @@ export default function ConsoleShell({
         session={session}
         fullscreen={fullscreen}
         unlockRef={medalUnlockRef}
+        celebrateRef={medalCelebrateRef}
         libraryGames={games}
         friendsCount={friendsCount}
         onProgress={(vx, sync) => {
@@ -2120,6 +2135,7 @@ export default function ConsoleShell({
         </nav>
 
         <div className="console-topbar-right">
+          {/* Deferred: controller battery HUD (show-when-available) — Phase B+. */}
           <button
             type="button"
             className={`console-topbar-icon notifications-bell ${
@@ -2208,7 +2224,7 @@ export default function ConsoleShell({
               raUsername={session.profile?.ra_username ?? null}
               busy={busy}
               userId={session.user.$id}
-              onMedalUnlock={awardMedal}
+              onCelebrateMedal={celebrateMedal}
             />
           ) : nav === "library" ? (
             <LibraryScreen

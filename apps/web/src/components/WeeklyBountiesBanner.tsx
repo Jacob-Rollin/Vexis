@@ -5,6 +5,7 @@ import {
   bountyAwardKey,
   bountyComplete,
   bountyProgressLabel,
+  emptyBountyProgress,
   getWeekId,
   getWeeklyBounties,
   markBountyClaimed,
@@ -25,13 +26,7 @@ export default function WeeklyBountiesBanner({ userId, onClaimed }: Props) {
   const weekId = getWeekId();
   const bounties = getWeeklyBounties(weekId);
   const [progress, setProgress] = useState<WeeklyBountyProgress>(() =>
-    userId ? readBountyProgress(userId, weekId) : {
-      weekId,
-      consoles: [],
-      squad: false,
-      playMs: 0,
-      claimed: {},
-    },
+    userId ? readBountyProgress(userId, weekId) : emptyBountyProgress(weekId),
   );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
@@ -88,7 +83,7 @@ export default function WeeklyBountiesBanner({ userId, onClaimed }: Props) {
     <section className="web-weekly-bounties" aria-label="Weekly Bounties">
       <div className="web-weekly-bounties-head">
         <h2>Weekly Bounties</h2>
-        <p>Fixed trio · resets Tuesday UTC · week {weekId}</p>
+        <p>Rotating trio · resets Tuesday UTC · {weekId}</p>
       </div>
       {!userId ? (
         <p className="web-weekly-bounties-hint">

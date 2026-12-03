@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import type { MedalCatalogEntry, MedalTier } from "../types";
 import { MEDAL_INDIGO, MEDAL_TIER_COLORS } from "../medals/catalog";
+import { playUiSfx } from "../audio/uiSfx";
 import { MedalBadge } from "./MedalBadge";
 
 export type MedalToastProps = {
@@ -12,6 +13,11 @@ export type MedalToastProps = {
   durationMs?: number;
   /** Prefer muted chime when true. */
   muted?: boolean;
+  /**
+   * Xbox/PS5-style kicker. Defaults to "Recently Earned".
+   * Pass `"Medal unlocked"` for legacy copy if needed.
+   */
+  kicker?: string;
 };
 
 const TIER_LABEL: Record<MedalTier, string> = {
@@ -36,41 +42,10 @@ function isAudioMuted(explicit?: boolean): boolean {
   }
 }
 
-/** Short ascending E5 → B5 chime via Web Audio (no asset files). */
-function playUnlockChime(): void {
-  if (typeof window === "undefined") return;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext;
-  if (!AudioCtx) return;
-
-  const ctx = new AudioCtx();
-  const now = ctx.currentTime;
-  // E5 = 659.25 Hz, B5 = 987.77 Hz
-  const notes = [659.25, 783.99, 987.77];
-  notes.forEach((freq, i) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    const t0 = now + i * 0.09;
-    gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(t0);
-    osc.stop(t0 + 0.25);
-  });
-  window.setTimeout(() => {
-    void ctx.close();
-  }, 800);
-}
-
 /**
  * FIFO Medal unlock toast. Parent owns the queue via `useMedalUnlock`.
  * Respects mute (prop or localStorage `vexis.medals.mute`) and reduced motion.
+ * Chime routes through `uiSfx` pack (`medalUnlock`).
  */
 export function MedalToast({
   medal,
@@ -79,6 +54,7 @@ export function MedalToast({
   onDismiss,
   durationMs = 4200,
   muted,
+  kicker = "Recently Earned",
 }: MedalToastProps) {
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
@@ -88,7 +64,7 @@ export function MedalToast({
   useEffect(() => {
     if (!isAudioMuted(muted) && !reduce) {
       try {
-        playUnlockChime();
+        playUiSfx("medalUnlock");
       } catch {
         // ignore autoplay blocks
       }
@@ -119,14 +95,20 @@ export function MedalToast({
         className={`medal-toast-icon${medal.tier === "apex" ? " is-apex" : ""}`}
       />
       <div className="medal-toast-body">
-        <p className="medal-toast-kicker">Medal unlocked · {TIER_LABEL[medal.tier]}</p>
+        <p className="medal-toast-kicker">
+          {kicker} · {TIER_LABEL[medal.tier]}
+        </p>
         <p className="medal-toast-title">{medal.title}</p>
         <p className="medal-toast-desc">{medal.description}</p>
-        <p className="medal-toast-meta">
-          +{medal.vx_value} VX
-          {typeof vxScore === "number" ? ` · ${vxScore} VX` : ""}
-          {typeof syncLevel === "number" ? ` · Sync ${syncLevel}` : ""}
-        </p>
+        <div className="medal-toast-meta-row">
+          <span className="medal-toast-vx-pill">+{medal.vx_value} VX</span>
+          {typeof vxScore === "number" ? (
+            <span className="medal-toast-meta">{vxScore} VX total</span>
+          ) : null}
+          {typeof syncLevel === "number" ? (
+            <span className="medal-toast-meta">Sync {syncLevel}</span>
+          ) : null}
+        </div>
       </div>
       <button
         type="button"

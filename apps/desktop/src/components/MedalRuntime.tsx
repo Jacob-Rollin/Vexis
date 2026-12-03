@@ -37,6 +37,11 @@ type Props = {
   onProgress?: (vx: number, sync: number) => void;
   /** Imperative unlock handle for child screens. */
   unlockRef: MutableRefObject<((medalId: string) => void) | null>;
+  /**
+   * Toast-only celebrate (no Function call) — weekly bounty claims after
+   * awardKey write, when unlock would skip the FIFO toast as alreadyHad.
+   */
+  celebrateRef?: MutableRefObject<((medalId: string) => void) | null>;
   /** Local library snapshot for depth / systems medals. */
   libraryGames?: Array<{ consoleSystem?: string | null; customCoverOverride?: boolean }>;
   friendsCount?: number;
@@ -63,6 +68,7 @@ export default function MedalRuntime({
   fullscreen,
   onProgress,
   unlockRef,
+  celebrateRef,
   libraryGames = [],
   friendsCount = 0,
 }: Props) {
@@ -104,6 +110,18 @@ export default function MedalRuntime({
       unlockRef.current = null;
     };
   }, [unlock, unlockRef]);
+
+  useEffect(() => {
+    if (!celebrateRef) return;
+    celebrateRef.current = (medalId: string) => {
+      medals.celebrate(medalId);
+      notifyMedal(userId, medalId);
+      persistUnlocked(userId, medalId);
+    };
+    return () => {
+      celebrateRef.current = null;
+    };
+  }, [celebrateRef, medals, userId]);
 
   // Mirror server unlocks into local showcase cache
   useEffect(() => {

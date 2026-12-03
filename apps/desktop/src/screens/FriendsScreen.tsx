@@ -7,6 +7,7 @@ import {
   resolvePresence,
   respondToFriendRequest,
   sendFriendRequest,
+  trackBountyFriendInvite,
   type AuthSession,
   type FriendRow,
 } from "@retro-gaming/shared";
@@ -67,6 +68,7 @@ export default function FriendsScreen({
     setNotice(null);
     try {
       await sendFriendRequest(clients, userId, username);
+      trackBountyFriendInvite(userId);
       setUsername("");
       setNotice("Friend request sent.");
       await refresh();

@@ -1030,6 +1030,64 @@ body,
   gap: 1.5rem;
 }
 
+.on-this-day {
+  align-self: flex-start;
+  max-width: min(28rem, 92vw);
+  margin: 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--console-radius-sm, 8px);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: color-mix(in srgb, rgba(15, 23, 42, 0.55) 80%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  pointer-events: none;
+  user-select: none;
+}
+
+.on-this-day--focusable {
+  pointer-events: auto;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.on-this-day-kicker {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--console-brand-bright, #a5b4fc) 80%, #fff);
+}
+
+.on-this-day-text {
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: var(--console-text-muted, #cbd5e1);
+}
+
+.on-this-day-text--teaser {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.on-this-day-hint {
+  margin-top: 0.15rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--console-text-dim, #64748b);
+}
+
+.setup-body > .on-this-day {
+  margin-bottom: 0.85rem;
+}
+
 .home-continue {
   position: relative;
   z-index: 1;
@@ -6987,9 +7045,9 @@ body,
 
 .medal-toast-host {
   position: fixed;
+  top: 1.15rem;
   right: 1.25rem;
-  bottom: 4.5rem;
-  z-index: 80;
+  z-index: 120;
   pointer-events: none;
 }
 
@@ -7002,11 +7060,19 @@ body,
   width: min(22rem, calc(100vw - 2rem));
   padding: 0.95rem 1rem;
   border-radius: var(--console-radius-md);
-  background: linear-gradient(145deg, var(--medal-elevated), var(--medal-obsidian));
-  border: 1px solid color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 55%, transparent);
+  /* Xbox/PS5-style translucent banner — readable over shell + Guide. */
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--medal-elevated) 72%, transparent),
+      color-mix(in srgb, var(--medal-obsidian) 78%, transparent)
+    );
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 45%, transparent);
   box-shadow:
-    0 18px 48px rgba(0, 0, 0, 0.55),
-    0 0 0 1px rgba(99, 102, 241, 0.15);
+    0 18px 48px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(99, 102, 241, 0.12);
   animation: medal-toast-in 320ms var(--console-ease) both;
 }
 
@@ -7019,7 +7085,7 @@ body,
 @keyframes medal-toast-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(-10px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -7113,11 +7179,33 @@ body,
   line-height: 1.35;
 }
 
+.medal-toast-meta-row {
+  margin: 0.5rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.medal-toast-vx-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-family: var(--console-font-mono);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: #eef2ff;
+  background: color-mix(in srgb, var(--medal-indigo) 55%, #0f172a);
+  border: 1px solid color-mix(in srgb, var(--medal-indigo) 70%, transparent);
+}
+
 .medal-toast-meta {
-  margin: 0.45rem 0 0;
+  margin: 0;
   font-family: var(--console-font-mono);
   font-size: 0.7rem;
-  color: var(--medal-indigo);
+  color: color-mix(in srgb, var(--medal-indigo) 80%, #cbd5e1);
 }
 
 .medal-toast-dismiss {

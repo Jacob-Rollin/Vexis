@@ -3,6 +3,7 @@ import {
   bountyAwardKey,
   bountyComplete,
   bountyProgressLabel,
+  bountyProgressValue,
   getWeekId,
   getWeeklyBounties,
   markBountyClaimed,
@@ -16,7 +17,11 @@ import { getAppwrite } from "../lib/appwrite";
 
 type Props = {
   userId: string;
-  onMedalUnlock?: (medalId: string) => void;
+  /**
+   * Toast-only celebrate after awardKey claim (MedalRuntime.celebrate).
+   * Do not use unlock — alreadyHad skips the FIFO toast.
+   */
+  onCelebrateMedal?: (medalId: string) => void;
   /** Refresh parent when claim succeeds (VX/Sync). */
   onClaimed?: () => void;
 };
@@ -27,7 +32,7 @@ type Props = {
  */
 export default function WeeklyBountiesStrip({
   userId,
-  onMedalUnlock,
+  onCelebrateMedal,
   onClaimed,
 }: Props) {
   const weekId = getWeekId();
@@ -88,8 +93,8 @@ export default function WeeklyBountiesStrip({
         if (result.ok && (result.awarded || result.alreadyHad)) {
           markBountyClaimed(userId, def.medalId, weekId);
           setProgress(readBountyProgress(userId, weekId));
-          playUiSfx("confirm");
-          onMedalUnlock?.(def.medalId);
+          // Celebrate enqueues Recently Earned toast + medalUnlock chime.
+          onCelebrateMedal?.(def.medalId);
           onClaimed?.();
           setHint(
             result.awarded
@@ -109,7 +114,7 @@ export default function WeeklyBountiesStrip({
         setBusyId(null);
       }
     },
-    [busyId, onClaimed, onMedalUnlock, userId, weekId],
+    [busyId, onCelebrateMedal, onClaimed, userId, weekId],
   );
 
   return (
@@ -117,7 +122,7 @@ export default function WeeklyBountiesStrip({
       <div className="weekly-bounties-head">
         <h2 className="weekly-bounties-title">Weekly Bounties</h2>
         <p className="weekly-bounties-sub">
-          Resets Tuesday UTC · week {weekId}
+          Rotating trio · resets Tuesday UTC · {weekId}
         </p>
       </div>
       <ul className="weekly-bounties-strip">
@@ -128,13 +133,7 @@ export default function WeeklyBountiesStrip({
           const pct = Math.min(
             100,
             Math.round(
-              (def.kind === "playMs"
-                ? progress.playMs / def.goal
-                : def.kind === "consoles"
-                  ? progress.consoles.length / def.goal
-                  : progress.squad
-                    ? 1
-                    : 0) * 100,
+              (bountyProgressValue(def, progress) / Math.max(1, def.goal)) * 100,
             ),
           );
           return (

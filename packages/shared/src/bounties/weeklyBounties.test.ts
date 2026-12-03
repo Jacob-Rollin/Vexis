@@ -7,6 +7,7 @@ import {
   emptyBountyProgress,
   getWeekId,
   getWeeklyBounties,
+  hashWeekId,
 } from "./weeklyBounties.ts";
 import { bumpPlayStreak, calendarDayDiff } from "../profile/playStreak.ts";
 
@@ -21,21 +22,38 @@ describe("getWeekId (Tuesday UTC)", () => {
   });
 });
 
-describe("weekly bounties", () => {
-  it("returns the fixed trio", () => {
+describe("weekly bounties rotation", () => {
+  it("returns one Exploration + one Playtime + one Social", () => {
     const list = getWeeklyBounties("2025-12-02");
     assert.equal(list.length, 3);
-    assert.equal(list[0]?.medalId, "bounty-console-hopper");
-    assert.equal(bountyAwardKey("bounty-console-hopper", "2025-12-02"), "bounty-console-hopper:2025-12-02");
+    assert.equal(list[0]?.category, "exploration");
+    assert.equal(list[1]?.category, "playtime");
+    assert.equal(list[2]?.category, "social");
+    // Deterministic for this weekId (hash → polygon / dedicated / coop).
+    assert.equal(list[0]?.medalId, "bounty-polygon-pioneer");
+    assert.equal(list[1]?.medalId, "bounty-dedicated-player");
+    assert.equal(list[2]?.medalId, "bounty-coop-invite");
+    assert.equal(
+      bountyAwardKey("bounty-dedicated-player", "2025-12-02"),
+      "bounty-dedicated-player:2025-12-02",
+    );
+    assert.ok(hashWeekId("2025-12-02") > 0);
   });
 
-  it("tracks progress labels", () => {
-    const def = getWeeklyBounties()[0]!;
+  it("picks a different social slot for a different week", () => {
+    const a = getWeeklyBounties("2025-12-02").map((b) => b.medalId).join(",");
+    const b = getWeeklyBounties("2025-12-09").map((b) => b.medalId).join(",");
+    assert.notEqual(a, b);
+  });
+
+  it("tracks progress labels for the week's exploration bounty", () => {
+    const def = getWeeklyBounties("2025-12-02")[0]!;
+    assert.equal(def.kind, "polygonGames");
     const progress = emptyBountyProgress("2025-12-02");
-    progress.consoles = ["SNES"];
+    progress.polygonGames = ["game-a"];
     assert.equal(bountyComplete(def, progress), false);
-    assert.equal(bountyProgressLabel(def, progress), "1/2 Consoles");
-    progress.consoles.push("N64");
+    assert.equal(bountyProgressLabel(def, progress), "1/2 3D Games");
+    progress.polygonGames.push("game-b");
     assert.equal(bountyComplete(def, progress), true);
   });
 });

@@ -6,7 +6,7 @@ import {
   listFriends,
   sendDirectMessage,
   subscribeMessages,
-  trackBountySquad,
+  trackBountySquadChat,
   type AuthSession,
   type FriendRow,
   type Message,
@@ -121,7 +121,7 @@ export default function ChatScreen({
       const msg = await sendDirectMessage(clients, userId, peerId, text);
       setMessages((prev) => [...prev, msg]);
       setBody("");
-      trackBountySquad(userId);
+      trackBountySquadChat(userId);
       onMedalUnlock?.("sys_first_dm");
     } catch (err) {
       setError(formatErr(err));
