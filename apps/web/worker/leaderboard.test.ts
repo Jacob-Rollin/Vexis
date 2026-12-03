@@ -1,6 +1,66 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mapAppwriteDocToEntry } from "./leaderboard.ts";
+import {
+  awQuery,
+  buildLeaderboardListQueries,
+  mapAppwriteDocToEntry,
+} from "./leaderboard.ts";
+
+describe("awQuery / buildLeaderboardListQueries", () => {
+  it("encodes SDK-equivalent JSON Query strings for Appwrite 1.7 REST", () => {
+    assert.equal(
+      awQuery("greaterThan", "vx_score", 0),
+      JSON.stringify({
+        method: "greaterThan",
+        attribute: "vx_score",
+        values: [0],
+      }),
+    );
+    assert.equal(
+      awQuery("orderDesc", "vx_score"),
+      JSON.stringify({ method: "orderDesc", attribute: "vx_score" }),
+    );
+    assert.equal(
+      awQuery("select", undefined, ["user_id", "vx_score"]),
+      JSON.stringify({
+        method: "select",
+        values: ["user_id", "vx_score"],
+      }),
+    );
+    assert.equal(
+      awQuery("limit", undefined, 100),
+      JSON.stringify({ method: "limit", values: [100] }),
+    );
+  });
+
+  it("builds the listVxLeaderboard-equivalent query set", () => {
+    const queries = buildLeaderboardListQueries(100);
+    assert.equal(queries.length, 4);
+    assert.ok(queries.every((q) => q.startsWith("{")));
+    assert.deepEqual(JSON.parse(queries[0]!), {
+      method: "greaterThan",
+      attribute: "vx_score",
+      values: [0],
+    });
+    assert.deepEqual(JSON.parse(queries[1]!), {
+      method: "orderDesc",
+      attribute: "vx_score",
+    });
+    assert.deepEqual(JSON.parse(queries[2]!).method, "select");
+    assert.deepEqual(JSON.parse(queries[2]!).values, [
+      "user_id",
+      "username",
+      "display_name",
+      "avatar_url",
+      "vx_score",
+      "sync_level",
+    ]);
+    assert.deepEqual(JSON.parse(queries[3]!), {
+      method: "limit",
+      values: [100],
+    });
+  });
+});
 
 describe("mapAppwriteDocToEntry", () => {
   it("maps a lean Appwrite profile doc", () => {

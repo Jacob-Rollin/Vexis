@@ -40,6 +40,49 @@ const DEFAULT_DATABASE = "vexis";
 const PROFILES = "profiles";
 const SNAPSHOT_LIMIT = 100;
 
+/** Fields mirrored from `PROFILE_LEADERBOARD_SELECT` in packages/shared. */
+const LEADERBOARD_SELECT = [
+  "user_id",
+  "username",
+  "display_name",
+  "avatar_url",
+  "vx_score",
+  "sync_level",
+] as const;
+
+/**
+ * Appwrite Cloud 1.7+ REST queries are JSON strings (SDK `Query.*` encoding),
+ * not the legacy `method("attr", value)` form. Matches `appwrite` ^18 Query.toString().
+ */
+export function awQuery(
+  method: string,
+  attribute?: string,
+  values?: unknown,
+): string {
+  const body: {
+    method: string;
+    attribute?: string;
+    values?: unknown[];
+  } = { method };
+  if (attribute !== undefined) body.attribute = attribute;
+  if (values !== undefined) {
+    body.values = Array.isArray(values) ? values : [values];
+  }
+  return JSON.stringify(body);
+}
+
+/** Same filters as `listVxLeaderboard` in packages/shared (SDK Query.*). */
+export function buildLeaderboardListQueries(
+  limit = SNAPSHOT_LIMIT,
+): string[] {
+  return [
+    awQuery("greaterThan", "vx_score", 0),
+    awQuery("orderDesc", "vx_score"),
+    awQuery("select", undefined, [...LEADERBOARD_SELECT]),
+    awQuery("limit", undefined, limit),
+  ];
+}
+
 export function d1(env: LeaderboardEnv): D1Database | null {
   return env["vexis-db"] ?? null;
 }
@@ -97,16 +140,11 @@ async function fetchAppwriteLeaderboard(
     throw new Error("APPWRITE_API_KEY missing");
   }
 
-  const queries = [
-    'greaterThan("vx_score",0)',
-    'orderDesc("vx_score")',
-    'select(["user_id","username","display_name","avatar_url","vx_score","sync_level"])',
-    `limit(${SNAPSHOT_LIMIT})`,
-  ];
   const url = new URL(
     `${cfg.endpoint}/databases/${cfg.databaseId}/collections/${PROFILES}/documents`,
   );
-  for (const q of queries) {
+  for (const q of buildLeaderboardListQueries(SNAPSHOT_LIMIT)) {
+    // Appwrite REST accepts repeated `queries[]` (SDK array → form encoding).
     url.searchParams.append("queries[]", q);
   }
 
