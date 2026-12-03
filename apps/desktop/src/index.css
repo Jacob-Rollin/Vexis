@@ -2212,6 +2212,126 @@ html.pad-active * {
   transition: box-shadow var(--console-duration) var(--console-ease);
 }
 
+/* Bigger chat bubbles — sent indigo / received slate (1.2.1). */
+.friends-bpm-chat-bubbles .chat-bubble {
+  font-size: 1.02rem;
+  line-height: 1.45;
+  padding: 0.78rem 1.05rem;
+  max-width: min(34rem, 84%);
+  border-radius: 1.15rem;
+  background: rgba(51, 65, 85, 0.72);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+.friends-bpm-chat-bubbles .chat-bubble.is-mine {
+  background: color-mix(in srgb, #6366f1 55%, rgba(15, 17, 28, 0.88));
+  border-color: color-mix(in srgb, #6366f1 65%, transparent);
+  box-shadow: 0 10px 28px rgba(99, 102, 241, 0.28);
+  color: #eef2ff;
+}
+
+.friends-quick-replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  flex-shrink: 0;
+  padding: 0.55rem 0.85rem 0.15rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.friends-quick-reply {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.42rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(18, 22, 32, 0.85);
+  color: var(--console-text);
+  font-family: var(--console-font-display);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.friends-quick-reply:hover:not(:disabled) {
+  border-color: rgba(99, 102, 241, 0.55);
+  background: rgba(99, 102, 241, 0.14);
+}
+
+.friends-quick-reply:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.friends-quick-reply.is-focused,
+.friends-quick-reply:focus-visible {
+  transform: none;
+  z-index: 1;
+}
+
+.friends-parties-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 0.35rem 0.15rem 1rem;
+}
+
+.friends-start-party-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  width: 100%;
+  text-align: left;
+  padding: 1.15rem 1.2rem 1.05rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  background:
+    linear-gradient(135deg, rgba(99, 102, 241, 0.18), rgba(18, 20, 28, 0.92) 55%);
+  color: var(--console-text);
+  cursor: pointer;
+}
+
+.friends-start-party-kicker {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
+}
+
+.friends-start-party-title {
+  font-family: var(--console-font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.friends-start-party-meta {
+  font-size: 0.88rem;
+  color: var(--console-text-muted);
+  line-height: 1.35;
+}
+
+.friends-start-party-prompt {
+  margin-top: 0.55rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #c7d2fe;
+}
+
+.friends-start-party-card.is-focused,
+.friends-start-party-card:focus-visible {
+  transform: none;
+}
+
 /* Bottom-anchor short threads (Discord / console party chat). */
 .friends-bpm-chat-bubbles-inner {
   margin-top: auto;
