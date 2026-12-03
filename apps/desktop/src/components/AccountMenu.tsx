@@ -190,6 +190,9 @@ export default function AccountMenu({
           avatarUrl={avatarSrc}
           vxScore={profile?.vx_score ?? 0}
           syncLevel={profile?.sync_level ?? 1}
+          frameId={profile?.avatar_frame}
+          playStreakDays={profile?.play_streak_days}
+          signatureCover={profile?.signature_game_cover}
           className="account-menu-vx"
         />
       </header>

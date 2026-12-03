@@ -354,7 +354,8 @@ body {
   border-radius: 12px;
   padding: 1rem 1.1rem;
   background:
-    radial-gradient(ellipse at center, rgba(15, 23, 42, 0.28) 0%, rgba(15, 23, 42, 0.86) 70%, #0f172a 100%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.55) 0%, rgba(15, 23, 42, 0.82) 55%, #0f172a 100%),
+    radial-gradient(ellipse at center, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0.9) 70%, #0f172a 100%),
     var(--vx-signature-cover) center / cover no-repeat;
 }
 .vx-profile-header.has-signature > * { position: relative; z-index: 1; }
@@ -368,7 +369,8 @@ body {
 
 .profile-banner.has-signature {
   background-image:
-    radial-gradient(ellipse at center, rgba(15, 23, 42, 0.35) 0%, rgba(15, 23, 42, 0.88) 72%, #0f172a 100%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.55) 0%, rgba(15, 23, 42, 0.82) 55%, #0f172a 100%),
+    radial-gradient(ellipse at center, rgba(15, 23, 42, 0.45) 0%, rgba(15, 23, 42, 0.9) 70%, #0f172a 100%),
     var(--vx-signature-cover);
   background-size: cover;
   background-position: center;
