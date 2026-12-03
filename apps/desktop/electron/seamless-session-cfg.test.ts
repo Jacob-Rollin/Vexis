@@ -53,6 +53,7 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /menu_enable = "false"/);
     assert.match(body, /desktop_menu_enable = "false"/);
     assert.match(body, /menu_pause_libretro = "false"/);
+    assert.match(body, /menu_enable_widgets = "false"/);
   });
 
   it("scopes savefile/savestate dirs per Vexis user when provided", () => {

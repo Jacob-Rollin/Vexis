@@ -36,6 +36,8 @@ export type DesktopSettings = {
   uiVolume: number;
   /** UI SFX pack id: indigo | chiptune | off. */
   uiSfxPack?: "indigo" | "chiptune" | "off";
+  /** Menu ambient pack: hearth | plaza | arcade-glow | crt-hum. */
+  ambientPadPack?: "hearth" | "plaza" | "arcade-glow" | "crt-hum";
   /**
    * Best-effort: Vexis owns Xbox Guide while the shell is open
    * (reclaim focus from Steam/Game Bar, open Quick Access).

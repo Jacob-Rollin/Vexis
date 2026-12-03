@@ -36,6 +36,11 @@ export type DesktopSettings = {
    */
   uiSfxPack: string;
   /**
+   * Menu ambient pad pack: `hearth` | `plaza` | `arcade-glow` | `crt-hum`.
+   * Default hearth = warmest living-room console bed.
+   */
+  ambientPadPack: string;
+  /**
    * When true (default), Vexis best-effort owns the Xbox Guide button while the
    * shell is open: XInputGetStateEx + suppress controller→Game Bar nexus,
    * reclaim focus if Steam steals it, open Guide Menu flyout / in-game overlay.
@@ -54,6 +59,7 @@ const DEFAULTS: DesktopSettings = {
   muteBootSound: false,
   uiVolume: 1,
   uiSfxPack: "indigo",
+  ambientPadPack: "hearth",
   vexisOwnsGuide: true,
 };
 
@@ -111,6 +117,11 @@ export function loadSettings(): DesktopSettings {
         typeof parsed.uiSfxPack === "string" && parsed.uiSfxPack.trim()
           ? parsed.uiSfxPack.trim()
           : DEFAULTS.uiSfxPack,
+      ambientPadPack:
+        typeof parsed.ambientPadPack === "string" &&
+        parsed.ambientPadPack.trim()
+          ? parsed.ambientPadPack.trim()
+          : DEFAULTS.ambientPadPack,
       vexisOwnsGuide:
         typeof parsed.vexisOwnsGuide === "boolean"
           ? parsed.vexisOwnsGuide
@@ -145,6 +156,9 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
   }
   if (typeof next.uiSfxPack !== "string" || !next.uiSfxPack.trim()) {
     next.uiSfxPack = DEFAULTS.uiSfxPack;
+  }
+  if (typeof next.ambientPadPack !== "string" || !next.ambientPadPack.trim()) {
+    next.ambientPadPack = DEFAULTS.ambientPadPack;
   }
   if (typeof next.vexisOwnsGuide !== "boolean") {
     next.vexisOwnsGuide = DEFAULTS.vexisOwnsGuide;

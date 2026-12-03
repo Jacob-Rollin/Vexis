@@ -15,12 +15,14 @@ import {
   isNetplayAllowlistedSystem,
   listFriends,
   playUiSfx,
+  readLocalAmbientPadPack,
   readLocalUiSfxPack,
   respondToFriendRequest,
   sanitizeNetplayNick,
   searchGamesLibrary,
   sendSessionInvite,
   setAmbientPadDucked,
+  setAmbientPadPack,
   setUiSfxMuted,
   setUiSfxPack,
   setUiVolume,
@@ -357,6 +359,11 @@ export default function ConsoleShell({
           ? s.uiSfxPack
           : readLocalUiSfxPack(session.user.$id);
       setUiSfxPack(pack);
+      const amb =
+        s && typeof s.ambientPadPack === "string" && s.ambientPadPack.trim()
+          ? s.ambientPadPack
+          : readLocalAmbientPadPack(session.user.$id);
+      setAmbientPadPack(amb);
     });
     return () => {
       cancelled = true;
@@ -783,7 +790,8 @@ export default function ConsoleShell({
           ? `Profile · ${leave.peer!.label}`
           : "Friends & Chat",
     );
-    playUiSfx("confirm");
+    // No page-local confirm/bed — LB/RB already plays tab SFX; shell ambient
+    // stays the only bed (same as Home/Store/Library).
   }, []);
 
   const runJoinSession = useCallback(

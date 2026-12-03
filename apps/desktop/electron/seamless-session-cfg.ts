@@ -133,6 +133,8 @@ menu_driver = "null"
 menu_enable = "false"
 desktop_menu_enable = "false"
 menu_pause_libretro = "false"
+# Hide RetroArch's || pause widget — Vexis Guide shows its own PAUSED pill.
+menu_enable_widgets = "false"
 
 # Localhost network commands: Vexis pauses RA while Guide overlay has the pad.
 network_cmd_enable = "true"
