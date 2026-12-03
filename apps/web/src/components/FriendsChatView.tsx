@@ -36,6 +36,17 @@ const STATUS_LABEL: Record<ProfileStatus, string> = {
   offline: "Offline",
 };
 
+const FIVE_MIN_MS = 5 * 60 * 1000;
+
+type BubbleGroup = {
+  key: string;
+  senderId: string;
+  mine: boolean;
+  messages: Message[];
+  showDivider: boolean;
+  dividerLabel: string | null;
+};
+
 /**
  * Web + mobile companions for Appwrite DMs — same `messages` collection as
  * desktop ChatScreen. Realtime on messages + friend presence.
@@ -125,6 +136,20 @@ export default function FriendsChatView() {
     return "";
   }, [peerRow, peerId]);
 
+  const peerPresence = useMemo(() => {
+    if (!peerRow?.peer) {
+      return {
+        status: "offline" as ProfileStatus,
+        current_game_title: null as string | null,
+      };
+    }
+    const p = resolvePresence(peerRow.peer);
+    return {
+      status: p.status,
+      current_game_title: p.current_game_title,
+    };
+  }, [peerRow]);
+
   const userId = session?.user.$id ?? null;
 
   useEffect(() => {
@@ -173,6 +198,18 @@ export default function FriendsChatView() {
     el.scrollTop = el.scrollHeight;
   }, [messages, peerId]);
 
+  const groups = useMemo(
+    () => groupMessages(messages, userId),
+    [messages, userId],
+  );
+
+  const lastMineId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i]!.sender_id === userId) return messages[i]!.id;
+    }
+    return null;
+  }, [messages, userId]);
+
   function selectPeer(nextPeerId: string) {
     setPeerId(nextPeerId);
     setMobileThreadOpen(true);
@@ -208,15 +245,25 @@ export default function FriendsChatView() {
     }
   }
 
+  const threadOpen = Boolean(mobileThreadOpen && peerId);
+
   return (
     <SiteChrome active="messages">
-      <main className="hub-page friends-chat-page">
-        <header className="hub-hero friends-chat-hero">
+      <main
+        className={`hub-page friends-chat-page${
+          threadOpen ? " is-thread-open" : ""
+        }`}
+      >
+        <header
+          className={`hub-hero friends-chat-hero${
+            threadOpen ? " is-thread-hidden" : ""
+          }`}
+        >
           <p className="hub-eyebrow">Messages</p>
           <h1>Chat with friends</h1>
           <p className="hub-lede">
-            Same Appwrite DMs as the Windows console — read and send from phone
-            or browser. Threads update live over Realtime.
+            Message your Vexis squad from anywhere — synced seamlessly with your
+            Windows console.
           </p>
         </header>
 
@@ -245,7 +292,7 @@ export default function FriendsChatView() {
         ) : (
           <div
             className={`friends-chat-layout${
-              mobileThreadOpen && peerId ? " is-thread-open" : ""
+              threadOpen ? " is-thread-open" : ""
             }`}
           >
             <aside className="friends-chat-peers" aria-label="Friends">
@@ -326,36 +373,56 @@ export default function FriendsChatView() {
                   <p className="hub-empty-title">Select a conversation</p>
                   <p>
                     Pick a friend on the left (or from a profile Message
-                    button). Messages sync through Appwrite when you are signed
-                    in.
+                    button). Threads stay in sync with your Windows console.
                   </p>
                 </div>
               ) : (
                 <>
                   <header className="friends-chat-thread-head">
-                    <button
-                      type="button"
-                      className="friends-chat-back vx-ghost"
-                      onClick={backToPeers}
-                    >
-                      Back
-                    </button>
-                    <div className="friends-chat-thread-title">
-                      <strong>{peerLabel}</strong>
+                    <div className="friends-chat-thread-identity">
+                      <VexisAvatar
+                        src={
+                          peerRow?.peer?.avatar_url
+                            ? resolveAvatarSrc(peerRow.peer.avatar_url)
+                            : null
+                        }
+                        name={peerLabel}
+                        size="sm"
+                        status={peerPresence.status}
+                        showStatus
+                        frameId={peerRow?.peer?.avatar_frame}
+                      />
+                      <div className="friends-chat-thread-title">
+                        <strong>{peerLabel}</strong>
+                        <span className="friends-chat-thread-sub">
+                          <span
+                            className={`friends-chat-status-pill status-${peerPresence.status}`}
+                          >
+                            {STATUS_LABEL[peerPresence.status]}
+                          </span>
+                          {peerRow?.peer?.username
+                            ? ` · @${peerRow.peer.username}`
+                            : ""}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="friends-chat-thread-actions">
+                      <button
+                        type="button"
+                        className="friends-chat-pill friends-chat-back"
+                        onClick={backToPeers}
+                      >
+                        Back
+                      </button>
                       {peerRow?.peer?.username ? (
-                        <span>@{peerRow.peer.username}</span>
+                        <Link
+                          href={`/profile/${encodeURIComponent(peerRow.peer.username)}`}
+                          className="friends-chat-pill friends-chat-profile-link"
+                        >
+                          Profile
+                        </Link>
                       ) : null}
                     </div>
-                    {peerRow?.peer?.username ? (
-                      <Link
-                        href={`/profile/${encodeURIComponent(peerRow.peer.username)}`}
-                        className="vx-ghost friends-chat-profile-link"
-                      >
-                        Profile
-                      </Link>
-                    ) : (
-                      <span className="friends-chat-profile-link" />
-                    )}
                   </header>
 
                   <div className="friends-chat-bubbles" ref={bubblesRef}>
@@ -366,17 +433,48 @@ export default function FriendsChatView() {
                         No messages yet — say hello.
                       </p>
                     ) : (
-                      messages.map((m) => {
-                        const mine = m.sender_id === userId;
-                        return (
+                      groups.map((group) => (
+                        <div key={group.key} className="friends-chat-group-wrap">
+                          {group.showDivider && group.dividerLabel ? (
+                            <div className="friends-chat-time-divider">
+                              <span>{group.dividerLabel}</span>
+                            </div>
+                          ) : null}
                           <div
-                            key={m.id}
-                            className={`friends-chat-bubble${mine ? " is-mine" : ""}`}
+                            className={`friends-chat-group${
+                              group.mine ? " is-mine" : ""
+                            }`}
                           >
-                            {m.body}
+                            {group.messages.map((m, idx) => {
+                              const pos = bubblePosition(
+                                idx,
+                                group.messages.length,
+                              );
+                              const isLastMine =
+                                group.mine && m.id === lastMineId;
+                              return (
+                                <div
+                                  key={m.id}
+                                  className="friends-chat-bubble-stack"
+                                >
+                                  <div
+                                    className={`friends-chat-bubble is-${pos}${
+                                      group.mine ? " is-mine" : ""
+                                    }`}
+                                  >
+                                    {m.body}
+                                  </div>
+                                  {isLastMine ? (
+                                    <span className="friends-chat-receipt">
+                                      Sent
+                                    </span>
+                                  ) : null}
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      })
+                        </div>
+                      ))
                     )}
                   </div>
 
@@ -415,6 +513,81 @@ export default function FriendsChatView() {
       </main>
     </SiteChrome>
   );
+}
+
+function groupMessages(
+  messages: Message[],
+  userId: string | null,
+): BubbleGroup[] {
+  const groups: BubbleGroup[] = [];
+  for (const msg of messages) {
+    const mine = msg.sender_id === userId;
+    const ts = messageTime(msg);
+    const prev = groups[groups.length - 1];
+    const prevLast = prev?.messages[prev.messages.length - 1];
+    const prevTs = prevLast ? messageTime(prevLast) : null;
+    const gap =
+      prevTs != null && ts != null ? Math.abs(ts - prevTs) : Number.POSITIVE_INFINITY;
+    const sameSender = prev && prev.senderId === msg.sender_id && gap < FIVE_MIN_MS;
+
+    if (sameSender && prev) {
+      prev.messages.push(msg);
+      continue;
+    }
+
+    groups.push({
+      key: msg.id,
+      senderId: msg.sender_id,
+      mine,
+      messages: [msg],
+      showDivider: !prev || gap >= FIVE_MIN_MS,
+      dividerLabel: formatDividerLabel(ts),
+    });
+  }
+  return groups;
+}
+
+function messageTime(m: Message): number | null {
+  if (!m.created_at) return null;
+  const t = Date.parse(m.created_at);
+  return Number.isFinite(t) ? t : null;
+}
+
+function formatDividerLabel(ts: number | null): string | null {
+  if (ts == null) return null;
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday =
+    d.getFullYear() === yesterday.getFullYear() &&
+    d.getMonth() === yesterday.getMonth() &&
+    d.getDate() === yesterday.getDate();
+  const time = d.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  if (sameDay) return `Today · ${time}`;
+  if (isYesterday) return `Yesterday · ${time}`;
+  const day = d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+  return `${day} · ${time}`;
+}
+
+function bubblePosition(
+  index: number,
+  total: number,
+): "solo" | "first" | "middle" | "last" {
+  if (total <= 1) return "solo";
+  if (index === 0) return "first";
+  if (index === total - 1) return "last";
+  return "middle";
 }
 
 function formatChatError(err: unknown): string {

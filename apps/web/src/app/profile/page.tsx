@@ -7,5 +7,6 @@ export const metadata: Metadata = {
 };
 
 export default function ProfilePage() {
-  return <ProfileView />;
+  // Own gamer card — same ProfileView as /profile/[username].
+  return <ProfileView isOwnProfile />;
 }

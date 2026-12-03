@@ -10,55 +10,81 @@ type Props = {
 };
 
 /**
- * Resolve `/profile/{username}` from the live pathname so Cloudflare 200
- * rewrites onto `/profile-shell` still show the correct player — including
- * when the visitor is logged out.
+ * Public `/profile/{username}` entry (soft nav + Cloudflare profile-shell rewrite).
+ * Always mounts the shared ProfileView — username is resolved from the live
+ * browser path (CF keeps `/profile/{user}` in the bar while serving the shell).
  */
 export default function ProfileUsernameClient({ initialUsername }: Props) {
   const pathname = usePathname();
   const [username, setUsername] = useState(() =>
-    resolveUsername(pathname, initialUsername),
+    resolvePublicUsername(pathname, initialUsername),
   );
 
   useEffect(() => {
-    setUsername(resolveUsername(pathname, initialUsername));
+    setUsername(resolvePublicUsername(pathname, initialUsername));
   }, [pathname, initialUsername]);
 
-  // Browser URL wins after hydration (CF rewrite keeps /profile/{user} in bar
-  // while serving profile-shell.html — usePathname can briefly be /profile-shell).
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const fromBrowser = resolveUsername(window.location.pathname, undefined);
-    if (fromBrowser) setUsername(fromBrowser);
-  }, [pathname]);
-
-  if (!username) {
-    return (
-      <div className="profile-page flex min-h-[50vh] items-center justify-center px-5 text-[#94A3B8]">
-        Loading profile…
-      </div>
-    );
-  }
-
-  return <ProfileView username={username} />;
+  return (
+    <ProfileView
+      username={username || undefined}
+      resolveFromPath
+      isOwnProfile={false}
+    />
+  );
 }
 
-function resolveUsername(
-  pathname: string | null,
+/** Prefer window.location (CF rewrite), then Next pathname, then static param. */
+export function resolvePublicUsername(
+  pathname: string | null | undefined,
   initial?: string,
 ): string {
-  // Ignore the shell path itself (/profile-shell) — only real /profile/{user} handles.
-  if (pathname === "/profile-shell" || pathname === "/profile-shell/") {
+  const fromWindow =
+    typeof window !== "undefined"
+      ? usernameFromProfilePath(window.location.pathname)
+      : "";
+  if (fromWindow) return fromWindow;
+
+  const fromPath = usernameFromProfilePath(pathname ?? "");
+  if (fromPath) return fromPath;
+
+  return sanitizeUsername(initial ?? "");
+}
+
+/**
+ * CF Workers SPA helper — extract handle after `/profile/`.
+ * decodeURIComponent(pathname.split('/profile/')[1]?.replace(/\/$/, '') || '')
+ */
+export function usernameFromProfilePath(pathname: string): string {
+  // Ignore the shell document path itself (rewrite target).
+  if (
+    pathname === "/profile-shell" ||
+    pathname === "/profile-shell/" ||
+    pathname.endsWith("/profile-shell") ||
+    pathname.endsWith("/profile-shell/")
+  ) {
     return "";
   }
-  const fromPath = pathname?.match(/^\/profile\/([^/]+)\/?$/)?.[1];
-  let raw = fromPath || initial || "";
+  let raw = "";
   try {
-    raw = decodeURIComponent(raw);
+    raw = decodeURIComponent(
+      pathname.split("/profile/")[1]?.replace(/\/$/, "") || "",
+    );
   } catch {
-    // keep raw
+    raw = pathname.split("/profile/")[1]?.replace(/\/$/, "") || "";
   }
-  // Legacy static-export placeholder — treat as unresolved.
-  if (raw === "_" || raw === "profile-shell") return "";
-  return raw.trim();
+  return sanitizeUsername(raw);
+}
+
+function sanitizeUsername(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    trimmed === "_" ||
+    trimmed === "profile-shell" ||
+    trimmed === "shell"
+  ) {
+    return "";
+  }
+  // Drop query/hash if a caller passed a full leftover segment.
+  return trimmed.split(/[?#]/)[0]!.trim();
 }

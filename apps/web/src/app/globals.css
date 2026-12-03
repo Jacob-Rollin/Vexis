@@ -1610,6 +1610,24 @@ body {
   border-color: rgba(148, 163, 184, 0.35);
   color: #e2e8f0;
 }
+.profile-hero-title-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.profile-status-mobile {
+  display: none;
+}
+.profile-hero-handle {
+  margin: 0.35rem 0 0;
+}
+.profile-hero-bio {
+  margin: 0.75rem 0 0;
+}
+.profile-member-since {
+  margin: 0.5rem 0 0;
+}
 .profile-presence-row {
   margin-top: 0.85rem;
   display: flex;
@@ -1624,10 +1642,128 @@ body {
   flex-wrap: wrap;
   gap: 0.5rem;
   width: 100%;
+  align-items: stretch;
+}
+.profile-hero-actions-primary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
 }
 .profile-hero-actions .vx-cta,
 .profile-hero-actions .profile-ghost-btn {
   max-width: 100%;
+}
+.profile-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+  padding: 0.55rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #121216;
+  color: #e2e8f0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.profile-share-btn:hover {
+  border-color: rgba(99, 102, 241, 0.55);
+  color: #fff;
+}
+.profile-share-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.profile-stat-strip {
+  display: flex;
+  flex-direction: column;
+}
+.profile-stat-cell {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: transparent;
+  color: inherit;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+}
+.profile-stat-cell:last-child {
+  border-bottom: none;
+}
+@media (min-width: 768px) {
+  .profile-stat-strip {
+    flex-direction: row;
+  }
+  .profile-stat-cell {
+    border-bottom: none;
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+    padding: 1rem 1.25rem;
+  }
+  .profile-stat-cell:last-child {
+    border-right: none;
+  }
+}
+.profile-compare-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.6);
+}
+@media (min-width: 640px) {
+  .profile-compare-backdrop {
+    align-items: center;
+  }
+}
+.profile-compare-modal {
+  width: 100%;
+  max-width: 28rem;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #121216;
+  padding: 1.25rem;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  color: #e2e8f0;
+}
+.profile-compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+.profile-compare-table th,
+.profile-compare-table td {
+  padding: 0.65rem 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.profile-compare-table th {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  font-weight: 600;
+}
+.profile-compare-table td.is-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #f8fafc;
 }
 .profile-status-badge {
   display: inline-flex;
@@ -1662,33 +1798,105 @@ body {
 .profile-status-badge.status-in_game .profile-status-dot { background: #6366f1; }
 .profile-status-badge.status-offline .profile-status-dot { background: #64748b; }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
+  .profile-banner {
+    height: 8rem; /* h-32 */
+  }
   .profile-hero {
-    flex-direction: column;
-    align-items: stretch;
-    margin-top: -2.75rem;
-    gap: 0.85rem;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.875rem; /* gap-3.5 */
+    margin-top: -2.5rem; /* -mt-10 */
   }
   .profile-avatar-wrap {
-    align-self: flex-start;
+    align-self: flex-end;
   }
   .profile-avatar.vexis-avatar,
   .vexis-avatar.profile-avatar {
-    width: 96px !important;
-    height: 96px !important;
-    min-width: 96px !important;
-    min-height: 96px !important;
+    width: 5rem !important; /* w-20 */
+    height: 5rem !important;
+    min-width: 5rem !important;
+    min-height: 5rem !important;
+  }
+  .profile-hero-text {
+    display: contents;
+  }
+  .profile-hero-title-row {
+    flex: 1;
+    min-width: 0;
+    align-self: flex-end;
+  }
+  .profile-status-mobile {
+    display: inline-flex;
+  }
+  .profile-presence-desktop {
+    display: none;
+  }
+  .profile-hero-meta {
+    flex: 0 0 100%;
+    width: 100%;
   }
   .profile-hero-actions {
-    flex-direction: column;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.625rem; /* gap-2.5 */
   }
-  .profile-hero-actions .vx-cta,
-  .profile-hero-actions .profile-ghost-btn,
-  .profile-hero-actions a.vx-cta {
-    width: 100%;
+  .profile-hero-actions-primary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .profile-hero-actions-primary .vx-cta,
+  .profile-hero-actions-primary .profile-ghost-btn,
+  .profile-hero-actions-primary a.vx-cta {
+    flex: 1 1 auto;
     justify-content: center;
     text-align: center;
+  }
+  .profile-share-btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .profile-share-btn {
+    position: relative;
+    width: 2.75rem;
+    padding: 0.55rem;
+  }
+  .profile-stat-strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: 1.25rem;
+  }
+  .profile-stat-cell {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .profile-stat-vx {
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .profile-stat-sync {
+    border-right: none;
+  }
+  .profile-stat-tiers {
+    grid-column: 1 / -1;
+    border-right: none;
+  }
+  .profile-stat-friends {
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+    border-bottom: none;
+  }
+  .profile-stat-games {
+    border-right: none;
+    border-bottom: none;
   }
   .profile-tabs {
     overflow-x: auto;
@@ -3631,6 +3839,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   text-align: left;
   cursor: pointer;
   color: var(--text);
+  overflow: visible;
   transition: background 140ms var(--ease), border-color 140ms var(--ease);
 }
 .friends-chat-peer:hover {
@@ -3677,7 +3886,6 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   background: rgba(100, 116, 139, 0.12);
   border-color: rgba(100, 116, 139, 0.2);
 }
-
 .friends-chat-peer-status {
   font-size: 0.68rem;
   font-family: var(--font-mono);
@@ -3708,15 +3916,42 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .friends-chat-thread-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.65rem;
   padding: 0.75rem 1rem;
   border-bottom: 1px solid var(--line);
   background: #fafbfc;
 }
-.friends-chat-back {
+.friends-chat-thread-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  flex: 1;
+}
+.friends-chat-thread-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+.friends-chat-pill {
   display: inline-flex;
-  padding: 0.35rem 0.7rem !important;
-  font-size: 0.78rem !important;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.friends-chat-pill:hover {
+  border-color: rgba(99, 102, 241, 0.45);
+  color: var(--vx-deep);
 }
 @media (min-width: 768px) {
   .friends-chat-back {
@@ -3724,11 +3959,10 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   }
 }
 .friends-chat-thread-title {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: 0.15rem;
 }
 .friends-chat-thread-title strong {
   font-family: var(--font-display);
@@ -3737,17 +3971,17 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.friends-chat-thread-title span {
+.friends-chat-thread-sub {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
   font-size: 0.72rem;
   font-family: var(--font-mono);
   color: var(--muted);
-}
-.friends-chat-profile-link {
-  flex-shrink: 0;
-  padding: 0.35rem 0.7rem !important;
-  font-size: 0.78rem !important;
-  min-width: 4.5rem;
-  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .friends-chat-bubbles {
   flex: 1;
@@ -3756,10 +3990,45 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   padding: 1rem;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.85rem;
   background:
     radial-gradient(ellipse at 90% 0%, rgba(99, 102, 241, 0.06), transparent 45%),
     linear-gradient(180deg, #fff, #f8fafc);
+}
+.friends-chat-group-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.friends-chat-time-divider {
+  display: flex;
+  justify-content: center;
+  margin: 0.15rem 0;
+}
+.friends-chat-time-divider span {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.12);
+}
+.friends-chat-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem; /* space-y-1 */
+  max-width: 100%;
+}
+.friends-chat-group.is-mine {
+  align-items: flex-end;
+}
+.friends-chat-bubble-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+  max-width: min(85%, 28rem);
 }
 .friends-chat-muted {
   margin: auto 0;
@@ -3768,28 +4037,63 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   font-size: 0.88rem;
 }
 .friends-chat-bubble {
-  max-width: min(85%, 28rem);
-  align-self: flex-start;
+  max-width: 100%;
   padding: 0.65rem 0.9rem;
-  border-radius: 14px 14px 14px 4px;
+  border-radius: 14px;
   background: #eef2ff;
   color: var(--text);
   font-size: 0.92rem;
   line-height: 1.45;
   word-break: break-word;
 }
+.friends-chat-bubble.is-solo {
+  border-radius: 14px 14px 14px 4px;
+}
+.friends-chat-bubble.is-first {
+  border-radius: 14px 14px 14px 4px;
+}
+.friends-chat-bubble.is-middle {
+  border-radius: 4px 14px 14px 4px;
+}
+.friends-chat-bubble.is-last {
+  border-radius: 4px 14px 14px 4px;
+}
 .friends-chat-bubble.is-mine {
-  align-self: flex-end;
-  border-radius: 14px 14px 4px 14px;
   background: var(--vx);
   color: #fff;
 }
+.friends-chat-bubble.is-mine.is-solo {
+  border-radius: 14px 14px 4px 14px;
+}
+.friends-chat-bubble.is-mine.is-first {
+  border-radius: 14px 14px 4px 14px;
+}
+.friends-chat-bubble.is-mine.is-middle {
+  border-radius: 14px 4px 4px 14px;
+}
+.friends-chat-bubble.is-mine.is-last {
+  border-radius: 14px 4px 4px 14px;
+}
+.friends-chat-receipt {
+  margin-top: 0.15rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  align-self: flex-end;
+}
 .friends-chat-compose {
+  position: sticky;
+  bottom: 0;
   display: flex;
   gap: 0.55rem;
   padding: 0.75rem 1rem;
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
-  background: #fff;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  z-index: 2;
 }
 .friends-chat-compose input {
   flex: 1;
@@ -3818,6 +4122,14 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 
 /* Mobile: peers list OR full-screen thread */
 @media (max-width: 767px) {
+  .friends-chat-page.is-thread-open .friends-chat-hero.is-thread-hidden {
+    display: none;
+  }
+  .friends-chat-page.is-thread-open {
+    min-height: calc(100dvh - 64px);
+    height: calc(100dvh - 64px);
+    margin-bottom: 0;
+  }
   .friends-chat-layout.is-thread-open .friends-chat-peers {
     display: none;
   }
@@ -3825,7 +4137,17 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
     display: none;
   }
   .friends-chat-layout.is-thread-open {
-    min-height: calc(100vh - 11rem);
+    min-height: 0;
+    height: 100%;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    box-shadow: none;
+  }
+  .friends-chat-layout.is-thread-open .friends-chat-thread {
+    min-height: 0;
+    flex: 1;
+    height: 100%;
   }
   .friends-chat-layout.is-thread-open .friends-chat-bubbles {
     min-height: 0;

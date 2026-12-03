@@ -158,7 +158,7 @@ export default function SiteChrome({
     >
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(9,9,11,0.92)] backdrop-blur-md text-[#F8FAFC]">
         <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2 px-3">
             <button
               type="button"
               className="site-menu-btn is-console md:hidden"
