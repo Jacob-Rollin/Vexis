@@ -3884,7 +3884,9 @@ html.pad-active * {
 }
 
 .settings-toggle {
-  display: inline-flex;
+  /* Block-level — never sit two toggles on one row (Fullscreen/Mute overlap). */
+  display: flex;
+  width: 100%;
   align-items: center;
   gap: 0.65rem;
   font-size: 0.9rem;

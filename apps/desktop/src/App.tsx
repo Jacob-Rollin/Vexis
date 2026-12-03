@@ -92,7 +92,7 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    // Apply Display mute + volume before profile picker / shell pad SFX fire.
+    // Apply Audio mute + volume before profile picker / shell pad SFX fire.
     void window.retroConsole?.settings?.get().then((s) => {
       if (cancelled) return;
       setUiSfxMuted(Boolean(s?.muteBootSound));

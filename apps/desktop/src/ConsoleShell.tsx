@@ -161,6 +161,7 @@ type NowPlaying = {
 type SettingsCategory =
   | "account"
   | "display"
+  | "audio"
   | "emulator"
   | "library"
   | "controllers"
@@ -341,7 +342,7 @@ export default function ConsoleShell({
     setGames(list);
   }, []);
 
-  // Share mute + volume with boot Sound A (Display / Guide).
+  // Share mute + volume with boot Sound A (Audio / Guide).
   useEffect(() => {
     let cancelled = false;
     void window.retroConsole?.settings?.get().then((s) => {
@@ -1804,6 +1805,44 @@ export default function ConsoleShell({
             ".settings-cat.is-active[data-console-focus]",
           );
           return active?.getAttribute("data-console-focus") || false;
+        }
+        // Audio pane: keep Mute → Volume → SFX packs in document order.
+        // Spatial band gating otherwise lets left-nav Controllers steal Down
+        // across the help-text gap, so pad never reached the pack rows.
+        const firstSfx = () =>
+          document
+            .querySelector<HTMLElement>(
+              '.settings-content [data-console-focus^="settings-sfx-"]',
+            )
+            ?.getAttribute("data-console-focus") || null;
+        const volumeFocusId = () => {
+          const vol = document.querySelector<HTMLInputElement>(
+            '.settings-content [data-console-focus="settings-ui-volume"]',
+          );
+          // Disabled while muted — skip so pad doesn't land on a missing target.
+          if (!vol || vol.disabled) return null;
+          return "settings-ui-volume";
+        };
+        const sfxPackIds = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '.settings-content [data-console-focus^="settings-sfx-"]',
+          ),
+        ).map((el) => el.getAttribute("data-console-focus") || "");
+        if (direction === "down") {
+          if (from.id === "settings-mute-ui") {
+            return volumeFocusId() || firstSfx() || undefined;
+          }
+          if (from.id === "settings-ui-volume") {
+            return firstSfx() || undefined;
+          }
+        }
+        if (direction === "up" && from.id.startsWith("settings-sfx-")) {
+          if (sfxPackIds[0] && from.id === sfxPackIds[0]) {
+            return volumeFocusId() || "settings-mute-ui";
+          }
+        }
+        if (direction === "up" && from.id === "settings-ui-volume") {
+          return "settings-mute-ui";
         }
       }
       // Account menu: two columns — menu left, Weekly Bounties right.

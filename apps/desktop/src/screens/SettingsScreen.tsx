@@ -127,6 +127,7 @@ type DetectedEmulator = {
 type Category =
   | "account"
   | "display"
+  | "audio"
   | "emulator"
   | "library"
   | "controllers"
@@ -153,6 +154,7 @@ type Props = {
 const CATEGORIES: { id: Category; label: string }[] = [
   { id: "account", label: "Account" },
   { id: "display", label: "Display" },
+  { id: "audio", label: "Audio" },
   { id: "emulator", label: "Emulator" },
   { id: "library", label: "Library" },
   { id: "controllers", label: "Controllers" },
@@ -423,8 +425,45 @@ export default function SettingsScreen({
                   />
                   <span>Fullscreen on launch</span>
                 </label>
+                <p className="mt-2 text-xs text-console-dim">
+                  Default is on for a console-style experience. B / Circle and Esc
+                  are Back within the UI only — they never leave fullscreen.
+                  Use this screen (or F11 on keyboard) if you need windowed.
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    className="console-cta"
+                    data-console-focus="settings-toggle-fullscreen"
+                    onClick={onToggleFullscreen}
+                  >
+                    {fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                  </button>
+                  <span className="font-mono text-xs text-console-dim">
+                    Now: {fullscreen ? "Fullscreen" : "Windowed"}
+                  </span>
+                </div>
+                <label className="console-field mt-6">
+                  <span>UI zoom ({Math.round(settings.zoomFactor * 100)}%)</span>
+                  <input
+                    type="range"
+                    min={75}
+                    max={150}
+                    step={5}
+                    value={Math.round(settings.zoomFactor * 100)}
+                    disabled={busy}
+                    data-console-focus="settings-zoom"
+                    onChange={(e) =>
+                      void patch({ zoomFactor: Number(e.target.value) / 100 })
+                    }
+                  />
+                </label>
+              </section>
+            ) : category === "audio" ? (
+              <section className="settings-block">
+                <h2>Audio</h2>
                 <label
-                  className="settings-toggle mt-3"
+                  className="settings-toggle"
                   data-console-focus="settings-mute-ui"
                 >
                   <input
@@ -476,9 +515,6 @@ export default function SettingsScreen({
                   />
                 </label>
                 <p className="mt-2 text-xs text-console-dim">
-                  Default is on for a console-style experience. B / Circle and Esc
-                  are Back within the UI only — they never leave fullscreen.
-                  Use this screen (or F11 on keyboard) if you need windowed.
                   UI sounds cover boot hum/chime, navigation cues (D-pad, LB/RB,
                   A/B, Guide/modals), and the ambient menu pad. Also in Guide.
                 </p>
@@ -508,7 +544,9 @@ export default function SettingsScreen({
                               setSfxPack(pack.id);
                               setUiSfxPack(pack.id);
                               writeLocalUiSfxPack(pack.id, session.user.$id);
-                              void patch({ uiSfxPack: pack.id } as Partial<DesktopSettings>);
+                              void patch({
+                                uiSfxPack: pack.id,
+                              } as Partial<DesktopSettings>);
                               playUiSfx("confirm");
                               setNotice(null);
                             }}
@@ -529,34 +567,6 @@ export default function SettingsScreen({
                     })}
                   </ul>
                 </div>
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    className="console-cta"
-                    data-console-focus="settings-toggle-fullscreen"
-                    onClick={onToggleFullscreen}
-                  >
-                    {fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                  </button>
-                  <span className="font-mono text-xs text-console-dim">
-                    Now: {fullscreen ? "Fullscreen" : "Windowed"}
-                  </span>
-                </div>
-                <label className="console-field mt-6">
-                  <span>UI zoom ({Math.round(settings.zoomFactor * 100)}%)</span>
-                  <input
-                    type="range"
-                    min={75}
-                    max={150}
-                    step={5}
-                    value={Math.round(settings.zoomFactor * 100)}
-                    disabled={busy}
-                    data-console-focus="settings-zoom"
-                    onChange={(e) =>
-                      void patch({ zoomFactor: Number(e.target.value) / 100 })
-                    }
-                  />
-                </label>
               </section>
             ) : category === "emulator" ? (
               <section className="settings-block">
