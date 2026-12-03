@@ -84,6 +84,7 @@ import GuideMenuFlyout, {
 import FriendsChatPanel, {
   FRIENDS_SUB_TABS,
   type FriendsFocusContext,
+  type FriendsLeaveOff,
   type FriendsPanelTab,
 } from "./components/FriendsChatPanel";
 import HomeScreen from "./screens/HomeScreen";
@@ -215,6 +216,14 @@ export default function ConsoleShell({
   const [friendsPanelOpen, setFriendsPanelOpen] = useState(false);
   const [friendsPanelTab, setFriendsPanelTab] =
     useState<FriendsPanelTab>("friends");
+  /** In-session leave-off — subtab is friendsPanelTab; peer/focus live here. */
+  const [friendsLeaveOff, setFriendsLeaveOff] = useState<FriendsLeaveOff>({
+    peer: null,
+    chatFocused: false,
+    focusId: null,
+  });
+  const friendsPanelTabRef = useRef(friendsPanelTab);
+  friendsPanelTabRef.current = friendsPanelTab;
   const [friendsFocusCtx, setFriendsFocusCtx] =
     useState<FriendsFocusContext>("other");
   const [friendsOptionsKey, setFriendsOptionsKey] = useState(0);
@@ -642,27 +651,26 @@ export default function ConsoleShell({
     exitTip,
   ]);
 
-  const openFriendsPanel = useCallback(
-    (tab: FriendsPanelTab = "friends") => {
-      setFriendsPanelTab(tab);
-      setFriendsPanelOpen(true);
-      setNav("friends");
-      setPeerProfile(null);
-      setGuideMenuOpen(false);
-      setMenuOpen(false);
-      setSystemOpen(false);
-      setSettingsOpen((wasOpen) => {
-        if (wasOpen) playUiSfx("modalClose");
-        return false;
-      });
-      setSelected(null);
-      setHint(
-        tab === "notifications" ? "Notifications" : "Friends & Chat",
-      );
-      playUiSfx("confirm");
-    },
-    [],
-  );
+  const openFriendsPanel = useCallback((tab?: FriendsPanelTab) => {
+    // Omit tab → restore leave-off subtab (primary LB/RB / top-nav swap back).
+    const nextTab = tab ?? friendsPanelTabRef.current;
+    if (tab !== undefined) setFriendsPanelTab(tab);
+    setFriendsPanelOpen(true);
+    setNav("friends");
+    setPeerProfile(null);
+    setGuideMenuOpen(false);
+    setMenuOpen(false);
+    setSystemOpen(false);
+    setSettingsOpen((wasOpen) => {
+      if (wasOpen) playUiSfx("modalClose");
+      return false;
+    });
+    setSelected(null);
+    setHint(
+      nextTab === "notifications" ? "Notifications" : "Friends & Chat",
+    );
+    playUiSfx("confirm");
+  }, []);
 
   const runJoinSession = useCallback(
     async (sessionId: string, inviteId?: string | null) => {
@@ -828,6 +836,11 @@ export default function ConsoleShell({
 
   const openChat = useCallback((peerUserId: string, label: string) => {
     setChatPeer({ id: peerUserId, label });
+    setFriendsLeaveOff({
+      peer: { id: peerUserId, label, friendshipId: "" },
+      chatFocused: true,
+      focusId: "friends-chat-compose",
+    });
     setFriendsPanelTab("friends");
     setFriendsPanelOpen(true);
     setNav("friends");
@@ -1204,7 +1217,7 @@ export default function ConsoleShell({
         return;
       }
       if (id === "friends") {
-        openFriendsPanel("friends");
+        openFriendsPanel();
         return;
       }
       goNav(id);
@@ -1241,9 +1254,9 @@ export default function ConsoleShell({
   const goPrimaryTab = useCallback(
     (id: PrimaryTabId) => {
       if (id === "friends") {
-        // Friends & Chat primary → Friends sub-tab (not Notifications).
+        // Restore leave-off subtab + friend highlight (not default Friends).
         // Bell / notify flow still deep-links notifications separately.
-        openFriendsPanel("friends");
+        openFriendsPanel();
         return;
       }
       if (id === "profile") {
@@ -1405,7 +1418,9 @@ export default function ConsoleShell({
             : peerProfile
               ? `friend-profile:${peerProfile.id}`
               : friendsPageActive
-                ? `friends-${friendsPanelTab}`
+                ? // Keep key stable across LT/RT so leave-off focusId can restore
+                  // on return; tab swaps focus via FriendsChatPanel itself.
+                  "friends"
                 : selected
                   ? `detail:${selected.id}`
                   : `shell-${activePrimaryTab}`,
@@ -1416,9 +1431,11 @@ export default function ConsoleShell({
         ? settingsPaneFocus.id
         : guideMenuOpen
           ? `guide-menu-${activeGuideMenuId}`
-          : selected
-            ? "detail-play"
-            : null,
+          : friendsPageActive && friendsLeaveOff.focusId
+            ? friendsLeaveOff.focusId
+            : selected
+              ? "detail-play"
+              : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on
@@ -2288,6 +2305,11 @@ export default function ConsoleShell({
               onMessage={(peerUserId, label) => {
                 setPeerProfile(null);
                 setChatPeer({ id: peerUserId, label });
+                setFriendsLeaveOff({
+                  peer: { id: peerUserId, label, friendshipId: "" },
+                  chatFocused: true,
+                  focusId: "friends-chat-compose",
+                });
                 openFriendsPanel("friends");
               }}
               onInviteToSession={inviteFriendToSession}
@@ -2337,6 +2359,8 @@ export default function ConsoleShell({
               onFocusContextChange={setFriendsFocusCtx}
               initialPeerId={chatPeer?.id}
               initialPeerLabel={chatPeer?.label}
+              leaveOff={friendsLeaveOff}
+              onLeaveOffChange={setFriendsLeaveOff}
             />
           ) : nav === "chat" ? (
             <ChatScreen
