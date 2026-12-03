@@ -127,12 +127,13 @@ export function optimisticUnlockMedal(
 ): void {
   if (!medalId) return;
   if (!snap || snap.userId !== userId) {
+    // Never inherit another user's unlocks/catalog into this snapshot.
     snap = {
       userId,
-      profile: snap?.profile ?? null,
-      catalog: snap?.catalog ?? [],
-      userMedals: snap?.userMedals ?? [],
-      unlockedIds: new Set(snap?.unlockedIds ?? []),
+      profile: null,
+      catalog: [],
+      userMedals: [],
+      unlockedIds: new Set(),
       loadedAt: Date.now(),
       serverHydrated: false,
     };
@@ -195,14 +196,19 @@ export function upsertCatalogEntries(
   if (!entries.length) return;
   let current = snap;
   if (!current || current.userId !== userId) {
+    // Never inherit another user's unlocks/catalog into this snapshot.
     current = {
       userId,
-      profile: current?.profile ?? null,
-      catalog: current?.catalog ?? [],
-      userMedals: current?.userMedals ?? [],
-      unlockedIds: new Set(current?.unlockedIds ?? []),
+      profile: current?.userId === userId ? current.profile : null,
+      catalog: current?.userId === userId ? current.catalog : [],
+      userMedals: current?.userId === userId ? current.userMedals : [],
+      unlockedIds:
+        current?.userId === userId
+          ? new Set(current.unlockedIds)
+          : new Set(),
       loadedAt: Date.now(),
-      serverHydrated: current?.userId === userId ? current.serverHydrated : false,
+      serverHydrated:
+        current?.userId === userId ? current.serverHydrated : false,
     };
     snap = current;
   }

@@ -34,15 +34,15 @@ describe("weekly bounty reset countdown", () => {
     // Mid-week: multi-day form — never echo weekId as the "reset date".
     assert.equal(
       formatWeeklyBountyResetCountdown(now),
-      "Resets in 5d 12:00",
+      "Resets in 5d 12:00:00",
     );
   });
 
-  it("formats under 24h as hh:mm", () => {
+  it("formats under 24h as hh:mm:ss", () => {
     const now = new Date("2025-12-08T14:30:00Z"); // Mon before Tue reset
     assert.equal(
       formatWeeklyBountyResetCountdown(now),
-      "Resets in 09:30",
+      "Resets in 09:30:00",
     );
   });
 });

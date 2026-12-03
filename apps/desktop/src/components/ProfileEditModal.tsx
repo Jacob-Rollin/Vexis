@@ -8,6 +8,7 @@ import {
   VexisAvatar,
   avatarFrameUnlockLabel,
   avatarFrameUnlocked,
+  httpsArtUrl,
   normalizeAvatarFrame,
   playUiSfx,
   updateProfile,
@@ -29,6 +30,8 @@ type LocalGame = {
   id: string;
   title: string;
   coverArtUrl: string | null;
+  /** Public https cover — preferred for peer-visible signature backdrops. */
+  coverRemoteUrl?: string | null;
   consoleSystem?: string;
 };
 
@@ -242,7 +245,12 @@ export default function ProfileEditModal({
       return;
     }
     setSigTitle(game.title);
-    setSigCover(game.coverArtUrl || "");
+    // Never persist vexis-art:// — peers can't load the local Electron protocol.
+    setSigCover(
+      httpsArtUrl(game.coverRemoteUrl) ||
+        httpsArtUrl(game.coverArtUrl) ||
+        "",
+    );
     playUiSfx("confirm");
   }
 

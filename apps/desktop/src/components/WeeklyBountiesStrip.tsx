@@ -62,7 +62,7 @@ export default function WeeklyBountiesStrip({
     setProgress(readBountyProgress(userId, weekId));
   }, [userId, weekId]);
 
-  // Live reset countdown + week rollover (was wrongly showing week-start id).
+  // Live 1 Hz reset countdown → next Tue 00:00 UTC (+ week rollover).
   useEffect(() => {
     const tick = () => {
       const nextWeek = getWeekId();
@@ -70,7 +70,7 @@ export default function WeeklyBountiesStrip({
       setResetLabel(formatWeeklyBountyResetCountdown());
     };
     tick();
-    const id = window.setInterval(tick, 15_000);
+    const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, []);
 

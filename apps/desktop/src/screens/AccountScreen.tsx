@@ -15,6 +15,7 @@ import {
   ensureProgressLoaded,
   getProgressSnapshot,
   listMedalsCatalog,
+  listUserTrophies,
   medalById,
   subscribeProgress,
   canonicalPoolAvatarSrc,
@@ -26,6 +27,7 @@ import {
   type MedalCatalogEntry,
   type MedalTier,
   type ProfileStatus,
+  type UserTrophy,
 } from "@retro-gaming/shared";
 import AvatarPickerModal from "../components/AvatarPickerModal";
 import ProfileEditModal from "../components/ProfileEditModal";
@@ -248,15 +250,18 @@ export default function AccountScreen({
     }
   }, [user.$id, localProfile?.vx_score, medalCatalog]);
 
+  const [trophies, setTrophies] = useState<UserTrophy[]>([]);
+
   useEffect(() => {
     const clients = getAppwrite();
     let cancelled = false;
     void (async () => {
       if (clients) {
         await ensureProgressLoaded(clients, user.$id).catch(() => null);
-        const remote = await listMedalsCatalog(clients).catch(
-          () => [] as MedalCatalogEntry[],
-        );
+        const [remote, trophyRaw] = await Promise.all([
+          listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
+          listUserTrophies(clients, user.$id).catch(() => [] as UserTrophy[]),
+        ]);
         if (cancelled) return;
         const snap = getProgressSnapshot();
         const unlocked =
@@ -269,6 +274,7 @@ export default function AccountScreen({
             unlocked,
           ),
         );
+        setTrophies(trophyRaw.filter((t) => t.user_id === user.$id));
       }
     })();
     const unsub = subscribeProgress((snap) => {
@@ -282,6 +288,26 @@ export default function AccountScreen({
       unsub();
     };
   }, [user.$id]);
+
+  const medalImageById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const t of trophies) {
+      if (t.ra_achievement_id == null || !t.badge_url) continue;
+      map[`ra-${t.ra_achievement_id}`] = t.badge_url;
+    }
+    return map;
+  }, [trophies]);
+
+  const medalCoverById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const t of trophies) {
+      if (t.ra_achievement_id == null || !t.game_id) continue;
+      const g = games.find((x) => x.id === t.game_id);
+      const cover = g?.coverRemoteUrl || g?.coverArtUrl;
+      if (cover) map[`ra-${t.ra_achievement_id}`] = cover;
+    }
+    return map;
+  }, [trophies, games]);
 
   const pinnedMedals = (localProfile?.pinned_medals ?? [])
     .map((id) => medalById(id))
@@ -666,6 +692,11 @@ export default function AccountScreen({
                   {friendsCount} friend{friendsCount === 1 ? "" : "s"}
                 </span>
               </p>
+              {localProfile?.signature_game_title ? (
+                <p className="account-gamer-signature" title="Signature game">
+                  Signature · {localProfile.signature_game_title}
+                </p>
+              ) : null}
               {localProfile?.bio ? (
                 <p className="account-gamer-bio">{localProfile.bio}</p>
               ) : (
@@ -785,6 +816,8 @@ export default function AccountScreen({
                         iconName={medal.icon_name}
                         tier={medal.tier}
                         size={22}
+                        imageSrc={medalImageById[medal.id]}
+                        fallbackImageSrc={medalCoverById[medal.id]}
                       />
                       <div>
                         <p className="account-pinned-title">{medal.title}</p>
@@ -975,6 +1008,8 @@ export default function AccountScreen({
         <MedalsShowcase
           catalog={medalCatalog}
           unlockedIds={unlockedIds}
+          imageByMedalId={medalImageById}
+          coverByMedalId={medalCoverById}
         />
       </div>
 

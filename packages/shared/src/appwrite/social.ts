@@ -478,7 +478,7 @@ const PROFILE_SEARCH_SELECT = [
   "vx_score",
 ] as const;
 
-/** Friends rail / chat presence — omit bio, banner, pinned medals, RA fields. */
+/** Friends rail / chat presence — lean select (no bio / pins / RA). */
 const PROFILE_FRIENDS_SELECT = [
   "user_id",
   "username",
@@ -492,12 +492,41 @@ const PROFILE_FRIENDS_SELECT = [
   "avatar_frame",
 ] as const;
 
+/**
+ * Full public gamer card — Friend Profile hub needs pinned medals, bio,
+ * signature cover, streak, RA handle. Still omits encrypted ra_api_key.
+ */
+const PROFILE_CARD_SELECT = [
+  ...PROFILE_FRIENDS_SELECT,
+  "bio",
+  "pinned_medals",
+  "ra_username",
+  "banner_theme",
+  "favorite_system",
+  "is_founder",
+  "play_streak_days",
+  "last_active_date",
+  "signature_game_title",
+  "signature_game_cover",
+] as const;
+
+/** `friends` = rail/presence lean select; `card` = public profile showcase. */
+export type ProfileListSelect = "friends" | "card";
+
+function profileSelectFields(
+  select: ProfileListSelect | undefined,
+): readonly string[] {
+  return select === "card" ? PROFILE_CARD_SELECT : PROFILE_FRIENDS_SELECT;
+}
+
 export async function listProfilesByIds(
   clients: AppwriteClients,
   userIds: string[],
+  opts?: { select?: ProfileListSelect },
 ): Promise<Profile[]> {
   const unique = [...new Set(userIds.filter(Boolean))];
   if (unique.length === 0) return [];
+  const selectFields = [...profileSelectFields(opts?.select)];
 
   const results: Profile[] = [];
   const seen = new Set<string>();
@@ -510,7 +539,7 @@ export async function listProfilesByIds(
         APPWRITE_COLLECTIONS.profiles,
         [
           Query.equal("$id", chunk),
-          Query.select([...PROFILE_FRIENDS_SELECT]),
+          Query.select(selectFields),
           Query.limit(50),
         ],
       );
@@ -546,7 +575,7 @@ export async function listProfilesByIds(
         APPWRITE_COLLECTIONS.profiles,
         [
           Query.equal("user_id", missing),
-          Query.select([...PROFILE_FRIENDS_SELECT]),
+          Query.select(selectFields),
           Query.limit(50),
         ],
       );

@@ -21,7 +21,25 @@ export type MedalsShowcaseProps = {
    * Shows a "You also own" chip on overlapping unlocks.
    */
   alsoOwnedIds?: ReadonlySet<string> | Set<string>;
+  /** RA badge art by medal id (preferred inside the tier circle). */
+  imageByMedalId?: ReadonlyMap<string, string> | Record<string, string>;
+  /** Game cover fallback by medal id when badge art is missing. */
+  coverByMedalId?: ReadonlyMap<string, string> | Record<string, string>;
 };
+
+function lookupArt(
+  map: ReadonlyMap<string, string> | Record<string, string> | undefined,
+  id: string,
+): string | null {
+  if (!map) return null;
+  let v: string | undefined;
+  if ("get" in map && typeof map.get === "function") {
+    v = map.get(id);
+  } else {
+    v = (map as Record<string, string>)[id];
+  }
+  return typeof v === "string" && v.trim() ? v : null;
+}
 
 const FILTERS: { id: MedalsFilter; label: string }[] = [
   { id: "all", label: "All" },
@@ -41,6 +59,8 @@ export function MedalsShowcase({
   className = "",
   initialFilter = "all",
   alsoOwnedIds,
+  imageByMedalId,
+  coverByMedalId,
 }: MedalsShowcaseProps) {
   const [filter, setFilter] = useState<MedalsFilter>(initialFilter);
 
@@ -116,6 +136,8 @@ export function MedalsShowcase({
                   size={28}
                   secretLocked={secretLocked}
                   className="medals-showcase-icon"
+                  imageSrc={lookupArt(imageByMedalId, medal.id)}
+                  fallbackImageSrc={lookupArt(coverByMedalId, medal.id)}
                 />
                 <div className="medals-showcase-meta">
                   <p className="medals-showcase-name">

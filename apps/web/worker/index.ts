@@ -661,9 +661,9 @@ async function handleGameMetadata(
       raIcon = raMediaUrl(ra.ImageIcon);
       raTitleArt = raMediaUrl(ra.ImageTitle);
       const ingame = raMediaUrl(ra.ImageIngame);
-      // Prefer In-Game then Title Screen for the Game Details gallery.
-      if (ingame) raShots.push(ingame);
-      if (raTitleArt && raTitleArt !== ingame) raShots.push(raTitleArt);
+      // Title first, then In-Game — matches Game Details Title/Gameplay labels.
+      if (raTitleArt) raShots.push(raTitleArt);
+      if (ingame && ingame !== raTitleArt) raShots.push(ingame);
     }
   }
 
@@ -703,7 +703,7 @@ async function handleGameMetadata(
   // Banner: prefer true hero; RA ImageTitle is title-screen fallback (not a Steam hero).
   result.bannerUrl = sgdbBanner || libretroBanner || raTitleArt;
 
-  // Screenshots: RA In-Game + Title first; Libretro snaps pad to ≥3 (never SGDB heroes).
+  // Screenshots: RA Title + In-Game first; Libretro snaps pad to ≥3 (never SGDB heroes).
   result.screenshots = mergeScreenshotUrls(raShots, libretroShots).filter(
     (url) => url !== result.coverUrl && url !== result.bannerUrl,
   );

@@ -106,6 +106,7 @@ export {
 export type {
   FriendsSnapshot,
   ListFriendsOptions,
+  ProfileListSelect,
   ProfilePatch,
   FriendRow,
   CreateGameSessionInput,
@@ -360,7 +361,9 @@ export type {
 export {
   listMedalsCatalog,
   listUserMedals,
+  listUserTrophies,
   invalidateUserMedalsCache,
+  invalidateUserTrophiesCache,
   seedUserMedalsCache,
   requestMedalAward,
   mapMedalPayload,
@@ -492,6 +495,7 @@ export {
   httpsArtUrl,
   isPublicHttpsUrl,
   normalizeMediaUrls,
+  orderGameDetailShots,
   raMediaUrl,
   raSiteUrl,
 } from "./roms/gameMetadata";

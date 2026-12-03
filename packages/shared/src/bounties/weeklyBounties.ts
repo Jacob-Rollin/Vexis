@@ -259,20 +259,23 @@ export function getNextWeeklyBountyResetAt(now: Date = new Date()): Date {
 /**
  * Live subtitle for Weekly Bounties — never echoes weekId (that was the
  * week-start date, which read as a stale/wrong "reset" date).
- * Examples: `Resets in 5d 14:22`, `Resets in 09:41`, `Resets in 00:42`.
+ * Seconds included so a 1 Hz UI tick visibly counts down to next Tue 00:00 UTC.
+ * Examples: `Resets in 5d 14:22:07`, `Resets in 09:41:12`, `Resets in 00:42:01`.
  */
 export function formatWeeklyBountyResetCountdown(
   now: Date = new Date(),
 ): string {
   const ms = Math.max(0, getNextWeeklyBountyResetAt(now).getTime() - now.getTime());
-  const totalMin = Math.floor(ms / 60_000);
-  const days = Math.floor(totalMin / (24 * 60));
-  const hours = Math.floor((totalMin % (24 * 60)) / 60);
-  const mins = totalMin % 60;
+  const totalSec = Math.floor(ms / 1000);
+  const days = Math.floor(totalSec / 86_400);
+  const hours = Math.floor((totalSec % 86_400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
   const hh = String(hours).padStart(2, "0");
   const mm = String(mins).padStart(2, "0");
-  if (days > 0) return `Resets in ${days}d ${hh}:${mm}`;
-  return `Resets in ${hh}:${mm}`;
+  const ss = String(secs).padStart(2, "0");
+  if (days > 0) return `Resets in ${days}d ${hh}:${mm}:${ss}`;
+  return `Resets in ${hh}:${mm}:${ss}`;
 }
 
 /** Stable uint32 hash of weekId for rotation. */

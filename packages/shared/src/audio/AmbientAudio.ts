@@ -184,7 +184,7 @@ function targetOutLevel(): number {
   ) {
     return 0.0001;
   }
-  // Quiet clean UI bed — ambient sits under SFX via AMBIENT_MASTER_GAIN.
+  // Soft UI bed — ambient sits under SFX via AMBIENT_MASTER_GAIN.
   return Math.max(0.0001, getUiVolume() * AMBIENT_MASTER_GAIN);
 }
 

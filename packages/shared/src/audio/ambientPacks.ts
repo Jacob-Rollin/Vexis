@@ -53,7 +53,7 @@ export const AMBIENT_PAD_PACKS: readonly AmbientPadPackDef[] = [
   },
 ] as const;
 
-/** Default = Cartridge Wave (quiet clean UI bed). */
+/** Default = Cartridge Wave (soft UI bed). */
 export const DEFAULT_AMBIENT_PAD_PACK: AmbientPadPackId = "cartridge-wave";
 
 export function isAmbientPadPackId(
