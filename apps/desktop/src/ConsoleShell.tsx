@@ -2236,6 +2236,7 @@ export default function ConsoleShell({
               games={games}
               onOpenGame={openGame}
               onPlayGame={(g) => void playGame(g)}
+              onHostCoOp={(g) => void playGame(g, { hostNetplay: true })}
               onAddFolder={() => void addFolder()}
               onGoLibrary={() => goNav("library")}
               onGoStore={() => goNav("store")}

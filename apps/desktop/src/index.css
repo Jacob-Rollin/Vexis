@@ -951,7 +951,7 @@ body,
   flex-direction: column;
 }
 
-/* Highlighted-game RA banner — near full-bleed wash behind Continue. */
+/* Highlighted-game cinematic banner — sharp upper-right art + vignette. */
 .home-console-bg {
   position: absolute;
   inset: 0;
@@ -962,33 +962,18 @@ body,
 
 .home-console-art {
   position: absolute;
-  /* Edge-to-edge cinematic plane behind title + Resume/Details (not a corner logo). */
-  top: -8%;
-  left: -4%;
-  right: -4%;
+  /* Widescreen hero / gameplay art — upper-right ~70% of stage, crisp. */
+  top: 0;
+  right: 0;
+  left: 30%;
   width: auto;
-  height: min(62%, 30rem);
+  height: min(70%, 34rem);
   background-size: cover;
-  background-position: center 28%;
+  background-position: center 22%;
   opacity: 0;
-  transform: scale(1.08);
-  filter: blur(16px) brightness(0.48) saturate(1.18);
+  transform: none;
+  filter: none;
   transition: opacity 520ms var(--console-ease);
-  /* Soft fade down into Jump Back In / charcoal — no hard art box edge. */
-  mask-image: linear-gradient(
-    180deg,
-    #000 0%,
-    #000 42%,
-    rgba(0, 0, 0, 0.55) 68%,
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    180deg,
-    #000 0%,
-    #000 42%,
-    rgba(0, 0, 0, 0.55) 68%,
-    transparent 100%
-  );
 }
 
 .home-console-art.is-active {
@@ -1000,21 +985,23 @@ body,
   inset: 0;
   pointer-events: none;
   background:
-    /* Left readability for Continue title + CTAs */
+    /* Left-to-right: keep title + CTAs fully legible over charcoal */
     linear-gradient(
       90deg,
-      rgba(9, 9, 11, 0.88) 0%,
-      rgba(9, 9, 11, 0.62) 28%,
-      rgba(9, 9, 11, 0.28) 55%,
-      rgba(9, 9, 11, 0.18) 78%,
-      rgba(9, 9, 11, 0.35) 100%
+      #09090b 0%,
+      rgba(9, 9, 11, 0.96) 18%,
+      rgba(9, 9, 11, 0.72) 36%,
+      rgba(9, 9, 11, 0.28) 58%,
+      rgba(9, 9, 11, 0.08) 78%,
+      transparent 100%
     ),
-    /* Bottom settle into Jump Back In charcoal */
+    /* Top-to-bottom: settle art into Jump Back In charcoal */
     linear-gradient(
       180deg,
-      rgba(9, 9, 11, 0.12) 0%,
-      rgba(9, 9, 11, 0.2) 38%,
-      rgba(9, 9, 11, 0.72) 72%,
+      rgba(9, 9, 11, 0.08) 0%,
+      rgba(9, 9, 11, 0.12) 32%,
+      rgba(9, 9, 11, 0.55) 62%,
+      rgba(9, 9, 11, 0.92) 82%,
       #09090b 100%
     );
 }
@@ -1030,28 +1017,29 @@ body,
   gap: 1.5rem;
 }
 
-/* Absolute chrome so the pill doesn’t push Continue hero / bounty strip. */
+/* Upper-right floating glass — never above the left hero title. */
 .home-console-content > .on-this-day {
   position: absolute;
   top: 0.85rem;
-  left: 1.75rem;
+  right: 1.75rem;
+  left: auto;
   z-index: 2;
   margin: 0;
 }
 
 .on-this-day {
   align-self: flex-start;
-  max-width: min(26rem, 70vw);
+  max-width: 24rem;
   margin: 0;
-  padding: 0.45rem 0.7rem;
-  border-radius: var(--console-radius-sm, 8px);
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  background: color-mix(in srgb, rgba(15, 23, 42, 0.55) 80%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(18, 18, 22, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.35rem;
   pointer-events: none;
   user-select: none;
 }
@@ -1064,12 +1052,24 @@ body,
   color: inherit;
 }
 
+.on-this-day-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.on-this-day-icon {
+  flex-shrink: 0;
+  color: #6366f1;
+  opacity: 0.9;
+}
+
 .on-this-day-kicker {
   font-family: var(--console-font-mono);
   font-size: 0.62rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--console-brand-bright, #a5b4fc) 80%, #fff);
+  color: #6366f1;
 }
 
 .on-this-day-text {
@@ -1094,7 +1094,9 @@ body,
 }
 
 .setup-body > .on-this-day {
+  position: static;
   margin-bottom: 0.85rem;
+  max-width: min(26rem, 70vw);
 }
 
 .home-continue {
@@ -1163,6 +1165,11 @@ body,
   letter-spacing: 0.04em;
 }
 
+.home-pill-console {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
 .home-pill-label {
   color: var(--console-text-muted);
   text-transform: uppercase;
@@ -1173,19 +1180,61 @@ body,
 .home-pill-medal {
   border-color: color-mix(in srgb, var(--medal-indigo, #6366f1) 45%, transparent);
   background: color-mix(in srgb, var(--medal-indigo, #6366f1) 14%, rgba(12, 14, 18, 0.55));
+  color: #c7d2fe;
 }
 
 .home-continue-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.65rem;
   margin-top: 1.25rem;
 }
 
+/* Uniform controller-focusable hero pills — Resume / Host Co-Op / Details. */
+.home-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 8.25rem;
+  min-height: 2.85rem;
+  padding: 0.75rem 1.35rem;
+  border-radius: 999px;
+  font-family: var(--console-font-display);
+  font-weight: 600;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition:
+    transform 160ms var(--console-ease),
+    box-shadow 160ms var(--console-ease),
+    background 160ms var(--console-ease),
+    border-color 160ms var(--console-ease),
+    color 160ms var(--console-ease);
+}
+
+.home-hero-pill--glass {
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(22, 22, 29, 0.9);
+  color: var(--console-text);
+}
+
+.home-hero-pill--glass:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(28, 28, 36, 0.95);
+}
+
+.home-hero-pill--glass:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .home-resume {
-  min-width: 8.5rem;
-  padding: 0.85rem 1.6rem !important;
-  font-size: 1.05rem !important;
+  min-width: 8.25rem;
+  padding: 0.75rem 1.35rem !important;
+  font-size: 0.95rem !important;
+  border-radius: 999px !important;
+  background: #6366f1 !important;
 }
 
 .home-empty {
@@ -1202,17 +1251,38 @@ body,
 
 .home-row-track {
   display: flex;
-  gap: 0.85rem;
+  gap: 1rem; /* gap-4 — span widescreen */
   overflow-x: auto;
+  overflow-y: visible;
   /* Focus ring 7px + scale float — keep full rounded outline inside scrollport */
-  padding: 0.85rem 0.65rem 1rem;
-  margin: -0.3rem -0.45rem;
+  padding: 1.15rem 0.85rem 1.35rem;
+  margin: -0.45rem -0.55rem;
   scroll-snap-type: x proximity;
+}
+
+/*
+ * Ring room outside scaled cards (same class of fix as Library .library-card-cell).
+ * Padding clears scale + outline; negative margin keeps visual gap near gap-4.
+ */
+.home-tile-cell {
+  position: relative;
+  z-index: 0;
+  flex: 0 0 auto;
+  padding: 0.85rem;
+  margin: -0.45rem;
+  box-sizing: border-box;
+  scroll-snap-align: start;
+}
+
+.home-tile-cell:has(.home-tile.is-focused),
+.home-tile-cell:has(.home-tile:focus-visible),
+.home-tile-cell:has(.home-tile:hover) {
+  z-index: 3;
 }
 
 .home-tile {
   position: relative;
-  flex: 0 0 auto;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1223,7 +1293,6 @@ body,
   background: rgba(20, 23, 30, 0.72);
   color: var(--console-text);
   overflow: hidden;
-  scroll-snap-align: start;
   text-align: left;
   transition:
     transform 180ms var(--console-ease),
@@ -1232,11 +1301,16 @@ body,
 }
 
 .home-tile-lg {
-  width: 11.5rem;
+  width: 11rem; /* w-44 */
 }
 
 .home-tile-md {
-  width: 10rem;
+  width: 11rem;
+}
+
+.home-tile-cell .home-tile-lg,
+.home-tile-cell .home-tile-md {
+  width: 11rem;
 }
 
 .home-tile-art {
@@ -1307,19 +1381,37 @@ body,
 }
 
 .home-tile-action {
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  min-height: 100%;
-  padding: 1.25rem 1rem;
-  background: rgba(99, 102, 241, 0.1);
+  background: rgba(18, 18, 22, 0.6);
   border-style: dashed;
-  border-color: rgba(99, 102, 241, 0.35);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.home-tile-art--action {
+  display: grid;
+  place-items: center;
+  background: transparent;
+}
+
+.home-tile-action-badge {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .home-tile-glyph {
-  font-size: 1.4rem;
-  color: var(--console-brand-bright);
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--console-text-muted);
+}
+
+.home-tile-action .home-tile-title {
+  color: var(--console-text-muted);
+  font-size: 0.85rem;
+  text-align: center;
 }
 
 .home-tile.is-focused,
@@ -2873,8 +2965,10 @@ body,
     font-size: 1.1rem;
   }
 
-  .home-tile-lg {
-    width: 10.5rem;
+  .home-tile-lg,
+  .home-tile-cell .home-tile-lg,
+  .home-tile-cell .home-tile-md {
+    width: 10rem;
   }
 }
 

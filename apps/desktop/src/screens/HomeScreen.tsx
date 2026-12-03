@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
+  isNetplayAllowlistedSystem,
   raProgressUrl,
   type RaProgressResponse,
 } from "@retro-gaming/shared";
@@ -38,6 +39,8 @@ type Props = {
   onOpenSetup?: () => void;
   onOpenEmulatorSettings?: () => void;
   onPlayGame?: (game: LocalGame) => void;
+  /** Launch highlighted game as RetroArch netplay host (allowlisted systems). */
+  onHostCoOp?: (game: LocalGame) => void;
   /** Linked RetroAchievements username — enables game-specific hero progress. */
   raUsername?: string | null;
   busy?: boolean;
@@ -63,6 +66,7 @@ export default function HomeScreen({
   onOpenSetup,
   onOpenEmulatorSettings,
   onPlayGame,
+  onHostCoOp,
   raUsername = null,
   busy,
 }: Props) {
@@ -139,25 +143,21 @@ export default function HomeScreen({
     };
   }, [raUsername, highlighted?.id, highlighted?.raGameId]);
 
-  const playtimeLabel = highlighted?.lastPlayedAt
-    ? formatRelative(highlighted.lastPlayedAt)
-    : "Not played";
+  const raLinked = Boolean((raUsername || "").trim());
+  const totalMedals = raProgress?.numAwarded ?? 0;
+  const showMedalPill =
+    raLinked && totalMedals > 0 && (raProgress?.numAchievements ?? 0) > 0;
   const consoleLabel = highlighted
     ? displayConsoleSystem(highlighted)
     : "";
-  const gameProgressLabel =
-    raProgress && raProgress.numAchievements > 0
-      ? `${raProgress.numAwarded}/${raProgress.numAchievements} Medals`
-      : null;
-  const continueMeta = gameProgressLabel
-    ? `${consoleLabel} · ${playtimeLabel} · ${gameProgressLabel}`
-    : `${consoleLabel} · ${playtimeLabel}`;
-  const heroLabel =
-    highlighted && continueGame && highlighted.id === continueGame.id
-      ? "Continue"
-      : "Selected";
-  const playLabel =
-    highlighted?.lastPlayedAt ? "Resume" : "Play";
+  const lastPlayedLabel = highlighted?.lastPlayedAt
+    ? `Last played ${formatRelative(highlighted.lastPlayedAt)}`
+    : "Not played";
+  const canHost =
+    Boolean(highlighted) &&
+    Boolean(onHostCoOp) &&
+    isNetplayAllowlistedSystem(highlighted!.consoleSystem);
+  const playLabel = highlighted?.lastPlayedAt ? "Resume" : "Play";
 
   return (
     <div className="home-console animate-fade-up">
@@ -187,15 +187,27 @@ export default function HomeScreen({
           <>
             {highlighted && (
               <section className="home-continue home-continue--glass">
-                <p className="home-continue-label">{heroLabel}</p>
                 <h1 className="home-continue-title">
                   {gameDisplayTitle(highlighted.title)}
                 </h1>
-                <p className="home-continue-meta">{continueMeta}</p>
+                <div className="home-continue-pills">
+                  {consoleLabel ? (
+                    <span className="home-pill home-pill-console">
+                      {consoleLabel}
+                    </span>
+                  ) : null}
+                  <span className="home-pill">{lastPlayedLabel}</span>
+                  {showMedalPill ? (
+                    <span className="home-pill home-pill-medal">
+                      {raProgress!.numAwarded}/{raProgress!.numAchievements}{" "}
+                      Medals
+                    </span>
+                  ) : null}
+                </div>
                 <div className="home-continue-actions">
                   <button
                     type="button"
-                    className="console-cta home-resume"
+                    className="console-cta home-hero-pill home-resume"
                     data-console-focus="home-resume"
                     disabled={busy}
                     onClick={() =>
@@ -208,7 +220,24 @@ export default function HomeScreen({
                   </button>
                   <button
                     type="button"
-                    className="console-ghost-btn"
+                    className="home-hero-pill home-hero-pill--glass"
+                    data-console-focus="home-host-coop"
+                    disabled={busy || !canHost}
+                    title={
+                      canHost
+                        ? "Launch with RetroArch netplay host (relay) so friends can join"
+                        : "Host Co-Op is available on allowlisted systems"
+                    }
+                    onClick={() => {
+                      if (!canHost || !onHostCoOp) return;
+                      onHostCoOp(highlighted);
+                    }}
+                  >
+                    Host Co-Op
+                  </button>
+                  <button
+                    type="button"
+                    className="home-hero-pill home-hero-pill--glass"
                     data-console-focus="home-open-detail"
                     onClick={() => onOpenGame(highlighted)}
                   >
@@ -236,17 +265,23 @@ export default function HomeScreen({
                     preferred={i === 0}
                   />
                 ))}
-                <button
-                  type="button"
-                  className="home-tile home-tile-lg home-tile-action console-focusable"
-                  data-console-focus="home-full-library"
-                  onClick={onGoLibrary}
-                >
-                  <span className="home-tile-glyph" aria-hidden>
-                    ▦
-                  </span>
-                  <span className="home-tile-title">Full library</span>
-                </button>
+                <div className="home-tile-cell">
+                  <button
+                    type="button"
+                    className="home-tile home-tile-lg home-tile-action console-focusable"
+                    data-console-focus="home-full-library"
+                    onClick={onGoLibrary}
+                  >
+                    <span className="home-tile-art home-tile-art--action" aria-hidden>
+                      <span className="home-tile-action-badge">
+                        <span className="home-tile-glyph">▦</span>
+                      </span>
+                    </span>
+                    <span className="home-tile-caption">
+                      <span className="home-tile-title">Full library</span>
+                    </span>
+                  </button>
+                </div>
               </Row>
 
               {featuredRow.length > 0 && (
@@ -262,18 +297,24 @@ export default function HomeScreen({
                       focusId={`home-feat-${game.id}`}
                     />
                   ))}
-                  <button
-                    type="button"
-                    className="home-tile home-tile-lg home-tile-action console-focusable"
-                    data-console-focus="home-add-roms"
-                    onClick={onAddFolder}
-                    disabled={busy}
-                  >
-                    <span className="home-tile-glyph" aria-hidden>
-                      +
-                    </span>
-                    <span className="home-tile-title">Add Games</span>
-                  </button>
+                  <div className="home-tile-cell">
+                    <button
+                      type="button"
+                      className="home-tile home-tile-lg home-tile-action console-focusable"
+                      data-console-focus="home-add-roms"
+                      onClick={onAddFolder}
+                      disabled={busy}
+                    >
+                      <span className="home-tile-art home-tile-art--action" aria-hidden>
+                        <span className="home-tile-action-badge">
+                          <span className="home-tile-glyph">+</span>
+                        </span>
+                      </span>
+                      <span className="home-tile-caption">
+                        <span className="home-tile-title">Add Games</span>
+                      </span>
+                    </button>
+                  </div>
                 </Row>
               )}
             </div>
@@ -320,7 +361,7 @@ function EmptyLibrary({
         {onOpenSetup && (
           <button
             type="button"
-            className="console-ghost-btn"
+            className="home-hero-pill home-hero-pill--glass"
             data-console-focus="home-setup"
             onClick={onOpenSetup}
             disabled={busy}
@@ -330,7 +371,7 @@ function EmptyLibrary({
         )}
         <button
           type="button"
-          className="console-ghost-btn"
+          className="home-hero-pill home-hero-pill--glass"
           data-console-focus="home-scan"
           onClick={onAddFolder}
           disabled={busy}
@@ -340,7 +381,7 @@ function EmptyLibrary({
         {onOpenEmulatorSettings && (
           <button
             type="button"
-            className="console-ghost-btn"
+            className="home-hero-pill home-hero-pill--glass"
             data-console-focus="home-emu"
             onClick={onOpenEmulatorSettings}
           >
@@ -392,37 +433,39 @@ function GameTile({
   const [coverBroken, setCoverBroken] = useState(false);
   const showCover = Boolean(cover) && !coverBroken;
   return (
-    <button
-      type="button"
-      className={`home-tile home-tile-${size} console-focusable ${preferred ? "is-preferred" : ""}`}
-      data-console-focus={focusId}
-      onFocus={() => onHighlight(game.id)}
-      onMouseEnter={() => onHighlight(game.id)}
-      onClick={() => onOpen(game)}
-    >
-      <span className="home-tile-art" aria-hidden>
-        {showCover ? (
-          <>
-            <span
-              className="home-tile-art-blur"
-              style={{ backgroundImage: `url(${cover})` }}
-            />
-            <img
-              src={cover!}
-              alt=""
-              onError={() => setCoverBroken(true)}
-            />
-          </>
-        ) : (
-          <span className="home-tile-fallback">{game.extension}</span>
-        )}
-      </span>
-      <span className="home-tile-caption">
-        <span className="home-tile-title">
-          {gameDisplayTitle(game.title)}
+    <div className="home-tile-cell">
+      <button
+        type="button"
+        className={`home-tile home-tile-${size} console-focusable ${preferred ? "is-preferred" : ""}`}
+        data-console-focus={focusId}
+        onFocus={() => onHighlight(game.id)}
+        onMouseEnter={() => onHighlight(game.id)}
+        onClick={() => onOpen(game)}
+      >
+        <span className="home-tile-art" aria-hidden>
+          {showCover ? (
+            <>
+              <span
+                className="home-tile-art-blur"
+                style={{ backgroundImage: `url(${cover})` }}
+              />
+              <img
+                src={cover!}
+                alt=""
+                onError={() => setCoverBroken(true)}
+              />
+            </>
+          ) : (
+            <span className="home-tile-fallback">{game.extension}</span>
+          )}
         </span>
-        <span className="home-tile-meta">{meta}</span>
-      </span>
-    </button>
+        <span className="home-tile-caption">
+          <span className="home-tile-title">
+            {gameDisplayTitle(game.title)}
+          </span>
+          <span className="home-tile-meta">{meta}</span>
+        </span>
+      </button>
+    </div>
   );
 }
