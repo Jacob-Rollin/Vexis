@@ -296,6 +296,7 @@ export default function MultiplayerHubView() {
                         size="sm"
                         showStatus
                         status="in_game"
+                        frameId={host?.avatar_frame}
                         alt=""
                       />
                       <div>

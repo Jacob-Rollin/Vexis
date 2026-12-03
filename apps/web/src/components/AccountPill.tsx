@@ -130,6 +130,7 @@ export default function AccountPill({
           fallbackSrc={avatarFallbackSrc}
           name={displayName}
           size="xs"
+          frameId={session.profile?.avatar_frame}
           className="profile-pill-avatar"
         />
         <span className="profile-pill-name">{displayName}</span>

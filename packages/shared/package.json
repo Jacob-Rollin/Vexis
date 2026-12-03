@@ -30,7 +30,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/roms/cleanTitle.test.ts src/roms/libraryDisplay.test.ts src/roms/gameMetadata.test.ts src/roms/raProgress.test.ts src/avatars/resolveAvatarSrc.test.ts src/netplay.test.ts src/hooks/spatialNav.test.ts src/hooks/gamepadRisingEdge.test.ts src/hooks/gamepadSlot.test.ts src/appwrite/socialError.test.ts src/cache/ttlStorage.test.ts src/bounties/weeklyBounties.test.ts"
+    "test": "node --experimental-strip-types --test src/roms/cleanTitle.test.ts src/roms/libraryDisplay.test.ts src/roms/gameMetadata.test.ts src/roms/raProgress.test.ts src/avatars/resolveAvatarSrc.test.ts src/netplay.test.ts src/hooks/spatialNav.test.ts src/hooks/gamepadRisingEdge.test.ts src/hooks/gamepadSlot.test.ts src/appwrite/socialError.test.ts src/cache/ttlStorage.test.ts src/bounties/weeklyBounties.test.ts src/time/localClock.test.ts"
   },
   "peerDependencies": {
     "react": "^18.3.1 || ^19.0.0"

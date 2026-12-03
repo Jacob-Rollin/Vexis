@@ -128,6 +128,7 @@ export default function ProfileSearch({
                     src={p.avatar_url}
                     name={p.display_name || p.username}
                     size="xs"
+                    frameId={p.avatar_frame}
                     alt=""
                   />
                   <span className="profile-search-hit-text">

@@ -62,7 +62,7 @@ import {
   type UserGameShelfItem,
   type UserMedal,
 } from "@retro-gaming/shared";
-import { Gamepad2, Gem, Users } from "lucide-react";
+import { Gamepad2, Gem, Share2, Users } from "lucide-react";
 import { getAppwrite } from "../lib/appwrite";
 import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
 import { enrichShelfCovers } from "../lib/shelf-covers";
@@ -106,8 +106,21 @@ const TIER_ORDER: MedalTier[] = ["standard", "enhanced", "elite", "apex"];
 type TabId = "overview" | "medals" | "games" | "friends";
 
 type Props = {
-  /** When set, load that public profile; otherwise show the signed-in user's. */
+  /**
+   * Public handle from the route (optional). Own profile omits this.
+   * When `resolveFromPath`, also read `window.location.pathname` for CF Workers SPA.
+   */
   username?: string;
+  /**
+   * Prefer browser URL `/profile/{user}` over the static-export shell path
+   * (Cloudflare 200-rewrites onto `/profile-shell` while keeping the handle in the bar).
+   */
+  resolveFromPath?: boolean;
+  /**
+   * Hint that this mount is the signed-in player's card (`/profile`).
+   * Still verified against session vs loaded profile id.
+   */
+  isOwnProfile?: boolean;
 };
 
 type PinnedSlot = string | null;
@@ -283,10 +296,49 @@ function tierCounts(
   return counts;
 }
 
-export default function ProfileView({ username }: Props) {
+function usernameFromBrowserPath(): string {
+  if (typeof window === "undefined") return "";
+  let raw = "";
+  try {
+    raw = decodeURIComponent(
+      window.location.pathname.split("/profile/")[1]?.replace(/\/$/, "") || "",
+    );
+  } catch {
+    raw =
+      window.location.pathname.split("/profile/")[1]?.replace(/\/$/, "") || "";
+  }
+  const trimmed = raw.trim().split(/[?#]/)[0]!.trim();
+  if (
+    !trimmed ||
+    trimmed === "_" ||
+    trimmed === "profile-shell" ||
+    trimmed === "shell"
+  ) {
+    return "";
+  }
+  return trimmed;
+}
+
+export default function ProfileView({
+  username: usernameProp,
+  resolveFromPath = false,
+  isOwnProfile: isOwnProfileHint = false,
+}: Props) {
   const [load, setLoad] = useState<"loading" | "ready" | "missing">("loading");
   const [session, setSession] = useState<AuthSession | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [myMedalCount, setMyMedalCount] = useState<number | null>(null);
+  const [routeUsername, setRouteUsername] = useState(() => {
+    if (resolveFromPath && typeof window !== "undefined") {
+      return usernameFromBrowserPath() || (usernameProp ?? "").trim();
+    }
+    return (usernameProp ?? "").trim();
+  });
+  /** Public routes wait one tick for window.location (CF Workers SPA). */
+  const [pathReady, setPathReady] = useState(
+    () => !resolveFromPath || typeof window !== "undefined",
+  );
   const [tab, setTab] = useState<TabId>("overview");
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
@@ -324,9 +376,42 @@ export default function ProfileView({ username }: Props) {
   const [favoriteSystem, setFavoriteSystem] = useState<string | null>(null);
 
   const clients = getAppwrite();
+  const username = routeUsername.trim() || undefined;
   const isOwn = Boolean(
-    session?.profile && profile && session.profile.id === profile.id,
+    (isOwnProfileHint && !username) ||
+      (session?.profile && profile && session.profile.id === profile.id),
   );
+
+  // Keep CF Workers SPA handle in sync (pathname prop can be /profile-shell).
+  useEffect(() => {
+    if (!resolveFromPath) {
+      setRouteUsername((usernameProp ?? "").trim());
+      setPathReady(true);
+      return;
+    }
+    const fromBrowser = usernameFromBrowserPath();
+    setRouteUsername(fromBrowser || (usernameProp ?? "").trim());
+    setPathReady(true);
+  }, [resolveFromPath, usernameProp]);
+
+  // Head-to-head needs the signed-in player's medal count while viewing a friend.
+  useEffect(() => {
+    if (!compareOpen || !clients || !session?.user.$id || isOwn) {
+      if (isOwn) setMyMedalCount(unlockedIds.size);
+      return;
+    }
+    let cancelled = false;
+    void listUserMedals(clients, session.user.$id)
+      .then((owned) => {
+        if (!cancelled) setMyMedalCount(owned.length);
+      })
+      .catch(() => {
+        if (!cancelled) setMyMedalCount(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [compareOpen, clients, session?.user?.$id, isOwn, unlockedIds.size]);
 
   const medals = useMedalUnlock({
     clients,
@@ -361,31 +446,41 @@ export default function ProfileView({ username }: Props) {
   );
 
   useEffect(() => {
+    if (!pathReady) return;
     let cancelled = false;
+    let settled: "ready" | "missing" | null = null;
+    setLoad("loading");
+
     (async () => {
       const aw = getAppwrite();
       let sess: AuthSession | null = null;
-      if (aw) {
-        try {
-          sess = await getSession(aw);
-        } catch {
-          sess = null;
-        }
-      }
-      if (cancelled) return;
-      setSession(sess);
-
       try {
-        if (username) {
+        if (aw) {
+          try {
+            sess = await getSession(aw);
+          } catch {
+            sess = null;
+          }
+        }
+        if (cancelled) return;
+        setSession(sess);
+
+        // Prefer live browser path on public routes (CF Workers SPA).
+        const handle =
+          (resolveFromPath ? usernameFromBrowserPath() : "") ||
+          routeUsername.trim() ||
+          (usernameProp ?? "").trim();
+
+        if (handle) {
           if (!aw) {
-            setLoad("missing");
+            settled = "missing";
             return;
           }
-          // Public username query — works for logged-out visitors.
-          const found = await findProfileByUsername(aw, username);
+          // Case-insensitive public username lookup (logged-out OK).
+          const found = await findProfileByUsername(aw, handle);
           if (cancelled) return;
           if (!found) {
-            setLoad("missing");
+            settled = "missing";
             return;
           }
           setProfile(found);
@@ -399,6 +494,7 @@ export default function ProfileView({ username }: Props) {
             found.favorite_system || readLocalFavorite(found.id),
           );
           // Paint the card immediately; medals/friends/shelf hydrate after.
+          settled = "ready";
           setLoad("ready");
           void refreshMedals(found.id);
           try {
@@ -447,7 +543,7 @@ export default function ProfileView({ username }: Props) {
         }
 
         if (!sess?.profile) {
-          setLoad("ready");
+          settled = "ready";
           setProfile(null);
           return;
         }
@@ -462,12 +558,14 @@ export default function ProfileView({ username }: Props) {
         setFavoriteSystem(
           sess.profile.favorite_system || readLocalFavorite(sess.profile.id),
         );
+        settled = "ready";
         setLoad("ready");
-        void refreshMedals(sess.user.$id);
+        const ownUserId = sess.user.$id;
+        void refreshMedals(ownUserId);
         try {
           const [fr, shelf] = await Promise.all([
-            listFriends(aw!, sess.user.$id).catch(() => [] as FriendRow[]),
-            listUserGameShelf(aw!, sess.user.$id, 24).catch(
+            listFriends(aw!, ownUserId).catch(() => [] as FriendRow[]),
+            listUserGameShelf(aw!, ownUserId, 24).catch(
               () => [] as UserGameShelfItem[],
             ),
           ]);
@@ -477,20 +575,20 @@ export default function ProfileView({ username }: Props) {
               fr.filter(
                 (f) =>
                   f.friendship.status === "pending" &&
-                  f.friendship.addressee_id === sess.user.$id,
+                  f.friendship.addressee_id === ownUserId,
               ),
             );
             setOutgoingPending(
               fr.filter(
                 (f) =>
                   f.friendship.status === "pending" &&
-                  f.friendship.requester_id === sess.user.$id,
+                  f.friendship.requester_id === ownUserId,
               ),
             );
             setShelfGames(shelf);
             void enrichShelfCovers(shelf, {
               clients: aw,
-              userId: sess.user.$id,
+              userId: ownUserId,
               persist: true,
             }).then((filled) => {
               if (!cancelled) setShelfGames(filled);
@@ -500,13 +598,18 @@ export default function ProfileView({ username }: Props) {
           /* empty ok */
         }
       } catch {
-        if (!cancelled) setLoad("missing");
+        settled = "missing";
+      } finally {
+        // Never leave the UI stuck on "Loading profile…"
+        if (!cancelled) {
+          setLoad(settled ?? "missing");
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [username, refreshMedals]);
+  }, [pathReady, routeUsername, usernameProp, resolveFromPath, refreshMedals]);
 
   useEffect(() => {
     if (isOwn && medals.catalog.length) {
@@ -1013,7 +1116,7 @@ export default function ProfileView({ username }: Props) {
     ? resolveAvatarSrc(profile.avatar_url)
     : null;
 
-  if (load === "loading") {
+  if (!pathReady || load === "loading") {
     return (
       <SiteChrome active="profile">
         <div className="profile-page flex flex-1 items-center justify-center px-5 py-24 text-[#94A3B8]">
@@ -1122,45 +1225,15 @@ export default function ProfileView({ username }: Props) {
             </div>
 
             <div className="profile-hero-text min-w-0 flex-1">
-              <h1
-                className="profile-hero-name"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                {display}
-              </h1>
-              {handle && (
-                <p className="mt-1 font-mono text-sm text-[#A5B4FC]">{handle}</p>
-              )}
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#94A3B8]">
-                {profile.bio?.trim() ||
-                  (isOwn
-                    ? "Add a short bio so friends know your vibe."
-                    : "No bio yet.")}
-              </p>
-
-              {(showFounder || favoriteSystem) && (
-                <div className="profile-flair-row" aria-label="Hardware flair">
-                  {showFounder && (
-                    <span className="profile-flair-chip is-founder">
-                      Vexis Founder
-                    </span>
-                  )}
-                  {favoriteSystem && (
-                    <span className="profile-flair-chip is-system">
-                      {favoriteSystem}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <p className="mt-2 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#94A3B8]">
-                Member since {formatMemberSince(profile.created_at)}
-              </p>
-
-              {/* Presence on its own row — never beside Edit on any viewport */}
-              <div className="profile-presence-row">
+              <div className="profile-hero-title-row">
+                <h1
+                  className="profile-hero-name"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  {display}
+                </h1>
                 <span
-                  className={`profile-status-badge is-inline status-${status}`}
+                  className={`profile-status-badge is-inline profile-status-mobile status-${status}`}
                   title={
                     status === "in_game" && presence.current_game_title
                       ? `${STATUS_LABEL[status]} · ${presence.current_game_title}`
@@ -1175,114 +1248,174 @@ export default function ProfileView({ username }: Props) {
                 </span>
               </div>
 
-              <div className="profile-hero-actions">
-                {isOwn ? (
-                  <>
-                    <button type="button" className="vx-cta" onClick={openEdit}>
-                      Edit Profile & Avatar
-                    </button>
-                    <button
-                      type="button"
-                      className="profile-ghost-btn"
-                      onClick={() => void shareLink()}
-                      disabled={!profile.username}
-                    >
-                      Share Profile Link
-                    </button>
-                  </>
-                ) : session ? (
-                  <>
-                    {relation?.friendship.status === "accepted" ? (
-                      <span className="profile-ghost-btn is-static">
-                        Friends ✓
+              <div className="profile-hero-meta">
+                {handle && (
+                  <p className="profile-hero-handle font-mono text-sm text-[#A5B4FC]">
+                    {handle}
+                  </p>
+                )}
+                <p className="profile-hero-bio max-w-xl text-sm leading-relaxed text-[#94A3B8]">
+                  {profile.bio?.trim() ||
+                    (isOwn
+                      ? "Add a short bio so friends know your vibe."
+                      : "No bio yet.")}
+                </p>
+
+                {(showFounder || favoriteSystem) && (
+                  <div className="profile-flair-row" aria-label="Hardware flair">
+                    {showFounder && (
+                      <span className="profile-flair-chip is-founder">
+                        Vexis Founder
                       </span>
-                    ) : incomingOnThisProfile && relation ? (
-                      <>
-                        <button
-                          type="button"
-                          className="vx-cta"
-                          disabled={busy}
-                          onClick={() =>
-                            void handleRespondFriend(
-                              relation.friendship.id,
-                              "accepted",
-                            )
-                          }
-                        >
-                          Accept
-                        </button>
-                        <button
-                          type="button"
-                          className="profile-ghost-btn"
-                          disabled={busy}
-                          onClick={() =>
-                            void handleRespondFriend(
-                              relation.friendship.id,
-                              "blocked",
-                            )
-                          }
-                        >
-                          Decline
-                        </button>
-                      </>
-                    ) : relation?.friendship.status === "pending" &&
-                      relation.friendship.requester_id === session.user.$id ? (
-                      <button
-                        type="button"
-                        className="profile-ghost-btn"
-                        disabled={busy}
-                        onClick={() =>
-                          void handleCancelFriend(relation.friendship.id)
-                        }
-                      >
-                        Cancel request
-                      </button>
-                    ) : relation?.friendship.status === "pending" ? (
-                      <span className="profile-ghost-btn is-static">
-                        Request pending
+                    )}
+                    {favoriteSystem && (
+                      <span className="profile-flair-chip is-system">
+                        {favoriteSystem}
                       </span>
-                    ) : (
+                    )}
+                  </div>
+                )}
+
+                <p className="profile-member-since font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#94A3B8]">
+                  Member since {formatMemberSince(profile.created_at)}
+                </p>
+
+                {/* Desktop presence — mobile shows status beside the name */}
+                <div className="profile-presence-row profile-presence-desktop">
+                  <span
+                    className={`profile-status-badge is-inline status-${status}`}
+                    title={
+                      status === "in_game" && presence.current_game_title
+                        ? `${STATUS_LABEL[status]} · ${presence.current_game_title}`
+                        : STATUS_LABEL[status]
+                    }
+                  >
+                    <span className="profile-status-dot" />
+                    {STATUS_LABEL[status]}
+                    {status === "in_game" && presence.current_game_title
+                      ? ` · ${presence.current_game_title}`
+                      : ""}
+                  </span>
+                </div>
+
+                <div className="profile-hero-actions">
+                  <div className="profile-hero-actions-primary">
+                    {isOwn ? (
                       <button
                         type="button"
                         className="vx-cta"
-                        onClick={handleAddFriend}
-                        disabled={busy}
+                        onClick={openEdit}
                       >
-                        Add Friend
+                        Edit Profile & Avatar
                       </button>
-                    )}
-                    {profile ? (
-                      <Link
-                        href={`/messages?peer=${encodeURIComponent(profile.id)}`}
-                        className="profile-ghost-btn"
-                      >
-                        Message
+                    ) : session ? (
+                      <>
+                        {relation?.friendship.status === "accepted" ? (
+                          <span className="profile-ghost-btn is-static">
+                            Friends ✓
+                          </span>
+                        ) : incomingOnThisProfile && relation ? (
+                          <>
+                            <button
+                              type="button"
+                              className="vx-cta"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleRespondFriend(
+                                  relation.friendship.id,
+                                  "accepted",
+                                )
+                              }
+                            >
+                              Accept
+                            </button>
+                            <button
+                              type="button"
+                              className="profile-ghost-btn"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleRespondFriend(
+                                  relation.friendship.id,
+                                  "blocked",
+                                )
+                              }
+                            >
+                              Decline
+                            </button>
+                          </>
+                        ) : relation?.friendship.status === "pending" &&
+                          relation.friendship.requester_id ===
+                            session.user.$id ? (
+                          <button
+                            type="button"
+                            className="profile-ghost-btn"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleCancelFriend(relation.friendship.id)
+                            }
+                          >
+                            Cancel request
+                          </button>
+                        ) : relation?.friendship.status === "pending" ? (
+                          <span className="profile-ghost-btn is-static">
+                            Request pending
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="vx-cta"
+                            onClick={handleAddFriend}
+                            disabled={busy}
+                          >
+                            Add Friend
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="profile-ghost-btn"
+                          onClick={() => setCompareOpen(true)}
+                        >
+                          Compare
+                        </button>
+                      </>
+                    ) : (
+                      <Link href="/" className="vx-cta">
+                        Sign in to connect
                       </Link>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="profile-share-btn"
+                    onClick={() => void shareLink()}
+                    disabled={!profile.username}
+                    aria-label="Share profile link"
+                    title="Share profile link"
+                  >
+                    <Share2 className="h-4 w-4" aria-hidden />
+                    <span className="profile-share-btn-label">Share</span>
+                  </button>
+                </div>
+                {(shareHint || friendAction || error) && (
+                  <p className="mt-3 text-sm text-[#A5B4FC]" role="status">
+                    {error ? (
+                      <span className="text-[#FF4D6A]">{error}</span>
                     ) : null}
-                  </>
-                ) : (
-                  <Link href="/" className="vx-cta">
-                    Sign in to connect
-                  </Link>
+                    {!shareToast ? shareHint : null}
+                    {friendAction}
+                  </p>
                 )}
               </div>
-              {(shareHint || friendAction || error) && (
-                <p className="mt-3 text-sm text-[#A5B4FC]" role="status">
-                  {error ? <span className="text-[#FF4D6A]">{error}</span> : null}
-                  {!shareToast ? shareHint : null}
-                  {friendAction}
-                </p>
-              )}
             </div>
           </div>
 
           {/* Stat HUD bar */}
           <div
-            className="profile-stat-strip mt-8 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216]/90 backdrop-blur-md divide-y divide-white/[0.07] md:flex-row md:divide-x md:divide-y-0"
+            className="profile-stat-strip mt-8 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216]/90 backdrop-blur-md"
             role="group"
             aria-label="Player stats"
           >
-            <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-4 md:px-5">
+            <div className="profile-stat-cell profile-stat-vx">
               <div className="flex items-center gap-1.5">
                 <Gem
                   className="h-3.5 w-3.5 shrink-0 text-[#6366F1]"
@@ -1303,8 +1436,9 @@ export default function ProfileView({ username }: Props) {
               ) : null}
             </div>
 
-            <div className="flex min-w-0 flex-1 flex-col justify-center gap-2 px-4 py-4 md:px-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="profile-stat-cell profile-stat-sync">
+              <p className="profile-stat-label !m-0">Sync Level</p>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex rounded-full bg-indigo-500/20 px-2 py-0.5 text-[0.65rem] font-bold tracking-wide text-indigo-300">
                   LV. {sync}
                 </span>
@@ -1313,7 +1447,7 @@ export default function ProfileView({ username }: Props) {
                 </span>
               </div>
               <div
-                className="h-2.5 overflow-hidden rounded-full bg-white/[0.07]"
+                className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/[0.07]"
                 aria-hidden
               >
                 <div
@@ -1321,19 +1455,19 @@ export default function ProfileView({ username }: Props) {
                   style={{ width: `${progress.pct}%` }}
                 />
               </div>
-              <p className="text-xs text-[#64748B]">
+              <p className="mt-1 text-xs text-[#64748B]">
                 {250 - progress.intoLevel} VX to Level {sync + 1}
               </p>
             </div>
 
             <button
               type="button"
-              className="flex min-w-0 flex-1 flex-col justify-center gap-2 px-4 py-4 text-left transition hover:bg-white/[0.03] cursor-pointer md:px-5"
+              className="profile-stat-cell profile-stat-tiers text-left transition hover:bg-white/[0.03] cursor-pointer"
               onClick={() => setTab("medals")}
               aria-label="View Medal tiers"
             >
               <p className="profile-stat-label !m-0">Medal tiers</p>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
                 {TIER_ORDER.map((t) => (
                   <span
                     key={t}
@@ -1358,7 +1492,7 @@ export default function ProfileView({ username }: Props) {
 
             <button
               type="button"
-              className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-4 text-left transition hover:bg-white/[0.03] cursor-pointer md:px-5"
+              className="profile-stat-cell profile-stat-friends text-left transition hover:bg-white/[0.03] cursor-pointer"
               onClick={() => setTab("friends")}
               aria-label="View Friends"
             >
@@ -1376,7 +1510,7 @@ export default function ProfileView({ username }: Props) {
 
             <button
               type="button"
-              className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-4 text-left transition hover:bg-white/[0.03] cursor-pointer md:px-5"
+              className="profile-stat-cell profile-stat-games text-left transition hover:bg-white/[0.03] cursor-pointer"
               onClick={() => setTab("games")}
               aria-label="View Games and Favorites"
             >
@@ -1723,6 +1857,7 @@ export default function ProfileView({ username }: Props) {
                                 size="md"
                                 status={peer?.status}
                                 showStatus
+                                frameId={peer?.avatar_frame}
                                 className="profile-friend-avatar"
                               />
                               <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#F8FAFC]">
@@ -1962,6 +2097,7 @@ export default function ProfileView({ username }: Props) {
                                 size="md"
                                 status={peer?.status ?? "offline"}
                                 showStatus
+                                frameId={peer?.avatar_frame}
                                 className="profile-friend-avatar"
                               />
                               <span className="min-w-0 flex-1">
@@ -2032,6 +2168,7 @@ export default function ProfileView({ username }: Props) {
                                 size="md"
                                 status={peer?.status ?? "offline"}
                                 showStatus
+                                frameId={peer?.avatar_frame}
                                 className="profile-friend-avatar"
                               />
                               <span className="min-w-0 flex-1">
@@ -2113,6 +2250,7 @@ export default function ProfileView({ username }: Props) {
                               size="md"
                               status={peerPresence.status}
                               showStatus
+                              frameId={peer?.avatar_frame}
                               className="profile-friend-avatar"
                             />
                             <span className="min-w-0 flex-1">
@@ -2266,7 +2404,20 @@ export default function ProfileView({ username }: Props) {
               <legend className="profile-banner-picker-label">
                 Avatar frame
               </legend>
-              <div className="profile-edit-frames-web">
+              <p className="mb-1 text-xs text-[#94A3B8]">
+                Swipe to preview · tap to equip · Save applies.
+              </p>
+              <div className="profile-edit-frame-preview-web">
+                <VexisAvatar
+                  src={editAvatar ? resolveAvatarSrc(editAvatar.id) : avatarSrc}
+                  fallbackSrc={DEFAULT_POOL_AVATAR}
+                  name={editName || display}
+                  size={72}
+                  frameId={editFrame}
+                  glow={editFrame === "default"}
+                />
+              </div>
+              <div className="profile-edit-frames-web" role="listbox" aria-label="Avatar frames">
                 {AVATAR_FRAMES.map((frame) => {
                   const unlocked = avatarFrameUnlocked(
                     frame.id,
@@ -2278,13 +2429,29 @@ export default function ProfileView({ username }: Props) {
                     <button
                       key={frame.id}
                       type="button"
+                      role="option"
+                      aria-selected={selected}
                       className={`profile-edit-frame-web${selected ? " is-selected" : ""}${!unlocked ? " is-locked" : ""}`}
                       onClick={() => setEditFrame(frame.id)}
                     >
+                      <span className="profile-edit-frame-swatch" aria-hidden>
+                        <VexisAvatar
+                          src={
+                            editAvatar
+                              ? resolveAvatarSrc(editAvatar.id)
+                              : avatarSrc
+                          }
+                          fallbackSrc={DEFAULT_POOL_AVATAR}
+                          size={40}
+                          frameId={frame.id}
+                        />
+                      </span>
                       <strong>{frame.label}</strong>
                       <span>
                         {unlocked
-                          ? frame.description
+                          ? selected
+                            ? "Equipped"
+                            : frame.description
                           : avatarFrameUnlockLabel(frame)}
                       </span>
                     </button>
@@ -2428,6 +2595,82 @@ export default function ProfileView({ username }: Props) {
           </div>
         </div>
       )}
+
+      {compareOpen && session?.profile && profile && !isOwn ? (
+        <div
+          className="profile-compare-backdrop"
+          role="presentation"
+          onClick={() => setCompareOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Compare profiles"
+            className="profile-compare-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-1 flex items-start justify-between gap-3">
+              <h2
+                className="text-lg font-bold text-[#F8FAFC]"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Head-to-head
+              </h2>
+              <button
+                type="button"
+                className="profile-ghost-btn !px-2.5 !py-1.5"
+                onClick={() => setCompareOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+            <p className="text-sm text-[#94A3B8]">
+              Quick VX / Sync / Medals compare. Full Friend Compare ships in a
+              later pass.
+            </p>
+            <table className="profile-compare-table">
+              <thead>
+                <tr>
+                  <th>Stat</th>
+                  <th>You</th>
+                  <th>{display}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Total VX</td>
+                  <td className="is-num">{session.profile.vx_score ?? 0}</td>
+                  <td className="is-num">{vx}</td>
+                </tr>
+                <tr>
+                  <td>Sync Level</td>
+                  <td className="is-num">
+                    {session.profile.sync_level ??
+                      computeSyncLevel(session.profile.vx_score ?? 0)}
+                  </td>
+                  <td className="is-num">{sync}</td>
+                </tr>
+                <tr>
+                  <td>Medals</td>
+                  <td className="is-num">
+                    {myMedalCount ?? "—"}
+                  </td>
+                  <td className="is-num">{unlockedIds.size}</td>
+                </tr>
+                <tr>
+                  <td>Play streak</td>
+                  <td className="is-num">
+                    {session.profile.play_streak_days ?? 0}
+                  </td>
+                  <td className="is-num">
+                    {profile.play_streak_days ?? 0}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
 
       {shareToast && (
         <div className="profile-share-toast" role="status">

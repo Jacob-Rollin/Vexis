@@ -8,7 +8,8 @@
   min-height: 28px;
   aspect-ratio: 1 / 1;
   border-radius: 999px;
-  overflow: hidden;
+  /* Status dots + frames sit outside the crop (Xbox-style). Clip only the img. */
+  overflow: visible;
   background: #16161d;
   box-sizing: border-box;
 }
@@ -23,21 +24,18 @@
   object-fit: cover;
   object-position: center;
   display: block;
-  border-radius: inherit;
+  border-radius: 999px;
+  /* Keep portrait circular without clipping the status/frame chrome. */
+  clip-path: circle(50%);
 }
 
 .vexis-avatar.is-glow {
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.55);
 }
 
-/* Decorative frames — overflow visible so rings sit outside the crop. */
-.vexis-avatar.has-frame {
-  overflow: visible;
-}
-
+/* Decorative frames — rings sit outside the crop. */
 .vexis-avatar.has-frame .vexis-avatar-img {
   border-radius: 999px;
-  overflow: hidden;
   clip-path: circle(50%);
 }
 
@@ -92,20 +90,23 @@
   }
 }
 
+/* Xbox-style presence: sit on the outer rim, outside the portrait clip. */
 .vexis-avatar-status {
   position: absolute;
-  right: 4%;
-  bottom: 4%;
-  width: 22%;
-  height: 22%;
-  min-width: 0.45rem;
-  min-height: 0.45rem;
-  max-width: 0.85rem;
-  max-height: 0.85rem;
+  right: -6%;
+  bottom: -6%;
+  width: 26%;
+  height: 26%;
+  min-width: 0.5rem;
+  min-height: 0.5rem;
+  max-width: 0.95rem;
+  max-height: 0.95rem;
   border-radius: 999px;
   border: 2px solid #16161d;
   background: #64748b;
   box-sizing: border-box;
+  z-index: 2;
+  pointer-events: none;
 }
 
 .vexis-avatar-status.status-online {

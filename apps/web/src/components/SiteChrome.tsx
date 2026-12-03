@@ -19,6 +19,7 @@ import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AccountPill from "./AccountPill";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ProfileSearch from "./ProfileSearch";
+import WebMedalRuntime from "./WebMedalRuntime";
 
 type NavKey =
   | "home"
@@ -157,7 +158,7 @@ export default function SiteChrome({
     >
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(9,9,11,0.92)] backdrop-blur-md text-[#F8FAFC]">
         <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2 px-3">
             <button
               type="button"
               className="site-menu-btn is-console md:hidden"
@@ -234,6 +235,10 @@ export default function SiteChrome({
       </header>
 
       <div className="site-chrome-body flex-1">{children}</div>
+
+      {load === "ready" && session ? (
+        <WebMedalRuntime session={session} />
+      ) : null}
 
       <VexisFooter
         variant="dark"

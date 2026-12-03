@@ -6,6 +6,7 @@ import {
 } from "react";
 import {
   MedalToast,
+  isNightOwlLocalHour,
   medalById,
   useMedalUnlock,
   type AuthSession,
@@ -137,10 +138,9 @@ export default function MedalRuntime({
     unlock("sys_first_boot");
   }, [unlock]);
 
-  // Night Owl — local hour 0–4
+  // Night Owl — midnight–5 AM client local wall clock (never UTC/server).
   useEffect(() => {
-    const hour = new Date().getHours();
-    if (hour >= 0 && hour < 5) {
+    if (isNightOwlLocalHour(new Date())) {
       unlock("sys_night_owl");
     }
   }, [unlock]);
