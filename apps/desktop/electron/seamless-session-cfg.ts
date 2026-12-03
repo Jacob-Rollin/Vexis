@@ -166,6 +166,8 @@ savestate_auto_index = "false"
   }
 
   if (parts?.cheevos?.username && parts.cheevos.token) {
+    // Keep in sync with buildCheevosAppendFragment (ra-cheevos-cfg.ts) —
+    // this file stays import-free for node --experimental-strip-types tests.
     const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
     const hardcore = parts.cheevos.hardcoreEnabled !== false ? "true" : "false";
     body += `
@@ -174,8 +176,13 @@ cheevos_enable = "true"
 cheevos_username = "${esc(parts.cheevos.username)}"
 cheevos_token = "${esc(parts.cheevos.token)}"
 cheevos_hardcore_mode_enable = "${hardcore}"
-cheevos_start_active = "true"
+# Encore ("start active") shows "all achievements activated" and can stall
+# launch — keep normal hardcore progress, not Play-Again mode.
+cheevos_start_active = "false"
+# Startup Summary OFF (0=all games, 1=has cheevos, 2=off) — uninterrupted play.
+cheevos_visibility_summary = "2"
 cheevos_richpresence_enable = "true"
+cheevos_visibility_unlock = "true"
 `;
   }
 
