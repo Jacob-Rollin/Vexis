@@ -13,6 +13,15 @@ import {
   setFriendsCache,
   setFriendsInflight,
 } from "./friendsStore";
+import {
+  DM_THREAD_TTL_MS,
+  INBOX_TTL_MS,
+  appendDirectMessageCache,
+  dmThreadKey,
+  dmThreadMem,
+  inboxMem,
+  invalidateInboxCacheForUser,
+} from "./dmCache";
 import type {
   Friendship,
   FriendshipStatus,
@@ -63,6 +72,11 @@ export {
   friendsCacheFresh,
 } from "./friendsStore";
 export type { FriendsSnapshot } from "./friendsStore";
+export {
+  appendDirectMessageCache,
+  messageFromRealtimePayload,
+  seedDirectMessageCache,
+} from "./dmCache";
 
 function socialThrow(err: unknown, fallback: string): never {
   throw new Error(formatSocialError(err, fallback));
@@ -528,8 +542,8 @@ export async function listActiveGameSessions(
       [
         Query.equal("is_active", true),
         Query.orderDesc("$createdAt"),
-        // Over-fetch so host dedupe still fills `limit`.
-        Query.limit(Math.min(100, Math.max(limit * 4, limit))),
+        // Over-fetch so host dedupe still fills `limit` (×2 Free-tier cut).
+        Query.limit(Math.min(100, Math.max(limit * 2, limit))),
       ],
     );
     const cutoff = Date.now() - STALE_SESSION_MS;
@@ -889,39 +903,62 @@ export async function listDirectMessages(
   clients: AppwriteClients,
   userId: string,
   peerUserId: string,
+  opts?: { force?: boolean },
 ): Promise<Message[]> {
-  const [sent, received] = await Promise.all([
-    clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.messages,
-      [
-        Query.equal("sender_id", userId),
-        Query.equal("receiver_id", peerUserId),
-        Query.orderDesc("$createdAt"),
-        Query.limit(50),
-      ],
-    ),
-    clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.messages,
-      [
-        Query.equal("sender_id", peerUserId),
-        Query.equal("receiver_id", userId),
-        Query.orderDesc("$createdAt"),
-        Query.limit(50),
-      ],
-    ),
-  ]);
+  const key = dmThreadKey(userId, peerUserId);
+  const hit = dmThreadMem.get(key);
+  if (
+    !opts?.force &&
+    hit &&
+    !hit.inflight &&
+    Date.now() - hit.at < DM_THREAD_TTL_MS
+  ) {
+    return hit.data;
+  }
+  if (!opts?.force && hit?.inflight) return hit.inflight;
 
-  const all = [
-    ...sent.documents.map(mapMessage),
-    ...received.documents.map(mapMessage),
-  ].sort((a, b) => {
-    const ta = a.created_at ?? "";
-    const tb = b.created_at ?? "";
-    return ta.localeCompare(tb);
+  const request = (async (): Promise<Message[]> => {
+    const [sent, received] = await Promise.all([
+      clients.databases.listDocuments(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.messages,
+        [
+          Query.equal("sender_id", userId),
+          Query.equal("receiver_id", peerUserId),
+          Query.orderDesc("$createdAt"),
+          Query.limit(50),
+        ],
+      ),
+      clients.databases.listDocuments(
+        clients.databaseId,
+        APPWRITE_COLLECTIONS.messages,
+        [
+          Query.equal("sender_id", peerUserId),
+          Query.equal("receiver_id", userId),
+          Query.orderDesc("$createdAt"),
+          Query.limit(50),
+        ],
+      ),
+    ]);
+
+    const all = [
+      ...sent.documents.map(mapMessage),
+      ...received.documents.map(mapMessage),
+    ].sort((a, b) => {
+      const ta = a.created_at ?? "";
+      const tb = b.created_at ?? "";
+      return ta.localeCompare(tb);
+    });
+    dmThreadMem.set(key, { at: Date.now(), data: all });
+    return all;
+  })();
+
+  dmThreadMem.set(key, {
+    at: hit?.at ?? 0,
+    data: hit?.data ?? [],
+    inflight: request,
   });
-  return all;
+  return request;
 }
 
 /** Recent DMs / invites addressed to the current user (newest first). */
@@ -929,17 +966,47 @@ export async function listInboxMessages(
   clients: AppwriteClients,
   userId: string,
   limit = 25,
+  opts?: { force?: boolean },
 ): Promise<Message[]> {
-  const list = await clients.databases.listDocuments(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.messages,
-    [
-      Query.equal("receiver_id", userId),
-      Query.orderDesc("$createdAt"),
-      Query.limit(Math.min(100, Math.max(1, limit))),
-    ],
-  );
-  return list.documents.map(mapMessage);
+  const cap = Math.min(100, Math.max(1, limit));
+  const key = `${userId}:${cap}`;
+  const hit = inboxMem.get(key);
+  if (
+    !opts?.force &&
+    hit &&
+    !hit.inflight &&
+    hit.limit >= cap &&
+    Date.now() - hit.at < INBOX_TTL_MS
+  ) {
+    return hit.data.slice(0, cap);
+  }
+  if (!opts?.force && hit?.inflight) {
+    const rows = await hit.inflight;
+    return rows.slice(0, cap);
+  }
+
+  const request = (async (): Promise<Message[]> => {
+    const list = await clients.databases.listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.messages,
+      [
+        Query.equal("receiver_id", userId),
+        Query.orderDesc("$createdAt"),
+        Query.limit(cap),
+      ],
+    );
+    const data = list.documents.map(mapMessage);
+    inboxMem.set(key, { at: Date.now(), limit: cap, data });
+    return data;
+  })();
+
+  inboxMem.set(key, {
+    at: hit?.at ?? 0,
+    limit: hit?.limit ?? 0,
+    data: hit?.data ?? [],
+    inflight: request,
+  });
+  return request;
 }
 
 export async function sendDirectMessage(
@@ -962,7 +1029,10 @@ export async function sendDirectMessage(
       },
       dualPartyPermissions(senderId, receiverId),
     );
-    return mapMessage(doc);
+    const mapped = mapMessage(doc);
+    appendDirectMessageCache(senderId, receiverId, mapped);
+    invalidateInboxCacheForUser(receiverId);
+    return mapped;
   } catch (err) {
     socialThrow(err, "Could not send message.");
   }
@@ -1632,7 +1702,7 @@ export async function listUserGames(
   }
 }
 
-const SHELF_TTL_MS = 90_000;
+const SHELF_TTL_MS = 600_000;
 const shelfMem = new Map<
   string,
   { at: number; limit: number; data: UserGameShelfItem[]; inflight?: Promise<UserGameShelfItem[]> }

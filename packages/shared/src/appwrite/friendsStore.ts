@@ -26,7 +26,7 @@ export type FriendsSnapshot = {
 type Listener = (snap: FriendsSnapshot | null) => void;
 
 /** Soft TTL — friendship edges rarely change; presence patches keep peers fresh. */
-export const FRIENDS_CACHE_TTL_MS = 60_000;
+export const FRIENDS_CACHE_TTL_MS = 600_000;
 
 const cacheByUser = new Map<string, FriendsSnapshot>();
 const inflightByUser = new Map<string, Promise<FriendRow[]>>();

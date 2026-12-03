@@ -340,7 +340,7 @@ export function useNotifications({ session, enabled = true }: Options) {
       : () => undefined;
     const onFocus = () => {
       // Focus spam was undebounced inbox+invites every alt-tab.
-      if (Date.now() - lastFocusRefreshAt.current < 60_000) return;
+      if (Date.now() - lastFocusRefreshAt.current < 600_000) return;
       lastFocusRefreshAt.current = Date.now();
       void refresh();
     };

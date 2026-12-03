@@ -53,6 +53,22 @@ export async function ensureAvatarFilePublic(
   }
 }
 
+/** Own-profile soft TTL — boot/progress remounts must not re-getDocument. */
+const OWN_PROFILE_TTL_MS = 600_000;
+let ownProfileMem: {
+  userId: string;
+  at: number;
+  profile: Profile | null;
+} | null = null;
+
+export function invalidateOwnProfileCache(userId?: string): void {
+  if (!userId || ownProfileMem?.userId === userId) ownProfileMem = null;
+}
+
+function seedOwnProfileCache(userId: string, profile: Profile | null): void {
+  ownProfileMem = { userId, at: Date.now(), profile };
+}
+
 /**
  * Rewrite legacy pool-to-Storage uploads (`vexis-avatar-NN.png`) back to the
  * canonical `/avatars/avatar-NN.png` path so friends list / profile / website
@@ -75,7 +91,9 @@ export async function healLegacyPoolAvatarUpload(
       profile.id,
       { avatar_url: pool },
     );
-    return mapProfile(doc);
+    const next = mapProfile(doc);
+    seedOwnProfileCache(profile.id, next);
+    return next;
   } catch {
     return profile;
   }
@@ -301,6 +319,7 @@ export async function signOut(clients: AppwriteClients): Promise<void> {
   } catch {
     // Best-effort status flip; always clear the session.
   }
+  invalidateOwnProfileCache();
   await clients.account.deleteSession("current");
 }
 
@@ -318,6 +337,7 @@ export async function getSession(
         { status: "online" },
       );
       profile.status = "online";
+      seedOwnProfileCache(user.$id, profile);
     } catch {
       // Ignore — profile may lack update permission mid-bootstrap.
     }
@@ -328,30 +348,47 @@ export async function getSession(
   if (profile?.avatar_url) {
     void ensureAvatarFilePublic(clients, profile.avatar_url);
     profile = await healLegacyPoolAvatarUpload(clients, profile);
+    seedOwnProfileCache(user.$id, profile);
   }
   return { user, profile };
 }
 
 export async function getProfileForCurrentUser(
   clients: AppwriteClients,
+  opts?: { force?: boolean },
 ): Promise<Profile | null> {
   try {
     const user = await clients.account.get();
+    if (
+      !opts?.force &&
+      ownProfileMem &&
+      ownProfileMem.userId === user.$id &&
+      Date.now() - ownProfileMem.at < OWN_PROFILE_TTL_MS
+    ) {
+      return ownProfileMem.profile;
+    }
     try {
       const byId = await clients.databases.getDocument(
         clients.databaseId,
         APPWRITE_COLLECTIONS.profiles,
         user.$id,
       );
-      return mapProfile(byId);
+      const profile = mapProfile(byId);
+      seedOwnProfileCache(user.$id, profile);
+      return profile;
     } catch {
       const list = await clients.databases.listDocuments(
         clients.databaseId,
         APPWRITE_COLLECTIONS.profiles,
         [Query.equal("user_id", user.$id), Query.limit(1)],
       );
-      if (list.documents.length === 0) return null;
-      return mapProfile(list.documents[0]!);
+      if (list.documents.length === 0) {
+        seedOwnProfileCache(user.$id, null);
+        return null;
+      }
+      const profile = mapProfile(list.documents[0]!);
+      seedOwnProfileCache(user.$id, profile);
+      return profile;
     }
   } catch {
     return null;
@@ -383,7 +420,9 @@ export async function ensureProfile(
       is_pro: false,
     },
   );
-  return mapProfile(doc);
+  const profile = mapProfile(doc);
+  seedOwnProfileCache(user.$id, profile);
+  return profile;
 }
 
 export async function updateProfileStatus(
@@ -402,7 +441,9 @@ export async function updateProfileStatus(
     profileId,
     { status },
   );
-  return mapProfile(doc);
+  const profile = mapProfile(doc);
+  seedOwnProfileCache(profileId, profile);
+  return profile;
 }
 
 /** Optional avatar upload into the `avatars` bucket; updates `profiles.avatar_url`. */
@@ -438,5 +479,7 @@ export async function uploadAvatar(
     profileId,
     { avatar_url: avatarUrl.toString() },
   );
-  return mapProfile(doc);
+  const profile = mapProfile(doc);
+  seedOwnProfileCache(profileId, profile);
+  return profile;
 }

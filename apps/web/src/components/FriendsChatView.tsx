@@ -13,10 +13,12 @@ import {
   VexisAvatar,
   formatSocialError,
   getSession,
+  appendDirectMessageCache,
   listDirectMessages,
   listFriends,
   friendsCacheFresh,
   isRealtimePollFallback,
+  messageFromRealtimePayload,
   patchFriendsCacheFromProfileDoc,
   requestMedalAward,
   resolveAvatarSrc,
@@ -195,7 +197,6 @@ export default function FriendsChatView() {
       }
     }
 
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let lastFullLoadAt = 0;
     const loadThreadTracked = async (showBusy: boolean) => {
       await loadThread(showBusy);
@@ -205,22 +206,33 @@ export default function FriendsChatView() {
     const clients = getAppwrite();
     const unsub = clients
       ? subscribeMessages(clients, (event) => {
-          if (
-            isRealtimePollFallback(event) &&
-            Date.now() - lastFullLoadAt < 20_000
-          ) {
+          if (isRealtimePollFallback(event)) {
+            if (Date.now() - lastFullLoadAt < 120_000) return;
+            void loadThreadTracked(false);
             return;
           }
-          if (debounceTimer != null) clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(() => {
-            debounceTimer = null;
-            void loadThreadTracked(false);
-          }, 600);
+          if (!userId || !peerId) return;
+          const msg = messageFromRealtimePayload(event.payload);
+          if (!msg) return;
+          const involves =
+            (msg.sender_id === userId && msg.receiver_id === peerId) ||
+            (msg.sender_id === peerId && msg.receiver_id === userId);
+          if (!involves) return;
+          appendDirectMessageCache(userId, peerId, msg);
+          if (!cancelled) {
+            setMessages((prev) => {
+              if (prev.some((m) => m.id === msg.id)) return prev;
+              return [...prev, msg].sort((a, b) => {
+                const ta = a.created_at ?? "";
+                const tb = b.created_at ?? "";
+                return ta.localeCompare(tb);
+              });
+            });
+          }
         })
       : () => undefined;
     return () => {
       cancelled = true;
-      if (debounceTimer != null) clearTimeout(debounceTimer);
       unsub();
     };
   }, [peerId, userId]);
