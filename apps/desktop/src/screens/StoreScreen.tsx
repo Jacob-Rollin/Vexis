@@ -215,8 +215,9 @@ export default function StoreScreen({
     return phase1.filter((g) => g.console === filter);
   }, [phase1, filter]);
 
+  // Spotlight follows focus, but catalog marks exactly one featured default.
   const featured =
-    phase1.find((g) => g.id === focusedId) ||
+    (focusedId ? phase1.find((g) => g.id === focusedId) : null) ||
     phase1.find((g) => g.featured) ||
     filtered[0] ||
     null;
@@ -232,26 +233,16 @@ export default function StoreScreen({
       return;
     }
 
-    if (!canOneClick(entry)) {
-      const url = entry.itchUrl || entry.projectUrl;
-      if (url) {
-        await window.retroConsole?.shell?.openExternal(url);
-        onHint?.(
-          entry.downloadNote ||
-            `Opened ${entry.title} on itch — extract ${entry.romFilename} into Documents/Vexis Games`,
-        );
-      } else {
-        onHint?.(entry.downloadNote || "No download available.");
-      }
-      return;
-    }
-
+    // Always go through store:install-game. Browser opens only when main
+    // returns itchOnly (no allowlisted downloadable asset).
     setInstallingId(entry.id);
     setProgress({
       catalogId: entry.id,
       phase: "downloading",
-      percent: 0,
-      message: `Downloading ${entry.title}…`,
+      percent: canOneClick(entry) ? 0 : undefined,
+      message: canOneClick(entry)
+        ? `Downloading ${entry.title}…`
+        : `Checking ${entry.title}…`,
     });
     try {
       const result = await window.retroConsole?.store?.installGame(entry);
@@ -268,9 +259,17 @@ export default function StoreScreen({
           percent: 100,
           message: result.message,
         });
-      } else if (result.itchOnly && result.itchUrl) {
-        await window.retroConsole?.shell?.openExternal(result.itchUrl);
-        onHint?.(result.message);
+      } else if (result.itchOnly) {
+        const url = result.itchUrl || entry.itchUrl || entry.projectUrl;
+        if (url) {
+          await window.retroConsole?.shell?.openExternal(url);
+        }
+        onHint?.(
+          result.message ||
+            entry.downloadNote ||
+            `Opened ${entry.title} — extract ${entry.romFilename} into Documents/Vexis Games`,
+        );
+        setProgress(null);
       } else {
         onHint?.(result.message);
         setProgress({
@@ -420,7 +419,7 @@ export default function StoreScreen({
               ))}
             </div>
 
-            <div className="store-grid library-grid is-bpm is-xbox-covers">
+            <div className="store-grid library-grid is-bpm">
               {filtered.map((entry) => {
                 const installed = matchInstalled(entry, games);
                 const installing = installingId === entry.id;

@@ -22,6 +22,7 @@ const ROM_EXTS = new Set([
 export const ALLOWED_STORE_DOWNLOAD_HOSTS = new Set([
   "github.com",
   "objects.githubusercontent.com",
+  "raw.githubusercontent.com",
   "release-assets.githubusercontent.com",
   "apotrisstorage.blob.core.windows.net",
   "shiru.untergrund.net",
