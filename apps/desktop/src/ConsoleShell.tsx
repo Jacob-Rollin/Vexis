@@ -581,6 +581,7 @@ export default function ConsoleShell({
         "tabindex",
         "hidden",
         "data-console-focus",
+        "data-account-status-open",
       ],
     });
     // Portaled Profile Edit / Avatar picker mount on body, not shell.
@@ -637,7 +638,13 @@ export default function ConsoleShell({
         return false;
       }
       // Account dropdown: trap focus to menu items only.
-      if (menuOpen) return Boolean(el.closest("[data-account-menu]"));
+      // Status selector open → only Online/Away/Offline options (not Settings).
+      if (menuOpen) {
+        if (document.querySelector("[data-account-status-open]")) {
+          return Boolean(el.closest(".account-menu-status-list"));
+        }
+        return Boolean(el.closest("[data-account-menu]"));
+      }
       // Settings modal owns pad focus while open (no mouse traps).
       if (settingsOpen) return Boolean(el.closest(".settings-overlay"));
       if (wizardOpen) return false;
@@ -851,6 +858,16 @@ export default function ConsoleShell({
     };
   }, [runJoinSession]);
 
+  // Soft Guide reclaim → wake Chromium Gamepad without a mouse click.
+  useEffect(() => {
+    const off = window.retroConsole?.shell?.onFocusRestored?.(() => {
+      window.dispatchEvent(new Event("vexis:shell-focus-restored"));
+    });
+    return () => {
+      off?.();
+    };
+  }, []);
+
   const closeFriendsPanel = useCallback(() => {
     setFriendsPanelOpen(false);
     setPeerProfile(null);
@@ -1000,6 +1017,13 @@ export default function ConsoleShell({
       nonce: (prev?.nonce ?? 0) + 1,
     }));
   }, []);
+
+  const onAccountStatusSelectorChange = useCallback(
+    ({ focusId }: { open: boolean; focusId: string | null }) => {
+      if (focusId) jumpAccountMenuFocus(focusId);
+    },
+    [jumpAccountMenuFocus],
+  );
 
   useEffect(() => {
     if (!menuOpen) setAccountMenuFocus(null);
@@ -1559,11 +1583,17 @@ export default function ConsoleShell({
       }
       // Account menu: two columns — menu left, Weekly Bounties right.
       // Spatial row-band (~40px) often skips the bounty stack; force the jump.
+      // Status selector traps Left/Right so Settings/bounties stay unfocused.
       if (menuOpen) {
         const jump = accountMenuColumnJump(
           direction,
           from.id,
           firstAccountBountyFocusId(),
+          {
+            statusSelectorOpen: Boolean(
+              document.querySelector("[data-account-status-open]"),
+            ),
+          },
         );
         if (jump !== undefined) return jump;
       }
@@ -1646,6 +1676,17 @@ export default function ConsoleShell({
         return;
       }
       if (menuOpen) {
+        // B closes status selector first — Settings/bounties stay out of the ring.
+        if (document.querySelector("[data-account-status-open]")) {
+          document
+            .querySelector<HTMLElement>(
+              '[data-console-focus="account-status-toggle"]',
+            )
+            ?.click();
+          jumpAccountMenuFocus("account-status-toggle");
+          setHint("Status");
+          return;
+        }
         setMenuOpen(false);
         setHint("Closed account menu");
         return;
@@ -1739,7 +1780,9 @@ export default function ConsoleShell({
       if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
         return;
       // Account menu: LT → menu column (same idea as Settings left pane).
+      // Status selector owns the pad — do not jump to Settings/profile.
       if (menuOpen) {
+        if (document.querySelector("[data-account-status-open]")) return;
         jumpAccountMenuFocus("account-profile");
         setHint("Account menu");
         return;
@@ -1754,7 +1797,9 @@ export default function ConsoleShell({
       if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
         return;
       // Account menu: RT → Weekly Bounties (claimable with A).
+      // Status selector owns the pad — do not jump to bounties.
       if (menuOpen) {
+        if (document.querySelector("[data-account-status-open]")) return;
         const id = firstAccountBountyFocusId();
         if (!id) return;
         jumpAccountMenuFocus(id);
@@ -2255,6 +2300,7 @@ export default function ConsoleShell({
               avatarFallbackSrc={poolAvatar?.src ?? null}
               onSwitchProfile={onSwitchProfile}
               onCelebrateMedal={celebrateMedal}
+              onStatusSelectorChange={onAccountStatusSelectorChange}
             />
           </div>
         </div>

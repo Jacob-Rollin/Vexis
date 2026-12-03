@@ -2,6 +2,9 @@
  * Account dropdown column jumps for pad focus.
  * Spatial row-band often skips the Weekly Bounties stack on the right;
  * callers force Left/Right (and LT/RT) via these helpers.
+ *
+ * Status selector: when open, pad focus snaps to the current choice and
+ * stays trapped on status options until A selects or B closes.
  */
 
 /** True when focus id is a Weekly Bounty card inside the account menu. */
@@ -14,17 +17,41 @@ export function isAccountMenuFocusId(id: string): boolean {
   return id.startsWith("account-");
 }
 
+/** Presence choice rows inside the expanded Online/Away/Offline list. */
+export function isAccountStatusOptionFocusId(id: string): boolean {
+  return (
+    id === "account-status-online" ||
+    id === "account-status-away" ||
+    id === "account-status-offline"
+  );
+}
+
+/** Pad focus id for the currently set presence choice. */
+export function accountStatusOptionFocusId(
+  choice: "online" | "away" | "offline",
+): string {
+  return `account-status-${choice}`;
+}
+
 /**
  * Resolve D-pad Left/Right override while the account menu is open.
  * Returns a target id, `false` to consume with no move, or `undefined` to
  * fall through to spatial picking (Up/Down, etc.).
+ *
+ * When the status selector is open, Left/Right are trapped (no column jump
+ * to bounties / Settings).
  */
 export function accountMenuColumnJump(
   direction: "up" | "down" | "left" | "right",
   fromId: string,
   firstBountyId: string | null,
+  opts?: { statusSelectorOpen?: boolean },
 ): string | false | void {
   if (!isAccountMenuFocusId(fromId)) return;
+  if (opts?.statusSelectorOpen) {
+    if (direction === "left" || direction === "right") return false;
+    return;
+  }
   if (direction === "right" && !isAccountBountyFocusId(fromId)) {
     return firstBountyId || false;
   }

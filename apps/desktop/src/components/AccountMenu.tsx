@@ -13,7 +13,10 @@ import {
   setPresencePreference,
   type PresenceChoice,
 } from "../lib/presencePreference";
-import { accountMenuColumnJump } from "../lib/accountMenuFocus";
+import {
+  accountMenuColumnJump,
+  accountStatusOptionFocusId,
+} from "../lib/accountMenuFocus";
 import WeeklyBountiesStrip from "./WeeklyBountiesStrip";
 
 type Props = {
@@ -29,6 +32,14 @@ type Props = {
   onSwitchProfile?: () => void;
   /** Toast-only celebrate after weekly bounty claim. */
   onCelebrateMedal?: (medalId: string) => void;
+  /**
+   * Status list open/close — shell snaps pad focus onto the current choice
+   * (or back to the Online toggle) so Settings/bounties do not keep the ring.
+   */
+  onStatusSelectorChange?: (next: {
+    open: boolean;
+    focusId: string | null;
+  }) => void;
 };
 
 const CHOICE_LABEL: Record<PresenceChoice, string> = {
@@ -66,9 +77,12 @@ export default function AccountMenu({
   avatarFallbackSrc = null,
   onSwitchProfile,
   onCelebrateMedal,
+  onStatusSelectorChange,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [statusOpen, setStatusOpen] = useState(false);
+  /** Tracks prior statusOpen so we only snap back to the toggle on close. */
+  const wasStatusOpenRef = useRef(false);
   const profile = session.profile;
   const display =
     profile?.display_name ||
@@ -170,6 +184,7 @@ export default function AccountMenu({
           e.key === "ArrowRight" ? "right" : "left",
           fromId || "account-profile",
           firstBountyId,
+          { statusSelectorOpen: false },
         );
         if (typeof jump === "string") {
           const target = focusables.find(
@@ -221,6 +236,41 @@ export default function AccountMenu({
     return () => window.cancelAnimationFrame(id);
   }, [open]);
 
+  // Snap pad/DOM focus onto the current status option while the selector is
+  // open; restore the Online toggle only when the selector just closed.
+  useEffect(() => {
+    if (!open) {
+      wasStatusOpenRef.current = false;
+      onStatusSelectorChange?.({ open: false, focusId: null });
+      return;
+    }
+    const selectorLive = statusOpen && remoteStatus !== "in_game";
+    if (selectorLive) {
+      wasStatusOpenRef.current = true;
+      const focusId = accountStatusOptionFocusId(choice);
+      onStatusSelectorChange?.({ open: true, focusId });
+      const id = window.requestAnimationFrame(() => {
+        ref.current
+          ?.querySelector<HTMLElement>(`[data-console-focus="${focusId}"]`)
+          ?.focus();
+      });
+      return () => window.cancelAnimationFrame(id);
+    }
+    if (wasStatusOpenRef.current) {
+      wasStatusOpenRef.current = false;
+      onStatusSelectorChange?.({
+        open: false,
+        focusId: "account-status-toggle",
+      });
+    }
+  }, [
+    open,
+    statusOpen,
+    choice,
+    remoteStatus,
+    onStatusSelectorChange,
+  ]);
+
   if (!open) return null;
 
   const displayChoice: PresenceChoice | "in_game" =
@@ -257,6 +307,9 @@ export default function AccountMenu({
       ? "In Game"
       : CHOICE_LABEL[displayChoice];
 
+  const statusSelectorOpen =
+    statusOpen && remoteStatus !== "in_game";
+
   return (
     <div
       className="account-menu"
@@ -264,6 +317,9 @@ export default function AccountMenu({
       role="menu"
       aria-label="Account guide"
       data-account-menu="true"
+      {...(statusSelectorOpen
+        ? { "data-account-status-open": "true" }
+        : {})}
     >
       <header className="account-menu-header">
         <VxProfileHeader

@@ -37,7 +37,10 @@ import {
   restoreOsGuideSuppressors,
 } from "./game-bar-suppress";
 import { resolveGuideStealerRefocusHwnd } from "./guide-stealer-refocus";
-import { hwndFromNativeHandle } from "./overlay-focus";
+import {
+  forceForegroundWindow,
+  hwndFromNativeHandle,
+} from "./overlay-focus";
 import { loadSettings } from "./settings";
 
 export { resolveGuideStealerRefocusHwnd } from "./guide-stealer-refocus";
@@ -248,8 +251,9 @@ export function attachGuideOwnership(options: {
   };
 
   /**
-   * Soft shell focus — no always-on-top thrash (that can flash the taskbar).
-   * Enough for Chromium Gamepad to keep delivering to the Guide Menu.
+   * Soft shell focus — Win32 SetForeground + webContents, no always-on-top
+   * thrash (AOT clear flashes the taskbar and kills Chromium Gamepad until
+   * a mouse click). Re-assert fullscreen when the living-room setting wants it.
    */
   const holdShellFocus = () => {
     if (options.isEmulatorRunning?.()) return;
@@ -257,8 +261,13 @@ export function attachGuideOwnership(options: {
     if (!win || win.isDestroyed()) return;
     try {
       if (win.isMinimized()) win.restore();
-      win.focus();
-      if (!win.webContents.isDestroyed()) win.webContents.focus();
+      forceForegroundWindow(win, { alwaysOnTop: false });
+      const wantFullscreen = loadSettings().fullscreenOnLaunch !== false;
+      if (wantFullscreen && !win.isFullScreen()) {
+        win.setFullScreen(true);
+        win.setMenuBarVisibility(false);
+        win.setAutoHideMenuBar(true);
+      }
     } catch {
       /* best-effort */
     }
@@ -379,7 +388,7 @@ export function attachGuideOwnership(options: {
     // Still "focused" in Electron, but OS Guide / Game Bar may steal a beat
     // later — hold shell so fullscreen + pad stay on the Guide Menu flyout.
     holdShellFocus();
-    for (const ms of [40, 120, 320] as const) {
+    for (const ms of [40, 120, 320, 700, 1200] as const) {
       setTimeout(() => {
         if (disposed || !enabled) return;
         if (options.isEmulatorRunning?.()) return;
@@ -432,8 +441,9 @@ export function attachGuideOwnership(options: {
     // Always soft-hold shell after the stealer dismiss so fullscreen + pad
     // survive Game Bar's brief flash even when Electron still reports focused.
     const holdShellAfterChord = () => {
+      // Longer soft burst — Game Bar / nexus often paints a beat after Guide.
       holdShellFocus();
-      for (const ms of [40, 120, 320] as const) {
+      for (const ms of [40, 120, 320, 700, 1200] as const) {
         setTimeout(() => {
           if (disposed || !enabled) return;
           if (options.isEmulatorRunning?.()) return;

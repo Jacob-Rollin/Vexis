@@ -579,16 +579,20 @@ export function useGamepadNavigation(
   }, [activeIndex, targets]);
 
   // Lifetime connect/disconnect listeners — bump padEpoch so the poll loop remounts.
+  // Also re-wake after OS focus steal (Guide → Game Bar flash): Chromium stops
+  // delivering pads until getGamepads() + poll remount — mouse click used to
+  // be the only recovery; window focus / shell reclaim covers the no-mouse path.
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const onConnect = (ev: GamepadEvent) => {
-      // Wake Gamepad API + adopt the new slot. After idle disconnect/reconnect,
-      // Chrome can leave a stale index; LB/RB rising edges die until remount.
+    let lastWakeAt = 0;
+    const wakePad = (preferred: number | null = padIndexRef.current) => {
+      const now = Date.now();
+      if (now - lastWakeAt < 80) return;
+      lastWakeAt = now;
       void navigator.getGamepads?.();
-      padIndexRef.current = ev.gamepad.index;
       const pads = navigator.getGamepads?.() ?? [];
-      const { pad, index } = resolveGamepadSlot(pads, ev.gamepad.index);
+      const { pad, index } = resolveGamepadSlot(pads, preferred);
       padIndexRef.current = index;
       prevRef.current = pad ? readPad(pad) : emptyPad();
       lastFireRef.current = {};
@@ -597,25 +601,42 @@ export function useGamepadNavigation(
       setPadEpoch((n) => n + 1);
     };
 
+    const onConnect = (ev: GamepadEvent) => {
+      // Wake Gamepad API + adopt the new slot. After idle disconnect/reconnect,
+      // Chrome can leave a stale index; LB/RB rising edges die until remount.
+      wakePad(ev.gamepad.index);
+    };
+
     const onDisconnect = (ev: GamepadEvent) => {
       if (padIndexRef.current === ev.gamepad.index) {
         padIndexRef.current = null;
       }
-      prevRef.current = emptyPad();
-      lastFireRef.current = {};
-      const pads = navigator.getGamepads?.() ?? [];
-      const { pad, index } = resolveGamepadSlot(pads, null);
-      padIndexRef.current = index;
-      setConnected(pad != null);
-      setPadFamily(detectPadFamily(pad));
-      setPadEpoch((n) => n + 1);
+      wakePad(null);
     };
+
+    const onWindowFocus = () => wakePad();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") wakePad();
+    };
+    const onShellFocusRestored = () => wakePad();
 
     window.addEventListener("gamepadconnected", onConnect);
     window.addEventListener("gamepaddisconnected", onDisconnect);
+    window.addEventListener("focus", onWindowFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener(
+      "vexis:shell-focus-restored",
+      onShellFocusRestored,
+    );
     return () => {
       window.removeEventListener("gamepadconnected", onConnect);
       window.removeEventListener("gamepaddisconnected", onDisconnect);
+      window.removeEventListener("focus", onWindowFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener(
+        "vexis:shell-focus-restored",
+        onShellFocusRestored,
+      );
     };
   }, []);
 

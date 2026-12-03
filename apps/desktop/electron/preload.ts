@@ -278,6 +278,15 @@ contextBridge.exposeInMainWorld("retroConsole", {
       return () =>
         ipcRenderer.removeListener("shell:join-session", listener);
     },
+    /**
+     * Soft shell reclaim after Guide (no mouse) — renderer re-wakes Gamepad.
+     */
+    onFocusRestored: (cb: () => void) => {
+      const listener = () => cb();
+      ipcRenderer.on("shell:focus-restored", listener);
+      return () =>
+        ipcRenderer.removeListener("shell:focus-restored", listener);
+    },
   },
   /** Steam-style always-on-top Guide overlay over borderless RetroArch. */
   overlay: {

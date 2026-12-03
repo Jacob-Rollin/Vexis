@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   accountMenuColumnJump,
+  accountStatusOptionFocusId,
   isAccountBountyFocusId,
   isAccountMenuFocusId,
+  isAccountStatusOptionFocusId,
 } from "./accountMenuFocus.ts";
 
 describe("accountMenuColumnJump", () => {
@@ -57,6 +59,27 @@ describe("accountMenuColumnJump", () => {
       undefined,
     );
   });
+
+  it("traps Left/Right while the status selector is open", () => {
+    assert.equal(
+      accountMenuColumnJump("right", "account-status-online", "account-bounty-a", {
+        statusSelectorOpen: true,
+      }),
+      false,
+    );
+    assert.equal(
+      accountMenuColumnJump("left", "account-status-away", "account-bounty-a", {
+        statusSelectorOpen: true,
+      }),
+      false,
+    );
+    assert.equal(
+      accountMenuColumnJump("down", "account-status-online", "account-bounty-a", {
+        statusSelectorOpen: true,
+      }),
+      undefined,
+    );
+  });
 });
 
 describe("account menu focus id helpers", () => {
@@ -65,5 +88,14 @@ describe("account menu focus id helpers", () => {
     assert.equal(isAccountBountyFocusId("account-profile"), false);
     assert.equal(isAccountMenuFocusId("account-settings"), true);
     assert.equal(isAccountMenuFocusId("profile"), false);
+  });
+
+  it("classifies status option ids and builds current-choice focus id", () => {
+    assert.equal(isAccountStatusOptionFocusId("account-status-online"), true);
+    assert.equal(isAccountStatusOptionFocusId("account-status-away"), true);
+    assert.equal(isAccountStatusOptionFocusId("account-status-offline"), true);
+    assert.equal(isAccountStatusOptionFocusId("account-status-toggle"), false);
+    assert.equal(isAccountStatusOptionFocusId("account-settings"), false);
+    assert.equal(accountStatusOptionFocusId("away"), "account-status-away");
   });
 });

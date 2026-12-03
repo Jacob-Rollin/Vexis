@@ -92,6 +92,15 @@ export function _resetForegroundThrottleForTests(): void {
   lastFgPsHwnd = null;
 }
 
+export type ForceForegroundOptions = {
+  /**
+   * Flash always-on-top (overlay / hard reclaim). Default true.
+   * Shell Guide-from-Home must pass false — AOT clear flashes the taskbar
+   * and kills Chromium Gamepad until a mouse click.
+   */
+  alwaysOnTop?: boolean;
+};
+
 /**
  * Best-effort Win32 SetForegroundWindow on an Electron BrowserWindow.
  * Uses AllowSetForegroundWindow so we can reclaim from RetroArch / Game Bar
@@ -101,13 +110,20 @@ export function _resetForegroundThrottleForTests(): void {
  * Electron show/focus always runs; the PowerShell AttachThreadInput path is
  * throttled per HWND so Guide open cannot fork dozens of shells.
  */
-export function forceForegroundWindow(win: BrowserWindow | null | undefined): void {
+export function forceForegroundWindow(
+  win: BrowserWindow | null | undefined,
+  opts?: ForceForegroundOptions,
+): void {
   if (!win || win.isDestroyed()) return;
+
+  const useAlwaysOnTop = opts?.alwaysOnTop !== false;
 
   try {
     win.setIgnoreMouseEvents(false);
     win.setFocusable(true);
-    win.setAlwaysOnTop(true, "screen-saver");
+    if (useAlwaysOnTop) {
+      win.setAlwaysOnTop(true, "screen-saver");
+    }
     win.moveTop();
     win.show();
     win.focus();

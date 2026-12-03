@@ -191,6 +191,8 @@ type ShellApi = {
   onJoinSession?: (
     cb: (payload: { sessionId: string }) => void,
   ) => () => void;
+  /** Soft Guide reclaim — re-wake Chromium Gamepad without a mouse click. */
+  onFocusRestored?: (cb: () => void) => () => void;
 };
 
 type GuideApi = {

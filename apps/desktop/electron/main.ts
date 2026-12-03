@@ -85,6 +85,7 @@ import {
 } from "./game-overlay";
 import {
   focusProcessWindows,
+  forceForegroundWindow,
   getProcessWindowBounds,
 } from "./overlay-focus";
 import {
@@ -310,9 +311,54 @@ function applyFullscreenOnLaunch(win: BrowserWindow, want: boolean) {
 }
 
 /**
- * Bring Vexis back to the foreground (after RetroArch exits / Guide).
- * Best-effort vs Steam BPM / Game Bar stealing focus — flash always-on-top
- * and re-assert show/focus so we don't land minimized behind Steam.
+ * Soft shell reclaim for Guide-from-Home / Menu flyout.
+ * Win32 SetForeground + webContents focus, no always-on-top thrash — AOT
+ * clear was flashing the Windows taskbar and leaving Chromium Gamepad dead
+ * until a mouse click (#180 follow-up). Keeps exclusive fullscreen.
+ */
+function restoreVexisShellSoft(): void {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return;
+
+  const wantFullscreen = loadSettings().fullscreenOnLaunch !== false;
+
+  const assertForeground = () => {
+    if (win.isDestroyed()) return;
+    if (win.isMinimized()) {
+      try {
+        win.restore();
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      win.show();
+    } catch {
+      /* ignore */
+    }
+    forceForegroundWindow(win, { alwaysOnTop: false });
+    if (wantFullscreen && !win.isFullScreen()) {
+      applyFullscreenOnLaunch(win, true);
+    }
+    try {
+      if (!win.webContents.isDestroyed()) {
+        win.webContents.send("shell:focus-restored");
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
+  assertForeground();
+  // Game Bar / nexus often paints a beat after Guide — soft re-hold.
+  for (const ms of [40, 120, 280, 600, 1100] as const) {
+    setTimeout(assertForeground, ms);
+  }
+}
+
+/**
+ * Hard reclaim after RetroArch exits — always-on-top burst vs Steam BPM.
+ * Do NOT use for shell Guide (taskbar flash / dead pad).
  */
 function restoreVexisShell(): void {
   const win = mainWindow;
@@ -370,11 +416,11 @@ function restoreVexisShell(): void {
 }
 
 /**
- * Shell Guide reclaim: restore OS focus + ensure the left Guide Menu flyout.
+ * Shell Guide reclaim: soft OS focus + ensure the left Guide Menu flyout.
  * Renderer maps `open-guide` → GuideMenuFlyout (not SystemPowerMenu).
  */
 function requestOpenGuide(): void {
-  restoreVexisShell();
+  restoreVexisShellSoft();
   mainWindow?.webContents.send("emulator:session", { type: "open-guide" });
 }
 
@@ -1122,7 +1168,8 @@ app.whenReady().then(() => {
 
   guideOwnership = attachGuideOwnership({
     getWindow: () => mainWindow,
-    restoreShell: restoreVexisShell,
+    // Soft reclaim — never AOT thrash on shell Guide (taskbar / dead pad).
+    restoreShell: restoreVexisShellSoft,
     openGuide: requestOpenGuide,
     isEmulatorRunning,
     onGuideWhileEmulating: (reason) => {
