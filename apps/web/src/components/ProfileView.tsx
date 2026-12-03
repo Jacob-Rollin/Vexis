@@ -39,6 +39,7 @@ import {
   listUserGameShelf,
   listUserMedals,
   listUserTrophies,
+  SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
   normalizeAvatarFrame,
@@ -455,7 +456,12 @@ export default function ProfileView({
             const unlocked = new Set(progress.unlockedIds);
             // Scope out other users' global ra-* catalog rows.
             setCatalog(
-              buildViewedUserMedalCatalog(progress.catalog, unlocked),
+              buildViewedUserMedalCatalog(
+                progress.catalog.length
+                  ? progress.catalog
+                  : [...SYSTEM_MEDALS_SEED],
+                unlocked,
+              ),
             );
             setUserMedals(progress.userMedals);
             setUnlockedIds(unlocked);
@@ -474,7 +480,13 @@ export default function ProfileView({
           peerTrophies,
         );
         // Never reuse the signed-in progress catalog — that leaks viewer RA.
-        setCatalog(buildViewedUserMedalCatalog(cat, unlocked, peerTrophies));
+        setCatalog(
+          buildViewedUserMedalCatalog(
+            cat.length ? cat : [...SYSTEM_MEDALS_SEED],
+            unlocked,
+            peerTrophies,
+          ),
+        );
         setUserMedals(owned);
         setUnlockedIds(unlocked);
       } catch {

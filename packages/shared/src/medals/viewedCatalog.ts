@@ -4,8 +4,7 @@
  * into All / Games / Locked — that leaked Jacob's RA onto Brandon's Profile.
  */
 
-import type { MedalCatalogEntry, UserTrophy } from "../types.ts";
-import { SYSTEM_MEDALS_SEED } from "./catalog.ts";
+import type { MedalCatalogEntry, UserTrophy } from "../types";
 
 function synthesizeRaStub(
   id: string,
@@ -44,10 +43,9 @@ export function buildViewedUserMedalCatalog(
 ): MedalCatalogEntry[] {
   const byId = new Map<string, MedalCatalogEntry>();
 
-  for (const m of SYSTEM_MEDALS_SEED) {
-    if (m?.id) byId.set(m.id, m);
-  }
-
+  // System rows come from `remote` (callers pass listMedalsCatalog / progress
+  // catalog / SYSTEM_MEDALS_SEED). Avoid importing ./catalog here — node:test
+  // strip-types cannot resolve extensionless hops, and .ts imports break tsc.
   for (const m of remote) {
     if (!m?.id) continue;
     const isRa = /^ra-\d+$/.test(m.id);

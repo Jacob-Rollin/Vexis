@@ -259,12 +259,14 @@ export default function AccountScreen({
             ? snap.unlockedIds
             : new Set<string>();
         const ownTrophies = trophyRaw.filter((t) => t.user_id === user.$id);
+        const base =
+          remote.length > 0
+            ? remote
+            : snap?.catalog?.length
+              ? snap.catalog
+              : [...SYSTEM_MEDALS_SEED];
         setMedalCatalog(
-          buildViewedUserMedalCatalog(
-            remote.length ? remote : snap?.catalog ?? [],
-            unlocked,
-            ownTrophies,
-          ),
+          buildViewedUserMedalCatalog(base, unlocked, ownTrophies),
         );
         setTrophies(ownTrophies);
       }
@@ -273,7 +275,10 @@ export default function AccountScreen({
       if (!snap || snap.userId !== user.$id) return;
       // Trophies already applied on load; unlockedIds synthesize any new ra-*.
       setMedalCatalog(
-        buildViewedUserMedalCatalog(snap.catalog, snap.unlockedIds),
+        buildViewedUserMedalCatalog(
+          snap.catalog.length ? snap.catalog : [...SYSTEM_MEDALS_SEED],
+          snap.unlockedIds,
+        ),
       );
     });
     return () => {

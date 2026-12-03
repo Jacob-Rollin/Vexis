@@ -15,6 +15,7 @@ import {
   listMedalsCatalog,
   listProfilesByIds,
   listUserGameShelf,
+  SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
   listUserMedals,
@@ -252,7 +253,13 @@ export default function FriendProfileScreen({
           peerTrophies,
         );
         // System + viewed-user game/RA only — never Jacob's global ra-* rows.
-        setCatalog(buildViewedUserMedalCatalog(cat, unlocked, peerTrophies));
+        setCatalog(
+          buildViewedUserMedalCatalog(
+            cat.length ? cat : [...SYSTEM_MEDALS_SEED],
+            unlocked,
+            peerTrophies,
+          ),
+        );
         setUnlockedIds(unlocked);
         setViewerUnlockedIds(
           viewerFromStore ??
