@@ -1543,7 +1543,7 @@ export default function ConsoleShell({
     // Entering a game from Library must reset pad focus — otherwise the
     // remembered library-card id vanishes and recovery lands on primary-home.
     // Include primary tab so LB/RB / top-nav switches drop focus off the
-    // previous tab (active = underline only; focus ring is separate).
+    // previous tab (active = solid inner pill; focus ring is separate).
     focusResetKey: systemOpen
       ? "system"
       : guideMenuOpen
@@ -2182,7 +2182,7 @@ export default function ConsoleShell({
 
   useEffect(() => {
     if (!exitTip) return;
-    const t = window.setTimeout(() => setExitTip(null), 9000);
+    const t = window.setTimeout(() => setExitTip(null), 10000);
     return () => window.clearTimeout(t);
   }, [exitTip]);
 
@@ -2367,6 +2367,7 @@ export default function ConsoleShell({
                   key={tab.id}
                   type="button"
                   className={`console-primary-item ${active ? "is-active" : ""}`}
+                  data-console-focus={`primary-${tab.id}`}
                   aria-current={active ? "page" : undefined}
                   tabIndex={-1}
                   onClick={() => goPrimaryTab(tab.id)}

@@ -377,6 +377,7 @@ export default function MedalRuntime({
             vxScore={medals.currentToast.vx_score}
             syncLevel={medals.currentToast.sync_level}
             onDismiss={medals.dismissToast}
+            durationMs={10000}
           />
         </div>
       ) : null}

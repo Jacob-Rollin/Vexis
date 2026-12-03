@@ -248,7 +248,7 @@ export default function StoreScreen({
     toastTimer.current = window.setTimeout(() => {
       setToast(null);
       toastTimer.current = null;
-    }, 3200);
+    }, 10000);
   }
 
   const phase1 = useMemo(

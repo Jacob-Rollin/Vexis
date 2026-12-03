@@ -513,9 +513,10 @@ html.pad-active * {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   scroll-behavior: smooth;
-  /* Gutter for 7px focus rings + glow on first/last pad targets */
-  scroll-padding: 1.25rem 0.75rem 1.75rem;
+  /* Gutter for 7px focus rings + glow on first/last pad targets (Home CTAs + carousels) */
+  scroll-padding: 1.5rem 1rem 2rem;
   overscroll-behavior-y: contain;
 }
 
@@ -632,28 +633,34 @@ html.pad-active * {
   white-space: nowrap;
 }
 
-/* Xbox Home–style primary tabs — top center (legacy) */
+/* Oval glass primary tabs — LB/RB shoulders outside the pill shell */
 .console-primary-menu {
   justify-self: center;
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  /* Shoulders sit outside the tab scrollport so LB/RB chrome rings aren't clipped */
+  gap: 0.45rem;
+  /* Shoulders sit outside the glass shell so chrome isn't clipped */
   padding: 0.35rem 0.2rem;
-  max-width: min(100%, 44rem);
+  max-width: min(100%, 46rem);
   overflow: visible;
 }
 
-/* Tab buttons only — horizontal scroll when labels overflow */
+/* Frosted oval shell — tab buttons only; horizontal scroll when needed */
 .console-primary-tabs {
   display: flex;
   align-items: center;
-  gap: 0.15rem;
+  gap: 0.2rem;
   min-width: 0;
-  /* Focus ring 7px — keep outline inside this scrollport */
-  padding: 0.55rem;
-  margin: -0.35rem 0;
+  padding: 0.28rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(18, 18, 22, 0.72);
+  backdrop-filter: blur(16px) saturate(1.15);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
   overflow-x: auto;
+  overflow-y: visible;
+  scroll-padding-inline: 0.75rem;
 }
 
 /* Decorative LB/RB only — never focusable; profile chip stays left untouched */
@@ -665,8 +672,8 @@ html.pad-active * {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--console-text-dim);
-  padding: 0.28rem 0.42rem;
-  border-radius: var(--console-radius-sm);
+  padding: 0.28rem 0.5rem;
+  border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.04);
   pointer-events: none;
@@ -682,35 +689,25 @@ html.pad-active * {
   font-size: 1.05rem;
   font-weight: 600;
   letter-spacing: 0.01em;
-  padding: 0.55rem 1.05rem;
-  border-radius: var(--console-radius-md);
+  padding: 0.5rem 1.1rem;
+  border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
   transition:
     color var(--console-duration) var(--console-ease),
-    background var(--console-duration) var(--console-ease);
+    background var(--console-duration) var(--console-ease),
+    box-shadow var(--console-duration) var(--console-ease);
 }
 
 .console-primary-item:hover {
   color: var(--console-text);
 }
 
-/* Active page = underline only (never a filled/focus box). */
+/* Active page = solid inner pill (not underline). */
 .console-primary-item.is-active {
   color: var(--console-text);
-  background: transparent;
-}
-
-.console-primary-item.is-active::after {
-  content: "";
-  position: absolute;
-  left: 1.05rem;
-  right: 1.05rem;
-  bottom: 0.2rem;
-  height: 3px;
-  border-radius: 2px;
-  background: #6366f1;
-  box-shadow: 0 0 12px rgba(99, 102, 241, 0.55);
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 /* Focus ring is separate from selected/active — no scale float. */
@@ -718,12 +715,19 @@ html.pad-active * {
 .console-primary-item:focus-visible {
   color: var(--console-text);
   outline: none;
-  background: transparent;
   border-color: transparent;
   box-shadow: var(--console-focus-ring);
   /* Override global focus scale — keeps ring inside the scrollport */
   transform: none;
   z-index: 2;
+}
+
+.console-primary-item.is-active.is-focused,
+.console-primary-item.is-active:focus-visible {
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    var(--console-focus-ring);
 }
 
 .console-hints {
@@ -962,6 +966,8 @@ html.pad-active * {
   min-height: 100%;
   display: flex;
   flex-direction: column;
+  /* Rings / scale float must clear console-main edges */
+  overflow: visible;
 }
 
 /* Highlighted-game cinematic banner — sharp upper-right art + vignette. */
@@ -975,12 +981,12 @@ html.pad-active * {
 
 .home-console-art {
   position: absolute;
-  /* Widescreen hero / gameplay art — upper-right ~70% of stage, crisp. */
+  /* Widescreen SteamGridDB hero (~1920×620) — upper-right, crisp. */
   top: 0;
   right: 0;
-  left: 30%;
+  left: 28%;
   width: auto;
-  height: min(70%, 34rem);
+  height: min(72%, 36rem);
   background-size: cover;
   background-position: center 22%;
   opacity: 0;
@@ -991,6 +997,23 @@ html.pad-active * {
 
 .home-console-art.is-active {
   opacity: 1;
+}
+
+/* No SGDB hero: saturated cover wash — never stretch 240p title screens. */
+.home-console-art--cover-glow {
+  left: -8%;
+  right: -8%;
+  top: -10%;
+  width: auto;
+  height: 85%;
+  background-size: cover;
+  background-position: center;
+  filter: blur(42px) saturate(1.55) brightness(0.55);
+  transform: scale(1.08);
+}
+
+.home-console-art--cover-glow.is-active {
+  opacity: 0.9;
 }
 
 .home-console-scrim {
@@ -1026,18 +1049,15 @@ html.pad-active * {
   flex-direction: column;
   justify-content: flex-end;
   min-height: 100%;
-  padding: 1rem 1.75rem 1.25rem;
+  /* Extra inset so hero CTA + carousel focus rings never clip */
+  padding: 1.15rem 1.85rem 1.85rem;
   gap: 1.5rem;
+  overflow: visible;
 }
 
-/* Upper-right floating glass — never above the left hero title. */
+/* Upper-right reserved for live toasts (On This Day removed from Home). */
 .home-console-content > .on-this-day {
-  position: absolute;
-  top: 0.85rem;
-  right: 1.75rem;
-  left: auto;
-  z-index: 2;
-  margin: 0;
+  display: none;
 }
 
 .on-this-day {
@@ -1202,6 +1222,10 @@ html.pad-active * {
   align-items: center;
   gap: 0.65rem;
   margin-top: 1.25rem;
+  /* Room for focus ring + scale on first/last hero pills */
+  padding: 0.35rem 0.2rem 0.45rem;
+  margin-left: -0.2rem;
+  overflow: visible;
 }
 
 /* Uniform controller-focusable hero pills — Resume / Host Co-Op / Details. */
@@ -1259,30 +1283,36 @@ html.pad-active * {
 .home-rows {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.55rem;
+  overflow: visible;
+}
+
+.home-row {
+  overflow: visible;
 }
 
 .home-row-track {
   display: flex;
-  gap: 1rem; /* gap-4 — span widescreen */
+  gap: 1.25rem; /* gap-5 — full-width larger carousels */
   overflow-x: auto;
   overflow-y: visible;
   /* Focus ring 7px + scale float — keep full rounded outline inside scrollport */
-  padding: 1.15rem 0.85rem 1.35rem;
-  margin: -0.45rem -0.55rem;
+  padding: 1.35rem 1rem 1.55rem;
+  margin: -0.55rem -0.65rem;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: 1.25rem;
 }
 
 /*
  * Ring room outside scaled cards (same class of fix as Library .library-card-cell).
- * Padding clears scale + outline; negative margin keeps visual gap near gap-4.
+ * Padding clears scale + outline; negative margin keeps visual gap near gap-5.
  */
 .home-tile-cell {
   position: relative;
   z-index: 0;
   flex: 0 0 auto;
-  padding: 0.85rem;
-  margin: -0.45rem;
+  padding: 0.95rem;
+  margin: -0.5rem;
   box-sizing: border-box;
   scroll-snap-align: start;
 }
@@ -1303,9 +1333,10 @@ html.pad-active * {
   padding: 0;
   border: 2px solid transparent;
   border-radius: 14px;
-  background: rgba(20, 23, 30, 0.72);
+  background: transparent;
   color: var(--console-text);
-  overflow: hidden;
+  /* Visible so focus ring / scale aren't clipped by the card itself */
+  overflow: visible;
   text-align: left;
   transition:
     transform 180ms var(--console-ease),
@@ -1314,16 +1345,16 @@ html.pad-active * {
 }
 
 .home-tile-lg {
-  width: 11rem; /* w-44 */
+  width: 12rem; /* w-48 */
 }
 
 .home-tile-md {
-  width: 11rem;
+  width: 12rem;
 }
 
 .home-tile-cell .home-tile-lg,
 .home-tile-cell .home-tile-md {
-  width: 11rem;
+  width: 12rem;
 }
 
 .home-tile-art {
@@ -1331,6 +1362,7 @@ html.pad-active * {
   display: block;
   width: 100%;
   aspect-ratio: 3 / 4;
+  border-radius: 12px;
   background:
     linear-gradient(135deg, rgba(99, 102, 241, 0.35), transparent 55%),
     linear-gradient(225deg, rgba(61, 158, 255, 0.2), transparent 50%),
@@ -1373,7 +1405,7 @@ html.pad-active * {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  padding: 0.55rem 0.7rem 0.7rem;
+  padding: 0.5rem 0.2rem 0.15rem;
 }
 
 .home-tile-title {
@@ -1393,10 +1425,9 @@ html.pad-active * {
   color: var(--console-text-dim);
 }
 
-.home-tile-action {
+.home-tile-action .home-tile-art {
+  border: 2px dashed rgba(255, 255, 255, 0.15);
   background: rgba(18, 18, 22, 0.6);
-  border-style: dashed;
-  border-color: rgba(255, 255, 255, 0.15);
 }
 
 .home-tile-art--action {
@@ -1484,8 +1515,8 @@ html.pad-active * {
   transform: none;
 }
 
-/* Top primary tabs — beat the global [data-console-focus] scale/box so
-   active stays underline-only and focus is a ring only. */
+/* Top primary tabs — beat the global [data-console-focus] scale/box;
+   active keeps the solid inner pill; focus is a ring only (LB/RB cycle tabs). */
 .console-primary-tabs [data-console-focus].is-focused,
 .console-primary-tabs [data-console-focus]:focus-visible,
 .console-primary-menu [data-console-focus].is-focused,
@@ -1494,11 +1525,20 @@ html.pad-active * {
 .console-primary-item:focus-visible {
   outline: none;
   border-color: transparent;
-  background: transparent;
   color: var(--console-text);
   box-shadow: var(--console-focus-ring);
   transform: none;
   z-index: 2;
+}
+
+.console-primary-tabs [data-console-focus].is-active.is-focused,
+.console-primary-tabs [data-console-focus].is-active:focus-visible,
+.console-primary-item.is-active.is-focused,
+.console-primary-item.is-active:focus-visible {
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    var(--console-focus-ring);
 }
 
 /* Friends & Chat — Xbox-style right extended panel */
@@ -2985,7 +3025,11 @@ html.pad-active * {
   .home-tile-lg,
   .home-tile-cell .home-tile-lg,
   .home-tile-cell .home-tile-md {
-    width: 10rem;
+    width: 10.5rem;
+  }
+
+  .console-primary-tabs {
+    max-width: min(100%, 22rem);
   }
 }
 
@@ -7322,10 +7366,15 @@ html.pad-active * {
 
 .medal-toast-host {
   position: fixed;
-  top: 1.15rem;
-  right: 1.25rem;
+  /* Below topbar clock — upper-right toast corner (Home hero cleared) */
+  top: 4.75rem;
+  right: 1.5rem;
   z-index: 120;
   pointer-events: none;
+  /* Room so toast dismiss focus ring never clips the viewport edge */
+  padding: 0.65rem;
+  margin: -0.65rem;
+  overflow: visible;
 }
 
 .medal-toast {
@@ -7486,13 +7535,24 @@ html.pad-active * {
 }
 
 .medal-toast-dismiss {
-  border: 0;
+  border: 2px solid transparent;
+  border-radius: 0.45rem;
   background: transparent;
   color: var(--console-text-dim);
   font-size: 1.25rem;
   line-height: 1;
   cursor: pointer;
-  padding: 0.15rem;
+  padding: 0.2rem 0.35rem;
+  flex-shrink: 0;
+}
+
+.medal-toast-dismiss.is-focused,
+.medal-toast-dismiss:focus-visible {
+  outline: none;
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring);
+  color: var(--console-text);
+  transform: none;
 }
 
 .vx-profile-header {
