@@ -22,17 +22,17 @@ type ReleaseNote = {
 /** Fallback featured notes when `/api/releases/latest` is unreachable. */
 const FEATURED_FALLBACK: ReleaseNote = {
   version: DESKTOP_VERSION,
-  title: "Library prunes missing ARCHIVE ROMs",
+  title: "Retention loops — frames, bounties, earn toasts",
   summary:
-    "Refresh Games drops orphan Archive shelf rows after you unzip and delete zips, and relinks extracted ROMs so favorites and playtime stay put.",
+    "Phase A retention: avatar frames, play streak, signature backdrop, rotating weekly bounties, SFX packs, Recently Earned toasts, and On This Day trivia.",
   groups: [
     {
       label: "Desktop",
       items: [
-        "Scan/rescan/folder-watch prune library rows whose filePath is gone",
-        "Archive → extracted ROM rematch keeps the same id (favorites / playtime)",
-        "ARCHIVE filter counts update after prune; duplicate Archive rows drop when a real ROM exists",
-        "Cloud favorites re-sync console_system after Archive rematch",
+        "Avatar frames + signature game vignette on Edit Profile / Account HUD",
+        "Play streak pill + weekly 12-pool bounty strip (1 Exploration + 1 Playtime + 1 Social)",
+        "Recently Earned toast queue (MedalBadge, +VX, uiSfx chime) and On This Day pill",
+        "SFX pack toggle (Indigo / Chiptune Sync≥2 / Off)",
       ],
     },
     {
