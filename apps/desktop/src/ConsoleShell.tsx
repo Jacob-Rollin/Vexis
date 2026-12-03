@@ -219,7 +219,7 @@ export default function ConsoleShell({
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
   /** Soft progress while auto-fetching a libretro core (0–100). */
   const [coreProgress, setCoreProgress] = useState<number | null>(null);
-  /** Short on-screen exit tip after launching a game. */
+  /** First-run tip when entering gameplay (Guide available) — never on return. */
   const [exitTip, setExitTip] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [chatPeer, setChatPeer] = useState<{
@@ -285,7 +285,7 @@ export default function ConsoleShell({
   const [librarySortMode, setLibrarySortMode] =
     useState<LibrarySortMode>("title");
   const [guideHotkeyHint, setGuideHotkeyHint] = useState(
-    "Guide · Start+Select fallback · Ctrl+Shift+G · Y",
+    "Guide / Start+Select · Ctrl+Shift+G",
   );
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardChecked, setWizardChecked] = useState(false);
@@ -421,9 +421,16 @@ export default function ConsoleShell({
     let cancelled = false;
     void window.retroConsole?.emulator?.guideHotkeys?.().then((h) => {
       if (cancelled || !h) return;
-      setGuideHotkeyHint(
-        `Guide · ${h.controllerComboLabel} · ${h.electronLabel} · Y`,
-      );
+      // controllerComboLabel is already "Guide / Start+Select" — do not nest.
+      const combo =
+        typeof h.controllerComboLabel === "string" && h.controllerComboLabel.trim()
+          ? h.controllerComboLabel.trim()
+          : "Guide / Start+Select";
+      const key =
+        typeof h.electronLabel === "string" && h.electronLabel.trim()
+          ? h.electronLabel.trim()
+          : "Ctrl+Shift+G";
+      setGuideHotkeyHint(`${combo} · ${key}`);
     });
     void window.retroConsole?.emulator?.isRunning?.().then((running) => {
       if (!cancelled) setEmulatorRunning(Boolean(running));
@@ -1096,6 +1103,17 @@ export default function ConsoleShell({
       const profile = sessionRef.current.profile;
       const playing = nowPlayingRef.current;
       const authUserId = sessionRef.current.user.$id;
+
+      // Clear local chrome FIRST — never wait on cloud sync (sticky Now Playing
+      // + PLAYING tip after Close while RA/profile writes were still in flight).
+      setExitTip(null);
+      setNowPlaying(null);
+      nowPlayingRef.current = null;
+      void window.retroConsole?.overlay?.setSession?.(null);
+      if (opts?.hint !== null) {
+        setHint(opts?.hint ?? "Presence cleared");
+      }
+
       if (playing?.game) {
         const elapsedSec = Math.max(
           0,
@@ -1205,11 +1223,6 @@ export default function ConsoleShell({
           // ignore
         }
       }
-      setNowPlaying(null);
-      void window.retroConsole?.overlay?.setSession?.(null);
-      if (opts?.hint !== null) {
-        setHint(opts?.hint ?? "Presence cleared");
-      }
     },
     [],
   );
@@ -1268,7 +1281,15 @@ export default function ConsoleShell({
       }
       if (payload.type === "exited") {
         setEmulatorRunning(false);
-        // End lobby + clear in_game; restore Guide flyout after clearPresence.
+        setExitTip(null);
+        // Wake Chromium Gamepad after hard reclaim (main sends shell:focus-restored).
+        try {
+          void navigator.getGamepads?.();
+        } catch {
+          /* ignore */
+        }
+        window.dispatchEvent(new Event("vexis:shell-focus-restored"));
+        // End lobby + clear in_game; never leave sticky Now Playing / tip.
         void (async () => {
           await clearPresenceRef.current({ hint: null });
           setHint(
@@ -2238,11 +2259,26 @@ export default function ConsoleShell({
             ? "Netplay host · Invite / Pass controller from Guide overlay"
             : null,
         });
-        setExitTip(
-          wantHost
-            ? `Netplay · Guide overlay · Invite / Pass controller · ${guideHotkeyHint}`
-            : `Guide overlay over game · Close game · ${guideHotkeyHint}`,
-        );
+        // First-run tip only when entering gameplay with Guide — never on return.
+        const tipKey = `vexis.tip.guide-playing.${session.user.$id}`;
+        let tipSeen = false;
+        try {
+          tipSeen = window.localStorage.getItem(tipKey) === "1";
+        } catch {
+          tipSeen = true;
+        }
+        if (!tipSeen) {
+          setExitTip(
+            wantHost
+              ? `Hosting — Guide opens Invite / Pass controller · ${guideHotkeyHint}`
+              : `Press Guide or Start+Select for the overlay · Ctrl+Shift+G`,
+          );
+          try {
+            window.localStorage.setItem(tipKey, "1");
+          } catch {
+            /* ignore */
+          }
+        }
       }
       const n64Note =
         wantHost && game.consoleSystem === "N64"
@@ -2267,13 +2303,18 @@ export default function ConsoleShell({
   async function closeGameFromSystem() {
     setBusy(true);
     try {
-      if (emulatorRunning) {
-        await window.retroConsole?.emulator?.quit("quit");
-        setEmulatorRunning(false);
-      }
       setExitTip(null);
+      // Always hard-quit — emulatorRunning can desync while RetroArch still lives.
+      await window.retroConsole?.emulator?.quit("quit");
+      setEmulatorRunning(false);
       closeSystemMenu();
       await clearPresence({ hint: "Game closed · back in Vexis" });
+      try {
+        void navigator.getGamepads?.();
+      } catch {
+        /* ignore */
+      }
+      window.dispatchEvent(new Event("vexis:shell-focus-restored"));
     } finally {
       setBusy(false);
     }
@@ -2282,10 +2323,9 @@ export default function ConsoleShell({
   async function switchProfileFromSystem() {
     setBusy(true);
     try {
-      if (emulatorRunning) {
-        await window.retroConsole?.emulator?.quit("quit");
-        setEmulatorRunning(false);
-      }
+      setExitTip(null);
+      await window.retroConsole?.emulator?.quit("quit");
+      setEmulatorRunning(false);
       await clearPresence({ hint: null });
       closeSystemMenu();
       // Keep Appwrite session warm — Who's Playing can re-enter without re-auth.
@@ -2298,9 +2338,9 @@ export default function ConsoleShell({
   async function quitAppFromSystem() {
     setBusy(true);
     try {
-      if (emulatorRunning) {
-        await window.retroConsole?.emulator?.quit("quit");
-      }
+      setExitTip(null);
+      await window.retroConsole?.emulator?.quit("quit");
+      setEmulatorRunning(false);
       await clearPresence({ hint: null });
       await window.retroConsole?.shell?.quitApp();
     } finally {

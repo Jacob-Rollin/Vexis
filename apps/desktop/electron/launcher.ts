@@ -45,12 +45,14 @@ import {
   listStateSlots,
   type StateSlotInfo,
 } from "./user-save-paths";
+import { forceKillEmulatorTree } from "./emulator-kill";
 
 export { expandArgs, formatArgvForDisplay } from "./launch-argv";
 export {
   injectSeamlessFlags,
   stripExclusiveFullscreenFlags,
 } from "./seamless-session-cfg";
+export { isPidAlive } from "./emulator-kill";
 
 /** How long we wait to see if RetroArch exits immediately (silent failure). */
 const STABLE_MS = 1800;
@@ -110,6 +112,10 @@ type ActiveLaunch = {
   title: string;
   pid: number;
   child: ChildProcess;
+  /** Absolute emulator exe path (for hard-kill by image name). */
+  exePath: string;
+  /** Basename e.g. retroarch.exe — taskkill /IM escalation. */
+  exeName: string;
   appendConfigPath: string | null;
   quitReason: "natural" | "quit" | "guide";
   /** True when this spawn used RetroArch netplay host/client args. */
@@ -396,7 +402,10 @@ function attachExitTracking(launch: ActiveLaunch): void {
   });
 }
 
-/** Force-quit the running emulator (Close game / Guide). */
+/**
+ * Force-quit the running emulator (Close game / Guide / Quit app).
+ * Always hard-kills the process tree — soft close alone is insufficient.
+ */
 export async function quitActiveEmulator(
   reason: "quit" | "guide" = "quit",
 ): Promise<boolean> {
@@ -404,46 +413,24 @@ export async function quitActiveEmulator(
   if (!launch) return false;
   launch.quitReason = reason;
 
-  const { child, pid } = launch;
+  const { pid } = launch;
   try {
-    if (process.platform === "win32") {
-      await new Promise<void>((resolve) => {
-        const killer = spawn("taskkill", ["/pid", String(pid), "/t", "/f"], {
-          stdio: "ignore",
-          windowsHide: true,
-        });
-        killer.once("exit", () => resolve());
-        killer.once("error", () => {
-          try {
-            child.kill();
-          } catch {
-            // ignore
-          }
-          resolve();
-        });
-        setTimeout(resolve, 2500);
-      });
-    } else {
-      child.kill("SIGTERM");
-      setTimeout(() => {
-        try {
-          if (child.exitCode == null) child.kill("SIGKILL");
-        } catch {
-          // ignore
-        }
-      }, 1500);
-    }
+    await forceKillEmulatorTree({
+      pid: launch.pid,
+      child: launch.child,
+      exeName: launch.exeName,
+    });
   } catch {
     try {
-      child.kill();
+      launch.child.kill();
     } catch {
-      // ignore
+      /* ignore */
     }
   }
 
-  // If exit event already fired, activeLaunch is null.
+  // Detached children often skip the ChildProcess "exit" event after taskkill.
+  // Emit exited once the tree is dead (or after best-effort kill).
   if (activeLaunch?.pid === pid) {
-    // Fallback if exit listener missed (detached edge cases).
     clearActive(reason, null);
   }
   return true;
@@ -825,11 +812,14 @@ export async function launchGame(
         };
       }
 
+      const exePath = path.resolve(emu);
       const launch: ActiveLaunch = {
         gameId: game.id,
         title: game.title,
         pid,
         child,
+        exePath,
+        exeName: path.basename(exePath),
         appendConfigPath,
         quitReason: "natural",
         netplay: Boolean(netplayOpts),

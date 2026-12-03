@@ -872,9 +872,10 @@ function registerIpc() {
     gameOverlay?.hide();
     overlaySession = null;
     guideOwnership?.ignoreNextMinimize(2_000);
-    if (isEmulatorRunning()) {
-      await quitActiveEmulator("quit");
-    }
+    // Always hard-kill — soft hide/unpause alone leaves RetroArch running
+    // (sticky Now Playing + dead shell pad). quitActiveEmulator is a no-op
+    // when already tracked-dead.
+    await quitActiveEmulator("quit");
     restoreVexisShell();
     return true;
   });
