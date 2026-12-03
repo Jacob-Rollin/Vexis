@@ -257,7 +257,7 @@ public static class VexisStealers {
       return true;
     }, IntPtr.Zero);
   }
-  public static void MinimizeSteam(long refocusHwnd) {
+  public static void MinimizeSteam(long refocusHwnd, bool noShow) {
     IntPtr fg = GetForegroundWindow();
     EnumWindows((h, _) => {
       if (!IsWindowVisible(h) && !IsIconic(h)) return true;
@@ -287,14 +287,19 @@ public static class VexisStealers {
     if (refocusHwnd != 0) {
       IntPtr overlay = new IntPtr(refocusHwnd);
       AllowSetForegroundWindow(ASFW_ANY);
-      if (IsIconic(overlay)) ShowWindow(overlay, SW_RESTORE);
+      // Shell Guide soft-hold: never SW_RESTORE — that exits Chromium exclusive
+      // fullscreen into a windowed frame (taskbar flash). Overlay/in-game may restore.
+      if (!noShow && IsIconic(overlay)) ShowWindow(overlay, SW_RESTORE);
       BringWindowToTop(overlay);
       SetForegroundWindow(overlay);
     }
   }
   public static void Dismiss(long refocusHwnd) {
+    DismissEx(refocusHwnd, false);
+  }
+  public static void DismissEx(long refocusHwnd, bool noShow) {
     CloseGameBar();
-    MinimizeSteam(refocusHwnd);
+    MinimizeSteam(refocusHwnd, noShow);
   }
 }
 `;
@@ -314,9 +319,11 @@ while ($true) {
   if ($line -eq 'QUIT') { break }
   if ($line.StartsWith('DISMISS')) {
     $hwnd = 0L
+    $noShow = $false
     $parts = $line.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)
     if ($parts.Length -gt 1) { [void][long]::TryParse($parts[1], [ref]$hwnd) }
-    [VexisStealers]::Dismiss($hwnd)
+    if ($parts -contains 'NOSHOW') { $noShow = $true }
+    [VexisStealers]::DismissEx($hwnd, $noShow)
   }
 }
 `;
@@ -394,14 +401,18 @@ export function stopOsGuideStealersWorker(): void {
   clearStealerWorker();
 }
 
-function dismissViaWarmWorker(refocusHwnd: string | null): boolean {
+function dismissViaWarmWorker(
+  refocusHwnd: string | null,
+  opts?: { noShow?: boolean },
+): boolean {
   if (!stealerWorker || stealerWorker.killed || !stealerWorkerReady) {
     return false;
   }
   const hwnd =
     refocusHwnd && /^\d+$/.test(refocusHwnd) ? refocusHwnd : "0";
+  const suffix = opts?.noShow ? " NOSHOW" : "";
   try {
-    stealerWorker.stdin?.write(`DISMISS ${hwnd}\n`);
+    stealerWorker.stdin?.write(`DISMISS ${hwnd}${suffix}\n`);
     return true;
   } catch {
     clearStealerWorker();
@@ -409,16 +420,20 @@ function dismissViaWarmWorker(refocusHwnd: string | null): boolean {
   }
 }
 
-function dismissStealersOneShot(refocusHwnd: string | null): void {
+function dismissStealersOneShot(
+  refocusHwnd: string | null,
+  opts?: { noShow?: boolean },
+): void {
   if (process.platform !== "win32") return;
   const hwnd =
     refocusHwnd && /^\d+$/.test(refocusHwnd) ? refocusHwnd : "0";
+  const noShow = Boolean(opts?.noShow);
   const script = `
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type @"
 ${STEALER_CSHARP}
 "@
-[VexisStealers]::Dismiss([int64](${hwnd}))
+[VexisStealers]::DismissEx([int64](${hwnd}), $${noShow})
 `;
   try {
     spawn(
@@ -461,10 +476,13 @@ export function dismissGameBarWindows(): void {
  */
 export function dismissSteamBigPictureWindows(opts?: {
   refocusHwnd?: string | null;
+  /** Skip Win32 SW_RESTORE on refocus HWND (shell exclusive fullscreen hold). */
+  noShow?: boolean;
 }): void {
   const refocus = opts?.refocusHwnd ?? null;
-  if (dismissViaWarmWorker(refocus)) return;
-  dismissStealersOneShot(refocus);
+  const noShow = Boolean(opts?.noShow);
+  if (dismissViaWarmWorker(refocus, { noShow })) return;
+  dismissStealersOneShot(refocus, { noShow });
 }
 
 /** Schedule a few dismiss passes — Game Bar often spawns a beat after Guide. */
@@ -486,6 +504,11 @@ export type DismissStealersOptions = {
    */
   overlayHwnd?: string | null | (() => string | null);
   delaysMs?: readonly number[];
+  /**
+   * Skip Win32 SW_RESTORE when refocusing (shell Guide soft-hold).
+   * Overlay / in-game keep default restore for iconic HWNDs.
+   */
+  noShow?: boolean;
 };
 
 /**
@@ -515,14 +538,15 @@ function resolveOverlayHwnd(
 
 /** One Game Bar + Steam dismiss pass (watchdog / coalesce tail). */
 export function dismissOsGuideStealersOnce(
-  opts?: Pick<DismissStealersOptions, "overlayHwnd">,
+  opts?: Pick<DismissStealersOptions, "overlayHwnd" | "noShow">,
 ): void {
   const hwnd = resolveOverlayHwnd(opts?.overlayHwnd);
+  const noShow = Boolean(opts?.noShow);
   // Single warm-worker pass (Game Bar + Steam). Avoid dual cold PS spawns.
-  if (dismissViaWarmWorker(hwnd)) return;
+  if (dismissViaWarmWorker(hwnd, { noShow })) return;
   // Ensure worker is warming for the next tick even if this oneshot is cold.
   prewarmOsGuideStealers();
-  dismissStealersOneShot(hwnd);
+  dismissStealersOneShot(hwnd, { noShow });
 }
 
 /**

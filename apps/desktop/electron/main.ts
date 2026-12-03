@@ -342,10 +342,14 @@ function restoreVexisShellSoft(): void {
     } catch {
       /* ignore */
     }
-    forceForegroundWindow(win, { alwaysOnTop: false });
+    // Electron FS before Win32 FG — never SW_RESTORE (taskbar flash).
     if (wantFullscreen && !win.isFullScreen()) {
       applyFullscreenOnLaunch(win, true);
     }
+    forceForegroundWindow(win, {
+      alwaysOnTop: false,
+      restoreIfMinimized: false,
+    });
     try {
       if (!win.webContents.isDestroyed()) {
         win.webContents.send("shell:focus-restored");

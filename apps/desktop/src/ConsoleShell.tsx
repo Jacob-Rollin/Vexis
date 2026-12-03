@@ -90,7 +90,11 @@ import FriendsChatPanel, {
   type FriendsPanelTab,
 } from "./components/FriendsChatPanel";
 import HomeScreen from "./screens/HomeScreen";
-import StoreScreen from "./screens/StoreScreen";
+import StoreScreen, {
+  cycleStoreFilter,
+  matchStoreInstalled,
+  type StoreConsoleFilter,
+} from "./screens/StoreScreen";
 import LibraryScreen, {
   buildLibraryFilterTabs,
   cycleLibraryFilter,
@@ -98,6 +102,9 @@ import LibraryScreen, {
   type LibraryFilterId,
 } from "./screens/LibraryScreen";
 import GameDetailScreen from "./screens/GameDetailScreen";
+import StoreGameDetailScreen, {
+  type StoreCatalogEntry,
+} from "./screens/StoreGameDetailScreen";
 import ChatScreen from "./screens/ChatScreen";
 import AccountScreen from "./screens/AccountScreen";
 import FriendProfileScreen from "./screens/FriendProfileScreen";
@@ -192,6 +199,21 @@ export default function ConsoleShell({
   const [nav, setNav] = useState<NavId>("home");
   const [games, setGames] = useState<LocalGame[]>([]);
   const [selected, setSelected] = useState<LocalGame | null>(null);
+  /** Store catalog entry open in unified Game Details (pre- or post-install). */
+  const [selectedStoreEntry, setSelectedStoreEntry] =
+    useState<StoreCatalogEntry | null>(null);
+  const [storeFilterId, setStoreFilterId] =
+    useState<StoreConsoleFilter>("all");
+  const [storeQuickInstallNonce, setStoreQuickInstallNonce] = useState(0);
+  const [storeInstallProgress, setStoreInstallProgress] = useState<{
+    catalogId: string;
+    phase: string;
+    percent?: number;
+    message: string;
+  } | null>(null);
+  const [storeInstallingId, setStoreInstallingId] = useState<string | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState("Confirm · Back · Guide · LB/RB tabs");
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
@@ -384,6 +406,15 @@ export default function ConsoleShell({
     if (!api) return;
     void api.getFullscreen().then(setFullscreen);
     return api.onFullscreenChanged(setFullscreen);
+  }, []);
+
+  useEffect(() => {
+    const unsub = window.retroConsole?.store?.onInstallProgress((payload) => {
+      setStoreInstallProgress(payload);
+    });
+    return () => {
+      unsub?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -1259,6 +1290,7 @@ export default function ConsoleShell({
   const goNav = useCallback((id: NavId) => {
     setNav(id);
     setSelected(null);
+    setSelectedStoreEntry(null);
     setSystemOpen(false);
     setMenuOpen(false);
     setGuideMenuOpen(false);
@@ -1474,6 +1506,7 @@ export default function ConsoleShell({
   const friendsPageActive =
     (nav === "friends" || friendsPanelOpen) &&
     !selected &&
+    !selectedStoreEntry &&
     !systemOpen &&
     !settingsOpen &&
     !guideMenuOpen &&
@@ -1482,10 +1515,37 @@ export default function ConsoleShell({
   const libraryActive =
     nav === "library" &&
     !selected &&
+    !selectedStoreEntry &&
     !systemOpen &&
     !settingsOpen &&
     !guideMenuOpen &&
     !menuOpen;
+
+  const storeActive =
+    nav === "store" &&
+    !selected &&
+    !selectedStoreEntry &&
+    !systemOpen &&
+    !settingsOpen &&
+    !guideMenuOpen &&
+    !menuOpen;
+
+  const cycleStoreFilters = useCallback(
+    (direction: -1 | 1) => {
+      const next = cycleStoreFilter(storeFilterId, direction);
+      setStoreFilterId(next);
+      const label =
+        next === "all"
+          ? "All"
+          : next === "nes"
+            ? "NES"
+            : next === "gbc"
+              ? "GB / GBC"
+              : "GBA";
+      setHint(`Filter · ${label}`);
+    },
+    [storeFilterId],
+  );
 
   /** Ignore residual A/X when System just opened (launch reclaim / Guide). */
   const systemConfirmArmedRef = useRef(true);
@@ -1564,7 +1624,9 @@ export default function ConsoleShell({
                   "friends"
                 : selected
                   ? `detail:${selected.id}`
-                  : `shell-${activePrimaryTab}`,
+                  : selectedStoreEntry
+                    ? `store-detail:${selectedStoreEntry.id}`
+                    : `shell-${activePrimaryTab}`,
     // When Guide flyout opens, land on a menu item — never keep detail-play
     // (which is filtered out of targets and left the pad with nowhere to go).
     // Profile Edit / Avatar picker keep shell focusResetKey stable so
@@ -1580,7 +1642,9 @@ export default function ConsoleShell({
               ? friendsLeaveOff.focusId
               : selected
                 ? "detail-play"
-                : null,
+                : selectedStoreEntry
+                  ? "store-detail-primary"
+                  : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on
@@ -1774,6 +1838,11 @@ export default function ConsoleShell({
         setHint("Back");
         return;
       }
+      if (selectedStoreEntry) {
+        setSelectedStoreEntry(null);
+        setHint("Back");
+        return;
+      }
       // Friend profile: B returns to Friends list (not Home).
       if (peerProfile) {
         setPeerProfile(null);
@@ -1842,6 +1911,7 @@ export default function ConsoleShell({
         return;
       }
       if (libraryActive) cycleLibraryFilters(-1);
+      if (storeActive) cycleStoreFilters(-1);
     },
     onTriggerRight: () => {
       if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
@@ -1861,6 +1931,7 @@ export default function ConsoleShell({
         return;
       }
       if (libraryActive) cycleLibraryFilters(1);
+      if (storeActive) cycleStoreFilters(1);
     },
     onStart: () => {
       // OSK owns Start while open (Enter / send for compose fields).
@@ -1935,6 +2006,12 @@ export default function ConsoleShell({
         cycleLibraryFilters(1);
         return;
       }
+      // Store: X = Quick Install (stay on grid) — not Open Page.
+      if (storeActive) {
+        setStoreQuickInstallNonce((n) => n + 1);
+        setHint("Quick Install");
+        return;
+      }
       if (busy) return;
 
       // X mirrors A on focused content (covers, CTAs, forms).
@@ -1985,6 +2062,7 @@ export default function ConsoleShell({
     if (guideMenuOpen) return "guide";
     if (settingsOpen) return "settings";
     if (selected) return "detail";
+    if (selectedStoreEntry) return "storeDetail";
     if (peerProfile) return "account";
     if (friendsPageActive) {
       if (friendsFocusCtx === "chat") return "chat";
@@ -2243,8 +2321,58 @@ export default function ConsoleShell({
   }
 
   function openGame(game: LocalGame) {
+    setSelectedStoreEntry(null);
     setSelected(game);
     setLaunchStatus(null);
+  }
+
+  function openStoreDetails(entry: StoreCatalogEntry) {
+    setSelected(null);
+    setSelectedStoreEntry(entry);
+    setLaunchStatus(null);
+    setHint(entry.title);
+  }
+
+  async function installStoreEntry(entry: StoreCatalogEntry) {
+    if (storeInstallingId) return;
+    setStoreInstallingId(entry.id);
+    setStoreInstallProgress({
+      catalogId: entry.id,
+      phase: "downloading",
+      percent: 0,
+      message: `Downloading ${entry.title}…`,
+    });
+    try {
+      const result = await window.retroConsole?.store?.installGame(entry);
+      if (!result) {
+        setHint("Store install unavailable.");
+        return;
+      }
+      if (result.ok) {
+        setGames(result.games);
+        setStoreInstallProgress({
+          catalogId: entry.id,
+          phase: "ready",
+          percent: 100,
+          message: `${entry.title} installed`,
+        });
+        setHint(`${entry.title} installed`);
+        window.setTimeout(() => {
+          setStoreInstallProgress((cur) =>
+            cur?.catalogId === entry.id && cur.phase === "ready" ? null : cur,
+          );
+        }, 1600);
+      } else {
+        setHint(result.message || "Install failed.");
+        setStoreInstallProgress({
+          catalogId: entry.id,
+          phase: "error",
+          message: result.message,
+        });
+      }
+    } finally {
+      setStoreInstallingId(null);
+    }
   }
 
   const display =
@@ -2361,7 +2489,10 @@ export default function ConsoleShell({
           </span>
           <div className="console-primary-tabs" data-console-scroll-row>
             {PRIMARY_TABS.map((tab) => {
-              const active = tab.id === activePrimaryTab && !selected;
+              const active =
+                tab.id === activePrimaryTab &&
+                !selected &&
+                !selectedStoreEntry;
               return (
                 <button
                   key={tab.id}
@@ -2460,6 +2591,39 @@ export default function ConsoleShell({
               status={launchStatus}
               coreProgress={coreProgress}
             />
+          ) : selectedStoreEntry ? (
+            <StoreGameDetailScreen
+              entry={selectedStoreEntry}
+              installed={matchStoreInstalled(selectedStoreEntry, games)}
+              onBack={() => setSelectedStoreEntry(null)}
+              onInstall={() => void installStoreEntry(selectedStoreEntry)}
+              onPlay={() => {
+                const g = matchStoreInstalled(selectedStoreEntry, games);
+                if (g) void playGame(g);
+              }}
+              onHostParty={
+                (() => {
+                  const g = matchStoreInstalled(selectedStoreEntry, games);
+                  if (!g) return undefined;
+                  if (!isNetplayAllowlistedSystem(g.consoleSystem)) {
+                    return undefined;
+                  }
+                  return () => void playGame(g, { hostNetplay: true });
+                })()
+              }
+              onUninstall={() => {
+                const g = matchStoreInstalled(selectedStoreEntry, games);
+                if (g) void removeGame(g);
+              }}
+              installing={storeInstallingId === selectedStoreEntry.id}
+              progress={
+                storeInstallProgress?.catalogId === selectedStoreEntry.id
+                  ? storeInstallProgress
+                  : null
+              }
+              busy={busy}
+              status={launchStatus}
+            />
           ) : nav === "home" ? (
             <HomeScreen
               games={games}
@@ -2478,9 +2642,13 @@ export default function ConsoleShell({
             <StoreScreen
               games={games}
               onGamesChange={setGames}
+              onOpenDetails={openStoreDetails}
               onLaunchGame={(g) => void playGame(g)}
               onHint={setHint}
               busy={busy}
+              filterId={storeFilterId}
+              onFilterIdChange={setStoreFilterId}
+              quickInstallNonce={storeQuickInstallNonce}
             />
           ) : nav === "library" ? (
             <LibraryScreen

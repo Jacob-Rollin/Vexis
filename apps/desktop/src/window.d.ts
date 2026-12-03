@@ -302,7 +302,12 @@ type StoreCatalogEntry = {
   coverUrl?: string | null;
   coverAttribution?: string | null;
   featured?: boolean;
+  genre?: string | null;
   blurb?: string | null;
+  summary?: string | null;
+  screenshotUrl?: string | null;
+  screenshotUrls?: string[] | null;
+  fileSize?: number | null;
   confidence: string;
   phase: number;
 };

@@ -389,6 +389,11 @@ html.pad-active * {
   /* Extra inset so profile / bell focus rings aren't clipped by shell */
   padding: 0.95rem 1.55rem 0.75rem;
   overflow: visible;
+  /* Glossy Console Glass — smoked HUD */
+  background: rgba(9, 9, 11, 0.7);
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .console-topbar-left {
@@ -645,25 +650,26 @@ html.pad-active * {
   overflow: visible;
 }
 
-/* Frosted oval shell — tab buttons only; horizontal scroll when needed */
+/* Smoked-glass oval tabs — Glossy Console Glass */
 .console-primary-tabs {
   display: flex;
   align-items: center;
   gap: 0.2rem;
   min-width: 0;
-  padding: 0.28rem;
+  padding: 0.375rem; /* p-1.5 */
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(18, 18, 22, 0.72);
-  backdrop-filter: blur(16px) saturate(1.15);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65);
   overflow-x: auto;
   overflow-y: visible;
   scroll-padding-inline: 0.75rem;
 }
 
-/* Decorative LB/RB only — never focusable; profile chip stays left untouched */
+/* Decorative LB/RB bumper pills — tactile chrome */
 .console-primary-shoulder {
   flex-shrink: 0;
   font-family: var(--console-font-mono);
@@ -671,11 +677,17 @@ html.pad-active * {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--console-text-dim);
-  padding: 0.28rem 0.5rem;
+  color: var(--console-text-muted);
+  padding: 0.32rem 0.58rem;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top-color: rgba(255, 255, 255, 0.22);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02)),
+    rgba(18, 18, 22, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 4px 12px rgba(0, 0, 0, 0.35);
   pointer-events: none;
   user-select: none;
 }
@@ -703,11 +715,17 @@ html.pad-active * {
   color: var(--console-text);
 }
 
-/* Active page = solid inner pill (not underline). */
+/* Active tab — glossy Electric Indigo gradient + glow */
 .console-primary-item.is-active {
-  color: var(--console-text);
-  background: rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color: #fff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, transparent 42%),
+    linear-gradient(135deg, #818cf8 0%, #6366f1 48%, #4f46e5 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 0 0 1px rgba(99, 102, 241, 0.45),
+    0 0 22px rgba(99, 102, 241, 0.45),
+    0 8px 20px rgba(79, 70, 229, 0.35);
 }
 
 /* Focus ring is separate from selected/active — no scale float. */
@@ -724,9 +742,14 @@ html.pad-active * {
 
 .console-primary-item.is-active.is-focused,
 .console-primary-item.is-active:focus-visible {
-  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, transparent 42%),
+    linear-gradient(135deg, #818cf8 0%, #6366f1 48%, #4f46e5 100%);
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 0 0 1px rgba(99, 102, 241, 0.55),
+    0 0 26px rgba(99, 102, 241, 0.55),
     var(--console-focus-ring);
 }
 
@@ -814,9 +837,11 @@ html.pad-active * {
   /* Slightly taller so legends + centered mark read clearly */
   min-height: 3.35rem;
   padding: 0.9rem 1.45rem;
-  background: rgba(9, 9, 11, 0.92);
+  background: rgba(9, 9, 11, 0.7);
+  backdrop-filter: blur(24px) saturate(1.15);
+  -webkit-backdrop-filter: blur(24px) saturate(1.15);
   border: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: none;
   font-size: 0.74rem;
 }
@@ -1251,14 +1276,21 @@ html.pad-active * {
 }
 
 .home-hero-pill--glass {
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(22, 22, 29, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 24px rgba(0, 0, 0, 0.35);
   color: var(--console-text);
 }
 
 .home-hero-pill--glass:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.28);
-  background: rgba(28, 28, 36, 0.95);
+  border-color: rgba(255, 255, 255, 0.16);
+  border-top-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .home-hero-pill--glass:disabled {
@@ -1266,12 +1298,22 @@ html.pad-active * {
   cursor: not-allowed;
 }
 
+/* Play / Resume — top-lit Electric Indigo gradient glow */
 .home-resume {
   min-width: 8.25rem;
   padding: 0.75rem 1.35rem !important;
   font-size: 0.95rem !important;
   border-radius: 999px !important;
-  background: #6366f1 !important;
+  border: 1px solid rgba(129, 140, 248, 0.55) !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, transparent 38%),
+    linear-gradient(135deg, #818cf8 0%, #6366f1 45%, #4f46e5 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 0 0 1px rgba(99, 102, 241, 0.35),
+    0 0 28px rgba(99, 102, 241, 0.5),
+    0 10px 28px rgba(79, 70, 229, 0.4) !important;
+  color: #fff !important;
 }
 
 .home-empty {
@@ -1370,6 +1412,26 @@ html.pad-active * {
   overflow: hidden;
 }
 
+/* Diagonal specular sheen on game cards */
+.home-tile-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(
+    125deg,
+    transparent 0%,
+    transparent 38%,
+    rgba(255, 255, 255, 0.14) 48%,
+    transparent 58%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.85;
+}
+
 .home-tile-art-blur {
   position: absolute;
   inset: -12%;
@@ -1465,9 +1527,13 @@ html.pad-active * {
 [data-console-focus].is-focused,
 [data-console-focus]:focus-visible {
   outline: none;
-  border-color: #b84dff;
-  box-shadow: var(--console-focus-ring);
-  transform: translateY(-3px) scale(1.03);
+  border-color: #6366f1;
+  box-shadow:
+    0 0 0 2px rgba(9, 9, 11, 0.9),
+    0 0 0 4px rgba(99, 102, 241, 0.85),
+    0 0 28px rgba(99, 102, 241, 0.45),
+    var(--console-focus-ring);
+  transform: translateY(-0.375rem) scale(1.03); /* -translate-y-1.5 */
   z-index: 2;
 }
 
@@ -9467,8 +9533,21 @@ html:has(.game-overlay-body),
 /* —— Vexis Store (Phase 1 homebrew) —— */
 .store-bpm {
   position: relative;
-  min-height: 100%;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* Store owns its scrollport (Library pattern) so header stays reachable */
+.console-main:has(.store-bpm) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .store-bpm-ambient {
@@ -9476,8 +9555,8 @@ html:has(.game-overlay-body),
   inset: -10% -5% auto;
   height: 55%;
   background:
-    radial-gradient(ellipse 70% 60% at 20% 30%, rgba(184, 77, 255, 0.14), transparent 60%),
-    radial-gradient(ellipse 50% 50% at 80% 20%, rgba(99, 102, 241, 0.1), transparent 55%);
+    radial-gradient(ellipse 70% 60% at 20% 30%, rgba(99, 102, 241, 0.14), transparent 60%),
+    radial-gradient(ellipse 50% 50% at 80% 20%, rgba(61, 158, 255, 0.1), transparent 55%);
   pointer-events: none;
   z-index: 0;
 }
@@ -9498,10 +9577,31 @@ html:has(.game-overlay-body),
 .store-bpm-content {
   position: relative;
   z-index: 1;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
-  padding-bottom: 1.5rem;
+}
+
+.store-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+  --store-ring-inset-x: 1.1rem;
+  --store-ring-inset-top: 1.15rem;
+  --store-ring-inset-bottom: 2.35rem;
+  padding: var(--store-ring-inset-top) var(--store-ring-inset-x)
+    var(--store-ring-inset-bottom);
+  margin: 0 calc(-1 * var(--store-ring-inset-x));
+  scroll-padding: var(--store-ring-inset-top) var(--store-ring-inset-x)
+    var(--store-ring-inset-bottom);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
 }
 
 .store-xbox-head {
@@ -9509,6 +9609,7 @@ html:has(.game-overlay-body),
   align-items: flex-end;
   justify-content: space-between;
   gap: 1rem;
+  flex-shrink: 0;
 }
 
 .store-xbox-head h1 {
@@ -9520,21 +9621,87 @@ html:has(.game-overlay-body),
 }
 
 .store-hero {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(10rem, 0.55fr);
-  gap: 1.25rem;
-  align-items: stretch;
-  min-height: 0;
-  padding: 1.15rem 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  min-height: clamp(14rem, 32vh, 20rem);
+  padding: 1.35rem 1.45rem 1.25rem;
   border-radius: 1.15rem;
   border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top-color: rgba(255, 255, 255, 0.16);
+  background: rgba(12, 14, 18, 0.55);
+  overflow: hidden;
+  scroll-margin: var(--store-ring-inset-top, 1.15rem)
+    var(--store-ring-inset-x, 1.1rem)
+    var(--store-ring-inset-bottom, 2.35rem);
+}
+
+.store-hero--cinematic {
+  isolation: isolate;
+}
+
+.store-hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Right ~65% hero wash + L→R dark vignette (Home style) */
+.store-hero-art-wash {
+  position: absolute;
+  top: -8%;
+  right: -4%;
+  left: 28%;
+  bottom: -12%;
+  background-size: cover;
+  background-position: center 22%;
+  filter: blur(28px) saturate(1.35) brightness(0.62);
+  transform: scale(1.06);
+  opacity: 0;
+  transition: opacity 480ms var(--console-ease);
+}
+
+.store-hero-art-wash.is-active {
+  opacity: 0.95;
+}
+
+.store-hero-art-wash--empty {
+  background:
+    radial-gradient(ellipse 60% 70% at 70% 40%, rgba(99, 102, 241, 0.35), transparent 60%),
+    linear-gradient(135deg, #161822, #0c0e14);
+  filter: none;
+  transform: none;
+}
+
+.store-hero-scrim {
+  position: absolute;
+  inset: 0;
   background:
     linear-gradient(
-      135deg,
-      rgba(22, 24, 32, 0.92),
-      rgba(12, 14, 18, 0.78)
+      90deg,
+      #09090b 0%,
+      rgba(9, 9, 11, 0.96) 18%,
+      rgba(9, 9, 11, 0.72) 36%,
+      rgba(9, 9, 11, 0.28) 58%,
+      rgba(9, 9, 11, 0.08) 78%,
+      transparent 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(9, 9, 11, 0.12) 0%,
+      rgba(9, 9, 11, 0.2) 40%,
+      rgba(9, 9, 11, 0.72) 78%,
+      #09090b 100%
     );
-  overflow: visible;
+}
+
+.store-hero-copy {
+  position: relative;
+  z-index: 1;
+  max-width: min(36rem, 58%);
 }
 
 .store-hero-kicker {
@@ -9553,6 +9720,29 @@ html:has(.game-overlay-body),
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
+}
+
+.store-hero-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.85rem;
+}
+
+.store-hero-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  padding: 0;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+}
+
+.store-hero-dot.is-active {
+  background: #6366f1;
+  box-shadow: 0 0 10px rgba(99, 102, 241, 0.65);
+  width: 1.1rem;
 }
 
 .store-hero-meta,
@@ -9812,6 +10002,112 @@ html:has(.game-overlay-body),
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--console-brand-bright);
+}
+
+.store-card-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(
+    125deg,
+    transparent 0%,
+    transparent 38%,
+    rgba(255, 255, 255, 0.14) 48%,
+    transparent 58%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.85;
+}
+
+.store-cover-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.85rem 0.65rem;
+  text-align: center;
+  background:
+    linear-gradient(160deg, rgba(99, 102, 241, 0.42) 0%, transparent 55%),
+    linear-gradient(320deg, rgba(14, 165, 233, 0.22) 0%, transparent 50%),
+    linear-gradient(180deg, #1a1d2a 0%, #0c0e14 100%);
+  color: #e2e8f0;
+}
+
+.store-cover-fallback-pill {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  padding: 0.18rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(9, 9, 11, 0.72);
+  font-family: var(--console-font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #e2e8f0;
+}
+
+.store-cover-fallback-icon {
+  color: rgba(165, 180, 252, 0.9);
+  filter: drop-shadow(0 4px 12px rgba(99, 102, 241, 0.35));
+}
+
+.store-cover-fallback-title {
+  font-family: var(--console-font-display);
+  font-weight: 700;
+  font-size: 0.92rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.store-cover-fallback--detail {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 12rem;
+  border-radius: inherit;
+}
+
+.store-card {
+  scroll-margin: var(--store-ring-inset-top, 1.15rem)
+    var(--store-ring-inset-x, 1.1rem)
+    var(--store-ring-inset-bottom, 2.35rem);
+}
+
+.store-filter-chip {
+  scroll-margin: var(--store-ring-inset-top, 1.15rem);
+}
+
+.store-game-detail-summary {
+  margin: 0.65rem 0 0;
+  max-width: 36rem;
+  color: var(--console-text-muted);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.store-game-detail-hero-fallback {
+  background:
+    radial-gradient(ellipse 50% 60% at 60% 30%, rgba(99, 102, 241, 0.28), transparent 60%),
+    #09090b;
+}
+
+.store-game-detail-banner-empty {
+  position: relative;
+  min-height: 10rem;
 }
 
 .store-card-console {
