@@ -307,3 +307,37 @@ describe("pruneMissingGames", () => {
     );
   });
 });
+
+describe("mergeLibraryScan — exclusion list", () => {
+  it("does not re-add excluded ROM paths on rescan", () => {
+    const existing: MergeableGame[] = [];
+    const roms = [
+      scanned({
+        id: "feline",
+        title: "Feline",
+        filePath: "C:/Vexis Games/feline-88.gba",
+        extension: ".gba",
+        consoleSystem: "GBA",
+      }),
+      scanned({
+        id: "kirby",
+        title: "Kirby",
+        filePath: "C:/Roms/Kirby.nes",
+        extension: ".nes",
+        consoleSystem: "NES",
+      }),
+    ];
+    const excluded = new Set([
+      "c:/vexis games/feline-88.gba",
+    ]);
+    const result = mergeLibraryScan(existing, roms, {
+      nowIso: "2026-12-03T00:00:00.000Z",
+      pathExists: () => true,
+      isExcluded: (p) =>
+        excluded.has(p.replace(/\\/g, "/").toLowerCase()),
+    });
+    assert.equal(result.added, 1);
+    assert.equal(result.games.length, 1);
+    assert.equal(result.games[0]!.id, "kirby");
+  });
+});

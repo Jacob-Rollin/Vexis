@@ -11,6 +11,7 @@ import {
   displayConsoleSystem,
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
+import { displayCoverUrl } from "../lib/gameCover";
 import { StoreCoverFallback } from "../components/StoreCoverArt";
 
 type LocalGame = {
@@ -24,7 +25,9 @@ type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  coverRemoteUrl?: string | null;
   raGameId?: number | null;
+  metadataSource?: string | null;
 };
 
 type SortMode = "title" | "recent" | "system";
@@ -212,7 +215,7 @@ export default function LibraryScreen({
   const highlighted =
     filtered.find((g) => g.id === focusedId) ?? filtered[0] ?? null;
 
-  const ambientCover = highlighted?.coverArtUrl ?? null;
+  const ambientCover = highlighted ? displayCoverUrl(highlighted) : null;
 
   // Game-specific RA medals for the status strip — never OS catalog totals.
   useEffect(() => {
@@ -516,7 +519,8 @@ function LibraryCard({
   onFocusGame: (id: string) => void;
 }) {
   const [coverBroken, setCoverBroken] = useState(false);
-  const showCover = Boolean(game.coverArtUrl) && !coverBroken;
+  const cover = displayCoverUrl(game);
+  const showCover = Boolean(cover) && !coverBroken;
   const title = gameDisplayTitle(game.title);
   const consoleLabel = displayConsoleSystem(game);
   return (
@@ -534,11 +538,11 @@ function LibraryCard({
             <span
               className="library-card-art-blur"
               style={{
-                backgroundImage: `url(${game.coverArtUrl})`,
+                backgroundImage: `url(${cover})`,
               }}
             />
             <img
-              src={game.coverArtUrl!}
+              src={cover!}
               alt=""
               onError={() => setCoverBroken(true)}
             />

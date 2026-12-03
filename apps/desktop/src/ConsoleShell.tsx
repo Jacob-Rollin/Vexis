@@ -2848,6 +2848,11 @@ export default function ConsoleShell({
                   : undefined
               }
               onRemove={() => void removeGame(selected)}
+              onUninstall={
+                selected.metadataSource === "vexis-store"
+                  ? () => void removeGame(selected)
+                  : undefined
+              }
               onOpenProfile={() => {
                 closeSelectedGame();
                 goNav("account");
