@@ -70,6 +70,12 @@ import {
   setCoreDownloadProgressHandler,
   type CoreDownloadProgress,
 } from "./core-download";
+import {
+  installStoreGame,
+  setStoreInstallProgressHandler,
+  type StoreCatalogEntry,
+  type StoreInstallProgress,
+} from "./store-install";
 import { attachGuideOwnership } from "./guide-ownership";
 import { passControllerToPeer } from "./pass-controller";
 import {
@@ -1030,6 +1036,21 @@ app.whenReady().then(() => {
 
   installCoverArtProtocol();
   setEmulatorSessionHandler(onEmulatorSessionEvent);
+  setStoreInstallProgressHandler((event: StoreInstallProgress) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send("store:install-progress", event);
+  });
+
+  ipcMain.handle(
+    "store:install-game",
+    async (_e, entry: StoreCatalogEntry) => {
+      if (!entry || typeof entry !== "object" || typeof entry.id !== "string") {
+        return { ok: false as const, message: "Invalid catalog entry." };
+      }
+      return installStoreGame(entry);
+    },
+  );
+
   setCoreDownloadProgressHandler((event: CoreDownloadProgress) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     mainWindow.webContents.send("cores:progress", event);

@@ -1,0 +1,486 @@
+import { useEffect, useMemo, useState } from "react";
+import { DEFAULT_GAME_METADATA_WORKER_ORIGIN } from "@retro-gaming/shared";
+
+type LocalGame = {
+  id: string;
+  title: string;
+  filePath: string;
+  extension: string;
+  consoleSystem: string;
+  fileSize: number;
+  addedAt: string;
+  lastPlayedAt: string | null;
+  remoteGameId: string | null;
+  coverArtUrl: string | null;
+  coverRemoteUrl?: string | null;
+  bannerArtUrl?: string | null;
+  bannerRemoteUrl?: string | null;
+  raGameId?: number | null;
+  developer?: string | null;
+  publisher?: string | null;
+  metadataSource?: string | null;
+};
+
+type StoreDownloadKind =
+  | "github_release"
+  | "direct_zip"
+  | "direct_rom"
+  | "itch_click"
+  | "build_from_source";
+
+type StoreCatalogEntry = {
+  id: string;
+  title: string;
+  console: string;
+  developer: string;
+  publisher?: string;
+  license: string;
+  licenseUrl?: string | null;
+  attribution?: string | null;
+  attributionUrl?: string | null;
+  projectUrl?: string | null;
+  itchUrl?: string | null;
+  downloadUrl: string | null;
+  downloadKind: StoreDownloadKind;
+  downloadNote?: string | null;
+  romFilename: string;
+  extractRomPath?: string | null;
+  sourceUrl?: string | null;
+  redistributionAllowed: boolean;
+  requiresAccompanyingNotice?: boolean;
+  accompanyingNotice?: string | null;
+  coverUrl?: string | null;
+  coverAttribution?: string | null;
+  featured?: boolean;
+  blurb?: string | null;
+  confidence: string;
+  phase: number;
+};
+
+type StoreCatalog = {
+  version: number;
+  phase: number;
+  disclaimer?: string;
+  games: StoreCatalogEntry[];
+};
+
+type InstallProgress = {
+  catalogId: string;
+  phase: string;
+  percent?: number;
+  message: string;
+};
+
+type ConsoleFilter = "all" | "nes" | "gbc" | "gba";
+
+type Props = {
+  games: LocalGame[];
+  onGamesChange: (games: LocalGame[]) => void;
+  onLaunchGame: (game: LocalGame) => void;
+  onHint?: (text: string) => void;
+  busy?: boolean;
+};
+
+const FILTERS: { id: ConsoleFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "nes", label: "NES" },
+  { id: "gbc", label: "GB / GBC" },
+  { id: "gba", label: "GBA" },
+];
+
+const CONSOLE_LABEL: Record<string, string> = {
+  nes: "NES",
+  gb: "Game Boy",
+  gbc: "Game Boy Color",
+  gba: "GBA",
+};
+
+function consoleLabel(id: string): string {
+  return CONSOLE_LABEL[id] || id.toUpperCase();
+}
+
+function matchInstalled(
+  entry: StoreCatalogEntry,
+  games: LocalGame[],
+): LocalGame | null {
+  const want = entry.romFilename.toLowerCase();
+  const titleWant = entry.title.toLowerCase();
+  return (
+    games.find((g) => g.filePath.replace(/\\/g, "/").toLowerCase().endsWith("/" + want)) ||
+    games.find((g) => g.filePath.split(/[/\\]/).pop()?.toLowerCase() === want) ||
+    games.find((g) => g.title.toLowerCase() === titleWant) ||
+    null
+  );
+}
+
+function canOneClick(entry: StoreCatalogEntry): boolean {
+  return (
+    entry.redistributionAllowed &&
+    entry.confidence === "high" &&
+    Boolean(entry.downloadUrl) &&
+    entry.downloadKind !== "itch_click"
+  );
+}
+
+async function loadCatalog(): Promise<StoreCatalog> {
+  const origins = [
+    DEFAULT_GAME_METADATA_WORKER_ORIGIN,
+    "", // bundled desktop public/
+  ];
+  for (const origin of origins) {
+    const url = origin
+      ? `${origin.replace(/\/$/, "")}/store-catalog.json`
+      : "/store-catalog.json";
+    try {
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!res.ok) continue;
+      const data = (await res.json()) as StoreCatalog;
+      if (data && Array.isArray(data.games)) {
+        return {
+          ...data,
+          games: data.games.map((g) => ({
+            ...g,
+            downloadKind: (g.downloadKind || "itch_click") as StoreDownloadKind,
+          })),
+        };
+      }
+    } catch {
+      /* try next */
+    }
+  }
+  throw new Error("Could not load Store catalog.");
+}
+
+export default function StoreScreen({
+  games,
+  onGamesChange,
+  onLaunchGame,
+  onHint,
+  busy,
+}: Props) {
+  const [catalog, setCatalog] = useState<StoreCatalog | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<ConsoleFilter>("all");
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [installingId, setInstallingId] = useState<string | null>(null);
+  const [progress, setProgress] = useState<InstallProgress | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const data = await loadCatalog();
+        if (!cancelled) {
+          setCatalog(data);
+          setError(null);
+          const first =
+            data.games.find((g) => g.featured) ?? data.games[0] ?? null;
+          if (first) setFocusedId(first.id);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : "Store catalog unavailable.",
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsub = window.retroConsole?.store?.onInstallProgress((payload) => {
+      setProgress(payload);
+    });
+    return () => {
+      unsub?.();
+    };
+  }, []);
+
+  const phase1 = useMemo(
+    () =>
+      (catalog?.games ?? []).filter(
+        (g) => g.phase === 1 && g.redistributionAllowed && g.confidence === "high",
+      ),
+    [catalog],
+  );
+
+  const filtered = useMemo(() => {
+    if (filter === "all") return phase1;
+    if (filter === "gbc") {
+      return phase1.filter((g) => g.console === "gbc" || g.console === "gb");
+    }
+    return phase1.filter((g) => g.console === filter);
+  }, [phase1, filter]);
+
+  const featured =
+    phase1.find((g) => g.id === focusedId) ||
+    phase1.find((g) => g.featured) ||
+    filtered[0] ||
+    null;
+
+  const featuredInstalled = featured
+    ? matchInstalled(featured, games)
+    : null;
+
+  async function handlePrimary(entry: StoreCatalogEntry) {
+    const installed = matchInstalled(entry, games);
+    if (installed) {
+      onLaunchGame(installed);
+      return;
+    }
+
+    if (!canOneClick(entry)) {
+      const url = entry.itchUrl || entry.projectUrl;
+      if (url) {
+        await window.retroConsole?.shell?.openExternal(url);
+        onHint?.(
+          entry.downloadNote ||
+            `Opened ${entry.title} on itch — extract ${entry.romFilename} into Documents/Vexis Games`,
+        );
+      } else {
+        onHint?.(entry.downloadNote || "No download available.");
+      }
+      return;
+    }
+
+    setInstallingId(entry.id);
+    setProgress({
+      catalogId: entry.id,
+      phase: "downloading",
+      percent: 0,
+      message: `Downloading ${entry.title}…`,
+    });
+    try {
+      const result = await window.retroConsole?.store?.installGame(entry);
+      if (!result) {
+        onHint?.("Store install unavailable.");
+        return;
+      }
+      if (result.ok) {
+        onGamesChange(result.games);
+        onHint?.(result.message);
+        setProgress({
+          catalogId: entry.id,
+          phase: "ready",
+          percent: 100,
+          message: result.message,
+        });
+      } else if (result.itchOnly && result.itchUrl) {
+        await window.retroConsole?.shell?.openExternal(result.itchUrl);
+        onHint?.(result.message);
+      } else {
+        onHint?.(result.message);
+        setProgress({
+          catalogId: entry.id,
+          phase: "error",
+          message: result.message,
+        });
+      }
+    } finally {
+      setInstallingId(null);
+    }
+  }
+
+  const heroProgress =
+    featured && progress?.catalogId === featured.id ? progress : null;
+
+  return (
+    <div className="store-bpm screen-pad animate-fade-up">
+      <div className="store-bpm-ambient" aria-hidden />
+      <div className="store-bpm-scrim" aria-hidden />
+
+      <div className="store-bpm-content">
+        <div className="store-xbox-head">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
+              Store
+            </p>
+            <h1 className="mt-1 font-display text-3xl font-semibold">
+              Free starter games
+            </h1>
+            <p className="mt-2 max-w-xl text-sm text-console-muted">
+              Verified redistributable homebrew only. Copyrighted commercial
+              ROMs stay bring-your-own — never pirated links.
+            </p>
+          </div>
+        </div>
+
+        {error ? (
+          <div className="console-empty mt-8">
+            <p className="font-display text-lg">Store unavailable</p>
+            <p className="mt-2 text-sm text-console-muted">{error}</p>
+          </div>
+        ) : (
+          <>
+            {featured ? (
+              <section className="store-hero">
+                <div className="store-hero-copy">
+                  <p className="store-hero-kicker">Featured · Free</p>
+                  <h2 className="store-hero-title">{featured.title}</h2>
+                  <p className="store-hero-meta">
+                    {consoleLabel(featured.console)} · {featured.developer} ·{" "}
+                    {featured.license}
+                  </p>
+                  <p className="store-hero-blurb">
+                    {featured.blurb || featured.attribution}
+                  </p>
+                  {featured.sourceUrl ? (
+                    <p className="store-hero-source">
+                      Source:{" "}
+                      <button
+                        type="button"
+                        className="store-link console-focusable"
+                        data-console-focus="store-source"
+                        onClick={() =>
+                          void window.retroConsole?.shell?.openExternal(
+                            featured.sourceUrl!,
+                          )
+                        }
+                      >
+                        corresponding source
+                      </button>
+                    </p>
+                  ) : null}
+                  {heroProgress &&
+                  heroProgress.phase !== "ready" &&
+                  heroProgress.phase !== "error" ? (
+                    <div className="store-progress" aria-live="polite">
+                      <div className="store-progress-bar">
+                        <span
+                          style={{
+                            width: `${Math.max(4, heroProgress.percent ?? 8)}%`,
+                          }}
+                        />
+                      </div>
+                      <p className="store-progress-label">
+                        {heroProgress.message}
+                      </p>
+                    </div>
+                  ) : null}
+                  <div className="store-hero-actions">
+                    <button
+                      type="button"
+                      className="console-cta home-resume console-focusable"
+                      data-console-focus="store-hero-primary"
+                      disabled={busy || installingId === featured.id}
+                      onClick={() => void handlePrimary(featured)}
+                    >
+                      {featuredInstalled
+                        ? "Launch"
+                        : canOneClick(featured)
+                          ? installingId === featured.id
+                            ? "Installing…"
+                            : "Install"
+                          : "Get on itch"}
+                    </button>
+                    {featuredInstalled ? (
+                      <span className="store-badge is-installed">Installed</span>
+                    ) : (
+                      <span className="store-badge is-free">Free</span>
+                    )}
+                  </div>
+                  {!canOneClick(featured) && featured.downloadNote ? (
+                    <p className="store-hero-note">{featured.downloadNote}</p>
+                  ) : null}
+                </div>
+                <div className="store-hero-art" aria-hidden>
+                  {featured.coverUrl ? (
+                    <img src={featured.coverUrl} alt="" />
+                  ) : (
+                    <span className="store-hero-fallback">
+                      {consoleLabel(featured.console)}
+                    </span>
+                  )}
+                </div>
+              </section>
+            ) : null}
+
+            <div
+              className="store-filters"
+              role="tablist"
+              aria-label="Console filters"
+            >
+              {FILTERS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === tab.id}
+                  className={`store-filter-chip console-focusable ${
+                    filter === tab.id ? "is-active" : ""
+                  }`}
+                  data-console-focus={`store-filter-${tab.id}`}
+                  onClick={() => setFilter(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="store-grid library-grid is-bpm is-xbox-covers">
+              {filtered.map((entry) => {
+                const installed = matchInstalled(entry, games);
+                const installing = installingId === entry.id;
+                const cardProgress =
+                  progress?.catalogId === entry.id ? progress : null;
+                return (
+                  <div key={entry.id} className="library-card-cell">
+                    <button
+                      type="button"
+                      className={`library-card is-cover-first console-focusable store-card ${
+                        focusedId === entry.id ? "is-focused" : ""
+                      }`}
+                      data-console-focus={`store-card-${entry.id}`}
+                      onFocus={() => setFocusedId(entry.id)}
+                      onMouseEnter={() => setFocusedId(entry.id)}
+                      onClick={() => void handlePrimary(entry)}
+                      disabled={busy || installing}
+                    >
+                      <span className="library-card-art" aria-hidden>
+                        {entry.coverUrl ? (
+                          <img src={entry.coverUrl} alt="" />
+                        ) : (
+                          <span className="library-card-fallback">
+                            {entry.romFilename.split(".").pop()?.toUpperCase()}
+                          </span>
+                        )}
+                        <span
+                          className={`library-card-badge store-card-badge ${
+                            installed ? "is-installed" : "is-free"
+                          }`}
+                        >
+                          {installed ? "Installed" : "Free"}
+                        </span>
+                        {installing && cardProgress ? (
+                          <span className="store-card-progress">
+                            {cardProgress.percent != null
+                              ? `${cardProgress.percent}%`
+                              : "…"}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="library-card-body is-compact">
+                        <span className="library-card-title">{entry.title}</span>
+                        <span className="library-card-meta">
+                          {consoleLabel(entry.console)} ·{" "}
+                          {installed
+                            ? "Launch"
+                            : canOneClick(entry)
+                              ? "Install"
+                              : "itch"}
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

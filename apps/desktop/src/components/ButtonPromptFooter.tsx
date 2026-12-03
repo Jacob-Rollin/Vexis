@@ -4,6 +4,7 @@ import { VEXIS_BRAND_BASE } from "../lib/assets";
 
 export type PromptScreen =
   | "home"
+  | "store"
   | "library"
   | "detail"
   | "guide"
@@ -102,6 +103,17 @@ function promptsForScreen(
         left: [menu],
         right: [
           { glyph: keys.confirm, label: "Launch" },
+          { glyph: keys.back, label: "Back" },
+        ],
+      };
+    case "store":
+      return {
+        left: [
+          menu,
+          { glyph: keys.shoulders, label: "Tabs" },
+        ],
+        right: [
+          { glyph: keys.confirm, label: "Install / Launch" },
           { glyph: keys.back, label: "Back" },
         ],
       };

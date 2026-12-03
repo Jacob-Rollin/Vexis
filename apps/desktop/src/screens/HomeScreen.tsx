@@ -34,6 +34,8 @@ type Props = {
   onOpenGame: (game: LocalGame) => void;
   onAddFolder: () => void;
   onGoLibrary: () => void;
+  /** Jump to Store (Phase 1 free homebrew). */
+  onGoStore?: () => void;
   onOpenSetup?: () => void;
   onOpenEmulatorSettings?: () => void;
   onPlayGame?: (game: LocalGame) => void;
@@ -62,6 +64,7 @@ export default function HomeScreen({
   onOpenGame,
   onAddFolder,
   onGoLibrary,
+  onGoStore,
   onOpenSetup,
   onOpenEmulatorSettings,
   onPlayGame,
@@ -182,6 +185,7 @@ export default function HomeScreen({
         {visible.length === 0 ? (
           <EmptyLibrary
             onAddFolder={onAddFolder}
+            onGoStore={onGoStore}
             onOpenSetup={onOpenSetup}
             onOpenEmulatorSettings={onOpenEmulatorSettings}
             busy={busy}
@@ -296,11 +300,13 @@ export default function HomeScreen({
 
 function EmptyLibrary({
   onAddFolder,
+  onGoStore,
   onOpenSetup,
   onOpenEmulatorSettings,
   busy,
 }: {
   onAddFolder: () => void;
+  onGoStore?: () => void;
   onOpenSetup?: () => void;
   onOpenEmulatorSettings?: () => void;
   busy?: boolean;
@@ -310,14 +316,25 @@ function EmptyLibrary({
       <p className="home-continue-label">Get started</p>
       <h1 className="home-continue-title">No games yet</h1>
       <p className="home-continue-meta max-w-md">
-        Vexis never ships ROMs. Run Setup to find RetroArch, then Add games
-        (Settings → Library or Library → Add games) for files you own.
+        Browse free legal homebrew in Store, or Add games for files you own.
+        Vexis never ships copyrighted commercial ROMs.
       </p>
       <div className="home-continue-actions">
-        {onOpenSetup && (
+        {onGoStore ? (
           <button
             type="button"
             className="console-cta home-resume"
+            data-console-focus="home-browse-store"
+            onClick={onGoStore}
+            disabled={busy}
+          >
+            Browse Free Starter Games
+          </button>
+        ) : null}
+        {onOpenSetup && (
+          <button
+            type="button"
+            className="console-ghost-btn"
             data-console-focus="home-setup"
             onClick={onOpenSetup}
             disabled={busy}

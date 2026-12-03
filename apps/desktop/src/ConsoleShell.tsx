@@ -87,6 +87,7 @@ import FriendsChatPanel, {
   type FriendsPanelTab,
 } from "./components/FriendsChatPanel";
 import HomeScreen from "./screens/HomeScreen";
+import StoreScreen from "./screens/StoreScreen";
 import LibraryScreen, {
   buildLibraryFilterTabs,
   cycleLibraryFilter,
@@ -130,9 +131,9 @@ type LocalGame = {
   screenshotUrls?: string[];
 };
 
-type NavId = "home" | "library" | "friends" | "chat" | "account";
+type NavId = "home" | "store" | "library" | "friends" | "chat" | "account";
 
-type PrimaryTabId = "home" | "library" | "friends" | "profile";
+type PrimaryTabId = "home" | "store" | "library" | "friends" | "profile";
 
 type LibrarySortMode = "title" | "recent" | "system";
 
@@ -164,15 +165,17 @@ type Props = {
 /** Guide / Y flyout — was the permanent left rail. */
 const GUIDE_MENU: { id: GuideMenuId; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "⌂" },
+  { id: "store", label: "Store", icon: "★" },
   { id: "library", label: "Library", icon: "▦" },
   { id: "friends", label: "Friends & Chat", icon: "👥" },
   { id: "settings", label: "Settings", icon: "⚙" },
   { id: "system", label: "System", icon: "⏻" },
 ];
 
-/** Top LB/RB primary tabs. */
+/** Top LB/RB primary tabs — Home • Store • Library • Friends • Profile. */
 const PRIMARY_TABS: { id: PrimaryTabId; label: string }[] = [
   { id: "home", label: "Home" },
+  { id: "store", label: "Store" },
   { id: "library", label: "Library" },
   { id: "friends", label: "Friends" },
   { id: "profile", label: "Profile" },
@@ -1203,7 +1206,15 @@ export default function ConsoleShell({
         return;
       }
       goNav(id);
-      setHint(id === "home" ? "Home" : "Library");
+      setHint(
+        id === "home"
+          ? "Home"
+          : id === "store"
+            ? "Store"
+            : id === "library"
+              ? "Library"
+              : "Friends",
+      );
     },
     [goNav, openSystemMenu, openSettings, openFriendsPanel],
   );
@@ -1212,6 +1223,7 @@ export default function ConsoleShell({
     if (systemOpen) return "system";
     if (settingsOpen) return "settings";
     if (nav === "friends" || friendsPanelOpen || nav === "chat") return "friends";
+    if (nav === "store") return "store";
     if (nav === "library") return "library";
     return "home";
   })();
@@ -1219,6 +1231,7 @@ export default function ConsoleShell({
   const activePrimaryTab = ((): PrimaryTabId => {
     if (nav === "friends" || friendsPanelOpen || nav === "chat") return "friends";
     if (nav === "account") return "profile";
+    if (nav === "store") return "store";
     if (nav === "library") return "library";
     return "home";
   })();
@@ -1237,7 +1250,9 @@ export default function ConsoleShell({
         return;
       }
       goNav(id);
-      setHint(id === "home" ? "Home" : "Library");
+      setHint(
+        id === "home" ? "Home" : id === "store" ? "Store" : "Library",
+      );
     },
     [goNav, openFriendsPanel],
   );
@@ -1747,6 +1762,7 @@ export default function ConsoleShell({
       if (friendsFocusCtx === "chat") return "chat";
       return "friends";
     }
+    if (nav === "store") return "store";
     if (nav === "library") return "library";
     if (nav === "chat") return "chat";
     if (nav === "account") return "account";
@@ -2219,12 +2235,21 @@ export default function ConsoleShell({
               onPlayGame={(g) => void playGame(g)}
               onAddFolder={() => void addFolder()}
               onGoLibrary={() => goNav("library")}
+              onGoStore={() => goNav("store")}
               onOpenSetup={() => setWizardOpen(true)}
               onOpenEmulatorSettings={() => openSettings("emulator")}
               raUsername={session.profile?.ra_username ?? null}
               busy={busy}
               userId={session.user.$id}
               onCelebrateMedal={celebrateMedal}
+            />
+          ) : nav === "store" ? (
+            <StoreScreen
+              games={games}
+              onGamesChange={setGames}
+              onLaunchGame={(g) => void playGame(g)}
+              onHint={setHint}
+              busy={busy}
             />
           ) : nav === "library" ? (
             <LibraryScreen
@@ -2235,6 +2260,7 @@ export default function ConsoleShell({
               onRefreshGames={() => void refreshGames()}
               onAddFolder={() => void addFolder()}
               onAddFiles={() => void addFiles()}
+              onGoStore={() => goNav("store")}
               busy={busy}
               filterId={libraryFilterId}
               onFilterIdChange={setLibraryFilterId}
