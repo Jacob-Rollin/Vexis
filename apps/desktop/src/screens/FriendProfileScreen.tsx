@@ -8,6 +8,7 @@ import {
   formatSocialError,
   gameDisplayTitle,
   httpsArtUrl,
+  getProgressSnapshot,
   listMedalsCatalog,
   listProfilesByIds,
   listUserGameShelf,
@@ -140,10 +141,18 @@ export default function FriendProfileScreen({
         }
         if (!found) return;
 
+        // Viewer medals: prefer shared progress store (already loaded at boot).
+        const progress = getProgressSnapshot();
+        const viewerFromStore =
+          progress?.userId === viewerUserId
+            ? progress.unlockedIds
+            : null;
         const [cat, owned, viewerOwned, shelf] = await Promise.all([
           listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
           listUserMedals(clients, peerUserId).catch(() => []),
-          listUserMedals(clients, viewerUserId).catch(() => []),
+          viewerFromStore
+            ? Promise.resolve(null)
+            : listUserMedals(clients, viewerUserId).catch(() => []),
           listUserGameShelf(clients, peerUserId, 24).catch(
             () => [] as UserGameShelfItem[],
           ),
@@ -151,7 +160,10 @@ export default function FriendProfileScreen({
         if (cancelled) return;
         setCatalog(cat);
         setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
-        setViewerUnlockedIds(new Set(viewerOwned.map((m) => m.medal_id)));
+        setViewerUnlockedIds(
+          viewerFromStore ??
+            new Set((viewerOwned ?? []).map((m) => m.medal_id)),
+        );
         setShelfGames(shelf);
       } catch (err) {
         if (!cancelled) {

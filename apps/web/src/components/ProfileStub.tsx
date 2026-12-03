@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   MedalsShowcase,
   SYSTEM_MEDALS_SEED,
   VxProfileHeader,
-  listUserMedals,
   signOut,
   updateProfileStatus,
   uploadAvatar,
@@ -28,7 +27,6 @@ export default function ProfileStub({ session, onSessionChange }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [localProfile, setLocalProfile] = useState(profile);
-  const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
   const fileRef = useRef<HTMLInputElement>(null);
   const clients = getAppwrite();
 
@@ -44,27 +42,10 @@ export default function ProfileStub({ session, onSessionChange }: Props) {
     },
   });
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      if (!clients) return;
-      try {
-        const owned = await listUserMedals(clients, user.$id);
-        if (!cancelled) setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
-      } catch {
-        // offline
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [clients, user.$id, localProfile?.vx_score]);
-
-  const showcaseUnlocked = useMemo(() => {
-    const merged = new Set(unlockedIds);
-    for (const id of medals.unlockedIds) merged.add(id);
-    return merged;
-  }, [unlockedIds, medals.unlockedIds]);
+  const showcaseUnlocked = useMemo(
+    () => new Set(medals.unlockedIds),
+    [medals.unlockedIds],
+  );
 
   async function handleSignOut() {
     if (!clients) return;

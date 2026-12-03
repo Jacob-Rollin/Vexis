@@ -15,6 +15,8 @@ import {
   getSession,
   listDirectMessages,
   listFriends,
+  isRealtimePollFallback,
+  patchFriendsCacheFromProfileDoc,
   requestMedalAward,
   resolveAvatarSrc,
   resolvePresence,
@@ -88,15 +90,28 @@ export default function FriendsChatView() {
           setLoadState("ready");
           return;
         }
-        const loadFriends = async () => {
-          const rows = await listFriends(clients, auth.user.$id);
+        const loadFriends = async (opts?: { force?: boolean }) => {
+          const rows = await listFriends(clients, auth.user.$id, opts);
           if (cancelled) return;
           setFriends(rows.filter((r) => r.friendship.status === "accepted"));
         };
         await loadFriends();
         if (cancelled) return;
         setLoadState("ready");
-        unsubProfiles = subscribeProfiles(clients, () => {
+        unsubProfiles = subscribeProfiles(clients, (event) => {
+          if (isRealtimePollFallback(event)) {
+            void loadFriends();
+            return;
+          }
+          const patched = patchFriendsCacheFromProfileDoc(event.payload);
+          if (patched) {
+            if (!cancelled) {
+              setFriends(
+                patched.filter((r) => r.friendship.status === "accepted"),
+              );
+            }
+            return;
+          }
           void loadFriends();
         });
       } catch (err) {

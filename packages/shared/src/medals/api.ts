@@ -81,16 +81,64 @@ export async function listMedalsCatalog(
   return [...SYSTEM_MEDALS_SEED];
 }
 
+const USER_MEDALS_TTL_MS = 60_000;
+const userMedalsMem = new Map<
+  string,
+  { at: number; data: UserMedal[]; inflight?: Promise<UserMedal[]> }
+>();
+
+/** Drop cached `user_medals` for a player (after award / force refresh). */
+export function invalidateUserMedalsCache(userId?: string): void {
+  if (!userId) {
+    userMedalsMem.clear();
+    return;
+  }
+  userMedalsMem.delete(userId);
+}
+
 export async function listUserMedals(
   clients: AppwriteClients,
   userId: string,
+  opts?: { force?: boolean },
 ): Promise<UserMedal[]> {
-  const list = await clients.databases.listDocuments(
-    clients.databaseId,
-    APPWRITE_COLLECTIONS.user_medals,
-    [Query.equal("user_id", userId), Query.limit(100)],
-  );
-  return list.documents.map(mapUserMedal);
+  if (!userId) return [];
+  const hit = userMedalsMem.get(userId);
+  if (!opts?.force) {
+    if (hit && !hit.inflight && Date.now() - hit.at < USER_MEDALS_TTL_MS) {
+      return hit.data;
+    }
+    if (hit?.inflight) return hit.inflight;
+  }
+
+  const request = clients.databases
+    .listDocuments(
+      clients.databaseId,
+      APPWRITE_COLLECTIONS.user_medals,
+      [Query.equal("user_id", userId), Query.limit(100)],
+    )
+    .then((list) => {
+      const data = list.documents.map(mapUserMedal);
+      userMedalsMem.set(userId, { at: Date.now(), data });
+      return data;
+    })
+    .catch((err) => {
+      const cur = userMedalsMem.get(userId);
+      if (cur?.inflight === request) {
+        if (cur.data.length) {
+          userMedalsMem.set(userId, { at: cur.at, data: cur.data });
+        } else {
+          userMedalsMem.delete(userId);
+        }
+      }
+      throw err;
+    });
+
+  userMedalsMem.set(userId, {
+    at: hit?.at ?? 0,
+    data: hit?.data ?? [],
+    inflight: request,
+  });
+  return request;
 }
 
 export type AwardMedalResult = {

@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatSocialError,
   getSession,
+  isRealtimePollFallback,
   listDirectMessages,
   listFriends,
   listInboxMessages,
+  patchFriendsCacheFromProfileDoc,
   playUiSfx,
   sendDirectMessage,
   sendSessionInvite,
@@ -166,6 +168,23 @@ export default function GameOverlayApp() {
     };
   }, []);
 
+  const mapAcceptedFriends = useCallback(
+    (
+      rows: Awaited<ReturnType<typeof listFriends>>,
+    ): FriendRow[] =>
+      rows
+        .filter((r) => r.friendship.status === "accepted")
+        .map((r) => ({
+          userId: r.peerUserId,
+          label:
+            r.peer?.display_name ||
+            r.peer?.username ||
+            r.peerUserId.slice(0, 8),
+          status: r.peer?.status || "offline",
+        })),
+    [],
+  );
+
   const loadFriends = useCallback(async () => {
     const clients = getAppwrite();
     if (!clients || !session) {
@@ -174,21 +193,11 @@ export default function GameOverlayApp() {
     }
     try {
       const rows = await listFriends(clients, session.user.$id);
-      const accepted = rows.filter((r) => r.friendship.status === "accepted");
-      setFriends(
-        accepted.map((r) => ({
-          userId: r.peerUserId,
-          label:
-            r.peer?.display_name ||
-            r.peer?.username ||
-            r.peerUserId.slice(0, 8),
-          status: r.peer?.status || "offline",
-        })),
-      );
+      setFriends(mapAcceptedFriends(rows));
     } catch {
       setFriends([]);
     }
-  }, [session]);
+  }, [mapAcceptedFriends, session]);
 
   const loadInbox = useCallback(async () => {
     const clients = getAppwrite();
@@ -262,7 +271,16 @@ export default function GameOverlayApp() {
     }
     const clients = getAppwrite();
     if (!clients || !session) return;
-    const unsubProfiles = subscribeProfiles(clients, () => {
+    const unsubProfiles = subscribeProfiles(clients, (event) => {
+      if (isRealtimePollFallback(event)) {
+        void loadFriends();
+        return;
+      }
+      const patched = patchFriendsCacheFromProfileDoc(event.payload);
+      if (patched) {
+        setFriends(mapAcceptedFriends(patched));
+        return;
+      }
       void loadFriends();
     });
     const unsubMessages =
@@ -283,7 +301,7 @@ export default function GameOverlayApp() {
       unsubProfiles();
       unsubMessages?.();
     };
-  }, [view, session, loadFriends, loadInbox, dmPeer]);
+  }, [view, session, loadFriends, loadInbox, dmPeer, mapAcceptedFriends]);
 
   const menuItems = buildMenuItems(state);
   const sortedFriends = useMemo(() => {

@@ -5,6 +5,14 @@ import {
   dualPartyPermissions,
   formatSocialError,
 } from "./socialError";
+import {
+  friendsCacheFresh,
+  getCachedFriends,
+  getFriendsInflight,
+  invalidateFriendsCache,
+  setFriendsCache,
+  setFriendsInflight,
+} from "./friendsStore";
 import type {
   Friendship,
   FriendshipStatus,
@@ -34,6 +42,16 @@ import {
 } from "../netplay";
 
 export { dualPartyPermissions, formatSocialError } from "./socialError";
+export {
+  FRIENDS_CACHE_TTL_MS,
+  getCachedFriends,
+  getFriendsSnapshot,
+  invalidateFriendsCache,
+  patchFriendsCacheFromProfileDoc,
+  subscribeFriendsCache,
+  friendsCacheFresh,
+} from "./friendsStore";
+export type { FriendsSnapshot } from "./friendsStore";
 
 function socialThrow(err: unknown, fallback: string): never {
   throw new Error(formatSocialError(err, fallback));
@@ -468,6 +486,20 @@ const PROFILE_LEADERBOARD_SELECT = [
   "sync_level",
 ] as const;
 
+/** Friends rail / chat presence — omit bio, banner, pinned medals, RA fields. */
+const PROFILE_FRIENDS_SELECT = [
+  "user_id",
+  "username",
+  "display_name",
+  "avatar_url",
+  "status",
+  "current_game_title",
+  "current_console",
+  "vx_score",
+  "sync_level",
+  "avatar_frame",
+] as const;
+
 export async function listProfilesByIds(
   clients: AppwriteClients,
   userIds: string[],
@@ -484,7 +516,11 @@ export async function listProfilesByIds(
       const list = await clients.databases.listDocuments(
         clients.databaseId,
         APPWRITE_COLLECTIONS.profiles,
-        [Query.equal("$id", chunk), Query.limit(50)],
+        [
+          Query.equal("$id", chunk),
+          Query.select([...PROFILE_FRIENDS_SELECT]),
+          Query.limit(50),
+        ],
       );
       for (const doc of list.documents) {
         const mapped = mapProfile(doc);
@@ -493,7 +529,22 @@ export async function listProfilesByIds(
         if (mapped.user_id) seen.add(mapped.user_id);
       }
     } catch {
-      // Fall through to user_id for this chunk.
+      // Select / index may be missing — full docs for this chunk.
+      try {
+        const list = await clients.databases.listDocuments(
+          clients.databaseId,
+          APPWRITE_COLLECTIONS.profiles,
+          [Query.equal("$id", chunk), Query.limit(50)],
+        );
+        for (const doc of list.documents) {
+          const mapped = mapProfile(doc);
+          results.push(mapped);
+          seen.add(mapped.id);
+          if (mapped.user_id) seen.add(mapped.user_id);
+        }
+      } catch {
+        // Fall through to user_id for this chunk.
+      }
     }
     const missing = chunk.filter((id) => !seen.has(id));
     if (missing.length === 0) continue;
@@ -501,7 +552,11 @@ export async function listProfilesByIds(
       const list = await clients.databases.listDocuments(
         clients.databaseId,
         APPWRITE_COLLECTIONS.profiles,
-        [Query.equal("user_id", missing), Query.limit(50)],
+        [
+          Query.equal("user_id", missing),
+          Query.select([...PROFILE_FRIENDS_SELECT]),
+          Query.limit(50),
+        ],
       );
       for (const doc of list.documents) {
         const mapped = mapProfile(doc);
@@ -511,7 +566,22 @@ export async function listProfilesByIds(
         if (mapped.user_id) seen.add(mapped.user_id);
       }
     } catch {
-      // Missing collection / perms — skip chunk.
+      try {
+        const list = await clients.databases.listDocuments(
+          clients.databaseId,
+          APPWRITE_COLLECTIONS.profiles,
+          [Query.equal("user_id", missing), Query.limit(50)],
+        );
+        for (const doc of list.documents) {
+          const mapped = mapProfile(doc);
+          if (seen.has(mapped.id)) continue;
+          results.push(mapped);
+          seen.add(mapped.id);
+          if (mapped.user_id) seen.add(mapped.user_id);
+        }
+      } catch {
+        // Missing collection / perms — skip chunk.
+      }
     }
   }
   return results;
@@ -768,8 +838,12 @@ export type FriendRow = {
   peerUserId: string;
 };
 
-/** Accepted + pending friendships for the current Auth user, with peer profiles. */
-export async function listFriends(
+export type ListFriendsOptions = {
+  /** Bypass TTL / in-flight cache (after send / accept / cancel). */
+  force?: boolean;
+};
+
+async function fetchFriendsUncached(
   clients: AppwriteClients,
   userId: string,
 ): Promise<FriendRow[]> {
@@ -833,6 +907,33 @@ export async function listFriends(
   });
 }
 
+/**
+ * Accepted + pending friendships for the current Auth user, with peer profiles.
+ * Shares a 60s in-memory TTL + in-flight promise across rail / chat / bell /
+ * overlay so remounts and stacked callers do not multiply DatabasesReads.
+ */
+export async function listFriends(
+  clients: AppwriteClients,
+  userId: string,
+  opts?: ListFriendsOptions,
+): Promise<FriendRow[]> {
+  if (!opts?.force) {
+    if (friendsCacheFresh(userId)) {
+      return getCachedFriends(userId) ?? [];
+    }
+    const pending = getFriendsInflight(userId);
+    if (pending) return pending;
+  }
+
+  const request = fetchFriendsUncached(clients, userId)
+    .then((rows) => setFriendsCache(userId, rows))
+    .finally(() => {
+      setFriendsInflight(userId, null);
+    });
+  setFriendsInflight(userId, request);
+  return request;
+}
+
 /** Existing friendship between two users (either direction), if any. */
 async function findFriendshipBetween(
   clients: AppwriteClients,
@@ -885,6 +986,7 @@ export async function sendFriendRequest(
     }
     // pending — heal dual-party ACL (legacy creator-only docs) then reuse.
     await ensureFriendshipPermissions(clients, existing);
+    invalidateFriendsCache(requesterId);
     return existing;
   }
 
@@ -900,6 +1002,7 @@ export async function sendFriendRequest(
       },
       dualPartyPermissions(requesterId, peer.id),
     );
+    invalidateFriendsCache(requesterId);
     return mapFriendship(doc);
   } catch (err) {
     socialThrow(err, "Could not send friend request.");
@@ -933,6 +1036,8 @@ export async function respondToFriendRequest(
       friendshipId,
       { status },
     );
+    invalidateFriendsCache(friendship.addressee_id);
+    invalidateFriendsCache(friendship.requester_id);
     return mapFriendship(doc);
   } catch (err) {
     socialThrow(
@@ -971,6 +1076,8 @@ export async function cancelFriendRequest(
       APPWRITE_COLLECTIONS.friendships,
       friendshipId,
     );
+    invalidateFriendsCache(requesterId);
+    invalidateFriendsCache(friendship.addressee_id);
   } catch (err) {
     socialThrow(err, "Could not cancel friend request.");
   }
@@ -1006,6 +1113,8 @@ export async function removeFriendship(
       APPWRITE_COLLECTIONS.friendships,
       friendshipId,
     );
+    invalidateFriendsCache(friendship.requester_id);
+    invalidateFriendsCache(friendship.addressee_id);
   } catch (err) {
     socialThrow(err, "Could not remove friend.");
   }
