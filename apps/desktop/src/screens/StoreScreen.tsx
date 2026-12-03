@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_GAME_METADATA_WORKER_ORIGIN } from "@retro-gaming/shared";
 
 type LocalGame = {
@@ -71,6 +71,12 @@ type InstallProgress = {
   message: string;
 };
 
+type InstallToast = {
+  id: string;
+  title: string;
+  message: string;
+};
+
 type ConsoleFilter = "all" | "nes" | "gbc" | "gba";
 
 type Props = {
@@ -122,6 +128,31 @@ function canOneClick(entry: StoreCatalogEntry): boolean {
   );
 }
 
+/** Prefer Library cover (same scrape path) once installed; else catalog art. */
+function resolveCoverUrl(
+  entry: StoreCatalogEntry,
+  installed: LocalGame | null,
+): string | null {
+  return (
+    installed?.coverRemoteUrl ||
+    installed?.coverArtUrl ||
+    entry.coverUrl ||
+    null
+  );
+}
+
+function progressWidth(p: InstallProgress | null): number {
+  if (!p) return 8;
+  if (p.phase === "ready") return 100;
+  if (p.phase === "extracting" || p.phase === "registering") {
+    return Math.max(88, p.percent ?? 90);
+  }
+  if (typeof p.percent === "number" && Number.isFinite(p.percent)) {
+    return Math.max(4, Math.min(99, p.percent));
+  }
+  return 12;
+}
+
 async function loadCatalog(): Promise<StoreCatalog> {
   const origins = [
     DEFAULT_GAME_METADATA_WORKER_ORIGIN,
@@ -164,6 +195,8 @@ export default function StoreScreen({
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [progress, setProgress] = useState<InstallProgress | null>(null);
+  const [toast, setToast] = useState<InstallToast | null>(null);
+  const toastTimer = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -199,6 +232,25 @@ export default function StoreScreen({
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current != null) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  function showInstalledToast(title: string) {
+    if (toastTimer.current != null) window.clearTimeout(toastTimer.current);
+    setToast({
+      id: `store-installed-${Date.now()}`,
+      title,
+      message: "Installed — now in Library",
+    });
+    toastTimer.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimer.current = null;
+    }, 3200);
+  }
+
   const phase1 = useMemo(
     () =>
       (catalog?.games ?? []).filter(
@@ -225,6 +277,9 @@ export default function StoreScreen({
   const featuredInstalled = featured
     ? matchInstalled(featured, games)
     : null;
+  const featuredCover = featured
+    ? resolveCoverUrl(featured, featuredInstalled)
+    : null;
 
   async function handlePrimary(entry: StoreCatalogEntry) {
     const installed = matchInstalled(entry, games);
@@ -236,6 +291,7 @@ export default function StoreScreen({
     // Always go through store:install-game. Browser opens only when main
     // returns itchOnly (no allowlisted downloadable asset).
     setInstallingId(entry.id);
+    setFocusedId(entry.id);
     setProgress({
       catalogId: entry.id,
       phase: "downloading",
@@ -252,13 +308,20 @@ export default function StoreScreen({
       }
       if (result.ok) {
         onGamesChange(result.games);
-        onHint?.(result.message);
+        onHint?.(`${entry.title} installed`);
         setProgress({
           catalogId: entry.id,
           phase: "ready",
           percent: 100,
-          message: result.message,
+          message: `${entry.title} installed`,
         });
+        showInstalledToast(entry.title);
+        // Keep the 100% bar visible briefly, then clear.
+        window.setTimeout(() => {
+          setProgress((cur) =>
+            cur?.catalogId === entry.id && cur.phase === "ready" ? null : cur,
+          );
+        }, 1600);
       } else if (result.itchOnly) {
         const url = result.itchUrl || entry.itchUrl || entry.projectUrl;
         if (url) {
@@ -285,6 +348,15 @@ export default function StoreScreen({
 
   const heroProgress =
     featured && progress?.catalogId === featured.id ? progress : null;
+  const heroInstalling = featured != null && installingId === featured.id;
+  const heroShowProgress =
+    heroProgress != null &&
+    (heroInstalling ||
+      heroProgress.phase === "ready" ||
+      heroProgress.phase === "error" ||
+      heroProgress.phase === "downloading" ||
+      heroProgress.phase === "extracting" ||
+      heroProgress.phase === "registering");
 
   return (
     <div className="store-bpm screen-pad animate-fade-up">
@@ -343,19 +415,23 @@ export default function StoreScreen({
                       </button>
                     </p>
                   ) : null}
-                  {heroProgress &&
-                  heroProgress.phase !== "ready" &&
-                  heroProgress.phase !== "error" ? (
+                  {heroShowProgress && heroProgress ? (
                     <div className="store-progress" aria-live="polite">
                       <div className="store-progress-bar">
                         <span
                           style={{
-                            width: `${Math.max(4, heroProgress.percent ?? 8)}%`,
+                            width: `${progressWidth(heroProgress)}%`,
                           }}
                         />
                       </div>
                       <p className="store-progress-label">
-                        {heroProgress.message}
+                        {heroProgress.phase === "ready"
+                          ? `${featured.title} installed`
+                          : heroProgress.percent != null
+                            ? `${heroProgress.message}`.includes("%")
+                              ? heroProgress.message
+                              : `${heroProgress.message} ${heroProgress.percent}%`
+                            : heroProgress.message}
                       </p>
                     </div>
                   ) : null}
@@ -371,7 +447,9 @@ export default function StoreScreen({
                         ? "Launch"
                         : canOneClick(featured)
                           ? installingId === featured.id
-                            ? "Installing…"
+                            ? heroProgress?.percent != null
+                              ? `Installing ${heroProgress.percent}%`
+                              : "Installing…"
                             : "Install"
                           : "Get on itch"}
                     </button>
@@ -386,13 +464,30 @@ export default function StoreScreen({
                   ) : null}
                 </div>
                 <div className="store-hero-art" aria-hidden>
-                  {featured.coverUrl ? (
-                    <img src={featured.coverUrl} alt="" />
+                  {featuredCover ? (
+                    <img src={featuredCover} alt="" />
                   ) : (
                     <span className="store-hero-fallback">
                       {consoleLabel(featured.console)}
                     </span>
                   )}
+                  {heroShowProgress &&
+                  heroProgress &&
+                  heroProgress.phase !== "ready" &&
+                  heroProgress.phase !== "error" ? (
+                    <div className="store-hero-art-progress">
+                      <div className="store-progress-bar">
+                        <span
+                          style={{ width: `${progressWidth(heroProgress)}%` }}
+                        />
+                      </div>
+                      <span>
+                        {heroProgress.percent != null
+                          ? `${heroProgress.percent}%`
+                          : "…"}
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
               </section>
             ) : null}
@@ -425,6 +520,14 @@ export default function StoreScreen({
                 const installing = installingId === entry.id;
                 const cardProgress =
                   progress?.catalogId === entry.id ? progress : null;
+                const cover = resolveCoverUrl(entry, installed);
+                const showCardProgress =
+                  cardProgress != null &&
+                  (installing ||
+                    cardProgress.phase === "ready" ||
+                    cardProgress.phase === "downloading" ||
+                    cardProgress.phase === "extracting" ||
+                    cardProgress.phase === "registering");
                 return (
                   <div key={entry.id} className="library-card-cell">
                     <button
@@ -439,8 +542,8 @@ export default function StoreScreen({
                       disabled={busy || installing}
                     >
                       <span className="library-card-art" aria-hidden>
-                        {entry.coverUrl ? (
-                          <img src={entry.coverUrl} alt="" />
+                        {cover ? (
+                          <img src={cover} alt="" />
                         ) : (
                           <span className="library-card-fallback">
                             {entry.romFilename.split(".").pop()?.toUpperCase()}
@@ -448,16 +551,31 @@ export default function StoreScreen({
                         )}
                         <span
                           className={`library-card-badge store-card-badge ${
-                            installed ? "is-installed" : "is-free"
+                            installed || cardProgress?.phase === "ready"
+                              ? "is-installed"
+                              : "is-free"
                           }`}
                         >
-                          {installed ? "Installed" : "Free"}
+                          {installed || cardProgress?.phase === "ready"
+                            ? "Installed"
+                            : "Free"}
                         </span>
-                        {installing && cardProgress ? (
-                          <span className="store-card-progress">
-                            {cardProgress.percent != null
-                              ? `${cardProgress.percent}%`
-                              : "…"}
+                        {showCardProgress && cardProgress ? (
+                          <span className="store-card-progress-overlay">
+                            <span className="store-card-progress-bar">
+                              <span
+                                style={{
+                                  width: `${progressWidth(cardProgress)}%`,
+                                }}
+                              />
+                            </span>
+                            <span className="store-card-progress">
+                              {cardProgress.phase === "ready"
+                                ? "Done"
+                                : cardProgress.percent != null
+                                  ? `${cardProgress.percent}%`
+                                  : "…"}
+                            </span>
                           </span>
                         ) : null}
                       </span>
@@ -467,9 +585,13 @@ export default function StoreScreen({
                           {consoleLabel(entry.console)} ·{" "}
                           {installed
                             ? "Launch"
-                            : canOneClick(entry)
-                              ? "Install"
-                              : "itch"}
+                            : installing
+                              ? cardProgress?.percent != null
+                                ? `${cardProgress.percent}%`
+                                : "Installing…"
+                              : canOneClick(entry)
+                                ? "Install"
+                                : "itch"}
                         </span>
                       </span>
                     </button>
@@ -480,6 +602,14 @@ export default function StoreScreen({
           </>
         )}
       </div>
+
+      {toast ? (
+        <div className="store-install-toast" role="status" aria-live="polite">
+          <p className="store-install-toast-kicker">Installed</p>
+          <p className="store-install-toast-title">{toast.title}</p>
+          <p className="store-install-toast-body">{toast.message}</p>
+        </div>
+      ) : null}
     </div>
   );
 }
