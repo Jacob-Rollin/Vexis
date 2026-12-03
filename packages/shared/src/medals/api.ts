@@ -45,6 +45,31 @@ function mapCatalog(doc: Models.Document): MedalCatalogEntry {
   };
 }
 
+/** Map Function / document medal payload — RA ids are always game unlocks. */
+export function mapMedalPayload(
+  raw: Record<string, unknown>,
+  fallbackId = "",
+): MedalCatalogEntry {
+  const id = String(raw.id ?? fallbackId);
+  const unlockRaw = String(raw.unlock_type ?? "");
+  const unlock_type: MedalUnlockType =
+    unlockRaw === "game" || /^ra-\d+$/.test(id) ? "game" : "system";
+  return {
+    id,
+    unlock_type,
+    game_id:
+      raw.game_id === null || raw.game_id === undefined
+        ? null
+        : String(raw.game_id),
+    title: String(raw.title ?? ""),
+    description: String(raw.description ?? ""),
+    tier: (raw.tier as MedalTier) || "standard",
+    vx_value: Number(raw.vx_value ?? 0),
+    icon_name: String(raw.icon_name ?? (unlock_type === "game" ? "ra" : "medal")),
+    is_secret: Boolean(raw.is_secret),
+  };
+}
+
 function mapUserMedal(doc: Models.Document): UserMedal {
   const d = doc as UserMedalDoc;
   return {
@@ -68,7 +93,6 @@ export async function listMedalsCatalog(
     const cached = readCachedMedalsCatalog(MEDALS_CATALOG_CACHE_VERSION);
     if (cached?.length) return cached;
   }
-
   const fromWorker = await fetchMedalsCatalogSnapshot().catch(() => null);
   if (fromWorker && fromWorker.length > 0) {
     writeCachedMedalsCatalog(fromWorker, MEDALS_CATALOG_CACHE_VERSION);
@@ -210,17 +234,7 @@ function parseExecutionPayload(raw: string): AwardMedalResult {
       alreadyHad: Boolean(data.alreadyHad),
       medalId: String(data.medalId ?? medalRaw?.id ?? ""),
       medal: medalRaw
-        ? {
-            id: String(medalRaw.id),
-            unlock_type: "system",
-            game_id: null,
-            title: String(medalRaw.title ?? ""),
-            description: String(medalRaw.description ?? ""),
-            tier: (medalRaw.tier as MedalTier) || "standard",
-            vx_value: Number(medalRaw.vx_value ?? 0),
-            icon_name: String(medalRaw.icon_name ?? "medal"),
-            is_secret: Boolean(medalRaw.is_secret),
-          }
+        ? mapMedalPayload(medalRaw, String(data.medalId ?? ""))
         : medalById(String(data.medalId ?? "")) ?? null,
       vx_score: Number(data.vx_score ?? 0),
       sync_level: Number(data.sync_level ?? 1),
@@ -230,32 +244,10 @@ function parseExecutionPayload(raw: string): AwardMedalResult {
             alreadyHad: Boolean(pioneerRaw.alreadyHad),
             medalId: String(pioneerRaw.medalId ?? "sys_vexis_pioneer"),
             medal: pioneerRaw.medal
-              ? {
-                  id: String((pioneerRaw.medal as Record<string, unknown>).id),
-                  unlock_type: "system",
-                  game_id: null,
-                  title: String(
-                    (pioneerRaw.medal as Record<string, unknown>).title ?? "",
-                  ),
-                  description: String(
-                    (pioneerRaw.medal as Record<string, unknown>).description ??
-                      "",
-                  ),
-                  tier:
-                    ((pioneerRaw.medal as Record<string, unknown>)
-                      .tier as MedalTier) || "apex",
-                  vx_value: Number(
-                    (pioneerRaw.medal as Record<string, unknown>).vx_value ??
-                      250,
-                  ),
-                  icon_name: String(
-                    (pioneerRaw.medal as Record<string, unknown>).icon_name ??
-                      "pioneer",
-                  ),
-                  is_secret: Boolean(
-                    (pioneerRaw.medal as Record<string, unknown>).is_secret,
-                  ),
-                }
+              ? mapMedalPayload(
+                  pioneerRaw.medal as Record<string, unknown>,
+                  "sys_vexis_pioneer",
+                )
               : medalById("sys_vexis_pioneer") ?? null,
             vx_score:
               pioneerRaw.vx_score !== undefined

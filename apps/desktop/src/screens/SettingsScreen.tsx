@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
 import {
+  AMBIENT_PAD_PACKS,
   UI_SFX_PACKS,
   playUiSfx,
+  readLocalAmbientPadPack,
   readLocalUiSfxPack,
+  setAmbientPadPack,
   setUiSfxMuted,
   setUiSfxPack,
   setUiVolume,
   uiSfxPackUnlocked,
+  writeLocalAmbientPadPack,
   writeLocalUiSfxPack,
+  type AmbientPadPackId,
   type AuthSession,
   type UiSfxPackId,
 } from "@retro-gaming/shared";
@@ -115,6 +120,7 @@ type DesktopSettings = {
   muteBootSound: boolean;
   uiVolume: number;
   uiSfxPack?: UiSfxPackId;
+  ambientPadPack?: AmbientPadPackId;
   vexisOwnsGuide: boolean;
 };
 
@@ -126,7 +132,8 @@ type DetectedEmulator = {
 
 type Category =
   | "account"
-  | "display"
+  | "general"
+  | "audio"
   | "emulator"
   | "library"
   | "controllers"
@@ -152,7 +159,8 @@ type Props = {
 
 const CATEGORIES: { id: Category; label: string }[] = [
   { id: "account", label: "Account" },
-  { id: "display", label: "Display" },
+  { id: "general", label: "General" },
+  { id: "audio", label: "Audio" },
   { id: "emulator", label: "Emulator" },
   { id: "library", label: "Library" },
   { id: "controllers", label: "Controllers" },
@@ -186,6 +194,9 @@ export default function SettingsScreen({
   const [sfxPack, setSfxPack] = useState<UiSfxPackId>(() =>
     readLocalUiSfxPack(session.user.$id),
   );
+  const [ambientPack, setAmbientPack] = useState<AmbientPadPackId>(() =>
+    readLocalAmbientPadPack(session.user.$id),
+  );
   const syncLevel = session.profile?.sync_level ?? 1;
 
   useEffect(() => {
@@ -198,6 +209,12 @@ export default function SettingsScreen({
           : readLocalUiSfxPack(session.user.$id);
       setSfxPack(pack);
       setUiSfxPack(pack);
+      const amb =
+        s && typeof (s as DesktopSettings).ambientPadPack === "string"
+          ? ((s as DesktopSettings).ambientPadPack as AmbientPadPackId)
+          : readLocalAmbientPadPack(session.user.$id);
+      setAmbientPack(amb);
+      setAmbientPadPack(amb);
     });
     void window.retroConsole?.emulator?.detect().then(setDetected);
     setCategory(initialCategory);
@@ -406,9 +423,9 @@ export default function SettingsScreen({
                   ) : null}
                 </div>
               </section>
-            ) : category === "display" ? (
+            ) : category === "general" ? (
               <section className="settings-block">
-                <h2>Display</h2>
+                <h2>General</h2>
                 <label
                   className="settings-toggle"
                   data-console-focus="settings-fullscreen-launch"
@@ -423,8 +440,45 @@ export default function SettingsScreen({
                   />
                   <span>Fullscreen on launch</span>
                 </label>
+                <p className="mt-2 text-xs text-console-dim">
+                  Default is on for a console-style experience. B / Circle and Esc
+                  are Back within the UI only — they never leave fullscreen.
+                  Use this screen (or F11 on keyboard) if you need windowed.
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    className="console-cta"
+                    data-console-focus="settings-toggle-fullscreen"
+                    onClick={onToggleFullscreen}
+                  >
+                    {fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                  </button>
+                  <span className="font-mono text-xs text-console-dim">
+                    Now: {fullscreen ? "Fullscreen" : "Windowed"}
+                  </span>
+                </div>
+                <label className="console-field mt-6">
+                  <span>UI zoom ({Math.round(settings.zoomFactor * 100)}%)</span>
+                  <input
+                    type="range"
+                    min={75}
+                    max={150}
+                    step={5}
+                    value={Math.round(settings.zoomFactor * 100)}
+                    disabled={busy}
+                    data-console-focus="settings-zoom"
+                    onChange={(e) =>
+                      void patch({ zoomFactor: Number(e.target.value) / 100 })
+                    }
+                  />
+                </label>
+              </section>
+            ) : category === "audio" ? (
+              <section className="settings-block">
+                <h2>Audio</h2>
                 <label
-                  className="settings-toggle mt-3"
+                  className="settings-toggle"
                   data-console-focus="settings-mute-ui"
                 >
                   <input
@@ -476,12 +530,53 @@ export default function SettingsScreen({
                   />
                 </label>
                 <p className="mt-2 text-xs text-console-dim">
-                  Default is on for a console-style experience. B / Circle and Esc
-                  are Back within the UI only — they never leave fullscreen.
-                  Use this screen (or F11 on keyboard) if you need windowed.
                   UI sounds cover boot hum/chime, navigation cues (D-pad, LB/RB,
                   A/B, Guide/modals), and the ambient menu pad. Also in Guide.
                 </p>
+                <div className="mt-5">
+                  <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
+                    Menu ambient
+                  </p>
+                  <ul className="settings-sfx-packs">
+                    {AMBIENT_PAD_PACKS.map((pack) => {
+                      const active = ambientPack === pack.id;
+                      return (
+                        <li key={pack.id}>
+                          <button
+                            type="button"
+                            className={`settings-sfx-pack${active ? " is-active" : ""}`}
+                            data-console-focus={`settings-ambient-${pack.id}`}
+                            disabled={busy}
+                            onClick={() => {
+                              setAmbientPack(pack.id);
+                              setAmbientPadPack(pack.id, { preview: true });
+                              writeLocalAmbientPadPack(
+                                pack.id,
+                                session.user.$id,
+                              );
+                              void patch({
+                                ambientPadPack: pack.id,
+                              } as Partial<DesktopSettings>);
+                              playUiSfx("confirm");
+                              setNotice(`Ambient · ${pack.label}`);
+                            }}
+                          >
+                            <span className="settings-sfx-pack-label">
+                              {pack.label}
+                            </span>
+                            <span className="settings-sfx-pack-meta">
+                              {active
+                                ? pack.id === "off"
+                                  ? "Selected · silent"
+                                  : "Selected · previewing"
+                                : pack.description}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
                 <div className="mt-5">
                   <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
                     UI SFX pack
@@ -508,7 +603,9 @@ export default function SettingsScreen({
                               setSfxPack(pack.id);
                               setUiSfxPack(pack.id);
                               writeLocalUiSfxPack(pack.id, session.user.$id);
-                              void patch({ uiSfxPack: pack.id } as Partial<DesktopSettings>);
+                              void patch({
+                                uiSfxPack: pack.id,
+                              } as Partial<DesktopSettings>);
                               playUiSfx("confirm");
                               setNotice(null);
                             }}
@@ -529,34 +626,6 @@ export default function SettingsScreen({
                     })}
                   </ul>
                 </div>
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    className="console-cta"
-                    data-console-focus="settings-toggle-fullscreen"
-                    onClick={onToggleFullscreen}
-                  >
-                    {fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                  </button>
-                  <span className="font-mono text-xs text-console-dim">
-                    Now: {fullscreen ? "Fullscreen" : "Windowed"}
-                  </span>
-                </div>
-                <label className="console-field mt-6">
-                  <span>UI zoom ({Math.round(settings.zoomFactor * 100)}%)</span>
-                  <input
-                    type="range"
-                    min={75}
-                    max={150}
-                    step={5}
-                    value={Math.round(settings.zoomFactor * 100)}
-                    disabled={busy}
-                    data-console-focus="settings-zoom"
-                    onChange={(e) =>
-                      void patch({ zoomFactor: Number(e.target.value) / 100 })
-                    }
-                  />
-                </label>
               </section>
             ) : category === "emulator" ? (
               <section className="settings-block">
@@ -776,60 +845,14 @@ export default function SettingsScreen({
             ) : (
               <section className="settings-block">
                 <h2>Controllers</h2>
-                <label
-                  className="settings-toggle mb-4"
-                  data-console-focus="settings-owns-guide"
-                >
-                  <input
-                    type="checkbox"
-                    checked={settings.vexisOwnsGuide !== false}
-                    disabled={busy}
-                    onChange={(e) =>
-                      void patch({ vexisOwnsGuide: e.target.checked })
-                    }
-                  />
-                  <span>Vexis owns Guide</span>
-                </label>
-                <p className="mb-4 text-xs text-console-dim">
-                  Best-effort Steam-like claim: while Vexis is open / a session is
-                  active, Xbox Guide / PS is the primary open/close for System
-                  (shell) and the in-game overlay. Start+Select is the fallback
-                  when Guide is OS-swallowed. Y / △ opens the shell Menu on the
-                  current page (Library Sort still owns Y there). While this is
-                  on, Vexis turns off &quot;controller opens Game Bar&quot; and
-                  dismisses Game Bar if it still appears after Guide.
-                </p>
-                <div className="mb-4 rounded-lg border border-console-border bg-black/25 px-3 py-2.5 text-xs text-console-dim">
-                  <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-console-brand-bright">
-                    Living-room tips
-                  </p>
-                  <ul className="mt-2 list-disc space-y-1 pl-4">
-                    <li>
-                      Steam → disable &quot;Xbox button opens Big Picture&quot;
-                    </li>
-                    <li>
-                      Steam → disable overlay for Vexis (right-click Vexis →
-                      Properties → disable Steam Overlay)
-                    </li>
-                    <li>
-                      Game Bar controller shortcut is suppressed while Vexis owns
-                      Guide (restored on quit / when this toggle is off)
-                    </li>
-                    <li>
-                      In-game: Guide (primary) · Start+Select (fallback) ·
-                      Ctrl+Shift+G · F12 emergency exit (appendconfig; does not
-                      rewrite your retroarch.cfg)
-                    </li>
-                  </ul>
-                  <p className="mt-2">
-                    Residual OS limit: true exclusive Guide needs
-                    driver/Steam-Input level hooks. Vexis uses XInputGetStateEx +
-                    Game Bar nexus suppress + overlay focus + RA pause. If Guide
-                    is swallowed, Start+Select still opens the overlay leak-free
-                    on the game&apos;s display.
-                  </p>
-                </div>
-                <ControllersPanel compact />
+                <ControllersPanel
+                  compact
+                  vexisOwnsGuide={settings.vexisOwnsGuide !== false}
+                  guideBusy={busy}
+                  onOwnsGuideChange={(next) =>
+                    void patch({ vexisOwnsGuide: next })
+                  }
+                />
               </section>
             )}
 

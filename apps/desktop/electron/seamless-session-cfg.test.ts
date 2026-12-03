@@ -53,6 +53,7 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /menu_enable = "false"/);
     assert.match(body, /desktop_menu_enable = "false"/);
     assert.match(body, /menu_pause_libretro = "false"/);
+    assert.match(body, /menu_enable_widgets = "false"/);
   });
 
   it("scopes savefile/savestate dirs per Vexis user when provided", () => {
@@ -114,6 +115,11 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /cheevos_username = "Billy"/);
     assert.match(body, /cheevos_token = "tok\\"en"/);
     assert.match(body, /cheevos_hardcore_mode_enable = "true"/);
+    assert.match(body, /cheevos_start_active = "false"/);
+    assert.match(body, /cheevos_visibility_summary = "2"/);
+    assert.match(body, /cheevos_visibility_unlock = "false"/);
+    assert.match(body, /cheevos_visibility_mastery = "false"/);
+    assert.match(body, /cheevos_unlock_sound_enable = "false"/);
   });
 
   it("omits cheevos_* when credentials are absent", () => {

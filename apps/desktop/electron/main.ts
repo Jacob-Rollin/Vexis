@@ -39,7 +39,9 @@ import {
   enqueueMissingScrapes,
 } from "./scraper-queue";
 import {
+  armEmulatorQuit,
   getActiveEmulatorSession,
+  isEmulatorQuitting,
   isEmulatorRunning,
   joinNetplaySession,
   launchGame,
@@ -96,6 +98,7 @@ import {
 } from "./overlay-focus";
 import {
   pauseRetroArchForOverlay,
+  resetOverlayPauseState,
   resumeRetroArchAfterOverlay,
 } from "./retroarch-network-cmd";
 import {
@@ -517,6 +520,11 @@ async function failClosedGuideOpen(): Promise<void> {
   } catch {
     /* ignore */
   }
+  // Close/Quit in flight — never unpause/focus RA (revives the session).
+  if (isEmulatorQuitting() || !isEmulatorRunning()) {
+    resetOverlayPauseState();
+    return;
+  }
   await resumeRetroArchAfterOverlay();
   const pid = getActiveEmulatorSession()?.pid;
   if (pid) focusProcessWindows(pid);
@@ -534,6 +542,9 @@ function openInGameGuide(mode: "toggle" | "ensure" = "toggle"): void {
 async function openInGameGuideAsync(
   mode: "toggle" | "ensure",
 ): Promise<void> {
+  // First Close races Guide-steal reopen while kill is in flight — bail.
+  if (isEmulatorQuitting()) return;
+
   if (!isEmulatorRunning()) {
     requestOpenGuide();
     return;
@@ -597,8 +608,8 @@ async function openInGameGuideAsync(
 
     await pauseRetroArchForOverlay();
 
-    // Pause raced a dismiss / failed show mid-flight — never leave RA paused.
-    if (!gameOverlay?.isVisible()) {
+    // Pause raced Close/Quit or a dismiss — never leave RA paused / re-show.
+    if (isEmulatorQuitting() || !gameOverlay?.isVisible()) {
       await failClosedGuideOpen();
       return;
     }
@@ -606,7 +617,9 @@ async function openInGameGuideAsync(
     // Refine display placement async if cache was stale/missing.
     const priorBounds = cachedRaWindow?.bounds ?? null;
     const info = await refreshRaWindowCache();
-    if (!gameOverlay?.isVisible() || !info?.bounds) return;
+    if (isEmulatorQuitting() || !gameOverlay?.isVisible() || !info?.bounds) {
+      return;
+    }
     if (rectsEqual(priorBounds, info.bounds)) return;
     gameOverlay.show(currentOverlayState(), {
       gameWindowBounds: info.bounds,
@@ -627,6 +640,7 @@ function resumeInGameGuide(): void {
 function registerGuideShortcut(): void {
   if (guideShortcutRegistered) return;
   const ok = globalShortcut.register(GUIDE_EXIT.electronAccelerator, () => {
+    if (isEmulatorQuitting()) return;
     if (isEmulatorRunning()) {
       // Overlay over borderless RA — do not quit the session.
       openInGameGuide();
@@ -869,12 +883,20 @@ function registerIpc() {
   });
 
   ipcMain.handle("overlay:close-game", async () => {
-    gameOverlay?.hide();
+    // Arm BEFORE hide — onHidden otherwise resumes RA + focusProcessWindows,
+    // and Guide-steal reopen races the kill (first Close leaves RA alive).
+    armEmulatorQuit();
+    resetOverlayPauseState();
+    stopStealerWatchdog();
+    guideOwnership?.ignoreNextMinimize(4_000);
     overlaySession = null;
-    guideOwnership?.ignoreNextMinimize(2_000);
-    // Always hard-kill — soft hide/unpause alone leaves RetroArch running
-    // (sticky Now Playing + dead shell pad). quitActiveEmulator is a no-op
-    // when already tracked-dead.
+    try {
+      gameOverlay?.hide();
+    } catch {
+      /* ignore */
+    }
+    // Always hard-kill by PID + /IM retroarch.exe — even if tracking was lost.
+    // quitActiveEmulator emits exited so the shell clears Now Playing + pad.
     await quitActiveEmulator("quit");
     restoreVexisShell();
     return true;
@@ -942,9 +964,8 @@ function registerIpc() {
 
   ipcMain.handle("shell:quit-app", async () => {
     guideOwnership?.ignoreNextMinimize();
-    if (isEmulatorRunning()) {
-      await quitActiveEmulator("quit");
-    }
+    // Always attempt kill — isEmulatorRunning can be false while RA still lives.
+    await quitActiveEmulator("quit");
     app.quit();
     return true;
   });
@@ -1187,11 +1208,18 @@ app.whenReady().then(() => {
       // Safety-net pause only — openInGameGuideAsync owns stealer burst +
       // primary pause. Extra fightGuideStealers here used to double the
       // PowerShell storm (N64 lag). Coalesce would no-op anyway.
+      if (isEmulatorQuitting()) return;
       void pauseRetroArchForOverlay();
     },
     onHidden: () => {
       stopStealerWatchdog();
       void (async () => {
+        // Close game: do NOT unpause / focus RA — that races taskkill and can
+        // leave RetroArch alive after the first Guide Close.
+        if (isEmulatorQuitting() || !isEmulatorRunning()) {
+          resetOverlayPauseState();
+          return;
+        }
         const session = getActiveEmulatorSession();
         const raHwnd = cachedRaWindow?.hwnd ?? null;
         // Focus RA immediately so Windows does not flash the taskbar in the
@@ -1201,12 +1229,13 @@ app.whenReady().then(() => {
         }
         // Close residual Quick Menu + drive toward PLAYING.
         await resumeRetroArchAfterOverlay();
+        if (isEmulatorQuitting() || !isEmulatorRunning()) return;
         // Keep Steam BPM minimized — refocus RA (not shell) after minimize.
         dismissSteamBigPictureWindows({ refocusHwnd: raHwnd });
         // Short RA focus settle — avoid 5× PowerShell focusProcessWindows.
         for (const ms of [0, RESUME_FOCUS_DELAY_MS, 450] as const) {
           setTimeout(() => {
-            if (!isEmulatorRunning()) return;
+            if (isEmulatorQuitting() || !isEmulatorRunning()) return;
             const pid = getActiveEmulatorSession()?.pid;
             if (pid) focusProcessWindows(pid);
           }, ms);
@@ -1220,8 +1249,9 @@ app.whenReady().then(() => {
     // Soft reclaim — never AOT thrash on shell Guide (taskbar / dead pad).
     restoreShell: restoreVexisShellSoft,
     openGuide: requestOpenGuide,
-    isEmulatorRunning,
+    isEmulatorRunning: () => isEmulatorRunning() && !isEmulatorQuitting(),
     onGuideWhileEmulating: (reason) => {
+      if (isEmulatorQuitting()) return;
       // Overlay only — never restoreShell / open-guide on the main window.
       openInGameGuide(reason === "steal" ? "ensure" : "toggle");
     },

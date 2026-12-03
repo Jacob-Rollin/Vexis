@@ -15,12 +15,14 @@ import {
   isNetplayAllowlistedSystem,
   listFriends,
   playUiSfx,
+  readLocalAmbientPadPack,
   readLocalUiSfxPack,
   respondToFriendRequest,
   sanitizeNetplayNick,
   searchGamesLibrary,
   sendSessionInvite,
   setAmbientPadDucked,
+  setAmbientPadPack,
   setUiSfxMuted,
   setUiSfxPack,
   setUiVolume,
@@ -74,7 +76,9 @@ import ButtonPromptFooter, {
   type PromptScreen,
 } from "./components/ButtonPromptFooter";
 import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
-import MedalRuntime from "./components/MedalRuntime";
+import MedalRuntime, {
+  type MedalCelebrateOpts,
+} from "./components/MedalRuntime";
 import NowPlayingOverlay from "./components/NowPlayingOverlay";
 import OnScreenKeyboard, {
   isOskField,
@@ -160,7 +164,8 @@ type NowPlaying = {
 
 type SettingsCategory =
   | "account"
-  | "display"
+  | "general"
+  | "audio"
   | "emulator"
   | "library"
   | "controllers"
@@ -200,9 +205,17 @@ export default function ConsoleShell({
   const [nav, setNav] = useState<NavId>("home");
   const [games, setGames] = useState<LocalGame[]>([]);
   const [selected, setSelected] = useState<LocalGame | null>(null);
+  /** After Game Details B — restore pad focus to this Library tile (not Search). */
+  const [libraryLeaveOffFocusId, setLibraryLeaveOffFocusId] = useState<
+    string | null
+  >(null);
   /** Store catalog entry open in unified Game Details (pre- or post-install). */
   const [selectedStoreEntry, setSelectedStoreEntry] =
     useState<StoreCatalogEntry | null>(null);
+  /** After Store Details B — restore pad focus to this Store card. */
+  const [storeLeaveOffFocusId, setStoreLeaveOffFocusId] = useState<
+    string | null
+  >(null);
   const [storeFilterId, setStoreFilterId] =
     useState<StoreConsoleFilter>("all");
   const [storeQuickInstallNonce, setStoreQuickInstallNonce] = useState(0);
@@ -236,6 +249,12 @@ export default function ConsoleShell({
   const [systemOpen, setSystemOpen] = useState(false);
   /** Guide / Y left flyout (not a permanent rail). */
   const [guideMenuOpen, setGuideMenuOpen] = useState(false);
+  /** Pad land target when reopening Guide (e.g. B from Settings → Settings row). */
+  const [guideMenuFocusId, setGuideMenuFocusId] = useState<GuideMenuId | null>(
+    null,
+  );
+  /** Settings opened from Guide — B closes Settings only and restores Guide. */
+  const settingsFromGuideRef = useRef(false);
   /** Friends & Chat right panel (blur underneath). */
   /** @deprecated Prefer nav === "friends"; kept as alias for open state. */
   const [friendsPanelOpen, setFriendsPanelOpen] = useState(false);
@@ -246,9 +265,12 @@ export default function ConsoleShell({
     peer: null,
     chatFocused: false,
     focusId: null,
+    profileOpen: false,
   });
   const friendsPanelTabRef = useRef(friendsPanelTab);
   friendsPanelTabRef.current = friendsPanelTab;
+  const friendsLeaveOffRef = useRef(friendsLeaveOff);
+  friendsLeaveOffRef.current = friendsLeaveOff;
   const [friendsFocusCtx, setFriendsFocusCtx] =
     useState<FriendsFocusContext>("other");
   const [friendsOptionsKey, setFriendsOptionsKey] = useState(0);
@@ -297,7 +319,9 @@ export default function ConsoleShell({
   const [uiMuted, setUiMutedState] = useState(false);
   const shellRef = useRef<HTMLDivElement>(null);
   const medalUnlockRef = useRef<((medalId: string) => void) | null>(null);
-  const medalCelebrateRef = useRef<((medalId: string) => void) | null>(null);
+  const medalCelebrateRef = useRef<
+    ((medalId: string, opts?: MedalCelebrateOpts) => void) | null
+  >(null);
   const nowPlayingRef = useRef<NowPlaying | null>(null);
   nowPlayingRef.current = nowPlaying;
   const sessionRef = useRef(session);
@@ -324,7 +348,7 @@ export default function ConsoleShell({
     setGames(list);
   }, []);
 
-  // Share mute + volume with boot Sound A (Display / Guide).
+  // Share mute + volume with boot Sound A (Audio / Guide).
   useEffect(() => {
     let cancelled = false;
     void window.retroConsole?.settings?.get().then((s) => {
@@ -339,6 +363,11 @@ export default function ConsoleShell({
           ? s.uiSfxPack
           : readLocalUiSfxPack(session.user.$id);
       setUiSfxPack(pack);
+      const amb =
+        s && typeof s.ambientPadPack === "string" && s.ambientPadPack.trim()
+          ? s.ambientPadPack
+          : readLocalAmbientPadPack(session.user.$id);
+      setAmbientPadPack(amb);
     });
     return () => {
       cancelled = true;
@@ -654,11 +683,12 @@ export default function ConsoleShell({
       if (portalTrap) return false;
       // Home / Library / Friends / Profile — LB/RB only; never D-pad/spatial.
       // Friends section tabs — LT/RT only (same underline-only chrome as primary).
-      // Library filter chips — LT/RT only (active = solid indigo fill; no pad ring).
+      // Library / Store filter chips — LT/RT only (active = solid indigo fill; no pad ring).
       const focusId = el.getAttribute("data-console-focus") || "";
       if (focusId.startsWith("primary-")) return false;
       if (focusId.startsWith("friends-tab-")) return false;
       if (focusId.startsWith("library-tab-")) return false;
+      if (focusId.startsWith("store-filter-")) return false;
       // OSK owns its own gamepad loop — hide shell targets while open.
       if (oskTarget) return false;
       if (systemOpen) {
@@ -738,7 +768,15 @@ export default function ConsoleShell({
     if (tab !== undefined) setFriendsPanelTab(tab);
     setFriendsPanelOpen(true);
     setNav("friends");
-    setPeerProfile(null);
+    // Restore Friend Profile view when leave-off says so (not Notifications deep-link).
+    const leave = friendsLeaveOffRef.current;
+    if (tab === "notifications") {
+      setPeerProfile(null);
+    } else if (leave.profileOpen && leave.peer) {
+      setPeerProfile({ id: leave.peer.id, label: leave.peer.label });
+    } else {
+      setPeerProfile(null);
+    }
     setGuideMenuOpen(false);
     setMenuOpen(false);
     setSystemOpen(false);
@@ -747,10 +785,17 @@ export default function ConsoleShell({
       return false;
     });
     setSelected(null);
+    const restoredProfile =
+      tab !== "notifications" && leave.profileOpen && leave.peer;
     setHint(
-      nextTab === "notifications" ? "Notifications" : "Friends & Chat",
+      nextTab === "notifications"
+        ? "Notifications"
+        : restoredProfile
+          ? `Profile · ${leave.peer!.label}`
+          : "Friends & Chat",
     );
-    playUiSfx("confirm");
+    // No page-local confirm/bed — LB/RB already plays tab SFX; shell ambient
+    // stays the only bed (same as Home/Store/Library).
   }, []);
 
   const runJoinSession = useCallback(
@@ -933,14 +978,23 @@ export default function ConsoleShell({
       peer: { id: peerUserId, label, friendshipId: "" },
       chatFocused: true,
       focusId: "friends-chat-compose",
+      profileOpen: false,
     });
     setFriendsPanelTab("friends");
     setFriendsPanelOpen(true);
     setNav("friends");
+    setPeerProfile(null);
     setSelected(null);
     setSystemOpen(false);
     setGuideMenuOpen(false);
     setSettingsOpen(false);
+  }, []);
+
+  /** Dismiss Friend Profile back to the Friends list (clears profile leave-off). */
+  const closePeerProfile = useCallback(() => {
+    setPeerProfile(null);
+    setFriendsLeaveOff((prev) => ({ ...prev, profileOpen: false }));
+    setHint("Friends & Chat");
   }, []);
 
   const onFriendsOpenGame = useCallback(
@@ -982,6 +1036,8 @@ export default function ConsoleShell({
   );
 
   const openGuideMenu = useCallback(() => {
+    settingsFromGuideRef.current = false;
+    setGuideMenuFocusId(null);
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
       return false;
@@ -997,6 +1053,7 @@ export default function ConsoleShell({
   }, []);
 
   const closeGuideMenu = useCallback(() => {
+    setGuideMenuFocusId(null);
     setGuideMenuOpen((wasOpen) => {
       if (wasOpen) playUiSfx("guideClose");
       return false;
@@ -1004,28 +1061,43 @@ export default function ConsoleShell({
     setHint("Closed menu");
   }, []);
 
-  const openSettings = useCallback((category: SettingsCategory = "account") => {
-    setSettingsCategory(category);
-    setSettingsPaneFocus(null);
-    setSettingsOpen((wasOpen) => {
-      if (!wasOpen) playUiSfx("modalOpen");
-      return true;
-    });
-    setMenuOpen(false);
-    setGuideMenuOpen(false);
-    setFriendsPanelOpen(false);
-    setSystemOpen((wasOpen) => {
-      if (wasOpen) playUiSfx("guideClose");
-      return false;
-    });
-  }, []);
+  const openSettings = useCallback(
+    (
+      category: SettingsCategory = "account",
+      opts?: { fromGuide?: boolean },
+    ) => {
+      settingsFromGuideRef.current = Boolean(opts?.fromGuide);
+      setGuideMenuFocusId(null);
+      setSettingsCategory(category);
+      setSettingsPaneFocus(null);
+      setSettingsOpen((wasOpen) => {
+        if (!wasOpen) playUiSfx("modalOpen");
+        return true;
+      });
+      setMenuOpen(false);
+      setGuideMenuOpen(false);
+      setFriendsPanelOpen(false);
+      setSystemOpen((wasOpen) => {
+        if (wasOpen) playUiSfx("guideClose");
+        return false;
+      });
+    },
+    [],
+  );
 
   const closeSettings = useCallback(() => {
     setSettingsPaneFocus(null);
+    const returnToGuide = settingsFromGuideRef.current;
+    settingsFromGuideRef.current = false;
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
       return false;
     });
+    if (returnToGuide) {
+      setGuideMenuFocusId("settings");
+      setGuideMenuOpen(true);
+      setHint("Menu");
+    }
   }, []);
 
   /** First right-pane control after a settings category (A / X / Right). */
@@ -1214,7 +1286,11 @@ export default function ConsoleShell({
               for (const award of sync.awards) {
                 if (award.awarded && award.medalId) {
                   // Already wrote via Function — toast only (no second award).
-                  medalCelebrateRef.current?.(award.medalId);
+                  medalCelebrateRef.current?.(award.medalId, {
+                    vx_score: award.vx_score,
+                    sync_level: award.sync_level,
+                    medal: award.medal,
+                  });
                 }
               }
               if (sync.awarded > 0) {
@@ -1317,6 +1393,8 @@ export default function ConsoleShell({
     setNav(id);
     setSelected(null);
     setSelectedStoreEntry(null);
+    setLibraryLeaveOffFocusId(null);
+    setStoreLeaveOffFocusId(null);
     setSystemOpen(false);
     setMenuOpen(false);
     setGuideMenuOpen(false);
@@ -1326,6 +1404,25 @@ export default function ConsoleShell({
       if (wasOpen) playUiSfx("modalClose");
       return false;
     });
+  }, []);
+
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const selectedStoreEntryRef = useRef(selectedStoreEntry);
+  selectedStoreEntryRef.current = selectedStoreEntry;
+
+  /** Close Library Game Details and land pad focus on the opened tile. */
+  const closeSelectedGame = useCallback(() => {
+    const cur = selectedRef.current;
+    if (cur) setLibraryLeaveOffFocusId(`library-card-${cur.id}`);
+    setSelected(null);
+  }, []);
+
+  /** Close Store Game Details and land pad focus on the opened card. */
+  const closeSelectedStoreEntry = useCallback(() => {
+    const cur = selectedStoreEntryRef.current;
+    if (cur) setStoreLeaveOffFocusId(`store-card-${cur.id}`);
+    setSelectedStoreEntry(null);
   }, []);
 
   const addFolder = useCallback(async () => {
@@ -1382,6 +1479,7 @@ export default function ConsoleShell({
 
   const onGuideMenuSelect = useCallback(
     (id: GuideMenuId) => {
+      setGuideMenuFocusId(null);
       setGuideMenuOpen(false);
       if (id === "system") {
         openSystemMenu({ force: true });
@@ -1393,7 +1491,7 @@ export default function ConsoleShell({
           return false;
         });
         setSelected(null);
-        openSettings("account");
+        openSettings("account", { fromGuide: true });
         setHint("Settings");
         return;
       }
@@ -1670,7 +1768,11 @@ export default function ConsoleShell({
                 ? "detail-play"
                 : selectedStoreEntry
                   ? "store-detail-primary"
-                  : null,
+                  : libraryLeaveOffFocusId && libraryActive
+                    ? libraryLeaveOffFocusId
+                    : storeLeaveOffFocusId && storeActive
+                      ? storeLeaveOffFocusId
+                      : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on
@@ -1719,6 +1821,44 @@ export default function ConsoleShell({
             ".settings-cat.is-active[data-console-focus]",
           );
           return active?.getAttribute("data-console-focus") || false;
+        }
+        // Audio pane: keep Mute → Volume → SFX packs in document order.
+        // Spatial band gating otherwise lets left-nav Controllers steal Down
+        // across the help-text gap, so pad never reached the pack rows.
+        const firstSfx = () =>
+          document
+            .querySelector<HTMLElement>(
+              '.settings-content [data-console-focus^="settings-sfx-"]',
+            )
+            ?.getAttribute("data-console-focus") || null;
+        const volumeFocusId = () => {
+          const vol = document.querySelector<HTMLInputElement>(
+            '.settings-content [data-console-focus="settings-ui-volume"]',
+          );
+          // Disabled while muted — skip so pad doesn't land on a missing target.
+          if (!vol || vol.disabled) return null;
+          return "settings-ui-volume";
+        };
+        const sfxPackIds = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '.settings-content [data-console-focus^="settings-sfx-"]',
+          ),
+        ).map((el) => el.getAttribute("data-console-focus") || "");
+        if (direction === "down") {
+          if (from.id === "settings-mute-ui") {
+            return volumeFocusId() || firstSfx() || undefined;
+          }
+          if (from.id === "settings-ui-volume") {
+            return firstSfx() || undefined;
+          }
+        }
+        if (direction === "up" && from.id.startsWith("settings-sfx-")) {
+          if (sfxPackIds[0] && from.id === sfxPackIds[0]) {
+            return volumeFocusId() || "settings-mute-ui";
+          }
+        }
+        if (direction === "up" && from.id === "settings-ui-volume") {
+          return "settings-mute-ui";
         }
       }
       // Account menu: two columns — menu left, Weekly Bounties right.
@@ -1811,8 +1951,11 @@ export default function ConsoleShell({
         return;
       }
       if (settingsOpen) {
+        // From Guide → Settings: closeSettings restores Guide + Settings row.
+        // Elsewhere: just dismiss Settings.
+        const fromGuide = settingsFromGuideRef.current;
         closeSettings();
-        setHint("Closed Settings");
+        if (!fromGuide) setHint("Closed Settings");
         return;
       }
       if (menuOpen) {
@@ -1860,19 +2003,18 @@ export default function ConsoleShell({
         return;
       }
       if (selected) {
-        setSelected(null);
+        closeSelectedGame();
         setHint("Back");
         return;
       }
       if (selectedStoreEntry) {
-        setSelectedStoreEntry(null);
+        closeSelectedStoreEntry();
         setHint("Back");
         return;
       }
       // Friend profile: B returns to Friends list (not Home).
       if (peerProfile) {
-        setPeerProfile(null);
-        setHint("Friends & Chat");
+        closePeerProfile();
         return;
       }
       if (nav === "chat") {
@@ -2152,8 +2294,8 @@ export default function ConsoleShell({
         setLaunchStatus("Launcher unavailable outside Electron.");
         return;
       }
-      setLaunchStatus(result.message);
       if (result.needsSetup) {
+        setLaunchStatus(result.message);
         setSystemOpen(false);
         setWizardOpen(true);
         return;
@@ -2161,6 +2303,7 @@ export default function ConsoleShell({
       if (result.needsCore) {
         // Soft failure: stay on the game — Play again retries download.
         // Never dump into RetroArch core picker / Settings / About.
+        setLaunchStatus(result.message);
         setSystemOpen(false);
         setSelected(game);
         setCoreProgress(null);
@@ -2179,10 +2322,14 @@ export default function ConsoleShell({
 
       // Never set Now Playing / in_game presence if spawn failed or exited immediately.
       if (!result.ok) {
+        setLaunchStatus(result.message);
         setSystemOpen(false);
         setSelected(result.game ?? game);
         return;
       }
+
+      // Success — keep Game Details clean (no "LAUNCHED FULLSCREEN WITH … CORE …").
+      setLaunchStatus(null);
 
       // Weekly bounty launch hooks + play streak bump.
       trackBountyGameLaunch(session.user.$id, {
@@ -2311,11 +2458,12 @@ export default function ConsoleShell({
     setBusy(true);
     try {
       setExitTip(null);
-      // Always hard-quit — emulatorRunning can desync while RetroArch still lives.
-      await window.retroConsole?.emulator?.quit("quit");
+      // Clear local chrome first — never wait on kill/cloud for sticky NP.
       setEmulatorRunning(false);
       closeSystemMenu();
       await clearPresence({ hint: "Game closed · back in Vexis" });
+      // Always hard-quit — tracking can be null while RetroArch still lives.
+      await window.retroConsole?.emulator?.quit("quit");
       try {
         void navigator.getGamepads?.();
       } catch {
@@ -2369,12 +2517,16 @@ export default function ConsoleShell({
 
   function openGame(game: LocalGame) {
     setSelectedStoreEntry(null);
+    setStoreLeaveOffFocusId(null);
+    setLibraryLeaveOffFocusId(`library-card-${game.id}`);
     setSelected(game);
     setLaunchStatus(null);
   }
 
   function openStoreDetails(entry: StoreCatalogEntry) {
     setSelected(null);
+    setLibraryLeaveOffFocusId(null);
+    setStoreLeaveOffFocusId(`store-card-${entry.id}`);
     setSelectedStoreEntry(entry);
     setLaunchStatus(null);
     setHint(entry.title);
@@ -2443,9 +2595,25 @@ export default function ConsoleShell({
     medalUnlockRef.current?.(medalId);
   }
 
-  function celebrateMedal(medalId: string) {
-    medalCelebrateRef.current?.(medalId);
+  function celebrateMedal(medalId: string, opts?: MedalCelebrateOpts) {
+    medalCelebrateRef.current?.(medalId, opts);
   }
+
+  const activeRaTarget = (() => {
+    const raGameId = nowPlaying?.game?.raGameId;
+    if (
+      typeof raGameId !== "number" ||
+      !Number.isFinite(raGameId) ||
+      raGameId <= 0
+    ) {
+      return null;
+    }
+    return {
+      raGameId,
+      gameId: nowPlaying?.game?.remoteGameId ?? nowPlaying?.game?.id ?? null,
+      title: nowPlaying?.game?.title ?? null,
+    };
+  })();
 
   return (
     <div className="xbox-shell console-home" ref={shellRef}>
@@ -2457,6 +2625,8 @@ export default function ConsoleShell({
         celebrateRef={medalCelebrateRef}
         libraryGames={games}
         friendsCount={friendsCount}
+        emulatorRunning={emulatorRunning}
+        activeRaTarget={activeRaTarget}
         onProgress={(vx, sync) => {
           // Use sessionRef — render `session` can be stale after RA link
           // (or other profile writes) and would wipe fields like ra_username.
@@ -2602,7 +2772,7 @@ export default function ConsoleShell({
               game={selected}
               userId={session.user.$id}
               raUsername={session.profile?.ra_username ?? null}
-              onBack={() => setSelected(null)}
+              onBack={closeSelectedGame}
               onPlay={() => void playGame(selected)}
               onHostParty={
                 isNetplayAllowlistedSystem(selected.consoleSystem)
@@ -2611,7 +2781,7 @@ export default function ConsoleShell({
               }
               onRemove={() => void removeGame(selected)}
               onOpenProfile={() => {
-                setSelected(null);
+                closeSelectedGame();
                 goNav("account");
               }}
               onCoverChange={(g) => {
@@ -2642,7 +2812,7 @@ export default function ConsoleShell({
             <StoreGameDetailScreen
               entry={selectedStoreEntry}
               installed={matchStoreInstalled(selectedStoreEntry, games)}
-              onBack={() => setSelectedStoreEntry(null)}
+              onBack={closeSelectedStoreEntry}
               onInstall={() => void installStoreEntry(selectedStoreEntry)}
               onPlay={() => {
                 const g = matchStoreInstalled(selectedStoreEntry, games);
@@ -2726,10 +2896,7 @@ export default function ConsoleShell({
                   ? nowPlaying.sessionId
                   : null
               }
-              onBack={() => {
-                setPeerProfile(null);
-                setHint("Friends & Chat");
-              }}
+              onBack={closePeerProfile}
               onMessage={(peerUserId, label) => {
                 setPeerProfile(null);
                 setChatPeer({ id: peerUserId, label });
@@ -2737,6 +2904,7 @@ export default function ConsoleShell({
                   peer: { id: peerUserId, label, friendshipId: "" },
                   chatFocused: true,
                   focusId: "friends-chat-compose",
+                  profileOpen: false,
                 });
                 openFriendsPanel("friends");
               }}
@@ -2756,11 +2924,25 @@ export default function ConsoleShell({
                 setChatPeer({ id: peerUserId, label });
               }}
               onOpenProfile={(peerUserId, label) => {
+                const labelText = label || peerUserId.slice(0, 8);
                 setPeerProfile({
                   id: peerUserId,
-                  label: label || peerUserId.slice(0, 8),
+                  label: labelText,
                 });
-                setHint(`Profile · ${label || "Friend"}`);
+                setFriendsLeaveOff((prev) => ({
+                  peer: {
+                    id: peerUserId,
+                    label: labelText,
+                    friendshipId:
+                      prev.peer?.id === peerUserId
+                        ? prev.peer.friendshipId
+                        : "",
+                  },
+                  chatFocused: false,
+                  focusId: null,
+                  profileOpen: true,
+                }));
+                setHint(`Profile · ${labelText}`);
                 playUiSfx("confirm");
               }}
               onFriendsCount={setFriendsCount}
@@ -2814,6 +2996,7 @@ export default function ConsoleShell({
         open={guideMenuOpen}
         items={GUIDE_MENU}
         activeId={activeGuideMenuId}
+        focusId={guideMenuFocusId}
         onClose={closeGuideMenu}
         onSelect={onGuideMenuSelect}
       />

@@ -87,12 +87,14 @@ function creatorLabel(developer: string): string {
   return developer.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
 }
 
-/** Player-facing featured meta: `NES • Arcade Action • By Damian Yerrick`. */
+/** Player-facing featured meta: `NES • Arcade Action • Developer Damian Yerrick`. */
 function featuredMetaLine(entry: StoreCatalogEntry): string {
   const system = consoleLabel(entry.console);
   const genre = (entry.genre || "Homebrew").trim();
-  const by = creatorLabel(entry.developer);
-  return `${system} • ${genre} • By ${by}`;
+  const developer = creatorLabel(entry.developer);
+  return developer
+    ? `${system} • ${genre} • Developer ${developer}`
+    : `${system} • ${genre}`;
 }
 
 export function matchStoreInstalled(
@@ -328,6 +330,11 @@ export default function StoreScreen({
   const featuredCover = featured
     ? resolveCoverUrl(featured, featuredInstalled)
     : null;
+  /** Prefer author screenshot for the wash when catalog provides one. */
+  const featuredWash =
+    (featured?.screenshotUrls || []).find((u) => Boolean(u?.trim())) ||
+    featured?.screenshotUrl ||
+    featuredCover;
   const featuredSummary = featured ? storeSummary(featured) : "";
 
   function pinHero(entryId: string) {
@@ -452,8 +459,7 @@ export default function StoreScreen({
               Free starter games
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-console-muted">
-              Curated indie &amp; classic homebrew titles — 100% free, instant
-              1-click install.
+              Curated indie &amp; classic homebrew titles — 100% free.
             </p>
           </div>
         </div>
@@ -474,10 +480,10 @@ export default function StoreScreen({
                 }}
               >
                 <div className="store-hero-bg" aria-hidden>
-                  {featuredCover ? (
+                  {featuredWash ? (
                     <div
                       className="store-hero-art-wash is-active"
-                      style={{ backgroundImage: `url(${featuredCover})` }}
+                      style={{ backgroundImage: `url(${featuredWash})` }}
                     />
                   ) : (
                     <div className="store-hero-art-wash store-hero-art-wash--empty is-active" />
@@ -517,7 +523,7 @@ export default function StoreScreen({
                   <div className="store-hero-actions">
                     <button
                       type="button"
-                      className="console-cta home-resume home-hero-pill console-focusable"
+                      className="console-cta home-hero-pill console-focusable"
                       data-console-focus="store-hero-primary"
                       disabled={busy || installingId === featured.id}
                       onFocus={() => {
@@ -591,21 +597,28 @@ export default function StoreScreen({
               role="tablist"
               aria-label="Console filters"
             >
+              <span className="store-filter-hint" aria-hidden>
+                LT
+              </span>
               {STORE_FILTERS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   role="tab"
                   aria-selected={filter === tab.id}
-                  className={`store-filter-chip console-focusable ${
-                    filter === tab.id ? "is-active" : ""
+                  className={`store-filter-chip${
+                    filter === tab.id ? " is-active" : ""
                   }`}
                   data-console-focus={`store-filter-${tab.id}`}
+                  tabIndex={-1}
                   onClick={() => setFilter(tab.id)}
                 >
                   {tab.label}
                 </button>
               ))}
+              <span className="store-filter-hint" aria-hidden>
+                RT
+              </span>
             </div>
 
             <div className="store-grid">

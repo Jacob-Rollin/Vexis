@@ -45,7 +45,10 @@ import {
   listStateSlots,
   type StateSlotInfo,
 } from "./user-save-paths";
-import { forceKillEmulatorTree } from "./emulator-kill";
+import {
+  forceKillEmulatorTree,
+  forceKillRetroArchByImage,
+} from "./emulator-kill";
 
 export { expandArgs, formatArgvForDisplay } from "./launch-argv";
 export {
@@ -131,6 +134,42 @@ type ActiveLaunch = {
 
 let activeLaunch: ActiveLaunch | null = null;
 let sessionHandler: ((event: EmulatorSessionEvent) => void) | null = null;
+/**
+ * Armed for the whole Close/Quit window (incl. overlay hide → kill).
+ * Blocks Guide reopen, RA resume/focus, and fail-closed unpause that otherwise
+ * race the first Close and leave RetroArch alive (second Close then works).
+ */
+let quitInFlight = false;
+let quitLatchTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function isEmulatorQuitting(): boolean {
+  return quitInFlight;
+}
+
+/** Call before overlay hide on Close — onHidden otherwise resumes/focuses RA. */
+export function armEmulatorQuit(): void {
+  quitInFlight = true;
+  if (quitLatchTimer) {
+    clearTimeout(quitLatchTimer);
+    quitLatchTimer = null;
+  }
+}
+
+function clearEmulatorQuitLatchNow(): void {
+  if (quitLatchTimer) {
+    clearTimeout(quitLatchTimer);
+    quitLatchTimer = null;
+  }
+  quitInFlight = false;
+}
+
+function releaseEmulatorQuitLatch(holdMs = 1600): void {
+  if (quitLatchTimer) clearTimeout(quitLatchTimer);
+  quitLatchTimer = setTimeout(() => {
+    quitInFlight = false;
+    quitLatchTimer = null;
+  }, Math.max(0, holdMs));
+}
 
 export function setEmulatorSessionHandler(
   handler: ((event: EmulatorSessionEvent) => void) | null,
@@ -404,36 +443,66 @@ function attachExitTracking(launch: ActiveLaunch): void {
 
 /**
  * Force-quit the running emulator (Close game / Guide / Quit app).
- * Always hard-kills the process tree — soft close alone is insufficient.
+ * Always hard-kills RetroArch by PID + image name — even when tracking was
+ * lost (activeLaunch null). Soft close alone leaves RA in the taskbar with
+ * sticky Now Playing + a dead shell pad.
+ *
+ * Arms quitInFlight for the kill + a short hold so overlay onHidden cannot
+ * unpause/focus RA and Guide-steal cannot reopen mid-kill (first-Close race).
  */
 export async function quitActiveEmulator(
   reason: "quit" | "guide" = "quit",
 ): Promise<boolean> {
-  const launch = activeLaunch;
-  if (!launch) return false;
-  launch.quitReason = reason;
-
-  const { pid } = launch;
+  armEmulatorQuit();
   try {
-    await forceKillEmulatorTree({
-      pid: launch.pid,
-      child: launch.child,
-      exeName: launch.exeName,
-    });
-  } catch {
+    const launch = activeLaunch;
+
+    if (launch) {
+      launch.quitReason = reason;
+      const { pid } = launch;
+      try {
+        await forceKillEmulatorTree({
+          pid: launch.pid,
+          child: launch.child,
+          exeName: launch.exeName,
+        });
+      } catch {
+        try {
+          launch.child.kill();
+        } catch {
+          /* ignore */
+        }
+        await forceKillRetroArchByImage().catch(() => undefined);
+      }
+
+      // Detached children often skip the ChildProcess "exit" event after taskkill.
+      // Emit exited once the tree is dead (or after best-effort kill).
+      if (activeLaunch?.pid === pid) {
+        clearActive(reason, null);
+      }
+      // Belt-and-suspenders — survivors after PID race.
+      await forceKillRetroArchByImage().catch(() => undefined);
+      return true;
+    }
+
+    // Tracking lost / false exit — still nuke RA and tell the renderer to
+    // clear Now Playing + reclaim the pad.
     try {
-      launch.child.kill();
+      await forceKillRetroArchByImage();
     } catch {
       /* ignore */
     }
+    emit({
+      type: "exited",
+      gameId: "",
+      title: "game",
+      code: null,
+      reason,
+    });
+    return true;
+  } finally {
+    releaseEmulatorQuitLatch(1600);
   }
-
-  // Detached children often skip the ChildProcess "exit" event after taskkill.
-  // Emit exited once the tree is dead (or after best-effort kill).
-  if (activeLaunch?.pid === pid) {
-    clearActive(reason, null);
-  }
-  return true;
 }
 
 function isLegacyDefaultArgs(args: string): boolean {
@@ -718,9 +787,11 @@ export async function launchGame(
     }
 
     // One active session — close prior game before launching another.
-    if (isEmulatorRunning()) {
+    if (isEmulatorRunning() || isEmulatorQuitting()) {
       await quitActiveEmulator("quit");
     }
+    // New Play must not inherit the Close latch (blocks Guide / pause).
+    clearEmulatorQuitLatchNow();
 
     let appendConfigPath: string | null = null;
     let savestateDirectory: string | null = null;

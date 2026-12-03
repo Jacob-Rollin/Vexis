@@ -293,6 +293,9 @@ export {
   BOUNTY_POOL,
   WEEKLY_BOUNTIES,
   getWeekId,
+  getWeeklyBountyWeekStartAt,
+  getNextWeeklyBountyResetAt,
+  formatWeeklyBountyResetCountdown,
   hashWeekId,
   getWeeklyBounties,
   bountyAwardKey,
@@ -340,11 +343,27 @@ export {
 export type { UiSfxPackId, UiSfxPackDef } from "./audio/sfxPacks";
 
 export {
+  AMBIENT_PAD_PACK_IDS,
+  AMBIENT_PAD_PACKS,
+  DEFAULT_AMBIENT_PAD_PACK,
+  isAmbientPadPackId,
+  normalizeAmbientPadPack,
+  ambientPadPackStorageKey,
+  readLocalAmbientPadPack,
+  writeLocalAmbientPadPack,
+} from "./audio/ambientPacks";
+export type {
+  AmbientPadPackId,
+  AmbientPadPackDef,
+} from "./audio/ambientPacks";
+
+export {
   listMedalsCatalog,
   listUserMedals,
   invalidateUserMedalsCache,
   seedUserMedalsCache,
   requestMedalAward,
+  mapMedalPayload,
 } from "./medals/api";
 export type { AwardMedalResult } from "./medals/api";
 export {
@@ -383,6 +402,7 @@ export {
   setProgressProfile,
   optimisticUnlockMedal,
   applyAwardedProgress,
+  upsertCatalogEntries,
   clearProgressStore,
 } from "./medals/progressStore";
 export type { ProgressSnapshot } from "./medals/progressStore";
@@ -440,7 +460,24 @@ export {
   stopAmbientPad,
   setAmbientPadDucked,
   isAmbientPadRunning,
+  getAmbientPadPack,
+  setAmbientPadPack,
 } from "./audio/ambientPad";
+
+export {
+  AMBIENT_IR_SECONDS,
+  AMBIENT_WET,
+  AMBIENT_DRY,
+  AMBIENT_DUCK_SECONDS,
+  AMBIENT_RISE_SECONDS,
+  AMBIENT_CYCLE_SECONDS,
+  getSoundGraph,
+  resumeSoundEngine,
+  createDecayingNoiseIR,
+  createPinkNoiseBuffer,
+  createTapeHissBuffer,
+  exponentialRampGain,
+} from "./audio/SoundEngine";
 
 export {
   cleanRomTitle,

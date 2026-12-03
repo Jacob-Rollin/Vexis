@@ -92,8 +92,15 @@ function metaValue(value: string | null | undefined): string {
 
 /** Player-facing summary — never raw license / attribution strings. */
 export function storeSummary(entry: StoreCatalogEntry): string {
-  const raw = (entry.summary || entry.blurb || "").trim();
+  let raw = (entry.summary || entry.blurb || "").trim();
   if (!raw) return "";
+  // Drop trailing license tags (e.g. "… — MIT." / "… (GPL-3.0)").
+  raw = raw
+    .replace(
+      /\s*[—–-]\s*(AGPL|GPL|LGPL|MIT|MPL|CC0|CC BY|zlib|Public Domain|Author-binary)[^\s.]*\.?\s*$/i,
+      "",
+    )
+    .trim();
   // Drop lines that are basically a license SPDX / attribution dump.
   if (
     /^(AGPL|GPL|LGPL|MIT|MPL|CC0|CC BY|zlib|Public Domain|Author-binary)/i.test(
@@ -273,22 +280,25 @@ export default function StoreGameDetailScreen({
             <p className="game-detail-system">{systemLabel}</p>
             <h1 className="game-detail-title">{entry.title}</h1>
             <p className="game-detail-hero-meta">
-              {[entry.genre, entry.developer, systemLabel]
+              {[
+                entry.genre,
+                entry.developer
+                  ? `Developer ${entry.developer}`
+                  : null,
+                systemLabel,
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
             {summary ? (
               <p className="store-game-detail-summary">{summary}</p>
             ) : null}
-            <span className="store-license-badge" title={entry.license}>
-              {entry.license}
-            </span>
 
             <div className="game-detail-actions">
               {!installed ? (
                 <button
                   type="button"
-                  className="console-cta home-resume game-detail-cta"
+                  className="console-cta game-detail-cta"
                   data-console-focus="store-detail-primary"
                   disabled={busy || installing}
                   onClick={() => {
@@ -307,7 +317,7 @@ export default function StoreGameDetailScreen({
                 <>
                   <button
                     type="button"
-                    className="console-cta home-resume game-detail-cta"
+                    className="console-cta game-detail-cta"
                     data-console-focus="store-detail-primary"
                     disabled={busy}
                     onClick={() => {
@@ -359,15 +369,17 @@ export default function StoreGameDetailScreen({
                     : progress.message}
                 </p>
               </div>
-            ) : (
+            ) : busy || status?.trim() || installed ? (
               <p className="game-detail-ready" aria-live="polite">
-                {busy || status?.trim()
-                  ? status?.trim() || "Starting…"
-                  : installed
-                    ? `${systemLabel} • Ready to Launch`
-                    : "Free · One-click install"}
+                {(() => {
+                  const raw = status?.trim() || "";
+                  const isLaunchSpam = /^launched\b/i.test(raw);
+                  if (busy && (!raw || isLaunchSpam)) return "Starting…";
+                  if (raw && !isLaunchSpam) return raw;
+                  return `${systemLabel} • Ready to Launch`;
+                })()}
               </p>
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -446,7 +458,12 @@ export default function StoreGameDetailScreen({
                 ))}
                 <li>
                   <span className="game-detail-meta-label">License</span>
-                  <span>{metaValue(entry.license)}</span>
+                  <span
+                    className="store-license-badge store-license-badge--inline"
+                    title={entry.license}
+                  >
+                    {metaValue(entry.license)}
+                  </span>
                 </li>
               </ul>
             </section>

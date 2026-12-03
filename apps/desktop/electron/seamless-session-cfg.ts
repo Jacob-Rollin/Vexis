@@ -133,6 +133,8 @@ menu_driver = "null"
 menu_enable = "false"
 desktop_menu_enable = "false"
 menu_pause_libretro = "false"
+# Hide RetroArch's || pause widget — Vexis Guide shows its own PAUSED pill.
+menu_enable_widgets = "false"
 
 # Localhost network commands: Vexis pauses RA while Guide overlay has the pad.
 network_cmd_enable = "true"
@@ -166,6 +168,8 @@ savestate_auto_index = "false"
   }
 
   if (parts?.cheevos?.username && parts.cheevos.token) {
+    // Keep in sync with buildCheevosAppendFragment (ra-cheevos-cfg.ts) —
+    // this file stays import-free for node --experimental-strip-types tests.
     const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
     const hardcore = parts.cheevos.hardcoreEnabled !== false ? "true" : "false";
     body += `
@@ -174,8 +178,16 @@ cheevos_enable = "true"
 cheevos_username = "${esc(parts.cheevos.username)}"
 cheevos_token = "${esc(parts.cheevos.token)}"
 cheevos_hardcore_mode_enable = "${hardcore}"
-cheevos_start_active = "true"
+# Encore ("start active") shows "all achievements activated" and can stall
+# launch — keep normal hardcore progress, not Play-Again mode.
+cheevos_start_active = "false"
+# Startup Summary OFF (0=all games, 1=has cheevos, 2=off) — uninterrupted play.
+cheevos_visibility_summary = "2"
 cheevos_richpresence_enable = "true"
+# Hide RetroArch unlock/mastery placards — Vexis MedalToast + OS notification instead.
+cheevos_visibility_unlock = "false"
+cheevos_visibility_mastery = "false"
+cheevos_unlock_sound_enable = "false"
 `;
   }
 

@@ -61,30 +61,67 @@ export type KillTarget = {
   exeName: string;
 };
 
+/** Image names always nuked on Close/Quit (Windows taskkill /IM). */
+export const RETROARCH_KILL_IMAGES = [
+  "retroarch.exe",
+  "retroarch_debug.exe",
+] as const;
+
+/**
+ * Unconditional image-name kill — used when PID tracking was lost but RA
+ * is still in the taskbar (sticky Now Playing / dead shell pad).
+ */
+export async function forceKillRetroArchByImage(): Promise<void> {
+  if (process.platform === "win32") {
+    for (const image of RETROARCH_KILL_IMAGES) {
+      await runTaskkill(["/IM", image, "/T", "/F"]);
+    }
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    try {
+      const killer = spawn("killall", ["-9", "retroarch"], {
+        stdio: "ignore",
+        shell: false,
+      });
+      killer.once("exit", () => resolve());
+      killer.once("error", () => resolve());
+      setTimeout(() => resolve(), 2000);
+    } catch {
+      resolve();
+    }
+  });
+}
+
 /**
  * Hard-kill the emulator process tree.
- * Windows: taskkill /T /F by PID, then /IM by exe name.
- * Unix: SIGKILL the process group (detached spawn).
+ * Windows: taskkill /T /F by PID, then ALWAYS /IM retroarch.exe (and exe name).
+ * Never skip image-name kill just because the tracked PID already looks dead —
+ * survivors after detach / false exit leave RA in the taskbar.
+ * Unix: SIGKILL the process group (detached spawn) + killall retroarch.
  */
 export async function forceKillEmulatorTree(target: KillTarget): Promise<void> {
   const { pid, child, exeName } = target;
 
   if (process.platform === "win32") {
-    await runTaskkill(["/PID", String(pid), "/T", "/F"]);
-    if (isPidAlive(pid) && exeName) {
+    if (Number.isFinite(pid) && pid > 0) {
+      await runTaskkill(["/PID", String(pid), "/T", "/F"]);
+    }
+    // Always escalate by image — even when PID probe already says dead.
+    if (exeName && !/^retroarch(\_debug)?\.exe$/i.test(exeName)) {
       await runTaskkill(["/IM", exeName, "/T", "/F"]);
     }
-    if (isPidAlive(pid) && !/^retroarch\.exe$/i.test(exeName)) {
-      await runTaskkill(["/IM", "retroarch.exe", "/T", "/F"]);
-    }
-    await waitUntilPidDead(pid, 2500);
-    if (isPidAlive(pid)) {
-      try {
-        child.kill();
-      } catch {
-        /* ignore */
+    await forceKillRetroArchByImage();
+    if (Number.isFinite(pid) && pid > 0) {
+      await waitUntilPidDead(pid, 2500);
+      if (isPidAlive(pid)) {
+        try {
+          child.kill();
+        } catch {
+          /* ignore */
+        }
+        await waitUntilPidDead(pid, 800);
       }
-      await waitUntilPidDead(pid, 800);
     }
     return;
   }
@@ -102,5 +139,6 @@ export async function forceKillEmulatorTree(target: KillTarget): Promise<void> {
       }
     }
   }
+  await forceKillRetroArchByImage();
   await waitUntilPidDead(pid, 2000);
 }

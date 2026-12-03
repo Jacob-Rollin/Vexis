@@ -5,6 +5,8 @@ import {
   bountyComplete,
   bountyProgressLabel,
   emptyBountyProgress,
+  formatWeeklyBountyResetCountdown,
+  getNextWeeklyBountyResetAt,
   getWeekId,
   getWeeklyBounties,
   hashWeekId,
@@ -21,6 +23,27 @@ describe("getWeekId (Tuesday UTC)", () => {
     assert.equal(getWeekId(new Date("2025-12-02T00:00:00Z")), "2025-12-02");
     // Monday → previous Tuesday 2025-11-25
     assert.equal(getWeekId(new Date("2025-12-01T23:00:00Z")), "2025-11-25");
+  });
+});
+
+describe("weekly bounty reset countdown", () => {
+  it("points at next Tuesday 00:00 UTC (not the week-start id)", () => {
+    const now = new Date("2025-12-03T12:00:00Z"); // Wed — week 2025-12-02
+    const reset = getNextWeeklyBountyResetAt(now);
+    assert.equal(reset.toISOString(), "2025-12-09T00:00:00.000Z");
+    // Mid-week: multi-day form — never echo weekId as the "reset date".
+    assert.equal(
+      formatWeeklyBountyResetCountdown(now),
+      "Resets in 5d 12:00",
+    );
+  });
+
+  it("formats under 24h as hh:mm", () => {
+    const now = new Date("2025-12-08T14:30:00Z"); // Mon before Tue reset
+    assert.equal(
+      formatWeeklyBountyResetCountdown(now),
+      "Resets in 09:30",
+    );
   });
 });
 

@@ -1009,15 +1009,28 @@ html.pad-active * {
   /* Widescreen SteamGridDB hero (~1920×620) — upper-right, crisp. */
   top: 0;
   right: 0;
-  left: 28%;
+  left: 22%;
   width: auto;
-  height: min(72%, 36rem);
+  height: min(78%, 38rem);
   background-size: cover;
   background-position: center 22%;
   opacity: 0;
   transform: none;
   filter: none;
   transition: opacity 520ms var(--console-ease);
+  /* Soften left + bottom into #09090B — no hard rectangular cutoff. */
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+  mask-image:
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
 }
 
 .home-console-art.is-active {
@@ -1046,23 +1059,23 @@ html.pad-active * {
   inset: 0;
   pointer-events: none;
   background:
-    /* Left-to-right: keep title + CTAs fully legible over charcoal */
+    /* Left-to-right: keep title + CTAs fully legible; bleed art into charcoal */
     linear-gradient(
       90deg,
       #09090b 0%,
-      rgba(9, 9, 11, 0.96) 18%,
-      rgba(9, 9, 11, 0.72) 36%,
-      rgba(9, 9, 11, 0.28) 58%,
-      rgba(9, 9, 11, 0.08) 78%,
+      rgba(9, 9, 11, 0.97) 16%,
+      rgba(9, 9, 11, 0.78) 32%,
+      rgba(9, 9, 11, 0.35) 48%,
+      rgba(9, 9, 11, 0.1) 68%,
       transparent 100%
     ),
-    /* Top-to-bottom: settle art into Jump Back In charcoal */
+    /* Top-to-bottom: settle art into Jump Back In charcoal (no hard shelf) */
     linear-gradient(
       180deg,
-      rgba(9, 9, 11, 0.08) 0%,
-      rgba(9, 9, 11, 0.12) 32%,
-      rgba(9, 9, 11, 0.55) 62%,
-      rgba(9, 9, 11, 0.92) 82%,
+      rgba(9, 9, 11, 0.05) 0%,
+      rgba(9, 9, 11, 0.1) 28%,
+      rgba(9, 9, 11, 0.45) 55%,
+      rgba(9, 9, 11, 0.88) 78%,
       #09090b 100%
     );
 }
@@ -3884,7 +3897,9 @@ html.pad-active * {
 }
 
 .settings-toggle {
-  display: inline-flex;
+  /* Block-level — never sit two toggles on one row (Fullscreen/Mute overlap). */
+  display: flex;
+  width: 100%;
   align-items: center;
   gap: 0.65rem;
   font-size: 0.9rem;
@@ -4675,12 +4690,20 @@ html.pad-active * {
 
 .library-card-art {
   position: relative;
+  display: block;
+  width: 100%;
+  flex: 0 0 auto;
   aspect-ratio: 3 / 4;
   background:
     linear-gradient(160deg, rgba(99, 102, 241, 0.2), transparent 50%),
     linear-gradient(20deg, rgba(61, 158, 255, 0.12), transparent 45%),
     var(--console-bg-deep);
   overflow: hidden;
+}
+
+/* Missing/broken cover — Store-style console card fills the 3:4 frame. */
+.library-card-art .store-cover-fallback {
+  border-radius: 0;
 }
 
 .library-card-art-blur {
@@ -5524,16 +5547,21 @@ html.pad-active * {
   color: inherit;
 }
 
-.game-detail-ra-badges li.is-earned .game-detail-ra-badge-btn {
+/* Idle earned cue only — must not beat focus/hover ring specificity. */
+.game-detail-ra-badges li.is-earned .game-detail-ra-badge-btn:not(:hover):not(:focus-visible):not(.is-focused) {
   border-color: color-mix(in srgb, var(--medal-indigo, #6366f1) 55%, transparent);
   box-shadow: 0 0 10px rgba(99, 102, 241, 0.28);
 }
 
-/* Compact ring — full --console-focus-ring (7px) clips on grid edges */
+/* Compact ring — same for locked + unlocked (earned idle was winning specificity). */
+.game-detail-ra-badge-btn:hover,
 .game-detail-ra-badge-btn.is-focused,
 .game-detail-ra-badge-btn:focus-visible,
 .game-detail-ra-badges [data-console-focus].is-focused,
-.game-detail-ra-badges [data-console-focus]:focus-visible {
+.game-detail-ra-badges [data-console-focus]:focus-visible,
+.game-detail-ra-badges li.is-earned .game-detail-ra-badge-btn:hover,
+.game-detail-ra-badges li.is-earned .game-detail-ra-badge-btn.is-focused,
+.game-detail-ra-badges li.is-earned .game-detail-ra-badge-btn:focus-visible {
   outline: none;
   border-color: #b84dff;
   box-shadow:
@@ -6454,7 +6482,7 @@ html.pad-active * {
   flex-shrink: 0;
 }
 
-/* —— Controllers (Warframe-style mapping) —— */
+/* —— Controllers (Xbox Accessories / PS5-style stage) —— */
 .controllers-seg {
   display: inline-flex;
   gap: 0.15rem;
@@ -6462,6 +6490,7 @@ html.pad-active * {
   border-radius: 999px;
   border: 1px solid var(--console-border);
   background: rgba(0, 0, 0, 0.25);
+  flex-shrink: 0;
 }
 
 .controllers-seg button {
@@ -6490,13 +6519,17 @@ html.pad-active * {
   margin-bottom: 1rem;
 }
 
-.cmap-toolbar {
+.cmap-card-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.75rem 1rem;
   margin-bottom: 1rem;
+}
+
+.cmap-card-head-copy {
+  min-width: 0;
 }
 
 .cmap-config-label {
@@ -6506,6 +6539,224 @@ html.pad-active * {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--console-text-dim);
+}
+
+.cmap-card-head-meta {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  color: var(--console-text-muted);
+}
+
+.cmap-accessories-stage {
+  display: grid;
+  grid-template-columns: 240px 1fr 240px;
+  gap: 1.5rem;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+
+.cmap-accessories-center {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.cmap-accessories-center .vx-ctl-tester {
+  width: 100%;
+  max-width: 28rem;
+}
+
+.cmap-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.cmap-side-title {
+  margin: 0 0 0.15rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+}
+
+.cmap-side.is-right {
+  text-align: right;
+}
+
+.cmap-side.is-right .cmap-input-row {
+  flex-direction: row-reverse;
+}
+
+.cmap-side.is-right .cmap-input-copy {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.cmap-input-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: 0.45rem;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.cmap-input-row.is-lit {
+  border-color: rgba(99, 102, 241, 0.35);
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.cmap-input-glyph {
+  display: inline-flex;
+  min-width: 2.2rem;
+  justify-content: center;
+  padding: 0.2rem 0.35rem;
+  border: 1px solid var(--console-border);
+  border-radius: 0.3rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--console-text-muted);
+  flex-shrink: 0;
+}
+
+.cmap-input-row.is-lit .cmap-input-glyph {
+  color: var(--console-brand-bright);
+  border-color: rgba(99, 102, 241, 0.55);
+}
+
+.cmap-input-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.cmap-input-label {
+  font-size: 0.82rem;
+  color: var(--console-text);
+}
+
+.cmap-input-detail {
+  font-size: 0.68rem;
+  color: var(--console-text-dim);
+}
+
+.cmap-trigger-meter {
+  display: block;
+  margin-top: 0.25rem;
+  height: 0.35rem;
+  width: 100%;
+  max-width: 7.5rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.cmap-trigger-meter > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #6366f1, rgba(99, 102, 241, 0.55));
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.45);
+}
+
+.cmap-stick-preview {
+  position: relative;
+  display: block;
+  margin-top: 0.3rem;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.cmap-stick-dot {
+  position: absolute;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin: -0.225rem 0 0 -0.225rem;
+  border-radius: 999px;
+  background: #6366f1;
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.55);
+}
+
+.cmap-input-block {
+  padding: 0.5rem 0.55rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.cmap-input-block.is-lit {
+  border-color: rgba(99, 102, 241, 0.35);
+}
+
+.cmap-input-block-label {
+  margin: 0 0 0.4rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+}
+
+.cmap-dpad-live {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem 0.5rem;
+}
+
+.cmap-dpad-live li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  color: var(--console-text-muted);
+}
+
+.cmap-dpad-live li.is-lit {
+  color: var(--console-brand-bright);
+}
+
+.cmap-guide-card {
+  margin: 0.25rem 0 1rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid var(--console-border);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.cmap-guide-toggle {
+  margin: 0;
+}
+
+.cmap-guide-tip {
+  margin: 0.55rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--console-text-dim);
+}
+
+.cmap-bottom-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.75rem;
+  padding-top: 0.35rem;
+}
+
+.cmap-bottom-hint {
+  font-size: 0.75rem;
+  color: var(--console-brand-bright);
 }
 
 .cmap-stage {
@@ -6973,6 +7224,26 @@ html.pad-active * {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.65rem;
+}
+
+@media (max-width: 1100px) {
+  .cmap-accessories-stage {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .cmap-side.is-right {
+    text-align: left;
+  }
+
+  .cmap-side.is-right .cmap-input-row {
+    flex-direction: row;
+  }
+
+  .cmap-side.is-right .cmap-input-copy {
+    align-items: flex-start;
+    text-align: left;
+  }
 }
 
 @media (max-width: 900px) {
@@ -9566,7 +9837,7 @@ html.pad-active * {
   border-color: color-mix(in srgb, var(--medal-indigo, #6366f1) 42%, transparent);
 }
 
-/* —— Steam-style in-game Guide overlay — left smoked-glass blade —— */
+/* —— Steam-style in-game Guide overlay — floating frosted blade —— */
 html:has(.game-overlay-body),
 .game-overlay-body {
   background: transparent !important;
@@ -9578,9 +9849,9 @@ html:has(.game-overlay-body),
   inset: 0;
   z-index: 100;
   display: flex;
-  align-items: stretch;
+  align-items: center;
   justify-content: flex-start;
-  padding: 0;
+  padding: 1.25rem 1.5rem;
   pointer-events: auto;
 }
 
@@ -9596,40 +9867,106 @@ html:has(.game-overlay-body),
 }
 
 .game-overlay-panel {
+  --game-overlay-blade-w: 380px;
   position: relative;
   z-index: 1;
   display: flex;
   flex-direction: column;
-  width: min(26.5rem, 40vw);
-  min-width: 20rem;
-  height: 100%;
-  max-height: none;
+  width: min(var(--game-overlay-blade-w), calc(100vw - 3rem));
+  min-width: 18rem;
+  height: min(92vh, 52rem);
+  max-height: min(92vh, 52rem);
   overflow: hidden;
   padding: 0;
-  border-radius: 0;
-  border: 0;
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 1.05rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   background:
     linear-gradient(
-      180deg,
-      rgba(22, 26, 36, 0.88) 0%,
-      rgba(12, 14, 20, 0.92) 100%
+      165deg,
+      rgba(28, 33, 48, 0.78) 0%,
+      rgba(12, 14, 22, 0.88) 55%,
+      rgba(10, 12, 18, 0.92) 100%
     );
-  backdrop-filter: blur(22px) saturate(1.15);
-  -webkit-backdrop-filter: blur(22px) saturate(1.15);
-  box-shadow: 18px 0 48px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(28px) saturate(1.2);
+  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(99, 102, 241, 0.08) inset;
   animation: game-overlay-blade-in 220ms var(--console-ease) both;
+  transition: width 200ms var(--console-ease);
+}
+
+.game-overlay-panel.is-expanded {
+  --game-overlay-blade-w: 700px;
 }
 
 @keyframes game-overlay-blade-in {
   from {
     opacity: 0;
-    transform: translateX(-18px);
+    transform: translateX(-14px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateX(0) scale(1);
   }
+}
+
+.game-overlay-paused-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.55rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.2);
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  color: #c7d2fe;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.game-overlay-two-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+  gap: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.game-overlay-pane-list,
+.game-overlay-pane-chat {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.85rem 0.85rem 0.65rem;
+}
+
+.game-overlay-pane-list {
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.game-overlay-pane-chat {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.game-overlay-pane-kicker {
+  margin: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
+}
+
+.game-overlay-friend-row-btn.is-selected {
+  border-color: color-mix(in srgb, #6366f1 55%, transparent);
+  background: rgba(99, 102, 241, 0.14);
 }
 
 .game-overlay-panel [data-console-focus].is-focused,
@@ -9962,8 +10299,10 @@ html:has(.game-overlay-body),
   overflow-x: hidden;
   overflow-y: auto;
   scroll-behavior: smooth;
+  overscroll-behavior-y: contain;
   --store-ring-inset-x: 1.1rem;
-  --store-ring-inset-top: 1.15rem;
+  /* Extra top inset so Featured title/copy stay reachable after scroll-back */
+  --store-ring-inset-top: 1.75rem;
   --store-ring-inset-bottom: 2.35rem;
   padding: var(--store-ring-inset-top) var(--store-ring-inset-x)
     var(--store-ring-inset-bottom);
@@ -10004,9 +10343,15 @@ html:has(.game-overlay-body),
   border-top-color: rgba(255, 255, 255, 0.16);
   background: rgba(12, 14, 18, 0.55);
   overflow: hidden;
-  scroll-margin: var(--store-ring-inset-top, 1.15rem)
+  /* Keep Featured block top fully in the scrollport when pad focuses CTAs */
+  scroll-margin: var(--store-ring-inset-top, 1.75rem)
     var(--store-ring-inset-x, 1.1rem)
     var(--store-ring-inset-bottom, 2.35rem);
+}
+
+.store-hero [data-console-focus] {
+  /* Inherit hero top clearance — CTA-only scroll used to clip the title */
+  scroll-margin-top: var(--store-ring-inset-top, 1.75rem);
 }
 
 .store-hero--cinematic {
@@ -10146,6 +10491,30 @@ html:has(.game-overlay-body),
   color: var(--console-text-dim);
 }
 
+/* Details panel — license lives here only (not under the Store CTA). */
+.store-license-badge--inline {
+  margin-top: 0;
+  max-width: 100%;
+  align-self: flex-start;
+  word-break: break-word;
+}
+
+/* Store Details primary CTA — brand fill, glow only on hover/focus (not always-on home-resume). */
+.store-game-detail .game-detail-actions .console-cta.game-detail-cta {
+  box-shadow: none;
+  filter: none;
+}
+
+.store-game-detail .game-detail-actions .console-cta.game-detail-cta:hover:not(:disabled) {
+  box-shadow: var(--console-glow-accent);
+}
+
+.store-game-detail .game-detail-actions .console-cta.game-detail-cta.is-focused,
+.store-game-detail .game-detail-actions .console-cta.game-detail-cta:focus-visible {
+  outline: none;
+  box-shadow: var(--console-focus-ring);
+}
+
 .store-hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -10231,7 +10600,17 @@ html:has(.game-overlay-body),
 .store-filters {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.45rem;
+}
+
+.store-filter-hint {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+  user-select: none;
 }
 
 .store-filter-chip {
@@ -10246,13 +10625,46 @@ html:has(.game-overlay-body),
   text-transform: uppercase;
 }
 
-.store-filter-chip.is-active,
-.store-filter-chip.is-focused,
-.store-filter-chip:focus-visible {
+/* Active filter = solid indigo fill only (LT/RT / click; no pad ring). */
+.store-filter-chip.is-active {
+  background: var(--medal-indigo, #6366f1);
   color: var(--console-text);
-  border-color: rgba(184, 77, 255, 0.55);
-  box-shadow: var(--console-focus-ring);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* Pad uses LT/RT — chips excluded from D-pad harvest; never draw a focus ring. */
+.store-filter-chip.is-focused,
+.store-filter-chip:focus-visible,
+.store-filters [data-console-focus].is-focused,
+.store-filters [data-console-focus]:focus-visible {
   outline: none;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  z-index: 1;
+}
+
+.store-filter-chip.is-active.is-focused,
+.store-filter-chip.is-active:focus-visible {
+  background: var(--medal-indigo, #6366f1);
+  color: var(--console-text);
+}
+
+/* Featured Install — brand fill; glow only on hover/focus (not always-on home-resume). */
+.store-hero-actions .console-cta.home-hero-pill {
+  box-shadow: none;
+  filter: none;
+}
+
+.store-hero-actions .console-cta.home-hero-pill:hover:not(:disabled) {
+  box-shadow: var(--console-glow-accent);
+}
+
+.store-hero-actions .console-cta.home-hero-pill.is-focused,
+.store-hero-actions .console-cta.home-hero-pill:focus-visible {
+  outline: none;
+  box-shadow: var(--console-focus-ring);
 }
 
 .store-grid {

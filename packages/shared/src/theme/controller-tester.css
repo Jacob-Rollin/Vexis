@@ -8,7 +8,11 @@
   flex-direction: column;
   gap: 0.75rem;
   width: 100%;
-  max-width: 560px;
+  max-width: 28rem; /* max-w-md */
+}
+
+.vx-ctl-tester.is-compact {
+  max-width: 28rem;
 }
 
 .vx-ctl-toolbar {
@@ -46,12 +50,54 @@
   color: #fff;
 }
 
+.vx-ctl-toolbar-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
 .vx-ctl-meta {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.65rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.45);
+}
+
+.vx-ctl-align-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.42);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.28rem 0.45rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.vx-ctl-align-ghost:hover {
+  color: rgba(255, 255, 255, 0.78);
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.vx-ctl-align-ghost.is-active {
+  color: #fff;
+  border-color: var(--vx-ctl-indigo-soft);
+  background: rgba(99, 102, 241, 0.16);
+}
+
+.vx-ctl-align-icon {
+  font-size: 0.78rem;
+  line-height: 1;
 }
 
 .vx-ctl-stage {

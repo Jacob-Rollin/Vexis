@@ -69,9 +69,13 @@ export function scrollFocusIntoNearestPort(
     return;
   }
   const portRect = port.getBoundingClientRect();
-  const elRect = el.getBoundingClientRect();
-  // Honor author scroll-margin (Library cards set ring inset) when larger.
-  const cs = window.getComputedStyle(el);
+  // Store featured: scroll the whole `.store-hero` so Install/Details focus
+  // cannot leave the title/copy clipped under the top of the scrollport/nav.
+  const storeHero = el.closest<HTMLElement>(".store-hero");
+  const alignEl = storeHero ?? el;
+  const elRect = alignEl.getBoundingClientRect();
+  // Honor author scroll-margin (Library cards / Store hero set ring inset).
+  const cs = window.getComputedStyle(alignEl);
   const marginTop = Number.parseFloat(cs.scrollMarginTop) || 0;
   const marginBottom = Number.parseFloat(cs.scrollMarginBottom) || 0;
   const padTop = Math.max(padding, marginTop);
@@ -81,11 +85,24 @@ export function scrollFocusIntoNearestPort(
     dy = elRect.top - portRect.top - padTop;
   } else if (elRect.bottom > portRect.bottom - padBottom) {
     dy = elRect.bottom - portRect.bottom + padBottom;
+    // Prefer keeping the featured block's top visible when a tall hero + CTA
+    // would otherwise scroll the copy under the port edge.
+    if (storeHero) {
+      const heroTopDy = storeHero.getBoundingClientRect().top - portRect.top - padTop;
+      if (heroTopDy < 0) dy = Math.min(dy, heroTopDy);
+    }
   }
   if (dy !== 0) {
     const maxTop = Math.max(0, port.scrollHeight - port.clientHeight);
     const next = Math.max(0, Math.min(maxTop, port.scrollTop + dy));
-    port.scrollTo({ top: next, behavior });
+    // Snap hard to 0 — smooth residual scroll left Store unable to reveal top.
+    if (next <= 1) {
+      port.scrollTo({ top: 0, behavior: "auto" });
+    } else {
+      port.scrollTo({ top: next, behavior });
+    }
+  } else if (port.scrollTop > 0 && port.scrollTop < 2) {
+    port.scrollTo({ top: 0, behavior: "auto" });
   }
 }
 

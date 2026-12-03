@@ -42,12 +42,14 @@ type DesktopSettings = {
   emulatorArgs: string;
   libraryFolders: string[];
   setupComplete: boolean;
-  /** Mute boot Sound A + navigation UI SFX + ambient pad (Display / Guide). */
+  /** Mute boot Sound A + navigation UI SFX + ambient pad (Audio / Guide). */
   muteBootSound: boolean;
   /** Master UI audio level 0–1 (SFX + ambient). */
   uiVolume: number;
   /** UI SFX pack id: indigo | chiptune | off. */
   uiSfxPack?: "indigo" | "chiptune" | "off";
+  /** Menu ambient: cartridge-wave | glass-pad | chip-hush | off. */
+  ambientPadPack?: "cartridge-wave" | "glass-pad" | "chip-hush" | "off";
   /** Best-effort: Vexis owns Xbox Guide while the shell is open. */
   vexisOwnsGuide: boolean;
 };

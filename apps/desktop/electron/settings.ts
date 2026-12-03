@@ -23,18 +23,23 @@ export type DesktopSettings = {
   setupComplete: boolean;
   /**
    * Mute console UI audio: boot Sound A (hum/chime) + navigation SFX + ambient pad.
-   * Display → Mute UI sounds / Guide mute.
+   * Audio → Mute UI sounds / Guide mute.
    */
   muteBootSound: boolean;
   /**
    * Master UI audio level 0–1 (navigation SFX + ambient menu pad).
-   * Guide volume slider + Display. Independent of mute checkbox.
+   * Guide volume slider + Audio settings. Independent of mute checkbox.
    */
   uiVolume: number;
   /**
    * UI SFX pack id: `indigo` | `chiptune` | `off` (local preference).
    */
   uiSfxPack: string;
+  /**
+   * Menu ambient: `cartridge-wave` | `glass-pad` | `chip-hush` | `off`.
+   * Default Cartridge Wave. Legacy Obsidian/Midnight/warm-pad ids migrate.
+   */
+  ambientPadPack: string;
   /**
    * When true (default), Vexis best-effort owns the Xbox Guide button while the
    * shell is open: XInputGetStateEx + suppress controller→Game Bar nexus,
@@ -54,6 +59,7 @@ const DEFAULTS: DesktopSettings = {
   muteBootSound: false,
   uiVolume: 1,
   uiSfxPack: "indigo",
+  ambientPadPack: "cartridge-wave",
   vexisOwnsGuide: true,
 };
 
@@ -111,6 +117,11 @@ export function loadSettings(): DesktopSettings {
         typeof parsed.uiSfxPack === "string" && parsed.uiSfxPack.trim()
           ? parsed.uiSfxPack.trim()
           : DEFAULTS.uiSfxPack,
+      ambientPadPack:
+        typeof parsed.ambientPadPack === "string" &&
+        parsed.ambientPadPack.trim()
+          ? parsed.ambientPadPack.trim()
+          : DEFAULTS.ambientPadPack,
       vexisOwnsGuide:
         typeof parsed.vexisOwnsGuide === "boolean"
           ? parsed.vexisOwnsGuide
@@ -145,6 +156,9 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
   }
   if (typeof next.uiSfxPack !== "string" || !next.uiSfxPack.trim()) {
     next.uiSfxPack = DEFAULTS.uiSfxPack;
+  }
+  if (typeof next.ambientPadPack !== "string" || !next.ambientPadPack.trim()) {
+    next.ambientPadPack = DEFAULTS.ambientPadPack;
   }
   if (typeof next.vexisOwnsGuide !== "boolean") {
     next.vexisOwnsGuide = DEFAULTS.vexisOwnsGuide;
