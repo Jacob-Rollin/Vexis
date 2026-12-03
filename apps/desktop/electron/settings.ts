@@ -23,12 +23,12 @@ export type DesktopSettings = {
   setupComplete: boolean;
   /**
    * Mute console UI audio: boot Sound A (hum/chime) + navigation SFX + ambient pad.
-   * Display → Mute UI sounds / Guide mute.
+   * Audio → Mute UI sounds / Guide mute.
    */
   muteBootSound: boolean;
   /**
    * Master UI audio level 0–1 (navigation SFX + ambient menu pad).
-   * Guide volume slider + Display. Independent of mute checkbox.
+   * Guide volume slider + Audio settings. Independent of mute checkbox.
    */
   uiVolume: number;
   /**

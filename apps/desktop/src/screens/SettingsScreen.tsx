@@ -126,7 +126,7 @@ type DetectedEmulator = {
 
 type Category =
   | "account"
-  | "display"
+  | "general"
   | "audio"
   | "emulator"
   | "library"
@@ -153,7 +153,7 @@ type Props = {
 
 const CATEGORIES: { id: Category; label: string }[] = [
   { id: "account", label: "Account" },
-  { id: "display", label: "Display" },
+  { id: "general", label: "General" },
   { id: "audio", label: "Audio" },
   { id: "emulator", label: "Emulator" },
   { id: "library", label: "Library" },
@@ -408,9 +408,9 @@ export default function SettingsScreen({
                   ) : null}
                 </div>
               </section>
-            ) : category === "display" ? (
+            ) : category === "general" ? (
               <section className="settings-block">
-                <h2>Display</h2>
+                <h2>General</h2>
                 <label
                   className="settings-toggle"
                   data-console-focus="settings-fullscreen-launch"
