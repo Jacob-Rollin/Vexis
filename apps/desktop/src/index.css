@@ -10056,8 +10056,10 @@ html:has(.game-overlay-body),
   overflow-x: hidden;
   overflow-y: auto;
   scroll-behavior: smooth;
+  overscroll-behavior-y: contain;
   --store-ring-inset-x: 1.1rem;
-  --store-ring-inset-top: 1.15rem;
+  /* Extra top inset so Featured title/copy stay reachable after scroll-back */
+  --store-ring-inset-top: 1.75rem;
   --store-ring-inset-bottom: 2.35rem;
   padding: var(--store-ring-inset-top) var(--store-ring-inset-x)
     var(--store-ring-inset-bottom);
@@ -10098,9 +10100,15 @@ html:has(.game-overlay-body),
   border-top-color: rgba(255, 255, 255, 0.16);
   background: rgba(12, 14, 18, 0.55);
   overflow: hidden;
-  scroll-margin: var(--store-ring-inset-top, 1.15rem)
+  /* Keep Featured block top fully in the scrollport when pad focuses CTAs */
+  scroll-margin: var(--store-ring-inset-top, 1.75rem)
     var(--store-ring-inset-x, 1.1rem)
     var(--store-ring-inset-bottom, 2.35rem);
+}
+
+.store-hero [data-console-focus] {
+  /* Inherit hero top clearance — CTA-only scroll used to clip the title */
+  scroll-margin-top: var(--store-ring-inset-top, 1.75rem);
 }
 
 .store-hero--cinematic {

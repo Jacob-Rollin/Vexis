@@ -1,8 +1,8 @@
 {
-  "version": 2,
+  "version": 3,
   "phase": 1,
   "updatedAt": "2026-12-03",
-  "disclaimer": "Phase 1 lists only verified redistributable homebrew with in-app install URLs. Copyrighted commercial ROMs are bring-your-own — Vexis never ships, mirrors, or links pirated dumps. No itch-only / browser-exit titles.",
+  "disclaimer": "Phase 1 lists only verified redistributable homebrew with in-app install URLs. Copyrighted commercial ROMs are bring-your-own \u2014 Vexis never ships, mirrors, or links pirated dumps. No itch-only / browser-exit titles.",
   "games": [
     {
       "id": "apotris",
@@ -12,7 +12,7 @@
       "publisher": "akouzoukos",
       "license": "AGPL-3.0-only",
       "licenseUrl": "https://gitea.com/akouzoukos/apotris",
-      "attribution": "Apotris © akouzoukos. Licensed under AGPL-3.0-only.",
+      "attribution": "Apotris \u00a9 akouzoukos. Licensed under AGPL-3.0-only.",
       "attributionUrl": "https://akouzoukos.com/apotris",
       "projectUrl": "https://akouzoukos.com/apotris",
       "itchUrl": "https://akouzoukos.itch.io/apotris",
@@ -25,12 +25,17 @@
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
       "coverUrl": "https://akouzoukos.com/assets/logo.png",
-      "coverAttribution": "Official Apotris logo — credit akouzoukos",
+      "coverAttribution": "Official Apotris logo \u2014 credit akouzoukos",
       "featured": true,
-      "blurb": "Modern GBA block puzzle — AGPL with corresponding source.",
+      "blurb": "Modern GBA block puzzle \u2014 AGPL with corresponding source.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Block Puzzle"
+      "genre": "Block Puzzle",
+      "screenshotUrls": [
+        "https://akouzoukos.com/assets/logo.png"
+      ],
+      "screenshotUrl": "https://akouzoukos.com/assets/logo.png",
+      "screenshotAttribution": "Official Apotris logo \u2014 credit akouzoukos"
     },
     {
       "id": "anguna",
@@ -54,12 +59,17 @@
       "requiresAccompanyingNotice": true,
       "accompanyingNotice": "anguna.txt",
       "coverUrl": "https://raw.githubusercontent.com/retrobrews/gba-games/master/anguna.png",
-      "coverAttribution": "retrobrews mirror title art — credit Tolbert + Hildenbrand",
+      "coverAttribution": "retrobrews mirror title art \u2014 credit Tolbert + Hildenbrand",
       "featured": true,
-      "blurb": "Classic GBA action-adventure — free binary redistrib with anguna.txt.",
+      "blurb": "Classic GBA action-adventure \u2014 free binary redistrib with anguna.txt.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Action Adventure"
+      "genre": "Action Adventure",
+      "screenshotUrls": [
+        "https://raw.githubusercontent.com/retrobrews/gba-games/master/anguna.png"
+      ],
+      "screenshotUrl": "https://raw.githubusercontent.com/retrobrews/gba-games/master/anguna.png",
+      "screenshotAttribution": "retrobrews mirror title art \u2014 credit Tolbert + Hildenbrand"
     },
     {
       "id": "feline",
@@ -69,7 +79,7 @@
       "publisher": "foopod",
       "license": "MIT",
       "licenseUrl": "https://github.com/foopod/gbaGamejam2021/blob/master/LICENSE",
-      "attribution": "Feline © Jono Shields. MIT License (GBA Game Jam 2021).",
+      "attribution": "Feline \u00a9 Jono Shields. MIT License (GBA Game Jam 2021).",
       "attributionUrl": "https://github.com/foopod/gbaGamejam2021",
       "projectUrl": "https://github.com/foopod/gbaGamejam2021",
       "itchUrl": null,
@@ -81,13 +91,21 @@
       "sourceUrl": "https://github.com/foopod/gbaGamejam2021",
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
-      "coverUrl": "https://raw.githubusercontent.com/foopod/gbaGamejam2021/master/feline/bg/house.png",
-      "coverAttribution": "In-repo art — credit Jono Shields",
+      "coverUrl": "https://raw.githubusercontent.com/foopod/gbaGamejam2021/main/feline/bg/house.png",
+      "coverAttribution": "In-repo art \u2014 credit Jono Shields",
       "featured": true,
-      "blurb": "Cozy GBA adventure jam game — MIT with GitHub release ROM.",
+      "blurb": "Cozy GBA adventure jam game \u2014 MIT with GitHub release ROM.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Adventure"
+      "genre": "Adventure",
+      "screenshotUrls": [
+        "https://raw.githubusercontent.com/foopod/gbaGamejam2021/main/feline/bg/house.png",
+        "https://raw.githubusercontent.com/foopod/gbaGamejam2021/main/feline/bg/cliffs.png",
+        "https://raw.githubusercontent.com/foopod/gbaGamejam2021/main/feline/bg/lab.png",
+        "https://raw.githubusercontent.com/foopod/gbaGamejam2021/main/feline/bg/dungeon.png"
+      ],
+      "screenshotUrl": "https://raw.githubusercontent.com/foopod/gbaGamejam2021/main/feline/bg/house.png",
+      "screenshotAttribution": "In-repo backgrounds \u2014 credit Jono Shields (MIT)"
     },
     {
       "id": "skyland",
@@ -97,7 +115,7 @@
       "publisher": "Evan Bowman",
       "license": "MPL-2.0",
       "licenseUrl": "https://github.com/evanbowman/skyland-beta/blob/master/LICENSE",
-      "attribution": "Skyland © Evan Bowman. Mozilla Public License 2.0.",
+      "attribution": "Skyland \u00a9 Evan Bowman. Mozilla Public License 2.0.",
       "attributionUrl": "https://github.com/evanbowman/skyland-beta",
       "projectUrl": "https://github.com/evanbowman/skyland-beta",
       "itchUrl": null,
@@ -110,12 +128,19 @@
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
       "coverUrl": "https://raw.githubusercontent.com/evanbowman/skyland-beta/master/images/banana_cover.png",
-      "coverAttribution": "Official repo cover — credit Evan Bowman",
+      "coverAttribution": "Official repo cover \u2014 credit Evan Bowman",
       "featured": true,
-      "blurb": "Sky-island strategy RPG for GBA — MPL-2.0 with corresponding source.",
+      "blurb": "Sky-island strategy RPG for GBA \u2014 MPL-2.0 with corresponding source.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Strategy RPG"
+      "genre": "Strategy RPG",
+      "screenshotUrls": [
+        "https://raw.githubusercontent.com/evanbowman/skyland-beta/master/images/background_title_screen.png",
+        "https://raw.githubusercontent.com/evanbowman/skyland-beta/master/images/battle_scene.png",
+        "https://raw.githubusercontent.com/evanbowman/skyland-beta/master/images/airship.png"
+      ],
+      "screenshotUrl": "https://raw.githubusercontent.com/evanbowman/skyland-beta/master/images/background_title_screen.png",
+      "screenshotAttribution": "Official repo images \u2014 credit Evan Bowman (MPL-2.0)"
     },
     {
       "id": "beat-beast",
@@ -125,7 +150,7 @@
       "publisher": "afska",
       "license": "MIT",
       "licenseUrl": "https://github.com/afska/beat-beast",
-      "attribution": "BeatBeast © Rodrigo Alfonso. MIT License.",
+      "attribution": "BeatBeast \u00a9 Rodrigo Alfonso. MIT License.",
       "attributionUrl": "https://github.com/afska/beat-beast",
       "projectUrl": "https://github.com/afska/beat-beast",
       "itchUrl": null,
@@ -137,13 +162,20 @@
       "sourceUrl": "https://github.com/afska/beat-beast",
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
-      "coverUrl": "https://raw.githubusercontent.com/afska/beat-beast/main/graphics/backgrounds/final.png",
-      "coverAttribution": "In-repo graphics — credit Rodrigo Alfonso",
+      "coverUrl": "https://raw.githubusercontent.com/afska/beat-beast/master/graphics/backgrounds/final.png",
+      "coverAttribution": "In-repo graphics \u2014 credit Rodrigo Alfonso",
       "featured": false,
-      "blurb": "Rhythm-action GBA jam — MIT with GitHub release ROM.",
+      "blurb": "Rhythm-action GBA jam \u2014 MIT with GitHub release ROM.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Rhythm Action"
+      "genre": "Rhythm Action",
+      "screenshotUrls": [
+        "https://raw.githubusercontent.com/afska/beat-beast/master/graphics/backgrounds/final.png",
+        "https://raw.githubusercontent.com/afska/beat-beast/master/gifs/start.gif",
+        "https://raw.githubusercontent.com/afska/beat-beast/master/gifs/dj.gif"
+      ],
+      "screenshotUrl": "https://raw.githubusercontent.com/afska/beat-beast/master/graphics/backgrounds/final.png",
+      "screenshotAttribution": "In-repo graphics/gifs \u2014 credit Rodrigo Alfonso (MIT)"
     },
     {
       "id": "porklike",
@@ -153,7 +185,7 @@
       "publisher": "binji",
       "license": "MIT",
       "licenseUrl": "https://github.com/binji/porklike.gb/blob/main/LICENSE",
-      "attribution": "Porklike © Ben Smith. MIT License.",
+      "attribution": "Porklike \u00a9 Ben Smith. MIT License.",
       "attributionUrl": "https://github.com/binji/porklike.gb",
       "projectUrl": "https://github.com/binji/porklike.gb",
       "itchUrl": null,
@@ -166,22 +198,29 @@
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
       "coverUrl": "https://raw.githubusercontent.com/binji/porklike.gb/main/img/title.png",
-      "coverAttribution": "In-repo title art — credit Ben Smith",
+      "coverAttribution": "In-repo title art \u2014 credit Ben Smith",
       "featured": true,
-      "blurb": "Roguelike dungeon crawler for Game Boy Color — MIT.",
+      "blurb": "Roguelike dungeon crawler for Game Boy Color \u2014 MIT.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Roguelike"
+      "genre": "Roguelike",
+      "screenshotUrls": [
+        "https://raw.githubusercontent.com/binji/porklike.gb/main/img/title.png",
+        "https://raw.githubusercontent.com/binji/porklike.gb/main/img/bg.png",
+        "https://raw.githubusercontent.com/binji/porklike.gb/main/img/dead.png"
+      ],
+      "screenshotUrl": "https://raw.githubusercontent.com/binji/porklike.gb/main/img/title.png",
+      "screenshotAttribution": "In-repo img/ \u2014 credit Ben Smith (MIT)"
     },
     {
       "id": "ucity",
-      "title": "µCity",
+      "title": "\u00b5City",
       "console": "gbc",
-      "developer": "Antonio Niño Díaz (AntonioND)",
+      "developer": "Antonio Ni\u00f1o D\u00edaz (AntonioND)",
       "publisher": "AntonioND",
       "license": "GPL-3.0-or-later",
       "licenseUrl": "https://github.com/AntonioND/ucity/blob/master/gpl-3.0.txt",
-      "attribution": "µCity © Antonio Niño Díaz. GPL-3.0-or-later.",
+      "attribution": "\u00b5City \u00a9 Antonio Ni\u00f1o D\u00edaz. GPL-3.0-or-later.",
       "attributionUrl": "https://github.com/AntonioND/ucity",
       "projectUrl": "https://github.com/AntonioND/ucity",
       "itchUrl": null,
@@ -194,12 +233,17 @@
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
       "coverUrl": "https://raw.githubusercontent.com/AntonioND/ucity/master/screenshot.png",
-      "coverAttribution": "Official repo screenshot — credit AntonioND",
+      "coverAttribution": "Official repo screenshot \u2014 credit AntonioND",
       "featured": true,
-      "blurb": "City-building sim for Game Boy Color — GPL with source.",
+      "blurb": "City-building sim for Game Boy Color \u2014 GPL with source.",
       "confidence": "high",
       "phase": 1,
-      "genre": "City Builder"
+      "genre": "City Builder",
+      "screenshotUrls": [
+        "https://raw.githubusercontent.com/AntonioND/ucity/master/screenshot.png"
+      ],
+      "screenshotUrl": "https://raw.githubusercontent.com/AntonioND/ucity/master/screenshot.png",
+      "screenshotAttribution": "Official repo screenshot \u2014 credit AntonioND (GPL-3.0)"
     },
     {
       "id": "adjustris",
@@ -209,7 +253,7 @@
       "publisher": "tbsp",
       "license": "CC0-1.0",
       "licenseUrl": "https://github.com/tbsp/Adjustris",
-      "attribution": "Adjustris by Dave VanEe — CC0 1.0 Universal.",
+      "attribution": "Adjustris by Dave VanEe \u2014 CC0 1.0 Universal.",
       "attributionUrl": "https://github.com/tbsp/Adjustris",
       "projectUrl": "https://github.com/tbsp/Adjustris",
       "itchUrl": null,
@@ -222,12 +266,17 @@
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
       "coverUrl": "https://opengraph.githubassets.com/1/tbsp/Adjustris",
-      "coverAttribution": "GitHub opengraph preview — credit Dave VanEe",
+      "coverAttribution": "GitHub opengraph preview \u2014 credit Dave VanEe",
       "featured": false,
-      "blurb": "Editable-piece block puzzle for Game Boy — CC0.",
+      "blurb": "Editable-piece block puzzle for Game Boy \u2014 CC0.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Block Puzzle"
+      "genre": "Block Puzzle",
+      "screenshotUrls": [
+        "https://opengraph.githubassets.com/1/tbsp/Adjustris"
+      ],
+      "screenshotUrl": "https://opengraph.githubassets.com/1/tbsp/Adjustris",
+      "screenshotAttribution": "GitHub opengraph preview \u2014 credit Dave VanEe (CC0)"
     },
     {
       "id": "libbet",
@@ -237,7 +286,7 @@
       "publisher": "Pin Eight",
       "license": "Zlib",
       "licenseUrl": "https://github.com/pinobatch/libbet/blob/master/LICENSE",
-      "attribution": "Libbet and the Magic Floor © Damian Yerrick (port). Zlib License. Original Magic Floor by Martin Korth.",
+      "attribution": "Libbet and the Magic Floor \u00a9 Damian Yerrick (port). Zlib License. Original Magic Floor by Martin Korth.",
       "attributionUrl": "https://pineight.com/",
       "projectUrl": "https://github.com/pinobatch/libbet",
       "itchUrl": null,
@@ -250,12 +299,17 @@
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
       "coverUrl": "https://raw.githubusercontent.com/pinobatch/libbet/master/07-biggar/48x48forcard.png",
-      "coverAttribution": "In-repo card art — credit Damian Yerrick",
+      "coverAttribution": "In-repo card art \u2014 credit Damian Yerrick",
       "featured": false,
-      "blurb": "Puzzle port for Game Boy — zlib with source.",
+      "blurb": "Puzzle port for Game Boy \u2014 zlib with source.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Puzzle"
+      "genre": "Puzzle",
+      "screenshotUrls": [
+        "https://raw.githubusercontent.com/pinobatch/libbet/master/07-biggar/48x48forcard.png"
+      ],
+      "screenshotUrl": "https://raw.githubusercontent.com/pinobatch/libbet/master/07-biggar/48x48forcard.png",
+      "screenshotAttribution": "In-repo card art \u2014 credit Damian Yerrick (zlib)"
     },
     {
       "id": "thwaite",
@@ -265,7 +319,7 @@
       "publisher": "Pin Eight",
       "license": "GPL-3.0-or-later",
       "licenseUrl": "https://github.com/pinobatch/thwaite-nes/blob/master/LICENSE.txt",
-      "attribution": "Thwaite © Damian Yerrick. GPL-3.0-or-later.",
+      "attribution": "Thwaite \u00a9 Damian Yerrick. GPL-3.0-or-later.",
       "attributionUrl": "https://pineight.com/nes/",
       "projectUrl": "https://github.com/pinobatch/thwaite-nes",
       "itchUrl": null,
@@ -278,12 +332,19 @@
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
       "coverUrl": "https://pineight.com/nes/thwaite003.png",
-      "coverAttribution": "Official Pin Eight screenshot — credit Damian Yerrick",
+      "coverAttribution": "Official Pin Eight screenshot \u2014 credit Damian Yerrick",
       "featured": true,
-      "blurb": "Missile-defense inspired NES homebrew — GPL with source offer.",
+      "blurb": "Missile-defense inspired NES homebrew \u2014 GPL with source offer.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Arcade Action"
+      "genre": "Arcade Action",
+      "screenshotUrls": [
+        "https://pineight.com/nes/thwaite003.png",
+        "https://raw.githubusercontent.com/pinobatch/thwaite-nes/master/docs/manual_ingame.png",
+        "https://raw.githubusercontent.com/pinobatch/thwaite-nes/master/docs/manual_title.png"
+      ],
+      "screenshotUrl": "https://pineight.com/nes/thwaite003.png",
+      "screenshotAttribution": "Pin Eight / repo docs \u2014 credit Damian Yerrick (GPL-3.0)"
     },
     {
       "id": "concentration-room",
@@ -293,7 +354,7 @@
       "publisher": "Pin Eight",
       "license": "GPL-3.0-or-later",
       "licenseUrl": "https://github.com/pinobatch/croom-nes",
-      "attribution": "Concentration Room © Damian Yerrick. GPL-3.0-or-later (exact published iNES copies may be redistributed).",
+      "attribution": "Concentration Room \u00a9 Damian Yerrick. GPL-3.0-or-later (exact published iNES copies may be redistributed).",
       "attributionUrl": "https://pineight.com/croom/",
       "projectUrl": "https://github.com/pinobatch/croom-nes",
       "itchUrl": null,
@@ -306,12 +367,18 @@
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
       "coverUrl": "https://raw.githubusercontent.com/pinobatch/croom-nes/master/docs/croom_screenshot01.png",
-      "coverAttribution": "Official repo screenshot — credit Damian Yerrick",
+      "coverAttribution": "Official repo screenshot \u2014 credit Damian Yerrick",
       "featured": false,
-      "blurb": "Card-matching quarantine puzzle for NES — GPL.",
+      "blurb": "Card-matching quarantine puzzle for NES \u2014 GPL.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Card Puzzle"
+      "genre": "Card Puzzle",
+      "screenshotUrls": [
+        "https://raw.githubusercontent.com/pinobatch/croom-nes/master/docs/croom_screenshot01.png",
+        "https://raw.githubusercontent.com/pinobatch/croom-nes/master/docs/croomlogo320.png"
+      ],
+      "screenshotUrl": "https://raw.githubusercontent.com/pinobatch/croom-nes/master/docs/croom_screenshot01.png",
+      "screenshotAttribution": "Official repo docs \u2014 credit Damian Yerrick (GPL-3.0)"
     },
     {
       "id": "alter-ego",
@@ -321,7 +388,7 @@
       "publisher": "Shiru",
       "license": "Freeware",
       "licenseUrl": "https://shiru.untergrund.net/software.shtml",
-      "attribution": "Alter Ego NES remake by Shiru; original concept Denis Grachev; music kulor. Freeware from author site (not Public Domain — concept/music rights reserved).",
+      "attribution": "Alter Ego NES remake by Shiru; original concept Denis Grachev; music kulor. Freeware from author site (not Public Domain \u2014 concept/music rights reserved).",
       "attributionUrl": "https://shiru.untergrund.net/software.shtml",
       "projectUrl": "https://shiru.untergrund.net/software.shtml",
       "itchUrl": null,
@@ -336,10 +403,15 @@
       "coverUrl": "https://shiru.untergrund.net/pic/alter_ego.png",
       "coverAttribution": "Official Shiru site art",
       "featured": false,
-      "blurb": "Puzzle-platform remake for NES — freeware from Shiru.",
+      "blurb": "Puzzle-platform remake for NES \u2014 freeware from Shiru.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Puzzle Platformer"
+      "genre": "Puzzle Platformer",
+      "screenshotUrls": [
+        "https://shiru.untergrund.net/pic/alter_ego.png"
+      ],
+      "screenshotUrl": "https://shiru.untergrund.net/pic/alter_ego.png",
+      "screenshotAttribution": "Official Shiru site art"
     },
     {
       "id": "chase",
@@ -349,7 +421,7 @@
       "publisher": "Shiru",
       "license": "Freeware",
       "licenseUrl": "https://shiru.untergrund.net/software.shtml",
-      "attribution": "Chase by Shiru — free to use and distribute (author site).",
+      "attribution": "Chase by Shiru \u2014 free to use and distribute (author site).",
       "attributionUrl": "https://shiru.untergrund.net/software.shtml",
       "projectUrl": "https://shiru.untergrund.net/software.shtml",
       "itchUrl": null,
@@ -364,10 +436,15 @@
       "coverUrl": "https://shiru.untergrund.net/pic/chase.png",
       "coverAttribution": "Official Shiru site art",
       "featured": false,
-      "blurb": "Arcade chase example for NES — free redistrib from Shiru.",
+      "blurb": "Arcade chase example for NES \u2014 free redistrib from Shiru.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Arcade Action"
+      "genre": "Arcade Action",
+      "screenshotUrls": [
+        "https://shiru.untergrund.net/pic/chase.png"
+      ],
+      "screenshotUrl": "https://shiru.untergrund.net/pic/chase.png",
+      "screenshotAttribution": "Official Shiru site art"
     },
     {
       "id": "lan-master",
@@ -377,7 +454,7 @@
       "publisher": "Shiru",
       "license": "Public-Domain",
       "licenseUrl": "https://shiru.untergrund.net/software.shtml",
-      "attribution": "Lan Master by Shiru — released into the Public Domain.",
+      "attribution": "Lan Master by Shiru \u2014 released into the Public Domain.",
       "attributionUrl": "https://shiru.untergrund.net/software.shtml",
       "projectUrl": "https://shiru.untergrund.net/software.shtml",
       "itchUrl": null,
@@ -392,10 +469,15 @@
       "coverUrl": "https://shiru.untergrund.net/pic/lan_master.png",
       "coverAttribution": "Official Shiru site art",
       "featured": false,
-      "blurb": "Pipe-connecting puzzle — Public Domain NES homebrew by Shiru.",
+      "blurb": "Pipe-connecting puzzle \u2014 Public Domain NES homebrew by Shiru.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Puzzle"
+      "genre": "Puzzle",
+      "screenshotUrls": [
+        "https://shiru.untergrund.net/pic/lan_master.png"
+      ],
+      "screenshotUrl": "https://shiru.untergrund.net/pic/lan_master.png",
+      "screenshotAttribution": "Official Shiru site art"
     },
     {
       "id": "lawn-mower",
@@ -405,7 +487,7 @@
       "publisher": "Shiru",
       "license": "Public-Domain",
       "licenseUrl": "https://shiru.untergrund.net/software.shtml",
-      "attribution": "Lawn Mower by Shiru — released into the Public Domain (PD 2011).",
+      "attribution": "Lawn Mower by Shiru \u2014 released into the Public Domain (PD 2011).",
       "attributionUrl": "https://shiru.untergrund.net/software.shtml",
       "projectUrl": "https://shiru.untergrund.net/software.shtml",
       "itchUrl": null,
@@ -420,10 +502,15 @@
       "coverUrl": "https://shiru.untergrund.net/pic/lawn_mower.png",
       "coverAttribution": "Official Shiru site art",
       "featured": false,
-      "blurb": "Mow the lawn on NES — Public Domain by Shiru.",
+      "blurb": "Mow the lawn on NES \u2014 Public Domain by Shiru.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Arcade Action"
+      "genre": "Arcade Action",
+      "screenshotUrls": [
+        "https://shiru.untergrund.net/pic/lawn_mower.png"
+      ],
+      "screenshotUrl": "https://shiru.untergrund.net/pic/lawn_mower.png",
+      "screenshotAttribution": "Official Shiru site art"
     },
     {
       "id": "zooming-secretary",
@@ -433,7 +520,7 @@
       "publisher": "Shiru",
       "license": "CC-BY",
       "licenseUrl": "https://shiru.untergrund.net/software.shtml",
-      "attribution": "Zooming Secretary — code/design/sound by Shiru; graphics/text by PinWizz. CC BY.",
+      "attribution": "Zooming Secretary \u2014 code/design/sound by Shiru; graphics/text by PinWizz. CC BY.",
       "attributionUrl": "https://shiru.untergrund.net/software.shtml",
       "projectUrl": "https://shiru.untergrund.net/software.shtml",
       "itchUrl": null,
@@ -447,12 +534,17 @@
       "requiresAccompanyingNotice": true,
       "accompanyingNotice": "ATTRIBUTION-CC-BY.txt",
       "coverUrl": "https://shiru.untergrund.net/pic/zooming_secretary.png",
-      "coverAttribution": "Official Shiru site art — credit Shiru + PinWizz",
+      "coverAttribution": "Official Shiru site art \u2014 credit Shiru + PinWizz",
       "featured": false,
-      "blurb": "Office-run NES action — CC BY with attribution to Shiru + PinWizz.",
+      "blurb": "Office-run NES action \u2014 CC BY with attribution to Shiru + PinWizz.",
       "confidence": "high",
       "phase": 1,
-      "genre": "Arcade Action"
+      "genre": "Arcade Action",
+      "screenshotUrls": [
+        "https://shiru.untergrund.net/pic/zooming_secretary.png"
+      ],
+      "screenshotUrl": "https://shiru.untergrund.net/pic/zooming_secretary.png",
+      "screenshotAttribution": "Official Shiru site art \u2014 credit Shiru + PinWizz"
     }
   ]
 }
