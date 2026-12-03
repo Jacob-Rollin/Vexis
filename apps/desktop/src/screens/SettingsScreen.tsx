@@ -841,60 +841,14 @@ export default function SettingsScreen({
             ) : (
               <section className="settings-block">
                 <h2>Controllers</h2>
-                <label
-                  className="settings-toggle mb-4"
-                  data-console-focus="settings-owns-guide"
-                >
-                  <input
-                    type="checkbox"
-                    checked={settings.vexisOwnsGuide !== false}
-                    disabled={busy}
-                    onChange={(e) =>
-                      void patch({ vexisOwnsGuide: e.target.checked })
-                    }
-                  />
-                  <span>Vexis owns Guide</span>
-                </label>
-                <p className="mb-4 text-xs text-console-dim">
-                  Best-effort Steam-like claim: while Vexis is open / a session is
-                  active, Xbox Guide / PS is the primary open/close for System
-                  (shell) and the in-game overlay. Start+Select is the fallback
-                  when Guide is OS-swallowed. Y / △ opens the shell Menu on the
-                  current page (Library Sort still owns Y there). While this is
-                  on, Vexis turns off &quot;controller opens Game Bar&quot; and
-                  dismisses Game Bar if it still appears after Guide.
-                </p>
-                <div className="mb-4 rounded-lg border border-console-border bg-black/25 px-3 py-2.5 text-xs text-console-dim">
-                  <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-console-brand-bright">
-                    Living-room tips
-                  </p>
-                  <ul className="mt-2 list-disc space-y-1 pl-4">
-                    <li>
-                      Steam → disable &quot;Xbox button opens Big Picture&quot;
-                    </li>
-                    <li>
-                      Steam → disable overlay for Vexis (right-click Vexis →
-                      Properties → disable Steam Overlay)
-                    </li>
-                    <li>
-                      Game Bar controller shortcut is suppressed while Vexis owns
-                      Guide (restored on quit / when this toggle is off)
-                    </li>
-                    <li>
-                      In-game: Guide (primary) · Start+Select (fallback) ·
-                      Ctrl+Shift+G · F12 emergency exit (appendconfig; does not
-                      rewrite your retroarch.cfg)
-                    </li>
-                  </ul>
-                  <p className="mt-2">
-                    Residual OS limit: true exclusive Guide needs
-                    driver/Steam-Input level hooks. Vexis uses XInputGetStateEx +
-                    Game Bar nexus suppress + overlay focus + RA pause. If Guide
-                    is swallowed, Start+Select still opens the overlay leak-free
-                    on the game&apos;s display.
-                  </p>
-                </div>
-                <ControllersPanel compact />
+                <ControllersPanel
+                  compact
+                  vexisOwnsGuide={settings.vexisOwnsGuide !== false}
+                  guideBusy={busy}
+                  onOwnsGuideChange={(next) =>
+                    void patch({ vexisOwnsGuide: next })
+                  }
+                />
               </section>
             )}
 

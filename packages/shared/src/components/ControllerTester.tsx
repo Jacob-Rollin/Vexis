@@ -247,7 +247,7 @@ export function ControllerTester({
 
   return (
     <div
-      className={`vx-ctl-tester${compact ? " is-compact" : ""}${className ? ` ${className}` : ""}`}
+      className={`vx-ctl-tester${compact ? " is-compact" : ""}${className ? ` ${className}` : ""}${align ? " is-aligning" : ""}`}
     >
       <div className="vx-ctl-toolbar">
         <div className="vx-ctl-seg" role="group" aria-label="Controller layout">
@@ -269,14 +269,29 @@ export function ControllerTester({
             </button>
           ))}
         </div>
-        <p className="vx-ctl-meta">
-          {pad.id
-            ? `${shortPadId(pad.id)} · ${pad.family}`
-            : "No pad · press any button"}
-          {layoutOverride == null && pad.family === "playstation"
-            ? " · PS → Dual-Stick"
-            : null}
-        </p>
+        <div className="vx-ctl-toolbar-end">
+          <p className="vx-ctl-meta">
+            {pad.id
+              ? `${shortPadId(pad.id)} · ${pad.family}`
+              : "No pad · press any button"}
+            {layoutOverride == null && pad.family === "playstation"
+              ? " · PS → Dual-Stick"
+              : null}
+          </p>
+          <button
+            type="button"
+            className={`vx-ctl-align-ghost${align ? " is-active" : ""}`}
+            data-console-focus="ctl-adjust-align"
+            aria-pressed={align}
+            title="Adjust Alignment"
+            onClick={() => setAlign((v) => !v)}
+          >
+            <span className="vx-ctl-align-icon" aria-hidden>
+              ✎
+            </span>
+            <span className="vx-ctl-align-label">Align</span>
+          </button>
+        </div>
       </div>
 
       <div
@@ -355,17 +370,8 @@ export function ControllerTester({
         </div>
       </div>
 
-      <div className="vx-ctl-footer">
-        <label className="vx-ctl-align">
-          <input
-            type="checkbox"
-            checked={align}
-            data-console-focus="ctl-adjust-align"
-            onChange={(e) => setAlign(e.target.checked)}
-          />
-          Adjust Alignment
-        </label>
-        {align ? (
+      {align ? (
+        <div className="vx-ctl-footer">
           <div className="vx-ctl-nudge">
             <span>
               nudge {nudge.x.toFixed(1)},{nudge.y.toFixed(1)}
@@ -409,8 +415,8 @@ export function ControllerTester({
               Reset
             </button>
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }
