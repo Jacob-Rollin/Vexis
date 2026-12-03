@@ -97,7 +97,7 @@ function promptsForScreen(
 
   switch (screen) {
     case "detail":
-      // Favorite + Host Party are on-screen CTAs on Game Details (A Select).
+      // Favorite + Host Co-Op are on-screen CTAs on Game Details (A Select).
       // Y falls through to Menu; X is not a Host Co-Op chord.
       return {
         left: [menu],
@@ -227,7 +227,7 @@ function promptsForScreen(
       };
     case "home":
       // Resume CTA launches; Jump Back In tiles open Details.
-      // Y / Guide → Menu (left). Favorite / Host Party live on Details CTAs.
+      // Y / Guide → Menu (left). Favorite / Host Co-Op live on Details CTAs.
       return {
         left: [menu],
         right: [

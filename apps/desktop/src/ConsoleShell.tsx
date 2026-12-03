@@ -1784,7 +1784,7 @@ export default function ConsoleShell({
       if (busy) return;
 
       // X mirrors A on focused content (covers, CTAs, forms).
-      // Host Party stays on Game Details as an on-screen CTA — not a Home pad chord.
+      // Host Co-Op stays on Game Details as an on-screen CTA — not a Home pad chord.
       const t = focusTargets.find((x) =>
         Boolean(x.element?.classList.contains("is-focused")),
       );
