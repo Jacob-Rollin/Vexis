@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   MedalToast,
   isNightOwlLocalHour,
@@ -27,10 +27,15 @@ export default function WebMedalRuntime({ session }: Props) {
   });
 
   // Night Owl — midnight–5 AM client local wall clock (same helper as desktop).
+  // Once-guard: unlock identity used to change every render and re-hit awardMedal.
+  const nightOwlFired = useRef(false);
+  const unlock = medals.unlock;
   useEffect(() => {
+    if (nightOwlFired.current) return;
     if (!isNightOwlLocalHour(new Date())) return;
-    void medals.unlock("sys_night_owl");
-  }, [medals.unlock]);
+    nightOwlFired.current = true;
+    void unlock("sys_night_owl");
+  }, [unlock]);
 
   if (!medals.currentToast) return null;
 

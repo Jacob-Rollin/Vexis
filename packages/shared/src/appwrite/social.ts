@@ -478,15 +478,6 @@ const PROFILE_SEARCH_SELECT = [
   "vx_score",
 ] as const;
 
-const PROFILE_LEADERBOARD_SELECT = [
-  "user_id",
-  "username",
-  "display_name",
-  "avatar_url",
-  "vx_score",
-  "sync_level",
-] as const;
-
 /** Friends rail / chat presence — omit bio, banner, pinned medals, RA fields. */
 const PROFILE_FRIENDS_SELECT = [
   "user_id",
@@ -709,64 +700,21 @@ export async function searchProfiles(
   }
 }
 
-/** Top VX scores for the Medals hub leaderboard (public: vx_score > 0). */
+/**
+ * Top VX scores for the Medals hub leaderboard.
+ * D1 Worker snapshot is the only client read path — Appwrite profiles remain
+ * the write source (awardMedal / presence); cron owns Appwrite→D1 sync.
+ * Never dual-read the board from Appwrite listDocuments.
+ */
 export async function listVxLeaderboard(
-  clients: AppwriteClients,
+  _clients: AppwriteClients | null,
   limit = 20,
 ): Promise<Profile[]> {
-  // Prefer Worker D1 snapshot (cron-refreshed) — zero Appwrite DatabaseReads
-  // on the hub hot path when the edge copy is warm.
   const fromWorker = await fetchVxLeaderboardSnapshot(limit).catch(() => null);
   if (fromWorker && fromWorker.length > 0) {
     return fromWorker;
   }
-
-  try {
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.profiles,
-      [
-        Query.greaterThan("vx_score", 0),
-        Query.orderDesc("vx_score"),
-        Query.select([...PROFILE_LEADERBOARD_SELECT]),
-        Query.limit(limit),
-      ],
-    );
-    return list.documents.map(mapProfile);
-  } catch {
-    // Index / permission / select fallback — scan and filter client-side.
-    try {
-      const list = await clients.databases.listDocuments(
-        clients.databaseId,
-        APPWRITE_COLLECTIONS.profiles,
-        [
-          Query.select([...PROFILE_LEADERBOARD_SELECT]),
-          Query.limit(100),
-          Query.orderDesc("vx_score"),
-        ],
-      );
-      return list.documents
-        .map(mapProfile)
-        .filter((p) => p.vx_score > 0)
-        .sort((a, b) => b.vx_score - a.vx_score)
-        .slice(0, limit);
-    } catch {
-      try {
-        const list = await clients.databases.listDocuments(
-          clients.databaseId,
-          APPWRITE_COLLECTIONS.profiles,
-          [Query.limit(100), Query.orderDesc("vx_score")],
-        );
-        return list.documents
-          .map(mapProfile)
-          .filter((p) => p.vx_score > 0)
-          .sort((a, b) => b.vx_score - a.vx_score)
-          .slice(0, limit);
-      } catch {
-        return [];
-      }
-    }
-  }
+  return [];
 }
 
 const STALE_SESSION_MS = 4 * 60 * 60 * 1000;

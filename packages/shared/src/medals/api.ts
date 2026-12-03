@@ -11,6 +11,7 @@ import {
   readCachedMedalsCatalog,
   writeCachedMedalsCatalog,
 } from "./catalogCache";
+import { fetchMedalsCatalogSnapshot } from "./catalogSnapshot";
 
 type CatalogDoc = Models.Document & {
   unlock_type?: MedalUnlockType;
@@ -54,28 +55,27 @@ function mapUserMedal(doc: Models.Document): UserMedal {
   };
 }
 
+/**
+ * Catalog reads are D1-only (Worker snapshot). Appwrite `medals_catalog` is
+ * write/admin for the sync cron + awardMedal Function — clients must not
+ * dual-read the same docs from Appwrite.
+ */
 export async function listMedalsCatalog(
-  clients: AppwriteClients,
+  _clients: AppwriteClients | null,
   opts?: { force?: boolean },
 ): Promise<MedalCatalogEntry[]> {
   if (!opts?.force) {
     const cached = readCachedMedalsCatalog(MEDALS_CATALOG_CACHE_VERSION);
     if (cached?.length) return cached;
   }
-  try {
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.medals_catalog,
-      [Query.limit(100)],
-    );
-    if (list.documents.length > 0) {
-      const mapped = list.documents.map(mapCatalog);
-      writeCachedMedalsCatalog(mapped, MEDALS_CATALOG_CACHE_VERSION);
-      return mapped;
-    }
-  } catch {
-    // Offline / schema not bootstrapped — use seed (or stale cache).
+
+  const fromWorker = await fetchMedalsCatalogSnapshot().catch(() => null);
+  if (fromWorker && fromWorker.length > 0) {
+    writeCachedMedalsCatalog(fromWorker, MEDALS_CATALOG_CACHE_VERSION);
+    return fromWorker;
   }
+
+  // Cold Worker / offline — never fall back to Appwrite listDocuments.
   const stale = readCachedMedalsCatalog(MEDALS_CATALOG_CACHE_VERSION);
   if (stale?.length) return stale;
   return [...SYSTEM_MEDALS_SEED];
@@ -87,6 +87,17 @@ const userMedalsMem = new Map<
   { at: number; data: UserMedal[]; inflight?: Promise<UserMedal[]> }
 >();
 
+export {
+  wasAwardedThisSession,
+  markAwardedThisSession,
+  unmarkAwardedThisSession,
+  clearSessionAwardedGate,
+} from "./sessionAwardGate";
+import {
+  markAwardedThisSession,
+  wasAwardedThisSession,
+} from "./sessionAwardGate";
+
 /** Drop cached `user_medals` for a player (after award / force refresh). */
 export function invalidateUserMedalsCache(userId?: string): void {
   if (!userId) {
@@ -94,6 +105,21 @@ export function invalidateUserMedalsCache(userId?: string): void {
     return;
   }
   userMedalsMem.delete(userId);
+}
+
+/**
+ * Keep the TTL cache aligned with optimistic unlocks instead of invalidating
+ * (invalidation caused listUserMedals thrash on every ambient detector fire).
+ */
+export function seedUserMedalsCache(
+  userId: string,
+  medals: UserMedal[],
+): void {
+  if (!userId) return;
+  userMedalsMem.set(userId, {
+    at: Date.now(),
+    data: medals,
+  });
 }
 
 export async function listUserMedals(
@@ -276,7 +302,12 @@ export type RaTrophyAwardPayload = {
 export async function requestMedalAward(
   clients: AppwriteClients,
   medalId: string,
-  opts?: { awardKey?: string; raTrophy?: RaTrophyAwardPayload },
+  opts?: {
+    awardKey?: string;
+    raTrophy?: RaTrophyAwardPayload;
+    /** Auth user id — enables session short-circuit before Function call. */
+    userId?: string;
+  },
 ): Promise<AwardMedalResult> {
   const payload: {
     medalId: string;
@@ -286,6 +317,20 @@ export async function requestMedalAward(
   const key = typeof opts?.awardKey === "string" ? opts.awardKey.trim() : "";
   if (key) payload.awardKey = key;
   if (opts?.raTrophy) payload.raTrophy = opts.raTrophy;
+
+  const userId = typeof opts?.userId === "string" ? opts.userId.trim() : "";
+  if (userId && wasAwardedThisSession(userId, medalId, key || undefined)) {
+    return {
+      ok: true,
+      awarded: false,
+      alreadyHad: true,
+      medalId,
+      medal: medalById(medalId) ?? null,
+      vx_score: 0,
+      sync_level: 1,
+      pioneer: null,
+    };
+  }
 
   const execution = await clients.functions.createExecution(
     APPWRITE_FUNCTIONS.awardMedal,
@@ -313,5 +358,9 @@ export async function requestMedalAward(
     };
   }
 
-  return parseExecutionPayload(body);
+  const parsed = parseExecutionPayload(body);
+  if (userId && parsed.ok && (parsed.awarded || parsed.alreadyHad)) {
+    markAwardedThisSession(userId, medalId, key || undefined);
+  }
+  return parsed;
 }

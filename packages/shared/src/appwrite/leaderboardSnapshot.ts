@@ -102,8 +102,8 @@ export function snapshotEntryToProfile(entry: LeaderboardSnapshotEntry): Profile
 }
 
 /**
- * Fetch D1 snapshot from Worker. Returns null on miss/error so callers
- * can fall back to Appwrite `listDocuments`.
+ * Fetch D1 snapshot from Worker. Returns null on miss/error — callers must
+ * not fall back to Appwrite listDocuments (single source of truth: D1).
  */
 export async function fetchVxLeaderboardSnapshot(
   limit = 20,

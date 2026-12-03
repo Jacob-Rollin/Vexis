@@ -10,15 +10,20 @@ import type { MedalCatalogEntry } from "../types";
 import {
   listMedalsCatalog,
   listUserMedals,
+  markAwardedThisSession,
   requestMedalAward,
+  unmarkAwardedThisSession,
+  wasAwardedThisSession,
   type AwardMedalResult,
 } from "../medals/api";
 import { medalById, SYSTEM_MEDALS_SEED } from "../medals/catalog";
+import { readLocalUnlockedMedals } from "../medals/localUnlocked";
 import {
   applyAwardedProgress,
   ensureProgressLoaded,
   getProgressSnapshot,
   optimisticUnlockMedal,
+  seedProgressFromLocalCache,
   subscribeProgress,
 } from "../medals/progressStore";
 
@@ -73,20 +78,49 @@ export function useMedalUnlock(
   options: UseMedalUnlockOptions,
 ): UseMedalUnlockResult {
   const { clients, userId, enabled = true, onProfileProgress } = options;
-  const boot = getProgressSnapshot();
-  const [catalog, setCatalog] = useState<MedalCatalogEntry[]>(() =>
-    boot?.userId === userId && boot.catalog.length
+  const [catalog, setCatalog] = useState<MedalCatalogEntry[]>(() => {
+    const boot =
+      userId != null
+        ? seedProgressFromLocalCache(userId)
+        : getProgressSnapshot();
+    return boot?.userId === userId && boot.catalog.length
       ? boot.catalog
-      : [...SYSTEM_MEDALS_SEED],
-  );
-  const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() =>
-    boot?.userId === userId ? new Set(boot.unlockedIds) : new Set(),
-  );
+      : [...SYSTEM_MEDALS_SEED];
+  });
+  const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => {
+    const boot =
+      userId != null
+        ? getProgressSnapshot()
+        : getProgressSnapshot();
+    if (boot?.userId === userId) return new Set(boot.unlockedIds);
+    if (userId) return new Set(readLocalUnlockedMedals(userId));
+    return new Set();
+  });
   const [toastQueue, setToastQueue] = useState<MedalToastItem[]>([]);
   const pendingRef = useRef<Set<string>>(new Set());
   const unlockedRef = useRef<Set<string>>(
-    boot?.userId === userId ? new Set(boot.unlockedIds) : new Set(),
+    userId
+      ? new Set([
+          ...(getProgressSnapshot()?.userId === userId
+            ? getProgressSnapshot()!.unlockedIds
+            : []),
+          ...readLocalUnlockedMedals(userId),
+        ])
+      : new Set(),
   );
+  // Keep latest profile progress callback without recreating `unlock` every render
+  // (ConsoleShell passes an inline onProgress — that previously re-fired every detector).
+  const onProfileProgressRef = useRef(onProfileProgress);
+  onProfileProgressRef.current = onProfileProgress;
+
+  // Re-seed local cache when the signed-in user changes.
+  useEffect(() => {
+    if (!userId) return;
+    const seeded = seedProgressFromLocalCache(userId);
+    unlockedRef.current = new Set(seeded.unlockedIds);
+    setUnlockedIds(new Set(seeded.unlockedIds));
+    if (seeded.catalog.length) setCatalog(seeded.catalog);
+  }, [userId]);
 
   const enqueue = useCallback((item: MedalToastItem) => {
     setToastQueue((q) => [...q, item]);
@@ -157,7 +191,20 @@ export function useMedalUnlock(
   const unlock = useCallback(
     async (medalId: string): Promise<AwardMedalResult | null> => {
       if (!medalId) return null;
-      if (unlockedRef.current.has(medalId) || pendingRef.current.has(medalId)) {
+      if (userId) {
+        for (const id of readLocalUnlockedMedals(userId)) {
+          unlockedRef.current.add(id);
+        }
+      }
+      if (
+        unlockedRef.current.has(medalId) ||
+        pendingRef.current.has(medalId) ||
+        (userId != null && wasAwardedThisSession(userId, medalId))
+      ) {
+        if (userId) {
+          markAwardedThisSession(userId, medalId);
+          optimisticUnlockMedal(userId, medalId);
+        }
         return {
           ok: true,
           awarded: false,
@@ -180,6 +227,7 @@ export function useMedalUnlock(
         unlockedRef.current.add(medal.id);
         setUnlockedIds(new Set(unlockedRef.current));
         if (userId) {
+          markAwardedThisSession(userId, medal.id);
           optimisticUnlockMedal(userId, medal.id);
           applyAwardedProgress(userId, [medal.id], {
             vx_score: vx,
@@ -192,12 +240,12 @@ export function useMedalUnlock(
           vx_score: vx,
           sync_level: sync,
         });
-        onProfileProgress?.(vx, sync);
+        onProfileProgressRef.current?.(vx, sync);
       };
 
       try {
         if (!clients || !userId || !enabled) {
-          const medal = medalById(medalId) ?? catalog.find((m) => m.id === medalId);
+          const medal = medalById(medalId);
           if (medal) {
             pushAwarded(medal, medal.vx_value, 1);
           }
@@ -215,11 +263,12 @@ export function useMedalUnlock(
         }
 
         // Optimistic local unlock before Function round-trip.
+        markAwardedThisSession(userId, medalId);
         optimisticUnlockMedal(userId, medalId);
         unlockedRef.current.add(medalId);
         setUnlockedIds(new Set(unlockedRef.current));
 
-        const result = await requestMedalAward(clients, medalId);
+        const result = await requestMedalAward(clients, medalId, { userId });
         if (result.awarded && result.medal) {
           pushAwarded(result.medal, result.vx_score, result.sync_level);
         } else if (result.alreadyHad) {
@@ -227,9 +276,10 @@ export function useMedalUnlock(
           setUnlockedIds(new Set(unlockedRef.current));
           optimisticUnlockMedal(userId, medalId);
         } else if (!result.ok) {
-          // Roll back optimistic id on hard failure.
+          // Roll back optimistic id on hard failure so a later retry can run.
           unlockedRef.current.delete(medalId);
           setUnlockedIds(new Set(unlockedRef.current));
+          unmarkAwardedThisSession(userId, medalId);
         }
 
         if (result.pioneer?.awarded && result.pioneer.medal) {
@@ -238,12 +288,17 @@ export function useMedalUnlock(
             result.pioneer.vx_score ?? result.vx_score,
             result.pioneer.sync_level ?? result.sync_level,
           );
+        } else if (result.pioneer?.alreadyHad && result.pioneer.medalId) {
+          unlockedRef.current.add(result.pioneer.medalId);
+          optimisticUnlockMedal(userId, result.pioneer.medalId);
+          markAwardedThisSession(userId, result.pioneer.medalId);
         }
 
         return result;
       } catch (err) {
         unlockedRef.current.delete(medalId);
         setUnlockedIds(new Set(unlockedRef.current));
+        if (userId) unmarkAwardedThisSession(userId, medalId);
         return {
           ok: false,
           awarded: false,
@@ -259,7 +314,7 @@ export function useMedalUnlock(
         pendingRef.current.delete(medalId);
       }
     },
-    [catalog, clients, enabled, enqueue, onProfileProgress, userId],
+    [clients, enabled, enqueue, userId],
   );
 
   return {

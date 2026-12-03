@@ -417,27 +417,24 @@ async function awardOne(databases, userId, medalId, opts = {}) {
   }
 
   const existing = await findExisting(databases, userId, medalId, awardKey);
-  // One user_medals list per award path — reused for VX sum + pioneer count.
-  const ownedDocs =
-    ownedDocsOpt ?? (await listUserMedalDocs(databases, userId));
 
   if (existing) {
+    // alreadyHad hot path — do NOT list all user_medals or recalculate VX.
+    // Ambient client detectors used to call awardMedal thousands of times for
+    // owned medals; each full list was the Free-tier DatabasesReads spike.
     const profile = await loadProfile(databases, userId);
-    const healed = await writeVxFromMedals(
-      databases,
-      profile,
-      userId,
-      catalogMap,
-      ownedDocs,
-    );
     return {
       awarded: false,
       alreadyHad: true,
       medal: catalog,
       userMedal: existing,
-      profile: healed,
+      profile,
     };
   }
+
+  // One user_medals list per NEW award — reused for VX sum + pioneer count.
+  const ownedDocs =
+    ownedDocsOpt ?? (await listUserMedalDocs(databases, userId));
 
   const unlockedAt = new Date().toISOString();
   const payload = {
@@ -473,19 +470,12 @@ async function awardOne(databases, userId, medalId, opts = {}) {
       const raced = await findExisting(databases, userId, medalId, awardKey);
       if (raced) {
         const profile = await loadProfile(databases, userId);
-        const healed = await writeVxFromMedals(
-          databases,
-          profile,
-          userId,
-          catalogMap,
-          ownedDocs,
-        );
         return {
           awarded: false,
           alreadyHad: true,
           medal: catalog,
           userMedal: raced,
-          profile: healed,
+          profile,
         };
       }
       throw err;

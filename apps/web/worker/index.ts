@@ -1,11 +1,13 @@
 /**
- * Vexis Worker — static assets + /api/game-metadata + /api/leaderboard.
+ * Vexis Worker — static assets + /api/game-metadata + /api/leaderboard
+ * + /api/medals-catalog.
  *
  * Secrets (dashboard / `wrangler secret put`, never Build env):
  *   RA_USERNAME, RA_API_KEY, STEAMGRIDDB_API_KEY, APPWRITE_API_KEY
  *
  * Assets binding: ASSETS (required once `main` is set).
- * Optional: METADATA_CACHE KV; D1 binding `vexis-db` for leaderboard snapshots.
+ * Optional: METADATA_CACHE KV; D1 binding `vexis-db` for leaderboard +
+ * medals_catalog snapshots.
  */
 
 import {
@@ -25,6 +27,11 @@ import {
   hasLeaderboardD1,
   syncLeaderboardSnapshot,
 } from "./leaderboard";
+import {
+  authorizeMedalsCatalogSync,
+  buildMedalsCatalogResponse,
+  syncMedalsCatalogSnapshot,
+} from "./medalsCatalog";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -34,7 +41,7 @@ export interface Env {
   RA_USERNAME?: string;
   RA_API_KEY?: string;
   STEAMGRIDDB_API_KEY?: string;
-  /** Server-only — leaderboard cron / sync. Never NEXT_PUBLIC_*. */
+  /** Server-only — D1 snapshot cron / sync. Never NEXT_PUBLIC_*. */
   APPWRITE_API_KEY?: string;
   APPWRITE_ENDPOINT?: string;
   APPWRITE_PROJECT_ID?: string;
@@ -1128,6 +1135,52 @@ async function handleLeaderboardSync(
   });
 }
 
+async function handleMedalsCatalogGet(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "GET, OPTIONS",
+    });
+  }
+  const { status, body } = await buildMedalsCatalogResponse(env);
+  return jsonResponse(body, status, origin, {
+    "Cache-Control":
+      status === 200 ? "public, max-age=300" : "no-store",
+  });
+}
+
+async function handleMedalsCatalogSync(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "POST, OPTIONS",
+    });
+  }
+  if (!authorizeMedalsCatalogSync(request, env)) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, origin, {
+      "Cache-Control": "no-store",
+    });
+  }
+  const result = await syncMedalsCatalogSnapshot(env);
+  return jsonResponse(result, result.ok ? 200 : 503, origin, {
+    "Cache-Control": "no-store",
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -1147,6 +1200,14 @@ export default {
 
     if (apiPath === "/api/leaderboard/sync") {
       return handleLeaderboardSync(request, env);
+    }
+
+    if (apiPath === "/api/medals-catalog") {
+      return handleMedalsCatalogGet(request, env);
+    }
+
+    if (apiPath === "/api/medals-catalog/sync") {
+      return handleMedalsCatalogSync(request, env);
     }
 
     if (
@@ -1189,18 +1250,32 @@ export default {
     ctx: ExecutionContext,
   ): Promise<void> {
     ctx.waitUntil(
-      syncLeaderboardSnapshot(env).then((result) => {
-        if (!result.ok) {
-          console.warn(
-            "[leaderboard] cron sync skipped/failed:",
-            result.error ?? "unknown",
-          );
-        } else {
-          console.log(
-            `[leaderboard] cron synced ${result.count} rows at ${result.syncedAt}`,
-          );
-        }
-      }),
+      Promise.all([
+        syncLeaderboardSnapshot(env).then((result) => {
+          if (!result.ok) {
+            console.warn(
+              "[leaderboard] cron sync skipped/failed:",
+              result.error ?? "unknown",
+            );
+          } else {
+            console.log(
+              `[leaderboard] cron synced ${result.count} rows at ${result.syncedAt}`,
+            );
+          }
+        }),
+        syncMedalsCatalogSnapshot(env).then((result) => {
+          if (!result.ok) {
+            console.warn(
+              "[medals-catalog] cron sync skipped/failed:",
+              result.error ?? "unknown",
+            );
+          } else {
+            console.log(
+              `[medals-catalog] cron synced ${result.count} rows at ${result.syncedAt}`,
+            );
+          }
+        }),
+      ]),
     );
   },
 };
