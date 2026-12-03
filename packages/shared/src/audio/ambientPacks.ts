@@ -1,14 +1,12 @@
 /**
- * Menu ambient pad packs — warm retro-console beds (not horror drone).
- * Procedural recipes are rendered in ambientPad.ts; this module owns ids /
- * labels / local persistence (same pattern as UI SFX packs).
+ * Menu ambient presets — PS5 / Switch-style beds (not samey major-pad loops).
+ * Recipes live in AmbientAudio.ts; this module owns ids / labels / persistence.
  */
 
 export const AMBIENT_PAD_PACK_IDS = [
-  "hearth",
-  "plaza",
-  "arcade-glow",
-  "crt-hum",
+  "obsidian-drift",
+  "midnight-cartridge",
+  "off",
 ] as const;
 
 export type AmbientPadPackId = (typeof AMBIENT_PAD_PACK_IDS)[number];
@@ -17,39 +15,36 @@ export type AmbientPadPackDef = {
   id: AmbientPadPackId;
   label: string;
   description: string;
-  /** Lower = warmer / more “default living-room console”. */
-  warmthRank: number;
 };
+
+/** Legacy warm-pad ids from the previous 4-pack set → Obsidian Drift. */
+const LEGACY_TO_DRIFT = new Set([
+  "hearth",
+  "plaza",
+  "arcade-glow",
+  "crt-hum",
+]);
 
 export const AMBIENT_PAD_PACKS: readonly AmbientPadPackDef[] = [
   {
-    id: "hearth",
-    label: "Hearth",
-    description: "Warmest — soft major-7th console hearth pad.",
-    warmthRank: 0,
+    id: "obsidian-drift",
+    label: "Obsidian Drift",
+    description: "Cool glass pad · deep sub · sparse sparkles.",
   },
   {
-    id: "plaza",
-    label: "Plaza",
-    description: "Soft chime bed with gentle sparkle.",
-    warmthRank: 1,
+    id: "midnight-cartridge",
+    label: "Midnight Cartridge",
+    description: "Warmer night-cart bed · softer sub · brighter glass.",
   },
   {
-    id: "arcade-glow",
-    label: "Arcade Glow",
-    description: "Friendly neon major pad — no horror drone.",
-    warmthRank: 2,
-  },
-  {
-    id: "crt-hum",
-    label: "CRT Hum",
-    description: "Cozy low hum + open fifths, very soft.",
-    warmthRank: 3,
+    id: "off",
+    label: "Off",
+    description: "Silence the menu ambient bed.",
   },
 ] as const;
 
-/** Default = warmest pack. */
-export const DEFAULT_AMBIENT_PAD_PACK: AmbientPadPackId = "hearth";
+/** Default = Obsidian Drift (not Off). */
+export const DEFAULT_AMBIENT_PAD_PACK: AmbientPadPackId = "obsidian-drift";
 
 export function isAmbientPadPackId(
   value: unknown,
@@ -64,6 +59,9 @@ export function normalizeAmbientPadPack(
   value: string | null | undefined,
 ): AmbientPadPackId {
   if (isAmbientPadPackId(value)) return value;
+  if (typeof value === "string" && LEGACY_TO_DRIFT.has(value.trim())) {
+    return DEFAULT_AMBIENT_PAD_PACK;
+  }
   return DEFAULT_AMBIENT_PAD_PACK;
 }
 

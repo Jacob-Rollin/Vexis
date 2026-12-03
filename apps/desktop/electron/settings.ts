@@ -36,8 +36,8 @@ export type DesktopSettings = {
    */
   uiSfxPack: string;
   /**
-   * Menu ambient pad pack: `hearth` | `plaza` | `arcade-glow` | `crt-hum`.
-   * Default hearth = warmest living-room console bed.
+   * Menu ambient pack: `obsidian-drift` | `midnight-cartridge` | `off`.
+   * Default Obsidian Drift (PS5/Switch-style bed). Legacy warm-pad ids migrate.
    */
   ambientPadPack: string;
   /**
@@ -59,7 +59,7 @@ const DEFAULTS: DesktopSettings = {
   muteBootSound: false,
   uiVolume: 1,
   uiSfxPack: "indigo",
-  ambientPadPack: "hearth",
+  ambientPadPack: "obsidian-drift",
   vexisOwnsGuide: true,
 };
 

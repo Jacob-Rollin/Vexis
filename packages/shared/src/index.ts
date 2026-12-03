@@ -465,6 +465,20 @@ export {
 } from "./audio/ambientPad";
 
 export {
+  AMBIENT_IR_SECONDS,
+  AMBIENT_WET,
+  AMBIENT_DRY,
+  AMBIENT_DUCK_SECONDS,
+  AMBIENT_RISE_SECONDS,
+  AMBIENT_CYCLE_SECONDS,
+  getSoundGraph,
+  resumeSoundEngine,
+  createDecayingNoiseIR,
+  createPinkNoiseBuffer,
+  exponentialRampGain,
+} from "./audio/SoundEngine";
+
+export {
   cleanRomTitle,
   formatDisplayTitle,
   looksLikeDumpTitle,

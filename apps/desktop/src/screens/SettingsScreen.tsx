@@ -565,7 +565,11 @@ export default function SettingsScreen({
                               {pack.label}
                             </span>
                             <span className="settings-sfx-pack-meta">
-                              {active ? "Selected · previewing" : pack.description}
+                              {active
+                                ? pack.id === "off"
+                                  ? "Selected · silent"
+                                  : "Selected · previewing"
+                                : pack.description}
                             </span>
                           </button>
                         </li>
