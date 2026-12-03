@@ -225,16 +225,10 @@ export default function AccountMenu({
     };
   }, [open, onClose, statusOpen]);
 
-  useEffect(() => {
-    if (!open) return;
-    const id = window.requestAnimationFrame(() => {
-      const first = ref.current?.querySelector<HTMLElement>(
-        '.account-menu-list > [role="menuitem"]',
-      );
-      first?.focus();
-    });
-    return () => window.cancelAnimationFrame(id);
-  }, [open]);
+  // Do NOT DOM-focus the first menuitem on open. Shell useGamepad owns the
+  // land via initialFocusId "account-profile"; a parallel first?.focus() left
+  // :focus-visible on My profile while pad is-focused landed on Online
+  // (stale activeIndex after harvest) — dual purple rings on first open.
 
   // Snap pad/DOM focus onto the current status option while the selector is
   // open; restore the Online toggle only when the selector just closed.
