@@ -12,8 +12,10 @@ import {
   type SpatialDirection,
 } from "./spatialNav";
 import { isLiveGamepad, resolveGamepadSlot } from "./gamepadSlot";
+import { markPadDrivingUi } from "./padCursor";
 
 export { isLiveGamepad, resolveGamepadSlot } from "./gamepadSlot";
+export { markPadDrivingUi, PAD_ACTIVE_CLASS } from "./padCursor";
 
 export type GamepadNavigationState = {
   connected: boolean;
@@ -572,6 +574,12 @@ export function useGamepadNavigation(
   useEffect(() => {
     if (!enabled || typeof window === "undefined") return;
 
+    /** Record pad action + hide OS cursor while the pad drives the shell. */
+    const noteAction = (action: GamepadAction) => {
+      setLastAction(action);
+      markPadDrivingUi();
+    };
+
     const snapshotPads = () => {
       // Fresh snapshot every call — never cache Gamepad objects across frames.
       void navigator.getGamepads?.();
@@ -630,17 +638,17 @@ export function useGamepadNavigation(
       if (!from || !onDirectionRef.current) return false;
       const override = onDirectionRef.current(action, from);
       if (override === false) {
-        setLastAction(action);
+        noteAction(action);
         return true;
       }
       if (typeof override === "string" && override) {
         const idx = list.findIndex((t) => t.id === override);
         if (idx >= 0 && idx !== current) {
           setActiveIndex(idx);
-          setLastAction(action);
+          noteAction(action);
           if (uiSfxRef.current) playUiSfxForMove(action);
         } else {
-          setLastAction(action);
+          noteAction(action);
         }
         return true;
       }
@@ -663,7 +671,7 @@ export function useGamepadNavigation(
         const land = landFromUnset(action);
         if (land == null) return;
         setActiveIndex(land);
-        setLastAction(action);
+        noteAction(action);
         if (
           uiSfxRef.current &&
           (action === "up" ||
@@ -684,11 +692,11 @@ export function useGamepadNavigation(
         next = Math.max(0, Math.min(list.length - 1, next));
       }
       if (next === current) {
-        setLastAction(action);
+        noteAction(action);
         return;
       }
       setActiveIndex(next);
-      setLastAction(action);
+      noteAction(action);
       if (
         uiSfxRef.current &&
         (action === "up" ||
@@ -707,7 +715,7 @@ export function useGamepadNavigation(
         const land = landFromUnset(action);
         if (land == null) return;
         setActiveIndex(land);
-        setLastAction(action);
+        noteAction(action);
         if (
           uiSfxRef.current &&
           (action === "up" ||
@@ -724,7 +732,7 @@ export function useGamepadNavigation(
       const next = findSpatialNeighbor(list, current, action);
       if (next !== current) {
         setActiveIndex(next);
-        setLastAction(action);
+        noteAction(action);
         if (
           uiSfxRef.current &&
           (action === "up" ||
@@ -769,7 +777,7 @@ export function useGamepadNavigation(
           state.start &&
           !(prevRef.current.select && prevRef.current.start);
         if (comboGuide) {
-          setLastAction("guide");
+          noteAction("guide");
           try {
             (
               window as unknown as {
@@ -811,7 +819,7 @@ export function useGamepadNavigation(
           const idx = Math.min(activeIndexRef.current, list.length - 1);
           const target = list[idx];
           if (target) {
-            setLastAction("confirm");
+            noteAction("confirm");
             if (uiSfxRef.current) playUiSfx("confirm");
             const allowClick = onConfirmRef.current?.(target, idx);
             if (allowClick === false) return;
@@ -821,13 +829,13 @@ export function useGamepadNavigation(
 
         // Back / Guide / shoulders: rising edge only (no hold-repeat).
         if (state.back && !prevRef.current.back) {
-          setLastAction("back");
+          noteAction("back");
           const backResult = onBackRef.current?.();
           // `false` = consumed (e.g. OSK residual suppress) — no back SFX.
           if (backResult !== false && uiSfxRef.current) playUiSfx("back");
         }
         if (state.guide && !prevRef.current.guide) {
-          setLastAction("guide");
+          noteAction("guide");
           // Real Guide/PS (16): notify main so ownership reclaim can race Steam.
           if (state.guideSystem) {
             try {
@@ -844,45 +852,45 @@ export function useGamepadNavigation(
           onGuideRef.current?.();
         }
         if (state.faceWest && !prevRef.current.faceWest) {
-          setLastAction("faceWest");
+          noteAction("faceWest");
           if (uiSfxRef.current) playUiSfx("confirm");
           onFaceWestRef.current?.();
         }
         if (state.faceNorth && !prevRef.current.faceNorth) {
-          setLastAction("faceNorth");
+          noteAction("faceNorth");
           if (onFaceNorthRef.current) {
             if (uiSfxRef.current) playUiSfx("confirm");
             onFaceNorthRef.current();
           } else {
             // Y / △ living-room Guide fallback when OS hides buttons[16].
-            setLastAction("guide");
+            noteAction("guide");
             onGuideRef.current?.();
           }
         }
         if (state.start && !prevRef.current.start && !state.select) {
-          setLastAction("start");
+          noteAction("start");
           if (onStartRef.current) {
             if (uiSfxRef.current) playUiSfx("confirm");
             onStartRef.current();
           }
         }
         if (state.shoulderLeft && !prevRef.current.shoulderLeft) {
-          setLastAction("shoulderLeft");
+          noteAction("shoulderLeft");
           if (uiSfxRef.current) playUiSfxForTab("left");
           onShoulderLeftRef.current?.();
         }
         if (state.shoulderRight && !prevRef.current.shoulderRight) {
-          setLastAction("shoulderRight");
+          noteAction("shoulderRight");
           if (uiSfxRef.current) playUiSfxForTab("right");
           onShoulderRightRef.current?.();
         }
         if (state.triggerLeft && !prevRef.current.triggerLeft) {
-          setLastAction("triggerLeft");
+          noteAction("triggerLeft");
           if (uiSfxRef.current) playUiSfxForTab("left");
           onTriggerLeftRef.current?.();
         }
         if (state.triggerRight && !prevRef.current.triggerRight) {
-          setLastAction("triggerRight");
+          noteAction("triggerRight");
           if (uiSfxRef.current) playUiSfxForTab("right");
           onTriggerRightRef.current?.();
         }

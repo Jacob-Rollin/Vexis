@@ -13,6 +13,13 @@ body,
   margin: 0;
 }
 
+/* Couch mode: hide OS cursor while the pad is driving the shell.
+   Cleared on mouse/pen move via markPadDrivingUi() in useGamepad. */
+html.pad-active,
+html.pad-active * {
+  cursor: none !important;
+}
+
 /* Console UI — no PC scrollbars; focus / stick scrolls content */
 * {
   scrollbar-width: none;
