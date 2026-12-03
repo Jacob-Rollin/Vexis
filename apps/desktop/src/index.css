@@ -4656,41 +4656,28 @@ html.pad-active * {
   }
 }
 
-/* Soft-masked RA Title/screenshot wash into charcoal — not empty black. */
+/* Full-bleed cinematic hero wash — title stays sharp above overlays. */
 .game-hero-bg {
   position: absolute;
-  top: -10%;
-  right: -6%;
-  width: min(78%, 56rem);
-  height: min(72%, 34rem);
-  background-size: cover;
-  background-position: center top;
+  inset-inline: 0;
+  top: 0;
+  width: 100%;
+  height: 440px;
+  object-fit: cover;
+  object-position: center;
   background-color: #09090b;
-  filter: saturate(1.12) brightness(0.92);
-  transform: scale(1.04);
-  opacity: 0.9;
+  opacity: 0.45;
   pointer-events: none;
-  mask-image: radial-gradient(
-    ellipse 72% 68% at 78% 24%,
-    #000 0%,
-    #000 38%,
-    transparent 78%
-  );
-  -webkit-mask-image: radial-gradient(
-    ellipse 72% 68% at 78% 24%,
-    #000 0%,
-    #000 38%,
-    transparent 78%
-  );
+  z-index: 0;
   animation: game-hero-bg-drift 28s ease-in-out infinite alternate;
 }
 
 @keyframes game-hero-bg-drift {
   from {
-    transform: scale(1.03) translate3d(-0.8%, 0, 0);
+    transform: scale(1.02) translate3d(-0.4%, 0, 0);
   }
   to {
-    transform: scale(1.06) translate3d(1%, -0.6%, 0);
+    transform: scale(1.05) translate3d(0.5%, -0.4%, 0);
   }
 }
 
@@ -4702,37 +4689,33 @@ html.pad-active * {
 
 .game-hero-scrim {
   position: absolute;
-  inset: 0;
+  inset-inline: 0;
+  top: 0;
+  height: 440px;
   pointer-events: none;
-  background:
-    radial-gradient(
-      ellipse 58% 52% at 78% 18%,
-      transparent 0%,
-      rgba(9, 9, 11, 0.4) 48%,
-      rgba(9, 9, 11, 0.92) 100%
-    ),
-    linear-gradient(
-      90deg,
-      #09090b 0%,
-      rgba(9, 9, 11, 0.9) 36%,
-      rgba(9, 9, 11, 0.38) 64%,
-      rgba(9, 9, 11, 0.14) 100%
-    ),
-    linear-gradient(
-      180deg,
-      rgba(9, 9, 11, 0.12) 0%,
-      rgba(9, 9, 11, 0.3) 42%,
-      #09090b 100%
-    );
+  z-index: 0;
+  background: linear-gradient(
+    to top,
+    #09090b 0%,
+    rgba(9, 9, 11, 0.6) 50%,
+    rgba(9, 9, 11, 0.25) 100%
+  );
 }
 
 .game-hero-vignette {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  z-index: 0;
   background:
-    radial-gradient(ellipse 70% 55% at 18% 35%, rgba(99, 102, 241, 0.1), transparent 55%),
-    linear-gradient(to top, #09090b 0%, transparent 42%);
+    linear-gradient(
+      90deg,
+      #09090b 0%,
+      rgba(9, 9, 11, 0.72) 22%,
+      rgba(9, 9, 11, 0.2) 48%,
+      transparent 68%
+    ),
+    linear-gradient(to top, #09090b 0%, transparent 48%);
 }
 
 .game-hero-content {
@@ -4940,11 +4923,11 @@ html.pad-active * {
 
 .game-detail-shot-frame {
   position: relative;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 4 / 3;
   border-radius: var(--console-radius-lg);
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: var(--console-bg-deep);
+  background: rgba(0, 0, 0, 0.7);
   padding: 0;
   margin: 0;
   cursor: pointer;
@@ -4987,8 +4970,9 @@ html.pad-active * {
 .game-detail-shot-frame img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
+  background: rgba(0, 0, 0, 0.7);
 }
 
 .game-detail-shots-rail {
@@ -5132,6 +5116,12 @@ html.pad-active * {
   margin: 0 0 0.75rem;
 }
 
+.game-detail-medals-progress--row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .game-detail-medals-progress-label {
   margin: 0 0 0.4rem;
   font-family: var(--console-font-mono);
@@ -5140,11 +5130,22 @@ html.pad-active * {
   color: var(--console-text-muted);
 }
 
+.game-detail-medals-progress--row .game-detail-medals-progress-label {
+  margin: 0;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .game-detail-medals-progress-track {
   height: 0.45rem;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   overflow: hidden;
+}
+
+.game-detail-medals-progress--row .game-detail-medals-progress-track {
+  flex: 1;
+  min-width: 0;
 }
 
 .game-detail-medals-progress-fill {
@@ -5224,7 +5225,7 @@ html.pad-active * {
 
 .game-detail-ra-badges {
   margin: 0;
-  padding: 0;
+  padding: 0.2rem;
   list-style: none;
   display: flex;
   flex-wrap: wrap;
@@ -5237,9 +5238,9 @@ html.pad-active * {
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 0.45rem;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(0, 0, 0, 0.35);
+  overflow: visible;
+  border: none;
+  background: transparent;
   opacity: 0.42;
   filter: grayscale(0.35);
 }
@@ -5247,15 +5248,71 @@ html.pad-active * {
 .game-detail-ra-badges li.is-earned {
   opacity: 1;
   filter: none;
+}
+
+.game-detail-ra-badge-btn {
+  display: block;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  margin: 0;
+  border-radius: 0.45rem;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  color: inherit;
+}
+
+.game-detail-ra-badges li.is-earned .game-detail-ra-badge-btn {
   border-color: color-mix(in srgb, var(--medal-indigo, #6366f1) 55%, transparent);
   box-shadow: 0 0 10px rgba(99, 102, 241, 0.28);
 }
 
-.game-detail-ra-badges li img {
+.game-detail-ra-badge-btn.is-focused,
+.game-detail-ra-badge-btn:focus-visible {
+  outline: none;
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring);
+  z-index: 1;
+  position: relative;
+}
+
+.game-detail-ra-badges li img,
+.game-detail-ra-badge-btn img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.game-detail-medal-focus {
+  margin-top: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.game-detail-medal-focus-title {
+  margin: 0;
+  font-family: var(--console-font-display);
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--console-text);
+}
+
+.game-detail-medal-focus-desc {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--console-text-muted);
+}
+
+.game-detail-medal-focus-vx {
+  margin: 0.45rem 0 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--medal-indigo, #6366f1);
 }
 
 .game-detail-meta {
@@ -5405,17 +5462,48 @@ html.pad-active * {
   margin-left: -0.15rem;
 }
 
-/* Equal-size hub CTAs — Play stays filled; others ghost. */
+/* Equal-size hub CTAs — Play stays filled; secondary pills match beside it. */
 .game-detail-actions .game-detail-cta {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 3rem;
+  min-height: 2.75rem;
   min-width: 9.75rem;
   padding: 0.75rem 1.2rem;
   font-size: 0.8rem;
   line-height: 1.1;
+}
+
+.game-detail-actions .game-detail-cta-pill {
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border-radius: 0.75rem;
+  background: rgba(22, 22, 29, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #e2e8f0;
+  font-family: var(--console-font-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+.game-detail-actions .game-detail-cta-pill:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #fff;
+}
+
+.game-detail-actions .game-detail-cta-pill.is-favorited {
+  border-color: color-mix(in srgb, var(--medal-indigo) 55%, transparent);
+  color: #c7d2fe;
+}
+
+.game-detail-actions .game-detail-cta-pill.is-focused,
+.game-detail-actions .game-detail-cta-pill:focus-visible {
+  outline: none;
+  box-shadow: var(--console-focus-ring);
 }
 
 .game-detail-advanced-actions {
@@ -5448,10 +5536,10 @@ html.pad-active * {
 }
 
 .game-detail-advanced {
-  margin-top: 1.75rem;
-  max-width: 36rem;
+  margin-top: 0.35rem;
+  max-width: none;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
-  padding-top: 0.85rem;
+  padding-top: 0.75rem;
 }
 
 .game-detail-advanced-summary {
