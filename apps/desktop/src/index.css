@@ -5534,16 +5534,21 @@ html.pad-active * {
   color: inherit;
 }
 
-.game-detail-ra-badges li.is-earned .game-detail-ra-badge-btn {
+/* Idle earned cue only — must not beat focus/hover ring specificity. */
+.game-detail-ra-badges li.is-earned .game-detail-ra-badge-btn:not(:hover):not(:focus-visible):not(.is-focused) {
   border-color: color-mix(in srgb, var(--medal-indigo, #6366f1) 55%, transparent);
   box-shadow: 0 0 10px rgba(99, 102, 241, 0.28);
 }
 
-/* Compact ring — full --console-focus-ring (7px) clips on grid edges */
+/* Compact ring — same for locked + unlocked (earned idle was winning specificity). */
+.game-detail-ra-badge-btn:hover,
 .game-detail-ra-badge-btn.is-focused,
 .game-detail-ra-badge-btn:focus-visible,
 .game-detail-ra-badges [data-console-focus].is-focused,
-.game-detail-ra-badges [data-console-focus]:focus-visible {
+.game-detail-ra-badges [data-console-focus]:focus-visible,
+.game-detail-ra-badges li.is-earned .game-detail-ra-badge-btn:hover,
+.game-detail-ra-badges li.is-earned .game-detail-ra-badge-btn.is-focused,
+.game-detail-ra-badges li.is-earned .game-detail-ra-badge-btn:focus-visible {
   outline: none;
   border-color: #b84dff;
   box-shadow:
@@ -9576,7 +9581,7 @@ html.pad-active * {
   border-color: color-mix(in srgb, var(--medal-indigo, #6366f1) 42%, transparent);
 }
 
-/* —— Steam-style in-game Guide overlay — left smoked-glass blade —— */
+/* —— Steam-style in-game Guide overlay — floating frosted blade —— */
 html:has(.game-overlay-body),
 .game-overlay-body {
   background: transparent !important;
@@ -9588,9 +9593,9 @@ html:has(.game-overlay-body),
   inset: 0;
   z-index: 100;
   display: flex;
-  align-items: stretch;
+  align-items: center;
   justify-content: flex-start;
-  padding: 0;
+  padding: 1.25rem 1.5rem;
   pointer-events: auto;
 }
 
@@ -9606,40 +9611,106 @@ html:has(.game-overlay-body),
 }
 
 .game-overlay-panel {
+  --game-overlay-blade-w: 380px;
   position: relative;
   z-index: 1;
   display: flex;
   flex-direction: column;
-  width: min(26.5rem, 40vw);
-  min-width: 20rem;
-  height: 100%;
-  max-height: none;
+  width: min(var(--game-overlay-blade-w), calc(100vw - 3rem));
+  min-width: 18rem;
+  height: min(92vh, 52rem);
+  max-height: min(92vh, 52rem);
   overflow: hidden;
   padding: 0;
-  border-radius: 0;
-  border: 0;
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 1.05rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   background:
     linear-gradient(
-      180deg,
-      rgba(22, 26, 36, 0.88) 0%,
-      rgba(12, 14, 20, 0.92) 100%
+      165deg,
+      rgba(28, 33, 48, 0.78) 0%,
+      rgba(12, 14, 22, 0.88) 55%,
+      rgba(10, 12, 18, 0.92) 100%
     );
-  backdrop-filter: blur(22px) saturate(1.15);
-  -webkit-backdrop-filter: blur(22px) saturate(1.15);
-  box-shadow: 18px 0 48px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(28px) saturate(1.2);
+  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(99, 102, 241, 0.08) inset;
   animation: game-overlay-blade-in 220ms var(--console-ease) both;
+  transition: width 200ms var(--console-ease);
+}
+
+.game-overlay-panel.is-expanded {
+  --game-overlay-blade-w: 700px;
 }
 
 @keyframes game-overlay-blade-in {
   from {
     opacity: 0;
-    transform: translateX(-18px);
+    transform: translateX(-14px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateX(0) scale(1);
   }
+}
+
+.game-overlay-paused-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.55rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.2);
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  color: #c7d2fe;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.game-overlay-two-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+  gap: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.game-overlay-pane-list,
+.game-overlay-pane-chat {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.85rem 0.85rem 0.65rem;
+}
+
+.game-overlay-pane-list {
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.game-overlay-pane-chat {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.game-overlay-pane-kicker {
+  margin: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
+}
+
+.game-overlay-friend-row-btn.is-selected {
+  border-color: color-mix(in srgb, #6366f1 55%, transparent);
+  background: rgba(99, 102, 241, 0.14);
 }
 
 .game-overlay-panel [data-console-focus].is-focused,

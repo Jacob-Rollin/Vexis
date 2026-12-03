@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
 import {
+  AMBIENT_PAD_PACKS,
   UI_SFX_PACKS,
   playUiSfx,
+  readLocalAmbientPadPack,
   readLocalUiSfxPack,
+  setAmbientPadPack,
   setUiSfxMuted,
   setUiSfxPack,
   setUiVolume,
   uiSfxPackUnlocked,
+  writeLocalAmbientPadPack,
   writeLocalUiSfxPack,
+  type AmbientPadPackId,
   type AuthSession,
   type UiSfxPackId,
 } from "@retro-gaming/shared";
@@ -115,6 +120,7 @@ type DesktopSettings = {
   muteBootSound: boolean;
   uiVolume: number;
   uiSfxPack?: UiSfxPackId;
+  ambientPadPack?: AmbientPadPackId;
   vexisOwnsGuide: boolean;
 };
 
@@ -188,6 +194,9 @@ export default function SettingsScreen({
   const [sfxPack, setSfxPack] = useState<UiSfxPackId>(() =>
     readLocalUiSfxPack(session.user.$id),
   );
+  const [ambientPack, setAmbientPack] = useState<AmbientPadPackId>(() =>
+    readLocalAmbientPadPack(session.user.$id),
+  );
   const syncLevel = session.profile?.sync_level ?? 1;
 
   useEffect(() => {
@@ -200,6 +209,12 @@ export default function SettingsScreen({
           : readLocalUiSfxPack(session.user.$id);
       setSfxPack(pack);
       setUiSfxPack(pack);
+      const amb =
+        s && typeof (s as DesktopSettings).ambientPadPack === "string"
+          ? ((s as DesktopSettings).ambientPadPack as AmbientPadPackId)
+          : readLocalAmbientPadPack(session.user.$id);
+      setAmbientPack(amb);
+      setAmbientPadPack(amb);
     });
     void window.retroConsole?.emulator?.detect().then(setDetected);
     setCategory(initialCategory);
@@ -518,6 +533,46 @@ export default function SettingsScreen({
                   UI sounds cover boot hum/chime, navigation cues (D-pad, LB/RB,
                   A/B, Guide/modals), and the ambient menu pad. Also in Guide.
                 </p>
+                <div className="mt-5">
+                  <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
+                    Menu ambient
+                  </p>
+                  <ul className="settings-sfx-packs">
+                    {AMBIENT_PAD_PACKS.map((pack) => {
+                      const active = ambientPack === pack.id;
+                      return (
+                        <li key={pack.id}>
+                          <button
+                            type="button"
+                            className={`settings-sfx-pack${active ? " is-active" : ""}`}
+                            data-console-focus={`settings-ambient-${pack.id}`}
+                            disabled={busy}
+                            onClick={() => {
+                              setAmbientPack(pack.id);
+                              setAmbientPadPack(pack.id, { preview: true });
+                              writeLocalAmbientPadPack(
+                                pack.id,
+                                session.user.$id,
+                              );
+                              void patch({
+                                ambientPadPack: pack.id,
+                              } as Partial<DesktopSettings>);
+                              playUiSfx("confirm");
+                              setNotice(`Ambient · ${pack.label}`);
+                            }}
+                          >
+                            <span className="settings-sfx-pack-label">
+                              {pack.label}
+                            </span>
+                            <span className="settings-sfx-pack-meta">
+                              {active ? "Selected · previewing" : pack.description}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
                 <div className="mt-5">
                   <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
                     UI SFX pack

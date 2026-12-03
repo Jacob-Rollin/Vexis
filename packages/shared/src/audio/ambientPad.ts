@@ -7,10 +7,15 @@
  * overlap-add the tail onto the head so BufferSource.loop has no audible seam.
  * Gain only ducks/rises — we never hard-stop the source mid-loop.
  *
- * Sound: layered soft synth pads with gentle wavey motion and evolving
- * swells — console dashboard vibe, not a one-note buzz/hum.
+ * Sound: warm retro-console beds (selectable packs) — soft major pads /
+ * hum / chime sparkle. Not a horror drone.
  */
 
+import {
+  DEFAULT_AMBIENT_PAD_PACK,
+  normalizeAmbientPadPack,
+  type AmbientPadPackId,
+} from "./ambientPacks";
 import {
   getUiAudioGraph,
   getUiSfxMuted,
@@ -34,7 +39,9 @@ let ducked = false;
 let padGain: GainNode | null = null;
 let filter: BiquadFilterNode | null = null;
 let source: AudioBufferSourceNode | null = null;
-let loopBuffer: AudioBuffer | null = null;
+/** Cache rendered loops per pack + sampleRate. */
+const loopBuffers = new Map<string, AudioBuffer>();
+let activePack: AmbientPadPackId = DEFAULT_AMBIENT_PAD_PACK;
 let unsubMute: (() => void) | null = null;
 let unsubVolume: (() => void) | null = null;
 let tearDownTimer: ReturnType<typeof setTimeout> | null = null;
@@ -131,12 +138,527 @@ type Voice = {
   lane: 0 | 1;
 };
 
+function voice(
+  partial: Omit<Voice, "amHz" | "swellHz" | "waveHz"> &
+    Partial<Pick<Voice, "amHz" | "swellHz" | "waveHz">>,
+): Voice {
+  return {
+    amHz: 1 / 24,
+    swellHz: 1 / 12,
+    waveHz: 1 / 12,
+    ...partial,
+  };
+}
+
+/**
+ * Warm major / soft-hum recipes — no minor horror morph.
+ * Rates stay integer cycles over LOOP_SECONDS for seamless wrap.
+ */
+function voicesForPack(pack: AmbientPadPackId): Voice[] {
+  switch (pack) {
+    case "plaza":
+      // Soft chime bed — Gmaj9-ish with gentle sparkle.
+      return [
+        voice({
+          freq: 196.0,
+          amp: 0.17,
+          phase: 0.2,
+          pan: -0.35,
+          amDepth: 0.28,
+          amPhase: 0.1,
+          swellDepth: 0.35,
+          swellPhase: 0.2,
+          waveCents: 5,
+          wavePhase: 0.4,
+          lane: 0,
+        }),
+        voice({
+          freq: 246.94,
+          amp: 0.13,
+          phase: 0.8,
+          pan: 0.2,
+          amHz: 1 / 12,
+          amDepth: 0.32,
+          amPhase: 1.0,
+          swellHz: 1 / 8,
+          swellDepth: 0.4,
+          swellPhase: 0.6,
+          waveHz: 1 / 8,
+          waveCents: 7,
+          wavePhase: 1.2,
+          lane: 0,
+        }),
+        voice({
+          freq: 392.0,
+          amp: 0.09,
+          phase: 1.4,
+          pan: 0.45,
+          amHz: 1 / 8,
+          amDepth: 0.4,
+          amPhase: 1.8,
+          swellHz: 1 / 6,
+          swellDepth: 0.5,
+          swellPhase: 1.1,
+          waveCents: 9,
+          wavePhase: 2.0,
+          lane: 0,
+        }),
+        voice({
+          freq: 587.33,
+          amp: 0.045,
+          phase: 0.5,
+          pan: -0.15,
+          amHz: 1 / 6,
+          amDepth: 0.55,
+          amPhase: 0.4,
+          swellHz: 1 / 4,
+          swellDepth: 0.65,
+          swellPhase: 2.0,
+          waveHz: 1 / 6,
+          waveCents: 11,
+          wavePhase: 0.7,
+          lane: 0,
+        }),
+        voice({
+          freq: 174.61,
+          amp: 0.15,
+          phase: 0.3,
+          pan: 0.3,
+          amDepth: 0.3,
+          amPhase: 2.2,
+          swellDepth: 0.38,
+          swellPhase: 1.0,
+          waveCents: 6,
+          wavePhase: 2.3,
+          lane: 1,
+        }),
+        voice({
+          freq: 261.63,
+          amp: 0.12,
+          phase: 1.1,
+          pan: -0.25,
+          amHz: 1 / 12,
+          amDepth: 0.34,
+          amPhase: 0.7,
+          swellHz: 1 / 8,
+          swellDepth: 0.42,
+          swellPhase: 0.3,
+          waveHz: 1 / 8,
+          waveCents: 8,
+          wavePhase: 0.1,
+          lane: 1,
+        }),
+        voice({
+          freq: 329.63,
+          amp: 0.08,
+          phase: 1.9,
+          pan: 0.5,
+          amHz: 1 / 8,
+          amDepth: 0.42,
+          amPhase: 1.5,
+          swellHz: 1 / 6,
+          swellDepth: 0.48,
+          swellPhase: 2.4,
+          waveCents: 9,
+          wavePhase: 1.8,
+          lane: 1,
+        }),
+        voice({
+          freq: 523.25,
+          amp: 0.04,
+          phase: 0.6,
+          pan: -0.05,
+          amHz: 1 / 6,
+          amDepth: 0.5,
+          amPhase: 2.8,
+          swellHz: 1 / 4,
+          swellDepth: 0.6,
+          swellPhase: 0.5,
+          waveHz: 1 / 6,
+          waveCents: 12,
+          wavePhase: 2.6,
+          lane: 1,
+        }),
+      ];
+    case "arcade-glow":
+      // Friendly neon major — Cmaj7 ↔ Gmaj, soft not eerie.
+      return [
+        voice({
+          freq: 130.81,
+          amp: 0.18,
+          phase: 0.1,
+          pan: -0.4,
+          amDepth: 0.3,
+          amPhase: 0.2,
+          swellDepth: 0.4,
+          swellPhase: 0.0,
+          waveCents: 6,
+          wavePhase: 0.5,
+          lane: 0,
+        }),
+        voice({
+          freq: 164.81,
+          amp: 0.14,
+          phase: 0.9,
+          pan: 0.15,
+          amHz: 1 / 12,
+          amDepth: 0.35,
+          amPhase: 1.0,
+          swellHz: 1 / 8,
+          swellDepth: 0.45,
+          swellPhase: 0.7,
+          waveHz: 1 / 8,
+          waveCents: 8,
+          wavePhase: 1.3,
+          lane: 0,
+        }),
+        voice({
+          freq: 196.0,
+          amp: 0.11,
+          phase: 1.6,
+          pan: 0.4,
+          amHz: 1 / 8,
+          amDepth: 0.4,
+          amPhase: 1.9,
+          swellHz: 1 / 6,
+          swellDepth: 0.5,
+          swellPhase: 1.3,
+          waveCents: 9,
+          wavePhase: 2.0,
+          lane: 0,
+        }),
+        voice({
+          freq: 392.0,
+          amp: 0.06,
+          phase: 0.4,
+          pan: -0.2,
+          amHz: 1 / 6,
+          amDepth: 0.5,
+          amPhase: 0.5,
+          swellHz: 1 / 4,
+          swellDepth: 0.55,
+          swellPhase: 2.1,
+          waveHz: 1 / 6,
+          waveCents: 11,
+          wavePhase: 0.8,
+          lane: 0,
+        }),
+        voice({
+          freq: 146.83,
+          amp: 0.16,
+          phase: 0.35,
+          pan: 0.35,
+          amDepth: 0.32,
+          amPhase: 2.4,
+          swellDepth: 0.42,
+          swellPhase: 1.0,
+          waveCents: 7,
+          wavePhase: 2.2,
+          lane: 1,
+        }),
+        voice({
+          freq: 220.0,
+          amp: 0.12,
+          phase: 1.2,
+          pan: -0.3,
+          amHz: 1 / 12,
+          amDepth: 0.36,
+          amPhase: 0.8,
+          swellHz: 1 / 8,
+          swellDepth: 0.48,
+          swellPhase: 0.4,
+          waveHz: 1 / 8,
+          waveCents: 8,
+          wavePhase: 0.2,
+          lane: 1,
+        }),
+        voice({
+          freq: 293.66,
+          amp: 0.09,
+          phase: 2.0,
+          pan: 0.5,
+          amHz: 1 / 8,
+          amDepth: 0.42,
+          amPhase: 1.5,
+          swellHz: 1 / 6,
+          swellDepth: 0.52,
+          swellPhase: 2.5,
+          waveCents: 10,
+          wavePhase: 1.7,
+          lane: 1,
+        }),
+        voice({
+          freq: 440.0,
+          amp: 0.05,
+          phase: 0.7,
+          pan: -0.1,
+          amHz: 1 / 6,
+          amDepth: 0.55,
+          amPhase: 2.7,
+          swellHz: 1 / 4,
+          swellDepth: 0.6,
+          swellPhase: 0.5,
+          waveHz: 1 / 6,
+          waveCents: 12,
+          wavePhase: 2.5,
+          lane: 1,
+        }),
+      ];
+    case "crt-hum":
+      // Cozy low hum + open fifths — very soft.
+      return [
+        voice({
+          freq: 65.41,
+          amp: 0.22,
+          phase: 0.1,
+          pan: -0.2,
+          amDepth: 0.2,
+          amPhase: 0.0,
+          swellDepth: 0.25,
+          swellPhase: 0.2,
+          waveCents: 3,
+          wavePhase: 0.3,
+          lane: 0,
+        }),
+        voice({
+          freq: 98.0,
+          amp: 0.16,
+          phase: 0.8,
+          pan: 0.25,
+          amHz: 1 / 12,
+          amDepth: 0.22,
+          amPhase: 0.9,
+          swellHz: 1 / 8,
+          swellDepth: 0.28,
+          swellPhase: 0.6,
+          waveHz: 1 / 8,
+          waveCents: 4,
+          wavePhase: 1.1,
+          lane: 0,
+        }),
+        voice({
+          freq: 130.81,
+          amp: 0.1,
+          phase: 1.5,
+          pan: 0.35,
+          amDepth: 0.25,
+          amPhase: 1.7,
+          swellDepth: 0.3,
+          swellPhase: 1.2,
+          waveCents: 5,
+          wavePhase: 1.9,
+          lane: 0,
+        }),
+        voice({
+          freq: 196.0,
+          amp: 0.05,
+          phase: 0.4,
+          pan: -0.3,
+          amHz: 1 / 8,
+          amDepth: 0.3,
+          amPhase: 0.4,
+          swellHz: 1 / 6,
+          swellDepth: 0.35,
+          swellPhase: 2.0,
+          waveCents: 6,
+          wavePhase: 0.6,
+          lane: 0,
+        }),
+        voice({
+          freq: 82.41,
+          amp: 0.18,
+          phase: 0.3,
+          pan: 0.2,
+          amDepth: 0.22,
+          amPhase: 2.3,
+          swellDepth: 0.28,
+          swellPhase: 1.0,
+          waveCents: 4,
+          wavePhase: 2.1,
+          lane: 1,
+        }),
+        voice({
+          freq: 123.47,
+          amp: 0.12,
+          phase: 1.1,
+          pan: -0.35,
+          amHz: 1 / 12,
+          amDepth: 0.24,
+          amPhase: 0.7,
+          swellHz: 1 / 8,
+          swellDepth: 0.3,
+          swellPhase: 0.4,
+          waveHz: 1 / 8,
+          waveCents: 5,
+          wavePhase: 0.2,
+          lane: 1,
+        }),
+        voice({
+          freq: 164.81,
+          amp: 0.07,
+          phase: 1.8,
+          pan: 0.4,
+          amHz: 1 / 8,
+          amDepth: 0.28,
+          amPhase: 1.4,
+          swellHz: 1 / 6,
+          swellDepth: 0.32,
+          swellPhase: 2.3,
+          waveCents: 6,
+          wavePhase: 1.6,
+          lane: 1,
+        }),
+      ];
+    case "hearth":
+    default:
+      // Warmest default — Cmaj7 ↔ Fmaj7 living-room console hearth.
+      return [
+        voice({
+          freq: 130.81,
+          amp: 0.2,
+          phase: 0.15,
+          pan: -0.35,
+          amDepth: 0.28,
+          amPhase: 0.2,
+          swellDepth: 0.35,
+          swellPhase: 0.0,
+          waveCents: 5,
+          wavePhase: 0.4,
+          lane: 0,
+        }),
+        voice({
+          freq: 164.81,
+          amp: 0.15,
+          phase: 0.9,
+          pan: 0.2,
+          amHz: 1 / 12,
+          amDepth: 0.32,
+          amPhase: 1.0,
+          swellHz: 1 / 8,
+          swellDepth: 0.4,
+          swellPhase: 0.6,
+          waveHz: 1 / 8,
+          waveCents: 7,
+          wavePhase: 1.2,
+          lane: 0,
+        }),
+        voice({
+          freq: 196.0,
+          amp: 0.11,
+          phase: 1.6,
+          pan: 0.4,
+          amHz: 1 / 8,
+          amDepth: 0.38,
+          amPhase: 1.8,
+          swellHz: 1 / 6,
+          swellDepth: 0.45,
+          swellPhase: 1.2,
+          waveCents: 8,
+          wavePhase: 2.0,
+          lane: 0,
+        }),
+        voice({
+          freq: 261.63,
+          amp: 0.07,
+          phase: 0.5,
+          pan: -0.15,
+          amHz: 1 / 6,
+          amDepth: 0.45,
+          amPhase: 0.4,
+          swellHz: 1 / 4,
+          swellDepth: 0.5,
+          swellPhase: 2.0,
+          waveHz: 1 / 6,
+          waveCents: 9,
+          wavePhase: 0.7,
+          lane: 0,
+        }),
+        voice({
+          freq: 131.0,
+          amp: 0.11,
+          phase: 2.3,
+          pan: -0.5,
+          amDepth: 0.25,
+          amPhase: 1.7,
+          swellDepth: 0.32,
+          swellPhase: 0.8,
+          waveCents: 10,
+          wavePhase: 2.8,
+          lane: 0,
+        }),
+        voice({
+          freq: 174.61,
+          amp: 0.17,
+          phase: 0.35,
+          pan: 0.3,
+          amDepth: 0.3,
+          amPhase: 2.3,
+          swellDepth: 0.38,
+          swellPhase: 1.0,
+          waveCents: 6,
+          wavePhase: 2.2,
+          lane: 1,
+        }),
+        voice({
+          freq: 220.0,
+          amp: 0.13,
+          phase: 1.15,
+          pan: -0.25,
+          amHz: 1 / 12,
+          amDepth: 0.34,
+          amPhase: 0.75,
+          swellHz: 1 / 8,
+          swellDepth: 0.42,
+          swellPhase: 0.35,
+          waveHz: 1 / 8,
+          waveCents: 7,
+          wavePhase: 0.15,
+          lane: 1,
+        }),
+        voice({
+          freq: 261.63,
+          amp: 0.09,
+          phase: 1.9,
+          pan: 0.45,
+          amHz: 1 / 8,
+          amDepth: 0.4,
+          amPhase: 1.45,
+          swellHz: 1 / 6,
+          swellDepth: 0.48,
+          swellPhase: 2.4,
+          waveCents: 8,
+          wavePhase: 1.7,
+          lane: 1,
+        }),
+        voice({
+          freq: 349.23,
+          amp: 0.05,
+          phase: 0.65,
+          pan: -0.1,
+          amHz: 1 / 6,
+          amDepth: 0.48,
+          amPhase: 2.6,
+          swellHz: 1 / 4,
+          swellDepth: 0.55,
+          swellPhase: 0.5,
+          waveHz: 1 / 6,
+          waveCents: 10,
+          wavePhase: 2.5,
+          lane: 1,
+        }),
+      ];
+  }
+}
+
 /**
  * Console-like evolving pad: layered soft synth voices with wavey chorus,
  * slow chord crossfade, and independent swells. Whisper of air only —
- * not a noise drone or one-note hum.
+ * warm beds, not a noise drone.
  */
-function buildLoopBuffer(ctx: AudioContext): AudioBuffer {
+function buildLoopBuffer(
+  ctx: AudioContext,
+  pack: AmbientPadPackId,
+): AudioBuffer {
   const sampleRate = ctx.sampleRate;
   const loopLen = Math.max(1, Math.floor(LOOP_SECONDS * sampleRate));
   const seam = Math.min(
@@ -150,214 +672,15 @@ function buildLoopBuffer(ctx: AudioContext): AudioBuffer {
   const genL = new Float32Array(genLen);
   const genR = new Float32Array(genLen);
 
-  const noiseL = makeNoise(0x5f3759df);
-  const noiseR = makeNoise(0x9e3779b9);
+  const noiseL = makeNoise(0x5f3759df ^ pack.length * 0x9e37);
+  const noiseR = makeNoise(0x9e3779b9 ^ pack.charCodeAt(0) * 0x85eb);
   let airL1 = 0;
   let airL2 = 0;
   let airR1 = 0;
   let airR2 = 0;
-  const airCoef = 0.022;
+  const airCoef = pack === "crt-hum" ? 0.028 : 0.018;
 
-  // Two related open voicings that slowly morph (Dm9-ish ↔ Fmaj7-ish color).
-  // Rates are integer cycles over LOOP_SECONDS so overlap-add stays continuous.
-  const voices: Voice[] = [
-    // --- Lane A (present early / late in the loop) ---
-    {
-      freq: 146.83,
-      amp: 0.2,
-      phase: 0.15,
-      pan: -0.4,
-      amHz: 1 / 24,
-      amDepth: 0.35,
-      amPhase: 0.2,
-      swellHz: 1 / 12,
-      swellDepth: 0.45,
-      swellPhase: 0.0,
-      waveHz: 1 / 12,
-      waveCents: 6,
-      wavePhase: 0.4,
-      lane: 0,
-    }, // D3
-    {
-      freq: 220.0,
-      amp: 0.16,
-      phase: 0.9,
-      pan: 0.15,
-      amHz: 1 / 12,
-      amDepth: 0.4,
-      amPhase: 1.1,
-      swellHz: 1 / 8,
-      swellDepth: 0.5,
-      swellPhase: 0.7,
-      waveHz: 1 / 8,
-      waveCents: 8,
-      wavePhase: 1.3,
-      lane: 0,
-    }, // A3
-    {
-      freq: 349.23,
-      amp: 0.11,
-      phase: 1.7,
-      pan: 0.45,
-      amHz: 1 / 8,
-      amDepth: 0.55,
-      amPhase: 2.0,
-      swellHz: 1 / 6,
-      swellDepth: 0.65,
-      swellPhase: 1.4,
-      waveHz: 1 / 12,
-      waveCents: 10,
-      wavePhase: 2.1,
-      lane: 0,
-    }, // F4
-    {
-      freq: 440.0,
-      amp: 0.07,
-      phase: 0.5,
-      pan: -0.2,
-      amHz: 1 / 6,
-      amDepth: 0.6,
-      amPhase: 0.5,
-      swellHz: 1 / 4,
-      swellDepth: 0.7,
-      swellPhase: 2.2,
-      waveHz: 1 / 6,
-      waveCents: 12,
-      wavePhase: 0.8,
-      lane: 0,
-    }, // A4 air
-    // Detuned chorus ghosts of lane A
-    {
-      freq: 147.05,
-      amp: 0.12,
-      phase: 2.4,
-      pan: -0.55,
-      amHz: 1 / 24,
-      amDepth: 0.3,
-      amPhase: 1.8,
-      swellHz: 1 / 12,
-      swellDepth: 0.4,
-      swellPhase: 0.9,
-      waveHz: 1 / 12,
-      waveCents: 14,
-      wavePhase: 3.0,
-      lane: 0,
-    },
-    {
-      freq: 220.28,
-      amp: 0.1,
-      phase: 3.1,
-      pan: 0.35,
-      amHz: 1 / 12,
-      amDepth: 0.35,
-      amPhase: 0.3,
-      swellHz: 1 / 8,
-      swellDepth: 0.45,
-      swellPhase: 2.8,
-      waveHz: 1 / 8,
-      waveCents: 11,
-      wavePhase: 1.6,
-      lane: 0,
-    },
-
-    // --- Lane B (blooms mid-loop) ---
-    {
-      freq: 174.61,
-      amp: 0.18,
-      phase: 0.4,
-      pan: 0.35,
-      amHz: 1 / 24,
-      amDepth: 0.38,
-      amPhase: 2.5,
-      swellHz: 1 / 12,
-      swellDepth: 0.5,
-      swellPhase: 1.1,
-      waveHz: 1 / 12,
-      waveCents: 7,
-      wavePhase: 2.4,
-      lane: 1,
-    }, // F3
-    {
-      freq: 261.63,
-      amp: 0.14,
-      phase: 1.2,
-      pan: -0.25,
-      amHz: 1 / 12,
-      amDepth: 0.42,
-      amPhase: 0.8,
-      swellHz: 1 / 8,
-      swellDepth: 0.55,
-      swellPhase: 0.4,
-      waveHz: 1 / 8,
-      waveCents: 9,
-      wavePhase: 0.2,
-      lane: 1,
-    }, // C4
-    {
-      freq: 329.63,
-      amp: 0.1,
-      phase: 2.0,
-      pan: 0.5,
-      amHz: 1 / 8,
-      amDepth: 0.5,
-      amPhase: 1.6,
-      swellHz: 1 / 6,
-      swellDepth: 0.6,
-      swellPhase: 2.6,
-      waveHz: 1 / 12,
-      waveCents: 10,
-      wavePhase: 1.9,
-      lane: 1,
-    }, // E4
-    {
-      freq: 523.25,
-      amp: 0.055,
-      phase: 0.7,
-      pan: -0.1,
-      amHz: 1 / 6,
-      amDepth: 0.65,
-      amPhase: 2.9,
-      swellHz: 1 / 4,
-      swellDepth: 0.75,
-      swellPhase: 0.6,
-      waveHz: 1 / 6,
-      waveCents: 14,
-      wavePhase: 2.7,
-      lane: 1,
-    }, // C5 sparkle
-    {
-      freq: 174.85,
-      amp: 0.1,
-      phase: 2.8,
-      pan: 0.55,
-      amHz: 1 / 24,
-      amDepth: 0.32,
-      amPhase: 0.1,
-      swellHz: 1 / 12,
-      swellDepth: 0.42,
-      swellPhase: 3.0,
-      waveHz: 1 / 8,
-      waveCents: 13,
-      wavePhase: 0.5,
-      lane: 1,
-    },
-    {
-      freq: 261.9,
-      amp: 0.085,
-      phase: 1.5,
-      pan: -0.45,
-      amHz: 1 / 12,
-      amDepth: 0.36,
-      amPhase: 2.2,
-      swellHz: 1 / 8,
-      swellDepth: 0.48,
-      swellPhase: 1.7,
-      waveHz: 1 / 12,
-      waveCents: 12,
-      wavePhase: 3.2,
-      lane: 1,
-    },
-  ];
+  const voices = voicesForPack(pack);
 
   for (let i = 0; i < genLen; i++) {
     // Time relative to loop body so LFOs land on integer cycles at the wrap.
@@ -488,11 +811,20 @@ function buildLoopBuffer(ctx: AudioContext): AudioBuffer {
   return out;
 }
 
-function ensureLoopBuffer(ctx: AudioContext): AudioBuffer {
-  if (!loopBuffer || loopBuffer.sampleRate !== ctx.sampleRate) {
-    loopBuffer = buildLoopBuffer(ctx);
-  }
-  return loopBuffer;
+function bufferKey(pack: AmbientPadPackId, sampleRate: number): string {
+  return `${pack}@${sampleRate}`;
+}
+
+function ensureLoopBuffer(
+  ctx: AudioContext,
+  pack: AmbientPadPackId,
+): AudioBuffer {
+  const key = bufferKey(pack, ctx.sampleRate);
+  const cached = loopBuffers.get(key);
+  if (cached) return cached;
+  const buf = buildLoopBuffer(ctx, pack);
+  loopBuffers.set(key, buf);
+  return buf;
 }
 
 function buildPad(): void {
@@ -506,13 +838,20 @@ function buildPad(): void {
   padGain = ctx.createGain();
   padGain.gain.value = 0.0001;
 
-  // Gentle shelf — let soft mid/high pad air through; buffer already warms lows.
+  // Gentle shelf — hearth/plaza a bit brighter; crt-hum darker.
   filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
-  filter.frequency.value = 2400;
+  filter.frequency.value =
+    activePack === "crt-hum"
+      ? 1400
+      : activePack === "plaza"
+        ? 2800
+        : activePack === "arcade-glow"
+          ? 2600
+          : 2200;
   filter.Q.value = 0.5;
 
-  const buf = ensureLoopBuffer(ctx);
+  const buf = ensureLoopBuffer(ctx, activePack);
   source = ctx.createBufferSource();
   source.buffer = buf;
   source.loop = true;
@@ -592,4 +931,36 @@ export function setAmbientPadDucked(value: boolean): void {
 
 export function isAmbientPadRunning(): boolean {
   return running;
+}
+
+export function getAmbientPadPack(): AmbientPadPackId {
+  return activePack;
+}
+
+/**
+ * Select / preview an ambient pack. Rebuilds the loop when the id changes
+ * (fade via tearDown + rise). Idempotent for the same pack while running.
+ */
+export function setAmbientPadPack(
+  pack: AmbientPadPackId | string,
+  opts?: { preview?: boolean },
+): AmbientPadPackId {
+  const next = normalizeAmbientPadPack(pack);
+  const changed = next !== activePack;
+  activePack = next;
+  if (typeof window === "undefined") return next;
+  if (!running && !opts?.preview) return next;
+  // Preview from Settings should start the bed if the shell hasn't yet.
+  if (!running && opts?.preview) {
+    startAmbientPad();
+    return next;
+  }
+  if (changed && running) {
+    // Rebuild with the new recipe — gain ramps in buildPad.
+    void Promise.resolve().then(() => {
+      if (!running || activePack !== next) return;
+      buildPad();
+    });
+  }
+  return next;
 }

@@ -340,6 +340,21 @@ export {
 export type { UiSfxPackId, UiSfxPackDef } from "./audio/sfxPacks";
 
 export {
+  AMBIENT_PAD_PACK_IDS,
+  AMBIENT_PAD_PACKS,
+  DEFAULT_AMBIENT_PAD_PACK,
+  isAmbientPadPackId,
+  normalizeAmbientPadPack,
+  ambientPadPackStorageKey,
+  readLocalAmbientPadPack,
+  writeLocalAmbientPadPack,
+} from "./audio/ambientPacks";
+export type {
+  AmbientPadPackId,
+  AmbientPadPackDef,
+} from "./audio/ambientPacks";
+
+export {
   listMedalsCatalog,
   listUserMedals,
   invalidateUserMedalsCache,
@@ -418,6 +433,8 @@ export {
   stopAmbientPad,
   setAmbientPadDucked,
   isAmbientPadRunning,
+  getAmbientPadPack,
+  setAmbientPadPack,
 } from "./audio/ambientPad";
 
 export {
