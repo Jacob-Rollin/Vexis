@@ -2104,6 +2104,7 @@ export default function ConsoleShell({
               onOpenSettings={() => openSettings("account")}
               avatarFallbackSrc={poolAvatar?.src ?? null}
               onSwitchProfile={onSwitchProfile}
+              onCelebrateMedal={celebrateMedal}
             />
           </div>
         </div>
@@ -2223,8 +2224,6 @@ export default function ConsoleShell({
               onOpenEmulatorSettings={() => openSettings("emulator")}
               raUsername={session.profile?.ra_username ?? null}
               busy={busy}
-              userId={session.user.$id}
-              onCelebrateMedal={celebrateMedal}
             />
           ) : nav === "library" ? (
             <LibraryScreen

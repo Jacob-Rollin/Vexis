@@ -11,7 +11,6 @@ import {
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
 import OnThisDayPill from "../components/OnThisDayPill";
-import WeeklyBountiesStrip from "../components/WeeklyBountiesStrip";
 
 type LocalGame = {
   id: string;
@@ -40,10 +39,6 @@ type Props = {
   /** Linked RetroAchievements username — enables game-specific hero progress. */
   raUsername?: string | null;
   busy?: boolean;
-  /** Auth user id for weekly bounty local progress. */
-  userId?: string | null;
-  /** Toast-only celebrate after bounty claim (FIFO MedalToast). */
-  onCelebrateMedal?: (medalId: string) => void;
 };
 
 /** Prefer RA Named_Titles / banner URLs; cover is last-resort wash. */
@@ -67,8 +62,6 @@ export default function HomeScreen({
   onPlayGame,
   raUsername = null,
   busy,
-  userId = null,
-  onCelebrateMedal,
 }: Props) {
   const visible = dedupeBinWhenCueExists(games);
   const recent = [...visible]
@@ -220,13 +213,6 @@ export default function HomeScreen({
                 </div>
               </section>
             )}
-
-            {userId ? (
-              <WeeklyBountiesStrip
-                userId={userId}
-                onCelebrateMedal={onCelebrateMedal}
-              />
-            ) : null}
 
             <div className="home-rows">
               <Row label="Jump Back In">

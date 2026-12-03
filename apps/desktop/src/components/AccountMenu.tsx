@@ -13,6 +13,7 @@ import {
   setPresencePreference,
   type PresenceChoice,
 } from "../lib/presencePreference";
+import WeeklyBountiesStrip from "./WeeklyBountiesStrip";
 
 type Props = {
   open: boolean;
@@ -25,6 +26,8 @@ type Props = {
   avatarFallbackSrc?: string | null;
   /** Soft switch — Who's Playing without deleting the session. */
   onSwitchProfile?: () => void;
+  /** Toast-only celebrate after weekly bounty claim. */
+  onCelebrateMedal?: (medalId: string) => void;
 };
 
 const CHOICE_LABEL: Record<PresenceChoice, string> = {
@@ -44,6 +47,14 @@ function choiceToStatus(choice: PresenceChoice): ProfileStatus {
   return "online";
 }
 
+function isMenuColumn(el: HTMLElement): boolean {
+  return Boolean(el.closest(".account-menu-list"));
+}
+
+function isBountyColumn(el: HTMLElement): boolean {
+  return Boolean(el.closest(".account-menu-bounties"));
+}
+
 export default function AccountMenu({
   open,
   session,
@@ -53,6 +64,7 @@ export default function AccountMenu({
   onOpenSettings,
   avatarFallbackSrc = null,
   onSwitchProfile,
+  onCelebrateMedal,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [statusOpen, setStatusOpen] = useState(false);
@@ -93,6 +105,8 @@ export default function AccountMenu({
       if (
         e.key !== "ArrowDown" &&
         e.key !== "ArrowUp" &&
+        e.key !== "ArrowLeft" &&
+        e.key !== "ArrowRight" &&
         e.key !== "Home" &&
         e.key !== "End"
       ) {
@@ -100,25 +114,80 @@ export default function AccountMenu({
       }
       const root = ref.current;
       if (!root) return;
-      const items = Array.from(
-        root.querySelectorAll<HTMLElement>('[role="menuitem"]'),
-      ).filter((el) => {
-        if (statusOpen) return Boolean(el.closest(".account-menu-status-list"));
-        return !el.closest(".account-menu-status-list");
-      });
-      if (items.length === 0) return;
-      e.preventDefault();
-      const active = document.activeElement as HTMLElement | null;
-      let idx = items.findIndex((el) => el === active || el.contains(active));
-      if (e.key === "Home") idx = 0;
-      else if (e.key === "End") idx = items.length - 1;
-      else if (e.key === "ArrowDown") {
-        idx = idx < 0 ? 0 : (idx + 1) % items.length;
-      } else {
-        idx =
-          idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length;
+
+      if (statusOpen) {
+        const items = Array.from(
+          root.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+        ).filter((el) => Boolean(el.closest(".account-menu-status-list")));
+        if (items.length === 0) return;
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") return;
+        e.preventDefault();
+        const active = document.activeElement as HTMLElement | null;
+        let idx = items.findIndex((el) => el === active || el.contains(active));
+        if (e.key === "Home") idx = 0;
+        else if (e.key === "End") idx = items.length - 1;
+        else if (e.key === "ArrowDown") {
+          idx = idx < 0 ? 0 : (idx + 1) % items.length;
+        } else {
+          idx =
+            idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length;
+        }
+        items[idx]?.focus();
+        return;
       }
-      items[idx]?.focus();
+
+      const focusables = Array.from(
+        root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+      ).filter((el) => {
+        if (el.hasAttribute("disabled") || (el as HTMLButtonElement).disabled) {
+          return false;
+        }
+        return isMenuColumn(el) || isBountyColumn(el);
+      });
+      if (focusables.length === 0) return;
+
+      const menuItems = focusables.filter(isMenuColumn);
+      const bountyItems = focusables.filter(isBountyColumn);
+      const active = document.activeElement as HTMLElement | null;
+      let idx = focusables.findIndex(
+        (el) => el === active || el.contains(active),
+      );
+
+      e.preventDefault();
+
+      if (e.key === "ArrowRight" && menuItems.length && bountyItems.length) {
+        const inMenu = idx >= 0 && isMenuColumn(focusables[idx]!);
+        if (inMenu || idx < 0) {
+          bountyItems[0]?.focus();
+          return;
+        }
+      }
+      if (e.key === "ArrowLeft" && menuItems.length && bountyItems.length) {
+        const inBounty = idx >= 0 && isBountyColumn(focusables[idx]!);
+        if (inBounty || idx < 0) {
+          menuItems[0]?.focus();
+          return;
+        }
+      }
+
+      const column =
+        idx >= 0 && isBountyColumn(focusables[idx]!)
+          ? bountyItems
+          : menuItems.length
+            ? menuItems
+            : focusables;
+      let colIdx = column.findIndex((el) => el === active || el.contains(active));
+      if (e.key === "Home") colIdx = 0;
+      else if (e.key === "End") colIdx = column.length - 1;
+      else if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+        colIdx = colIdx < 0 ? 0 : (colIdx + 1) % column.length;
+      } else {
+        colIdx =
+          colIdx < 0
+            ? column.length - 1
+            : (colIdx - 1 + column.length) % column.length;
+      }
+      column[colIdx]?.focus();
     }
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
@@ -197,98 +266,108 @@ export default function AccountMenu({
         />
       </header>
 
-      <div className="account-menu-list">
-        <button
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          data-console-focus="account-profile"
-          className="account-menu-item"
-          onClick={() => {
-            onOpenProfile();
-            onClose();
-          }}
-        >
-          My profile
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          data-console-focus="account-settings"
-          className="account-menu-item"
-          onClick={() => {
-            onOpenSettings();
-            onClose();
-          }}
-        >
-          Settings
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          data-console-focus="account-status-toggle"
-          className={`account-menu-item account-menu-item-expand ${statusOpen ? "is-expanded" : ""}`}
-          aria-expanded={statusOpen}
-          disabled={remoteStatus === "in_game"}
-          onClick={() => {
-            if (remoteStatus === "in_game") return;
-            setStatusOpen((v) => !v);
-          }}
-        >
-          <span className="account-menu-status-label">
-            <span
-              className={`console-status-dot status-${
-                displayChoice === "in_game" ? "in_game" : displayChoice
-              }`}
-              aria-hidden
-            />
-            {remoteStatus === "in_game"
-              ? "In Game (auto)"
-              : statusLabel}
-          </span>
-          <span className="account-menu-chevron" aria-hidden>
-            {statusOpen ? "▴" : "▾"}
-          </span>
-        </button>
-
-        {statusOpen && remoteStatus !== "in_game" && (
-          <div className="account-menu-status-list" role="group">
-            {(["online", "away", "offline"] as PresenceChoice[]).map((s) => (
-              <button
-                key={s}
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                data-console-focus={`account-status-${s}`}
-                className={`account-menu-item is-nested ${choice === s ? "is-active" : ""}`}
-                onClick={() => void applyChoice(s)}
-              >
-                <span className={`console-status-dot status-${s}`} />
-                {CHOICE_LABEL[s]}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="account-menu-divider" />
-
-        {onSwitchProfile ? (
+      <div className="account-menu-body">
+        <div className="account-menu-list">
           <button
             type="button"
             role="menuitem"
             tabIndex={-1}
-            data-console-focus="account-switch-profile"
+            data-console-focus="account-profile"
             className="account-menu-item"
             onClick={() => {
+              onOpenProfile();
               onClose();
-              onSwitchProfile();
             }}
           >
-            Switch profile
+            My profile
           </button>
-        ) : null}
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            data-console-focus="account-settings"
+            className="account-menu-item"
+            onClick={() => {
+              onOpenSettings();
+              onClose();
+            }}
+          >
+            Settings
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            data-console-focus="account-status-toggle"
+            className={`account-menu-item account-menu-item-expand ${statusOpen ? "is-expanded" : ""}`}
+            aria-expanded={statusOpen}
+            disabled={remoteStatus === "in_game"}
+            onClick={() => {
+              if (remoteStatus === "in_game") return;
+              setStatusOpen((v) => !v);
+            }}
+          >
+            <span className="account-menu-status-label">
+              <span
+                className={`console-status-dot status-${
+                  displayChoice === "in_game" ? "in_game" : displayChoice
+                }`}
+                aria-hidden
+              />
+              {remoteStatus === "in_game"
+                ? "In Game (auto)"
+                : statusLabel}
+            </span>
+            <span className="account-menu-chevron" aria-hidden>
+              {statusOpen ? "▴" : "▾"}
+            </span>
+          </button>
+
+          {statusOpen && remoteStatus !== "in_game" && (
+            <div className="account-menu-status-list" role="group">
+              {(["online", "away", "offline"] as PresenceChoice[]).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  data-console-focus={`account-status-${s}`}
+                  className={`account-menu-item is-nested ${choice === s ? "is-active" : ""}`}
+                  onClick={() => void applyChoice(s)}
+                >
+                  <span className={`console-status-dot status-${s}`} />
+                  {CHOICE_LABEL[s]}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="account-menu-divider" />
+
+          {onSwitchProfile ? (
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              data-console-focus="account-switch-profile"
+              className="account-menu-item"
+              onClick={() => {
+                onClose();
+                onSwitchProfile();
+              }}
+            >
+              Switch profile
+            </button>
+          ) : null}
+        </div>
+
+        <div className="account-menu-bounties">
+          <WeeklyBountiesStrip
+            userId={session.user.$id}
+            layout="panel"
+            onCelebrateMedal={onCelebrateMedal}
+          />
+        </div>
       </div>
     </div>
   );

@@ -24,16 +24,25 @@ type Props = {
   onCelebrateMedal?: (medalId: string) => void;
   /** Refresh parent when claim succeeds (VX/Sync). */
   onClaimed?: () => void;
+  /**
+   * `home` — horizontal strip (legacy).
+   * `panel` — compact vertical stack for the account dropdown.
+   */
+  layout?: "home" | "panel";
+  /** Prefix for data-console-focus ids (default home-bounty / account-bounty). */
+  focusPrefix?: string;
 };
 
 /**
- * Home horizontal focusable weekly bounty strip.
- * A on completed unclaimed → awardMedal; locked/in-progress stay focusable.
+ * Focusable weekly bounty list — claim with A when complete.
+ * Panel layout lives in the account dropdown; Home no longer hosts this strip.
  */
 export default function WeeklyBountiesStrip({
   userId,
   onCelebrateMedal,
   onClaimed,
+  layout = "panel",
+  focusPrefix,
 }: Props) {
   const weekId = getWeekId();
   const bounties = getWeeklyBounties(weekId);
@@ -42,6 +51,8 @@ export default function WeeklyBountiesStrip({
   );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  const idPrefix =
+    focusPrefix ?? (layout === "panel" ? "account-bounty" : "home-bounty");
 
   useEffect(() => {
     setProgress(readBountyProgress(userId, weekId));
@@ -117,15 +128,28 @@ export default function WeeklyBountiesStrip({
     [busyId, onCelebrateMedal, onClaimed, userId, weekId],
   );
 
+  const rootClass =
+    layout === "panel"
+      ? "weekly-bounties weekly-bounties--panel"
+      : "weekly-bounties";
+
   return (
-    <section className="weekly-bounties" aria-label="Weekly Bounties">
+    <section className={rootClass} aria-label="Weekly Bounties">
       <div className="weekly-bounties-head">
         <h2 className="weekly-bounties-title">Weekly Bounties</h2>
         <p className="weekly-bounties-sub">
-          Rotating trio · resets Tuesday UTC · {weekId}
+          {layout === "panel"
+            ? `Resets Tue UTC · ${weekId}`
+            : `Rotating trio · resets Tuesday UTC · ${weekId}`}
         </p>
       </div>
-      <ul className="weekly-bounties-strip">
+      <ul
+        className={
+          layout === "panel"
+            ? "weekly-bounties-strip weekly-bounties-strip--panel"
+            : "weekly-bounties-strip"
+        }
+      >
         {bounties.map((def) => {
           const done = bountyComplete(def, progress);
           const claimed = Boolean(progress.claimed[def.medalId]);
@@ -141,7 +165,7 @@ export default function WeeklyBountiesStrip({
               <button
                 type="button"
                 className={`weekly-bounty-card${done ? " is-complete" : ""}${claimed ? " is-claimed" : ""}`}
-                data-console-focus={`home-bounty-${def.id}`}
+                data-console-focus={`${idPrefix}-${def.id}`}
                 disabled={busyId === def.medalId}
                 onClick={() => void claim(def)}
               >
