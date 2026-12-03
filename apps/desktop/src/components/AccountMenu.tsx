@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   VxProfileHeader,
+  getProfileForCurrentUser,
+  invalidateOwnProfileCache,
+  setProgressProfile,
   updateProfileStatus,
   type AuthSession,
+  type AwardMedalResult,
   type ProfileStatus,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
@@ -304,6 +308,34 @@ export default function AccountMenu({
   const statusSelectorOpen =
     statusOpen && remoteStatus !== "in_game";
 
+  /** Instant VX/Sync after bounty claim — apply Function payload, then force refetch. */
+  const refreshAfterBountyClaim = useCallback(
+    async (result: AwardMedalResult) => {
+      const { user } = session;
+      if (profile && result.ok && result.vx_score > 0) {
+        const next = {
+          ...profile,
+          vx_score: result.vx_score,
+          sync_level: result.sync_level || profile.sync_level,
+        };
+        setProgressProfile(next);
+        onSessionChange({ user, profile: next });
+      }
+      invalidateOwnProfileCache(user.$id);
+      const clients = getAppwrite();
+      if (!clients) return;
+      try {
+        const fresh = await getProfileForCurrentUser(clients, { force: true });
+        if (!fresh) return;
+        setProgressProfile(fresh);
+        onSessionChange({ user, profile: fresh });
+      } catch {
+        // Best-effort — optimistic VX from the Function response already applied.
+      }
+    },
+    [onSessionChange, profile, session],
+  );
+
   return (
     <div
       className="account-menu"
@@ -429,6 +461,7 @@ export default function AccountMenu({
             userId={session.user.$id}
             layout="panel"
             onCelebrateMedal={onCelebrateMedal}
+            onClaimed={refreshAfterBountyClaim}
           />
         </div>
       </div>

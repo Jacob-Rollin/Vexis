@@ -7,10 +7,13 @@ import {
   formatWeeklyBountyResetCountdown,
   getWeekId,
   getWeeklyBounties,
+  invalidateOwnProfileCache,
+  invalidateUserMedalsCache,
   markBountyClaimed,
   playUiSfx,
   readBountyProgress,
   requestMedalAward,
+  type AwardMedalResult,
   type WeeklyBountyDef,
   type WeeklyBountyProgress,
 } from "@retro-gaming/shared";
@@ -23,8 +26,8 @@ type Props = {
    * Do not use unlock — alreadyHad skips the FIFO toast.
    */
   onCelebrateMedal?: (medalId: string) => void;
-  /** Refresh parent when claim succeeds (VX/Sync). */
-  onClaimed?: () => void;
+  /** Refresh parent when claim succeeds (VX/Sync) — apply response + refetch. */
+  onClaimed?: (result: AwardMedalResult) => void;
   /**
    * `home` — horizontal strip (legacy).
    * `panel` — compact vertical stack for the account dropdown.
@@ -116,13 +119,17 @@ export default function WeeklyBountiesStrip({
       try {
         const result = await requestMedalAward(clients, def.medalId, {
           awardKey: bountyAwardKey(def.medalId, weekId),
+          userId,
         });
         if (result.ok && (result.awarded || result.alreadyHad)) {
           markBountyClaimed(userId, def.medalId, weekId);
           setProgress(readBountyProgress(userId, weekId));
+          // Drop own-profile / medals TTL so VX shows before restart.
+          invalidateOwnProfileCache(userId);
+          invalidateUserMedalsCache(userId);
           // Celebrate enqueues Recently Earned toast + medalUnlock chime.
           onCelebrateMedal?.(def.medalId);
-          onClaimed?.();
+          onClaimed?.(result);
           setHint(
             result.awarded
               ? `Claimed ${def.title} · +${def.vx} VX`

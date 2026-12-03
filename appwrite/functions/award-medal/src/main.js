@@ -89,8 +89,13 @@ function defaultAwardKey(userId, medalId) {
 function sanitizeAwardKey(raw, userId, medalId) {
   const trimmed = String(raw || "").trim();
   if (!trimmed) return defaultAwardKey(userId, medalId);
+  // award_key is globally unique — always scope to this user so one
+  // dogfooder's weekly claim cannot shadow another's (SCHEMA: user prefix).
+  const uid = String(userId || "").trim();
+  const scoped =
+    uid && !trimmed.startsWith(`${uid}:`) ? `${uid}:${trimmed}` : trimmed;
   // Keep keys compact for string(128) attr + unique index.
-  return trimmed.slice(0, 120);
+  return scoped.slice(0, 120);
 }
 
 function syncLevel(vx) {
@@ -134,10 +139,11 @@ function makeDb() {
   return new Databases(client);
 }
 
-async function findExistingByAwardKey(databases, awardKey) {
+async function findExistingByAwardKey(databases, userId, awardKey) {
   try {
     const list = await databases.listDocuments(DATABASE_ID, COL_USER_MEDALS, [
       Query.equal("award_key", awardKey),
+      Query.equal("user_id", userId),
       Query.limit(1),
     ]);
     return list.documents[0] ?? null;
@@ -149,7 +155,7 @@ async function findExistingByAwardKey(databases, awardKey) {
 
 async function findExisting(databases, userId, medalId, awardKey) {
   if (awardKey) {
-    const byKey = await findExistingByAwardKey(databases, awardKey);
+    const byKey = await findExistingByAwardKey(databases, userId, awardKey);
     if (byKey) return byKey;
   }
   // Legacy path (pre-award_key) — one row per user+medal for non-bounty medals.
