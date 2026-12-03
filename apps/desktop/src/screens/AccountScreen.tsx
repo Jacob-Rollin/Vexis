@@ -12,13 +12,18 @@ import {
   MEDAL_TIER_COLORS,
   SYSTEM_MEDALS_SEED,
   displayConsoleSystem,
+  ensureProgressLoaded,
+  getProgressSnapshot,
+  listMedalsCatalog,
   medalById,
+  subscribeProgress,
   canonicalPoolAvatarSrc,
   gameDisplayTitle,
   updateProfile,
   uploadAvatar,
   VexisAvatar,
   type AuthSession,
+  type MedalCatalogEntry,
   type MedalTier,
   type ProfileStatus,
 } from "@retro-gaming/shared";
@@ -36,6 +41,35 @@ import { getAppwrite } from "../lib/appwrite";
 import { listFavorites } from "../lib/favorites";
 import { copyText, formatGamertag } from "../lib/identity";
 import { getPresencePreference } from "../lib/presencePreference";
+
+/** Merge seed + remote catalog; synthesize stubs for unlocked RA medals. */
+function buildProfileMedalCatalog(
+  remote: MedalCatalogEntry[],
+  unlocked: ReadonlySet<string>,
+): MedalCatalogEntry[] {
+  const byId = new Map<string, MedalCatalogEntry>();
+  for (const m of SYSTEM_MEDALS_SEED) byId.set(m.id, m);
+  for (const m of remote) {
+    if (!m?.id) continue;
+    byId.set(m.id, m);
+  }
+  for (const id of unlocked) {
+    if (byId.has(id)) continue;
+    if (!/^ra-\d+$/.test(id)) continue;
+    byId.set(id, {
+      id,
+      unlock_type: "game",
+      game_id: null,
+      title: `Achievement ${id.slice(3)}`,
+      description: "RetroAchievements hardcore unlock",
+      tier: "standard",
+      vx_value: 0,
+      icon_name: "ra",
+      is_secret: false,
+    });
+  }
+  return Array.from(byId.values());
+}
 
 type DisplayStatus = ProfileStatus | "away";
 
@@ -182,16 +216,72 @@ export default function AccountScreen({
   const avatarSrc =
     displayAvatarSrc(localProfile?.avatar_url) || poolAvatar?.src || null;
 
+  const [medalCatalog, setMedalCatalog] = useState<MedalCatalogEntry[]>(() => {
+    const snap = getProgressSnapshot();
+    const remote =
+      snap?.userId === user.$id && snap.catalog.length
+        ? snap.catalog
+        : [...SYSTEM_MEDALS_SEED];
+    const unlocked =
+      snap?.userId === user.$id ? snap.unlockedIds : new Set<string>();
+    return buildProfileMedalCatalog(remote, unlocked);
+  });
+
   const unlockedIds = useMemo(() => {
+    const fromStore = (() => {
+      const snap = getProgressSnapshot();
+      if (snap?.userId === user.$id && snap.unlockedIds.size) {
+        return new Set(snap.unlockedIds);
+      }
+      return null;
+    })();
     try {
       const raw = window.localStorage.getItem(`vexis.medals.unlocked.${user.$id}`);
-      if (!raw) return new Set<string>();
+      if (!raw) return fromStore ?? new Set<string>();
       const parsed = JSON.parse(raw) as string[];
-      return new Set(Array.isArray(parsed) ? parsed : []);
+      const local = new Set(Array.isArray(parsed) ? parsed : []);
+      if (!fromStore) return local;
+      for (const id of fromStore) local.add(id);
+      return local;
     } catch {
-      return new Set<string>();
+      return fromStore ?? new Set<string>();
     }
-  }, [user.$id, localProfile?.vx_score]);
+  }, [user.$id, localProfile?.vx_score, medalCatalog]);
+
+  useEffect(() => {
+    const clients = getAppwrite();
+    let cancelled = false;
+    void (async () => {
+      if (clients) {
+        await ensureProgressLoaded(clients, user.$id).catch(() => null);
+        const remote = await listMedalsCatalog(clients).catch(
+          () => [] as MedalCatalogEntry[],
+        );
+        if (cancelled) return;
+        const snap = getProgressSnapshot();
+        const unlocked =
+          snap?.userId === user.$id
+            ? snap.unlockedIds
+            : new Set<string>();
+        setMedalCatalog(
+          buildProfileMedalCatalog(
+            remote.length ? remote : snap?.catalog ?? [],
+            unlocked,
+          ),
+        );
+      }
+    })();
+    const unsub = subscribeProgress((snap) => {
+      if (!snap || snap.userId !== user.$id) return;
+      setMedalCatalog(
+        buildProfileMedalCatalog(snap.catalog, snap.unlockedIds),
+      );
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [user.$id]);
 
   const pinnedMedals = (localProfile?.pinned_medals ?? [])
     .map((id) => medalById(id))
@@ -481,9 +571,11 @@ export default function AccountScreen({
     [user.$id, games],
   );
   const medalsUnlocked = unlockedIds.size;
-  const medalsTotal = SYSTEM_MEDALS_SEED.length;
+  const medalsTotal = Math.max(medalCatalog.length, SYSTEM_MEDALS_SEED.length);
   const completionPct =
-    medalsTotal > 0 ? Math.round((medalsUnlocked / medalsTotal) * 100) : 0;
+    medalsTotal > 0
+      ? Math.min(100, Math.round((medalsUnlocked / medalsTotal) * 100))
+      : 0;
   const favoriteConsole = useMemo(() => {
     const favGames = games.filter((g) => favIdSet.has(g.id));
     const pool = favGames.length > 0 ? favGames : shelfGames;
@@ -881,7 +973,7 @@ export default function AccountScreen({
 
       <div className="mt-10">
         <MedalsShowcase
-          catalog={[...SYSTEM_MEDALS_SEED]}
+          catalog={medalCatalog}
           unlockedIds={unlockedIds}
         />
       </div>

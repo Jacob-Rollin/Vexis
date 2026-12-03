@@ -360,6 +360,7 @@ export {
   invalidateUserMedalsCache,
   seedUserMedalsCache,
   requestMedalAward,
+  mapMedalPayload,
 } from "./medals/api";
 export type { AwardMedalResult } from "./medals/api";
 export {
@@ -398,6 +399,7 @@ export {
   setProgressProfile,
   optimisticUnlockMedal,
   applyAwardedProgress,
+  upsertCatalogEntries,
   clearProgressStore,
 } from "./medals/progressStore";
 export type { ProgressSnapshot } from "./medals/progressStore";

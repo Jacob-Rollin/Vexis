@@ -117,6 +117,9 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /cheevos_hardcore_mode_enable = "true"/);
     assert.match(body, /cheevos_start_active = "false"/);
     assert.match(body, /cheevos_visibility_summary = "2"/);
+    assert.match(body, /cheevos_visibility_unlock = "false"/);
+    assert.match(body, /cheevos_visibility_mastery = "false"/);
+    assert.match(body, /cheevos_unlock_sound_enable = "false"/);
   });
 
   it("omits cheevos_* when credentials are absent", () => {

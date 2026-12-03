@@ -57,8 +57,10 @@ cheevos_start_active = "false"
 # Startup Summary OFF (0=all games, 1=has cheevos, 2=off) — uninterrupted play.
 cheevos_visibility_summary = "2"
 cheevos_richpresence_enable = "true"
-# Unlock toasts during play are fine; launch placard is suppressed above.
-cheevos_visibility_unlock = "true"
+# Hide RetroArch unlock/mastery placards — Vexis MedalToast + OS notification instead.
+cheevos_visibility_unlock = "false"
+cheevos_visibility_mastery = "false"
+cheevos_unlock_sound_enable = "false"
 `;
 }
 
