@@ -78,6 +78,17 @@ export type FriendsFocusContext =
   | "quickchat"
   | "other";
 
+/** In-session leave-off — shell keeps this while Friends is unmounted. */
+export type FriendsLeaveOff = {
+  peer: {
+    id: string;
+    label: string;
+    friendshipId: string;
+  } | null;
+  chatFocused: boolean;
+  focusId: string | null;
+};
+
 type Props = {
   /** When false, render nothing (page unmounted). */
   open: boolean;
@@ -116,6 +127,9 @@ type Props = {
   /** Deep-link a peer into the chat pane (e.g. from Message action). */
   initialPeerId?: string | null;
   initialPeerLabel?: string | null;
+  /** Restore highlighted friend + focus after leaving Friends (shell-owned). */
+  leaveOff?: FriendsLeaveOff | null;
+  onLeaveOffChange?: (next: FriendsLeaveOff) => void;
 };
 
 /**
@@ -148,6 +162,8 @@ export default function FriendsChatPanel({
   onFocusContextChange,
   initialPeerId = null,
   initialPeerLabel = null,
+  leaveOff = null,
+  onLeaveOffChange,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const bubblesRef = useRef<HTMLDivElement>(null);
@@ -159,10 +175,12 @@ export default function FriendsChatPanel({
   const onFriendsCountRef = useRef(onFriendsCount);
   const onNotificationsRefreshRef = useRef(onNotificationsRefresh);
   const onRespondFriendRequestRef = useRef(onRespondFriendRequest);
+  const onLeaveOffChangeRef = useRef(onLeaveOffChange);
   onNotificationsOpenedRef.current = onNotificationsOpened;
   onFriendsCountRef.current = onFriendsCount;
   onNotificationsRefreshRef.current = onNotificationsRefresh;
   onRespondFriendRequestRef.current = onRespondFriendRequest;
+  onLeaveOffChangeRef.current = onLeaveOffChange;
 
   const [rows, setRows] = useState<FriendRow[]>([]);
   const [username, setUsername] = useState("");
@@ -174,7 +192,7 @@ export default function FriendsChatPanel({
     id: string;
     label: string;
     friendshipId: string;
-  } | null>(null);
+  } | null>(() => leaveOff?.peer ?? null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -182,7 +200,22 @@ export default function FriendsChatPanel({
   const [quickSlots, setQuickSlots] = useState(() =>
     loadQuickChatSlots(session.user.$id),
   );
-  const [chatFocused, setChatFocused] = useState(false);
+  const [chatFocused, setChatFocused] = useState(
+    () => leaveOff?.chatFocused ?? false,
+  );
+  const focusIdRef = useRef<string | null>(leaveOff?.focusId ?? null);
+  const selectedPeerRef = useRef(selectedPeer);
+  const chatFocusedRef = useRef(chatFocused);
+  selectedPeerRef.current = selectedPeer;
+  chatFocusedRef.current = chatFocused;
+
+  const publishLeaveOff = useCallback(() => {
+    onLeaveOffChangeRef.current?.({
+      peer: selectedPeerRef.current,
+      chatFocused: chatFocusedRef.current,
+      focusId: focusIdRef.current,
+    });
+  }, []);
 
   const userId = session.user.$id;
 
@@ -246,10 +279,19 @@ export default function FriendsChatPanel({
   useEffect(() => {
     if (!open) return;
     if (lastFocusTabRef.current === tab) return;
+    // Remount restore: prefer shell leave-off focus (highlighted friend / compose).
+    // LT/RT tab change: land on first focusable in the new section.
+    const remountRestore =
+      lastFocusTabRef.current === null ? focusIdRef.current : null;
     lastFocusTabRef.current = tab;
     const id = window.requestAnimationFrame(() => {
-      panelRef.current
-        ?.querySelector<HTMLElement>("[data-console-focus]")
+      const preferred = remountRestore
+        ? panelRef.current?.querySelector<HTMLElement>(
+            `[data-console-focus="${CSS.escape(remountRestore)}"]`,
+          )
+        : null;
+      (preferred ??
+        panelRef.current?.querySelector<HTMLElement>("[data-console-focus]"))
         ?.focus();
     });
     return () => window.cancelAnimationFrame(id);
@@ -258,6 +300,52 @@ export default function FriendsChatPanel({
   useEffect(() => {
     if (open && tab === "notifications") onNotificationsOpenedRef.current?.();
   }, [open, tab]);
+
+  // Keep shell leave-off in sync (survives Friends unmount on page swap).
+  useEffect(() => {
+    if (!open) return;
+    publishLeaveOff();
+  }, [open, selectedPeer, chatFocused, publishLeaveOff]);
+
+  useEffect(() => {
+    const root = panelRef.current;
+    if (!open || !root) return;
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target as HTMLElement | null;
+      const id = target
+        ?.closest?.("[data-console-focus]")
+        ?.getAttribute("data-console-focus");
+      if (!id) return;
+      focusIdRef.current = id;
+      publishLeaveOff();
+    };
+    root.addEventListener("focusin", onFocusIn);
+    return () => root.removeEventListener("focusin", onFocusIn);
+  }, [open, publishLeaveOff]);
+
+  // Hydrate friendshipId / label once the friends list catches up (deep-link
+  // and leave-off may only know the peer user id).
+  useEffect(() => {
+    if (!selectedPeer) return;
+    const row = rows.find((r) => r.peerUserId === selectedPeer.id);
+    if (!row) return;
+    const label =
+      row.peer?.display_name ||
+      row.peer?.username ||
+      selectedPeer.label ||
+      row.peerUserId.slice(0, 8);
+    if (
+      selectedPeer.friendshipId === row.friendship.id &&
+      selectedPeer.label === label
+    ) {
+      return;
+    }
+    setSelectedPeer({
+      id: row.peerUserId,
+      label,
+      friendshipId: row.friendship.id,
+    });
+  }, [rows, selectedPeer]);
 
   // Shell Start / Options → open friend options only on a *new* Start press.
   // Do NOT re-open when LT/RT returns to the Friends sub-tab, focus restores,
@@ -296,6 +384,8 @@ export default function FriendsChatPanel({
   }, [overlayDismissKey, open]);
 
   // Deep-link peer from shell (Message / notification) — once per peer id.
+  // Skip when leave-off already restored a selection (stale chatPeer must not
+  // clobber the friend the user left highlighted).
   const linkedPeerRef = useRef<string | null>(null);
   useEffect(() => {
     if (!open || !initialPeerId) {
@@ -303,6 +393,17 @@ export default function FriendsChatPanel({
       return;
     }
     if (linkedPeerRef.current === initialPeerId) return;
+    if (leaveOff?.peer && leaveOff.peer.id !== initialPeerId) {
+      linkedPeerRef.current = initialPeerId;
+      return;
+    }
+    if (
+      leaveOff?.peer?.id === initialPeerId &&
+      selectedPeerRef.current?.id === initialPeerId
+    ) {
+      linkedPeerRef.current = initialPeerId;
+      return;
+    }
     linkedPeerRef.current = initialPeerId;
     const row = rows.find((r) => r.peerUserId === initialPeerId);
     setSelectedPeer({
@@ -315,8 +416,17 @@ export default function FriendsChatPanel({
       friendshipId: row?.friendship.id ?? "",
     });
     setChatFocused(true);
+    focusIdRef.current = "friends-chat-compose";
     if (tab !== "friends") onTabChange("friends");
-  }, [open, initialPeerId, initialPeerLabel, rows, tab, onTabChange]);
+  }, [
+    open,
+    initialPeerId,
+    initialPeerLabel,
+    leaveOff?.peer,
+    rows,
+    tab,
+    onTabChange,
+  ]);
 
   const scrollChatToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
     const el = bubblesRef.current;
