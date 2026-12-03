@@ -115,7 +115,7 @@ function promptsForScreen(
           { glyph: keys.triggers, label: "Filter Console" },
         ],
         right: [
-          { glyph: keys.confirm, label: "Open Page" },
+          { glyph: keys.confirm, label: "Confirm" },
           { glyph: keys.faceWest, label: "Quick Install" },
           { glyph: keys.back, label: "Back" },
         ],

@@ -330,6 +330,11 @@ export default function StoreScreen({
   const featuredCover = featured
     ? resolveCoverUrl(featured, featuredInstalled)
     : null;
+  /** Prefer author screenshot for the wash when catalog provides one. */
+  const featuredWash =
+    (featured?.screenshotUrls || []).find((u) => Boolean(u?.trim())) ||
+    featured?.screenshotUrl ||
+    featuredCover;
   const featuredSummary = featured ? storeSummary(featured) : "";
 
   function pinHero(entryId: string) {
@@ -475,10 +480,10 @@ export default function StoreScreen({
                 }}
               >
                 <div className="store-hero-bg" aria-hidden>
-                  {featuredCover ? (
+                  {featuredWash ? (
                     <div
                       className="store-hero-art-wash is-active"
-                      style={{ backgroundImage: `url(${featuredCover})` }}
+                      style={{ backgroundImage: `url(${featuredWash})` }}
                     />
                   ) : (
                     <div className="store-hero-art-wash store-hero-art-wash--empty is-active" />
