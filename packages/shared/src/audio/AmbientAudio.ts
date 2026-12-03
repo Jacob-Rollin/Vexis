@@ -22,11 +22,11 @@ import {
   type AmbientPadPackId,
 } from "./ambientPacks";
 import {
-  AMBIENT_DRY,
+  AMBIENT_CROSSFADE_SECONDS,
   AMBIENT_DUCK_SECONDS,
   AMBIENT_IR_SECONDS,
+  AMBIENT_MASTER_GAIN,
   AMBIENT_RISE_SECONDS,
-  AMBIENT_WET,
   centsRatio,
   createDecayingNoiseIR,
   createPinkNoiseBuffer,
@@ -84,11 +84,11 @@ type PresetRecipe = {
 const PRESETS: Record<Exclude<AmbientPadPackId, "off">, PresetRecipe> = {
   "cartridge-wave": {
     kind: "cartridge-wave",
-    subGain: 0.034,
-    padGain: 0.036,
-    noiseGain: 0.0014,
-    tapeGain: 0.0022,
-    wet: 0.32,
+    subGain: 0.024,
+    padGain: 0.026,
+    noiseGain: 0.001,
+    tapeGain: 0.0015,
+    wet: 0.3,
     filterMin: 240,
     filterMax: 560,
     filterLfoHz: 0.055,
@@ -104,11 +104,11 @@ const PRESETS: Record<Exclude<AmbientPadPackId, "off">, PresetRecipe> = {
   },
   "glass-pad": {
     kind: "glass-pad",
-    subGain: 0.022,
-    padGain: 0.04,
-    noiseGain: 0.001,
-    tapeGain: 0.0004,
-    wet: 0.42,
+    subGain: 0.016,
+    padGain: 0.028,
+    noiseGain: 0.0007,
+    tapeGain: 0.0003,
+    wet: 0.38,
     filterMin: 320,
     filterMax: 780,
     filterLfoHz: 0.045,
@@ -126,11 +126,11 @@ const PRESETS: Record<Exclude<AmbientPadPackId, "off">, PresetRecipe> = {
   },
   "chip-hush": {
     kind: "chip-hush",
-    subGain: 0.028,
-    padGain: 0.018,
-    noiseGain: 0.0032,
-    tapeGain: 0.0035,
-    wet: 0.28,
+    subGain: 0.02,
+    padGain: 0.013,
+    noiseGain: 0.0024,
+    tapeGain: 0.0024,
+    wet: 0.26,
     filterMin: 180,
     filterMax: 420,
     filterLfoHz: 0.08,
@@ -172,6 +172,7 @@ let morphTimer: ReturnType<typeof setInterval> | null = null;
 let unsubMute: (() => void) | null = null;
 let unsubVolume: (() => void) | null = null;
 let tearDownTimer: ReturnType<typeof setTimeout> | null = null;
+let rebuildTimer: ReturnType<typeof setTimeout> | null = null;
 
 function targetOutLevel(): number {
   if (
@@ -183,7 +184,8 @@ function targetOutLevel(): number {
   ) {
     return 0.0001;
   }
-  return Math.max(0.0001, getUiVolume());
+  // Quiet clean UI bed — ambient sits under SFX via AMBIENT_MASTER_GAIN.
+  return Math.max(0.0001, getUiVolume() * AMBIENT_MASTER_GAIN);
 }
 
 function rampOut(seconds: number): void {
@@ -211,6 +213,30 @@ function clearTimers(): void {
     clearInterval(morphTimer);
     morphTimer = null;
   }
+}
+
+/** Fade out → rebuild → fade in so pack changes never hard-cut. */
+function scheduleSeamlessRebuild(): void {
+  if (typeof window === "undefined") return;
+  if (rebuildTimer) {
+    clearTimeout(rebuildTimer);
+    rebuildTimer = null;
+  }
+  const graph = getSoundGraph();
+  if (graph && outGain) {
+    exponentialRampGain(
+      outGain,
+      graph.ctx,
+      0.0001,
+      AMBIENT_CROSSFADE_SECONDS,
+    );
+  }
+  const waitMs = Math.ceil(AMBIENT_CROSSFADE_SECONDS * 1000) + 40;
+  rebuildTimer = setTimeout(() => {
+    rebuildTimer = null;
+    if (!running) return;
+    buildGraph();
+  }, waitMs);
 }
 
 function tearDownGraph(): void {
@@ -316,7 +342,8 @@ function startSub(ctx: AudioContext, recipe: PresetRecipe): void {
 function startNoise(ctx: AudioContext, recipe: PresetRecipe): void {
   if (!noiseFilter || !noiseGainNode || recipe.noiseGain <= 0.00005) return;
   noiseGainNode.gain.value = recipe.noiseGain;
-  const buf = createPinkNoiseBuffer(ctx, 2.5);
+  // Longer seamless-looped buffer — no wrap chop.
+  const buf = createPinkNoiseBuffer(ctx, 4);
   const src = trackSrc(ctx.createBufferSource());
   src.buffer = buf;
   src.loop = true;
@@ -328,17 +355,18 @@ function startTapeTexture(ctx: AudioContext, recipe: PresetRecipe): void {
   if (!tapeFilter || !tapeGainNode || recipe.tapeGain <= 0.00005) return;
   const gain = tapeGainNode;
   gain.gain.value = recipe.tapeGain;
-  const buf = createTapeHissBuffer(ctx, 1.6);
+  const buf = createTapeHissBuffer(ctx, 3.2);
   const src = trackSrc(ctx.createBufferSource());
   src.buffer = buf;
   src.loop = true;
   src.connect(tapeFilter);
   src.start();
+  // Shallow flutter — depth < base so gain never crosses zero (no cutoff clicks).
   const flutter = trackOsc(ctx.createOscillator());
   flutter.type = "sine";
   flutter.frequency.value = 0.11;
   const flutterDepth = ctx.createGain();
-  flutterDepth.gain.value = recipe.tapeGain * 0.3;
+  flutterDepth.gain.value = recipe.tapeGain * 0.18;
   flutter.connect(flutterDepth);
   flutterDepth.connect(gain.gain);
   flutter.start();
@@ -559,6 +587,10 @@ export function startAmbientPad(): void {
     clearTimeout(tearDownTimer);
     tearDownTimer = null;
   }
+  if (rebuildTimer) {
+    clearTimeout(rebuildTimer);
+    rebuildTimer = null;
+  }
   running = true;
   ensureSubscriptions();
   if (!outGain) {
@@ -574,6 +606,10 @@ export function startAmbientPad(): void {
 export function stopAmbientPad(): void {
   running = false;
   ducked = false;
+  if (rebuildTimer) {
+    clearTimeout(rebuildTimer);
+    rebuildTimer = null;
+  }
   const graph = getSoundGraph();
   if (graph && outGain) {
     rampOut(AMBIENT_DUCK_SECONDS);
@@ -612,17 +648,16 @@ export function setAmbientPadPack(
   if (!running && !opts?.preview) return next;
   if (!running && opts?.preview) {
     startAmbientPad();
+    // Fresh start — no prior bed to crossfade from.
     void Promise.resolve().then(() => {
-      if (activePack !== next) return;
+      if (!running || activePack !== next) return;
       buildGraph();
     });
     return next;
   }
   if (changed && running) {
-    void Promise.resolve().then(() => {
-      if (!running || activePack !== next) return;
-      buildGraph();
-    });
+    // Soft fade → rebuild → rise so switches never chop/cutoff.
+    scheduleSeamlessRebuild();
   }
   return next;
 }

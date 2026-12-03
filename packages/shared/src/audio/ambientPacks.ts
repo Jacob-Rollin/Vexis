@@ -34,7 +34,7 @@ export const AMBIENT_PAD_PACKS: readonly AmbientPadPackDef[] = [
   {
     id: "cartridge-wave",
     label: "Cartridge Wave",
-    description: "Warm multi-voice cart bed · wavy motion · soft tape.",
+    description: "Quiet warm cart bed · wavy multi-voice · soft tape.",
   },
   {
     id: "glass-pad",
@@ -53,7 +53,7 @@ export const AMBIENT_PAD_PACKS: readonly AmbientPadPackDef[] = [
   },
 ] as const;
 
-/** Default = warm cartridge wave (closest to Jacob’s Midnight direction). */
+/** Default = Cartridge Wave (quiet clean UI bed). */
 export const DEFAULT_AMBIENT_PAD_PACK: AmbientPadPackId = "cartridge-wave";
 
 export function isAmbientPadPackId(

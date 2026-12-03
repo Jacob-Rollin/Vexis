@@ -13,6 +13,13 @@ export const AMBIENT_DUCK_SECONDS = 0.8;
 /** Fade back when returning to shell. */
 export const AMBIENT_RISE_SECONDS = 1.5;
 export const AMBIENT_CYCLE_SECONDS = 32;
+/**
+ * Quiet clean UI bed — scales ambient under the shared UI master.
+ * Keep well below SFX so the bed sits as atmosphere, not a layer.
+ */
+export const AMBIENT_MASTER_GAIN = 0.26;
+/** Soft pack-switch fade before rebuild (avoids hard cutoff). */
+export const AMBIENT_CROSSFADE_SECONDS = 0.4;
 
 export type SoundGraph = {
   ctx: AudioContext;
@@ -52,16 +59,42 @@ export function createDecayingNoiseIR(
 }
 
 /**
+ * Equal-power seam so `AudioBufferSourceNode.loop` has no chop at the wrap.
+ * Writes a loop of length `rawLen - seam` into `out`.
+ */
+function writeSeamlessLoop(
+  raw: Float32Array,
+  out: Float32Array,
+  seam: number,
+): void {
+  const loopLen = out.length;
+  const s = Math.max(1, Math.min(seam, Math.floor(loopLen / 4)));
+  for (let i = 0; i < loopLen; i++) {
+    if (i < s) {
+      const x = s === 1 ? 1 : i / (s - 1);
+      const fadeOut = Math.cos((x * Math.PI) / 2);
+      const fadeIn = Math.sin((x * Math.PI) / 2);
+      // Tail region (raw[loopLen + i]) fades out as head fades in —
+      // loopLen-1 → 0 wraps onto consecutive original samples.
+      out[i] = raw[i]! * fadeIn + raw[loopLen + i]! * fadeOut;
+    } else {
+      out[i] = raw[i]!;
+    }
+  }
+}
+
+/**
  * Soft 8-bit / tape hiss — quantized noise, not a melody.
- * Understated cartridge warmth for UI beds.
+ * Understated cartridge warmth for UI beds. Seamless loop.
  */
 export function createTapeHissBuffer(
   ctx: BaseAudioContext,
-  seconds = 1.5,
+  seconds = 2.4,
 ): AudioBuffer {
-  const len = Math.max(1, Math.floor(seconds * ctx.sampleRate));
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buf.getChannelData(0);
+  const seam = Math.floor(0.08 * ctx.sampleRate);
+  const loopLen = Math.max(seam * 4, Math.floor(seconds * ctx.sampleRate));
+  const rawLen = loopLen + seam;
+  const raw = new Float32Array(rawLen);
   let seed = 0xa5a5a5a5 >>> 0;
   const white = () => {
     seed ^= seed << 13;
@@ -72,7 +105,7 @@ export function createTapeHissBuffer(
   // Hold each sample for ~4 frames → gentle 8-bit stair, not harsh crunch.
   let held = 0;
   let holdLeft = 0;
-  for (let i = 0; i < len; i++) {
+  for (let i = 0; i < rawLen; i++) {
     if (holdLeft <= 0) {
       // Quantize to ~5-bit for soft cart warmth (not aggressive crush).
       const q = Math.round(white() * 12) / 12;
@@ -80,19 +113,22 @@ export function createTapeHissBuffer(
       holdLeft = 3 + (Math.abs(Math.round(white() * 2)) % 3);
     }
     holdLeft -= 1;
-    data[i] = held;
+    raw[i] = held;
   }
+  const buf = ctx.createBuffer(1, loopLen, ctx.sampleRate);
+  writeSeamlessLoop(raw, buf.getChannelData(0), seam);
   return buf;
 }
 
-/** Voss-McCartney-ish pink noise loop buffer. */
+/** Voss-McCartney-ish pink noise — seamless loop buffer. */
 export function createPinkNoiseBuffer(
   ctx: BaseAudioContext,
-  seconds = 2,
+  seconds = 3.2,
 ): AudioBuffer {
-  const len = Math.max(1, Math.floor(seconds * ctx.sampleRate));
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buf.getChannelData(0);
+  const seam = Math.floor(0.12 * ctx.sampleRate);
+  const loopLen = Math.max(seam * 4, Math.floor(seconds * ctx.sampleRate));
+  const rawLen = loopLen + seam;
+  const raw = new Float32Array(rawLen);
   let b0 = 0;
   let b1 = 0;
   let b2 = 0;
@@ -107,7 +143,7 @@ export function createPinkNoiseBuffer(
     seed ^= seed << 5;
     return (seed | 0) / 0x80000000;
   };
-  for (let i = 0; i < len; i++) {
+  for (let i = 0; i < rawLen; i++) {
     const w = white();
     b0 = 0.99886 * b0 + w * 0.0555179;
     b1 = 0.99332 * b1 + w * 0.0750759;
@@ -117,8 +153,10 @@ export function createPinkNoiseBuffer(
     b5 = -0.7616 * b5 - w * 0.016898;
     const pink = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362;
     b6 = w * 0.115926;
-    data[i] = pink * 0.11;
+    raw[i] = pink * 0.11;
   }
+  const buf = ctx.createBuffer(1, loopLen, ctx.sampleRate);
+  writeSeamlessLoop(raw, buf.getChannelData(0), seam);
   return buf;
 }
 
