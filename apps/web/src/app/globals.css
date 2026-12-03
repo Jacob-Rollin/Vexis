@@ -387,7 +387,11 @@ body {
   flex-wrap: nowrap;
   gap: 0.55rem;
   overflow-x: auto;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+  min-width: 0;
   padding: 0.35rem 0.15rem 0.55rem;
   scrollbar-width: thin;
 }
@@ -417,6 +421,9 @@ body {
 .profile-edit-frame-web strong {
   font-size: 0.82rem;
   line-height: 1.2;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
 }
 
 .profile-edit-frame-web span {
@@ -424,6 +431,9 @@ body {
   font-size: 0.6rem;
   color: #94a3b8;
   line-height: 1.3;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
 }
 
 .profile-edit-frame-web.is-selected {
@@ -1613,11 +1623,15 @@ body {
 .profile-hero-title-row {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 0.35rem;
   min-width: 0;
 }
 .profile-status-mobile {
   display: none;
+  width: fit-content;
+  max-width: 100%;
+  flex: 0 0 auto;
 }
 .profile-hero-handle {
   margin: 0.35rem 0 0;
@@ -1769,8 +1783,10 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  white-space: nowrap;
+  width: fit-content;
   max-width: 100%;
+  flex: 0 0 auto;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   padding: 0.2rem 0.55rem;
@@ -1827,9 +1843,26 @@ body {
     flex: 1;
     min-width: 0;
     align-self: flex-end;
+    /* Name + status sit in a compact row; bottoms flush with banner. */
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.35rem 0.55rem;
+    /*
+      Avatar (5rem) hangs (5rem - 2.5rem overlap) below the banner.
+      Lift the title cluster so its bottom meets the banner edge.
+    */
+    margin-bottom: 2.5rem;
+  }
+  .profile-hero-name {
+    line-height: 1.15;
   }
   .profile-status-mobile {
     display: inline-flex;
+    width: fit-content;
+    max-width: 100%;
+    flex: 0 0 auto;
+    align-self: flex-end;
   }
   .profile-presence-desktop {
     display: none;
@@ -1898,18 +1931,6 @@ body {
     border-right: none;
     border-bottom: none;
   }
-  .profile-tabs {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    flex-wrap: nowrap;
-    gap: 0.35rem;
-  }
-  .profile-tabs::-webkit-scrollbar { display: none; }
-  .profile-tab {
-    flex: 0 0 auto;
-    white-space: nowrap;
-  }
   /* Intentionally no overflow-x:clip on .profile-page — when overflow-x ≠
      visible, CSS forces overflow-y to auto and crops the negative-margin
      hero avatar on mobile. Shelves/tabs manage their own overflow. */
@@ -1968,6 +1989,35 @@ body {
   color: #f8fafc;
   background: rgba(99, 102, 241, 0.15);
   box-shadow: inset 0 -2px 0 #6366f1;
+}
+.profile-tab-label-short {
+  display: none;
+}
+/* After base rules so nowrap wins over wrap below 768px. */
+@media (max-width: 767px) {
+  .profile-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 0.35rem;
+    scroll-snap-type: x proximity;
+    max-width: 100%;
+  }
+  .profile-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .profile-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+  .profile-tab-label-long {
+    display: none;
+  }
+  .profile-tab-label-short {
+    display: inline;
+  }
 }
 .profile-tab-badge {
   display: inline-flex;
@@ -2530,6 +2580,15 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   background: #121216;
   padding: 1.35rem;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  /* Clip sideways; only inner .profile-edit-frames-web carousels scroll-x. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  min-width: 0;
+  max-width: min(32rem, 100%);
+}
+.profile-edit-drawer fieldset {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .profile-avatar-tabs {
