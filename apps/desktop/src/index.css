@@ -10146,6 +10146,30 @@ html:has(.game-overlay-body),
   color: var(--console-text-dim);
 }
 
+/* Details panel — license lives here only (not under the Store CTA). */
+.store-license-badge--inline {
+  margin-top: 0;
+  max-width: 100%;
+  align-self: flex-start;
+  word-break: break-word;
+}
+
+/* Store Details primary CTA — brand fill, glow only on hover/focus (not always-on home-resume). */
+.store-game-detail .game-detail-actions .console-cta.game-detail-cta {
+  box-shadow: none;
+  filter: none;
+}
+
+.store-game-detail .game-detail-actions .console-cta.game-detail-cta:hover:not(:disabled) {
+  box-shadow: var(--console-glow-accent);
+}
+
+.store-game-detail .game-detail-actions .console-cta.game-detail-cta.is-focused,
+.store-game-detail .game-detail-actions .console-cta.game-detail-cta:focus-visible {
+  outline: none;
+  box-shadow: var(--console-focus-ring);
+}
+
 .store-hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -10231,7 +10255,17 @@ html:has(.game-overlay-body),
 .store-filters {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.45rem;
+}
+
+.store-filter-hint {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+  user-select: none;
 }
 
 .store-filter-chip {
@@ -10246,13 +10280,46 @@ html:has(.game-overlay-body),
   text-transform: uppercase;
 }
 
-.store-filter-chip.is-active,
-.store-filter-chip.is-focused,
-.store-filter-chip:focus-visible {
+/* Active filter = solid indigo fill only (LT/RT / click; no pad ring). */
+.store-filter-chip.is-active {
+  background: var(--medal-indigo, #6366f1);
   color: var(--console-text);
-  border-color: rgba(184, 77, 255, 0.55);
-  box-shadow: var(--console-focus-ring);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* Pad uses LT/RT — chips excluded from D-pad harvest; never draw a focus ring. */
+.store-filter-chip.is-focused,
+.store-filter-chip:focus-visible,
+.store-filters [data-console-focus].is-focused,
+.store-filters [data-console-focus]:focus-visible {
   outline: none;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  z-index: 1;
+}
+
+.store-filter-chip.is-active.is-focused,
+.store-filter-chip.is-active:focus-visible {
+  background: var(--medal-indigo, #6366f1);
+  color: var(--console-text);
+}
+
+/* Featured Install — brand fill; glow only on hover/focus (not always-on home-resume). */
+.store-hero-actions .console-cta.home-hero-pill {
+  box-shadow: none;
+  filter: none;
+}
+
+.store-hero-actions .console-cta.home-hero-pill:hover:not(:disabled) {
+  box-shadow: var(--console-glow-accent);
+}
+
+.store-hero-actions .console-cta.home-hero-pill.is-focused,
+.store-hero-actions .console-cta.home-hero-pill:focus-visible {
+  outline: none;
+  box-shadow: var(--console-focus-ring);
 }
 
 .store-grid {
