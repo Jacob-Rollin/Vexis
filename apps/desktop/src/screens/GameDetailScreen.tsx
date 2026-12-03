@@ -29,6 +29,8 @@ type LocalGame = {
   coverRemoteUrl?: string | null;
   bannerArtUrl?: string | null;
   bannerRemoteUrl?: string | null;
+  /** True title-screen asset for Highlights TITLE badges (not SGDB heroes). */
+  titleScreenUrl?: string | null;
   raGameId?: number | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
@@ -121,32 +123,34 @@ export default function GameDetailScreen({
   const displayTitle = formatDisplayTitle(game.title) || game.title;
   const systemLabel = displayConsoleSystem(game);
   const gallery = useMemo(() => {
+    // Only pass real title-screen URLs as hints — never SGDB heroes/banners.
     const ordered = orderGameDetailShots(
       game.screenshotUrls,
-      [game.bannerRemoteUrl, game.bannerArtUrl],
+      [game.titleScreenUrl],
       8,
     );
     const alive = (u: string) => !failedShots.has(u);
     const feature = ordered.feature.filter(alive);
     const rail = ordered.rail.filter(alive);
+    const titleUrl =
+      ordered.titleUrl && alive(ordered.titleUrl) ? ordered.titleUrl : null;
+    const gameplayUrl =
+      ordered.gameplayUrl && alive(ordered.gameplayUrl)
+        ? ordered.gameplayUrl
+        : null;
     return {
       shots: [...feature, ...rail],
       featureShots: feature,
       railShots: rail,
-      titleUrl: ordered.titleUrl,
-      gameplayUrl: ordered.gameplayUrl,
+      titleUrl,
+      gameplayUrl,
     };
-  }, [
-    game.screenshotUrls,
-    game.bannerRemoteUrl,
-    game.bannerArtUrl,
-    failedShots,
-  ]);
+  }, [game.screenshotUrls, game.titleScreenUrl, failedShots]);
   const { shots, featureShots, railShots } = gallery;
-  // Soft RA cinematic wash: Title/screenshot preferred, then Named_Titles banner, then cover.
+  // Soft cinematic wash: title asset preferred, then Named_Titles banner, then cover.
   const heroUrl =
     gallery.titleUrl ||
-    shots[0] ||
+    game.titleScreenUrl ||
     game.bannerArtUrl ||
     game.bannerRemoteUrl ||
     game.coverArtUrl ||
@@ -492,20 +496,16 @@ export default function GameDetailScreen({
         <div className="game-detail-body-grid">
           <div className="game-detail-body-main">
             {shots.length > 0 ? (
-              <section className="game-detail-shots" aria-label="Screenshots">
-                <h2 className="game-detail-section-label">Screenshots</h2>
+              <section className="game-detail-shots" aria-label="Highlights">
+                <h2 className="game-detail-section-label">Highlights</h2>
                 <div
                   className={`game-detail-shots-pair${featureShots.length < 2 ? " is-single" : ""}`}
                 >
                   {featureShots.map((url, i) => {
                     const label =
-                      url === gallery.titleUrl
+                      gallery.titleUrl && url === gallery.titleUrl
                         ? "Title"
-                        : url === gallery.gameplayUrl
-                          ? "Gameplay"
-                          : i === 0
-                            ? "Title"
-                            : "Gameplay";
+                        : "Gameplay";
                     const shotIndex = shots.indexOf(url);
                     return (
                       <button

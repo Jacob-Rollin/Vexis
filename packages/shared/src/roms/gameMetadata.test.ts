@@ -109,6 +109,30 @@ describe("gameMetadata helpers", () => {
     assert.deepEqual(ordered.rail, [ingame]);
   });
 
+  it("orderGameDetailShots omits TITLE when no title asset exists", () => {
+    const ingame = "https://media.retroachievements.org/Images/ingame.png";
+    const snap =
+      "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/Named_Snaps/Game%20(USA).png";
+    const sgdb =
+      "https://cdn2.steamgriddb.com/hero/wide-hero.png";
+    const ordered = orderGameDetailShots([ingame, snap], [sgdb], 8);
+    assert.equal(ordered.titleUrl, null);
+    assert.equal(ordered.gameplayUrl, snap);
+    assert.deepEqual(ordered.feature, [snap]);
+    assert.deepEqual(ordered.rail, [ingame]);
+  });
+
+  it("orderGameDetailShots detects Libretro Named_Titles without hints", () => {
+    const namedTitle =
+      "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/Named_Titles/Game%20(USA).png";
+    const snap =
+      "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/Named_Snaps/Game%20(USA).png";
+    const ordered = orderGameDetailShots([snap, namedTitle], [], 8);
+    assert.equal(ordered.titleUrl, namedTitle);
+    assert.equal(ordered.gameplayUrl, snap);
+    assert.deepEqual(ordered.feature, [namedTitle, snap]);
+  });
+
   it("httpsArtUrl heals RA paths and rejects local schemes", () => {
     assert.equal(
       httpsArtUrl("/Images/box.png"),

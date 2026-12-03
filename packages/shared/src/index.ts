@@ -520,6 +520,7 @@ export {
   gameMetadataUrl,
   httpsArtUrl,
   isPublicHttpsUrl,
+  isTitleScreenAssetUrl,
   normalizeMediaUrls,
   orderGameDetailShots,
   raMediaUrl,

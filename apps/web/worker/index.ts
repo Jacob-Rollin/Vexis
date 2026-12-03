@@ -692,18 +692,18 @@ async function handleGameMetadata(
   }
 
   let libretroBox: string | null = null;
-  let libretroBanner: string | null = null;
+  let libretroTitleScreen: string | null = null;
   let libretroShots: string[] = [];
   if (title && extension) {
-    // Only probe Libretro slots we still need after RA box / SGDB hero preference.
+    // Only probe Libretro boxart when RA did not already supply box art.
     if (!raBoxArt) {
       libretroBox = await tryLibretro(title, extension, "Named_Boxarts");
       if (libretroBox) sources.push("libretro-boxart");
     }
-    if (!sgdbBanner) {
-      libretroBanner = await tryLibretro(title, extension, "Named_Titles");
-      if (libretroBanner) sources.push("libretro-titles");
-    }
+    // Always probe Named_Titles for gallery TITLE detection — even when SGDB
+    // owns the wide banner (heroes are not title screens).
+    libretroTitleScreen = await tryLibretro(title, extension, "Named_Titles");
+    if (libretroTitleScreen) sources.push("libretro-titles");
     // Fill toward ≥3 screenshots. Prefer distinct Libretro snaps when RA
     // only supplied 1–2 frames (ImageIngame ± ImageTitle).
     const needSnaps = Math.max(0, 3 - raShots.length);
@@ -716,21 +716,42 @@ async function handleGameMetadata(
   // Cover: prefer real box art; SGDB 600x900 grid is Steam-cover style (after box sources).
   result.coverUrl = raBoxArt || libretroBox || sgdbCover || raIcon;
   // Banner: prefer true hero; RA ImageTitle is title-screen fallback (not a Steam hero).
-  result.bannerUrl = sgdbBanner || libretroBanner || raTitleArt;
+  result.bannerUrl = sgdbBanner || libretroTitleScreen || raTitleArt;
+  // Title-screen asset for Game Details TITLE badge (never an SGDB hero).
+  result.titleScreenUrl = libretroTitleScreen || raTitleArt;
 
-  // Screenshots: RA Title + In-Game first; Libretro snaps pad to ≥3 (never SGDB heroes).
-  result.screenshots = mergeScreenshotUrls(raShots, libretroShots).filter(
+  // Screenshots: real title asset first (when present), then gameplay stills.
+  // Drop RA ImageTitle from the gameplay list whenever a title asset exists so
+  // the logo is never also labeled Gameplay. Never stuff SGDB heroes into shots.
+  const titleShot = result.titleScreenUrl;
+  const gameplayRa = raShots.filter(
+    (url) => url !== titleShot && url !== raTitleArt,
+  );
+  const mergedShots = mergeScreenshotUrls(
+    titleShot ? [titleShot, ...gameplayRa] : gameplayRa,
+    libretroShots,
+  );
+  result.screenshots = mergedShots.filter(
     (url) => url !== result.coverUrl && url !== result.bannerUrl,
   );
   if (!result.screenshots.length) {
-    result.screenshots = mergeScreenshotUrls(raShots, libretroShots);
+    result.screenshots = mergedShots;
   }
   // If filtering against cover/banner dropped us below 3, re-merge without filter.
+  // Keep titleShot in the list when present so TITLE detection still works.
   if (result.screenshots.length < 3) {
-    const padded = mergeScreenshotUrls(raShots, libretroShots);
-    if (padded.length > result.screenshots.length) {
-      result.screenshots = padded;
+    if (mergedShots.length > result.screenshots.length) {
+      result.screenshots = mergedShots;
     }
+  }
+  // Banner filter may have removed Named_Titles when it also served as banner.
+  // Re-attach the title asset so Highlights can still TITLE-badge it.
+  if (
+    titleShot &&
+    !result.screenshots.includes(titleShot) &&
+    titleShot !== result.coverUrl
+  ) {
+    result.screenshots = mergeScreenshotUrls([titleShot], result.screenshots);
   }
 
   // Wikidata only when RA (incl. publisher-as-developer) left text fields blank.
