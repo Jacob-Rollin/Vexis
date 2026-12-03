@@ -236,6 +236,12 @@ export default function ConsoleShell({
   const [systemOpen, setSystemOpen] = useState(false);
   /** Guide / Y left flyout (not a permanent rail). */
   const [guideMenuOpen, setGuideMenuOpen] = useState(false);
+  /** Pad land target when reopening Guide (e.g. B from Settings → Settings row). */
+  const [guideMenuFocusId, setGuideMenuFocusId] = useState<GuideMenuId | null>(
+    null,
+  );
+  /** Settings opened from Guide — B closes Settings only and restores Guide. */
+  const settingsFromGuideRef = useRef(false);
   /** Friends & Chat right panel (blur underneath). */
   /** @deprecated Prefer nav === "friends"; kept as alias for open state. */
   const [friendsPanelOpen, setFriendsPanelOpen] = useState(false);
@@ -983,6 +989,8 @@ export default function ConsoleShell({
   );
 
   const openGuideMenu = useCallback(() => {
+    settingsFromGuideRef.current = false;
+    setGuideMenuFocusId(null);
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
       return false;
@@ -998,6 +1006,7 @@ export default function ConsoleShell({
   }, []);
 
   const closeGuideMenu = useCallback(() => {
+    setGuideMenuFocusId(null);
     setGuideMenuOpen((wasOpen) => {
       if (wasOpen) playUiSfx("guideClose");
       return false;
@@ -1005,28 +1014,43 @@ export default function ConsoleShell({
     setHint("Closed menu");
   }, []);
 
-  const openSettings = useCallback((category: SettingsCategory = "account") => {
-    setSettingsCategory(category);
-    setSettingsPaneFocus(null);
-    setSettingsOpen((wasOpen) => {
-      if (!wasOpen) playUiSfx("modalOpen");
-      return true;
-    });
-    setMenuOpen(false);
-    setGuideMenuOpen(false);
-    setFriendsPanelOpen(false);
-    setSystemOpen((wasOpen) => {
-      if (wasOpen) playUiSfx("guideClose");
-      return false;
-    });
-  }, []);
+  const openSettings = useCallback(
+    (
+      category: SettingsCategory = "account",
+      opts?: { fromGuide?: boolean },
+    ) => {
+      settingsFromGuideRef.current = Boolean(opts?.fromGuide);
+      setGuideMenuFocusId(null);
+      setSettingsCategory(category);
+      setSettingsPaneFocus(null);
+      setSettingsOpen((wasOpen) => {
+        if (!wasOpen) playUiSfx("modalOpen");
+        return true;
+      });
+      setMenuOpen(false);
+      setGuideMenuOpen(false);
+      setFriendsPanelOpen(false);
+      setSystemOpen((wasOpen) => {
+        if (wasOpen) playUiSfx("guideClose");
+        return false;
+      });
+    },
+    [],
+  );
 
   const closeSettings = useCallback(() => {
     setSettingsPaneFocus(null);
+    const returnToGuide = settingsFromGuideRef.current;
+    settingsFromGuideRef.current = false;
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
       return false;
     });
+    if (returnToGuide) {
+      setGuideMenuFocusId("settings");
+      setGuideMenuOpen(true);
+      setHint("Menu");
+    }
   }, []);
 
   /** First right-pane control after a settings category (A / X / Right). */
@@ -1383,6 +1407,7 @@ export default function ConsoleShell({
 
   const onGuideMenuSelect = useCallback(
     (id: GuideMenuId) => {
+      setGuideMenuFocusId(null);
       setGuideMenuOpen(false);
       if (id === "system") {
         openSystemMenu({ force: true });
@@ -1394,7 +1419,7 @@ export default function ConsoleShell({
           return false;
         });
         setSelected(null);
-        openSettings("account");
+        openSettings("account", { fromGuide: true });
         setHint("Settings");
         return;
       }
@@ -1812,8 +1837,11 @@ export default function ConsoleShell({
         return;
       }
       if (settingsOpen) {
+        // From Guide → Settings: closeSettings restores Guide + Settings row.
+        // Elsewhere: just dismiss Settings.
+        const fromGuide = settingsFromGuideRef.current;
         closeSettings();
-        setHint("Closed Settings");
+        if (!fromGuide) setHint("Closed Settings");
         return;
       }
       if (menuOpen) {
@@ -2815,6 +2843,7 @@ export default function ConsoleShell({
         open={guideMenuOpen}
         items={GUIDE_MENU}
         activeId={activeGuideMenuId}
+        focusId={guideMenuFocusId}
         onClose={closeGuideMenu}
         onSelect={onGuideMenuSelect}
       />

@@ -14,6 +14,8 @@ type Props = {
   open: boolean;
   items: Item[];
   activeId: GuideMenuId;
+  /** One-shot pad focus target (e.g. Settings after B from Settings modal). */
+  focusId?: GuideMenuId | null;
   onClose: () => void;
   onSelect: (id: GuideMenuId) => void;
 };
@@ -26,17 +28,19 @@ export default function GuideMenuFlyout({
   open,
   items,
   activeId,
+  focusId = null,
   onClose,
   onSelect,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const landFocusId = focusId ?? activeId;
 
   useEffect(() => {
     if (!open) return;
     const id = window.requestAnimationFrame(() => {
       const preferred =
         panelRef.current?.querySelector<HTMLElement>(
-          `[data-console-focus="guide-menu-${activeId}"]`,
+          `[data-console-focus="guide-menu-${landFocusId}"]`,
         ) ??
         panelRef.current?.querySelector<HTMLElement>("[data-console-focus]");
       preferred?.focus();
@@ -52,7 +56,7 @@ export default function GuideMenuFlyout({
       window.cancelAnimationFrame(id);
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose, activeId]);
+  }, [open, onClose, landFocusId]);
 
   if (!open) return null;
 
