@@ -199,9 +199,17 @@ export default function ConsoleShell({
   const [nav, setNav] = useState<NavId>("home");
   const [games, setGames] = useState<LocalGame[]>([]);
   const [selected, setSelected] = useState<LocalGame | null>(null);
+  /** After Game Details B — restore pad focus to this Library tile (not Search). */
+  const [libraryLeaveOffFocusId, setLibraryLeaveOffFocusId] = useState<
+    string | null
+  >(null);
   /** Store catalog entry open in unified Game Details (pre- or post-install). */
   const [selectedStoreEntry, setSelectedStoreEntry] =
     useState<StoreCatalogEntry | null>(null);
+  /** After Store Details B — restore pad focus to this Store card. */
+  const [storeLeaveOffFocusId, setStoreLeaveOffFocusId] = useState<
+    string | null
+  >(null);
   const [storeFilterId, setStoreFilterId] =
     useState<StoreConsoleFilter>("all");
   const [storeQuickInstallNonce, setStoreQuickInstallNonce] = useState(0);
@@ -1339,6 +1347,8 @@ export default function ConsoleShell({
     setNav(id);
     setSelected(null);
     setSelectedStoreEntry(null);
+    setLibraryLeaveOffFocusId(null);
+    setStoreLeaveOffFocusId(null);
     setSystemOpen(false);
     setMenuOpen(false);
     setGuideMenuOpen(false);
@@ -1348,6 +1358,25 @@ export default function ConsoleShell({
       if (wasOpen) playUiSfx("modalClose");
       return false;
     });
+  }, []);
+
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const selectedStoreEntryRef = useRef(selectedStoreEntry);
+  selectedStoreEntryRef.current = selectedStoreEntry;
+
+  /** Close Library Game Details and land pad focus on the opened tile. */
+  const closeSelectedGame = useCallback(() => {
+    const cur = selectedRef.current;
+    if (cur) setLibraryLeaveOffFocusId(`library-card-${cur.id}`);
+    setSelected(null);
+  }, []);
+
+  /** Close Store Game Details and land pad focus on the opened card. */
+  const closeSelectedStoreEntry = useCallback(() => {
+    const cur = selectedStoreEntryRef.current;
+    if (cur) setStoreLeaveOffFocusId(`store-card-${cur.id}`);
+    setSelectedStoreEntry(null);
   }, []);
 
   const addFolder = useCallback(async () => {
@@ -1693,7 +1722,11 @@ export default function ConsoleShell({
                 ? "detail-play"
                 : selectedStoreEntry
                   ? "store-detail-primary"
-                  : null,
+                  : libraryLeaveOffFocusId && libraryActive
+                    ? libraryLeaveOffFocusId
+                    : storeLeaveOffFocusId && storeActive
+                      ? storeLeaveOffFocusId
+                      : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // While Play is downloading a core / waiting on RetroArch, keep focus on
@@ -1886,12 +1919,12 @@ export default function ConsoleShell({
         return;
       }
       if (selected) {
-        setSelected(null);
+        closeSelectedGame();
         setHint("Back");
         return;
       }
       if (selectedStoreEntry) {
-        setSelectedStoreEntry(null);
+        closeSelectedStoreEntry();
         setHint("Back");
         return;
       }
@@ -2395,12 +2428,16 @@ export default function ConsoleShell({
 
   function openGame(game: LocalGame) {
     setSelectedStoreEntry(null);
+    setStoreLeaveOffFocusId(null);
+    setLibraryLeaveOffFocusId(`library-card-${game.id}`);
     setSelected(game);
     setLaunchStatus(null);
   }
 
   function openStoreDetails(entry: StoreCatalogEntry) {
     setSelected(null);
+    setLibraryLeaveOffFocusId(null);
+    setStoreLeaveOffFocusId(`store-card-${entry.id}`);
     setSelectedStoreEntry(entry);
     setLaunchStatus(null);
     setHint(entry.title);
@@ -2628,7 +2665,7 @@ export default function ConsoleShell({
               game={selected}
               userId={session.user.$id}
               raUsername={session.profile?.ra_username ?? null}
-              onBack={() => setSelected(null)}
+              onBack={closeSelectedGame}
               onPlay={() => void playGame(selected)}
               onHostParty={
                 isNetplayAllowlistedSystem(selected.consoleSystem)
@@ -2637,7 +2674,7 @@ export default function ConsoleShell({
               }
               onRemove={() => void removeGame(selected)}
               onOpenProfile={() => {
-                setSelected(null);
+                closeSelectedGame();
                 goNav("account");
               }}
               onCoverChange={(g) => {
@@ -2668,7 +2705,7 @@ export default function ConsoleShell({
             <StoreGameDetailScreen
               entry={selectedStoreEntry}
               installed={matchStoreInstalled(selectedStoreEntry, games)}
-              onBack={() => setSelectedStoreEntry(null)}
+              onBack={closeSelectedStoreEntry}
               onInstall={() => void installStoreEntry(selectedStoreEntry)}
               onPlay={() => {
                 const g = matchStoreInstalled(selectedStoreEntry, games);
