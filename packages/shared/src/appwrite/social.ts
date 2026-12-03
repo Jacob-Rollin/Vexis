@@ -33,6 +33,7 @@ import {
   httpsArtUrl,
   normalizeMediaUrls,
 } from "../roms/gameMetadata";
+import { fetchVxLeaderboardSnapshot } from "./leaderboardSnapshot";
 import {
   DEFAULT_NETPLAY_PORT,
   DEFAULT_NETPLAY_RELAY,
@@ -713,6 +714,13 @@ export async function listVxLeaderboard(
   clients: AppwriteClients,
   limit = 20,
 ): Promise<Profile[]> {
+  // Prefer Worker D1 snapshot (cron-refreshed) — zero Appwrite DatabaseReads
+  // on the hub hot path when the edge copy is warm.
+  const fromWorker = await fetchVxLeaderboardSnapshot(limit).catch(() => null);
+  if (fromWorker && fromWorker.length > 0) {
+    return fromWorker;
+  }
+
   try {
     const list = await clients.databases.listDocuments(
       clients.databaseId,

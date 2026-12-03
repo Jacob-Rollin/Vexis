@@ -2,10 +2,10 @@
 
 Jacob’s live Cloudflare project is **Workers Builds** script **`vexis`** (dashboard path `workers/services/view/vexis`). A **Hello World** site means the starter Worker is still live and static assets from `apps/web/out` were never uploaded.
 
-Repo config: `apps/web/wrangler.toml` — `name = "vexis"`, `main = "worker/index.ts"`, `[assets] directory = "./out"` + `binding = "ASSETS"` (static export **plus** `/api/game-metadata`; **no** OpenNext).  
+Repo config: `apps/web/wrangler.toml` — `name = "vexis"`, `main = "worker/index.ts"`, `[assets] directory = "./out"` + `binding = "ASSETS"` (static export **plus** `/api/game-metadata` + `/api/leaderboard`; **no** OpenNext).  
 Next: `apps/web/next.config.ts` has `output: "export"` → build writes **`apps/web/out`**.
 
-### Platform secrets (RA / SteamGridDB)
+### Platform secrets (RA / SteamGridDB / Appwrite sync)
 
 Cloudflare **refuses Variables/Secrets on assets-only Workers**. After this `main` Worker is deployed, set **Secret** (not Build env):
 
@@ -14,10 +14,11 @@ Cloudflare **refuses Variables/Secrets on assets-only Workers**. After this `mai
 | `RA_USERNAME` | Workers & Pages → `vexis` → Settings → Variables and Secrets |
 | `RA_API_KEY` | same |
 | `STEAMGRIDDB_API_KEY` | same |
+| `APPWRITE_API_KEY` | same — server-only; powers D1 leaderboard cron sync |
 
 CLI (from `apps/web`): `npx wrangler secret put <NAME> --config wrangler.toml`.
 
-Do **not** use Workers for Platforms. Do **not** put these in Build variables or `NEXT_PUBLIC_*`. Optional KV binding: `METADATA_CACHE`.
+Do **not** use Workers for Platforms. Do **not** put these in Build variables or `NEXT_PUBLIC_*`. Optional KV binding: `METADATA_CACHE`. Optional D1 binding: `vexis-db` (see store doc `architecture-d1-fallback.md`).
 
 `run_worker_first = ["/api/*"]` is required so browser address-bar navigations to `/api/health` hit the Worker. Without it, Firefox/Chrome send `Sec-Fetch-Mode: navigate` and Cloudflare serves the static Next **Signal lost** 404 while `curl` still returns JSON.
 

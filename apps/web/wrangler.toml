@@ -1,6 +1,7 @@
-# Cloudflare Workers Builds — static export + /api/game-metadata script Worker.
+# Cloudflare Workers Builds — static export + /api/* script Worker.
 # `main` is required so Variables & Secrets (RA_USERNAME, RA_API_KEY,
-# STEAMGRIDDB_API_KEY) can be attached. Assets-only Workers cannot hold secrets.
+# STEAMGRIDDB_API_KEY, APPWRITE_API_KEY) can be attached. Assets-only Workers
+# cannot hold secrets.
 #
 # Dashboard → Workers & Pages → vexis → Settings → Build:
 #   Root directory:   apps/web
@@ -12,12 +13,22 @@
 #   npx wrangler secret put RA_USERNAME --config wrangler.toml
 #   npx wrangler secret put RA_API_KEY --config wrangler.toml
 #   npx wrangler secret put STEAMGRIDDB_API_KEY --config wrangler.toml
+#   npx wrangler secret put APPWRITE_API_KEY --config wrangler.toml
 # Dashboard: Workers & Pages → vexis → Settings → Variables and Secrets
 #
 # Optional KV (create in dashboard, paste id):
 #   [[kv_namespaces]]
 #   binding = "METADATA_CACHE"
 #   id = "<kv_namespace_id>"
+#
+# D1 leaderboard snapshots (create once, then uncomment + paste database_id):
+#   cd apps/web && npx wrangler d1 create vexis-db --config wrangler.toml
+#   npx wrangler d1 migrations apply vexis-db --remote --config wrangler.toml
+#   [[d1_databases]]
+#   binding = "vexis-db"
+#   database_name = "vexis-db"
+#   database_id = "<paste_id_from_create>"
+#   migrations_dir = "migrations"
 #
 # Env (Build only): NODE_VERSION=20, NEXT_PUBLIC_APPWRITE_* — never APPWRITE_API_KEY
 # or RA/SGDB keys in Build variables.
@@ -44,3 +55,14 @@ binding = "ASSETS"
 html_handling = "none"
 not_found_handling = "404-page"
 run_worker_first = ["/api/*"]
+
+# Leaderboard snapshot refresh (~10m). No-ops until `vexis-db` + APPWRITE_API_KEY.
+[triggers]
+crons = ["*/10 * * * *"]
+
+# Uncomment after `wrangler d1 create vexis-db` (binding name must stay `vexis-db`):
+# [[d1_databases]]
+# binding = "vexis-db"
+# database_name = "vexis-db"
+# database_id = "<paste_id_from_create>"
+# migrations_dir = "migrations"
