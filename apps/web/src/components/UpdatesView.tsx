@@ -22,23 +22,23 @@ type ReleaseNote = {
 /** Fallback featured notes when `/api/releases/latest` is unreachable. */
 const FEATURED_FALLBACK: ReleaseNote = {
   version: DESKTOP_VERSION,
-  title: "Retention loops — frames, bounties, earn toasts",
+  title: "Store, Home flagship, and pad polish",
   summary:
-    "Phase A retention: avatar frames, play streak, signature backdrop, rotating weekly bounties, SFX packs, Recently Earned toasts, and On This Day trivia.",
+    "Post–0.2.38 polish batch: legal Store Phase 1, Home flagship console layout, Guide/Profile/Friends/Game Details fixes, Library filters, pad cursor hide, bounty dropdown, and D1 leaderboard snapshots.",
   groups: [
     {
       label: "Desktop",
       items: [
-        "Avatar frames + signature game vignette on Edit Profile / Account HUD",
-        "Play streak pill + weekly 12-pool bounty strip (1 Exploration + 1 Playtime + 1 Social)",
-        "Recently Earned toast queue (MedalBadge, +VX, uiSfx chime) and On This Day pill",
-        "SFX pack toggle (Indigo / Chiptune Sync≥2 / Off)",
+        "Store Phase 1 — legal homebrew catalog + desktop Store tab",
+        "Home flagship PS5/Xbox console layout; Guide save/load + Home pad focus",
+        "Profile modals/scroll, Friends leave-off restore, Game Details cinematic polish",
+        "Library LT/RT filter chips + cover rings; pad cursor auto-hide; Weekly Bounties in profile dropdown",
       ],
     },
     {
-      label: "Companion + updates",
+      label: "Companion + backend",
       items: [
-        "Updates featured from /api/releases/latest",
+        "Cloudflare D1 leaderboard snapshots with Appwrite fallback",
         `Windows download CTA pinned to v${DESKTOP_VERSION}`,
       ],
     },
