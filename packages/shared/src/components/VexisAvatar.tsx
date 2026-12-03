@@ -44,6 +44,8 @@ export type VexisAvatarProps = {
    * Single ring via box-shadow — do not nest inside another ring.
    */
   glow?: boolean;
+  /** Decorative frame id (`default`, `indigo-pulse`, …). */
+  frameId?: string | null;
   className?: string;
   style?: CSSProperties;
   alt?: string;
@@ -71,10 +73,15 @@ export function VexisAvatar({
   status = null,
   showStatus = false,
   glow = false,
+  frameId = null,
   className = "",
   style,
   alt = "",
 }: VexisAvatarProps) {
+  const frame =
+    typeof frameId === "string" && frameId.trim() && frameId !== "default"
+      ? frameId.trim()
+      : null;
   const px = resolveSize(size);
   // Prefer explicit src; only use fallback when src is empty so Appwrite /
   // pool URLs are not shadowed by a stale DEFAULT_POOL path on mobile.
@@ -106,7 +113,7 @@ export function VexisAvatar({
 
   return (
     <span
-      className={`vexis-avatar${glow ? " is-glow" : ""} ${className}`.trim()}
+      className={`vexis-avatar${glow ? " is-glow" : ""}${frame ? ` has-frame frame-${frame}` : ""} ${className}`.trim()}
       style={
         {
           width: px,
@@ -119,6 +126,7 @@ export function VexisAvatar({
         } as CSSProperties
       }
       data-status={status ?? undefined}
+      data-frame={frame ?? "default"}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img

@@ -240,7 +240,12 @@ extend_profiles() {
   str_attr profiles favorite_system 64 --required false
   # Boolean CLI --xdefault is true-only; omit default — clients treat missing as false.
   bool_attr profiles is_founder --required false
-  wait_attrs profiles vx_score sync_level bio pinned_medals banner_theme favorite_system is_founder
+  str_attr profiles avatar_frame 64 --required false
+  int_attr profiles play_streak_days --required false --min 0 --xdefault 0
+  str_attr profiles last_active_date 16 --required false
+  str_attr profiles signature_game_title 128 --required false
+  str_attr profiles signature_game_cover 2048 --required false
+  wait_attrs profiles vx_score sync_level bio pinned_medals banner_theme favorite_system is_founder avatar_frame play_streak_days last_active_date signature_game_title signature_game_cover
 }
 
 bootstrap_medals_catalog() {
@@ -275,12 +280,14 @@ bootstrap_user_medals() {
   str_attr user_medals user_id 36 --required true
   str_attr user_medals medal_id 64 --required true
   dt_attr user_medals unlocked_at --required true
+  str_attr user_medals award_key 128 --required false
 
-  wait_attrs user_medals user_id medal_id unlocked_at
+  wait_attrs user_medals user_id medal_id unlocked_at award_key
 
   mk_index user_medals user_id_key key user_id
   mk_index user_medals medal_id_key key medal_id
-  mk_index user_medals user_medal_unique unique user_id medal_id
+  # award_key unique scopes weekly bounty re-awards (see add-retention-phase-a.sh).
+  mk_index user_medals award_key_unique unique award_key
 }
 
 seed_catalog() {

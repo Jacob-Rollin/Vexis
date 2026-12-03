@@ -315,13 +315,23 @@ export default function AccountScreen({
       <div className="account-profile-hub account-profile-hub--wide">
         <div className="account-profile-hub-left">
           <header
-            className="account-gamer-identity"
-            style={{ "--medal-indigo": MEDAL_INDIGO } as CSSProperties}
+            className={`account-gamer-identity${localProfile?.signature_game_cover ? " has-signature" : ""}`}
+            style={
+              {
+                "--medal-indigo": MEDAL_INDIGO,
+                ...(localProfile?.signature_game_cover
+                  ? {
+                      "--vx-signature-cover": `url(${JSON.stringify(localProfile.signature_game_cover)})`,
+                    }
+                  : {}),
+              } as CSSProperties
+            }
           >
             <VexisAvatar
               src={avatarSrc}
               name={display || "Player"}
               size="lg"
+              frameId={localProfile?.avatar_frame}
               className="vx-profile-avatar account-gamer-avatar"
             />
             <div className="account-gamer-stack">
@@ -335,6 +345,15 @@ export default function AccountScreen({
                   <span className="vx-sync" title="Sync Level">
                     Sync {syncLevel}
                   </span>
+                  {(localProfile?.play_streak_days ?? 0) > 0 ? (
+                    <span
+                      className="vx-streak"
+                      title="Play streak"
+                      aria-hidden
+                    >
+                      🔥 {localProfile?.play_streak_days}-Day Streak
+                    </span>
+                  ) : null}
                 </div>
               </div>
               <p className="account-gamer-meta">
@@ -656,6 +675,7 @@ export default function AccountScreen({
           onSessionChange(next);
         }}
         onMedalUnlock={(id) => rememberUnlock(id)}
+        games={games}
       />
     </div>
   );

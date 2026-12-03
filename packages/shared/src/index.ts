@@ -213,6 +213,7 @@ export {
   medalById,
   computeSyncLevel,
   computeVxFromMedals,
+  isBountyCatalogMedal,
 } from "./medals/catalog";
 
 export {
@@ -229,6 +230,28 @@ export {
 export type { ProfileBannerThemeId } from "./profile/bannerThemes";
 
 export {
+  AVATAR_FRAME_IDS,
+  AVATAR_FRAMES,
+  DEFAULT_AVATAR_FRAME,
+  isAvatarFrameId,
+  normalizeAvatarFrame,
+  avatarFrameUnlocked,
+  avatarFrameUnlockLabel,
+} from "./profile/avatarFrames";
+export type { AvatarFrameId, AvatarFrameDef } from "./profile/avatarFrames";
+
+export {
+  localDateKey,
+  calendarDayDiff,
+  bumpPlayStreak,
+  shouldSyncPlayStreak,
+  streakStorageKey,
+  readLocalPlayStreak,
+  writeLocalPlayStreak,
+} from "./profile/playStreak";
+export type { PlayStreakState } from "./profile/playStreak";
+
+export {
   discriminatorFromId,
   formatFriendTag,
   formatGamertag,
@@ -236,6 +259,64 @@ export {
   isVexisFounder,
   FAVORITE_SYSTEM_OPTIONS,
 } from "./profile/identity";
+
+export {
+  ON_THIS_DAY_ENTRIES,
+  onThisDayKey,
+  getOnThisDay,
+} from "./trivia/onThisDay";
+export type { OnThisDayEntry } from "./trivia/onThisDay";
+
+export {
+  BOUNTY_MEDAL_IDS,
+  BOUNTY_POOL,
+  WEEKLY_BOUNTIES,
+  getWeekId,
+  hashWeekId,
+  getWeeklyBounties,
+  bountyAwardKey,
+  emptyBountyProgress,
+  bountyProgressValue,
+  bountyComplete,
+  bountyProgressLabel,
+  bountyStorageKey,
+  readBountyProgress,
+  writeBountyProgress,
+  isHandheldSystem,
+  isPolygonSystem,
+  isNightShiftHour,
+  trackBountyGameLaunch,
+  trackBountyConsoleLaunch,
+  trackBountySquad,
+  trackBountySquadChat,
+  trackBountySquadPlay,
+  trackBountyFriendInvite,
+  trackBountyFavoriteLaunch,
+  trackBountyPlayMs,
+  markBountyClaimed,
+  isBountyMedalId,
+} from "./bounties/weeklyBounties";
+export type {
+  BountyMedalId,
+  BountyCategory,
+  BountyKind,
+  BountyLaunchInput,
+  WeeklyBountyDef,
+  WeeklyBountyProgress,
+} from "./bounties/weeklyBounties";
+
+export {
+  UI_SFX_PACK_IDS,
+  UI_SFX_PACKS,
+  DEFAULT_UI_SFX_PACK,
+  isUiSfxPackId,
+  normalizeUiSfxPack,
+  uiSfxPackUnlocked,
+  uiSfxPackStorageKey,
+  readLocalUiSfxPack,
+  writeLocalUiSfxPack,
+} from "./audio/sfxPacks";
+export type { UiSfxPackId, UiSfxPackDef } from "./audio/sfxPacks";
 
 export {
   listMedalsCatalog,
@@ -298,6 +379,9 @@ export {
   getUiVolume,
   onUiSfxMuteChange,
   onUiVolumeChange,
+  setUiSfxPack,
+  getUiSfxPack,
+  onUiSfxPackChange,
   getUiAudioGraph,
   resumeUiAudio,
   resumeUiAudioAsync,

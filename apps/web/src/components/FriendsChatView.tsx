@@ -19,6 +19,7 @@ import {
   resolveAvatarSrc,
   resolvePresence,
   sendDirectMessage,
+  trackBountySquadChat,
   subscribeMessages,
   subscribeProfiles,
   type AuthSession,
@@ -198,6 +199,7 @@ export default function FriendsChatView() {
       const msg = await sendDirectMessage(clients, userId, peerId, body);
       setMessages((prev) => [...prev, msg]);
       setBody("");
+      trackBountySquadChat(userId);
       void requestMedalAward(clients, "sys_first_dm").catch(() => undefined);
     } catch (err) {
       setError(formatChatError(err));

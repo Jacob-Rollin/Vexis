@@ -263,11 +263,21 @@ export default function FriendProfileScreen({
     >
       <div className="account-profile-hub friend-profile-hub">
         <div className="account-profile-hub-left">
-          <header className="account-gamer-identity">
+          <header
+            className={`account-gamer-identity${profile?.signature_game_cover ? " has-signature" : ""}`}
+            style={
+              profile?.signature_game_cover
+                ? ({
+                    "--vx-signature-cover": `url(${JSON.stringify(profile.signature_game_cover)})`,
+                  } as CSSProperties)
+                : undefined
+            }
+          >
             <VexisAvatar
               src={avatarSrc}
               name={display || "Player"}
               size="lg"
+              frameId={profile?.avatar_frame}
               className="vx-profile-avatar account-gamer-avatar"
             />
             <div className="account-gamer-stack">
@@ -281,6 +291,11 @@ export default function FriendProfileScreen({
                   <span className="vx-sync" title="Sync Level">
                     Sync {syncLevel}
                   </span>
+                  {(profile?.play_streak_days ?? 0) > 0 ? (
+                    <span className="vx-streak" title="Play streak" aria-hidden>
+                      🔥 {profile?.play_streak_days}-Day Streak
+                    </span>
+                  ) : null}
                 </div>
               </div>
               <p className="account-gamer-meta">

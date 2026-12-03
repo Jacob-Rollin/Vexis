@@ -8,6 +8,12 @@ export type VxProfileHeaderProps = {
   avatarUrl?: string | null;
   vxScore?: number;
   syncLevel?: number;
+  /** Decorative avatar frame id. */
+  frameId?: string | null;
+  /** Play streak days — non-focusable chrome pill when > 0. */
+  playStreakDays?: number | null;
+  /** Signature game cover for vignetted header backdrop. */
+  signatureCover?: string | null;
   /** Compact pill-only row for friends lists. */
   compact?: boolean;
   className?: string;
@@ -24,13 +30,26 @@ export function VxProfileHeader({
   avatarUrl,
   vxScore = 0,
   syncLevel = 1,
+  frameId = null,
+  playStreakDays = null,
+  signatureCover = null,
   compact = false,
   className = "",
   children,
 }: VxProfileHeaderProps) {
   const initial = (displayName || "?").slice(0, 1).toUpperCase();
+  const streak = Math.max(0, Math.floor(Number(playStreakDays ?? 0)));
+  const cover =
+    typeof signatureCover === "string" && signatureCover.trim()
+      ? signatureCover.trim()
+      : null;
   const style = {
     "--medal-indigo": MEDAL_INDIGO,
+    ...(cover
+      ? ({
+          "--vx-signature-cover": `url(${JSON.stringify(cover)})`,
+        } as CSSProperties)
+      : {}),
   } as CSSProperties;
 
   if (compact) {
@@ -43,17 +62,26 @@ export function VxProfileHeader({
         <span className="vx-sync" title="Sync Level">
           Sync {syncLevel}
         </span>
+        {streak > 0 ? (
+          <span className="vx-streak" title={`${streak}-day play streak`} aria-hidden>
+            🔥 {streak}-Day Streak
+          </span>
+        ) : null}
         {children}
       </div>
     );
   }
 
   return (
-    <header className={`vx-profile-header ${className}`.trim()} style={style}>
+    <header
+      className={`vx-profile-header${cover ? " has-signature" : ""} ${className}`.trim()}
+      style={style}
+    >
       <VexisAvatar
         src={avatarUrl}
         name={displayName || initial}
         size="lg"
+        frameId={frameId}
         className="vx-profile-avatar"
       />
       <div className="vx-profile-text">
@@ -67,6 +95,15 @@ export function VxProfileHeader({
           <span className="vx-sync" title="Sync Level">
             Sync Level {syncLevel}
           </span>
+          {streak > 0 ? (
+            <span
+              className="vx-streak"
+              title={`${streak}-day play streak`}
+              aria-hidden
+            >
+              🔥 {streak}-Day Streak
+            </span>
+          ) : null}
         </div>
       </div>
       {children}

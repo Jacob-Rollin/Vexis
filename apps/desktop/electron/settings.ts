@@ -32,6 +32,10 @@ export type DesktopSettings = {
    */
   uiVolume: number;
   /**
+   * UI SFX pack id: `indigo` | `chiptune` | `off` (local preference).
+   */
+  uiSfxPack: string;
+  /**
    * When true (default), Vexis best-effort owns the Xbox Guide button while the
    * shell is open: XInputGetStateEx + suppress controller→Game Bar nexus,
    * reclaim focus if Steam steals it, open Guide Menu flyout / in-game overlay.
@@ -49,6 +53,7 @@ const DEFAULTS: DesktopSettings = {
   setupComplete: false,
   muteBootSound: false,
   uiVolume: 1,
+  uiSfxPack: "indigo",
   vexisOwnsGuide: true,
 };
 
@@ -102,6 +107,10 @@ export function loadSettings(): DesktopSettings {
           ? parsed.uiVolume
           : DEFAULTS.uiVolume,
       ),
+      uiSfxPack:
+        typeof parsed.uiSfxPack === "string" && parsed.uiSfxPack.trim()
+          ? parsed.uiSfxPack.trim()
+          : DEFAULTS.uiSfxPack,
       vexisOwnsGuide:
         typeof parsed.vexisOwnsGuide === "boolean"
           ? parsed.vexisOwnsGuide
@@ -133,6 +142,9 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
     next.uiVolume = clampVolume(next.uiVolume);
   } else {
     next.uiVolume = DEFAULTS.uiVolume;
+  }
+  if (typeof next.uiSfxPack !== "string" || !next.uiSfxPack.trim()) {
+    next.uiSfxPack = DEFAULTS.uiSfxPack;
   }
   if (typeof next.vexisOwnsGuide !== "boolean") {
     next.vexisOwnsGuide = DEFAULTS.vexisOwnsGuide;

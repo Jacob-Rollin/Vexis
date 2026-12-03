@@ -50,12 +50,26 @@ Supabase SQL under `supabase/archived/` is **deprecated** and must not be applie
 | `banner_theme` | string(64) | no* | default `indigo-horizon` — public banner theme id |
 | `favorite_system` | string(64) | no | optional console flair under bio |
 | `is_founder` | boolean | no* | default `false` — Vexis Founder hardware flair |
+| `avatar_frame` | string(64) | no | decorative frame id (`default`, `indigo-pulse`, …) |
+| `play_streak_days` | integer | no* | default `0` — consecutive calendar-day streak (≤1 write/day) |
+| `last_active_date` | string(16) | no | local `YYYY-MM-DD` of last streak bump |
+| `signature_game_title` | string(128) | no | pinned game title for profile header backdrop |
+| `signature_game_cover` | string(2048) | no | cover URL/path for signature backdrop |
 
 If Cloud is missing `banner_theme` / `favorite_system` / `is_founder`, run (API key in env only):
 
 ```bash
 export APPWRITE_API_KEY='…'
 ./appwrite/medals/add-profile-banner-flair.sh
+```
+
+Phase A retention attrs (`avatar_frame`, streak, signature) + `user_medals.award_key`:
+
+```bash
+export APPWRITE_API_KEY='…'
+./appwrite/medals/add-retention-phase-a.sh
+./appwrite/medals/setup-medals.sh --seed   # bounty medals
+# Redeploy Function awardMedal
 ```
 
 \*optional so Appwrite can store default `offline`.
@@ -67,6 +81,8 @@ Collection perms (dogfood): `create/read/update/delete("users")` + document secu
 ### `medals_catalog` / `user_medals`
 
 See **[docs/appwrite-medals.md](../docs/appwrite-medals.md)** — Medals, VX, Sync Level. Setup: `./appwrite/medals/setup-medals.sh --seed`. Function: `awardMedal`.
+
+`user_medals.award_key` (string 128, optional, unique) scopes idempotency for weekly bounty re-awards (`bountySlug:weekId` with user prefix applied server-side when omitted). Legacy unique `(user_id, medal_id)` is dropped by the retention migrate so the same catalog medal can award each week.
 
 ### `friendships`
 

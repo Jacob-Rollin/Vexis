@@ -8,6 +8,7 @@ import {
   VexisLogo,
 } from "@retro-gaming/shared";
 import AvatarPicker from "../components/AvatarPicker";
+import OnThisDayPill from "../components/OnThisDayPill";
 import {
   getSavedAvatarId,
   saveAvatarId,
@@ -323,6 +324,7 @@ export default function SetupWizard({
         </header>
 
         <div className="setup-body">
+          <OnThisDayPill />
           {step === "avatar" && (
             <section className="setup-step">
               <h2>1 · Avatar</h2>

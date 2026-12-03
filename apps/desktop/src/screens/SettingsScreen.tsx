@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import {
+  UI_SFX_PACKS,
+  playUiSfx,
+  readLocalUiSfxPack,
   setUiSfxMuted,
+  setUiSfxPack,
   setUiVolume,
+  uiSfxPackUnlocked,
+  writeLocalUiSfxPack,
   type AuthSession,
+  type UiSfxPackId,
 } from "@retro-gaming/shared";
 import { displayAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
@@ -23,6 +30,7 @@ type DesktopSettings = {
   setupComplete: boolean;
   muteBootSound: boolean;
   uiVolume: number;
+  uiSfxPack?: UiSfxPackId;
   vexisOwnsGuide: boolean;
 };
 
@@ -91,10 +99,22 @@ export default function SettingsScreen({
   const [quickSlots, setQuickSlots] = useState<string[]>(() =>
     loadQuickChatSlots(session.user.$id),
   );
+  const [sfxPack, setSfxPack] = useState<UiSfxPackId>(() =>
+    readLocalUiSfxPack(session.user.$id),
+  );
+  const syncLevel = session.profile?.sync_level ?? 1;
 
   useEffect(() => {
     if (!open) return;
-    void window.retroConsole?.settings?.get().then(setSettings);
+    void window.retroConsole?.settings?.get().then((s) => {
+      setSettings(s);
+      const pack =
+        s && typeof (s as DesktopSettings).uiSfxPack === "string"
+          ? ((s as DesktopSettings).uiSfxPack as UiSfxPackId)
+          : readLocalUiSfxPack(session.user.$id);
+      setSfxPack(pack);
+      setUiSfxPack(pack);
+    });
     void window.retroConsole?.emulator?.detect().then(setDetected);
     setCategory(initialCategory);
     setNotice(null);
@@ -371,6 +391,53 @@ export default function SettingsScreen({
                   UI sounds cover boot hum/chime, navigation cues (D-pad, LB/RB,
                   A/B, Guide/modals), and the ambient menu pad. Also in Guide.
                 </p>
+                <div className="mt-5">
+                  <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
+                    UI SFX pack
+                  </p>
+                  <ul className="settings-sfx-packs">
+                    {UI_SFX_PACKS.map((pack) => {
+                      const unlocked = uiSfxPackUnlocked(pack.id, syncLevel);
+                      const active = sfxPack === pack.id;
+                      return (
+                        <li key={pack.id}>
+                          <button
+                            type="button"
+                            className={`settings-sfx-pack${active ? " is-active" : ""}${!unlocked ? " is-locked" : ""}`}
+                            data-console-focus={`settings-sfx-${pack.id}`}
+                            disabled={busy}
+                            onClick={() => {
+                              if (!unlocked) {
+                                playUiSfx("back");
+                                setNotice(
+                                  `${pack.label} unlocks at Sync Level ${pack.unlockSyncLevel}`,
+                                );
+                                return;
+                              }
+                              setSfxPack(pack.id);
+                              setUiSfxPack(pack.id);
+                              writeLocalUiSfxPack(pack.id, session.user.$id);
+                              void patch({ uiSfxPack: pack.id } as Partial<DesktopSettings>);
+                              playUiSfx("confirm");
+                              setNotice(null);
+                            }}
+                          >
+                            <span className="settings-sfx-pack-label">
+                              {pack.label}
+                            </span>
+                            <span className="settings-sfx-pack-meta">
+                              {unlocked
+                                ? active
+                                  ? "Selected"
+                                  : pack.description
+                                : `Unlocks at Sync Level ${pack.unlockSyncLevel}`}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button
                     type="button"

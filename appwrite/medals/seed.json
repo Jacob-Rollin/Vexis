@@ -273,5 +273,137 @@
     "vx_value": 250,
     "icon_name": "pioneer",
     "is_secret": false
+  },
+  {
+    "$id": "bounty-era-traveler",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Era Traveler",
+    "description": "Weekly Bounty — play games on 3 different consoles.",
+    "tier": "enhanced",
+    "vx_value": 45,
+    "icon_name": "systems",
+    "is_secret": false
+  },
+  {
+    "$id": "bounty-hidden-gem",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Hidden Gem",
+    "description": "Weekly Bounty — launch a game with 0 prior playtime.",
+    "tier": "enhanced",
+    "vx_value": 40,
+    "icon_name": "star",
+    "is_secret": false
+  },
+  {
+    "$id": "bounty-handheld-hero",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Handheld Hero",
+    "description": "Weekly Bounty — log 30 minutes on handheld systems.",
+    "tier": "enhanced",
+    "vx_value": 35,
+    "icon_name": "pad",
+    "is_secret": false
+  },
+  {
+    "$id": "bounty-polygon-pioneer",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Polygon Pioneer",
+    "description": "Weekly Bounty — play 2 N64 or PS1 games.",
+    "tier": "enhanced",
+    "vx_value": 40,
+    "icon_name": "archive",
+    "is_secret": false
+  },
+  {
+    "$id": "bounty-marathon-session",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Marathon Session",
+    "description": "Weekly Bounty — complete a 45+ minute session.",
+    "tier": "elite",
+    "vx_value": 55,
+    "icon_name": "hourglass",
+    "is_secret": false
+  },
+  {
+    "$id": "bounty-weekend-warrior",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Weekend Warrior",
+    "description": "Weekly Bounty — play on Saturday or Sunday.",
+    "tier": "enhanced",
+    "vx_value": 45,
+    "icon_name": "sessions",
+    "is_secret": false
+  },
+  {
+    "$id": "bounty-night-shift",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Night Shift",
+    "description": "Weekly Bounty — launch a game between 10 PM and 3 AM.",
+    "tier": "enhanced",
+    "vx_value": 40,
+    "icon_name": "moon",
+    "is_secret": false
+  },
+  {
+    "$id": "bounty-dedicated-player",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Dedicated Player",
+    "description": "Weekly Bounty — log 60 total minutes of play.",
+    "tier": "enhanced",
+    "vx_value": 45,
+    "icon_name": "clock",
+    "is_secret": false
+  },
+  {
+    "$id": "bounty-squad-check-in",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Squad Check-In",
+    "description": "Weekly Bounty — send a message to a friend.",
+    "tier": "standard",
+    "vx_value": 30,
+    "icon_name": "chat",
+    "is_secret": false
+  },
+  {
+    "$id": "bounty-curators-pick",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Curator's Pick",
+    "description": "Weekly Bounty — favorite a game and launch it.",
+    "tier": "standard",
+    "vx_value": 30,
+    "icon_name": "cover",
+    "is_secret": false
+  },
+  {
+    "$id": "bounty-squad-night",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Squad Night",
+    "description": "Weekly Bounty — play or host a co-op session with a friend.",
+    "tier": "enhanced",
+    "vx_value": 50,
+    "icon_name": "squad",
+    "is_secret": false
+  },
+  {
+    "$id": "bounty-coop-invite",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Co-Op Invite",
+    "description": "Weekly Bounty — send a friend invite.",
+    "tier": "standard",
+    "vx_value": 30,
+    "icon_name": "friends",
+    "is_secret": false
   }
 ]
