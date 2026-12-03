@@ -193,17 +193,20 @@ export function upsertCatalogEntries(
   entries: MedalCatalogEntry[],
 ): void {
   if (!entries.length) return;
-  if (!snap || snap.userId !== userId) {
-    snap = {
+  let current = snap;
+  if (!current || current.userId !== userId) {
+    current = {
       userId,
-      profile: snap?.profile ?? null,
-      catalog: snap?.catalog ?? [],
-      userMedals: snap?.userMedals ?? [],
-      unlockedIds: new Set(snap?.unlockedIds ?? []),
+      profile: current?.profile ?? null,
+      catalog: current?.catalog ?? [],
+      userMedals: current?.userMedals ?? [],
+      unlockedIds: new Set(current?.unlockedIds ?? []),
       loadedAt: Date.now(),
+      serverHydrated: current?.userId === userId ? current.serverHydrated : false,
     };
+    snap = current;
   }
-  const byId = new Map(snap.catalog.map((m) => [m.id, m]));
+  const byId = new Map(current.catalog.map((m) => [m.id, m]));
   let changed = false;
   for (const entry of entries) {
     if (!entry?.id) continue;
@@ -221,7 +224,7 @@ export function upsertCatalogEntries(
   }
   if (!changed) return;
   snap = {
-    ...snap,
+    ...current,
     catalog: Array.from(byId.values()),
     loadedAt: Date.now(),
   };
