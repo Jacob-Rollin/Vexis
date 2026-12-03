@@ -21,10 +21,13 @@
 #   binding = "METADATA_CACHE"
 #   id = "<kv_namespace_id>"
 #
-# D1 leaderboard + medals_catalog snapshots (bound; apply migrations when new):
+# D1 snapshots (leaderboard, medals_catalog, profile_cards, medal_unlock_counts,
+# games_library) — apply migrations when new, then POST syncs:
 #   cd apps/web && npx wrangler d1 migrations apply vexis-db --remote --config wrangler.toml
-#   curl -X POST https://vexis.vexisos.workers.dev/api/medals-catalog/sync \
-#     -H "Authorization: Bearer $APPWRITE_API_KEY"
+#   for path in medals-catalog profile-cards medal-unlock-counts games-library; do
+#     curl -X POST "https://vexis.vexisos.workers.dev/api/$path/sync" \
+#       -H "Authorization: Bearer $APPWRITE_API_KEY"
+#   done
 #
 # Env (Build only): NODE_VERSION=20, NEXT_PUBLIC_APPWRITE_* — never APPWRITE_API_KEY
 # or RA/SGDB keys in Build variables.

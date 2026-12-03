@@ -27,6 +27,7 @@ import {
   copyText,
   FAVORITE_SYSTEM_OPTIONS,
   ensureProgressLoaded,
+  fetchMedalUnlockCounts,
   findProfileByUsername,
   formatFriendTag,
   getProgressSnapshot,
@@ -345,6 +346,9 @@ export default function ProfileView({
   const [tab, setTab] = useState<TabId>("overview");
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
+  const [unlockCounts, setUnlockCounts] = useState<Map<string, number>>(
+    () => new Map(),
+  );
   const [userMedals, setUserMedals] = useState<UserMedal[]>([]);
   const [friends, setFriends] = useState<FriendRow[]>([]);
   /** Incoming pending requests addressed to the signed-in user (own profile). */
@@ -644,6 +648,20 @@ export default function ProfileView({
       setUnlockedIds(medals.unlockedIds);
     }
   }, [isOwn, medals.catalog, medals.unlockedIds]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMedalUnlockCounts()
+      .then((map) => {
+        if (!cancelled) setUnlockCounts(map);
+      })
+      .catch(() => {
+        /* cold D1 — omit rarity chrome */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const display =
     profile?.display_name || profile?.username || session?.user.name || "Player";
@@ -1923,7 +1941,11 @@ export default function ProfileView({
             )}
 
             {tab === "medals" && (
-              <MedalsShowcase catalog={catalog} unlockedIds={unlockedIds} />
+              <MedalsShowcase
+                catalog={catalog}
+                unlockedIds={unlockedIds}
+                unlockCountsByMedalId={unlockCounts}
+              />
             )}
 
             {tab === "games" && (

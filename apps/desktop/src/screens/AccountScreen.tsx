@@ -13,6 +13,7 @@ import {
   SYSTEM_MEDALS_SEED,
   displayConsoleSystem,
   ensureProgressLoaded,
+  fetchMedalUnlockCounts,
   getProgressSnapshot,
   listMedalsCatalog,
   listUserTrophies,
@@ -228,6 +229,23 @@ export default function AccountScreen({
       snap?.userId === user.$id ? snap.unlockedIds : new Set<string>();
     return buildProfileMedalCatalog(remote, unlocked);
   });
+  const [unlockCounts, setUnlockCounts] = useState<Map<string, number>>(
+    () => new Map(),
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMedalUnlockCounts()
+      .then((map) => {
+        if (!cancelled) setUnlockCounts(map);
+      })
+      .catch(() => {
+        /* cold D1 */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const unlockedIds = useMemo(() => {
     const fromStore = (() => {
@@ -1010,6 +1028,7 @@ export default function AccountScreen({
           unlockedIds={unlockedIds}
           imageByMedalId={medalImageById}
           coverByMedalId={medalCoverById}
+          unlockCountsByMedalId={unlockCounts}
         />
       </div>
 

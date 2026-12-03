@@ -35,6 +35,16 @@ import {
 } from "../roms/gameMetadata";
 import { fetchVxLeaderboardSnapshot } from "./leaderboardSnapshot";
 import {
+  fetchProfileCardByUsername,
+  fetchProfileCardsByIds,
+  fetchProfileCardsSearch,
+} from "./profileCardSnapshot";
+import {
+  fetchGamesLibraryByIds,
+  fetchGamesLibraryList,
+  fetchGamesLibrarySearch,
+} from "./gamesLibrarySnapshot";
+import {
   DEFAULT_NETPLAY_PORT,
   DEFAULT_NETPLAY_RELAY,
   defaultNetplayMode,
@@ -146,13 +156,6 @@ type SessionInviteDoc = Models.Document & {
   status?: SessionInviteStatus;
   message_id?: string | null;
   body?: string | null;
-};
-
-type GameLibraryDoc = Models.Document & {
-  title?: string;
-  console_system?: string;
-  cover_art_url?: string | null;
-  ra_game_id?: number | null;
 };
 
 type UserGameDoc = Models.Document & {
@@ -345,18 +348,6 @@ function mapSessionPublic(doc: Models.Document): GameSession {
   return mapSession(doc, { includePassword: false });
 }
 
-function mapGame(doc: Models.Document): GameLibraryEntry {
-  const d = doc as GameLibraryDoc;
-  return {
-    id: d.$id,
-    title: String(d.title ?? ""),
-    console_system: String(d.console_system ?? ""),
-    cover_art_url: httpsArtUrl(d.cover_art_url),
-    ra_game_id: typeof d.ra_game_id === "number" ? d.ra_game_id : null,
-    created_at: d.$createdAt,
-  };
-}
-
 function mapUserGame(doc: Models.Document): UserGame {
   const d = doc as UserGameDoc;
   return {
@@ -467,266 +458,43 @@ export async function updateProfile(
   return mapProfile(doc);
 }
 
-/** Navbar / friends-list fields — keep Query.select tight for free-tier reads. */
-const PROFILE_SEARCH_SELECT = [
-  "user_id",
-  "username",
-  "display_name",
-  "avatar_url",
-  "status",
-  "current_game_title",
-  "vx_score",
-] as const;
-
-/** Friends rail / chat presence — lean select (no bio / pins / RA). */
-const PROFILE_FRIENDS_SELECT = [
-  "user_id",
-  "username",
-  "display_name",
-  "avatar_url",
-  "status",
-  "current_game_title",
-  "current_console",
-  "vx_score",
-  "sync_level",
-  "avatar_frame",
-] as const;
-
-/**
- * Full public gamer card — Friend Profile hub needs pinned medals, bio,
- * signature cover, streak, RA handle. Still omits encrypted ra_api_key.
- */
-const PROFILE_CARD_SELECT = [
-  ...PROFILE_FRIENDS_SELECT,
-  "bio",
-  "pinned_medals",
-  "ra_username",
-  "banner_theme",
-  "favorite_system",
-  "is_founder",
-  "play_streak_days",
-  "last_active_date",
-  "signature_game_title",
-  "signature_game_cover",
-] as const;
-
 /** `friends` = rail/presence lean select; `card` = public profile showcase. */
 export type ProfileListSelect = "friends" | "card";
 
-function profileSelectFields(
-  select: ProfileListSelect | undefined,
-): readonly string[] {
-  return select === "card" ? PROFILE_CARD_SELECT : PROFILE_FRIENDS_SELECT;
-}
-
+/**
+ * Public profile cards from D1 (Worker snapshot). Live In Game presence is
+ * overlaid by Appwrite Realtime via `patchFriendsCacheFromProfileDoc`.
+ * Never dual-reads Appwrite — cold snapshot → [].
+ *
+ * `clients` / `select` kept for call-site compatibility; select is advisory
+ * only (snapshot always carries card fields; friends callers ignore unused).
+ */
 export async function listProfilesByIds(
-  clients: AppwriteClients,
+  _clients: AppwriteClients,
   userIds: string[],
-  opts?: { select?: ProfileListSelect },
+  _opts?: { select?: ProfileListSelect },
 ): Promise<Profile[]> {
-  const unique = [...new Set(userIds.filter(Boolean))];
-  if (unique.length === 0) return [];
-  const selectFields = [...profileSelectFields(opts?.select)];
-
-  const results: Profile[] = [];
-  const seen = new Set<string>();
-  // Signup uses Auth user id as profile $id — batch by $id (limit 50).
-  for (let i = 0; i < unique.length; i += 50) {
-    const chunk = unique.slice(i, i + 50);
-    try {
-      const list = await clients.databases.listDocuments(
-        clients.databaseId,
-        APPWRITE_COLLECTIONS.profiles,
-        [
-          Query.equal("$id", chunk),
-          Query.select(selectFields),
-          Query.limit(50),
-        ],
-      );
-      for (const doc of list.documents) {
-        const mapped = mapProfile(doc);
-        results.push(mapped);
-        seen.add(mapped.id);
-        if (mapped.user_id) seen.add(mapped.user_id);
-      }
-    } catch {
-      // Select / index may be missing — full docs for this chunk.
-      try {
-        const list = await clients.databases.listDocuments(
-          clients.databaseId,
-          APPWRITE_COLLECTIONS.profiles,
-          [Query.equal("$id", chunk), Query.limit(50)],
-        );
-        for (const doc of list.documents) {
-          const mapped = mapProfile(doc);
-          results.push(mapped);
-          seen.add(mapped.id);
-          if (mapped.user_id) seen.add(mapped.user_id);
-        }
-      } catch {
-        // Fall through to user_id for this chunk.
-      }
-    }
-    const missing = chunk.filter((id) => !seen.has(id));
-    if (missing.length === 0) continue;
-    try {
-      const list = await clients.databases.listDocuments(
-        clients.databaseId,
-        APPWRITE_COLLECTIONS.profiles,
-        [
-          Query.equal("user_id", missing),
-          Query.select(selectFields),
-          Query.limit(50),
-        ],
-      );
-      for (const doc of list.documents) {
-        const mapped = mapProfile(doc);
-        if (seen.has(mapped.id)) continue;
-        results.push(mapped);
-        seen.add(mapped.id);
-        if (mapped.user_id) seen.add(mapped.user_id);
-      }
-    } catch {
-      try {
-        const list = await clients.databases.listDocuments(
-          clients.databaseId,
-          APPWRITE_COLLECTIONS.profiles,
-          [Query.equal("user_id", missing), Query.limit(50)],
-        );
-        for (const doc of list.documents) {
-          const mapped = mapProfile(doc);
-          if (seen.has(mapped.id)) continue;
-          results.push(mapped);
-          seen.add(mapped.id);
-          if (mapped.user_id) seen.add(mapped.user_id);
-        }
-      } catch {
-        // Missing collection / perms — skip chunk.
-      }
-    }
-  }
-  return results;
+  return fetchProfileCardsByIds(userIds);
 }
 
+/** Username lookup via D1 — drops the old ≤100 Appwrite scan fallback. */
 export async function findProfileByUsername(
-  clients: AppwriteClients,
+  _clients: AppwriteClients,
   username: string,
 ): Promise<Profile | null> {
-  const handle = username.trim();
-  if (!handle) return null;
-
-  // Exact match first (works for guests when profiles have public read).
-  try {
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.profiles,
-      [Query.equal("username", handle), Query.limit(1)],
-    );
-    if (list.documents.length > 0) {
-      return mapProfile(list.documents[0]!);
-    }
-  } catch {
-    // Fall through to case-insensitive scan for public / guest reads.
-  }
-
-  // Case-insensitive fallback — public username lookup when logged out.
-  try {
-    const lower = handle.toLowerCase();
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.profiles,
-      [Query.limit(100), Query.orderAsc("username")],
-    );
-    const hit = list.documents
-      .map(mapProfile)
-      .find((p) => p.username.toLowerCase() === lower);
-    return hit ?? null;
-  } catch {
-    return null;
-  }
+  return fetchProfileCardByUsername(username);
 }
 
 /**
- * Profile search for the web navbar. Prefers `Query.search` on username;
- * falls back to prefix / contains client filter when the search index is missing.
+ * Navbar / hub profile search via D1 prefix match.
+ * Never falls back to Appwrite list/scan.
  */
 export async function searchProfiles(
-  clients: AppwriteClients,
+  _clients: AppwriteClients,
   query: string,
   limit = 8,
 ): Promise<Profile[]> {
-  const q = query.trim();
-  if (q.length < 2) return [];
-
-  try {
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.profiles,
-      [
-        Query.search("username", q),
-        Query.select([...PROFILE_SEARCH_SELECT]),
-        Query.limit(limit),
-      ],
-    );
-    if (list.documents.length > 0) {
-      return list.documents.map(mapProfile);
-    }
-  } catch {
-    // Search index / select may be missing — try startsWith / scan below.
-  }
-
-  try {
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.profiles,
-      [
-        Query.startsWith("username", q),
-        Query.select([...PROFILE_SEARCH_SELECT]),
-        Query.limit(limit),
-      ],
-    );
-    if (list.documents.length > 0) {
-      return list.documents.map(mapProfile);
-    }
-  } catch {
-    // Attribute index may be missing.
-  }
-
-  const filterLocal = (docs: Models.Document[]) => {
-    const lower = q.toLowerCase();
-    return docs
-      .map(mapProfile)
-      .filter(
-        (p) =>
-          p.username.toLowerCase().includes(lower) ||
-          (p.display_name ?? "").toLowerCase().includes(lower),
-      )
-      .slice(0, limit);
-  };
-
-  try {
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.profiles,
-      [
-        Query.select([...PROFILE_SEARCH_SELECT]),
-        Query.limit(50),
-        Query.orderAsc("username"),
-      ],
-    );
-    return filterLocal(list.documents);
-  } catch {
-    try {
-      const list = await clients.databases.listDocuments(
-        clients.databaseId,
-        APPWRITE_COLLECTIONS.profiles,
-        [Query.limit(50), Query.orderAsc("username")],
-      );
-      return filterLocal(list.documents);
-    } catch {
-      return [];
-    }
-  }
+  return fetchProfileCardsSearch(query, limit);
 }
 
 /**
@@ -1588,66 +1356,30 @@ export async function declineSessionInvite(
 }
 
 /**
- * Read-only catalog lookup. Client users cannot write `games_library`
- * (API key only) — local ROM library stays on disk.
+ * Read-only catalog lookup via D1 snapshot (no Appwrite dual-read).
+ * Client users cannot write `games_library` — local ROM library stays on disk.
+ * Store browse still uses static `/store-catalog.json`.
  */
 export async function searchGamesLibrary(
-  clients: AppwriteClients,
+  _clients: AppwriteClients,
   title: string,
 ): Promise<GameLibraryEntry[]> {
-  const q = title.trim();
-  if (!q) return [];
-  try {
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.games_library,
-      [Query.search("title", q), Query.limit(10)],
-    );
-    return list.documents.map(mapGame);
-  } catch {
-    // Search index may be missing — fall back to empty.
-    return [];
-  }
+  return fetchGamesLibrarySearch(title, 10);
 }
 
 export async function listGamesLibrary(
-  clients: AppwriteClients,
+  _clients: AppwriteClients,
   limit = 50,
 ): Promise<GameLibraryEntry[]> {
-  try {
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.games_library,
-      [Query.limit(limit), Query.orderAsc("title")],
-    );
-    return list.documents.map(mapGame);
-  } catch {
-    return [];
-  }
+  return fetchGamesLibraryList(limit);
 }
 
-/** Fetch catalog rows by document id (chunked `Query.equal`). */
+/** Fetch catalog rows by document id via D1 (chunked Worker lookup). */
 export async function listGamesLibraryByIds(
-  clients: AppwriteClients,
+  _clients: AppwriteClients,
   ids: string[],
 ): Promise<GameLibraryEntry[]> {
-  const unique = [...new Set(ids.filter(Boolean))];
-  if (unique.length === 0) return [];
-  const out: GameLibraryEntry[] = [];
-  for (let i = 0; i < unique.length; i += 25) {
-    const chunk = unique.slice(i, i + 25);
-    try {
-      const list = await clients.databases.listDocuments(
-        clients.databaseId,
-        APPWRITE_COLLECTIONS.games_library,
-        [Query.equal("$id", chunk), Query.limit(chunk.length)],
-      );
-      out.push(...list.documents.map(mapGame));
-    } catch {
-      // Missing collection / perms — skip chunk.
-    }
-  }
-  return out;
+  return fetchGamesLibraryByIds(ids);
 }
 
 export type UpsertUserGameInput = {
