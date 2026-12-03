@@ -31,7 +31,7 @@ export default function UpdatePrompt() {
   const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string>("");
   const [force, setForce] = useState(false);
-  const [dogfoodMin, setDogfoodMin] = useState<string>("0.2.45");
+  const [dogfoodMin, setDogfoodMin] = useState<string>("0.2.46");
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
