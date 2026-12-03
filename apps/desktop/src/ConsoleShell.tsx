@@ -260,9 +260,12 @@ export default function ConsoleShell({
     peer: null,
     chatFocused: false,
     focusId: null,
+    profileOpen: false,
   });
   const friendsPanelTabRef = useRef(friendsPanelTab);
   friendsPanelTabRef.current = friendsPanelTab;
+  const friendsLeaveOffRef = useRef(friendsLeaveOff);
+  friendsLeaveOffRef.current = friendsLeaveOff;
   const [friendsFocusCtx, setFriendsFocusCtx] =
     useState<FriendsFocusContext>("other");
   const [friendsOptionsKey, setFriendsOptionsKey] = useState(0);
@@ -753,7 +756,15 @@ export default function ConsoleShell({
     if (tab !== undefined) setFriendsPanelTab(tab);
     setFriendsPanelOpen(true);
     setNav("friends");
-    setPeerProfile(null);
+    // Restore Friend Profile view when leave-off says so (not Notifications deep-link).
+    const leave = friendsLeaveOffRef.current;
+    if (tab === "notifications") {
+      setPeerProfile(null);
+    } else if (leave.profileOpen && leave.peer) {
+      setPeerProfile({ id: leave.peer.id, label: leave.peer.label });
+    } else {
+      setPeerProfile(null);
+    }
     setGuideMenuOpen(false);
     setMenuOpen(false);
     setSystemOpen(false);
@@ -762,8 +773,14 @@ export default function ConsoleShell({
       return false;
     });
     setSelected(null);
+    const restoredProfile =
+      tab !== "notifications" && leave.profileOpen && leave.peer;
     setHint(
-      nextTab === "notifications" ? "Notifications" : "Friends & Chat",
+      nextTab === "notifications"
+        ? "Notifications"
+        : restoredProfile
+          ? `Profile · ${leave.peer!.label}`
+          : "Friends & Chat",
     );
     playUiSfx("confirm");
   }, []);
@@ -948,14 +965,23 @@ export default function ConsoleShell({
       peer: { id: peerUserId, label, friendshipId: "" },
       chatFocused: true,
       focusId: "friends-chat-compose",
+      profileOpen: false,
     });
     setFriendsPanelTab("friends");
     setFriendsPanelOpen(true);
     setNav("friends");
+    setPeerProfile(null);
     setSelected(null);
     setSystemOpen(false);
     setGuideMenuOpen(false);
     setSettingsOpen(false);
+  }, []);
+
+  /** Dismiss Friend Profile back to the Friends list (clears profile leave-off). */
+  const closePeerProfile = useCallback(() => {
+    setPeerProfile(null);
+    setFriendsLeaveOff((prev) => ({ ...prev, profileOpen: false }));
+    setHint("Friends & Chat");
   }, []);
 
   const onFriendsOpenGame = useCallback(
@@ -1933,8 +1959,7 @@ export default function ConsoleShell({
       }
       // Friend profile: B returns to Friends list (not Home).
       if (peerProfile) {
-        setPeerProfile(null);
-        setHint("Friends & Chat");
+        closePeerProfile();
         return;
       }
       if (nav === "chat") {
@@ -2792,10 +2817,7 @@ export default function ConsoleShell({
                   ? nowPlaying.sessionId
                   : null
               }
-              onBack={() => {
-                setPeerProfile(null);
-                setHint("Friends & Chat");
-              }}
+              onBack={closePeerProfile}
               onMessage={(peerUserId, label) => {
                 setPeerProfile(null);
                 setChatPeer({ id: peerUserId, label });
@@ -2803,6 +2825,7 @@ export default function ConsoleShell({
                   peer: { id: peerUserId, label, friendshipId: "" },
                   chatFocused: true,
                   focusId: "friends-chat-compose",
+                  profileOpen: false,
                 });
                 openFriendsPanel("friends");
               }}
@@ -2822,11 +2845,25 @@ export default function ConsoleShell({
                 setChatPeer({ id: peerUserId, label });
               }}
               onOpenProfile={(peerUserId, label) => {
+                const labelText = label || peerUserId.slice(0, 8);
                 setPeerProfile({
                   id: peerUserId,
-                  label: label || peerUserId.slice(0, 8),
+                  label: labelText,
                 });
-                setHint(`Profile · ${label || "Friend"}`);
+                setFriendsLeaveOff((prev) => ({
+                  peer: {
+                    id: peerUserId,
+                    label: labelText,
+                    friendshipId:
+                      prev.peer?.id === peerUserId
+                        ? prev.peer.friendshipId
+                        : "",
+                  },
+                  chatFocused: false,
+                  focusId: null,
+                  profileOpen: true,
+                }));
+                setHint(`Profile · ${labelText}`);
                 playUiSfx("confirm");
               }}
               onFriendsCount={setFriendsCount}

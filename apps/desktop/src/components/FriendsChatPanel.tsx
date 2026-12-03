@@ -88,6 +88,11 @@ export type FriendsLeaveOff = {
   } | null;
   chatFocused: boolean;
   focusId: string | null;
+  /**
+   * FriendProfileScreen was open — restore that view when returning to the
+   * Friends tab (LB/RB / top-nav), not the default list.
+   */
+  profileOpen?: boolean;
 };
 
 type Props = {
