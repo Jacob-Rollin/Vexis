@@ -5,6 +5,7 @@ import {
   cancelFriendRequest,
   formatSocialError,
   isRealtimePollFallback,
+  friendsCacheFresh,
   listFriends,
   patchFriendsCacheFromProfileDoc,
   respondToFriendRequest,
@@ -77,7 +78,8 @@ export default function FriendsRail({
     // Presence patches peer rows in-memory — do not re-list friendships.
     const unsub = subscribeProfiles(clients, (event) => {
       if (isRealtimePollFallback(event)) {
-        void refresh();
+        // Poll only when TTL expired — never force a graph re-list.
+        if (!friendsCacheFresh(userId)) void refresh();
         return;
       }
       const patched = patchFriendsCacheFromProfileDoc(event.payload);
@@ -88,7 +90,8 @@ export default function FriendsRail({
         );
         return;
       }
-      void refresh();
+      // Non-peer profile events: ignore while cache is warm.
+      if (!friendsCacheFresh(userId)) void refresh();
     });
     return () => unsub();
     // eslint-disable-next-line react-hooks/exhaustive-deps

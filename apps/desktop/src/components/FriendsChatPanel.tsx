@@ -12,6 +12,7 @@ import {
   formatSocialError,
   listDirectMessages,
   listFriends,
+  friendsCacheFresh,
   isRealtimePollFallback,
   patchFriendsCacheFromProfileDoc,
   removeFriendship,
@@ -288,7 +289,7 @@ export default function FriendsChatPanel({
     // Instant In Game / Online presence — patch peers; do not re-list graph.
     const unsubProfiles = subscribeProfiles(clients, (event) => {
       if (isRealtimePollFallback(event)) {
-        void refresh();
+        if (!friendsCacheFresh(userId)) void refresh();
         return;
       }
       const patched = patchFriendsCacheFromProfileDoc(event.payload);
@@ -299,7 +300,7 @@ export default function FriendsChatPanel({
         );
         return;
       }
-      void refresh();
+      if (!friendsCacheFresh(userId)) void refresh();
     });
     return () => {
       unsubProfiles();
@@ -502,6 +503,8 @@ export default function FriendsChatPanel({
       return;
     }
     let cancelled = false;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastFullLoadAt = 0;
     async function load(showBusy: boolean) {
       const clients = getAppwrite();
       if (!clients || !selectedPeer) return;
@@ -515,6 +518,7 @@ export default function FriendsChatPanel({
           userId,
           selectedPeer.id,
         );
+        lastFullLoadAt = Date.now();
         if (!cancelled) setMessages(list);
       } catch (err) {
         if (!cancelled && showBusy) {
@@ -526,12 +530,22 @@ export default function FriendsChatPanel({
     void load(true);
     const clients = getAppwrite();
     const unsub = clients
-      ? subscribeMessages(clients, () => {
-          void load(false);
+      ? subscribeMessages(clients, (event) => {
+          // Poll fallback: skip if we loaded recently.
+          if (isRealtimePollFallback(event) && Date.now() - lastFullLoadAt < 20_000) {
+            return;
+          }
+          // Debounce Realtime bursts — every message used to re-list 2×50 docs.
+          if (debounceTimer != null) clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            void load(false);
+          }, 600);
         })
       : () => undefined;
     return () => {
       cancelled = true;
+      if (debounceTimer != null) clearTimeout(debounceTimer);
       unsub();
     };
   }, [selectedPeer, userId]);

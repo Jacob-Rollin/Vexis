@@ -33,6 +33,7 @@ import {
   getSession,
   isVexisFounder,
   listFriends,
+  listFriendsForProfile,
   listMedalsCatalog,
   listUserGameShelf,
   listUserMedals,
@@ -524,7 +525,8 @@ export default function ProfileView({
           void refreshMedals(found.id);
           try {
             const [fr, shelf] = await Promise.all([
-              listFriends(aw, found.id).catch(() => [] as FriendRow[]),
+              // Peer graph uses per-userId cache — never thrash the viewer's slot.
+              listFriendsForProfile(aw, found.id).catch(() => [] as FriendRow[]),
               listUserGameShelf(aw, found.id, 24).catch(
                 () => [] as UserGameShelfItem[],
               ),

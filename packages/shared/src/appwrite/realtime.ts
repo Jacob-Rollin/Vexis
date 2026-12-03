@@ -135,6 +135,23 @@ export function subscribeSocialInbox(
   );
 }
 
+/**
+ * Party invites (+ optional friendships) only — Multiplayer hub must not
+ * re-list lobbies on every DM Realtime event.
+ */
+export function subscribeSessionInvites(
+  clients: AppwriteClients,
+  onEvent: (event: CollectionEvent) => void,
+  opts?: SubscribeCollectionsOptions,
+): RealtimeUnsubscribe {
+  return subscribeCollections(
+    clients,
+    [APPWRITE_COLLECTIONS.session_invites, APPWRITE_COLLECTIONS.friendships],
+    onEvent,
+    opts,
+  );
+}
+
 /** Friend presence / profile chrome updates. */
 export function subscribeProfiles(
   clients: AppwriteClients,

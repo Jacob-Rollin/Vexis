@@ -10,7 +10,7 @@ import {
   listActiveGameSessions,
   listPendingSessionInvites,
   listProfilesByIds,
-  subscribeSocialInbox,
+  subscribeSessionInvites,
   type AuthSession,
   type GameSession,
   type JoinMethod,
@@ -109,9 +109,20 @@ export default function MultiplayerHubView() {
         setSession(auth);
         await refresh(clients, auth);
         if (!cancelled) setLoadState("ready");
-        unsub = subscribeSocialInbox(clients, () => {
-          void refresh(clients, auth);
+        // Invites/friendships only — DMs must not re-list ≤100 game_sessions.
+        let hubDebounce: ReturnType<typeof setTimeout> | null = null;
+        unsub = subscribeSessionInvites(clients, () => {
+          if (hubDebounce != null) clearTimeout(hubDebounce);
+          hubDebounce = setTimeout(() => {
+            hubDebounce = null;
+            void refresh(clients, auth);
+          }, 5000);
         });
+        const prevUnsub = unsub;
+        unsub = () => {
+          if (hubDebounce != null) clearTimeout(hubDebounce);
+          prevUnsub();
+        };
       } catch {
         if (!cancelled) {
           setRows([]);

@@ -70,6 +70,7 @@ export {
   listVxLeaderboard,
   listActiveGameSessions,
   listFriends,
+  listFriendsForProfile,
   sendFriendRequest,
   respondToFriendRequest,
   cancelFriendRequest,
@@ -414,6 +415,7 @@ export {
   subscribeCollections,
   subscribeMessages,
   subscribeSocialInbox,
+  subscribeSessionInvites,
   subscribeProfiles,
   isRealtimePollFallback,
 } from "./appwrite/realtime";
