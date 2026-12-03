@@ -114,6 +114,8 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /cheevos_username = "Billy"/);
     assert.match(body, /cheevos_token = "tok\\"en"/);
     assert.match(body, /cheevos_hardcore_mode_enable = "true"/);
+    assert.match(body, /cheevos_start_active = "false"/);
+    assert.match(body, /cheevos_visibility_summary = "2"/);
   });
 
   it("omits cheevos_* when credentials are absent", () => {

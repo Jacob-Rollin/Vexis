@@ -29,7 +29,7 @@ cheevos_hardcore_mode_enable = "true"
 });
 
 describe("buildCheevosAppendFragment", () => {
-  it("emits session cheevos keys", () => {
+  it("emits session cheevos keys without encore / launch summary", () => {
     const frag = buildCheevosAppendFragment({
       username: "Billy",
       token: "t1",
@@ -39,6 +39,11 @@ describe("buildCheevosAppendFragment", () => {
     assert.match(frag, /cheevos_username = "Billy"/);
     assert.match(frag, /cheevos_token = "t1"/);
     assert.match(frag, /cheevos_hardcore_mode_enable = "true"/);
+    // Encore would flash "all achievements activated" and stall launch.
+    assert.match(frag, /cheevos_start_active = "false"/);
+    // RCHEEVOS_SUMMARY_OFF — no startup placard.
+    assert.match(frag, /cheevos_visibility_summary = "2"/);
+    assert.match(frag, /cheevos_visibility_unlock = "true"/);
   });
 });
 

@@ -51,8 +51,14 @@ cheevos_enable = "true"
 cheevos_username = "${u}"
 cheevos_token = "${t}"
 cheevos_hardcore_mode_enable = "${hardcore}"
-cheevos_start_active = "true"
+# Encore ("start active") shows "all achievements activated" and can stall
+# launch — keep normal hardcore progress, not Play-Again mode.
+cheevos_start_active = "false"
+# Startup Summary OFF (0=all games, 1=has cheevos, 2=off) — uninterrupted play.
+cheevos_visibility_summary = "2"
 cheevos_richpresence_enable = "true"
+# Unlock toasts during play are fine; launch placard is suppressed above.
+cheevos_visibility_unlock = "true"
 `;
 }
 
