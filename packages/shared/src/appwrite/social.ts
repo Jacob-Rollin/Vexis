@@ -893,9 +893,10 @@ async function fetchFriendsUncached(
 }
 
 /**
- * Accepted + pending friendships for the current Auth user, with peer profiles.
- * Shares a 60s in-memory TTL + in-flight promise across rail / chat / bell /
- * overlay so remounts and stacked callers do not multiply DatabasesReads.
+ * Accepted + pending friendships for a user, with peer profiles.
+ * Shares a 60s in-memory TTL + in-flight promise **per userId** across rail /
+ * chat / bell / overlay / profile pages so remounts and peer profile views do
+ * not thrash each other (multi-key cache).
  */
 export async function listFriends(
   clients: AppwriteClients,
@@ -917,6 +918,17 @@ export async function listFriends(
     });
   setFriendsInflight(userId, request);
   return request;
+}
+
+/**
+ * Peer / public profile friends list — same fetch as listFriends but never
+ * force-refreshes; use when viewing another player's graph so soft TTL applies.
+ */
+export async function listFriendsForProfile(
+  clients: AppwriteClients,
+  profileUserId: string,
+): Promise<FriendRow[]> {
+  return listFriends(clients, profileUserId, { force: false });
 }
 
 /** Existing friendship between two users (either direction), if any. */
@@ -1888,17 +1900,33 @@ export async function listUserGames(
   }
 }
 
+const SHELF_TTL_MS = 90_000;
+const shelfMem = new Map<
+  string,
+  { at: number; limit: number; data: UserGameShelfItem[]; inflight?: Promise<UserGameShelfItem[]> }
+>();
+
 /**
  * Favorites first (most recently updated), then recent plays by `last_played_at`.
  * Joins `games_library` when present; otherwise uses denormalized title/cover
- * scraped on desktop (local-only ROMs).
+ * scraped on desktop (local-only ROMs). 90s memory TTL per user+limit cuts
+ * remount / peer-profile spam against user_games + games_library.
  */
 export async function listUserGameShelf(
   clients: AppwriteClients,
   userId: string,
   limit = 24,
 ): Promise<UserGameShelfItem[]> {
-  const rows = await listUserGames(clients, userId, 100);
+  const key = `${userId}:${limit}`;
+  const hit = shelfMem.get(key);
+  if (hit && !hit.inflight && Date.now() - hit.at < SHELF_TTL_MS) {
+    return hit.data;
+  }
+  if (hit?.inflight) return hit.inflight;
+
+  const request = (async (): Promise<UserGameShelfItem[]> => {
+  // Cap underlying user_games list to shelf need (was always 100).
+  const rows = await listUserGames(clients, userId, Math.min(100, Math.max(limit * 3, limit)));
   if (rows.length === 0) return [];
 
   const favorites = rows
@@ -1945,4 +1973,27 @@ export async function listUserGameShelf(
     });
   }
   return shelf;
+  })();
+
+  shelfMem.set(key, {
+    at: hit?.at ?? 0,
+    limit,
+    data: hit?.data ?? [],
+    inflight: request,
+  });
+  try {
+    const data = await request;
+    shelfMem.set(key, { at: Date.now(), limit, data });
+    return data;
+  } catch (err) {
+    const cur = shelfMem.get(key);
+    if (cur?.inflight === request) {
+      if (cur.data.length) {
+        shelfMem.set(key, { at: cur.at, limit, data: cur.data });
+      } else {
+        shelfMem.delete(key);
+      }
+    }
+    throw err;
+  }
 }

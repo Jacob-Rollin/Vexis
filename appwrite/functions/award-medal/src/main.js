@@ -40,6 +40,44 @@ function tierForRaPoints(points) {
 /** @type {{ at: number, map: Map<string, any>, nonApexSystemCount: number } | null} */
 let catalogWarm = null;
 
+/**
+ * Warm-container memo for alreadyHad awardKeys. Old desktop builds without the
+ * client session gate can still fire thousands of Function executions for the
+ * same owned medals; after the first findExisting hit, repeats cost 0 DB reads
+ * until the container recycles or the TTL expires.
+ */
+/** @type {Map<string, number>} */
+const alreadyHadWarm = new Map();
+const ALREADY_HAD_WARM_TTL_MS = 10 * 60 * 1000;
+
+function rememberAlreadyHad(awardKey) {
+  alreadyHadWarm.set(String(awardKey), Date.now());
+  // Bound memory — drop oldest half when large.
+  if (alreadyHadWarm.size > 2000) {
+    const cutoff = Date.now() - ALREADY_HAD_WARM_TTL_MS;
+    for (const [k, at] of alreadyHadWarm) {
+      if (at < cutoff) alreadyHadWarm.delete(k);
+    }
+    if (alreadyHadWarm.size > 2000) {
+      let i = 0;
+      for (const k of alreadyHadWarm.keys()) {
+        alreadyHadWarm.delete(k);
+        if (++i > 1000) break;
+      }
+    }
+  }
+}
+
+function wasAlreadyHadRecently(awardKey) {
+  const at = alreadyHadWarm.get(String(awardKey));
+  if (at == null) return false;
+  if (Date.now() - at > ALREADY_HAD_WARM_TTL_MS) {
+    alreadyHadWarm.delete(String(awardKey));
+    return false;
+  }
+  return true;
+}
+
 function isBountyMedal(medalId) {
   return String(medalId || "").startsWith("bounty-");
 }
@@ -402,6 +440,19 @@ async function awardOne(databases, userId, medalId, opts = {}) {
 
   const awardKey = sanitizeAwardKey(awardKeyOpt, userId, medalId);
 
+  // Repeat alreadyHad in this warm container → 0 Appwrite reads (no catalog
+  // get, no user_medals list, no profile get). Clients ignore profile here.
+  if (wasAlreadyHadRecently(awardKey)) {
+    const cached = catalogMap.get(medalId) ?? null;
+    return {
+      awarded: false,
+      alreadyHad: true,
+      medal: cached ?? { $id: medalId },
+      userMedal: null,
+      profile: null,
+    };
+  }
+
   let catalog = catalogMap.get(medalId) ?? null;
   if (!catalog) {
     catalog = await loadCatalog(databases, medalId);
@@ -419,16 +470,15 @@ async function awardOne(databases, userId, medalId, opts = {}) {
   const existing = await findExisting(databases, userId, medalId, awardKey);
 
   if (existing) {
-    // alreadyHad hot path — do NOT list all user_medals or recalculate VX.
-    // Ambient client detectors used to call awardMedal thousands of times for
-    // owned medals; each full list was the Free-tier DatabasesReads spike.
-    const profile = await loadProfile(databases, userId);
+    // alreadyHad hot path — do NOT list all user_medals, recalculate VX, or
+    // loadProfile (each stormed execution was ~1 profiles GET in Usage).
+    rememberAlreadyHad(awardKey);
     return {
       awarded: false,
       alreadyHad: true,
       medal: catalog,
       userMedal: existing,
-      profile,
+      profile: null,
     };
   }
 
@@ -469,13 +519,13 @@ async function awardOne(databases, userId, medalId, opts = {}) {
       // Race or unique (user_id, medal_id) still present — treat as alreadyHad.
       const raced = await findExisting(databases, userId, medalId, awardKey);
       if (raced) {
-        const profile = await loadProfile(databases, userId);
+        rememberAlreadyHad(awardKey);
         return {
           awarded: false,
           alreadyHad: true,
           medal: catalog,
           userMedal: raced,
-          profile,
+          profile: null,
         };
       }
       throw err;

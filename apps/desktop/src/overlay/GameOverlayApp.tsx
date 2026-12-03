@@ -12,6 +12,7 @@ import {
   detectPadFamily,
   formatSocialError,
   getSession,
+  friendsCacheFresh,
   isRealtimePollFallback,
   listDirectMessages,
   listFriends,
@@ -376,9 +377,10 @@ export default function GameOverlayApp() {
     }
     const clients = getAppwrite();
     if (!clients || !session) return;
+    let dmDebounce: ReturnType<typeof setTimeout> | null = null;
     const unsubProfiles = subscribeProfiles(clients, (event) => {
       if (isRealtimePollFallback(event)) {
-        void loadFriends();
+        if (!friendsCacheFresh(session.user.$id)) void loadFriends();
         return;
       }
       const patched = patchFriendsCacheFromProfileDoc(event.payload);
@@ -386,24 +388,37 @@ export default function GameOverlayApp() {
         setFriends(mapAcceptedFriends(patched));
         return;
       }
-      void loadFriends();
+      if (!friendsCacheFresh(session.user.$id)) void loadFriends();
     });
     const unsubMessages =
       view === "friends" || view === "friend-dm"
-        ? subscribeMessages(clients, () => {
-            void loadInbox();
+        ? subscribeMessages(clients, (event) => {
+            if (
+              isRealtimePollFallback(event) &&
+              view === "friend-dm"
+            ) {
+              // Slow poll while a thread is open — skip full DM re-list.
+              return;
+            }
+            if (view === "friends") void loadInbox();
             if (view === "friend-dm" && dmPeer) {
-              void listDirectMessages(
-                clients,
-                session.user.$id,
-                dmPeer.userId,
-              )
-                .then((msgs) => applyDmMessages(msgs))
-                .catch(() => undefined);
+              // Debounce Realtime bursts; keep #193 applyDmMessages scroll stick.
+              if (dmDebounce != null) clearTimeout(dmDebounce);
+              dmDebounce = setTimeout(() => {
+                dmDebounce = null;
+                void listDirectMessages(
+                  clients,
+                  session.user.$id,
+                  dmPeer.userId,
+                )
+                  .then((msgs) => applyDmMessages(msgs))
+                  .catch(() => undefined);
+              }, 600);
             }
           })
         : null;
     return () => {
+      if (dmDebounce != null) clearTimeout(dmDebounce);
       unsubProfiles();
       unsubMessages?.();
     };

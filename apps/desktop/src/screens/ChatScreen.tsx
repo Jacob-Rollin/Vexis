@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   AVATAR_SILHOUETTE_SRC,
   formatSocialError,
+  isRealtimePollFallback,
   listDirectMessages,
   listFriends,
   sendDirectMessage,
@@ -92,15 +93,32 @@ export default function ChatScreen({
       }
     }
 
-    void loadThread(true);
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastFullLoadAt = 0;
+    const loadTracked = async (showBusy: boolean) => {
+      await loadThread(showBusy);
+      lastFullLoadAt = Date.now();
+    };
+    void loadTracked(true);
     const clients = getAppwrite();
     const unsub = clients
-      ? subscribeMessages(clients, () => {
-          void loadThread(false);
+      ? subscribeMessages(clients, (event) => {
+          if (
+            isRealtimePollFallback(event) &&
+            Date.now() - lastFullLoadAt < 20_000
+          ) {
+            return;
+          }
+          if (debounceTimer != null) clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            void loadTracked(false);
+          }, 600);
         })
       : () => undefined;
     return () => {
       cancelled = true;
+      if (debounceTimer != null) clearTimeout(debounceTimer);
       unsub();
     };
   }, [peerId, userId]);

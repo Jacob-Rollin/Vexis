@@ -5,6 +5,7 @@ import {
   patchFriendsCacheFromProfileDoc,
   setFriendsCache,
   getCachedFriends,
+  friendsCacheFresh,
   type FriendRow,
 } from "./friendsStore.ts";
 
@@ -83,5 +84,16 @@ describe("friendsStore patch", () => {
       } as never),
       null,
     );
+  });
+
+  it("keeps viewer graph when a peer profile graph is cached", () => {
+    setFriendsCache("me", [row("friend-1", "online")]);
+    setFriendsCache("peer-user", [row("other", "offline")]);
+    assert.equal(getCachedFriends("me")?.[0]?.peerUserId, "friend-1");
+    assert.equal(getCachedFriends("peer-user")?.[0]?.peerUserId, "other");
+    assert.equal(friendsCacheFresh("me"), true);
+    invalidateFriendsCache("peer-user");
+    assert.equal(getCachedFriends("me")?.[0]?.peerUserId, "friend-1");
+    assert.equal(getCachedFriends("peer-user"), null);
   });
 });

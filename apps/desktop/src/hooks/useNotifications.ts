@@ -6,6 +6,7 @@ import {
   listProfilesByIds,
   subscribeSocialInbox,
   type AuthSession,
+  type CollectionEvent,
   type FriendRow,
   type Profile,
 } from "@retro-gaming/shared";
@@ -267,12 +268,14 @@ export function useNotifications({ session, enabled = true }: Options) {
     setUnread(countBellUnread(next, userId));
   }, [enqueueChatToasts, userId]);
 
+  const lastFocusRefreshAt = useRef(0);
+
   useEffect(() => {
     if (!enabled) return;
     void refresh();
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const scheduleRefresh = (delayMs = 400) => {
-      // Burst chat/invite Realtime → one listFriends/inbox pass (cache helps too).
+    // Default 2.5s coalesce — Free-tier DatabasesReads emergency cut.
+    const scheduleRefresh = (delayMs = 2500) => {
       if (debounceTimer != null) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         debounceTimer = null;
@@ -281,7 +284,7 @@ export function useNotifications({ session, enabled = true }: Options) {
     };
     const clients = getAppwrite();
     const unsub = clients
-      ? subscribeSocialInbox(clients, (event) => {
+      ? subscribeSocialInbox(clients, (event: CollectionEvent) => {
           const payload = event.payload as {
             $id?: string;
             receiver_id?: string | null;
@@ -290,8 +293,7 @@ export function useNotifications({ session, enabled = true }: Options) {
             session_invite_id?: string | null;
             $createdAt?: string;
           } | null;
-          // Snappy path for inbound DMs — keep badge live without waiting on
-          // the slower friends+inbox coalesce when the payload is already here.
+          // Snappy inbound DM toast/badge without a full friends+inbox rebuild.
           if (
             payload &&
             payload.receiver_id === userId &&
@@ -318,17 +320,31 @@ export function useNotifications({ session, enabled = true }: Options) {
                 const first = toastQueueRef.current.shift() ?? null;
                 setChatToast(first);
               }
-              // Optimistic unread bump — full refresh reconciles names/count.
               setUnread((prev) => prev + 1);
-              scheduleRefresh(250);
-              return;
             }
           }
-          scheduleRefresh(400);
+          // Pure DM traffic: Friends chat owns the thread — skip full rebuild.
+          const events = event.events ?? [];
+          const onlyMessages =
+            events.length > 0 &&
+            events.every(
+              (e) => e.includes("messages") || e === "vexis.poll",
+            ) &&
+            !events.some(
+              (e) =>
+                e.includes("friendships") || e.includes("session_invites"),
+            );
+          if (onlyMessages && !events.includes("vexis.poll")) return;
+          scheduleRefresh();
         })
       : () => undefined;
-    const onFocus = () => void refresh();
-    const onLocal = () => scheduleRefresh(400);
+    const onFocus = () => {
+      // Focus spam was undebounced inbox+invites every alt-tab.
+      if (Date.now() - lastFocusRefreshAt.current < 60_000) return;
+      lastFocusRefreshAt.current = Date.now();
+      void refresh();
+    };
+    const onLocal = () => scheduleRefresh();
     window.addEventListener("focus", onFocus);
     window.addEventListener("vexis:notifications", onLocal);
     return () => {

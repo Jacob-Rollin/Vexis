@@ -174,9 +174,9 @@ export function useMedalUnlock(
   const refresh = useCallback(async () => {
     if (!clients || !userId) return;
     try {
-      const progress = await ensureProgressLoaded(clients, userId, {
-        force: true,
-      });
+      // Soft refresh — force:true wiped TTL and re-listed user_medals during
+      // ambient storms. Callers that need a hard reload can pass force later.
+      const progress = await ensureProgressLoaded(clients, userId);
       if (progress) {
         setCatalog(progress.catalog.length ? progress.catalog : [...SYSTEM_MEDALS_SEED]);
         unlockedRef.current = new Set(progress.unlockedIds);
