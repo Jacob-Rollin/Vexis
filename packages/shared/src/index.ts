@@ -391,6 +391,26 @@ export {
 } from "./medals/catalogSnapshot";
 
 export {
+  fetchMedalUnlockCounts,
+  medalUnlockCountsSnapshotUrl,
+  clearMedalUnlockCountsCache,
+} from "./medals/unlockCountsSnapshot";
+
+export {
+  fetchProfileCardsByIds,
+  fetchProfileCardByUsername,
+  fetchProfileCardsSearch,
+  clearProfileCardSnapshotCache,
+} from "./appwrite/profileCardSnapshot";
+
+export {
+  fetchGamesLibraryByIds,
+  fetchGamesLibrarySearch,
+  fetchGamesLibraryList,
+  clearGamesLibrarySnapshotCache,
+} from "./appwrite/gamesLibrarySnapshot";
+
+export {
   localUnlockedStorageKey,
   readLocalUnlockedMedals,
   persistLocalUnlockedMedal,

@@ -1,13 +1,13 @@
 /**
- * Vexis Worker — static assets + /api/game-metadata + /api/leaderboard
- * + /api/medals-catalog.
+ * Vexis Worker — static assets + /api/game-metadata + D1 snapshots
+ * (leaderboard, medals-catalog, profile-cards, medal-unlock-counts,
+ * games-library).
  *
  * Secrets (dashboard / `wrangler secret put`, never Build env):
  *   RA_USERNAME, RA_API_KEY, STEAMGRIDDB_API_KEY, APPWRITE_API_KEY
  *
  * Assets binding: ASSETS (required once `main` is set).
- * Optional: METADATA_CACHE KV; D1 binding `vexis-db` for leaderboard +
- * medals_catalog snapshots.
+ * Optional: METADATA_CACHE KV; D1 binding `vexis-db` for snapshots.
  */
 
 import {
@@ -32,6 +32,21 @@ import {
   buildMedalsCatalogResponse,
   syncMedalsCatalogSnapshot,
 } from "./medalsCatalog";
+import {
+  authorizeProfileCardsSync,
+  buildProfileCardsResponse,
+  syncProfileCardsSnapshot,
+} from "./profileCards";
+import {
+  authorizeMedalUnlockCountsSync,
+  buildMedalUnlockCountsResponse,
+  syncMedalUnlockCountsSnapshot,
+} from "./medalUnlockCounts";
+import {
+  authorizeGamesLibrarySync,
+  buildGamesLibraryResponse,
+  syncGamesLibrarySnapshot,
+} from "./gamesLibrary";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -1181,6 +1196,163 @@ async function handleMedalsCatalogSync(
   });
 }
 
+async function handleProfileCardsGet(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "GET, OPTIONS",
+    });
+  }
+  const { status, body } = await buildProfileCardsResponse(
+    env,
+    new URL(request.url),
+  );
+  return jsonResponse(body, status, origin, {
+    "Cache-Control":
+      status === 200 ? "public, max-age=60" : "no-store",
+  });
+}
+
+async function handleProfileCardsSync(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "POST, OPTIONS",
+    });
+  }
+  if (!authorizeProfileCardsSync(request, env)) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, origin, {
+      "Cache-Control": "no-store",
+    });
+  }
+  const result = await syncProfileCardsSnapshot(env);
+  return jsonResponse(result, result.ok ? 200 : 503, origin, {
+    "Cache-Control": "no-store",
+  });
+}
+
+async function handleMedalUnlockCountsGet(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "GET, OPTIONS",
+    });
+  }
+  const { status, body } = await buildMedalUnlockCountsResponse(env);
+  return jsonResponse(body, status, origin, {
+    "Cache-Control":
+      status === 200 ? "public, max-age=120" : "no-store",
+  });
+}
+
+async function handleMedalUnlockCountsSync(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "POST, OPTIONS",
+    });
+  }
+  if (!authorizeMedalUnlockCountsSync(request, env)) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, origin, {
+      "Cache-Control": "no-store",
+    });
+  }
+  const result = await syncMedalUnlockCountsSnapshot(env);
+  return jsonResponse(result, result.ok ? 200 : 503, origin, {
+    "Cache-Control": "no-store",
+  });
+}
+
+async function handleGamesLibraryGet(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "GET, OPTIONS",
+    });
+  }
+  const { status, body } = await buildGamesLibraryResponse(
+    env,
+    new URL(request.url),
+  );
+  return jsonResponse(body, status, origin, {
+    "Cache-Control":
+      status === 200 ? "public, max-age=120" : "no-store",
+  });
+}
+
+async function handleGamesLibrarySync(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "POST, OPTIONS",
+    });
+  }
+  if (!authorizeGamesLibrarySync(request, env)) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, origin, {
+      "Cache-Control": "no-store",
+    });
+  }
+  const result = await syncGamesLibrarySnapshot(env);
+  return jsonResponse(result, result.ok ? 200 : 503, origin, {
+    "Cache-Control": "no-store",
+  });
+}
+
+function logCron(
+  label: string,
+  result: { ok: boolean; count: number; error?: string; syncedAt?: string },
+): void {
+  if (!result.ok) {
+    console.warn(`[${label}] cron sync skipped/failed:`, result.error ?? "unknown");
+  } else {
+    console.log(
+      `[${label}] cron synced ${result.count} rows at ${result.syncedAt}`,
+    );
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -1208,6 +1380,30 @@ export default {
 
     if (apiPath === "/api/medals-catalog/sync") {
       return handleMedalsCatalogSync(request, env);
+    }
+
+    if (apiPath === "/api/profile-cards") {
+      return handleProfileCardsGet(request, env);
+    }
+
+    if (apiPath === "/api/profile-cards/sync") {
+      return handleProfileCardsSync(request, env);
+    }
+
+    if (apiPath === "/api/medal-unlock-counts") {
+      return handleMedalUnlockCountsGet(request, env);
+    }
+
+    if (apiPath === "/api/medal-unlock-counts/sync") {
+      return handleMedalUnlockCountsSync(request, env);
+    }
+
+    if (apiPath === "/api/games-library") {
+      return handleGamesLibraryGet(request, env);
+    }
+
+    if (apiPath === "/api/games-library/sync") {
+      return handleGamesLibrarySync(request, env);
     }
 
     if (
@@ -1251,30 +1447,19 @@ export default {
   ): Promise<void> {
     ctx.waitUntil(
       Promise.all([
-        syncLeaderboardSnapshot(env).then((result) => {
-          if (!result.ok) {
-            console.warn(
-              "[leaderboard] cron sync skipped/failed:",
-              result.error ?? "unknown",
-            );
-          } else {
-            console.log(
-              `[leaderboard] cron synced ${result.count} rows at ${result.syncedAt}`,
-            );
-          }
-        }),
-        syncMedalsCatalogSnapshot(env).then((result) => {
-          if (!result.ok) {
-            console.warn(
-              "[medals-catalog] cron sync skipped/failed:",
-              result.error ?? "unknown",
-            );
-          } else {
-            console.log(
-              `[medals-catalog] cron synced ${result.count} rows at ${result.syncedAt}`,
-            );
-          }
-        }),
+        syncLeaderboardSnapshot(env).then((r) => logCron("leaderboard", r)),
+        syncMedalsCatalogSnapshot(env).then((r) =>
+          logCron("medals-catalog", r),
+        ),
+        syncProfileCardsSnapshot(env).then((r) =>
+          logCron("profile-cards", r),
+        ),
+        syncMedalUnlockCountsSnapshot(env).then((r) =>
+          logCron("medal-unlock-counts", r),
+        ),
+        syncGamesLibrarySnapshot(env).then((r) =>
+          logCron("games-library", r),
+        ),
       ]),
     );
   },

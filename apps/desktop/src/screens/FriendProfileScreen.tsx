@@ -7,6 +7,7 @@ import {
   VexisAvatar,
   computeSyncLevel,
   displayConsoleSystem,
+  fetchMedalUnlockCounts,
   formatSocialError,
   gameDisplayTitle,
   getProgressSnapshot,
@@ -168,6 +169,9 @@ export default function FriendProfileScreen({
   const [viewerProfile, setViewerProfile] = useState<Profile | null>(null);
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
+  const [unlockCounts, setUnlockCounts] = useState<Map<string, number>>(
+    () => new Map(),
+  );
   const [viewerUnlockedIds, setViewerUnlockedIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -306,6 +310,20 @@ export default function FriendProfileScreen({
       cancelled = true;
     };
   }, [peerUserId, viewerUserId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMedalUnlockCounts()
+      .then((map) => {
+        if (!cancelled) setUnlockCounts(map);
+      })
+      .catch(() => {
+        /* cold D1 */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const display =
     profile?.display_name ||
@@ -704,6 +722,7 @@ export default function FriendProfileScreen({
           <MedalsShowcase
             catalog={catalog}
             unlockedIds={unlockedIds}
+            unlockCountsByMedalId={unlockCounts}
             alsoOwnedIds={viewerUnlockedIds}
             initialFilter="unlocked"
             imageByMedalId={medalImageById}

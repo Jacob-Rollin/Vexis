@@ -25,6 +25,11 @@ export type MedalsShowcaseProps = {
   imageByMedalId?: ReadonlyMap<string, string> | Record<string, string>;
   /** Game cover fallback by medal id when badge art is missing. */
   coverByMedalId?: ReadonlyMap<string, string> | Record<string, string>;
+  /**
+   * Optional public unlock counts from D1 (`medal_id → count`).
+   * Rarity chrome only — never replaces personal ownership.
+   */
+  unlockCountsByMedalId?: ReadonlyMap<string, number> | Record<string, number>;
 };
 
 function lookupArt(
@@ -39,6 +44,21 @@ function lookupArt(
     v = (map as Record<string, string>)[id];
   }
   return typeof v === "string" && v.trim() ? v : null;
+}
+
+function lookupCount(
+  map: ReadonlyMap<string, number> | Record<string, number> | undefined,
+  id: string,
+): number | null {
+  if (!map) return null;
+  let v: number | undefined;
+  if ("get" in map && typeof map.get === "function") {
+    v = map.get(id);
+  } else {
+    v = (map as Record<string, number>)[id];
+  }
+  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return null;
+  return Math.floor(v);
 }
 
 const FILTERS: { id: MedalsFilter; label: string }[] = [
@@ -61,6 +81,7 @@ export function MedalsShowcase({
   alsoOwnedIds,
   imageByMedalId,
   coverByMedalId,
+  unlockCountsByMedalId,
 }: MedalsShowcaseProps) {
   const [filter, setFilter] = useState<MedalsFilter>(initialFilter);
 
@@ -151,6 +172,10 @@ export function MedalsShowcase({
                   <p className="medals-showcase-vx">
                     {medal.vx_value} VX · {medal.tier}
                     {owned ? " · Unlocked" : ""}
+                    {(() => {
+                      const n = lookupCount(unlockCountsByMedalId, medal.id);
+                      return n != null ? ` · ${n} unlocked` : "";
+                    })()}
                   </p>
                   {alsoOwned ? (
                     <p className="medals-showcase-also">You also own</p>
