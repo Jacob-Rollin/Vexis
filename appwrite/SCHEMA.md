@@ -84,6 +84,8 @@ See **[docs/appwrite-medals.md](../docs/appwrite-medals.md)** — Medals, VX, Sy
 
 `user_medals.award_key` (string 128, optional, unique) scopes idempotency for weekly bounty re-awards (`bountySlug:weekId` with user prefix applied server-side when omitted). Legacy unique `(user_id, medal_id)` is dropped by the retention migrate so the same catalog medal can award each week.
 
+**Document ACL:** showcase rows use `read("users")` (not owner-only) so friends can list peer unlocks. Heal: `node appwrite/heal-user-medals-doc-perms.mjs`.
+
 ### `friendships`
 
 | Attribute | Type | Required | Notes |

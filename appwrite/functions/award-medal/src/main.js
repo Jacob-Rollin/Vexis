@@ -414,7 +414,8 @@ async function writeUserTrophy(databases, userId, medalId, raTrophy) {
         unlocked_at: new Date().toISOString(),
         is_hardcore: raTrophy.hardcore !== false,
       },
-      [`read("user:${userId}")`],
+      // Showcase-readable: Friend Profile lists peer trophies for RA badge art.
+      [`read("users")`],
     );
   } catch {
     return null;
@@ -501,7 +502,9 @@ async function awardOne(databases, userId, medalId, opts = {}) {
       COL_USER_MEDALS,
       ID.unique(),
       payload,
-      [`read("user:${userId}")`],
+      // Showcase-readable: friends must list peer unlocks on Friend Profile.
+      // Owner-only read hid RA/system medals that game page still showed via RA API.
+      [`read("users")`],
     );
   } catch (err) {
     // Older Cloud without award_key — retry without it (bounty week re-awards need migrate).
@@ -513,7 +516,7 @@ async function awardOne(databases, userId, medalId, opts = {}) {
         COL_USER_MEDALS,
         ID.unique(),
         payload,
-        [`read("user:${userId}")`],
+        [`read("users")`],
       );
     } else if (/unique|already exists|conflict|duplicate/i.test(msg)) {
       // Race or unique (user_id, medal_id) still present — treat as alreadyHad.

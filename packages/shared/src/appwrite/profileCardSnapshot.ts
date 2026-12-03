@@ -6,6 +6,16 @@
 
 import type { Profile, ProfileStatus } from "../types";
 
+/** Keep http(s) only — peers cannot load vexis-art:// / file:// washes. */
+function publicSignatureCover(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const p = raw.trim();
+  if (!p) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(p) && !/^https?:/i.test(p)) return null;
+  if (!/^https?:\/\//i.test(p)) return null;
+  return p.slice(0, 2048);
+}
+
 const DEFAULT_WORKER_ORIGIN = "https://vexis.vexisos.workers.dev";
 
 export type ProfileCardSnapshotEntry = {
@@ -178,11 +188,7 @@ export function snapshotEntryToProfile(entry: ProfileCardSnapshotEntry): Profile
       entry.signature_game_title.trim()
         ? entry.signature_game_title.trim()
         : null,
-    signature_game_cover:
-      typeof entry.signature_game_cover === "string" &&
-      entry.signature_game_cover.trim()
-        ? entry.signature_game_cover.trim()
-        : null,
+    signature_game_cover: publicSignatureCover(entry.signature_game_cover),
   };
 }
 

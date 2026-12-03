@@ -186,11 +186,19 @@ export function mapAppwriteProfileCardDoc(
       doc.signature_game_title.trim()
         ? doc.signature_game_title.trim()
         : null,
-    signature_game_cover:
-      typeof doc.signature_game_cover === "string" &&
-      doc.signature_game_cover.trim()
-        ? doc.signature_game_cover.trim()
-        : null,
+    signature_game_cover: (() => {
+      const raw =
+        typeof doc.signature_game_cover === "string" &&
+        doc.signature_game_cover.trim()
+          ? doc.signature_game_cover.trim()
+          : null;
+      if (!raw) return null;
+      // Never snapshot local Electron schemes into D1 for peer headers.
+      if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^https?:/i.test(raw)) {
+        return null;
+      }
+      return raw.slice(0, 2048);
+    })(),
   };
 }
 
