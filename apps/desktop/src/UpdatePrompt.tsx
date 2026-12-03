@@ -30,6 +30,8 @@ export default function UpdatePrompt() {
   const [version, setVersion] = useState<string>("");
   const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string>("");
+  const [force, setForce] = useState(false);
+  const [dogfoodMin, setDogfoodMin] = useState<string>("0.2.43");
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -39,6 +41,8 @@ export default function UpdatePrompt() {
 
     const offAvailable = api.onAvailable((payload) => {
       setVersion(payload.version);
+      setForce(Boolean(payload.force));
+      if (payload.dogfoodMinVersion) setDogfoodMin(payload.dogfoodMinVersion);
       setPhase("available");
     });
     const offProgress = api.onProgress((payload) => {
@@ -47,6 +51,8 @@ export default function UpdatePrompt() {
     });
     const offDownloaded = api.onDownloaded((payload) => {
       setVersion(payload.version);
+      setForce(Boolean(payload.force));
+      if (payload.dogfoodMinVersion) setDogfoodMin(payload.dogfoodMinVersion);
       setPhase("ready");
     });
     const offError = api.onError((payload) => {
@@ -89,10 +95,12 @@ export default function UpdatePrompt() {
         (el, i) => el.getAttribute("data-console-focus") || `update-${i}`,
       ),
     );
-  }, [interactive, phase]);
+  }, [interactive, phase, force]);
 
   const onLater = async () => {
-    await window.retroConsole?.updater?.dismiss();
+    if (force) return;
+    const ok = await window.retroConsole?.updater?.dismiss();
+    if (ok === false) return;
     setPhase("hidden");
   };
 
@@ -104,6 +112,7 @@ export default function UpdatePrompt() {
       /* button onClick */
     },
     onBack: () => {
+      if (force) return;
       void onLater();
     },
   });
@@ -136,10 +145,13 @@ export default function UpdatePrompt() {
       {phase === "available" && (
         <>
           <p className="font-display text-sm font-semibold text-console-text">
-            Update available
+            {force ? "Required update" : "Update available"}
           </p>
           <p className="mt-1 text-sm text-console-muted">
             Vexis {version} is ready to download.
+            {force
+              ? ` Dogfood needs ≥${dogfoodMin} (Appwrite read cuts) — install now.`
+              : null}
           </p>
           <div className="mt-4 flex gap-2">
             <button
@@ -150,17 +162,21 @@ export default function UpdatePrompt() {
             >
               Update
             </button>
-            <button
-              type="button"
-              className="console-focusable rounded-[var(--console-radius-md)] border border-white/10 px-3 py-2 font-display text-sm text-console-muted"
-              data-console-focus="update-later"
-              onClick={() => void onLater()}
-            >
-              Later
-            </button>
+            {!force ? (
+              <button
+                type="button"
+                className="console-focusable rounded-[var(--console-radius-md)] border border-white/10 px-3 py-2 font-display text-sm text-console-muted"
+                data-console-focus="update-later"
+                onClick={() => void onLater()}
+              >
+                Later
+              </button>
+            ) : null}
           </div>
           <p className="mt-3 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
-            {hints.confirm} update · {hints.back} later
+            {force
+              ? `${hints.confirm} update · required`
+              : `${hints.confirm} update · ${hints.back} later`}
           </p>
         </>
       )}
@@ -183,10 +199,13 @@ export default function UpdatePrompt() {
       {phase === "ready" && (
         <>
           <p className="font-display text-sm font-semibold text-console-text">
-            Update ready
+            {force ? "Required update ready" : "Update ready"}
           </p>
           <p className="mt-1 text-sm text-console-muted">
             Restart to install Vexis {version}.
+            {force
+              ? ` Below ${dogfoodMin} keeps burning Appwrite reads.`
+              : null}
           </p>
           <div className="mt-4 flex gap-2">
             <button
@@ -197,17 +216,21 @@ export default function UpdatePrompt() {
             >
               Restart &amp; install
             </button>
-            <button
-              type="button"
-              className="console-focusable rounded-[var(--console-radius-md)] border border-white/10 px-3 py-2 font-display text-sm text-console-muted"
-              data-console-focus="update-later-ready"
-              onClick={() => void onLater()}
-            >
-              Later
-            </button>
+            {!force ? (
+              <button
+                type="button"
+                className="console-focusable rounded-[var(--console-radius-md)] border border-white/10 px-3 py-2 font-display text-sm text-console-muted"
+                data-console-focus="update-later-ready"
+                onClick={() => void onLater()}
+              >
+                Later
+              </button>
+            ) : null}
           </div>
           <p className="mt-3 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
-            {hints.confirm} restart · {hints.back} later
+            {force
+              ? `${hints.confirm} restart · required`
+              : `${hints.confirm} restart · ${hints.back} later`}
           </p>
         </>
       )}

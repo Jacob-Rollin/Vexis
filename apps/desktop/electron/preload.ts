@@ -3,6 +3,9 @@ import { contextBridge, ipcRenderer } from "electron";
 export type UpdateAvailablePayload = {
   version: string;
   releaseNotes: string | string[] | null;
+  /** Below dogfood floor — toast must not soft-dismiss. */
+  force?: boolean;
+  dogfoodMinVersion?: string;
 };
 
 export type UpdateProgressPayload = {
@@ -13,6 +16,8 @@ export type UpdateProgressPayload = {
 
 export type UpdateDownloadedPayload = {
   version: string;
+  force?: boolean;
+  dogfoodMinVersion?: string;
 };
 
 export type UpdateErrorPayload = {
@@ -21,6 +26,15 @@ export type UpdateErrorPayload = {
 
 export type UpdateNotAvailablePayload = {
   version: string;
+};
+
+export type UpdaterInfoPayload = {
+  version: string;
+  portable: boolean;
+  packaged: boolean;
+  dogfoodMinVersion: string;
+  channel: string;
+  forcePending: boolean;
 };
 
 export type DesktopSettings = {
@@ -582,5 +596,7 @@ contextBridge.exposeInMainWorld("retroConsole", {
     install: () => ipcRenderer.invoke("updater:install") as Promise<boolean>,
     dismiss: () => ipcRenderer.invoke("updater:dismiss") as Promise<boolean>,
     check: () => ipcRenderer.invoke("updater:check") as Promise<boolean>,
+    getInfo: () =>
+      ipcRenderer.invoke("updater:get-info") as Promise<UpdaterInfoPayload>,
   },
 });
