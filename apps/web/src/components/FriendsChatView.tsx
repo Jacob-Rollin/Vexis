@@ -291,6 +291,7 @@ export default function FriendsChatView() {
                             size="md"
                             status={presence.status}
                             showStatus
+                            frameId={row.peer?.avatar_frame}
                           />
                           <span className="friends-chat-peer-meta">
                             <span className="friends-chat-peer-name">

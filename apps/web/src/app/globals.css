@@ -376,19 +376,31 @@ body {
   background-position: center;
 }
 
+.profile-edit-frame-preview-web {
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem 0 0.35rem;
+}
+
 .profile-edit-frames-web {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
+  flex-wrap: nowrap;
+  gap: 0.55rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.35rem 0.15rem 0.55rem;
+  scrollbar-width: thin;
 }
 
 .profile-edit-frame-web {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
-  min-width: 8rem;
-  max-width: 12rem;
-  padding: 0.55rem 0.7rem;
+  align-items: flex-start;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+  min-width: 7.5rem;
+  max-width: 9.5rem;
+  padding: 0.55rem 0.65rem;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: #09090b;
@@ -397,14 +409,21 @@ body {
   cursor: pointer;
 }
 
+.profile-edit-frame-web .profile-edit-frame-swatch {
+  align-self: center;
+  margin-bottom: 0.15rem;
+}
+
 .profile-edit-frame-web strong {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
+  line-height: 1.2;
 }
 
 .profile-edit-frame-web span {
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   color: #94a3b8;
+  line-height: 1.3;
 }
 
 .profile-edit-frame-web.is-selected {
@@ -414,6 +433,12 @@ body {
 
 .profile-edit-frame-web.is-locked {
   opacity: 0.7;
+}
+
+.profile-squad-row,
+.profile-friend-row,
+.friends-chat-peer {
+  overflow: visible;
 }
 
 .web-weekly-bounties {
@@ -573,7 +598,7 @@ body {
   height: 1.75rem !important;
   min-width: 1.75rem !important;
   min-height: 1.75rem !important;
-  overflow: hidden;
+  overflow: visible;
 }
 .profile-pill-avatar .vexis-avatar-img {
   width: 100% !important;
@@ -1518,6 +1543,9 @@ body {
   position: relative;
   flex-shrink: 0;
   z-index: 2;
+  /* Room for frame rings + Xbox-style status outside the crop. */
+  overflow: visible;
+  padding: 0.2rem;
 }
 .profile-avatar.vexis-avatar,
 .vexis-avatar.profile-avatar {
@@ -1526,7 +1554,7 @@ body {
   min-width: 112px !important;
   min-height: 112px !important;
   aspect-ratio: 1 / 1;
-  overflow: hidden;
+  overflow: visible;
 }
 .profile-avatar .vexis-avatar-img {
   width: 100% !important;
@@ -2036,8 +2064,13 @@ body {
   border-radius: 14px;
   background: #121216;
   border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: visible;
 }
 .profile-activity-list,
+.profile-friends-list,
+.profile-squad-list {
+  overflow: visible;
+}
 .profile-squad-list {
   list-style: none;
   margin: 0.85rem 0 0;
@@ -2226,7 +2259,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   height: 2.5rem !important;
   min-width: 2.5rem !important;
   min-height: 2.5rem !important;
-  overflow: hidden;
+  overflow: visible;
 }
 .profile-friend-avatar .vexis-avatar-img {
   width: 100% !important;

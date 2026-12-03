@@ -8,8 +8,10 @@ import {
   getWeekId,
   getWeeklyBounties,
   hashWeekId,
+  isNightShiftHour,
 } from "./weeklyBounties.ts";
 import { bumpPlayStreak, calendarDayDiff } from "../profile/playStreak.ts";
+import { isNightOwlLocalHour } from "../time/localClock.ts";
 
 describe("getWeekId (Tuesday UTC)", () => {
   it("anchors to the Tuesday on or before the date", () => {
@@ -69,5 +71,14 @@ describe("play streak", () => {
     const gap = bumpPlayStreak(day2, "2025-12-04");
     assert.equal(gap.play_streak_days, 1);
     assert.equal(calendarDayDiff("2025-12-01", "2025-12-02"), 1);
+  });
+});
+
+describe("local night windows", () => {
+  it("Night Owl + Night Shift use local wall hours (not 8:30 PM)", () => {
+    assert.equal(isNightOwlLocalHour(20), false);
+    assert.equal(isNightShiftHour(20), false);
+    assert.equal(isNightOwlLocalHour(2), true);
+    assert.equal(isNightShiftHour(23), true);
   });
 });

@@ -1723,6 +1723,7 @@ export default function ProfileView({ username }: Props) {
                                 size="md"
                                 status={peer?.status}
                                 showStatus
+                                frameId={peer?.avatar_frame}
                                 className="profile-friend-avatar"
                               />
                               <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#F8FAFC]">
@@ -1962,6 +1963,7 @@ export default function ProfileView({ username }: Props) {
                                 size="md"
                                 status={peer?.status ?? "offline"}
                                 showStatus
+                                frameId={peer?.avatar_frame}
                                 className="profile-friend-avatar"
                               />
                               <span className="min-w-0 flex-1">
@@ -2032,6 +2034,7 @@ export default function ProfileView({ username }: Props) {
                                 size="md"
                                 status={peer?.status ?? "offline"}
                                 showStatus
+                                frameId={peer?.avatar_frame}
                                 className="profile-friend-avatar"
                               />
                               <span className="min-w-0 flex-1">
@@ -2113,6 +2116,7 @@ export default function ProfileView({ username }: Props) {
                               size="md"
                               status={peerPresence.status}
                               showStatus
+                              frameId={peer?.avatar_frame}
                               className="profile-friend-avatar"
                             />
                             <span className="min-w-0 flex-1">
@@ -2266,7 +2270,20 @@ export default function ProfileView({ username }: Props) {
               <legend className="profile-banner-picker-label">
                 Avatar frame
               </legend>
-              <div className="profile-edit-frames-web">
+              <p className="mb-1 text-xs text-[#94A3B8]">
+                Swipe to preview · tap to equip · Save applies.
+              </p>
+              <div className="profile-edit-frame-preview-web">
+                <VexisAvatar
+                  src={editAvatar ? resolveAvatarSrc(editAvatar.id) : avatarSrc}
+                  fallbackSrc={DEFAULT_POOL_AVATAR}
+                  name={editName || display}
+                  size={72}
+                  frameId={editFrame}
+                  glow={editFrame === "default"}
+                />
+              </div>
+              <div className="profile-edit-frames-web" role="listbox" aria-label="Avatar frames">
                 {AVATAR_FRAMES.map((frame) => {
                   const unlocked = avatarFrameUnlocked(
                     frame.id,
@@ -2278,13 +2295,29 @@ export default function ProfileView({ username }: Props) {
                     <button
                       key={frame.id}
                       type="button"
+                      role="option"
+                      aria-selected={selected}
                       className={`profile-edit-frame-web${selected ? " is-selected" : ""}${!unlocked ? " is-locked" : ""}`}
                       onClick={() => setEditFrame(frame.id)}
                     >
+                      <span className="profile-edit-frame-swatch" aria-hidden>
+                        <VexisAvatar
+                          src={
+                            editAvatar
+                              ? resolveAvatarSrc(editAvatar.id)
+                              : avatarSrc
+                          }
+                          fallbackSrc={DEFAULT_POOL_AVATAR}
+                          size={40}
+                          frameId={frame.id}
+                        />
+                      </span>
                       <strong>{frame.label}</strong>
                       <span>
                         {unlocked
-                          ? frame.description
+                          ? selected
+                            ? "Equipped"
+                            : frame.description
                           : avatarFrameUnlockLabel(frame)}
                       </span>
                     </button>

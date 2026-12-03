@@ -2,6 +2,9 @@
  * Weekly Bounties — 12-pool rotating selection.
  * Each Tuesday-UTC week picks exactly 1 Exploration + 1 Playtime + 1 Social.
  * Progress is local only; claim via awardMedal + awardKey = `${slug}:${weekId}`.
+ *
+ * Night Shift / weekend gates use Date#getHours / #getDay (client local wall
+ * clock) — never getUTCHours. Shared Night Owl helpers live in time/localClock.
  */
 
 export type BountyCategory = "exploration" | "playtime" | "social";
@@ -301,7 +304,7 @@ export function isPolygonSystem(consoleSystem: string): boolean {
   return POLYGON_SYSTEMS.has(consoleSystem.trim().toLowerCase());
 }
 
-/** Local hour in [22,23,0,1,2] counts as Night Shift. */
+/** Local hour in [22,23,0,1,2] counts as Night Shift (pass Date#getHours). */
 export function isNightShiftHour(hour: number): boolean {
   return hour >= 22 || hour <= 2;
 }
@@ -513,7 +516,7 @@ export function trackBountyGameLaunch(
     dirty = true;
   }
 
-  const day = now.getDay(); // local
+  const day = now.getDay(); // local weekday — never getUTCDay
   if ((day === 0 || day === 6) && !progress.playedWeekend) {
     progress.playedWeekend = true;
     dirty = true;

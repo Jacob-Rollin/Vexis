@@ -252,6 +252,13 @@ export {
 export type { PlayStreakState } from "./profile/playStreak";
 
 export {
+  localHour,
+  localWeekday,
+  isNightOwlLocalHour,
+  isNightShiftLocalHour,
+} from "./time/localClock";
+
+export {
   discriminatorFromId,
   formatFriendTag,
   formatGamertag,
