@@ -127,12 +127,13 @@ export function optimisticUnlockMedal(
 ): void {
   if (!medalId) return;
   if (!snap || snap.userId !== userId) {
+    // Never inherit another user's unlocks/catalog into this snapshot.
     snap = {
       userId,
-      profile: snap?.profile ?? null,
-      catalog: snap?.catalog ?? [],
-      userMedals: snap?.userMedals ?? [],
-      unlockedIds: new Set(snap?.unlockedIds ?? []),
+      profile: null,
+      catalog: [],
+      userMedals: [],
+      unlockedIds: new Set(),
       loadedAt: Date.now(),
       serverHydrated: false,
     };

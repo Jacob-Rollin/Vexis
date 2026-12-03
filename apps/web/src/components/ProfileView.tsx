@@ -33,6 +33,7 @@ import {
   getSession,
   isVexisFounder,
   listFriends,
+  listMedalsCatalog,
   listUserGameShelf,
   listUserMedals,
   normalizeAvatarFrame,
@@ -448,21 +449,25 @@ export default function ProfileView({
           }
         }
         const owned = await listUserMedals(clients, userId);
-        const progress = getProgressSnapshot();
-        setCatalog(
-          progress?.catalog?.length
-            ? progress.catalog
-            : medals.catalog.length
-              ? medals.catalog
-              : [],
+        const unlocked = new Set(owned.map((m) => m.medal_id));
+        // Never reuse the signed-in progress catalog for another profile —
+        // that leaks viewer RA game medals into Games.
+        const cat = await listMedalsCatalog(clients).catch(
+          () => [] as MedalCatalogEntry[],
         );
+        const scoped = cat.filter(
+          (m) =>
+            m?.id &&
+            (m.unlock_type === "system" || unlocked.has(m.id)),
+        );
+        setCatalog(scoped);
         setUserMedals(owned);
-        setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
+        setUnlockedIds(unlocked);
       } catch {
-        setCatalog(medals.catalog.length ? medals.catalog : []);
+        setCatalog([]);
       }
     },
-    [clients, medals.catalog, session?.user?.$id],
+    [clients, session?.user?.$id],
   );
 
   useEffect(() => {

@@ -1774,11 +1774,16 @@ export default function ConsoleShell({
     // (which is filtered out of targets and left the pad with nowhere to go).
     // Profile Edit / Avatar picker keep shell focusResetKey stable so
     // lastFocusId (Edit Profile / Change Avatar) restores after B close.
+    // Account menu: always prefer My profile on first open. Without a
+    // preferred id, focusResetKey "account-menu" can consume against stale
+    // pre-harvest targets, then the next harvest keeps the numeric
+    // activeIndex → account-status-toggle (Online) while AccountMenu's
+    // DOM focus still rings My profile (:focus-visible) — dual rings.
     initialFocusId:
       settingsOpen && settingsPaneFocus
         ? settingsPaneFocus.id
-        : menuOpen && accountMenuFocus
-          ? accountMenuFocus.id
+        : menuOpen
+          ? accountMenuFocus?.id ?? "account-profile"
           : guideMenuOpen
             ? `guide-menu-${activeGuideMenuId}`
             : friendsPageActive && friendsLeaveOff.focusId
@@ -2706,7 +2711,16 @@ export default function ConsoleShell({
               onClick={() => {
                 setMenuOpen((v) => {
                   const next = !v;
-                  if (!next) setAccountMenuFocus(null);
+                  // Seed pad land on My profile before harvest so
+                  // focusResetKey + initialFocusId agree on first open.
+                  if (next) {
+                    setAccountMenuFocus((prev) => ({
+                      id: "account-profile",
+                      nonce: (prev?.nonce ?? 0) + 1,
+                    }));
+                  } else {
+                    setAccountMenuFocus(null);
+                  }
                   playUiSfx(next ? "modalOpen" : "modalClose");
                   return next;
                 });

@@ -239,10 +239,16 @@ export default function FriendProfileScreen({
         const owned = ownedRaw.filter((m) => m.user_id === peerUserId);
         const peerTrophies = trophyRaw.filter((t) => t.user_id === peerUserId);
         const unlocked = new Set(owned.map((m) => m.medal_id));
-        // Synthesize RA stubs from peer trophies/unlocks — never Jacob's cache.
+        // System catalog + peer-owned game/RA rows only. Never import the
+        // full shared catalog (other users' upserted ra-* game medals leak
+        // into the Games filter even when unlock ids are peer-scoped).
         const byId = new Map<string, MedalCatalogEntry>();
         for (const m of cat) {
-          if (m?.id) byId.set(m.id, m);
+          if (!m?.id) continue;
+          const isSystem = m.unlock_type === "system";
+          const peerOwned = unlocked.has(m.id);
+          if (!isSystem && !peerOwned) continue;
+          byId.set(m.id, m);
         }
         for (const t of peerTrophies) {
           if (t.ra_achievement_id == null) continue;
