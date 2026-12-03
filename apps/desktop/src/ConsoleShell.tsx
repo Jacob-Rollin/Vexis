@@ -159,7 +159,7 @@ type NowPlaying = {
 
 type SettingsCategory =
   | "account"
-  | "display"
+  | "general"
   | "audio"
   | "emulator"
   | "library"

@@ -23,7 +23,7 @@ type Props = {
   hotkeyHint?: string;
   /** 0–1 UI volume (SFX + ambient). */
   uiVolume?: number;
-  /** Shared mute with boot / Display. */
+  /** Shared mute with boot / Audio settings. */
   uiMuted?: boolean;
   activeTab?: GuideTab;
   onTabChange?: (tab: GuideTab) => void;
