@@ -5,6 +5,8 @@ import {
   _stealerBurstTestState,
   dismissOsGuideStealersBurst,
   parseRegDword,
+  prewarmOsGuideStealers,
+  stopOsGuideStealersWorker,
 } from "./game-bar-suppress.ts";
 
 describe("parseRegDword", () => {
@@ -53,5 +55,15 @@ describe("dismissOsGuideStealersBurst coalesce", () => {
     assert.equal(second.generation, 1);
     assert.equal(second.pendingTimers, 2);
     assert.ok(second.lastAt > 0);
+  });
+});
+
+describe("prewarmOsGuideStealers", () => {
+  it("is safe to call on any platform", () => {
+    _resetGameBarSuppressForTests();
+    assert.doesNotThrow(() => {
+      prewarmOsGuideStealers();
+      stopOsGuideStealersWorker();
+    });
   });
 });

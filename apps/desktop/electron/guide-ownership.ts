@@ -29,6 +29,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import {
   applyOsGuideSuppressors,
   dismissOsGuideStealersBurst,
+  prewarmOsGuideStealers,
   restoreOsGuideSuppressors,
 } from "./game-bar-suppress";
 import { loadSettings } from "./settings";
@@ -396,8 +397,10 @@ export function attachGuideOwnership(options: {
   const xinput = startXInputChordPoller(onXInputChord);
 
   // Ownership on at attach → suppress Game Bar + Steam Guide immediately.
+  // Also warm the stealer dismiss worker so first in-game Guide is not cold.
   if (enabled) {
     void applyOsGuideSuppressors();
+    prewarmOsGuideStealers();
   }
 
   return {
@@ -405,6 +408,7 @@ export function attachGuideOwnership(options: {
       enabled = Boolean(value);
       if (enabled) {
         void applyOsGuideSuppressors();
+        prewarmOsGuideStealers();
       } else {
         void restoreOsGuideSuppressors();
       }

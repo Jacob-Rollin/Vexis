@@ -89,6 +89,8 @@ import {
   dismissOsGuideStealersBurst,
   dismissOsGuideStealersOnce,
   dismissSteamBigPictureWindows,
+  prewarmOsGuideStealers,
+  stopOsGuideStealersWorker,
 } from "./game-bar-suppress";
 import { rectsEqual } from "./display-match";
 
@@ -572,23 +574,31 @@ function unregisterGuideShortcut(): void {
 function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
   if (event.type === "started") {
     mainWindow?.webContents.send("emulator:session", event);
+    // Warm stealer PS immediately so first Guide does not pay Add-Type cost.
+    prewarmOsGuideStealers();
     // Pre-warm overlay HWND + cache RA bounds before first Guide (P0-5).
     void (async () => {
       // RA window can take a beat after process start to map the HWND.
       await new Promise((r) => setTimeout(r, 400));
       await refreshRaWindowCache(event.pid);
       prewarmGuideOverlay();
+      // Practice dismiss once HWND exists — keeps worker hot + caches EnumWindows.
+      dismissOsGuideStealersOnce({
+        overlayHwnd: () => overlayHwndForStealers(),
+      });
       // Second pass once borderless fullscreen settles.
       await new Promise((r) => setTimeout(r, 1200));
       if (!isEmulatorRunning()) return;
       await refreshRaWindowCache(event.pid);
       prewarmGuideOverlay();
+      prewarmOsGuideStealers();
     })();
     return;
   }
 
   if (event.type === "exited") {
     clearRaWindowCache();
+    stopOsGuideStealersWorker();
     gameOverlay?.hide();
     overlaySession = null;
     restoreVexisShell();
