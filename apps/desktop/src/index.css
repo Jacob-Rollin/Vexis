@@ -4675,12 +4675,20 @@ html.pad-active * {
 
 .library-card-art {
   position: relative;
+  display: block;
+  width: 100%;
+  flex: 0 0 auto;
   aspect-ratio: 3 / 4;
   background:
     linear-gradient(160deg, rgba(99, 102, 241, 0.2), transparent 50%),
     linear-gradient(20deg, rgba(61, 158, 255, 0.12), transparent 45%),
     var(--console-bg-deep);
   overflow: hidden;
+}
+
+/* Missing/broken cover — Store-style console card fills the 3:4 frame. */
+.library-card-art .store-cover-fallback {
+  border-radius: 0;
 }
 
 .library-card-art-blur {
