@@ -38,6 +38,7 @@ import {
   listMedalsCatalog,
   listUserGameShelf,
   listUserMedals,
+  listUserTrophies,
   normalizeAvatarFrame,
   normalizeBannerTheme,
   readLocalPlayStreak,
@@ -46,6 +47,7 @@ import {
   resolveAvatarSrc,
   httpsArtUrl,
   resolvePresence,
+  resolveSignatureGameCover,
   cancelFriendRequest,
   respondToFriendRequest,
   formatSocialError,
@@ -65,6 +67,7 @@ import {
   type ProfileStatus,
   type UserGameShelfItem,
   type UserMedal,
+  type UserTrophy,
 } from "@retro-gaming/shared";
 import { Gamepad2, Gem, Share2, Users } from "lucide-react";
 import { getAppwrite } from "../lib/appwrite";
@@ -453,19 +456,58 @@ export default function ProfileView({
             return;
           }
         }
-        const owned = await listUserMedals(clients, userId);
+        const [ownedRaw, trophyRaw, cat] = await Promise.all([
+          listUserMedals(clients, userId),
+          listUserTrophies(clients, userId).catch(() => [] as UserTrophy[]),
+          listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
+        ]);
+        const owned = ownedRaw.filter((m) => m.user_id === userId);
+        const peerTrophies = trophyRaw.filter((t) => t.user_id === userId);
         const unlocked = new Set(owned.map((m) => m.medal_id));
+        for (const t of peerTrophies) {
+          if (t.ra_achievement_id == null) continue;
+          unlocked.add(`ra-${t.ra_achievement_id}`);
+        }
         // Never reuse the signed-in progress catalog for another profile —
         // that leaks viewer RA game medals into Games.
-        const cat = await listMedalsCatalog(clients).catch(
-          () => [] as MedalCatalogEntry[],
-        );
-        const scoped = cat.filter(
-          (m) =>
-            m?.id &&
-            (m.unlock_type === "system" || unlocked.has(m.id)),
-        );
-        setCatalog(scoped);
+        const byId = new Map<string, MedalCatalogEntry>();
+        for (const m of cat) {
+          if (!m?.id) continue;
+          if (m.unlock_type === "system" || unlocked.has(m.id)) {
+            byId.set(m.id, m);
+          }
+        }
+        for (const t of peerTrophies) {
+          if (t.ra_achievement_id == null) continue;
+          const id = `ra-${t.ra_achievement_id}`;
+          if (byId.has(id)) continue;
+          byId.set(id, {
+            id,
+            unlock_type: "game",
+            game_id: t.game_id,
+            title: t.title || `Achievement ${t.ra_achievement_id}`,
+            description: t.description || "RetroAchievements hardcore unlock",
+            tier: "standard",
+            vx_value: t.points || 0,
+            icon_name: "ra",
+            is_secret: false,
+          });
+        }
+        for (const id of unlocked) {
+          if (byId.has(id) || !/^ra-\d+$/.test(id)) continue;
+          byId.set(id, {
+            id,
+            unlock_type: "game",
+            game_id: null,
+            title: `Achievement ${id.slice(3)}`,
+            description: "RetroAchievements hardcore unlock",
+            tier: "standard",
+            vx_value: 0,
+            icon_name: "ra",
+            is_secret: false,
+          });
+        }
+        setCatalog(Array.from(byId.values()));
         setUserMedals(owned);
         setUnlockedIds(unlocked);
       } catch {
@@ -1160,6 +1202,19 @@ export default function ProfileView({
   const avatarSrc = profile?.avatar_url
     ? resolveAvatarSrc(profile.avatar_url)
     : null;
+  const signatureCover = useMemo(
+    () =>
+      resolveSignatureGameCover({
+        signatureCover: profile?.signature_game_cover,
+        signatureTitle: profile?.signature_game_title,
+        shelf: shelfGames,
+      }),
+    [
+      profile?.signature_game_cover,
+      profile?.signature_game_title,
+      shelfGames,
+    ],
+  );
 
   if (!pathReady || load === "loading") {
     return (
@@ -1239,13 +1294,13 @@ export default function ProfileView({
       <div className="profile-page">
         {/* Banner */}
         <div
-          className={`profile-banner theme-${bannerTheme}${profile.signature_game_cover ? " has-signature" : ""}`}
+          className={`profile-banner theme-${bannerTheme}${signatureCover ? " has-signature" : ""}`}
           data-theme={bannerTheme}
           aria-hidden
           style={
-            profile.signature_game_cover
+            signatureCover
               ? ({
-                  "--vx-signature-cover": `url(${JSON.stringify(profile.signature_game_cover)})`,
+                  "--vx-signature-cover": `url(${JSON.stringify(signatureCover)})`,
                 } as CSSProperties)
               : undefined
           }

@@ -19,6 +19,7 @@ import {
   listUserTrophies,
   medalById,
   resolvePresence,
+  resolveSignatureGameCover,
   type MedalCatalogEntry,
   type MedalTier,
   type Profile,
@@ -242,7 +243,13 @@ export default function FriendProfileScreen({
         if (cancelled) return;
         const owned = ownedRaw.filter((m) => m.user_id === peerUserId);
         const peerTrophies = trophyRaw.filter((t) => t.user_id === peerUserId);
+        // user_medals + user_trophies both count as peer unlocks. Legacy RA
+        // rows may exist in only one collection; never seed from viewer store.
         const unlocked = new Set(owned.map((m) => m.medal_id));
+        for (const t of peerTrophies) {
+          if (t.ra_achievement_id == null) continue;
+          unlocked.add(`ra-${t.ra_achievement_id}`);
+        }
         // System catalog + peer-owned game/RA rows only. Never import the
         // full shared catalog (other users' upserted ra-* game medals leak
         // into the Games filter even when unlock ids are peer-scoped).
@@ -347,6 +354,23 @@ export default function FriendProfileScreen({
   const presenceLabel = statusPillLabel(
     displayStatus,
     presence.current_game_title,
+  );
+
+  /** https-only wash — never paint vexis-art:// from a peer profile row. */
+  const signatureCover = useMemo(
+    () =>
+      resolveSignatureGameCover({
+        signatureCover: profile?.signature_game_cover,
+        signatureTitle: profile?.signature_game_title,
+        shelf: shelfGames,
+        localGames,
+      }),
+    [
+      profile?.signature_game_cover,
+      profile?.signature_game_title,
+      shelfGames,
+      localGames,
+    ],
   );
 
   const pinnedSlots = useMemo(() => {
@@ -470,17 +494,14 @@ export default function FriendProfileScreen({
         <div className="account-profile-hub-left">
           <header
             className={`account-gamer-identity${
-              httpsArtUrl(profile?.signature_game_cover) ||
-              profile?.signature_game_title
+              signatureCover || profile?.signature_game_title
                 ? " has-signature"
                 : ""
             }`}
             style={
-              httpsArtUrl(profile?.signature_game_cover)
+              signatureCover
                 ? ({
-                    "--vx-signature-cover": `url(${JSON.stringify(
-                      httpsArtUrl(profile?.signature_game_cover),
-                    )})`,
+                    "--vx-signature-cover": `url(${JSON.stringify(signatureCover)})`,
                   } as CSSProperties)
                 : undefined
             }
