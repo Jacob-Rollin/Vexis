@@ -11,6 +11,7 @@ import {
   displayConsoleSystem,
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
+import { StoreCoverFallback } from "../components/StoreCoverArt";
 
 type LocalGame = {
   id: string;
@@ -516,6 +517,8 @@ function LibraryCard({
 }) {
   const [coverBroken, setCoverBroken] = useState(false);
   const showCover = Boolean(game.coverArtUrl) && !coverBroken;
+  const title = gameDisplayTitle(game.title);
+  const consoleLabel = displayConsoleSystem(game);
   return (
     <button
       type="button"
@@ -541,7 +544,7 @@ function LibraryCard({
             />
           </>
         ) : (
-          <span className="library-card-badge">{game.extension}</span>
+          <StoreCoverFallback title={title} consoleLabel={consoleLabel} />
         )}
         {favorited ? (
           <span className="library-card-favorite" title="Favorite">
@@ -550,11 +553,9 @@ function LibraryCard({
         ) : null}
       </span>
       <span className="library-card-body is-compact">
-        <span className="library-card-title">
-          {gameDisplayTitle(game.title)}
-        </span>
+        <span className="library-card-title">{title}</span>
         <span className="library-card-meta">
-          {displayConsoleSystem(game)}
+          {consoleLabel}
           {game.lastPlayedAt
             ? ` · ${formatRelative(game.lastPlayedAt)}`
             : ""}
