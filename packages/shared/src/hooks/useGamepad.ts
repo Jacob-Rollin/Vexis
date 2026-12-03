@@ -139,8 +139,9 @@ export const CONSOLE_CHROME_FOCUS_ID =
   /^(rail-|menu-|notifications-bell|account-avatar|console-clock|profile|primary-)/;
 
 /**
- * Library toolbar / filter chips — skip on initial land so couch focus hits
- * the first cover (Play path), not Search OSK.
+ * Library toolbar controls — skip on initial land so couch focus hits the
+ * first cover (Play path), not Search OSK. Filter chips (`library-tab-*`) are
+ * also excluded from D-pad harvest (LT/RT only); kept here as defense-in-depth.
  */
 export const LIBRARY_TOOLBAR_FOCUS_ID =
   /^(library-filter|library-refresh|library-add|library-tab-|library-sort)/;
