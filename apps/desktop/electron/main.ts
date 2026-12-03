@@ -885,7 +885,11 @@ function registerIpc() {
     return true;
   });
 
-  ipcMain.handle("ra:get-status", () => getRaCredentialStatus());
+  ipcMain.handle(
+    "ra:get-status",
+    (_e, preferUsername?: string | null) =>
+      getRaCredentialStatus(preferUsername ?? null),
+  );
 
   ipcMain.handle(
     "ra:link",

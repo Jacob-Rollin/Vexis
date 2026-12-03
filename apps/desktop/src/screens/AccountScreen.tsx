@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   MedalBadge,
   MedalsShowcase,
@@ -131,21 +137,29 @@ export default function AccountScreen({
   const [raPassword, setRaPassword] = useState("");
   const [raStatusLabel, setRaStatusLabel] = useState<string | null>(null);
   const [raReadyForInGame, setRaReadyForInGame] = useState(false);
+  const [raInlineError, setRaInlineError] = useState<string | null>(null);
+  const [raInlineNotice, setRaInlineNotice] = useState<string | null>(null);
+  const raPasswordRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const status = await window.retroConsole?.ra?.getStatus?.();
+      const cloudUser = profile?.ra_username ?? null;
+      const status = await window.retroConsole?.ra?.getStatus?.(cloudUser);
       if (cancelled || !status) return;
       setRaStatusLabel(status.statusLabel);
       setRaReadyForInGame(status.readyForInGame);
       // Silent: import cheevos from RetroArch.cfg when cloud username exists.
-      if (profile?.ra_username && !status.hasToken) {
+      if (cloudUser && !status.hasToken) {
         const imported = await window.retroConsole?.ra?.importFromRetroArch?.(
-          profile.ra_username,
+          cloudUser,
         );
         if (!cancelled && imported) {
-          setRaStatusLabel(imported.statusLabel);
+          setRaStatusLabel(
+            imported.statusLabel.includes("Not linked") && cloudUser
+              ? "Username linked — enter your RA password once to enable in-game hardcore."
+              : imported.statusLabel,
+          );
           setRaReadyForInGame(imported.readyForInGame);
         }
       }
@@ -308,19 +322,24 @@ export default function AccountScreen({
     const nextName = raDraft.trim().slice(0, 64);
     if (!nextName) {
       setError("Enter your RetroAchievements username.");
+      setRaInlineError("Enter your RetroAchievements username.");
       return;
     }
     setBusy(true);
     setError(null);
     setNotice(null);
+    setRaInlineError(null);
+    setRaInlineNotice(null);
     try {
       // Local token first (password never leaves the machine after login).
+      const secret = readRaPasswordField();
       const local = await window.retroConsole?.ra?.link?.({
         username: nextName,
-        password: raPassword.trim() || null,
+        password: secret || null,
       });
       if (local && !local.ok) {
         setError(local.message);
+        setRaInlineError(local.message);
         setBusy(false);
         return;
       }
@@ -340,48 +359,86 @@ export default function AccountScreen({
       setLocalProfile(linked);
       setRaDraft(linked.ra_username ?? nextName);
       setRaPassword("");
+      if (raPasswordRef.current) raPasswordRef.current.value = "";
       onSessionChange({ user, profile: linked });
-      setNotice(
+      const msg =
         local?.message ||
-          `Linked RetroAchievements as ${linked.ra_username}.`,
-      );
+        `Linked RetroAchievements as ${linked.ra_username}.`;
+      setNotice(msg);
+      setRaInlineNotice(msg);
       rememberUnlock("sys_ra_linked");
     } catch (err) {
-      setError(formatErr(err));
+      const msg = formatErr(err);
+      setError(msg);
+      setRaInlineError(msg);
     } finally {
       setBusy(false);
     }
   }
 
+  function readRaPasswordField(): string {
+    const fromState = raPassword.trim();
+    if (fromState) return fromState;
+    // OSK may have updated the DOM before React state caught up.
+    return (raPasswordRef.current?.value || "").trim();
+  }
+
   async function completeRaToken() {
     const name =
       (localProfile?.ra_username || raDraft).trim().slice(0, 64) || "";
+    const secret = readRaPasswordField();
     if (!name) {
+      setRaInlineError("Link an RA username first.");
       setError("Link an RA username first.");
       return;
     }
-    if (!raPassword.trim()) {
+    if (!secret) {
+      setRaInlineError("Enter your RA password (or paste a login token).");
       setError("Enter your RA password (or paste a login token).");
       return;
     }
     setBusy(true);
     setError(null);
     setNotice(null);
+    setRaInlineError(null);
+    setRaInlineNotice(null);
     try {
-      const local = await window.retroConsole?.ra?.link?.({
+      if (!window.retroConsole?.ra?.link) {
+        setRaInlineError(
+          "RA credentials API unavailable — restart the desktop app.",
+        );
+        setError("RA credentials API unavailable — restart the desktop app.");
+        return;
+      }
+      // Prefer password login; if it looks like a pasted Connect token, also
+      // try token storage when login rejects (users often paste the web token).
+      let local = await window.retroConsole.ra.link({
         username: name,
-        password: raPassword.trim(),
+        password: secret,
       });
-      if (!local?.ok) {
-        setError(local?.message || "Could not store RA credentials.");
+      if (!local.ok && secret.length >= 16 && !/\s/.test(secret)) {
+        local = await window.retroConsole.ra.link({
+          username: name,
+          token: secret,
+        });
+      }
+      if (!local.ok) {
+        setRaInlineError(local.message || "Could not store RA credentials.");
+        setError(local.message || "Could not store RA credentials.");
         return;
       }
       setRaPassword("");
-      setRaStatusLabel(local.status.statusLabel);
-      setRaReadyForInGame(local.status.readyForInGame);
+      if (raPasswordRef.current) raPasswordRef.current.value = "";
+      const refreshed =
+        (await window.retroConsole.ra.getStatus?.(name)) ?? local.status;
+      setRaStatusLabel(refreshed.statusLabel);
+      setRaReadyForInGame(refreshed.readyForInGame);
+      setRaInlineNotice(local.message);
       setNotice(local.message);
     } catch (err) {
-      setError(formatErr(err));
+      const msg = formatErr(err);
+      setRaInlineError(msg);
+      setError(msg);
     } finally {
       setBusy(false);
     }
@@ -681,9 +738,23 @@ export default function AccountScreen({
                     Unlink
                   </button>
                 </div>
-                {raStatusLabel ? (
-                  <p className="account-ra-status text-xs text-console-muted">
-                    {raStatusLabel}
+                <p className="account-ra-status text-xs text-console-muted">
+                  {raReadyForInGame
+                    ? raStatusLabel ||
+                      "Ready — hardcore cheevos inject into RetroArch on Play."
+                    : raStatusLabel &&
+                        !/not linked/i.test(raStatusLabel)
+                      ? raStatusLabel
+                      : "Username linked — enter your RA password once to enable in-game hardcore."}
+                </p>
+                {raInlineNotice ? (
+                  <p className="mt-1 text-xs text-console-brand-bright" role="status">
+                    {raInlineNotice}
+                  </p>
+                ) : null}
+                {raInlineError ? (
+                  <p className="mt-1 text-xs text-console-danger" role="alert">
+                    {raInlineError}
                   </p>
                 ) : null}
                 {!raReadyForInGame ? (
@@ -693,9 +764,20 @@ export default function AccountScreen({
                         RA password (once — enables in-game hardcore)
                       </span>
                       <input
+                        ref={raPasswordRef}
                         type="password"
                         value={raPassword}
-                        onChange={(e) => setRaPassword(e.target.value)}
+                        onChange={(e) => {
+                          setRaPassword(e.target.value);
+                          setRaInlineError(null);
+                        }}
+                        onInput={(e) => {
+                          // OSK writes via native setter — keep React state in sync.
+                          setRaPassword(
+                            (e.target as HTMLInputElement).value,
+                          );
+                          setRaInlineError(null);
+                        }}
                         disabled={busy || !localProfile}
                         placeholder="RA password"
                         autoComplete="off"
@@ -710,7 +792,7 @@ export default function AccountScreen({
                       disabled={busy || !localProfile || !raPassword.trim()}
                       onClick={() => void completeRaToken()}
                     >
-                      Enable in-game
+                      {busy ? "Enabling…" : "Enable in-game"}
                     </button>
                   </div>
                 ) : null}

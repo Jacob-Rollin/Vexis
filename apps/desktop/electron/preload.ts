@@ -358,8 +358,8 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("session:set-vexis-user", userId) as Promise<boolean>,
   },
   ra: {
-    getStatus: () =>
-      ipcRenderer.invoke("ra:get-status") as Promise<{
+    getStatus: (preferUsername?: string | null) =>
+      ipcRenderer.invoke("ra:get-status", preferUsername ?? null) as Promise<{
         username: string | null;
         hasToken: boolean;
         hardcoreEnabled: boolean;

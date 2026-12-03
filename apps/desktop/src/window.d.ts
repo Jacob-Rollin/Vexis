@@ -254,7 +254,10 @@ type RaCredentialStatus = {
 };
 
 type RaApi = {
-  getStatus?: () => Promise<RaCredentialStatus>;
+  /** Optional cloud `ra_username` so status copy matches Profile when token is missing. */
+  getStatus?: (
+    preferUsername?: string | null,
+  ) => Promise<RaCredentialStatus>;
   link?: (input: {
     username: string;
     password?: string | null;

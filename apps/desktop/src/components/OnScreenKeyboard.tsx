@@ -262,19 +262,30 @@ function setNativeValue(
   value: string,
   caret: number,
 ) {
+  // Prototype setter + input event so React controlled fields (e.g. RA
+  // password) update state — instance setters alone leave Enable disabled.
   const proto =
     el instanceof HTMLTextAreaElement
       ? HTMLTextAreaElement.prototype
       : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-  setter?.call(el, value);
+  const protoSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+  const ownSetter = Object.getOwnPropertyDescriptor(el, "value")?.set;
+  if (protoSetter && ownSetter && protoSetter !== ownSetter) {
+    protoSetter.call(el, value);
+  } else if (protoSetter) {
+    protoSetter.call(el, value);
+  } else {
+    el.value = value;
+  }
   const clamped = Math.max(0, Math.min(caret, value.length));
   try {
     el.setSelectionRange(clamped, clamped);
   } catch {
     /* password / unsupported */
   }
-  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(
+    new InputEvent("input", { bubbles: true, cancelable: true, data: value }),
+  );
   el.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
