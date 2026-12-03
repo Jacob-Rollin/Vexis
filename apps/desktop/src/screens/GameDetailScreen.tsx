@@ -442,9 +442,14 @@ export default function GameDetailScreen({
             </div>
 
             <p className="game-detail-ready" aria-live="polite">
-              {busy || status?.trim()
-                ? status?.trim() || "Starting…"
-                : `${systemLabel} • Ready to Launch`}
+              {(() => {
+                const raw = status?.trim() || "";
+                // Never show RetroArch argv success spam under Play.
+                const isLaunchSpam = /^launched\b/i.test(raw);
+                if (busy && (!raw || isLaunchSpam)) return "Starting…";
+                if (raw && !isLaunchSpam) return raw;
+                return `${systemLabel} • Ready to Launch`;
+              })()}
             </p>
 
             {(busy || coreProgress != null) && coreProgress != null ? (

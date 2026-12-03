@@ -872,9 +872,9 @@ function registerIpc() {
     gameOverlay?.hide();
     overlaySession = null;
     guideOwnership?.ignoreNextMinimize(2_000);
-    // Always hard-kill — soft hide/unpause alone leaves RetroArch running
-    // (sticky Now Playing + dead shell pad). quitActiveEmulator is a no-op
-    // when already tracked-dead.
+    // Always hard-kill by PID + /IM retroarch.exe — even if tracking was lost.
+    // quitActiveEmulator always emits exited so the shell clears Now Playing
+    // and reclaims the pad.
     await quitActiveEmulator("quit");
     restoreVexisShell();
     return true;
@@ -942,9 +942,8 @@ function registerIpc() {
 
   ipcMain.handle("shell:quit-app", async () => {
     guideOwnership?.ignoreNextMinimize();
-    if (isEmulatorRunning()) {
-      await quitActiveEmulator("quit");
-    }
+    // Always attempt kill — isEmulatorRunning can be false while RA still lives.
+    await quitActiveEmulator("quit");
     app.quit();
     return true;
   });
