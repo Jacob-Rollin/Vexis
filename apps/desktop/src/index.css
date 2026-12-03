@@ -2937,7 +2937,7 @@ body,
   top: calc(100% + 0.55rem);
   left: 0;
   right: auto;
-  width: 18.5rem;
+  width: min(38rem, calc(100vw - 1.5rem));
   padding: 0.85rem 0.75rem 0.75rem;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -2948,6 +2948,20 @@ body,
     0 28px 64px rgba(0, 0, 0, 0.55),
     0 0 0 1px rgba(0, 0, 0, 0.35);
   z-index: 60;
+}
+
+/* Left: menu rows · Right: weekly bounties (empty space Jacob circled). */
+.account-menu-body {
+  display: grid;
+  grid-template-columns: minmax(11.5rem, 14.5rem) minmax(14rem, 1fr);
+  gap: 0.55rem 0.85rem;
+  align-items: start;
+}
+
+.account-menu-bounties {
+  min-width: 0;
+  padding: 0.15rem 0.15rem 0.25rem 0.35rem;
+  border-left: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .account-menu-header {
@@ -3091,6 +3105,28 @@ body,
   box-shadow:
     0 0 0 1px #b84dff,
     0 0 22px rgba(184, 77, 255, 0.45);
+}
+
+.account-menu .weekly-bounty-card.is-focused,
+.account-menu .weekly-bounty-card:focus-visible {
+  outline: none;
+  border-color: #b84dff;
+  background: rgba(184, 77, 255, 0.1);
+  box-shadow:
+    0 0 0 1px #b84dff,
+    0 0 18px rgba(184, 77, 255, 0.4);
+}
+
+@media (max-width: 560px) {
+  .account-menu-body {
+    grid-template-columns: 1fr;
+  }
+
+  .account-menu-bounties {
+    border-left: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 0.55rem 0.15rem 0.15rem;
+  }
 }
 
 .account-menu-item-expand {
@@ -8419,6 +8455,11 @@ body,
   padding: 0.85rem 0.25rem 0.35rem;
 }
 
+.weekly-bounties--panel {
+  margin: 0;
+  padding: 0;
+}
+
 .weekly-bounties-head {
   display: flex;
   flex-wrap: wrap;
@@ -8427,11 +8468,22 @@ body,
   margin-bottom: 0.55rem;
 }
 
+.weekly-bounties--panel .weekly-bounties-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  margin-bottom: 0.4rem;
+}
+
 .weekly-bounties-title {
   margin: 0;
   font-family: var(--console-font-display);
   font-size: 1.15rem;
   font-weight: 650;
+}
+
+.weekly-bounties--panel .weekly-bounties-title {
+  font-size: 0.95rem;
 }
 
 .weekly-bounties-sub,
@@ -8442,8 +8494,17 @@ body,
   color: var(--console-text-muted);
 }
 
+.weekly-bounties--panel .weekly-bounties-sub {
+  font-size: 0.6rem;
+}
+
 .weekly-bounties-hint {
   margin-top: 0.45rem;
+}
+
+.weekly-bounties--panel .weekly-bounties-hint {
+  margin-top: 0.35rem;
+  font-size: 0.58rem;
 }
 
 .weekly-bounties-hint--dim {
@@ -8460,6 +8521,15 @@ body,
   padding-bottom: 0.25rem;
 }
 
+.weekly-bounties-strip--panel {
+  flex-direction: column;
+  gap: 0.4rem;
+  overflow-x: visible;
+  overflow-y: auto;
+  max-height: min(22rem, 52vh);
+  padding-bottom: 0;
+}
+
 .weekly-bounty-card {
   flex: 0 0 14.5rem;
   display: flex;
@@ -8474,6 +8544,25 @@ body,
   text-align: left;
   cursor: pointer;
   backdrop-filter: blur(8px);
+}
+
+.weekly-bounties-strip--panel .weekly-bounty-card {
+  flex: none;
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  gap: 0.18rem;
+}
+
+.weekly-bounties-strip--panel .weekly-bounty-name {
+  font-size: 0.85rem;
+}
+
+.weekly-bounties-strip--panel .weekly-bounty-desc {
+  font-size: 0.66rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .weekly-bounty-card.is-complete {
