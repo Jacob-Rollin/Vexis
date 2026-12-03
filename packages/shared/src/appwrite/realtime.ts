@@ -148,3 +148,8 @@ export function subscribeProfiles(
     opts,
   );
 }
+
+/** True when subscribeCollections fired its slow poll fallback (empty payload). */
+export function isRealtimePollFallback(event: CollectionEvent): boolean {
+  return (event.events ?? []).includes("vexis.poll");
+}

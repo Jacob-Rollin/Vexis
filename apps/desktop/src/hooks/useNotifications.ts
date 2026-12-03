@@ -209,18 +209,28 @@ export function useNotifications({ session, enabled = true }: Options) {
   useEffect(() => {
     if (!enabled) return;
     void refresh();
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      // Burst chat/invite Realtime → one listFriends/inbox pass (cache helps too).
+      if (debounceTimer != null) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        void refresh();
+      }, 1500);
+    };
     const clients = getAppwrite();
     const unsub = clients
       ? subscribeSocialInbox(clients, () => {
-          void refresh();
+          scheduleRefresh();
         })
       : () => undefined;
     const onFocus = () => void refresh();
-    const onLocal = () => void refresh();
+    const onLocal = () => scheduleRefresh();
     window.addEventListener("focus", onFocus);
     window.addEventListener("vexis:notifications", onLocal);
     return () => {
       unsub();
+      if (debounceTimer != null) clearTimeout(debounceTimer);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("vexis:notifications", onLocal);
     };

@@ -1,6 +1,6 @@
 import type { AppwriteClients } from "../appwrite/client";
 import type { MedalCatalogEntry, Profile, UserMedal } from "../types";
-import { listMedalsCatalog, listUserMedals } from "./api";
+import { invalidateUserMedalsCache, listMedalsCatalog, listUserMedals } from "./api";
 import { getProfileForCurrentUser } from "../appwrite/auth";
 
 export type ProgressSnapshot = {
@@ -94,6 +94,8 @@ export function optimisticUnlockMedal(
     unlockedIds,
     loadedAt: Date.now(),
   };
+  // Keep listUserMedals TTL cache aligned with optimistic unlocks.
+  invalidateUserMedalsCache(userId);
   emit();
 }
 
@@ -135,10 +137,11 @@ export async function ensureProgressLoaded(
 
   inflight = (async () => {
     try {
+      if (opts?.force) invalidateUserMedalsCache(userId);
       const [profile, catalog, userMedals] = await Promise.all([
         getProfileForCurrentUser(clients).catch(() => snap?.profile ?? null),
         listMedalsCatalog(clients),
-        listUserMedals(clients, userId),
+        listUserMedals(clients, userId, { force: Boolean(opts?.force) }),
       ]);
       snap = {
         userId,
@@ -163,5 +166,6 @@ export async function ensureProgressLoaded(
 export function clearProgressStore(): void {
   snap = null;
   inflight = null;
+  invalidateUserMedalsCache();
   emit();
 }

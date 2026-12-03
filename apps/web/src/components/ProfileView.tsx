@@ -26,12 +26,13 @@ import {
   computeVxFromMedals,
   copyText,
   FAVORITE_SYSTEM_OPTIONS,
+  ensureProgressLoaded,
   findProfileByUsername,
   formatFriendTag,
+  getProgressSnapshot,
   getSession,
   isVexisFounder,
   listFriends,
-  listMedalsCatalog,
   listUserGameShelf,
   listUserMedals,
   normalizeAvatarFrame,
@@ -400,6 +401,11 @@ export default function ProfileView({
       if (isOwn) setMyMedalCount(unlockedIds.size);
       return;
     }
+    const progress = getProgressSnapshot();
+    if (progress?.userId === session.user.$id) {
+      setMyMedalCount(progress.unlockedIds.size);
+      return;
+    }
     let cancelled = false;
     void listUserMedals(clients, session.user.$id)
       .then((owned) => {
@@ -431,18 +437,32 @@ export default function ProfileView({
     async (userId: string) => {
       if (!clients) return;
       try {
-        const [cat, owned] = await Promise.all([
-          listMedalsCatalog(clients),
-          listUserMedals(clients, userId),
-        ]);
-        setCatalog(cat);
+        const ownId = session?.user.$id;
+        if (ownId && userId === ownId) {
+          const progress = await ensureProgressLoaded(clients, userId);
+          if (progress) {
+            setCatalog(progress.catalog);
+            setUserMedals(progress.userMedals);
+            setUnlockedIds(new Set(progress.unlockedIds));
+            return;
+          }
+        }
+        const owned = await listUserMedals(clients, userId);
+        const progress = getProgressSnapshot();
+        setCatalog(
+          progress?.catalog?.length
+            ? progress.catalog
+            : medals.catalog.length
+              ? medals.catalog
+              : [],
+        );
         setUserMedals(owned);
         setUnlockedIds(new Set(owned.map((m) => m.medal_id)));
       } catch {
         setCatalog(medals.catalog.length ? medals.catalog : []);
       }
     },
-    [clients, medals.catalog],
+    [clients, medals.catalog, session?.user?.$id],
   );
 
   useEffect(() => {

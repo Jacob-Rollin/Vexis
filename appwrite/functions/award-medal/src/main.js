@@ -5,6 +5,9 @@
  * Optional awardKey scopes idempotency (weekly bounties re-award the same catalog
  * medal each week without colliding). Defaults to `${userId}:${medalId}`.
  * Env: APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_API_KEY, APPWRITE_DATABASE_ID
+ *
+ * Free-tier note: avoid listing the entire medals_catalog on every execution.
+ * Hydrate only the medal ids needed for VX sum + pioneer; warm-cache the map.
  */
 import { Client, Databases, ID, Query } from "node-appwrite";
 
@@ -13,6 +16,10 @@ const COL_CATALOG = "medals_catalog";
 const COL_USER_MEDALS = "user_medals";
 const COL_PROFILES = "profiles";
 const PIONEER_ID = "sys_vexis_pioneer";
+const CATALOG_CACHE_TTL_MS = 30 * 60 * 1000;
+
+/** @type {{ at: number, map: Map<string, any>, nonApexSystemCount: number } | null} */
+let catalogWarm = null;
 
 function isBountyMedal(medalId) {
   return String(medalId || "").startsWith("bounty-");
@@ -128,59 +135,7 @@ async function listUserMedalDocs(databases, userId) {
   return list.documents;
 }
 
-async function loadCatalogMap(databases) {
-  const all = await databases.listDocuments(DATABASE_ID, COL_CATALOG, [
-    Query.limit(500),
-  ]);
-  const map = new Map();
-  for (const doc of all.documents) {
-    map.set(doc.$id, doc);
-  }
-  return map;
-}
-
-/** Sum catalog.vx_value for every unlocked user_medal (source of truth). */
-async function sumUnlockedVx(databases, userId, catalogMap) {
-  const owned = await listUserMedalDocs(databases, userId);
-  const map = catalogMap ?? (await loadCatalogMap(databases));
-  let total = 0;
-  for (const doc of owned) {
-    const cat = map.get(doc.medal_id);
-    if (cat) total += Number(cat.vx_value ?? 0);
-  }
-  return total;
-}
-
-async function writeVxFromMedals(databases, profile, userId, catalogMap) {
-  if (!profile) return profile;
-  const nextVx = await sumUnlockedVx(databases, userId, catalogMap);
-  const nextSync = syncLevel(nextVx);
-  if (
-    Number(profile.vx_score ?? 0) === nextVx &&
-    Number(profile.sync_level ?? 1) === nextSync
-  ) {
-    return profile;
-  }
-  return databases.updateDocument(DATABASE_ID, COL_PROFILES, profile.$id, {
-    vx_score: nextVx,
-    sync_level: nextSync,
-  });
-}
-
-async function countSystemUnlocked(databases, userId) {
-  // Count non-pioneer / non-bounty system medals unlocked for this user.
-  const docs = await listUserMedalDocs(databases, userId);
-  const seen = new Set();
-  for (const d of docs) {
-    const id = String(d.medal_id || "");
-    if (!id || id === PIONEER_ID || isBountyMedal(id)) continue;
-    seen.add(id);
-  }
-  return seen.size;
-}
-
-async function countNonApexSystemCatalog(databases, catalogMap) {
-  const map = catalogMap ?? (await loadCatalogMap(databases));
+function countNonApexSystemFromMap(map) {
   let n = 0;
   for (const doc of map.values()) {
     if (
@@ -195,6 +150,131 @@ async function countNonApexSystemCatalog(databases, catalogMap) {
   return n;
 }
 
+async function loadFullCatalogMap(databases) {
+  const all = await databases.listDocuments(DATABASE_ID, COL_CATALOG, [
+    Query.limit(500),
+  ]);
+  const map = new Map();
+  for (const doc of all.documents) {
+    map.set(doc.$id, doc);
+  }
+  catalogWarm = {
+    at: Date.now(),
+    map,
+    nonApexSystemCount: countNonApexSystemFromMap(map),
+  };
+  return map;
+}
+
+function readWarmCatalogMap() {
+  if (!catalogWarm) return null;
+  if (Date.now() - catalogWarm.at > CATALOG_CACHE_TTL_MS) {
+    catalogWarm = null;
+    return null;
+  }
+  return catalogWarm.map;
+}
+
+/** Fetch only missing medal catalog docs (chunked `$id` equal). */
+async function hydrateCatalogEntries(databases, medalIds, catalogMap) {
+  const missing = [
+    ...new Set(
+      medalIds
+        .map((id) => String(id || "").trim())
+        .filter((id) => id && !catalogMap.has(id)),
+    ),
+  ];
+  for (let i = 0; i < missing.length; i += 50) {
+    const chunk = missing.slice(i, i + 50);
+    try {
+      const list = await databases.listDocuments(DATABASE_ID, COL_CATALOG, [
+        Query.equal("$id", chunk),
+        Query.limit(chunk.length),
+      ]);
+      for (const doc of list.documents) {
+        catalogMap.set(doc.$id, doc);
+      }
+    } catch {
+      for (const id of chunk) {
+        if (catalogMap.has(id)) continue;
+        const doc = await loadCatalog(databases, id);
+        if (doc) catalogMap.set(doc.$id, doc);
+      }
+    }
+  }
+  return catalogMap;
+}
+
+/** Sum catalog.vx_value for every unlocked user_medal (source of truth). */
+async function sumUnlockedVx(databases, userId, catalogMap, ownedDocs) {
+  const owned = ownedDocs ?? (await listUserMedalDocs(databases, userId));
+  await hydrateCatalogEntries(
+    databases,
+    owned.map((d) => d.medal_id),
+    catalogMap,
+  );
+  let total = 0;
+  for (const doc of owned) {
+    const cat = catalogMap.get(doc.medal_id);
+    if (cat) total += Number(cat.vx_value ?? 0);
+  }
+  return total;
+}
+
+async function writeVxFromMedals(
+  databases,
+  profile,
+  userId,
+  catalogMap,
+  ownedDocs,
+) {
+  if (!profile) return profile;
+  const nextVx = await sumUnlockedVx(
+    databases,
+    userId,
+    catalogMap,
+    ownedDocs,
+  );
+  const nextSync = syncLevel(nextVx);
+  if (
+    Number(profile.vx_score ?? 0) === nextVx &&
+    Number(profile.sync_level ?? 1) === nextSync
+  ) {
+    return profile;
+  }
+  return databases.updateDocument(DATABASE_ID, COL_PROFILES, profile.$id, {
+    vx_score: nextVx,
+    sync_level: nextSync,
+  });
+}
+
+function countSystemUnlocked(ownedDocs) {
+  const seen = new Set();
+  for (const d of ownedDocs) {
+    const id = String(d.medal_id || "");
+    if (!id || id === PIONEER_ID || isBountyMedal(id)) continue;
+    seen.add(id);
+  }
+  return seen.size;
+}
+
+async function countNonApexSystemCatalog(databases, catalogMap) {
+  if (
+    catalogWarm &&
+    Date.now() - catalogWarm.at <= CATALOG_CACHE_TTL_MS &&
+    typeof catalogWarm.nonApexSystemCount === "number" &&
+    catalogWarm.nonApexSystemCount > 0
+  ) {
+    return catalogWarm.nonApexSystemCount;
+  }
+  // Pioneer threshold needs a full catalog once per warm container.
+  const map = await loadFullCatalogMap(databases);
+  for (const [k, v] of map) {
+    catalogMap.set(k, v);
+  }
+  return catalogWarm.nonApexSystemCount;
+}
+
 /**
  * Award one medal. Returns { awarded, alreadyHad, medal, userMedal, profile, pioneer? }
  * Always recalculates profiles.vx_score from the sum of unlocked medal vx_value.
@@ -204,27 +284,43 @@ async function awardOne(databases, userId, medalId, opts = {}) {
     skipPioneerCheck = false,
     catalogMap: catalogMapOpt,
     awardKey: awardKeyOpt,
+    ownedDocs: ownedDocsOpt,
   } = opts;
-  const catalogMap = catalogMapOpt ?? (await loadCatalogMap(databases));
+
+  const catalogMap = catalogMapOpt ?? new Map();
+  const warm = readWarmCatalogMap();
+  if (warm) {
+    for (const [k, v] of warm) {
+      if (!catalogMap.has(k)) catalogMap.set(k, v);
+    }
+  }
+
   const awardKey = sanitizeAwardKey(awardKeyOpt, userId, medalId);
 
-  const catalog = catalogMap.get(medalId) ?? (await loadCatalog(databases, medalId));
+  let catalog = catalogMap.get(medalId) ?? null;
+  if (!catalog) {
+    catalog = await loadCatalog(databases, medalId);
+    if (catalog) catalogMap.set(medalId, catalog);
+  }
   if (!catalog) {
     const err = new Error(`Unknown medal: ${medalId}`);
     err.code = 404;
     throw err;
   }
-  if (!catalogMap.has(medalId)) catalogMap.set(medalId, catalog);
 
   const existing = await findExisting(databases, userId, medalId, awardKey);
+  // One user_medals list per award path — reused for VX sum + pioneer count.
+  const ownedDocs =
+    ownedDocsOpt ?? (await listUserMedalDocs(databases, userId));
+
   if (existing) {
     const profile = await loadProfile(databases, userId);
-    // Heal stale vx_score even on idempotent re-award.
     const healed = await writeVxFromMedals(
       databases,
       profile,
       userId,
       catalogMap,
+      ownedDocs,
     );
     return {
       awarded: false,
@@ -274,6 +370,7 @@ async function awardOne(databases, userId, medalId, opts = {}) {
           profile,
           userId,
           catalogMap,
+          ownedDocs,
         );
         return {
           awarded: false,
@@ -289,12 +386,14 @@ async function awardOne(databases, userId, medalId, opts = {}) {
     }
   }
 
+  const ownedAfter = [...ownedDocs, userMedal];
   const profile = await loadProfile(databases, userId);
   const updatedProfile = await writeVxFromMedals(
     databases,
     profile,
     userId,
     catalogMap,
+    ownedAfter,
   );
 
   const result = {
@@ -307,14 +406,30 @@ async function awardOne(databases, userId, medalId, opts = {}) {
 
   if (!skipPioneerCheck && medalId !== PIONEER_ID && !isBountyMedal(medalId)) {
     const needed = await countNonApexSystemCatalog(databases, catalogMap);
-    const have = await countSystemUnlocked(databases, userId);
+    const have = countSystemUnlocked(ownedAfter);
     if (needed > 0 && have >= needed) {
       const pioneer = await awardOne(databases, userId, PIONEER_ID, {
         skipPioneerCheck: true,
         catalogMap,
+        ownedDocs: ownedAfter,
       });
       result.pioneer = pioneer;
     }
+  }
+
+  // Persist warm map for subsequent awards in this warm Function container.
+  if (
+    !catalogWarm ||
+    Date.now() - catalogWarm.at > CATALOG_CACHE_TTL_MS ||
+    catalogMap.size >= catalogWarm.map.size
+  ) {
+    catalogWarm = {
+      at: Date.now(),
+      map: new Map(catalogMap),
+      nonApexSystemCount:
+        catalogWarm?.nonApexSystemCount ??
+        countNonApexSystemFromMap(catalogMap),
+    };
   }
 
   return result;

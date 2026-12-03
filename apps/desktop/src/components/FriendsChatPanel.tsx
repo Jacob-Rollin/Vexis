@@ -12,6 +12,8 @@ import {
   formatSocialError,
   listDirectMessages,
   listFriends,
+  isRealtimePollFallback,
+  patchFriendsCacheFromProfileDoc,
   removeFriendship,
   MedalBadge,
   medalById,
@@ -184,7 +186,7 @@ export default function FriendsChatPanel({
 
   const userId = session.user.$id;
 
-  async function refresh() {
+  async function refresh(opts?: { force?: boolean }) {
     const clients = getAppwrite();
     if (!clients) {
       setError("Appwrite is not configured.");
@@ -192,7 +194,7 @@ export default function FriendsChatPanel({
     }
     setError(null);
     try {
-      const list = await listFriends(clients, userId);
+      const list = await listFriends(clients, userId, opts);
       setRows(list);
       const accepted = list.filter((r) => r.friendship.status === "accepted");
       onFriendsCountRef.current?.(accepted.length);
@@ -220,8 +222,20 @@ export default function FriendsChatPanel({
     setQuickSlots(loadQuickChatSlots(userId));
     const clients = getAppwrite();
     if (!clients) return;
-    // Instant In Game / Online presence + friend graph without polling.
-    const unsubProfiles = subscribeProfiles(clients, () => {
+    // Instant In Game / Online presence — patch peers; do not re-list graph.
+    const unsubProfiles = subscribeProfiles(clients, (event) => {
+      if (isRealtimePollFallback(event)) {
+        void refresh();
+        return;
+      }
+      const patched = patchFriendsCacheFromProfileDoc(event.payload);
+      if (patched) {
+        setRows(patched);
+        onFriendsCountRef.current?.(
+          patched.filter((r) => r.friendship.status === "accepted").length,
+        );
+        return;
+      }
       void refresh();
     });
     return () => {
@@ -470,7 +484,7 @@ export default function FriendsChatPanel({
       trackBountyFriendInvite(userId);
       setUsername("");
       setNotice("Friend request sent.");
-      await refresh();
+      await refresh({ force: true });
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -500,7 +514,7 @@ export default function FriendsChatPanel({
         }
         onNotificationsRefreshRef.current?.();
       }
-      await refresh();
+      await refresh({ force: true });
       setNotice(
         status === "accepted" ? "Friend request accepted." : "Request denied.",
       );
@@ -520,7 +534,7 @@ export default function FriendsChatPanel({
     try {
       await cancelFriendRequest(clients, friendshipId, userId);
       setNotice("Friend request cancelled.");
-      await refresh();
+      await refresh({ force: true });
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -614,7 +628,7 @@ export default function FriendsChatPanel({
         setNotice(`Removed ${selectedPeer.label}`);
         setSelectedPeer(null);
         setOptionsOpen(false);
-        await refresh();
+        await refresh({ force: true });
       } catch (err) {
         setError(formatErr(err));
       } finally {

@@ -4,7 +4,9 @@ import {
   VxProfileHeader,
   cancelFriendRequest,
   formatSocialError,
+  isRealtimePollFallback,
   listFriends,
+  patchFriendsCacheFromProfileDoc,
   respondToFriendRequest,
   sendFriendRequest,
   subscribeProfiles,
@@ -46,7 +48,7 @@ export default function FriendsRail({
     userId,
   );
 
-  async function refresh() {
+  async function refresh(opts?: { force?: boolean }) {
     const clients = getAppwrite();
     if (!clients) {
       setError("Appwrite offline");
@@ -55,7 +57,7 @@ export default function FriendsRail({
     setBusy(true);
     setError(null);
     try {
-      const list = await listFriends(clients, userId);
+      const list = await listFriends(clients, userId, opts);
       setRows(list);
       const accepted = list.filter((r) => r.friendship.status === "accepted");
       onFriendsCount?.(accepted.length);
@@ -72,7 +74,20 @@ export default function FriendsRail({
     void refresh();
     const clients = getAppwrite();
     if (!clients) return;
-    const unsub = subscribeProfiles(clients, () => {
+    // Presence patches peer rows in-memory — do not re-list friendships.
+    const unsub = subscribeProfiles(clients, (event) => {
+      if (isRealtimePollFallback(event)) {
+        void refresh();
+        return;
+      }
+      const patched = patchFriendsCacheFromProfileDoc(event.payload);
+      if (patched) {
+        setRows(patched);
+        onFriendsCount?.(
+          patched.filter((r) => r.friendship.status === "accepted").length,
+        );
+        return;
+      }
       void refresh();
     });
     return () => unsub();
@@ -89,7 +104,7 @@ export default function FriendsRail({
       await sendFriendRequest(clients, userId, username);
       trackBountyFriendInvite(userId);
       setUsername("");
-      await refresh();
+      await refresh({ force: true });
       onMedalUnlock?.("sys_first_friend");
     } catch (err) {
       setError(formatErr(err));
@@ -115,7 +130,7 @@ export default function FriendsRail({
         notifyFriendshipAccepted(userId, peerName, friendshipId);
         onMedalUnlock?.("sys_first_friend");
       }
-      await refresh();
+      await refresh({ force: true });
     } finally {
       setBusy(false);
     }
@@ -128,7 +143,7 @@ export default function FriendsRail({
     setError(null);
     try {
       await cancelFriendRequest(clients, friendshipId, userId);
-      await refresh();
+      await refresh({ force: true });
     } catch (err) {
       setError(formatErr(err));
     } finally {

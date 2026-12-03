@@ -95,8 +95,17 @@ export {
   listUserGameShelf,
   dualPartyPermissions,
   formatSocialError,
+  FRIENDS_CACHE_TTL_MS,
+  getCachedFriends,
+  getFriendsSnapshot,
+  invalidateFriendsCache,
+  patchFriendsCacheFromProfileDoc,
+  subscribeFriendsCache,
+  friendsCacheFresh,
 } from "./appwrite/social";
 export type {
+  FriendsSnapshot,
+  ListFriendsOptions,
   ProfilePatch,
   FriendRow,
   CreateGameSessionInput,
@@ -328,6 +337,7 @@ export type { UiSfxPackId, UiSfxPackDef } from "./audio/sfxPacks";
 export {
   listMedalsCatalog,
   listUserMedals,
+  invalidateUserMedalsCache,
   requestMedalAward,
 } from "./medals/api";
 export type { AwardMedalResult } from "./medals/api";
@@ -355,6 +365,7 @@ export {
   subscribeMessages,
   subscribeSocialInbox,
   subscribeProfiles,
+  isRealtimePollFallback,
 } from "./appwrite/realtime";
 export type {
   RealtimeUnsubscribe,
