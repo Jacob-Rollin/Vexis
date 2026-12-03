@@ -362,6 +362,12 @@ export {
 } from "./medals/catalogCache";
 
 export {
+  medalsCatalogSnapshotUrl,
+  fetchMedalsCatalogSnapshot,
+  snapshotEntryToCatalog,
+} from "./medals/catalogSnapshot";
+
+export {
   localUnlockedStorageKey,
   readLocalUnlockedMedals,
   persistLocalUnlockedMedal,

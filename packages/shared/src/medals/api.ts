@@ -11,6 +11,7 @@ import {
   readCachedMedalsCatalog,
   writeCachedMedalsCatalog,
 } from "./catalogCache";
+import { fetchMedalsCatalogSnapshot } from "./catalogSnapshot";
 
 type CatalogDoc = Models.Document & {
   unlock_type?: MedalUnlockType;
@@ -54,28 +55,27 @@ function mapUserMedal(doc: Models.Document): UserMedal {
   };
 }
 
+/**
+ * Catalog reads are D1-only (Worker snapshot). Appwrite `medals_catalog` is
+ * write/admin for the sync cron + awardMedal Function — clients must not
+ * dual-read the same docs from Appwrite.
+ */
 export async function listMedalsCatalog(
-  clients: AppwriteClients,
+  _clients: AppwriteClients | null,
   opts?: { force?: boolean },
 ): Promise<MedalCatalogEntry[]> {
   if (!opts?.force) {
     const cached = readCachedMedalsCatalog(MEDALS_CATALOG_CACHE_VERSION);
     if (cached?.length) return cached;
   }
-  try {
-    const list = await clients.databases.listDocuments(
-      clients.databaseId,
-      APPWRITE_COLLECTIONS.medals_catalog,
-      [Query.limit(100)],
-    );
-    if (list.documents.length > 0) {
-      const mapped = list.documents.map(mapCatalog);
-      writeCachedMedalsCatalog(mapped, MEDALS_CATALOG_CACHE_VERSION);
-      return mapped;
-    }
-  } catch {
-    // Offline / schema not bootstrapped — use seed (or stale cache).
+
+  const fromWorker = await fetchMedalsCatalogSnapshot().catch(() => null);
+  if (fromWorker && fromWorker.length > 0) {
+    writeCachedMedalsCatalog(fromWorker, MEDALS_CATALOG_CACHE_VERSION);
+    return fromWorker;
   }
+
+  // Cold Worker / offline — never fall back to Appwrite listDocuments.
   const stale = readCachedMedalsCatalog(MEDALS_CATALOG_CACHE_VERSION);
   if (stale?.length) return stale;
   return [...SYSTEM_MEDALS_SEED];
