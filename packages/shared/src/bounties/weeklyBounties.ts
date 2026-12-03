@@ -160,7 +160,9 @@ export function readBountyProgress(
     const consoles = Array.isArray(parsed.consoles)
       ? [
           ...new Set(
-            parsed.consoles.filter((c): c is string => typeof c === "string" && c.trim()),
+            parsed.consoles.filter(
+              (c): c is string => typeof c === "string" && c.trim().length > 0,
+            ),
           ),
         ]
       : [];
