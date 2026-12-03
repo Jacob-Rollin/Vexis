@@ -4254,14 +4254,13 @@ html.pad-active * {
   overflow-y: auto;
   scroll-behavior: smooth;
   /*
-   * Edge clearance for scale(1.08) + 7px hard ring + glow.
-   * Cell padding owns neighbor overlap; this inset must stay larger than the
-   * cell's negative margin so first/last column & row rings never flatten
-   * against the scrollport (Crash Bandicoot top/left clip).
+   * Edge clearance for scale(1.08) + 7px hard ring + glow + title under art.
+   * Cell padding owns neighbor overlap; bottom inset must clear the docked
+   * meta strip so last-row focus rings / titles are not clipped.
    */
   --library-ring-inset-x: 1.25rem;
   --library-ring-inset-top: 1.1rem;
-  --library-ring-inset-bottom: 1.55rem;
+  --library-ring-inset-bottom: 2.35rem;
   padding: var(--library-ring-inset-top) var(--library-ring-inset-x)
     var(--library-ring-inset-bottom);
   scroll-padding: var(--library-ring-inset-top) var(--library-ring-inset-x)
@@ -4398,9 +4397,10 @@ html.pad-active * {
 }
 
 .library-grid.is-bpm .library-card {
-  /* Match scrollport inset so focusIntoView never scrolls rings flush to clip */
+  /* Match scrollport inset so pad scroll keeps ring + title fully visible */
   scroll-margin: var(--library-ring-inset-top, 1.1rem)
-    var(--library-ring-inset-x, 1.25rem) var(--library-ring-inset-bottom, 1.55rem);
+    var(--library-ring-inset-x, 1.25rem)
+    var(--library-ring-inset-bottom, 2.35rem);
   width: 100%;
 }
 
