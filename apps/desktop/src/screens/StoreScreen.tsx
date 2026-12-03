@@ -25,6 +25,7 @@ type LocalGame = {
   developer?: string | null;
   publisher?: string | null;
   metadataSource?: string | null;
+  customCoverOverride?: boolean;
 };
 
 type StoreCatalog = {
@@ -122,15 +123,26 @@ function canOneClick(entry: StoreCatalogEntry): boolean {
   );
 }
 
-/** Prefer Library cover (same scrape path) once installed; else catalog art. */
+/**
+ * Prefer Store catalog cover so Library / Store / details stay aligned.
+ * Custom library overrides still win when present as https art.
+ */
 function resolveCoverUrl(
   entry: StoreCatalogEntry,
   installed: LocalGame | null,
 ): string | null {
+  if (installed?.customCoverOverride) {
+    return (
+      installed.coverRemoteUrl ||
+      installed.coverArtUrl ||
+      entry.coverUrl ||
+      null
+    );
+  }
   return (
+    entry.coverUrl ||
     installed?.coverRemoteUrl ||
     installed?.coverArtUrl ||
-    entry.coverUrl ||
     null
   );
 }

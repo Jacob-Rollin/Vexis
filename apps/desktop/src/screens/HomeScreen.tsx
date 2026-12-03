@@ -11,6 +11,7 @@ import {
   displayConsoleSystem,
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
+import { displayCoverUrl } from "../lib/gameCover";
 
 type LocalGame = {
   id: string;
@@ -23,9 +24,11 @@ type LocalGame = {
   lastPlayedAt: string | null;
   remoteGameId: string | null;
   coverArtUrl: string | null;
+  coverRemoteUrl?: string | null;
   bannerArtUrl?: string | null;
   bannerRemoteUrl?: string | null;
   raGameId?: number | null;
+  metadataSource?: string | null;
 };
 
 type Props = {
@@ -64,7 +67,7 @@ function heroPresentationFor(game: LocalGame | null): HeroPresentation {
   if (!game) return { mode: "hero", url: null };
   const remote = game.bannerRemoteUrl?.trim() || null;
   const local = game.bannerArtUrl?.trim() || null;
-  const cover = game.coverArtUrl?.trim() || null;
+  const cover = displayCoverUrl(game);
 
   if (remote && !isLikelyTitleScreen(remote)) {
     return { mode: "hero", url: remote };
@@ -461,7 +464,7 @@ function GameTile({
   focusId: string;
   preferred?: boolean;
 }) {
-  const cover = game.coverArtUrl;
+  const cover = displayCoverUrl(game);
   const [coverBroken, setCoverBroken] = useState(false);
   const showCover = Boolean(cover) && !coverBroken;
   return (

@@ -55,6 +55,8 @@ type LocalGame = {
   bannerArtUrl?: string | null;
   bannerRemoteUrl?: string | null;
   screenshotUrls?: string[];
+  customCoverOverride?: boolean;
+  metadataSource?: string | null;
 };
 
 export type StoreInstallProgress = {
@@ -133,10 +135,19 @@ function resolveCover(
   entry: StoreCatalogEntry,
   installed: LocalGame | null,
 ): string | null {
+  // Catalog cover is the source of truth for Store titles (unless custom).
+  if (installed?.customCoverOverride) {
+    return (
+      installed.coverRemoteUrl ||
+      installed.coverArtUrl ||
+      entry.coverUrl ||
+      null
+    );
+  }
   return (
+    entry.coverUrl ||
     installed?.coverRemoteUrl ||
     installed?.coverArtUrl ||
-    entry.coverUrl ||
     null
   );
 }

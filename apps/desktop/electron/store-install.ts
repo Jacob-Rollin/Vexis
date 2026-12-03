@@ -8,12 +8,14 @@ import { app, net } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { cleanRomTitle } from "@retro-gaming/shared/roms/cleanTitle";
+import { httpsArtUrl } from "@retro-gaming/shared/roms/gameMetadata";
 import {
   addRomFiles,
   loadLibrary,
   patchGameMeta,
   type LocalGame,
 } from "./library";
+import { clearExcludedPaths } from "./library-exclusions";
 import { loadSettings, saveSettings } from "./settings";
 import { syncLibraryFolderWatches } from "./folder-watch";
 import { enqueueMany } from "./scraper-queue";
@@ -445,6 +447,9 @@ export async function installStoreGame(
       message: "Adding to Library…",
     });
 
+    // Re-install after Remove must clear the exclusion for this ROM path.
+    clearExcludedPaths([romDest]);
+
     const beforeIds = new Set(loadLibrary().map((g) => g.id));
     const games = addRomFiles([romDest]);
     const addedIds = games.filter((g) => !beforeIds.has(g.id)).map((g) => g.id);
@@ -458,12 +463,19 @@ export async function installStoreGame(
       throw new Error("ROM written but Library registration failed.");
     }
 
+    const catalogCover = httpsArtUrl(entry.coverUrl);
     const patched =
       patchGameMeta(game.id, {
         title: entry.title,
         developer: entry.developer,
         publisher: entry.publisher ?? entry.developer,
         metadataSource: "vexis-store",
+        ...(catalogCover && !game.customCoverOverride
+          ? {
+              coverArtUrl: catalogCover,
+              coverRemoteUrl: catalogCover,
+            }
+          : {}),
       }) || game;
 
     const finalGames = loadLibrary();
