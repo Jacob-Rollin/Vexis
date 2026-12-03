@@ -1,12 +1,14 @@
 /**
  * PS5 / Switch-style menu ambient — live Web Audio graph.
+ * Soft lush UI bed (Exspirare Dreamy Loop direction) — NO game-track
+ * melodies, NO crystalline sparkles/dings.
  *
  * Layers (32s cycle):
- *  1. Sub-bass drone 55 / 41.2 Hz ±5¢ → 160 Hz LPF
- *  2. Glass pad maj9 / sus2 (C3–B4), 4.0s atk / 5.5s rel, pans,
- *     0.07 Hz LFO on LPF 280–820 Hz
- *  3. Pink noise BP @600 Hz Q0.7 gain 0.004
- *  4. Sparse sparkles every 10–15s → high sines into IR reverb
+ *  1. Sub-bass drone 55 / 41.2 Hz ±5¢ → 160 Hz LPF (quiet bed)
+ *  2. Lush glass pad maj9 / sus2 (C3–B4), long atk/rel, gentle pans,
+ *     0.07 Hz LFO on LPF ~220–620 Hz
+ *  3. Whisper pink noise BP @600 Hz Q0.7 (very low gain)
+ *  4. Optional understated 8-bit/tape hiss (texture only — never melodic)
  *
  * Stereo IR ConvolverNode ~2.8s decaying noise, 35% wet.
  * Duck: exponentialRamp 0.8s on RA launch; rise 1.5s on return.
@@ -27,6 +29,7 @@ import {
   centsRatio,
   createDecayingNoiseIR,
   createPinkNoiseBuffer,
+  createTapeHissBuffer,
   exponentialRampGain,
   getSoundGraph,
   midiToHz,
@@ -43,25 +46,22 @@ type PresetRecipe = {
   subGain: number;
   padGain: number;
   noiseGain: number;
-  sparkleGain: number;
+  /** Soft 8-bit/tape hiss gain — texture only, never melodic. */
+  tapeGain: number;
   /** Filter LFO center bias 0–1 (higher = brighter). */
   brightBias: number;
-  sparkleMinMs: number;
-  sparkleMaxMs: number;
   /** Chord roots as MIDI (C3=48 …). */
   chords: number[][];
 };
 
 const PRESETS: Record<Exclude<AmbientPadPackId, "off">, PresetRecipe> = {
   "obsidian-drift": {
-    subGain: 0.055,
-    padGain: 0.028,
-    noiseGain: 0.004,
-    sparkleGain: 0.012,
-    brightBias: 0.35,
-    sparkleMinMs: 10_000,
-    sparkleMaxMs: 15_000,
-    // Cmaj9 → Gsus2 → Fmaj9 → Esus2 (within C3–B4)
+    subGain: 0.032,
+    padGain: 0.038,
+    noiseGain: 0.0018,
+    tapeGain: 0.0012,
+    brightBias: 0.28,
+    // Pad wash only (maj9/sus2 beds) — not a lead melody.
     chords: [
       [48, 52, 55, 59, 62], // C3 E3 G3 B3 D4
       [55, 57, 62], // G3 A3 D4 sus2
@@ -70,14 +70,12 @@ const PRESETS: Record<Exclude<AmbientPadPackId, "off">, PresetRecipe> = {
     ],
   },
   "midnight-cartridge": {
-    subGain: 0.042,
-    padGain: 0.034,
-    noiseGain: 0.004,
-    sparkleGain: 0.016,
-    brightBias: 0.55,
-    sparkleMinMs: 9_000,
-    sparkleMaxMs: 13_500,
-    // warmer night-cart: Fmaj9 → Csus2 → Amajsus → Gmaj9
+    subGain: 0.026,
+    padGain: 0.042,
+    noiseGain: 0.0016,
+    tapeGain: 0.002,
+    brightBias: 0.4,
+    // Slightly warmer cart tape; still pad wash only.
     chords: [
       [53, 57, 60, 64, 67], // F3 A3 C4 E4 G4
       [48, 50, 55], // C3 D3 G3 sus2
@@ -87,11 +85,12 @@ const PRESETS: Record<Exclude<AmbientPadPackId, "off">, PresetRecipe> = {
   },
 };
 
-const PAD_ATTACK = 4.0;
-const PAD_RELEASE = 5.5;
+/** Longer envelopes → overlapping lush wash (Dreamy Loop direction). */
+const PAD_ATTACK = 5.2;
+const PAD_RELEASE = 7.0;
 const FILTER_LFO_HZ = 0.07;
-const FILTER_MIN = 280;
-const FILTER_MAX = 820;
+const FILTER_MIN = 220;
+const FILTER_MAX = 620;
 
 let running = false;
 let ducked = false;
@@ -106,15 +105,15 @@ let wetBus: GainNode | null = null;
 let subFilter: BiquadFilterNode | null = null;
 let padFilter: BiquadFilterNode | null = null;
 let noiseFilter: BiquadFilterNode | null = null;
+let tapeFilter: BiquadFilterNode | null = null;
 let subGainNode: GainNode | null = null;
 let padGainNode: GainNode | null = null;
 let noiseGainNode: GainNode | null = null;
-let sparkleBus: GainNode | null = null;
+let tapeGainNode: GainNode | null = null;
 
 const liveOsc: OscillatorNode[] = [];
 const liveSources: AudioBufferSourceNode[] = [];
 let padTimer: ReturnType<typeof setTimeout> | null = null;
-let sparkleTimer: ReturnType<typeof setTimeout> | null = null;
 let filterLfoTimer: ReturnType<typeof setInterval> | null = null;
 let unsubMute: (() => void) | null = null;
 let unsubVolume: (() => void) | null = null;
@@ -155,10 +154,6 @@ function clearTimers(): void {
     clearTimeout(padTimer);
     padTimer = null;
   }
-  if (sparkleTimer) {
-    clearTimeout(sparkleTimer);
-    sparkleTimer = null;
-  }
   if (filterLfoTimer) {
     clearInterval(filterLfoTimer);
     filterLfoTimer = null;
@@ -180,10 +175,11 @@ function tearDownGraph(): void {
     subFilter,
     padFilter,
     noiseFilter,
+    tapeFilter,
     subGainNode,
     padGainNode,
     noiseGainNode,
-    sparkleBus,
+    tapeGainNode,
   ];
   for (const n of nodes) {
     try {
@@ -201,10 +197,11 @@ function tearDownGraph(): void {
   subFilter = null;
   padFilter = null;
   noiseFilter = null;
+  tapeFilter = null;
   subGainNode = null;
   padGainNode = null;
   noiseGainNode = null;
-  sparkleBus = null;
+  tapeGainNode = null;
 }
 
 function trackOsc(o: OscillatorNode): OscillatorNode {
@@ -255,7 +252,7 @@ function startSub(ctx: AudioContext, recipe: PresetRecipe): void {
     o.type = "sine";
     o.frequency.value = f;
     const g = ctx.createGain();
-    g.gain.value = 0.22;
+    g.gain.value = 0.16;
     o.connect(g);
     g.connect(subFilter);
     o.start();
@@ -273,6 +270,27 @@ function startNoise(ctx: AudioContext, recipe: PresetRecipe): void {
   src.start();
 }
 
+/** Understated 8-bit/tape hiss — texture only, never melodic. */
+function startTapeTexture(ctx: AudioContext, recipe: PresetRecipe): void {
+  if (!tapeFilter || !tapeGainNode || recipe.tapeGain <= 0.00005) return;
+  tapeGainNode.gain.value = recipe.tapeGain;
+  const buf = createTapeHissBuffer(ctx, 1.6);
+  const src = trackSrc(ctx.createBufferSource());
+  src.buffer = buf;
+  src.loop = true;
+  src.connect(tapeFilter);
+  src.start();
+  // Gentle flutter so it reads as tape, not static.
+  const flutter = trackOsc(ctx.createOscillator());
+  flutter.type = "sine";
+  flutter.frequency.value = 0.11;
+  const flutterGain = ctx.createGain();
+  flutterGain.gain.value = recipe.tapeGain * 0.35;
+  flutter.connect(flutterGain);
+  flutterGain.connect(tapeGainNode.gain);
+  flutter.start();
+}
+
 function playPadChord(
   ctx: AudioContext,
   recipe: PresetRecipe,
@@ -280,6 +298,8 @@ function playPadChord(
   when: number,
 ): void {
   if (!padFilter || !padGainNode) return;
+  // Capture locals — forEach callback does not narrow module-level nullables.
+  const filter = padFilter;
   const n = Math.max(1, chord.length);
   chord.forEach((midi, i) => {
     const hz = midiToHz(midi);
@@ -294,12 +314,17 @@ function playPadChord(
 
     const g = ctx.createGain();
     const pan = ctx.createStereoPanner();
-    pan.pan.value = -0.55 + (i / Math.max(1, n - 1)) * 1.1;
+    // Narrower pans — soft stereo bloom, not hard L/R.
+    pan.pan.value = -0.32 + (i / Math.max(1, n - 1)) * 0.64;
 
-    const peak = (0.55 / n) * (i === 0 ? 1.05 : 0.85);
+    const peak = (0.42 / n) * (i === 0 ? 1.0 : 0.78);
     g.gain.setValueAtTime(0.0001, when);
     g.gain.exponentialRampToValueAtTime(peak, when + PAD_ATTACK);
-    const hold = Math.max(0.5, AMBIENT_CYCLE_SECONDS / recipe.chords.length - 2);
+    // Long hold so chords overlap into a continuous lush bed.
+    const hold = Math.max(
+      3.5,
+      AMBIENT_CYCLE_SECONDS / recipe.chords.length + 1.5,
+    );
     g.gain.setValueAtTime(peak, when + PAD_ATTACK + hold);
     g.gain.exponentialRampToValueAtTime(
       0.0001,
@@ -307,13 +332,13 @@ function playPadChord(
     );
 
     const g2 = ctx.createGain();
-    g2.gain.value = 0.12;
+    g2.gain.value = 0.055; // quieter 2nd partial — glass, not chime
 
     o.connect(g);
     o2.connect(g2);
     g2.connect(g);
     g.connect(pan);
-    pan.connect(padFilter);
+    pan.connect(filter);
 
     o.start(when);
     o2.start(when);
@@ -334,42 +359,6 @@ function schedulePadCycle(ctx: AudioContext, recipe: PresetRecipe, epoch: number
     () => schedulePadCycle(ctx, recipe, epoch),
     AMBIENT_CYCLE_SECONDS * 1000,
   );
-}
-
-function scheduleSparkle(
-  ctx: AudioContext,
-  recipe: PresetRecipe,
-  epoch: number,
-): void {
-  if (!running || activePack === "off" || !sparkleBus || epoch !== cycleEpoch) {
-    return;
-  }
-  const delay =
-    recipe.sparkleMinMs +
-    Math.random() * (recipe.sparkleMaxMs - recipe.sparkleMinMs);
-  sparkleTimer = setTimeout(() => {
-    if (!running || activePack === "off" || epoch !== cycleEpoch || !sparkleBus) {
-      return;
-    }
-    const t = ctx.currentTime;
-    const freq = 2400 + Math.random() * 3200;
-    const o = trackOsc(ctx.createOscillator());
-    o.type = "sine";
-    o.frequency.value = freq;
-    const g = ctx.createGain();
-    const pan = ctx.createStereoPanner();
-    pan.pan.value = Math.random() * 1.6 - 0.8;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(recipe.sparkleGain, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55 + Math.random() * 0.45);
-    o.connect(g);
-    g.connect(pan);
-    // Into reverb (wet bus) + a whisper of dry
-    pan.connect(sparkleBus);
-    o.start(t);
-    o.stop(t + 1.2);
-    scheduleSparkle(ctx, recipe, epoch);
-  }, delay);
 }
 
 function startFilterLfo(ctx: AudioContext, recipe: PresetRecipe): void {
@@ -425,16 +414,6 @@ function buildGraph(): void {
   convolver.connect(wetGain);
   wetGain.connect(outGain);
 
-  // Wet-only sparkle bus (into convolver)
-  sparkleBus = ctx.createGain();
-  sparkleBus.gain.value = 1;
-  sparkleBus.connect(convolver);
-  // Tiny dry whisper so sparkles aren't only wash
-  const sparkleDry = ctx.createGain();
-  sparkleDry.gain.value = 0.12;
-  sparkleBus.connect(sparkleDry);
-  sparkleDry.connect(dryBus);
-
   subFilter = ctx.createBiquadFilter();
   subFilter.type = "lowpass";
   subFilter.frequency.value = 160;
@@ -445,8 +424,9 @@ function buildGraph(): void {
 
   padFilter = ctx.createBiquadFilter();
   padFilter.type = "lowpass";
-  padFilter.frequency.value = FILTER_MIN + (FILTER_MAX - FILTER_MIN) * recipe.brightBias;
-  padFilter.Q.value = 0.6;
+  padFilter.frequency.value =
+    FILTER_MIN + (FILTER_MAX - FILTER_MIN) * recipe.brightBias;
+  padFilter.Q.value = 0.45;
   padGainNode = ctx.createGain();
   padGainNode.gain.value = recipe.padGain;
   padFilter.connect(padGainNode);
@@ -460,11 +440,20 @@ function buildGraph(): void {
   noiseFilter.connect(noiseGainNode);
   noiseGainNode.connect(dryBus);
 
+  tapeFilter = ctx.createBiquadFilter();
+  tapeFilter.type = "bandpass";
+  // Soft cart hiss band — audible as warmth, not grit.
+  tapeFilter.frequency.value = activePack === "midnight-cartridge" ? 2800 : 2200;
+  tapeFilter.Q.value = 0.55;
+  tapeGainNode = ctx.createGain();
+  tapeFilter.connect(tapeGainNode);
+  tapeGainNode.connect(dryBus);
+
   startSub(ctx, recipe);
   startNoise(ctx, recipe);
+  startTapeTexture(ctx, recipe);
   startFilterLfo(ctx, recipe);
   schedulePadCycle(ctx, recipe, epoch);
-  scheduleSparkle(ctx, recipe, epoch);
 
   rampOut(AMBIENT_RISE_SECONDS);
 }

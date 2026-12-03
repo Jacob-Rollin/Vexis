@@ -51,6 +51,40 @@ export function createDecayingNoiseIR(
   return buf;
 }
 
+/**
+ * Soft 8-bit / tape hiss — quantized noise, not a melody.
+ * Understated cartridge warmth for UI beds.
+ */
+export function createTapeHissBuffer(
+  ctx: BaseAudioContext,
+  seconds = 1.5,
+): AudioBuffer {
+  const len = Math.max(1, Math.floor(seconds * ctx.sampleRate));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  let seed = 0xa5a5a5a5 >>> 0;
+  const white = () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed | 0) / 0x80000000;
+  };
+  // Hold each sample for ~4 frames → gentle 8-bit stair, not harsh crunch.
+  let held = 0;
+  let holdLeft = 0;
+  for (let i = 0; i < len; i++) {
+    if (holdLeft <= 0) {
+      // Quantize to ~5-bit for soft cart warmth (not aggressive crush).
+      const q = Math.round(white() * 12) / 12;
+      held = q * 0.08;
+      holdLeft = 3 + (Math.abs(Math.round(white() * 2)) % 3);
+    }
+    holdLeft -= 1;
+    data[i] = held;
+  }
+  return buf;
+}
+
 /** Voss-McCartney-ish pink noise loop buffer. */
 export function createPinkNoiseBuffer(
   ctx: BaseAudioContext,

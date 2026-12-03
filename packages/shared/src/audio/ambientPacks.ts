@@ -29,12 +29,12 @@ export const AMBIENT_PAD_PACKS: readonly AmbientPadPackDef[] = [
   {
     id: "obsidian-drift",
     label: "Obsidian Drift",
-    description: "Cool glass pad · deep sub · sparse sparkles.",
+    description: "Cool lush UI bed · soft tape · no melodies.",
   },
   {
     id: "midnight-cartridge",
     label: "Midnight Cartridge",
-    description: "Warmer night-cart bed · softer sub · brighter glass.",
+    description: "Warmer cart UI bed · soft tape · no melodies.",
   },
   {
     id: "off",

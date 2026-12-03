@@ -453,6 +453,7 @@ export {
   resumeSoundEngine,
   createDecayingNoiseIR,
   createPinkNoiseBuffer,
+  createTapeHissBuffer,
   exponentialRampGain,
 } from "./audio/SoundEngine";
 
