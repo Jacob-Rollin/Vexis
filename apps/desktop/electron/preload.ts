@@ -357,6 +357,56 @@ contextBridge.exposeInMainWorld("retroConsole", {
     setVexisUser: (userId: string | null) =>
       ipcRenderer.invoke("session:set-vexis-user", userId) as Promise<boolean>,
   },
+  ra: {
+    getStatus: () =>
+      ipcRenderer.invoke("ra:get-status") as Promise<{
+        username: string | null;
+        hasToken: boolean;
+        hardcoreEnabled: boolean;
+        source: "none" | "vexis" | "retroarch-cfg";
+        statusLabel: string;
+        readyForInGame: boolean;
+      }>,
+    link: (input: {
+      username: string;
+      password?: string | null;
+      token?: string | null;
+      hardcoreEnabled?: boolean;
+    }) =>
+      ipcRenderer.invoke("ra:link", input) as Promise<{
+        ok: boolean;
+        status: {
+          username: string | null;
+          hasToken: boolean;
+          hardcoreEnabled: boolean;
+          source: "none" | "vexis" | "retroarch-cfg";
+          statusLabel: string;
+          readyForInGame: boolean;
+        };
+        message: string;
+      }>,
+    unlink: () =>
+      ipcRenderer.invoke("ra:unlink") as Promise<{
+        username: string | null;
+        hasToken: boolean;
+        hardcoreEnabled: boolean;
+        source: "none" | "vexis" | "retroarch-cfg";
+        statusLabel: string;
+        readyForInGame: boolean;
+      }>,
+    importFromRetroArch: (preferUsername?: string | null) =>
+      ipcRenderer.invoke(
+        "ra:import-from-retroarch",
+        preferUsername ?? null,
+      ) as Promise<{
+        username: string | null;
+        hasToken: boolean;
+        hardcoreEnabled: boolean;
+        source: "none" | "vexis" | "retroarch-cfg";
+        statusLabel: string;
+        readyForInGame: boolean;
+      }>,
+  },
   guide: {
     /** Notify main that Gamepad buttons[16] (Guide/PS) was pressed. */
     notifyPressed: () => {

@@ -453,6 +453,16 @@ export type {
   RaProgressResponse,
 } from "./roms/raProgress";
 export {
+  raAwardKeyForAchievement,
+  raMedalIdForAchievement,
+  syncRaHardcoreUnlocks,
+} from "./roms/raUnlockSync";
+export type {
+  RaUnlockSyncResult,
+  RaUnlockSyncTarget,
+} from "./roms/raUnlockSync";
+export type { RaTrophyAwardPayload } from "./medals/api";
+export {
   dedupeBinWhenCueExists,
   displayConsoleSystem,
   gameDisplayTitle,

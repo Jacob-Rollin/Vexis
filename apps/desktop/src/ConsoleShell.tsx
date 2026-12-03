@@ -34,6 +34,7 @@ import {
   useGamepadNavigation,
   padHintLabels,
   dedupeBinWhenCueExists,
+  syncRaHardcoreUnlocks,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
@@ -1122,6 +1123,52 @@ export default function ConsoleShell({
               user: sessionRef.current.user,
               profile: next,
             });
+          }
+
+          // Post-session: pull hardcore RA unlocks → awardMedal (Function only).
+          const raUser = profile.ra_username?.trim();
+          const raGameId = playing?.game?.raGameId;
+          if (
+            raUser &&
+            typeof raGameId === "number" &&
+            Number.isFinite(raGameId) &&
+            raGameId > 0
+          ) {
+            const sync = await syncRaHardcoreUnlocks(clients, {
+              username: raUser,
+              targets: [
+                {
+                  raGameId,
+                  gameId: playing?.game?.remoteGameId ?? playing?.game?.id,
+                  title: playing?.game?.title,
+                },
+              ],
+              limit: 24,
+            }).catch(() => null);
+            if (sync && typeof sync.lastVx === "number") {
+              const cur = sessionRef.current.profile;
+              if (cur) {
+                onSessionChangeRef.current({
+                  user: sessionRef.current.user,
+                  profile: {
+                    ...cur,
+                    vx_score: sync.lastVx,
+                    sync_level: sync.lastSync ?? cur.sync_level,
+                  },
+                });
+              }
+              for (const award of sync.awards) {
+                if (award.awarded && award.medalId) {
+                  // Already wrote via Function — toast only (no second award).
+                  medalCelebrateRef.current?.(award.medalId);
+                }
+              }
+              if (sync.awarded > 0) {
+                setHint(
+                  `${sync.awarded} RA hardcore unlock${sync.awarded === 1 ? "" : "s"} synced`,
+                );
+              }
+            }
           }
         } catch {
           // ignore

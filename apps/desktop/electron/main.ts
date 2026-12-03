@@ -76,6 +76,12 @@ import {
   type StoreCatalogEntry,
   type StoreInstallProgress,
 } from "./store-install";
+import {
+  clearRaCredentials,
+  getRaCredentialStatus,
+  linkRaCredentials,
+  tryImportCheevosFromRetroArch,
+} from "./ra-credentials";
 import { attachGuideOwnership } from "./guide-ownership";
 import { passControllerToPeer } from "./pass-controller";
 import {
@@ -874,6 +880,40 @@ function registerIpc() {
     setVexisUserId(userId);
     return true;
   });
+
+  ipcMain.handle("ra:get-status", () => getRaCredentialStatus());
+
+  ipcMain.handle(
+    "ra:link",
+    async (
+      _e,
+      input: {
+        username?: string;
+        password?: string | null;
+        token?: string | null;
+        hardcoreEnabled?: boolean;
+      },
+    ) => {
+      return linkRaCredentials({
+        username: String(input?.username || ""),
+        password: input?.password ?? null,
+        token: input?.token ?? null,
+        hardcoreEnabled: input?.hardcoreEnabled !== false,
+      });
+    },
+  );
+
+  ipcMain.handle("ra:unlink", () => {
+    clearRaCredentials();
+    return getRaCredentialStatus();
+  });
+
+  ipcMain.handle(
+    "ra:import-from-retroarch",
+    (_e, preferUsername?: string | null) => {
+      return tryImportCheevosFromRetroArch(preferUsername ?? null);
+    },
+  );
 
   ipcMain.handle("overlay:list-state-slots", () => {
     return listActiveStateSlots(3).map((s) => ({

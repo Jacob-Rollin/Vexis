@@ -133,7 +133,9 @@ Client: `functions.createExecution("awardMedal", JSON.stringify({ medalId }), �
 
 Game-tied Medals (`unlock_type: game`) are schema-ready; out of v1 until stable `games_library` ids.
 
-**RA progress** is display-only on Game Details via Worker `/api/ra-progress` — never written into `medals_catalog`.
+**RA progress** still displays on Game Details via Worker `/api/ra-progress`. Hardcore unlocks are also synced post-session / periodically into Vexis medals + VX via the `awardMedal` Function (`medalId` = `ra-{achievementId}`, Function upserts a catalog row; `vx_value` = RA points). Softcore does not award VX. Redeploy Function `awardMedal` after pulling this change.
+
+**RetroArch cheevos:** Desktop injects `cheevos_*` into the session `--appendconfig` from a local token (Profile RA password once → login token in safeStorage, or silent import from `retroarch.cfg`). Username alone is not enough for in-game hardcore.
 
 ---
 

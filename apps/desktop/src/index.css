@@ -9086,6 +9086,49 @@ html.pad-active * {
   color: var(--console-text);
 }
 
+.account-ra-linked-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.account-ra-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.55rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: var(--console-radius-sm);
+  border: 1px solid var(--console-border);
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.account-ra-pill.is-ready {
+  color: #a7f3d0;
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(6, 78, 59, 0.4);
+}
+
+.account-ra-pill.is-warn {
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(120, 53, 15, 0.35);
+}
+
+.account-ra-status {
+  margin: 0;
+}
+
+.settings-ra-status {
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(16, 18, 24, 0.45);
+}
+
 .account-pinned-medals {
   list-style: none;
   margin: 0;

@@ -244,6 +244,33 @@ type SessionApi = {
   setVexisUser?: (userId: string | null) => Promise<boolean>;
 };
 
+type RaCredentialStatus = {
+  username: string | null;
+  hasToken: boolean;
+  hardcoreEnabled: boolean;
+  source: "none" | "vexis" | "retroarch-cfg";
+  statusLabel: string;
+  readyForInGame: boolean;
+};
+
+type RaApi = {
+  getStatus?: () => Promise<RaCredentialStatus>;
+  link?: (input: {
+    username: string;
+    password?: string | null;
+    token?: string | null;
+    hardcoreEnabled?: boolean;
+  }) => Promise<{
+    ok: boolean;
+    status: RaCredentialStatus;
+    message: string;
+  }>;
+  unlink?: () => Promise<RaCredentialStatus>;
+  importFromRetroArch?: (
+    preferUsername?: string | null,
+  ) => Promise<RaCredentialStatus>;
+};
+
 type StoreDownloadKind =
   | "github_release"
   | "direct_zip"
@@ -392,6 +419,7 @@ declare global {
       shell?: ShellApi;
       overlay?: OverlayApi;
       session?: SessionApi;
+      ra?: RaApi;
       guide?: GuideApi;
       cores?: CoresApi;
       store?: StoreApi;
