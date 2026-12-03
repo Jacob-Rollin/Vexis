@@ -39,6 +39,9 @@ import {
   listUserGameShelf,
   listUserMedals,
   listUserTrophies,
+  SYSTEM_MEDALS_SEED,
+  buildViewedUserMedalCatalog,
+  unlockIdsFromMedalsAndTrophies,
   normalizeAvatarFrame,
   normalizeBannerTheme,
   readLocalPlayStreak,
@@ -450,9 +453,18 @@ export default function ProfileView({
         if (ownId && userId === ownId) {
           const progress = await ensureProgressLoaded(clients, userId);
           if (progress) {
-            setCatalog(progress.catalog);
+            const unlocked = new Set(progress.unlockedIds);
+            // Scope out other users' global ra-* catalog rows.
+            setCatalog(
+              buildViewedUserMedalCatalog(
+                progress.catalog.length
+                  ? progress.catalog
+                  : [...SYSTEM_MEDALS_SEED],
+                unlocked,
+              ),
+            );
             setUserMedals(progress.userMedals);
-            setUnlockedIds(new Set(progress.unlockedIds));
+            setUnlockedIds(unlocked);
             return;
           }
         }
@@ -463,51 +475,18 @@ export default function ProfileView({
         ]);
         const owned = ownedRaw.filter((m) => m.user_id === userId);
         const peerTrophies = trophyRaw.filter((t) => t.user_id === userId);
-        const unlocked = new Set(owned.map((m) => m.medal_id));
-        for (const t of peerTrophies) {
-          if (t.ra_achievement_id == null) continue;
-          unlocked.add(`ra-${t.ra_achievement_id}`);
-        }
-        // Never reuse the signed-in progress catalog for another profile —
-        // that leaks viewer RA game medals into Games.
-        const byId = new Map<string, MedalCatalogEntry>();
-        for (const m of cat) {
-          if (!m?.id) continue;
-          if (m.unlock_type === "system" || unlocked.has(m.id)) {
-            byId.set(m.id, m);
-          }
-        }
-        for (const t of peerTrophies) {
-          if (t.ra_achievement_id == null) continue;
-          const id = `ra-${t.ra_achievement_id}`;
-          if (byId.has(id)) continue;
-          byId.set(id, {
-            id,
-            unlock_type: "game",
-            game_id: t.game_id,
-            title: t.title || `Achievement ${t.ra_achievement_id}`,
-            description: t.description || "RetroAchievements hardcore unlock",
-            tier: "standard",
-            vx_value: t.points || 0,
-            icon_name: "ra",
-            is_secret: false,
-          });
-        }
-        for (const id of unlocked) {
-          if (byId.has(id) || !/^ra-\d+$/.test(id)) continue;
-          byId.set(id, {
-            id,
-            unlock_type: "game",
-            game_id: null,
-            title: `Achievement ${id.slice(3)}`,
-            description: "RetroAchievements hardcore unlock",
-            tier: "standard",
-            vx_value: 0,
-            icon_name: "ra",
-            is_secret: false,
-          });
-        }
-        setCatalog(Array.from(byId.values()));
+        const unlocked = unlockIdsFromMedalsAndTrophies(
+          owned.map((m) => m.medal_id),
+          peerTrophies,
+        );
+        // Never reuse the signed-in progress catalog — that leaks viewer RA.
+        setCatalog(
+          buildViewedUserMedalCatalog(
+            cat.length ? cat : [...SYSTEM_MEDALS_SEED],
+            unlocked,
+            peerTrophies,
+          ),
+        );
         setUserMedals(owned);
         setUnlockedIds(unlocked);
       } catch {

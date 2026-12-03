@@ -923,19 +923,26 @@ export function useGamepadNavigation(
           edge("right", state.right, () => moveIndex(1, "right"));
         }
 
-        edge("confirm", state.confirm, () => {
+        // A / confirm: rising edge only — never hold-repeat.
+        // Hold-repeat re-clicked the newly focused target after Home tile →
+        // Game Details (initialFocusId detail-play) and auto-launched Play.
+        if (state.confirm && !prevRef.current.confirm) {
           const list = targetsRef.current;
-          if (list.length === 0 || activeIndexRef.current < 0) return;
-          const idx = Math.min(activeIndexRef.current, list.length - 1);
-          const target = list[idx];
-          if (target) {
-            noteAction("confirm");
-            if (uiSfxRef.current) playUiSfx("confirm");
-            const allowClick = onConfirmRef.current?.(target, idx);
-            if (allowClick === false) return;
-            target.element?.click();
+          if (list.length === 0 || activeIndexRef.current < 0) {
+            /* no target */
+          } else {
+            const idx = Math.min(activeIndexRef.current, list.length - 1);
+            const target = list[idx];
+            if (target) {
+              noteAction("confirm");
+              if (uiSfxRef.current) playUiSfx("confirm");
+              const allowClick = onConfirmRef.current?.(target, idx);
+              if (allowClick !== false) {
+                target.element?.click();
+              }
+            }
           }
-        });
+        }
 
         // Back / Guide / shoulders: rising edge only (no hold-repeat).
         if (state.back && !prevRef.current.back) {

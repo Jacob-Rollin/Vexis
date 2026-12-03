@@ -15,6 +15,9 @@ import {
   listMedalsCatalog,
   listProfilesByIds,
   listUserGameShelf,
+  SYSTEM_MEDALS_SEED,
+  buildViewedUserMedalCatalog,
+  unlockIdsFromMedalsAndTrophies,
   listUserMedals,
   listUserTrophies,
   medalById,
@@ -245,53 +248,18 @@ export default function FriendProfileScreen({
         const peerTrophies = trophyRaw.filter((t) => t.user_id === peerUserId);
         // user_medals + user_trophies both count as peer unlocks. Legacy RA
         // rows may exist in only one collection; never seed from viewer store.
-        const unlocked = new Set(owned.map((m) => m.medal_id));
-        for (const t of peerTrophies) {
-          if (t.ra_achievement_id == null) continue;
-          unlocked.add(`ra-${t.ra_achievement_id}`);
-        }
-        // System catalog + peer-owned game/RA rows only. Never import the
-        // full shared catalog (other users' upserted ra-* game medals leak
-        // into the Games filter even when unlock ids are peer-scoped).
-        const byId = new Map<string, MedalCatalogEntry>();
-        for (const m of cat) {
-          if (!m?.id) continue;
-          const isSystem = m.unlock_type === "system";
-          const peerOwned = unlocked.has(m.id);
-          if (!isSystem && !peerOwned) continue;
-          byId.set(m.id, m);
-        }
-        for (const t of peerTrophies) {
-          if (t.ra_achievement_id == null) continue;
-          const id = `ra-${t.ra_achievement_id}`;
-          if (byId.has(id)) continue;
-          byId.set(id, {
-            id,
-            unlock_type: "game",
-            game_id: t.game_id,
-            title: t.title || `Achievement ${t.ra_achievement_id}`,
-            description: t.description || "RetroAchievements hardcore unlock",
-            tier: "standard",
-            vx_value: t.points || 0,
-            icon_name: "ra",
-            is_secret: false,
-          });
-        }
-        for (const id of unlocked) {
-          if (byId.has(id) || !/^ra-\d+$/.test(id)) continue;
-          byId.set(id, {
-            id,
-            unlock_type: "game",
-            game_id: null,
-            title: `Achievement ${id.slice(3)}`,
-            description: "RetroAchievements hardcore unlock",
-            tier: "standard",
-            vx_value: 0,
-            icon_name: "ra",
-            is_secret: false,
-          });
-        }
-        setCatalog(Array.from(byId.values()));
+        const unlocked = unlockIdsFromMedalsAndTrophies(
+          owned.map((m) => m.medal_id),
+          peerTrophies,
+        );
+        // System + viewed-user game/RA only — never Jacob's global ra-* rows.
+        setCatalog(
+          buildViewedUserMedalCatalog(
+            cat.length ? cat : [...SYSTEM_MEDALS_SEED],
+            unlocked,
+            peerTrophies,
+          ),
+        );
         setUnlockedIds(unlocked);
         setViewerUnlockedIds(
           viewerFromStore ??
@@ -763,16 +731,13 @@ export default function FriendProfileScreen({
         <div
           className="friend-profile-compare-backdrop"
           role="presentation"
-          onClick={() => setCompareOpen(false)}
+          data-friend-profile-compare="true"
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Compare profiles"
             className="friend-profile-compare-modal"
-            data-console-focus="friend-profile-compare-modal"
-            tabIndex={0}
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="friend-profile-compare-head">
               <h2>Head-to-head</h2>

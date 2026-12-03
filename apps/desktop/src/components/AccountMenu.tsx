@@ -269,6 +269,36 @@ export default function AccountMenu({
     onStatusSelectorChange,
   ]);
 
+  /** Instant VX/Sync after bounty claim — apply Function payload, then force refetch. */
+  // Hooks must stay above the `!open` return — otherwise opening the menu
+  // changes hook order and React black-screens the shell.
+  const refreshAfterBountyClaim = useCallback(
+    async (result: AwardMedalResult) => {
+      const { user } = session;
+      if (profile && result.ok && result.vx_score > 0) {
+        const next = {
+          ...profile,
+          vx_score: result.vx_score,
+          sync_level: result.sync_level || profile.sync_level,
+        };
+        setProgressProfile(next);
+        onSessionChange({ user, profile: next });
+      }
+      invalidateOwnProfileCache(user.$id);
+      const clients = getAppwrite();
+      if (!clients) return;
+      try {
+        const fresh = await getProfileForCurrentUser(clients, { force: true });
+        if (!fresh) return;
+        setProgressProfile(fresh);
+        onSessionChange({ user, profile: fresh });
+      } catch {
+        // Best-effort — optimistic VX from the Function response already applied.
+      }
+    },
+    [onSessionChange, profile, session],
+  );
+
   if (!open) return null;
 
   const displayChoice: PresenceChoice | "in_game" =
@@ -307,34 +337,6 @@ export default function AccountMenu({
 
   const statusSelectorOpen =
     statusOpen && remoteStatus !== "in_game";
-
-  /** Instant VX/Sync after bounty claim — apply Function payload, then force refetch. */
-  const refreshAfterBountyClaim = useCallback(
-    async (result: AwardMedalResult) => {
-      const { user } = session;
-      if (profile && result.ok && result.vx_score > 0) {
-        const next = {
-          ...profile,
-          vx_score: result.vx_score,
-          sync_level: result.sync_level || profile.sync_level,
-        };
-        setProgressProfile(next);
-        onSessionChange({ user, profile: next });
-      }
-      invalidateOwnProfileCache(user.$id);
-      const clients = getAppwrite();
-      if (!clients) return;
-      try {
-        const fresh = await getProfileForCurrentUser(clients, { force: true });
-        if (!fresh) return;
-        setProgressProfile(fresh);
-        onSessionChange({ user, profile: fresh });
-      } catch {
-        // Best-effort — optimistic VX from the Function response already applied.
-      }
-    },
-    [onSessionChange, profile, session],
-  );
 
   return (
     <div

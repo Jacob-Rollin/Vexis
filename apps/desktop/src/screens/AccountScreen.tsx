@@ -11,6 +11,7 @@ import {
   MEDAL_INDIGO,
   MEDAL_TIER_COLORS,
   SYSTEM_MEDALS_SEED,
+  buildViewedUserMedalCatalog,
   displayConsoleSystem,
   ensureProgressLoaded,
   fetchMedalUnlockCounts,
@@ -44,35 +45,6 @@ import { getAppwrite } from "../lib/appwrite";
 import { listFavorites } from "../lib/favorites";
 import { copyText, formatGamertag } from "../lib/identity";
 import { getPresencePreference } from "../lib/presencePreference";
-
-/** Merge seed + remote catalog; synthesize stubs for unlocked RA medals. */
-function buildProfileMedalCatalog(
-  remote: MedalCatalogEntry[],
-  unlocked: ReadonlySet<string>,
-): MedalCatalogEntry[] {
-  const byId = new Map<string, MedalCatalogEntry>();
-  for (const m of SYSTEM_MEDALS_SEED) byId.set(m.id, m);
-  for (const m of remote) {
-    if (!m?.id) continue;
-    byId.set(m.id, m);
-  }
-  for (const id of unlocked) {
-    if (byId.has(id)) continue;
-    if (!/^ra-\d+$/.test(id)) continue;
-    byId.set(id, {
-      id,
-      unlock_type: "game",
-      game_id: null,
-      title: `Achievement ${id.slice(3)}`,
-      description: "RetroAchievements hardcore unlock",
-      tier: "standard",
-      vx_value: 0,
-      icon_name: "ra",
-      is_secret: false,
-    });
-  }
-  return Array.from(byId.values());
-}
 
 type DisplayStatus = ProfileStatus | "away";
 
@@ -227,7 +199,7 @@ export default function AccountScreen({
         : [...SYSTEM_MEDALS_SEED];
     const unlocked =
       snap?.userId === user.$id ? snap.unlockedIds : new Set<string>();
-    return buildProfileMedalCatalog(remote, unlocked);
+    return buildViewedUserMedalCatalog(remote, unlocked);
   });
   const [unlockCounts, setUnlockCounts] = useState<Map<string, number>>(
     () => new Map(),
@@ -286,19 +258,27 @@ export default function AccountScreen({
           snap?.userId === user.$id
             ? snap.unlockedIds
             : new Set<string>();
+        const ownTrophies = trophyRaw.filter((t) => t.user_id === user.$id);
+        const base =
+          remote.length > 0
+            ? remote
+            : snap?.catalog?.length
+              ? snap.catalog
+              : [...SYSTEM_MEDALS_SEED];
         setMedalCatalog(
-          buildProfileMedalCatalog(
-            remote.length ? remote : snap?.catalog ?? [],
-            unlocked,
-          ),
+          buildViewedUserMedalCatalog(base, unlocked, ownTrophies),
         );
-        setTrophies(trophyRaw.filter((t) => t.user_id === user.$id));
+        setTrophies(ownTrophies);
       }
     })();
     const unsub = subscribeProgress((snap) => {
       if (!snap || snap.userId !== user.$id) return;
+      // Trophies already applied on load; unlockedIds synthesize any new ra-*.
       setMedalCatalog(
-        buildProfileMedalCatalog(snap.catalog, snap.unlockedIds),
+        buildViewedUserMedalCatalog(
+          snap.catalog.length ? snap.catalog : [...SYSTEM_MEDALS_SEED],
+          snap.unlockedIds,
+        ),
       );
     });
     return () => {

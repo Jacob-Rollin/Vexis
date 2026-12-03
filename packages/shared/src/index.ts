@@ -223,6 +223,10 @@ export type {
 } from "./hooks/useMedalUnlock";
 
 export {
+  buildViewedUserMedalCatalog,
+  unlockIdsFromMedalsAndTrophies,
+} from "./medals/viewedCatalog";
+export {
   SYSTEM_MEDALS_SEED,
   PIONEER_MEDAL_ID,
   MEDAL_TIER_COLORS,

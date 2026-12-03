@@ -24,18 +24,18 @@
       "sourceUrl": "https://gitea.com/akouzoukos/apotris",
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
-      "coverUrl": "https://akouzoukos.com/assets/logo.png",
-      "coverAttribution": "Official Apotris logo \u2014 credit akouzoukos",
+      "coverUrl": "/store-covers/apotris.png",
+      "coverAttribution": "Official Apotris logo \u2014 credit akouzoukos (bundled)",
       "featured": true,
       "blurb": "Modern GBA block puzzle \u2014 AGPL with corresponding source.",
       "confidence": "high",
       "phase": 1,
       "genre": "Block Puzzle",
       "screenshotUrls": [
-        "https://akouzoukos.com/assets/logo.png"
+        "/store-covers/apotris.png"
       ],
-      "screenshotUrl": "https://akouzoukos.com/assets/logo.png",
-      "screenshotAttribution": "Official Apotris logo \u2014 credit akouzoukos"
+      "screenshotUrl": "/store-covers/apotris.png",
+      "screenshotAttribution": "Official Apotris logo \u2014 credit akouzoukos (bundled)"
     },
     {
       "id": "anguna",

@@ -220,6 +220,7 @@ export default function App() {
         </div>
       ) : consoleActive && session ? (
         <ConsoleShell
+          key={session.user.$id}
           session={session}
           onSessionChange={handleSessionChange}
           onSwitchProfile={handleSwitchProfile}

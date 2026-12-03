@@ -51,7 +51,12 @@ export function applyStoreCatalogCovers<T extends StoreCoverGame>(
     if (game.customCoverOverride) return game;
     const entry = matchCatalogEntryForGame(game, catalog);
     if (!entry) return game;
-    const cover = httpsArtUrl(entry.coverUrl);
+    // Bundled `/store-covers/…` first — httpsArtUrl/raMediaUrl would rewrite
+    // those paths onto the RA CDN (breaks COEP / Store+Library art).
+    const raw = (entry.coverUrl || "").trim();
+    const cover =
+      (/^\/store-covers\/[A-Za-z0-9._/-]+$/.test(raw) ? raw : null) ||
+      httpsArtUrl(raw);
     if (!cover) return game;
 
     // Store/homebrew titles always use catalog art so Library / Store / details match.

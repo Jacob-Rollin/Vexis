@@ -281,6 +281,8 @@ export default function ConsoleShell({
   const [portalPadLock, setPortalPadLock] = useState<
     "profile-edit" | "avatar-picker" | null
   >(null);
+  /** Friend Profile head-to-head Compare popup is open (Close / B only). */
+  const [compareOpen, setCompareOpen] = useState(false);
   /** Bump to dismiss Options / Quick Chat without leaving Friends. */
   const [friendsOverlayDismissKey, setFriendsOverlayDismissKey] = useState(0);
   /** A / X / Right from a settings category → land on first right-pane control. */
@@ -636,7 +638,13 @@ export default function ConsoleShell({
       }
       bump();
     };
-    const mo = new MutationObserver(bump);
+    const syncCompareOpen = () => {
+      setCompareOpen(Boolean(document.querySelector("[data-friend-profile-compare]")));
+      bump();
+    };
+    const mo = new MutationObserver(() => {
+      syncCompareOpen();
+    });
     // Attribute changes matter: Chat Send enables after typing, Accept/Deny
     // busy toggles, etc. Without this, D-pad never re-harvests those controls.
     mo.observe(root, {
@@ -652,12 +660,14 @@ export default function ConsoleShell({
         "hidden",
         "data-console-focus",
         "data-account-status-open",
+        "data-friend-profile-compare",
       ],
     });
     // Portaled Profile Edit / Avatar picker mount on body, not shell.
     const bodyMo = new MutationObserver(syncPortalLock);
     bodyMo.observe(document.body, { childList: true });
     syncPortalLock();
+    syncCompareOpen();
     return () => {
       mo.disconnect();
       bodyMo.disconnect();
@@ -723,6 +733,10 @@ export default function ConsoleShell({
       if (document.querySelector("[data-shot-lightbox]")) {
         return Boolean(el.closest("[data-shot-lightbox]"));
       }
+      // Head-to-head Compare — only Close is focusable (no full-modal ring).
+      if (compareOpen) {
+        return focusId === "friend-profile-compare-close";
+      }
       return (
         !el.closest("[data-system-power]") &&
         !el.closest("[data-account-menu]") &&
@@ -761,6 +775,7 @@ export default function ConsoleShell({
     librarySortMode,
     exitTip,
     portalPadLock,
+    compareOpen,
   ]);
 
   const openFriendsPanel = useCallback((tab?: FriendsPanelTab) => {
@@ -1700,6 +1715,28 @@ export default function ConsoleShell({
   }, [systemOpen]);
 
   /**
+   * After opening Game Details from Home/Library, suppress A on detail-play
+   * briefly so a held/residual confirm cannot auto-launch Play.
+   */
+  const detailPlayArmedRef = useRef(true);
+  const prevSelectedIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const id = selected?.id ?? null;
+    if (id && id !== prevSelectedIdRef.current) {
+      detailPlayArmedRef.current = false;
+      const t = window.setTimeout(() => {
+        detailPlayArmedRef.current = true;
+      }, 450);
+      prevSelectedIdRef.current = id;
+      return () => window.clearTimeout(t);
+    }
+    if (!id) {
+      prevSelectedIdRef.current = null;
+      detailPlayArmedRef.current = true;
+    }
+  }, [selected?.id]);
+
+  /**
    * After OSK closes, suppress shell B briefly so residual Circle/B from
    * dismiss cannot leave Friends, change tabs, or go Home. While OSK is open
    * the shell pad loop is already disabled (`overlaysBlockPad`).
@@ -1731,6 +1768,7 @@ export default function ConsoleShell({
     !menuOpen &&
     !wizardOpen &&
     !portalPadLock &&
+    !compareOpen &&
     (Boolean(peerProfile) ||
       nav === "account" ||
       (friendsFocusCtx !== "options" && friendsFocusCtx !== "quickchat"));
@@ -1757,17 +1795,19 @@ export default function ConsoleShell({
             ? accountMenuFocus
               ? `account-menu:${accountMenuFocus.nonce}`
               : "account-menu"
-            : peerProfile
-              ? `friend-profile:${peerProfile.id}`
-              : friendsPageActive
-                ? // Keep key stable across LT/RT so leave-off focusId can restore
-                  // on return; tab swaps focus via FriendsChatPanel itself.
-                  "friends"
-                : selected
-                  ? `detail:${selected.id}`
-                  : selectedStoreEntry
-                    ? `store-detail:${selectedStoreEntry.id}`
-                    : `shell-${activePrimaryTab}`,
+            : compareOpen
+              ? "friend-profile-compare"
+              : peerProfile
+                ? `friend-profile:${peerProfile.id}`
+                : friendsPageActive
+                  ? // Keep key stable across LT/RT so leave-off focusId can restore
+                    // on return; tab swaps focus via FriendsChatPanel itself.
+                    "friends"
+                  : selected
+                    ? `detail:${selected.id}`
+                    : selectedStoreEntry
+                      ? `store-detail:${selectedStoreEntry.id}`
+                      : `shell-${activePrimaryTab}`,
     // When Guide flyout opens, land on a menu item — never keep detail-play
     // (which is filtered out of targets and left the pad with nowhere to go).
     // Profile Edit / Avatar picker keep shell focusResetKey stable so
@@ -1777,6 +1817,7 @@ export default function ConsoleShell({
     // pre-harvest targets, then the next harvest keeps the numeric
     // activeIndex → account-status-toggle (Online) while AccountMenu's
     // DOM focus still rings My profile (:focus-visible) — dual rings.
+    // Compare popup: land on Close only — never the full modal box.
     initialFocusId:
       settingsOpen && settingsPaneFocus
         ? settingsPaneFocus.id
@@ -1784,19 +1825,29 @@ export default function ConsoleShell({
           ? accountMenuFocus?.id ?? "account-profile"
           : guideMenuOpen
             ? `guide-menu-${activeGuideMenuId}`
-            : friendsPageActive && friendsLeaveOff.focusId
-              ? friendsLeaveOff.focusId
-              : selected
-                ? "detail-play"
-                : selectedStoreEntry
-                  ? "store-detail-primary"
-                  : libraryLeaveOffFocusId && libraryActive
-                    ? libraryLeaveOffFocusId
-                    : storeLeaveOffFocusId && storeActive
-                      ? storeLeaveOffFocusId
-                      : null,
+            : compareOpen
+              ? "friend-profile-compare-close"
+              : friendsPageActive && friendsLeaveOff.focusId
+                ? friendsLeaveOff.focusId
+                : selected
+                  ? "detail-play"
+                  : selectedStoreEntry
+                    ? "store-detail-primary"
+                    : libraryLeaveOffFocusId && libraryActive
+                      ? libraryLeaveOffFocusId
+                      : storeLeaveOffFocusId && storeActive
+                        ? storeLeaveOffFocusId
+                        : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
+      // Home/Library → Details: block residual A from clicking Play.
+      if (
+        selected &&
+        (t.id === "detail-play" || t.id === "detail-host-party") &&
+        !detailPlayArmedRef.current
+      ) {
+        return false;
+      }
       // While Play is downloading a core / waiting on RetroArch, keep focus on
       // the game — don't let held A activate Back or other chrome.
       if (busy && !systemOpen && t.id !== "detail-back" && t.id !== "detail-play") {
@@ -1984,6 +2035,16 @@ export default function ConsoleShell({
       }
       if (guideMenuOpen) {
         closeGuideMenu();
+        return;
+      }
+      // Head-to-head Compare — B closes popup only (stay on friend profile).
+      if (compareOpen) {
+        document
+          .querySelector<HTMLElement>(
+            '[data-console-focus="friend-profile-compare-close"]',
+          )
+          ?.click();
+        setHint("Closed compare");
         return;
       }
       // Friend profile owns B before Friends overlays — one press returns to list.
