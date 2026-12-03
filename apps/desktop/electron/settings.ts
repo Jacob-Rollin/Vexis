@@ -36,8 +36,8 @@ export type DesktopSettings = {
    */
   uiSfxPack: string;
   /**
-   * Menu ambient pack: `obsidian-drift` | `midnight-cartridge` | `off`.
-   * Default Obsidian Drift (PS5/Switch-style bed). Legacy warm-pad ids migrate.
+   * Menu ambient: `cartridge-wave` | `glass-pad` | `chip-hush` | `off`.
+   * Default Cartridge Wave. Legacy Obsidian/Midnight/warm-pad ids migrate.
    */
   ambientPadPack: string;
   /**
@@ -59,7 +59,7 @@ const DEFAULTS: DesktopSettings = {
   muteBootSound: false,
   uiVolume: 1,
   uiSfxPack: "indigo",
-  ambientPadPack: "obsidian-drift",
+  ambientPadPack: "cartridge-wave",
   vexisOwnsGuide: true,
 };
 

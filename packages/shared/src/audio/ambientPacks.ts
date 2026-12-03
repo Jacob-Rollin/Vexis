@@ -1,11 +1,14 @@
 /**
- * Menu ambient presets — PS5 / Switch-style beds (not samey major-pad loops).
+ * Menu ambient presets — three distinct soft UI beds + Off.
  * Recipes live in AmbientAudio.ts; this module owns ids / labels / persistence.
+ *
+ * No game-track melodies. Light 8-bit/tape texture only where it fits.
  */
 
 export const AMBIENT_PAD_PACK_IDS = [
-  "obsidian-drift",
-  "midnight-cartridge",
+  "cartridge-wave",
+  "glass-pad",
+  "chip-hush",
   "off",
 ] as const;
 
@@ -17,24 +20,31 @@ export type AmbientPadPackDef = {
   description: string;
 };
 
-/** Legacy warm-pad ids from the previous 4-pack set → Obsidian Drift. */
-const LEGACY_TO_DRIFT = new Set([
+/** Prior pack ids (warm 4-pack + Obsidian/Midnight) → Cartridge Wave. */
+const LEGACY_TO_DEFAULT = new Set([
   "hearth",
   "plaza",
   "arcade-glow",
   "crt-hum",
+  "obsidian-drift",
+  "midnight-cartridge",
 ]);
 
 export const AMBIENT_PAD_PACKS: readonly AmbientPadPackDef[] = [
   {
-    id: "obsidian-drift",
-    label: "Obsidian Drift",
-    description: "Cool lush UI bed · soft tape · no melodies.",
+    id: "cartridge-wave",
+    label: "Cartridge Wave",
+    description: "Warm multi-voice cart bed · wavy motion · soft tape.",
   },
   {
-    id: "midnight-cartridge",
-    label: "Midnight Cartridge",
-    description: "Warmer cart UI bed · soft tape · no melodies.",
+    id: "glass-pad",
+    label: "Glass Pad",
+    description: "Glassy PS-style pad wash · seamless morph · airy.",
+  },
+  {
+    id: "chip-hush",
+    label: "Chip Hush",
+    description: "Soft chiptune-noise bed · hush texture · no lead.",
   },
   {
     id: "off",
@@ -43,8 +53,8 @@ export const AMBIENT_PAD_PACKS: readonly AmbientPadPackDef[] = [
   },
 ] as const;
 
-/** Default = Obsidian Drift (not Off). */
-export const DEFAULT_AMBIENT_PAD_PACK: AmbientPadPackId = "obsidian-drift";
+/** Default = warm cartridge wave (closest to Jacob’s Midnight direction). */
+export const DEFAULT_AMBIENT_PAD_PACK: AmbientPadPackId = "cartridge-wave";
 
 export function isAmbientPadPackId(
   value: unknown,
@@ -59,7 +69,7 @@ export function normalizeAmbientPadPack(
   value: string | null | undefined,
 ): AmbientPadPackId {
   if (isAmbientPadPackId(value)) return value;
-  if (typeof value === "string" && LEGACY_TO_DRIFT.has(value.trim())) {
+  if (typeof value === "string" && LEGACY_TO_DEFAULT.has(value.trim())) {
     return DEFAULT_AMBIENT_PAD_PACK;
   }
   return DEFAULT_AMBIENT_PAD_PACK;
