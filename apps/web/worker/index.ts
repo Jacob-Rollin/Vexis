@@ -1,11 +1,11 @@
 /**
- * Vexis Worker — static assets + /api/game-metadata.
+ * Vexis Worker — static assets + /api/game-metadata + /api/leaderboard.
  *
  * Secrets (dashboard / `wrangler secret put`, never Build env):
- *   RA_USERNAME, RA_API_KEY, STEAMGRIDDB_API_KEY
+ *   RA_USERNAME, RA_API_KEY, STEAMGRIDDB_API_KEY, APPWRITE_API_KEY
  *
  * Assets binding: ASSETS (required once `main` is set).
- * Optional: METADATA_CACHE KV for cross-isolate TTL cache.
+ * Optional: METADATA_CACHE KV; D1 binding `vexis-db` for leaderboard snapshots.
  */
 
 import {
@@ -19,13 +19,26 @@ import {
   type RaListGame,
 } from "./raLookup";
 import { fetchWikidataMeta } from "./wikidata";
+import {
+  authorizeLeaderboardSync,
+  buildLeaderboardResponse,
+  hasLeaderboardD1,
+  syncLeaderboardSnapshot,
+} from "./leaderboard";
 
 export interface Env {
   ASSETS: Fetcher;
   METADATA_CACHE?: KVNamespace;
+  /** D1 — uncomment binding in wrangler.toml after `wrangler d1 create vexis-db`. */
+  "vexis-db"?: D1Database;
   RA_USERNAME?: string;
   RA_API_KEY?: string;
   STEAMGRIDDB_API_KEY?: string;
+  /** Server-only — leaderboard cron / sync. Never NEXT_PUBLIC_*. */
+  APPWRITE_API_KEY?: string;
+  APPWRITE_ENDPOINT?: string;
+  APPWRITE_PROJECT_ID?: string;
+  APPWRITE_DATABASE_ID?: string;
 }
 
 const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
@@ -84,8 +97,9 @@ const SYSTEM_EXT: Record<string, string> = {
 function corsHeaders(origin: string | null): HeadersInit {
   return {
     "Access-Control-Allow-Origin": origin || "*",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Accept",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers":
+      "Content-Type, Accept, Authorization, X-Appwrite-Key",
     "Access-Control-Max-Age": "86400",
   };
 }
@@ -1065,6 +1079,55 @@ async function handleRaProgress(
   });
 }
 
+async function handleLeaderboardGet(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "GET, OPTIONS",
+    });
+  }
+  const url = new URL(request.url);
+  const rawLimit = Number(url.searchParams.get("limit") || "20");
+  const limit = Number.isFinite(rawLimit) ? rawLimit : 20;
+  const { status, body } = await buildLeaderboardResponse(env, limit);
+  return jsonResponse(body, status, origin, {
+    "Cache-Control":
+      status === 200 ? "public, max-age=60" : "no-store",
+  });
+}
+
+async function handleLeaderboardSync(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "POST, OPTIONS",
+    });
+  }
+  if (!authorizeLeaderboardSync(request, env)) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, origin, {
+      "Cache-Control": "no-store",
+    });
+  }
+  const result = await syncLeaderboardSnapshot(env);
+  return jsonResponse(result, result.ok ? 200 : 503, origin, {
+    "Cache-Control": "no-store",
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -1076,6 +1139,14 @@ export default {
 
     if (apiPath === "/api/ra-progress") {
       return handleRaProgress(request, env);
+    }
+
+    if (apiPath === "/api/leaderboard") {
+      return handleLeaderboardGet(request, env);
+    }
+
+    if (apiPath === "/api/leaderboard/sync") {
+      return handleLeaderboardSync(request, env);
     }
 
     if (
@@ -1097,6 +1168,8 @@ export default {
           ),
           hasSteamGridDb: Boolean(env.STEAMGRIDDB_API_KEY?.trim()),
           hasKv: Boolean(env.METADATA_CACHE),
+          hasD1: hasLeaderboardD1(env),
+          hasAppwriteKey: Boolean(env.APPWRITE_API_KEY?.trim()),
         },
         200,
         request.headers.get("Origin"),
@@ -1108,5 +1181,26 @@ export default {
       return new Response("ASSETS binding missing", { status: 500 });
     }
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(
+    _event: ScheduledEvent,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<void> {
+    ctx.waitUntil(
+      syncLeaderboardSnapshot(env).then((result) => {
+        if (!result.ok) {
+          console.warn(
+            "[leaderboard] cron sync skipped/failed:",
+            result.error ?? "unknown",
+          );
+        } else {
+          console.log(
+            `[leaderboard] cron synced ${result.count} rows at ${result.syncedAt}`,
+          );
+        }
+      }),
+    );
   },
 };
