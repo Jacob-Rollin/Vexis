@@ -242,6 +242,71 @@ type SessionApi = {
   setVexisUser?: (userId: string | null) => Promise<boolean>;
 };
 
+type StoreDownloadKind =
+  | "github_release"
+  | "direct_zip"
+  | "direct_rom"
+  | "itch_click"
+  | "build_from_source";
+
+type StoreCatalogEntry = {
+  id: string;
+  title: string;
+  console: string;
+  developer: string;
+  publisher?: string;
+  license: string;
+  licenseUrl?: string | null;
+  attribution?: string | null;
+  attributionUrl?: string | null;
+  projectUrl?: string | null;
+  itchUrl?: string | null;
+  downloadUrl: string | null;
+  downloadKind: StoreDownloadKind;
+  downloadNote?: string | null;
+  romFilename: string;
+  extractRomPath?: string | null;
+  sourceUrl?: string | null;
+  redistributionAllowed: boolean;
+  requiresAccompanyingNotice?: boolean;
+  accompanyingNotice?: string | null;
+  coverUrl?: string | null;
+  coverAttribution?: string | null;
+  featured?: boolean;
+  blurb?: string | null;
+  confidence: string;
+  phase: number;
+};
+
+type StoreInstallProgress = {
+  catalogId: string;
+  phase: "downloading" | "extracting" | "registering" | "ready" | "error";
+  percent?: number;
+  message: string;
+};
+
+type StoreInstallResult =
+  | {
+      ok: true;
+      game: LocalGame;
+      games: LocalGame[];
+      romPath: string;
+      message: string;
+    }
+  | {
+      ok: false;
+      itchOnly?: boolean;
+      itchUrl?: string | null;
+      message: string;
+    };
+
+type StoreApi = {
+  installGame: (entry: StoreCatalogEntry) => Promise<StoreInstallResult>;
+  onInstallProgress: (
+    cb: (payload: StoreInstallProgress) => void,
+  ) => () => void;
+};
+
 type LibraryApi = {
   list: () => Promise<LocalGame[]>;
   /** Rescan watched folders (no Explorer). */
@@ -327,6 +392,7 @@ declare global {
       session?: SessionApi;
       guide?: GuideApi;
       cores?: CoresApi;
+      store?: StoreApi;
       library?: LibraryApi;
       dialog?: DialogApi;
       updater?: UpdaterApi;

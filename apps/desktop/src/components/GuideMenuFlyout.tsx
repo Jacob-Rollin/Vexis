@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 export type GuideMenuId =
   | "home"
+  | "store"
   | "library"
   | "friends"
   | "settings"

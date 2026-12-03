@@ -40,6 +40,8 @@ type Props = {
   onRefreshGames: () => void;
   onAddFolder: () => void;
   onAddFiles: () => void;
+  /** Empty library → Store Phase 1 free homebrew. */
+  onGoStore?: () => void;
   busy?: boolean;
   /** Controlled filter (shell LT/RT + X). */
   filterId?: LibraryFilterId;
@@ -106,6 +108,7 @@ export default function LibraryScreen({
   onRefreshGames,
   onAddFolder,
   onAddFiles,
+  onGoStore,
   busy,
   filterId: filterIdProp,
   onFilterIdChange,
@@ -399,26 +402,44 @@ export default function LibraryScreen({
           {filtered.length === 0 ? (
             <div className="console-empty">
               <p className="font-display text-lg">
-                {filterId === "recent" ? "Nothing played yet" : "No matches"}
+                {visibleGames.length === 0
+                  ? "No games yet"
+                  : filterId === "recent"
+                    ? "Nothing played yet"
+                    : "No matches"}
               </p>
               <p className="mt-2 text-sm text-console-muted">
                 {visibleGames.length === 0
-                  ? "Drop ROMs into a watched folder, then Refresh — or Add Games here."
+                  ? "Browse free starter homebrew in Store, or Add Games for files you own."
                   : filterId === "recent"
                     ? "Play a title to populate Recently Played."
                     : "Try another search or system filter."}
               </p>
               {visibleGames.length === 0 ? (
-                <button
-                  type="button"
-                  className="console-ghost-btn console-focusable mt-4"
-                  data-console-focus="library-refresh-empty"
-                  tabIndex={0}
-                  onClick={onRefreshGames}
-                  disabled={busy}
-                >
-                  Refresh
-                </button>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {onGoStore ? (
+                    <button
+                      type="button"
+                      className="console-cta console-focusable"
+                      data-console-focus="library-browse-store"
+                      tabIndex={0}
+                      onClick={onGoStore}
+                      disabled={busy}
+                    >
+                      Browse Free Starter Games
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="console-ghost-btn console-focusable"
+                    data-console-focus="library-refresh-empty"
+                    tabIndex={0}
+                    onClick={onRefreshGames}
+                    disabled={busy}
+                  >
+                    Refresh
+                  </button>
+                </div>
               ) : null}
             </div>
           ) : (

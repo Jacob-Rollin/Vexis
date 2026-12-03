@@ -115,6 +115,64 @@ export type CoreDownloadProgressPayload = {
   message: string;
 };
 
+export type StoreDownloadKind =
+  | "github_release"
+  | "direct_zip"
+  | "direct_rom"
+  | "itch_click"
+  | "build_from_source";
+
+export type StoreCatalogEntry = {
+  id: string;
+  title: string;
+  console: string;
+  developer: string;
+  publisher?: string;
+  license: string;
+  licenseUrl?: string | null;
+  attribution?: string | null;
+  attributionUrl?: string | null;
+  projectUrl?: string | null;
+  itchUrl?: string | null;
+  downloadUrl: string | null;
+  downloadKind: StoreDownloadKind;
+  downloadNote?: string | null;
+  romFilename: string;
+  extractRomPath?: string | null;
+  sourceUrl?: string | null;
+  redistributionAllowed: boolean;
+  requiresAccompanyingNotice?: boolean;
+  accompanyingNotice?: string | null;
+  coverUrl?: string | null;
+  coverAttribution?: string | null;
+  featured?: boolean;
+  blurb?: string | null;
+  confidence: string;
+  phase: number;
+};
+
+export type StoreInstallProgress = {
+  catalogId: string;
+  phase: "downloading" | "extracting" | "registering" | "ready" | "error";
+  percent?: number;
+  message: string;
+};
+
+export type StoreInstallResult =
+  | {
+      ok: true;
+      game: LocalGame;
+      games: LocalGame[];
+      romPath: string;
+      message: string;
+    }
+  | {
+      ok: false;
+      itchOnly?: boolean;
+      itchUrl?: string | null;
+      message: string;
+    };
+
 export type EmulatorSessionPayload =
   | { type: "started"; gameId: string; title: string; pid: number }
   | {
@@ -304,6 +362,19 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ) => cb(payload);
       ipcRenderer.on("cores:progress", listener);
       return () => ipcRenderer.removeListener("cores:progress", listener);
+    },
+  },
+  store: {
+    installGame: (entry: StoreCatalogEntry) =>
+      ipcRenderer.invoke("store:install-game", entry) as Promise<StoreInstallResult>,
+    onInstallProgress: (cb: (payload: StoreInstallProgress) => void) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        payload: StoreInstallProgress,
+      ) => cb(payload);
+      ipcRenderer.on("store:install-progress", listener);
+      return () =>
+        ipcRenderer.removeListener("store:install-progress", listener);
     },
   },
   library: {
