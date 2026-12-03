@@ -1408,11 +1408,9 @@ export default function ConsoleShell({
     setSystemOpen(false);
     setMenuOpen(false);
     setGuideMenuOpen(false);
+    // Clear the on-screen Friend Profile, but keep leave-off.profileOpen so
+    // LB/RB / top-nav return to Friends restores that profile (not Options).
     setPeerProfile(null);
-    // Leaving via primary tabs must not restore Friend Profile on next Friends visit.
-    setFriendsLeaveOff((prev) =>
-      prev.profileOpen ? { ...prev, profileOpen: false } : prev,
-    );
     setFriendsFocusCtx("list");
     setFriendsPanelOpen(id === "friends");
     setSettingsOpen((wasOpen) => {

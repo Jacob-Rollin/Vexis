@@ -382,7 +382,8 @@ export default function FriendsChatPanel({
   }, [rows, selectedPeer]);
 
   // Shell Y → toggle Quick Chat radial (Select focuses the message log instead).
-  const lastQuickChatKeyRef = useRef(0);
+  // Seed from the current key so remount after tab-away does not replay Y.
+  const lastQuickChatKeyRef = useRef(quickChatRequestKey);
   useEffect(() => {
     if (!open || !quickChatRequestKey) return;
     if (quickChatRequestKey === lastQuickChatKeyRef.current) return;
@@ -687,7 +688,9 @@ export default function FriendsChatPanel({
 
   // Shell Start → open friend options only on a *new* Start press.
   // Resolve the focused row when selectedPeer is stale so first press works.
-  const lastOptionsKeyRef = useRef(0);
+  // Seed from the current key so remount after tab-away / profile leave-off
+  // does not treat a stale bump as a fresh Start (would reopen Options).
+  const lastOptionsKeyRef = useRef(optionsRequestKey);
   useEffect(() => {
     if (!open || !optionsRequestKey) return;
     if (optionsRequestKey === lastOptionsKeyRef.current) return;
