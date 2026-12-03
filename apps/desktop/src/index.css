@@ -7018,6 +7018,12 @@ html.pad-active * {
   background: rgba(184, 77, 255, 0.14);
 }
 
+.osk-case-pill.is-symbols {
+  border-color: rgba(99, 102, 241, 0.5);
+  color: var(--console-text);
+  background: rgba(99, 102, 241, 0.18);
+}
+
 .osk-case-caption {
   font-family: var(--console-font-mono);
   font-size: 0.62rem;
@@ -7081,6 +7087,14 @@ html.pad-active * {
 .osk-key.is-done {
   border-color: rgba(99, 102, 241, 0.5);
   background: rgba(99, 102, 241, 0.2);
+}
+
+.osk-key.is-mode {
+  border-color: rgba(99, 102, 241, 0.35);
+  background: rgba(99, 102, 241, 0.12);
+  font-size: 0.92rem;
+  letter-spacing: 0.06em;
+  text-transform: none;
 }
 
 .osk-key-badge {

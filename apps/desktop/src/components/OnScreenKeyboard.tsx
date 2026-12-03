@@ -28,9 +28,21 @@ type KeyAction =
   | "done"
   | "close"
   | "shift"
-  | "caps";
+  | "caps"
+  | "modeAlpha"
+  | "modeSymbols"
+  | "modeSymbols2";
 
-type KeyBadge = "faceWest" | "faceNorth" | "triggerLeft" | "l3" | "start" | "back";
+type OskMode = "alpha" | "symbols" | "symbols2";
+
+type KeyBadge =
+  | "faceWest"
+  | "faceNorth"
+  | "triggerLeft"
+  | "triggerRight"
+  | "l3"
+  | "start"
+  | "back";
 
 type KeyDef =
   | {
@@ -49,23 +61,68 @@ type KeyDef =
       badge?: KeyBadge;
     };
 
+function charKeys(chars: string, prefix: string): KeyDef[] {
+  return chars.split("").map((c, i) => ({
+    id: `${prefix}-${i}-${c}`,
+    label: c,
+    char: c,
+  }));
+}
+
+const BACKSPACE_KEY: KeyDef = {
+  id: "backspace",
+  label: "Backspace",
+  action: "backspace",
+  wide: "mod",
+  flex: 1.6,
+  badge: "faceWest",
+};
+
+const DONE_KEY: KeyDef = {
+  id: "done",
+  label: "Done",
+  action: "done",
+  wide: "mod",
+  flex: 1.5,
+  badge: "start",
+};
+
+const SPACE_KEY: KeyDef = {
+  id: "space",
+  label: "Space",
+  action: "space",
+  wide: "space",
+  flex: 5.5,
+  badge: "faceNorth",
+};
+
+const CLOSE_KEY: KeyDef = {
+  id: "close",
+  label: "Close",
+  action: "close",
+  wide: "mod",
+  flex: 1.2,
+  badge: "back",
+};
+
+const CLEAR_KEY: KeyDef = {
+  id: "clear",
+  label: "Clear",
+  action: "clear",
+  wide: "mod",
+  flex: 1.15,
+};
+
 /**
- * Steam BPM–density QWERTY: wide Backspace / Caps / Shift / Space / Done,
- * controller badges painted on the hotkeyed keys.
+ * Steam BPM–density QWERTY + console Symbols pages (abc ↔ 123 ↔ #+=).
+ * Controller badges painted on the hotkeyed keys.
  */
-const ROWS: KeyDef[][] = [
+const ALPHA_ROWS: KeyDef[][] = [
   [
-    ..."1234567890".split("").map((c) => ({ id: `n-${c}`, label: c, char: c })),
-    {
-      id: "backspace",
-      label: "Backspace",
-      action: "backspace",
-      wide: "mod",
-      flex: 1.6,
-      badge: "faceWest",
-    },
+    ...charKeys("1234567890", "n"),
+    BACKSPACE_KEY,
   ],
-  "qwertyuiop".split("").map((c) => ({ id: `a-${c}`, label: c, char: c })),
+  charKeys("qwertyuiop", "a"),
   [
     {
       id: "caps",
@@ -75,15 +132,8 @@ const ROWS: KeyDef[][] = [
       flex: 1.35,
       badge: "l3",
     },
-    ..."asdfghjkl".split("").map((c) => ({ id: `b-${c}`, label: c, char: c })),
-    {
-      id: "done",
-      label: "Done",
-      action: "done",
-      wide: "mod",
-      flex: 1.5,
-      badge: "start",
-    },
+    ...charKeys("asdfghjkl", "b"),
+    DONE_KEY,
   ],
   [
     {
@@ -94,36 +144,111 @@ const ROWS: KeyDef[][] = [
       flex: 1.5,
       badge: "triggerLeft",
     },
-    ..."zxcvbnm".split("").map((c) => ({ id: `c-${c}`, label: c, char: c })),
-    { id: "sym-comma", label: ",", char: "," },
-    { id: "sym-dot", label: ".", char: "." },
-    { id: "sym-q", label: "?", char: "?" },
+    ...charKeys("zxcvbnm", "c"),
+    { id: "alpha-comma", label: ",", char: "," },
+    { id: "alpha-dot", label: ".", char: "." },
+    { id: "alpha-q", label: "?", char: "?" },
   ],
   [
-    { id: "sym-at", label: "@", char: "@" },
-    { id: "sym-us", label: "_", char: "_" },
-    { id: "sym-dash", label: "-", char: "-" },
     {
-      id: "space",
-      label: "Space",
-      action: "space",
-      wide: "space",
-      flex: 6,
-      badge: "faceNorth",
-    },
-    { id: "clear", label: "Clear", action: "clear", wide: "mod", flex: 1.2 },
-    {
-      id: "close",
-      label: "Close",
-      action: "close",
+      id: "mode-symbols",
+      label: "123",
+      action: "modeSymbols",
       wide: "mod",
-      flex: 1.2,
-      badge: "back",
+      flex: 1.45,
+      badge: "triggerRight",
     },
+    { id: "alpha-at", label: "@", char: "@" },
+    { id: "alpha-us", label: "_", char: "_" },
+    { id: "alpha-dash", label: "-", char: "-" },
+    SPACE_KEY,
+    CLEAR_KEY,
+    CLOSE_KEY,
   ],
 ];
 
-const INITIAL_FOCUS_ID = "a-a";
+/** Numbers + common punctuation (console 123 / !#1 page). */
+const SYMBOLS_ROWS: KeyDef[][] = [
+  [...charKeys("1234567890", "s1"), BACKSPACE_KEY],
+  charKeys("-/:;()$&@\"", "s2"),
+  [
+    ...charKeys(".?!,'#%^*", "s3"),
+    { id: "s3-plus", label: "+", char: "+" },
+    DONE_KEY,
+  ],
+  [
+    ...charKeys("[]{}<>\\|=", "s4"),
+    { id: "s4-tilde", label: "~", char: "~" },
+  ],
+  [
+    {
+      id: "mode-alpha",
+      label: "abc",
+      action: "modeAlpha",
+      wide: "mod",
+      flex: 1.45,
+      badge: "triggerRight",
+    },
+    {
+      id: "mode-symbols2",
+      label: "#+=",
+      action: "modeSymbols2",
+      wide: "mod",
+      flex: 1.35,
+    },
+    SPACE_KEY,
+    CLEAR_KEY,
+    CLOSE_KEY,
+  ],
+];
+
+/** Extended symbols / currency (console #+= page). */
+const SYMBOLS2_ROWS: KeyDef[][] = [
+  [...charKeys("[]{}#%^*+=", "t1"), BACKSPACE_KEY],
+  charKeys("_\\|~<>€£¥•", "t2"),
+  [
+    ...charKeys(".?!,'\"¿¡°", "t3"),
+    { id: "t3-tm", label: "™", char: "™" },
+    DONE_KEY,
+  ],
+  [
+    ...charKeys("©®§¶†‡™…", "t4"),
+    { id: "t4-bullet", label: "·", char: "·" },
+    { id: "t4-dash", label: "–", char: "–" },
+  ],
+  [
+    {
+      id: "mode-alpha-2",
+      label: "abc",
+      action: "modeAlpha",
+      wide: "mod",
+      flex: 1.45,
+      badge: "triggerRight",
+    },
+    {
+      id: "mode-symbols-back",
+      label: "123",
+      action: "modeSymbols",
+      wide: "mod",
+      flex: 1.35,
+    },
+    SPACE_KEY,
+    CLEAR_KEY,
+    CLOSE_KEY,
+  ],
+];
+
+function rowsForMode(mode: OskMode): KeyDef[][] {
+  if (mode === "symbols") return SYMBOLS_ROWS;
+  if (mode === "symbols2") return SYMBOLS2_ROWS;
+  return ALPHA_ROWS;
+}
+
+function initialFocusForMode(mode: OskMode): string {
+  if (mode === "symbols") return "s1-0-1";
+  if (mode === "symbols2") return "t1-0-[";
+  return "a-0-q";
+}
 
 type Props = {
   target: OskTarget;
@@ -168,6 +293,8 @@ function badgeLabel(
       return hints.faceNorth;
     case "triggerLeft":
       return hints.triggerLeft;
+    case "triggerRight":
+      return hints.triggerRight;
     case "l3":
       return "L3";
     case "start":
@@ -181,9 +308,9 @@ function badgeLabel(
 
 /**
  * Steam Big Picture–style controller keyboard:
- * Y space · X backspace (hold accelerates) · LT shift · L3 caps · Start enter.
- * While open, a connected physical keyboard also types into the target field
- * (printables / Backspace / arrows) without stealing OSK pad spatial nav.
+ * Y space · X backspace (hold accelerates) · LT shift · L3 caps · RT symbols ·
+ * Start enter. abc ↔ 123 ↔ #+= pages. Physical keyboard also types into the
+ * target field without stealing OSK pad spatial nav.
  */
 export default function OnScreenKeyboard({
   target,
@@ -195,6 +322,8 @@ export default function OnScreenKeyboard({
   const [shiftHeld, setShiftHeld] = useState(false);
   /** Caps lock from L3. */
   const [caps, setCaps] = useState(false);
+  /** Letter page vs console-style Symbols pages. */
+  const [mode, setMode] = useState<OskMode>("alpha");
   const [draft, setDraft] = useState(() => target.element.value);
   const [caret, setCaret] = useState(() => target.element.value.length);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
@@ -203,6 +332,9 @@ export default function OnScreenKeyboard({
   const confirmArmedRef = useRef(false);
 
   const upper = caps !== shiftHeld;
+  const rows = useMemo(() => rowsForMode(mode), [mode]);
+  const flatKeys = useMemo(() => rows.flat(), [rows]);
+  const initialFocusId = initialFocusForMode(mode);
 
   useEffect(() => {
     const value = target.element.value;
@@ -212,6 +344,8 @@ export default function OnScreenKeyboard({
         ? target.element.selectionStart
         : value.length;
     setCaret(clampCaret(value, fromEl));
+    setMode("alpha");
+    setShiftHeld(false);
   }, [target.element, target.id]);
 
   useEffect(() => {
@@ -220,9 +354,7 @@ export default function OnScreenKeyboard({
       confirmArmedRef.current = true;
     }, 450);
     return () => window.clearTimeout(t);
-  }, [target.id]);
-
-  const flatKeys = useMemo(() => ROWS.flat(), []);
+  }, [target.id, mode]);
 
   useLayoutEffect(() => {
     const root = document.getElementById("vexis-osk");
@@ -239,7 +371,7 @@ export default function OnScreenKeyboard({
         (el, i) => el.getAttribute("data-osk-key") || `osk-${i}`,
       ),
     );
-  }, [upper, target.id]);
+  }, [upper, target.id, mode]);
 
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -255,6 +387,8 @@ export default function OnScreenKeyboard({
   capsRef.current = caps;
   const upperRef = useRef(upper);
   upperRef.current = upper;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
   function commit(next: string, nextCaret: number) {
     const c = clampCaret(next, nextCaret);
@@ -267,10 +401,24 @@ export default function OnScreenKeyboard({
   }
 
   function insertChar(char: string) {
-    const nextChar = upperRef.current ? char.toUpperCase() : char;
+    // Case flip only for letters on the abc page — symbols stay literal.
+    const nextChar =
+      modeRef.current === "alpha" && /^[a-z]$/i.test(char)
+        ? upperRef.current
+          ? char.toUpperCase()
+          : char.toLowerCase()
+        : char;
     const value = draftRef.current;
     const at = caretRef.current;
     commit(value.slice(0, at) + nextChar + value.slice(at), at + nextChar.length);
+  }
+
+  function cycleModeFromPad() {
+    setMode((m) => {
+      if (m === "alpha") return "symbols";
+      if (m === "symbols") return "symbols2";
+      return "alpha";
+    });
   }
 
   function doBackspace() {
@@ -299,6 +447,18 @@ export default function OnScreenKeyboard({
     }
     if (action === "caps") {
       setCaps((c) => !c);
+      return;
+    }
+    if (action === "modeAlpha") {
+      setMode("alpha");
+      return;
+    }
+    if (action === "modeSymbols") {
+      setMode("symbols");
+      return;
+    }
+    if (action === "modeSymbols2") {
+      setMode("symbols2");
       return;
     }
     if (action === "space") {
@@ -344,8 +504,8 @@ export default function OnScreenKeyboard({
     targets: focusTargets,
     enabled: true,
     mode: "spatial",
-    focusResetKey: `osk-${target.id}`,
-    initialFocusId: INITIAL_FOCUS_ID,
+    focusResetKey: `osk-${target.id}-${mode}`,
+    initialFocusId,
     onConfirm: () => {
       // Suppress residual A from opening the bio field (was prefilling `1`).
       if (!confirmArmedRef.current) return false;
@@ -364,6 +524,8 @@ export default function OnScreenKeyboard({
     onStart: () => doSubmit(),
     // LT — edge into shift; release tracked in pad poll.
     onTriggerLeft: () => setShiftHeld(true),
+    // RT — cycle abc → 123 → #+= → abc (console Symbols pages).
+    onTriggerRight: () => cycleModeFromPad(),
     onShoulderLeft: () => moveCaret(-1),
     onShoulderRight: () => moveCaret(1),
   });
@@ -522,7 +684,18 @@ export default function OnScreenKeyboard({
     target.element.getAttribute("placeholder") ||
     "Text";
 
-  const caseHint = upper ? "ABC" : "abc";
+  const modeHint =
+    mode === "symbols" ? "123" : mode === "symbols2" ? "#+=" : upper ? "ABC" : "abc";
+  const modeCaption =
+    mode === "symbols"
+      ? "Numbers & symbols"
+      : mode === "symbols2"
+        ? "More symbols"
+        : caps
+          ? "Caps on"
+          : upper
+            ? "Shift"
+            : "Lowercase";
   const before = draft.slice(0, caret);
   const after = draft.slice(caret);
 
@@ -548,14 +721,22 @@ export default function OnScreenKeyboard({
           </div>
           <div className="osk-case-indicator" aria-live="polite">
             <span
-              className={`osk-case-pill ${upper ? "is-upper" : "is-lower"}`}
-              data-case={upper ? "upper" : "lower"}
+              className={`osk-case-pill ${
+                mode !== "alpha" ? "is-symbols" : upper ? "is-upper" : "is-lower"
+              }`}
+              data-case={
+                mode === "symbols"
+                  ? "symbols"
+                  : mode === "symbols2"
+                    ? "symbols2"
+                    : upper
+                      ? "upper"
+                      : "lower"
+              }
             >
-              {caseHint}
+              {modeHint}
             </span>
-            <span className="osk-case-caption">
-              {caps ? "Caps on" : upper ? "Shift" : "Lowercase"}
-            </span>
+            <span className="osk-case-caption">{modeCaption}</span>
           </div>
         </header>
 
@@ -575,17 +756,26 @@ export default function OnScreenKeyboard({
         </div>
 
         <div className="osk-rows">
-          {ROWS.map((row, ri) => (
+          {rows.map((row, ri) => (
             <div key={`row-${ri}`} className="osk-row">
               {row.map((key) => {
                 const isAction = "action" in key;
                 const action = isAction ? key.action : null;
                 const isShift = action === "shift";
                 const isCaps = action === "caps";
+                const isMode =
+                  action === "modeAlpha" ||
+                  action === "modeSymbols" ||
+                  action === "modeSymbols2";
                 const isDone = action === "done";
                 const badge = isAction ? key.badge : undefined;
                 let display = key.label;
-                if (!isAction && "char" in key && /^[a-z]$/i.test(key.char)) {
+                if (
+                  mode === "alpha" &&
+                  !isAction &&
+                  "char" in key &&
+                  /^[a-z]$/i.test(key.char)
+                ) {
                   display = upper
                     ? key.char.toUpperCase()
                     : key.char.toLowerCase();
@@ -604,7 +794,7 @@ export default function OnScreenKeyboard({
                     type="button"
                     className={`osk-key ${wideClass} ${
                       isDone && key.id === "done" ? "is-done" : ""
-                    } ${active ? "is-active" : ""}`}
+                    } ${isMode ? "is-mode" : ""} ${active ? "is-active" : ""}`}
                     style={
                       key.flex
                         ? ({ flex: key.flex } as CSSProperties)
@@ -634,8 +824,8 @@ export default function OnScreenKeyboard({
         </div>
 
         <p className="osk-foot">
-          {hints.confirm} type · hold {hints.faceWest} ⌫ · physical keyboard
-          OK · {flatKeys.length} keys
+          {hints.confirm} type · hold {hints.faceWest} ⌫ · {hints.triggerRight}{" "}
+          abc/123/#+= · physical keyboard OK
         </p>
       </div>
     </div>

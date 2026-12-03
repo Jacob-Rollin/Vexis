@@ -227,7 +227,8 @@ function promptsForScreen(
       return {
         left: [
           { glyph: keys.start, label: "Done" },
-          { glyph: keys.faceNorth, label: "Caps" },
+          { glyph: keys.faceNorth, label: "Space" },
+          { glyph: keys.triggerRight, label: "Symbols" },
           { glyph: keys.shoulders, label: "Caret" },
         ],
         right: [
