@@ -1,5 +1,5 @@
-import ControllersPanel from "../components/ControllersPanel";
+import ControllersSettings from "../components/ControllersSettings";
 
 export default function ControllersScreen() {
-  return <ControllersPanel />;
+  return <ControllersSettings />;
 }
