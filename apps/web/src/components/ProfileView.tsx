@@ -125,10 +125,10 @@ type Props = {
 
 type PinnedSlot = string | null;
 
-const TABS: { id: TabId; label: string }[] = [
+const TABS: { id: TabId; label: string; shortLabel?: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "medals", label: "Medals" },
-  { id: "games", label: "Games & Favorites" },
+  { id: "games", label: "Games & Favorites", shortLabel: "Games" },
   { id: "friends", label: "Friends" },
 ];
 
@@ -1535,10 +1535,18 @@ export default function ProfileView({
                 type="button"
                 role="tab"
                 aria-selected={tab === t.id}
+                aria-label={t.label}
                 className={`profile-tab${tab === t.id ? " is-active" : ""}`}
                 onClick={() => setTab(t.id)}
               >
-                {t.label}
+                {t.shortLabel ? (
+                  <>
+                    <span className="profile-tab-label-long">{t.label}</span>
+                    <span className="profile-tab-label-short">{t.shortLabel}</span>
+                  </>
+                ) : (
+                  t.label
+                )}
                 {t.id === "friends" &&
                 isOwn &&
                 incomingRequests.length > 0 ? (
@@ -2307,7 +2315,7 @@ export default function ProfileView({
 
       {editOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center overflow-x-hidden bg-black/60 p-4 sm:items-center"
           role="presentation"
           onClick={() => !busy && setEditOpen(false)}
         >
@@ -2315,7 +2323,7 @@ export default function ProfileView({
             role="dialog"
             aria-modal="true"
             aria-label="Edit profile"
-            className="profile-edit-drawer max-h-[90vh] w-full max-w-lg overflow-y-auto"
+            className="profile-edit-drawer max-h-[90vh] w-full max-w-lg"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-start justify-between gap-3">
@@ -2464,18 +2472,24 @@ export default function ProfileView({
               <legend className="profile-banner-picker-label">
                 Signature game
               </legend>
-              <button
-                type="button"
-                className={`profile-edit-frame-web${!editSigTitle ? " is-selected" : ""}`}
-                onClick={() => {
-                  setEditSigTitle("");
-                  setEditSigCover("");
-                }}
+              <div
+                className="profile-edit-frames-web"
+                role="listbox"
+                aria-label="Signature game"
               >
-                <strong>None</strong>
-                <span>Clear signature backdrop</span>
-              </button>
-              <div className="profile-edit-frames-web mt-2">
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={!editSigTitle}
+                  className={`profile-edit-frame-web${!editSigTitle ? " is-selected" : ""}`}
+                  onClick={() => {
+                    setEditSigTitle("");
+                    setEditSigCover("");
+                  }}
+                >
+                  <strong>None</strong>
+                  <span>Clear signature backdrop</span>
+                </button>
                 {shelfGames
                   .filter((g) => g.cover_art_url)
                   .slice(0, 12)
@@ -2485,6 +2499,8 @@ export default function ProfileView({
                       <button
                         key={g.id}
                         type="button"
+                        role="option"
+                        aria-selected={selected}
                         className={`profile-edit-frame-web${selected ? " is-selected" : ""}`}
                         onClick={() => {
                           setEditSigTitle(g.title);
