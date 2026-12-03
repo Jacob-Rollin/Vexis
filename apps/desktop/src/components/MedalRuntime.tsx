@@ -11,6 +11,7 @@ import {
   syncRaHardcoreUnlocks,
   useMedalUnlock,
   type AuthSession,
+  type MedalCatalogEntry,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { listFavorites } from "../lib/favorites";
@@ -21,13 +22,24 @@ import {
 } from "../lib/medalProgressLocal";
 import { pushLocalNotification } from "../lib/notifications";
 
-function notifyMedal(userId: string, medalId: string) {
-  const medal = medalById(medalId);
+export type MedalCelebrateOpts = {
+  vx_score?: number;
+  sync_level?: number;
+  medal?: MedalCatalogEntry | null;
+};
+
+function notifyMedal(
+  userId: string,
+  medalId: string,
+  medal?: MedalCatalogEntry | null,
+) {
+  const resolved = medal ?? medalById(medalId);
   pushLocalNotification(userId, {
     id: `medal-${medalId}-${Date.now()}`,
     kind: "medal",
     title: "Medal unlocked",
-    body: medal?.title ?? medalId.replace(/^sys_/, "").replace(/_/g, " "),
+    body:
+      resolved?.title ?? medalId.replace(/^sys_/, "").replace(/_/g, " "),
     medalId,
   });
   window.dispatchEvent(new Event("vexis:notifications"));
@@ -40,10 +52,12 @@ type Props = {
   /** Imperative unlock handle for child screens. */
   unlockRef: MutableRefObject<((medalId: string) => void) | null>;
   /**
-   * Toast-only celebrate (no Function call) — weekly bounty claims after
-   * awardKey write, when unlock would skip the FIFO toast as alreadyHad.
+   * Toast-only celebrate (no Function call) — weekly bounty claims / RA sync
+   * after awardKey write, when unlock would skip the FIFO toast as alreadyHad.
    */
-  celebrateRef?: MutableRefObject<((medalId: string) => void) | null>;
+  celebrateRef?: MutableRefObject<
+    ((medalId: string, opts?: MedalCelebrateOpts) => void) | null
+  >;
   /** Local library snapshot for depth / systems medals + RA sync. */
   libraryGames?: Array<{
     id?: string;
@@ -54,6 +68,14 @@ type Props = {
     title?: string | null;
   }>;
   friendsCount?: number;
+  /** True while RetroArch is running — poll RA unlocks more often for toasts. */
+  emulatorRunning?: boolean;
+  /** Current session game for focused mid-play RA sync. */
+  activeRaTarget?: {
+    raGameId: number;
+    gameId?: string | null;
+    title?: string | null;
+  } | null;
 };
 
 const KONAMI = [
@@ -80,6 +102,8 @@ export default function MedalRuntime({
   celebrateRef,
   libraryGames = [],
   friendsCount = 0,
+  emulatorRunning = false,
+  activeRaTarget = null,
 }: Props) {
   const clients = getAppwrite();
   const userId = session.user.$id;
@@ -122,9 +146,9 @@ export default function MedalRuntime({
 
   useEffect(() => {
     if (!celebrateRef) return;
-    celebrateRef.current = (medalId: string) => {
-      medals.celebrate(medalId);
-      notifyMedal(userId, medalId);
+    celebrateRef.current = (medalId: string, opts?: MedalCelebrateOpts) => {
+      medals.celebrate(medalId, opts);
+      notifyMedal(userId, medalId, opts?.medal);
       persistUnlocked(userId, medalId);
     };
     return () => {
@@ -198,16 +222,21 @@ export default function MedalRuntime({
   }, [session.profile?.ra_username, unlock]);
 
   // Periodic hardcore RA → medal sync (Worker progress + awardMedal Function).
+  // While playing: poll the active game often so Vexis toasts replace RA placards.
   const celebrateFn = medals.celebrate;
   const raGameKey = libraryGames
     .map((g) => g.raGameId)
     .filter((id): id is number => typeof id === "number" && id > 0)
     .slice(0, 12)
     .join(",");
+  const activeRaKey = activeRaTarget?.raGameId
+    ? String(activeRaTarget.raGameId)
+    : "";
   useEffect(() => {
     const raUser = session.profile?.ra_username?.trim();
-    if (!clients || !raUser || !raGameKey) return;
-    const targets = libraryGames
+    if (!clients || !raUser) return;
+
+    const libraryTargets = libraryGames
       .filter(
         (g) =>
           typeof g.raGameId === "number" &&
@@ -221,12 +250,29 @@ export default function MedalRuntime({
         title: g.title ?? null,
       }));
 
+    const playing =
+      emulatorRunning &&
+      activeRaTarget &&
+      Number.isFinite(activeRaTarget.raGameId) &&
+      activeRaTarget.raGameId > 0
+        ? [
+            {
+              raGameId: activeRaTarget.raGameId,
+              gameId: activeRaTarget.gameId ?? null,
+              title: activeRaTarget.title ?? null,
+            },
+          ]
+        : null;
+
+    const targets = playing ?? libraryTargets;
+    if (!targets.length) return;
+
     let cancelled = false;
     async function run() {
       const sync = await syncRaHardcoreUnlocks(clients!, {
         username: raUser!,
         targets,
-        limit: 16,
+        limit: playing ? 24 : 16,
       }).catch(() => null);
       if (cancelled || !sync) return;
       for (const award of sync.awards) {
@@ -234,8 +280,9 @@ export default function MedalRuntime({
           celebrateFn(award.medalId, {
             vx_score: award.vx_score,
             sync_level: award.sync_level,
+            medal: award.medal,
           });
-          notifyMedal(userId, award.medalId);
+          notifyMedal(userId, award.medalId, award.medal);
           persistUnlocked(userId, award.medalId);
         }
       }
@@ -248,17 +295,22 @@ export default function MedalRuntime({
       }
     }
     void run();
-    const timer = window.setInterval(() => void run(), 15 * 60 * 1000);
+    // Mid-play: ~45s so unlocks surface as Vexis toasts without RA placards.
+    // Idle: 15 min background catch-up across recent library games.
+    const intervalMs = playing ? 45_000 : 15 * 60 * 1000;
+    const timer = window.setInterval(() => void run(), intervalMs);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-    // libraryGames identity changes often — key off raGameKey instead.
+    // libraryGames identity changes often — key off raGameKey / activeRaKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional
   }, [
     clients,
     session.profile?.ra_username,
     raGameKey,
+    activeRaKey,
+    emulatorRunning,
     celebrateFn,
     userId,
     onProgress,

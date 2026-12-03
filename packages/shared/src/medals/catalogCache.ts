@@ -2,7 +2,7 @@ import type { MedalCatalogEntry } from "../types";
 import { clearTtlJson, readTtlJson, writeTtlJson } from "../cache/ttlStorage";
 
 /** Bust local catalog when this string changes (app / seed revision). */
-export const MEDALS_CATALOG_CACHE_VERSION = "0.2.28" as const;
+export const MEDALS_CATALOG_CACHE_VERSION = "0.2.29" as const;
 
 const STORAGE_KEY = "vexis.medals.catalog.v1";
 const TTL_MS = 24 * 60 * 60 * 1000;

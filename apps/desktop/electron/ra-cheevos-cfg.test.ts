@@ -43,7 +43,10 @@ describe("buildCheevosAppendFragment", () => {
     assert.match(frag, /cheevos_start_active = "false"/);
     // RCHEEVOS_SUMMARY_OFF — no startup placard.
     assert.match(frag, /cheevos_visibility_summary = "2"/);
-    assert.match(frag, /cheevos_visibility_unlock = "true"/);
+    // Unlock/mastery placards off — Vexis toast owns the celebration.
+    assert.match(frag, /cheevos_visibility_unlock = "false"/);
+    assert.match(frag, /cheevos_visibility_mastery = "false"/);
+    assert.match(frag, /cheevos_unlock_sound_enable = "false"/);
   });
 });
 

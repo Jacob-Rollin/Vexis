@@ -20,6 +20,7 @@ import {
   getProgressSnapshot,
   optimisticUnlockMedal,
   subscribeProgress,
+  upsertCatalogEntries,
 } from "../medals/progressStore";
 
 export type MedalToastItem = {
@@ -47,11 +48,16 @@ export type UseMedalUnlockResult = {
   unlock: (medalId: string) => Promise<AwardMedalResult | null>;
   /**
    * Enqueue a Recently Earned toast without calling awardMedal.
-   * Use after weekly bounty claims (awardKey path already wrote the medal).
+   * Use after weekly bounty claims / RA sync (awardKey path already wrote).
+   * Pass `medal` when the catalog may not yet include RA rows.
    */
   celebrate: (
     medalId: string,
-    opts?: { vx_score?: number; sync_level?: number },
+    opts?: {
+      vx_score?: number;
+      sync_level?: number;
+      medal?: MedalCatalogEntry | null;
+    },
   ) => void;
   refresh: () => Promise<void>;
   pendingRef: MutableRefObject<Set<string>>;
@@ -99,11 +105,28 @@ export function useMedalUnlock(
   const celebrate = useCallback(
     (
       medalId: string,
-      opts?: { vx_score?: number; sync_level?: number },
+      opts?: {
+        vx_score?: number;
+        sync_level?: number;
+        medal?: MedalCatalogEntry | null;
+      },
     ) => {
       const medal =
-        medalById(medalId) ?? catalog.find((m) => m.id === medalId) ?? null;
+        opts?.medal ??
+        medalById(medalId) ??
+        catalog.find((m) => m.id === medalId) ??
+        null;
       if (!medal) return;
+      if (userId) {
+        upsertCatalogEntries(userId, [medal]);
+        optimisticUnlockMedal(userId, medal.id);
+      }
+      setCatalog((prev) => {
+        if (prev.some((m) => m.id === medal.id)) return prev;
+        return [...prev, medal];
+      });
+      unlockedRef.current.add(medal.id);
+      setUnlockedIds(new Set(unlockedRef.current));
       enqueue({
         queueId: nextQueueId(),
         medal,
@@ -111,7 +134,7 @@ export function useMedalUnlock(
         sync_level: opts?.sync_level ?? 1,
       });
     },
-    [catalog, enqueue],
+    [catalog, enqueue, userId],
   );
 
   const refresh = useCallback(async () => {
@@ -179,7 +202,11 @@ export function useMedalUnlock(
       ) => {
         unlockedRef.current.add(medal.id);
         setUnlockedIds(new Set(unlockedRef.current));
+        setCatalog((prev) =>
+          prev.some((m) => m.id === medal.id) ? prev : [...prev, medal],
+        );
         if (userId) {
+          upsertCatalogEntries(userId, [medal]);
           optimisticUnlockMedal(userId, medal.id);
           applyAwardedProgress(userId, [medal.id], {
             vx_score: vx,

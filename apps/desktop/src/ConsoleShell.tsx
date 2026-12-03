@@ -75,7 +75,9 @@ import ButtonPromptFooter, {
   type PromptScreen,
 } from "./components/ButtonPromptFooter";
 import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
-import MedalRuntime from "./components/MedalRuntime";
+import MedalRuntime, {
+  type MedalCelebrateOpts,
+} from "./components/MedalRuntime";
 import NowPlayingOverlay from "./components/NowPlayingOverlay";
 import OnScreenKeyboard, {
   isOskField,
@@ -316,7 +318,9 @@ export default function ConsoleShell({
   const [uiMuted, setUiMutedState] = useState(false);
   const shellRef = useRef<HTMLDivElement>(null);
   const medalUnlockRef = useRef<((medalId: string) => void) | null>(null);
-  const medalCelebrateRef = useRef<((medalId: string) => void) | null>(null);
+  const medalCelebrateRef = useRef<
+    ((medalId: string, opts?: MedalCelebrateOpts) => void) | null
+  >(null);
   const nowPlayingRef = useRef<NowPlaying | null>(null);
   nowPlayingRef.current = nowPlaying;
   const sessionRef = useRef(session);
@@ -1279,7 +1283,11 @@ export default function ConsoleShell({
               for (const award of sync.awards) {
                 if (award.awarded && award.medalId) {
                   // Already wrote via Function — toast only (no second award).
-                  medalCelebrateRef.current?.(award.medalId);
+                  medalCelebrateRef.current?.(award.medalId, {
+                    vx_score: award.vx_score,
+                    sync_level: award.sync_level,
+                    medal: award.medal,
+                  });
                 }
               }
               if (sync.awarded > 0) {
@@ -2578,9 +2586,25 @@ export default function ConsoleShell({
     medalUnlockRef.current?.(medalId);
   }
 
-  function celebrateMedal(medalId: string) {
-    medalCelebrateRef.current?.(medalId);
+  function celebrateMedal(medalId: string, opts?: MedalCelebrateOpts) {
+    medalCelebrateRef.current?.(medalId, opts);
   }
+
+  const activeRaTarget = (() => {
+    const raGameId = nowPlaying?.game?.raGameId;
+    if (
+      typeof raGameId !== "number" ||
+      !Number.isFinite(raGameId) ||
+      raGameId <= 0
+    ) {
+      return null;
+    }
+    return {
+      raGameId,
+      gameId: nowPlaying?.game?.remoteGameId ?? nowPlaying?.game?.id ?? null,
+      title: nowPlaying?.game?.title ?? null,
+    };
+  })();
 
   return (
     <div className="xbox-shell console-home" ref={shellRef}>
@@ -2592,6 +2616,8 @@ export default function ConsoleShell({
         celebrateRef={medalCelebrateRef}
         libraryGames={games}
         friendsCount={friendsCount}
+        emulatorRunning={emulatorRunning}
+        activeRaTarget={activeRaTarget}
         onProgress={(vx, sync) => {
           // Use sessionRef — render `session` can be stale after RA link
           // (or other profile writes) and would wipe fields like ra_username.

@@ -121,6 +121,47 @@ export function applyAwardedProgress(
   }
 }
 
+/** Upsert catalog rows (e.g. RA medals returned from awardMedal). */
+export function upsertCatalogEntries(
+  userId: string,
+  entries: MedalCatalogEntry[],
+): void {
+  if (!entries.length) return;
+  if (!snap || snap.userId !== userId) {
+    snap = {
+      userId,
+      profile: snap?.profile ?? null,
+      catalog: snap?.catalog ?? [],
+      userMedals: snap?.userMedals ?? [],
+      unlockedIds: new Set(snap?.unlockedIds ?? []),
+      loadedAt: Date.now(),
+    };
+  }
+  const byId = new Map(snap.catalog.map((m) => [m.id, m]));
+  let changed = false;
+  for (const entry of entries) {
+    if (!entry?.id) continue;
+    const prev = byId.get(entry.id);
+    if (
+      prev &&
+      prev.title === entry.title &&
+      prev.unlock_type === entry.unlock_type &&
+      prev.vx_value === entry.vx_value
+    ) {
+      continue;
+    }
+    byId.set(entry.id, entry);
+    changed = true;
+  }
+  if (!changed) return;
+  snap = {
+    ...snap,
+    catalog: Array.from(byId.values()),
+    loadedAt: Date.now(),
+  };
+  emit();
+}
+
 /**
  * Load profile + medals_catalog + user_medals once per boot/session.
  * Concurrent callers share the same in-flight promise.

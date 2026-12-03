@@ -612,6 +612,8 @@ export default async ({ req, res, log, error }) => {
       awardKey,
       medal: {
         id: result.medal.$id,
+        unlock_type: result.medal.unlock_type || "system",
+        game_id: result.medal.game_id ?? null,
         title: result.medal.title,
         description: result.medal.description,
         tier: result.medal.tier,
@@ -633,6 +635,8 @@ export default async ({ req, res, log, error }) => {
             medal: result.pioneer.medal
               ? {
                   id: result.pioneer.medal.$id,
+                  unlock_type: result.pioneer.medal.unlock_type || "system",
+                  game_id: result.pioneer.medal.game_id ?? null,
                   title: result.pioneer.medal.title,
                   description: result.pioneer.medal.description,
                   tier: result.pioneer.medal.tier,
