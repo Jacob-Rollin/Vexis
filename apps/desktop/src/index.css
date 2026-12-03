@@ -4100,12 +4100,14 @@ body,
   overflow-y: auto;
   scroll-behavior: smooth;
   /*
-   * Card cells own ring room (scale + outline + glow). Scrollport keeps a
-   * modest gutter so first/last row & column never clip against overflow.
+   * Edge clearance for scale(1.08) + 7px hard ring + glow.
+   * Cell padding owns neighbor overlap; this inset must stay larger than the
+   * cell's negative margin so first/last column & row rings never flatten
+   * against the scrollport (Crash Bandicoot top/left clip).
    */
-  --library-ring-inset-x: 0.35rem;
-  --library-ring-inset-top: 0.35rem;
-  --library-ring-inset-bottom: 0.65rem;
+  --library-ring-inset-x: 1.25rem;
+  --library-ring-inset-top: 1.1rem;
+  --library-ring-inset-bottom: 1.55rem;
   padding: var(--library-ring-inset-top) var(--library-ring-inset-x)
     var(--library-ring-inset-bottom);
   scroll-padding: var(--library-ring-inset-top) var(--library-ring-inset-x)
@@ -4222,12 +4224,16 @@ body,
     border-color var(--console-duration) var(--console-ease);
 }
 
-/* Ring room lives outside the scaled card so overflow never clips edges. */
+/*
+ * Ring room outside the scaled card. Padding clears scale + outline between
+ * neighbors; negative margin pulls visual card gap back toward grid gap
+ * without cancelling the scrollport inset (inset − |margin| + padding ≥ 1.1rem).
+ */
 .library-card-cell {
   position: relative;
   z-index: 0;
-  padding: 0.85rem;
-  margin: -0.35rem;
+  padding: 1.15rem;
+  margin: -0.55rem;
   box-sizing: border-box;
 }
 
@@ -4238,7 +4244,9 @@ body,
 }
 
 .library-grid.is-bpm .library-card {
-  scroll-margin: 1.1rem;
+  /* Match scrollport inset so focusIntoView never scrolls rings flush to clip */
+  scroll-margin: var(--library-ring-inset-top, 1.1rem)
+    var(--library-ring-inset-x, 1.25rem) var(--library-ring-inset-bottom, 1.55rem);
   width: 100%;
 }
 
@@ -4246,13 +4254,9 @@ body,
 .library-grid.is-bpm .library-card:focus-visible {
   transform: scale(1.08);
   border-color: #b84dff;
-  /* Outline paints in the cell padding — not clipped by card overflow. */
-  outline: 3px solid #b84dff;
-  outline-offset: 4px;
-  box-shadow:
-    0 0 0 3px rgba(9, 9, 11, 0.95),
-    0 0 22px rgba(184, 77, 255, 0.45),
-    0 18px 40px rgba(0, 0, 0, 0.45);
+  outline: none;
+  /* Full --console-focus-ring (7px hard + glow); cell + scrollport keep it unclipped */
+  box-shadow: var(--console-focus-ring), 0 18px 40px rgba(0, 0, 0, 0.45);
   z-index: 2;
 }
 
