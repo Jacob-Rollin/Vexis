@@ -8697,15 +8697,16 @@ html.pad-active * {
 }
 
 .profile-edit-modal {
-  width: min(32rem, 100%);
-  max-height: min(88vh, 40rem);
+  /* Wider / taller — room for frames + signature without cramped pad browse */
+  width: min(44rem, calc(100vw - 2.5rem));
+  max-height: min(92vh, 52rem);
   overflow: auto;
   border-radius: var(--console-radius-lg);
   border: 1px solid var(--console-border);
   background: rgba(16, 18, 22, 0.97);
   box-shadow: var(--console-shadow-panel);
   /* Inset so 7px focus rings stay inside overflow:auto */
-  padding-inline: 0.55rem;
+  padding-inline: 0.65rem;
 }
 
 .profile-edit-modal [data-console-focus].is-focused,

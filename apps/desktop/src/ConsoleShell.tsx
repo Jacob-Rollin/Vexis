@@ -1393,11 +1393,14 @@ export default function ConsoleShell({
 
   // While RetroArch is alive, shell must NOT see the pad — Start+Select / Guide
   // are owned by main → overlay only. Enabling shell pad leaked LB/RB tab changes.
+  // Profile Edit / Avatar picker own their pad loops — keep shell pad off so
+  // residual A/B cannot auto-close the portal or open OSK on mount.
   const overlaysBlockPad =
     wizardOpen ||
     Boolean(oskTarget) ||
     updateBlocksPad ||
-    emulatorRunning;
+    emulatorRunning ||
+    Boolean(portalPadLock);
 
   const openOskFor = useCallback((el: HTMLInputElement | HTMLTextAreaElement) => {
     const id =

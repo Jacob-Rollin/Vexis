@@ -66,6 +66,14 @@ export default function ProfileEditModal({
   const [targets, setTargets] = useState<GamepadFocusTarget[]>([]);
   const [oskOpen, setOskOpen] = useState(false);
   const updateBlocksPad = useUpdatePromptBlocksPad();
+  /**
+   * Residual A from Profile “Edit Profile” must not open the OSK on Display
+   * name the instant the modal mounts — modal only until the user confirms
+   * a text field (or Esc/B closes).
+   */
+  const confirmArmedRef = useRef(false);
+  const backArmedRef = useRef(false);
+  const ignoreOverlayCloseUntilRef = useRef(0);
   const [displayName, setDisplayName] = useState(
     profile?.display_name || profile?.username || "",
   );
@@ -144,14 +152,32 @@ export default function ProfileEditModal({
     return () => mo.disconnect();
   }, [open]);
 
+  useEffect(() => {
+    if (!open) {
+      confirmArmedRef.current = false;
+      backArmedRef.current = false;
+      return;
+    }
+    confirmArmedRef.current = false;
+    backArmedRef.current = false;
+    ignoreOverlayCloseUntilRef.current = Date.now() + 400;
+    const t = window.setTimeout(() => {
+      confirmArmedRef.current = true;
+      backArmedRef.current = true;
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [open]);
+
   useGamepadNavigation({
     targets,
     enabled: open && targets.length > 0 && !updateBlocksPad && !oskOpen,
     mode: "spatial",
     wrap: false,
     focusResetKey: open ? "profile-edit" : null,
+    // Land on Display name for pad browse — OSK only after armed A confirm.
     initialFocusId: "profile-edit-name",
     onConfirm: (t) => {
+      if (!confirmArmedRef.current) return false;
       if (isOskField(t.element)) {
         window.dispatchEvent(
           new CustomEvent(OPEN_OSK_EVENT, { detail: t.element }),
@@ -160,6 +186,7 @@ export default function ProfileEditModal({
       }
     },
     onBack: () => {
+      if (!backArmedRef.current) return false;
       onClose();
       return false;
     },
@@ -170,6 +197,7 @@ export default function ProfileEditModal({
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
+        if (!backArmedRef.current) return;
         onClose();
       }
     }
@@ -292,7 +320,10 @@ export default function ProfileEditModal({
       className="profile-edit-overlay"
       role="presentation"
       data-profile-edit="true"
-      onClick={onClose}
+      onClick={() => {
+        if (Date.now() < ignoreOverlayCloseUntilRef.current) return;
+        onClose();
+      }}
     >
       <div
         className="profile-edit-modal"
