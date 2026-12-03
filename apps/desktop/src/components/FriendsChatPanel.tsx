@@ -103,6 +103,8 @@ function sortFriendsByPresence(rows: FriendRow[]): FriendRow[] {
 
 export type FriendsFocusContext =
   | "list"
+  /** Friend list focus while a DM thread is previewed/open on the right. */
+  | "dm"
   | "chat"
   | "options"
   | "quickchat"
@@ -382,7 +384,8 @@ export default function FriendsChatPanel({
   }, [rows, selectedPeer]);
 
   // Shell Y → toggle Quick Chat radial (Select focuses the message log instead).
-  const lastQuickChatKeyRef = useRef(0);
+  // Seed from the current key so remount after tab-away does not replay Y.
+  const lastQuickChatKeyRef = useRef(quickChatRequestKey);
   useEffect(() => {
     if (!open || !quickChatRequestKey) return;
     if (quickChatRequestKey === lastQuickChatKeyRef.current) return;
@@ -572,39 +575,42 @@ export default function FriendsChatPanel({
     return () => window.cancelAnimationFrame(id);
   }, [messages, selectedPeer, scrollChatToBottom]);
 
-  // Select/View (buttons[8]) while chat focused → focus message log so
-  // D-pad scrolls history (same as Guide overlay). Y still opens Quick Chat.
+  // Highlighted message log → right stick scrolls older/newer (Jacob option 1).
+  // No Select-to-enter; D-pad Up/Down also scroll via shell onDirection.
   useEffect(() => {
-    if (!open || !selectedPeer || !chatFocused || optionsOpen || quickChatOpen) {
-      return;
-    }
+    if (!open || !selectedPeer || optionsOpen || quickChatOpen) return;
     let raf = 0;
-    let wasHeld = false;
     const tick = () => {
-      const pads = navigator.getGamepads?.() ?? [];
-      const pad = Array.from(pads).find((p) => p != null) ?? null;
-      const start = Boolean(pad?.buttons[9]?.pressed);
-      const held = Boolean(pad?.buttons[8]?.pressed);
-      // Ignore Start+Select Guide chord.
-      if (held && !wasHeld && !start) {
-        const log = panelRef.current?.querySelector<HTMLElement>(
-          '[data-console-focus="friends-chat-messages"]',
-        );
-        log?.focus({ preventScroll: true });
-        setChatFocused(true);
+      const log = panelRef.current?.querySelector<HTMLElement>(
+        '[data-console-focus="friends-chat-messages"]',
+      );
+      const focused = Boolean(
+        log &&
+          (log.classList.contains("is-focused") ||
+            document.activeElement === log),
+      );
+      if (focused && log) {
+        const pads = navigator.getGamepads?.() ?? [];
+        const pad = Array.from(pads).find((p) => p != null) ?? null;
+        const rsY = pad?.axes[3] ?? 0;
+        if (Math.abs(rsY) > 0.22) {
+          log.scrollTop += rsY * 22;
+          stickChatToBottomRef.current =
+            log.scrollHeight - log.scrollTop - log.clientHeight < 96;
+        }
       }
-      wasHeld = held;
       raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [open, selectedPeer, chatFocused, optionsOpen, quickChatOpen]);
+  }, [open, selectedPeer, optionsOpen, quickChatOpen]);
 
   useEffect(() => {
     if (!onFocusContextChange) return;
     if (quickChatOpen) onFocusContextChange("quickchat");
     else if (optionsOpen) onFocusContextChange("options");
     else if (chatFocused && selectedPeer) onFocusContextChange("chat");
+    else if (selectedPeer) onFocusContextChange("dm");
     else if (tab === "friends") onFocusContextChange("list");
     else onFocusContextChange("other");
   }, [
@@ -685,14 +691,15 @@ export default function FriendsChatPanel({
     [previewFriend],
   );
 
-  // Shell Start → open friend options only on a *new* Start press.
-  // Resolve the focused row when selectedPeer is stale so first press works.
-  const lastOptionsKeyRef = useRef(0);
+  // Shell X / Start → open friend options only on a *new* key bump.
+  // Works with a DM open on Friends, Parties & Groups, or Notifications.
+  // Seed from the current key so remount after tab-away / profile leave-off
+  // does not treat a stale bump as a fresh Start (would reopen Options).
+  const lastOptionsKeyRef = useRef(optionsRequestKey);
   useEffect(() => {
     if (!open || !optionsRequestKey) return;
     if (optionsRequestKey === lastOptionsKeyRef.current) return;
     lastOptionsKeyRef.current = optionsRequestKey;
-    if (tab !== "friends") return;
     const focused = panelRef.current?.querySelector<HTMLElement>(
       ".friend-row.is-focused[data-console-focus], .friend-row.is-selected[data-console-focus]",
     );
@@ -709,7 +716,7 @@ export default function FriendsChatPanel({
     }
     if (!selectedPeer) return;
     setOptionsOpen(true);
-  }, [optionsRequestKey, open, selectedPeer, tab, rows, openFriendOptions]);
+  }, [optionsRequestKey, open, selectedPeer, rows, openFriendOptions]);
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
@@ -909,6 +916,7 @@ export default function FriendsChatPanel({
         row={row}
         selected={selected}
         onPreview={() => previewFriend(row)}
+        onActivate={() => enterChat(row)}
         onOpenOptions={() => openFriendOptions(row)}
         focusId={`friends-row-${row.friendship.id}`}
         trailing={
@@ -1690,6 +1698,7 @@ function FriendCard({
   trailing,
   selected,
   onPreview,
+  onActivate,
   onOpenOptions,
   focusId,
 }: {
@@ -1698,7 +1707,9 @@ function FriendCard({
   selected?: boolean;
   /** Focus / hover — populate chat pane immediately. */
   onPreview?: () => void;
-  /** A / X / click — open Options popup. */
+  /** A / click — focus compose + OSK (Message). */
+  onActivate?: () => void;
+  /** X / shell — open Options popup. */
   onOpenOptions?: () => void;
   focusId?: string;
 }) {
@@ -1720,21 +1731,22 @@ function FriendCard({
         ? "Online"
         : status.replace("_", " ");
   const src = friendAvatarSrc(row.peer?.avatar_url);
+  const activate = onActivate ?? onOpenOptions;
   return (
     <div
       className={`friend-row ${selected ? "is-selected" : ""} ${focusId ? "console-focusable" : ""}`}
       data-console-focus={focusId}
       tabIndex={focusId ? 0 : undefined}
-      role={onOpenOptions ? "button" : undefined}
+      role={activate ? "button" : undefined}
       onFocus={() => onPreview?.()}
       onMouseEnter={() => onPreview?.()}
-      onClick={onOpenOptions}
+      onClick={activate}
       onKeyDown={
-        onOpenOptions
+        activate
           ? (e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                onOpenOptions();
+                activate();
               }
             }
           : undefined

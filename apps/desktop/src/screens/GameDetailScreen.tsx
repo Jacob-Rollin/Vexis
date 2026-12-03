@@ -14,6 +14,7 @@ import {
 import { formatBytes, formatRelative } from "../lib/format";
 import { getAppwrite } from "../lib/appwrite";
 import { isFavorite, toggleFavoriteAndSync } from "../lib/favorites";
+import { displayCoverUrl, isStoreLibraryGame } from "../lib/gameCover";
 
 type LocalGame = {
   id: string;
@@ -29,6 +30,8 @@ type LocalGame = {
   coverRemoteUrl?: string | null;
   bannerArtUrl?: string | null;
   bannerRemoteUrl?: string | null;
+  /** True title-screen asset for Highlights TITLE badges (not SGDB heroes). */
+  titleScreenUrl?: string | null;
   raGameId?: number | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
@@ -53,6 +56,8 @@ type Props = {
   /** Opt-in RetroArch netplay host (allowlisted systems only). */
   onHostParty?: () => void;
   onRemove: () => void;
+  /** Store/homebrew installed titles — primary Uninstall (same as Store details). */
+  onUninstall?: () => void;
   onCoverChange?: (game: LocalGame) => void;
   onMedalUnlock?: (medalId: string) => void;
   /** Jump to Profile to link RetroAchievements. */
@@ -99,6 +104,7 @@ export default function GameDetailScreen({
   onPlay,
   onHostParty,
   onRemove,
+  onUninstall,
   onCoverChange,
   onMedalUnlock,
   onOpenProfile,
@@ -108,6 +114,8 @@ export default function GameDetailScreen({
   coreProgress = null,
 }: Props) {
   const [coverBusy, setCoverBusy] = useState(false);
+  const coverUrl = displayCoverUrl(game);
+  const storeTitle = Boolean(onUninstall) || isStoreLibraryGame(game);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [favorited, setFavorited] = useState(() =>
     userId ? isFavorite(userId, game.id) : false,
@@ -121,38 +129,40 @@ export default function GameDetailScreen({
   const displayTitle = formatDisplayTitle(game.title) || game.title;
   const systemLabel = displayConsoleSystem(game);
   const gallery = useMemo(() => {
+    // Only pass real title-screen URLs as hints — never SGDB heroes/banners.
     const ordered = orderGameDetailShots(
       game.screenshotUrls,
-      [game.bannerRemoteUrl, game.bannerArtUrl],
+      [game.titleScreenUrl],
       8,
     );
     const alive = (u: string) => !failedShots.has(u);
     const feature = ordered.feature.filter(alive);
     const rail = ordered.rail.filter(alive);
+    const titleUrl =
+      ordered.titleUrl && alive(ordered.titleUrl) ? ordered.titleUrl : null;
+    const gameplayUrl =
+      ordered.gameplayUrl && alive(ordered.gameplayUrl)
+        ? ordered.gameplayUrl
+        : null;
     return {
       shots: [...feature, ...rail],
       featureShots: feature,
       railShots: rail,
-      titleUrl: ordered.titleUrl,
-      gameplayUrl: ordered.gameplayUrl,
+      titleUrl,
+      gameplayUrl,
     };
-  }, [
-    game.screenshotUrls,
-    game.bannerRemoteUrl,
-    game.bannerArtUrl,
-    failedShots,
-  ]);
+  }, [game.screenshotUrls, game.titleScreenUrl, failedShots]);
   const { shots, featureShots, railShots } = gallery;
-  // Soft RA cinematic wash: Title/screenshot preferred, then Named_Titles banner, then cover.
+  // Soft cinematic wash: title asset preferred, then Named_Titles banner, then cover.
   const heroUrl =
     gallery.titleUrl ||
-    shots[0] ||
+    game.titleScreenUrl ||
     game.bannerArtUrl ||
     game.bannerRemoteUrl ||
-    game.coverArtUrl ||
+    coverUrl ||
     null;
   const bannerFallback =
-    game.bannerArtUrl || game.bannerRemoteUrl || game.coverArtUrl || null;
+    game.bannerArtUrl || game.bannerRemoteUrl || coverUrl || null;
 
   /** Game-tied medals only — never system OS medals on this hub. */
   const medalIds = useMemo(() => {
@@ -248,7 +258,7 @@ export default function GameDetailScreen({
 
   // Quiet background: cover / banner / RA / Worker metadata.
   useEffect(() => {
-    const needsCover = game.customCoverOverride ? false : !game.coverArtUrl;
+    const needsCover = game.customCoverOverride ? false : !coverUrl;
     const shotCount = normalizeMediaUrls(game.screenshotUrls, 8).length;
     const needs =
       needsCover ||
@@ -264,7 +274,7 @@ export default function GameDetailScreen({
     void window.retroConsole?.library?.queueScrape?.(game.id);
   }, [
     game.id,
-    game.coverArtUrl,
+    coverUrl,
     game.bannerArtUrl,
     game.raGameId,
     game.developer,
@@ -361,17 +371,17 @@ export default function GameDetailScreen({
 
         <div className="game-detail game-detail--hub">
           <div className="game-detail-art" aria-hidden>
-            {game.coverArtUrl ? (
+            {coverUrl ? (
               <>
                 <img
                   className="game-detail-art-blur"
-                  src={game.coverArtUrl}
+                  src={coverUrl}
                   alt=""
                   aria-hidden
                 />
                 <img
                   className="game-detail-art-contain"
-                  src={game.coverArtUrl}
+                  src={coverUrl}
                   alt=""
                 />
               </>
@@ -428,6 +438,20 @@ export default function GameDetailScreen({
                   {busy ? "Starting…" : "Host Co-Op"}
                 </button>
               ) : null}
+              {storeTitle && onUninstall ? (
+                <button
+                  type="button"
+                  className="game-detail-cta game-detail-cta-pill h-11 px-5 rounded-xl bg-[#16161D]/90 border border-white/15 text-xs font-semibold text-slate-200"
+                  {...focusWhenOpen("detail-uninstall")}
+                  onClick={() => {
+                    if (busy) return;
+                    onUninstall();
+                  }}
+                  disabled={busy}
+                >
+                  Uninstall
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={`game-detail-cta game-detail-cta-pill h-11 px-5 rounded-xl bg-[#16161D]/90 border border-white/15 text-xs font-semibold text-slate-200${favorited ? " is-favorited" : ""}`}
@@ -455,7 +479,7 @@ export default function GameDetailScreen({
                 onClick={() => void setCover()}
                 disabled={busy || coverBusy}
               >
-                {game.coverArtUrl ? "Change Cover" : "Set Cover"}
+                {coverUrl ? "Change Cover" : "Set Cover"}
               </button>
             </div>
 
@@ -492,20 +516,16 @@ export default function GameDetailScreen({
         <div className="game-detail-body-grid">
           <div className="game-detail-body-main">
             {shots.length > 0 ? (
-              <section className="game-detail-shots" aria-label="Screenshots">
-                <h2 className="game-detail-section-label">Screenshots</h2>
+              <section className="game-detail-shots" aria-label="Highlights">
+                <h2 className="game-detail-section-label">Highlights</h2>
                 <div
                   className={`game-detail-shots-pair${featureShots.length < 2 ? " is-single" : ""}`}
                 >
                   {featureShots.map((url, i) => {
                     const label =
-                      url === gallery.titleUrl
+                      gallery.titleUrl && url === gallery.titleUrl
                         ? "Title"
-                        : url === gallery.gameplayUrl
-                          ? "Gameplay"
-                          : i === 0
-                            ? "Title"
-                            : "Gameplay";
+                        : "Gameplay";
                     const shotIndex = shots.indexOf(url);
                     return (
                       <button
@@ -751,8 +771,7 @@ export default function GameDetailScreen({
                               width={40}
                               height={40}
                               onError={(e) => {
-                                const cover =
-                                  game.coverArtUrl || game.coverRemoteUrl;
+                                const cover = coverUrl;
                                 const el = e.currentTarget;
                                 if (
                                   cover &&

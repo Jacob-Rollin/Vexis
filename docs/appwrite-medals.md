@@ -81,7 +81,16 @@ Document `$id` = stable Medal id (e.g. `sys_first_boot`).
 
 **Unique index:** `(user_id, medal_id)`.
 
-**Perms:** `read("users")` — create/update/delete via Function API key only. Document security on.
+**Perms:** collection + document `read("users")` — create/update/delete via Function API key only. Document security on.
+
+**Document ACL:** `awardMedal` must grant `read("users")` on each `user_medals` / `user_trophies` row so Friend Profile can list peer unlocks. Owner-only `read("user:…")` hid medals that Game Details still showed via the public RA progress Worker. Heal existing rows:
+
+```bash
+set -a; source .appwrite/env; set +a
+node appwrite/heal-user-medals-doc-perms.mjs
+```
+
+Redeploy the `awardMedal` Function after pulling the permission change.
 
 ---
 

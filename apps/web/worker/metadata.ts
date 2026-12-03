@@ -17,6 +17,8 @@ export type GameMetadataResponse = {
   description: string | null;
   coverUrl: string | null;
   bannerUrl: string | null;
+  /** True title-screen asset (Named_Titles / RA ImageTitle); not an SGDB hero. */
+  titleScreenUrl: string | null;
   screenshots: string[];
   raGameId: number | null;
   sources: string[];
@@ -37,6 +39,7 @@ export function emptyGameMetadata(
     description: null,
     coverUrl: null,
     bannerUrl: null,
+    titleScreenUrl: null,
     screenshots: [],
     raGameId: null,
     sources: [],

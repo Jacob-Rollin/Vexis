@@ -22,6 +22,11 @@ import {
 } from "./cover-art";
 import { fetchGameMetadataFromWorker } from "./game-metadata-client";
 import {
+  clearExcludedPaths,
+  excludeLibraryPath,
+  isPathExcluded,
+} from "./library-exclusions";
+import {
   mergeLibraryScan,
   pruneMissingGames,
   type ScannedRom,
@@ -29,6 +34,7 @@ import {
 import { resolveGameMetadata } from "./metadata";
 import { lookupRaGameIdByMd5 } from "./ra-lookup";
 import { loadSettings, saveSettings } from "./settings";
+import { applyStoreCatalogCoversToLibrary } from "./store-catalog-load";
 
 /** Common homebrew / dump extensions — user-supplied files only. */
 export const ROM_EXTENSIONS = new Set([
@@ -171,6 +177,11 @@ export type LocalGame = {
   bannerArtUrl: string | null;
   /** Public banner URL for Cloud sync. */
   bannerRemoteUrl: string | null;
+  /**
+   * True title-screen asset (Named_Titles / RA ImageTitle) for Highlights TITLE
+   * badges. Not a SteamGridDB hero.
+   */
+  titleScreenUrl: string | null;
   /** RetroAchievements game id when MD5 matched. */
   raGameId: number | null;
   /** ROM content CRC32 (hex) for DAT / libretro matching. */
@@ -256,6 +267,7 @@ function normalizeGame(g: LocalGame): LocalGame {
     coverRemoteUrl: g.coverRemoteUrl ?? null,
     bannerArtUrl: g.bannerArtUrl ?? null,
     bannerRemoteUrl: g.bannerRemoteUrl ?? null,
+    titleScreenUrl: httpsArtUrl((g as LocalGame).titleScreenUrl) ?? null,
     raGameId: typeof g.raGameId === "number" ? g.raGameId : null,
     developer: g.developer ?? null,
     publisher: g.publisher ?? null,
@@ -361,8 +373,16 @@ export function loadLibrary(): LocalGame[] {
       }
       return game;
     });
-    if (dirty) saveLibrary(games);
-    return games;
+    // Heal Store/homebrew covers so Library matches catalog art.
+    const healed = applyStoreCatalogCoversToLibrary(
+      games,
+      (next) => {
+        dirty = true;
+        return next;
+      },
+    );
+    if (dirty) saveLibrary(healed);
+    return healed;
   } catch {
     return [];
   }
@@ -485,9 +505,12 @@ export function scanRomFolders(folders: string[]): MultiScanResult {
   const merged = mergeLibraryScan(existing, scanned, {
     nowIso: now,
     pathExists,
+    isExcluded: isPathExcluded,
   });
-  const games = finalizeMergedGames(merged.games);
-  saveLibrary(games);
+  const games = applyStoreCatalogCoversToLibrary(
+    finalizeMergedGames(merged.games),
+    saveLibrary,
+  );
 
   return {
     games,
@@ -535,6 +558,8 @@ export function pruneMissingLibraryGames(): {
 
 /** Add specific files (from multi-select dialog). */
 export function addRomFiles(filePaths: string[]): LocalGame[] {
+  // Explicit add / Store reinstall should undo a prior Remove exclusion.
+  clearExcludedPaths(filePaths);
   const existing = loadLibrary();
   const now = new Date().toISOString();
   const scanned: ScannedRom[] = [];
@@ -547,12 +572,21 @@ export function addRomFiles(filePaths: string[]): LocalGame[] {
   const merged = mergeLibraryScan(existing, scanned, {
     nowIso: now,
     pathExists,
+    // Do not apply exclusions here — clearExcludedPaths already ran.
   });
-  return saveLibrary(finalizeMergedGames(merged.games));
+  return applyStoreCatalogCoversToLibrary(
+    finalizeMergedGames(merged.games),
+    saveLibrary,
+  );
 }
 
 export function removeGame(gameId: string): LocalGame[] {
-  const next = loadLibrary().filter((g) => g.id !== gameId);
+  const games = loadLibrary();
+  const target = games.find((g) => g.id === gameId);
+  if (target?.filePath) {
+    excludeLibraryPath(target.filePath);
+  }
+  const next = games.filter((g) => g.id !== gameId);
   return saveLibrary(next);
 }
 
@@ -579,6 +613,7 @@ export function patchGameMeta(
       | "coverRemoteUrl"
       | "bannerArtUrl"
       | "bannerRemoteUrl"
+      | "titleScreenUrl"
       | "raGameId"
       | "title"
       | "consoleSystem"
@@ -713,6 +748,10 @@ export async function enrichGameMedia(
           patch.bannerArtUrl = local || workerBanner;
         }
       }
+      const workerTitleScreen = httpsArtUrl(workerMeta.titleScreenUrl);
+      if (workerTitleScreen) {
+        patch.titleScreenUrl = workerTitleScreen;
+      }
     }
   }
 
@@ -769,6 +808,23 @@ export async function enrichGameMedia(
           if (!bannerArt) {
             const local = await cacheRemoteBanner(game.id, remoteBanner);
             patch.bannerArtUrl = local || remoteBanner;
+          }
+          // Libretro banner slot is Named_Titles — usable as Highlights TITLE.
+          if (
+            !httpsArtUrl(patch.titleScreenUrl ?? game.titleScreenUrl) &&
+            /Named_Titles/i.test(remoteBanner)
+          ) {
+            patch.titleScreenUrl = remoteBanner;
+            const currentShots = normalizeMediaUrls(
+              patch.screenshotUrls ?? game.screenshotUrls,
+              8,
+            );
+            if (!currentShots.includes(remoteBanner)) {
+              patch.screenshotUrls = normalizeMediaUrls(
+                [remoteBanner, ...currentShots],
+                8,
+              );
+            }
           }
         }
       }

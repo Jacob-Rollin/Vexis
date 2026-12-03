@@ -17,6 +17,7 @@ export type MergeableGame = {
   coverRemoteUrl: string | null;
   bannerArtUrl: string | null;
   bannerRemoteUrl: string | null;
+  titleScreenUrl: string | null;
   raGameId: number | null;
   contentCrc32: string | null;
   contentSha1: string | null;
@@ -107,6 +108,7 @@ export function inheritGameIdentity<T extends MergeableGame>(
     coverRemoteUrl: previous.coverRemoteUrl,
     bannerArtUrl: previous.bannerArtUrl,
     bannerRemoteUrl: previous.bannerRemoteUrl,
+    titleScreenUrl: previous.titleScreenUrl,
     raGameId: previous.raGameId,
     contentCrc32: next.contentCrc32 ?? previous.contentCrc32,
     contentSha1: next.contentSha1 ?? previous.contentSha1,
@@ -185,6 +187,7 @@ function newGameFromScan(rom: ScannedRom, nowIso: string): MergeableGame {
     coverRemoteUrl: null,
     bannerArtUrl: null,
     bannerRemoteUrl: null,
+    titleScreenUrl: null,
     raGameId: null,
     contentCrc32: rom.contentCrc32,
     contentSha1: rom.contentSha1,
@@ -213,6 +216,8 @@ export function mergeLibraryScan<T extends MergeableGame>(
   opts: {
     nowIso: string;
     pathExists: (filePath: string) => boolean;
+    /** Normalized paths the user removed — never re-add on refresh/rescan. */
+    isExcluded?: (filePath: string) => boolean;
   },
 ): LibraryMergeResult<T> {
   const byId = new Map<string, T>();
@@ -223,7 +228,9 @@ export function mergeLibraryScan<T extends MergeableGame>(
     pathToId.set(normPath(g.filePath), g.id);
   }
 
-  const scannedPaths = new Set(scanned.map((s) => normPath(s.filePath)));
+  const excluded = opts.isExcluded ?? (() => false);
+  const activeScanned = scanned.filter((s) => !excluded(s.filePath));
+  const scannedPaths = new Set(activeScanned.map((s) => normPath(s.filePath)));
 
   // Rows whose file is gone — candidates for rematch / prune.
   let displaced = [...byId.values()].filter((g) => {
@@ -234,7 +241,7 @@ export function mergeLibraryScan<T extends MergeableGame>(
   let added = 0;
   let rematched = 0;
 
-  for (const rom of scanned) {
+  for (const rom of activeScanned) {
     const np = normPath(rom.filePath);
     const existingId = pathToId.get(np);
     if (existingId && byId.has(existingId)) continue;

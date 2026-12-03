@@ -1408,11 +1408,9 @@ export default function ConsoleShell({
     setSystemOpen(false);
     setMenuOpen(false);
     setGuideMenuOpen(false);
+    // Clear the on-screen Friend Profile, but keep leave-off.profileOpen so
+    // LB/RB / top-nav return to Friends restores that profile (not Options).
     setPeerProfile(null);
-    // Leaving via primary tabs must not restore Friend Profile on next Friends visit.
-    setFriendsLeaveOff((prev) =>
-      prev.profileOpen ? { ...prev, profileOpen: false } : prev,
-    );
     setFriendsFocusCtx("list");
     setFriendsPanelOpen(id === "friends");
     setSettingsOpen((wasOpen) => {
@@ -1813,23 +1811,35 @@ export default function ConsoleShell({
         enterSettingsContentPane();
         return false;
       }
-      // Friends list: A opens Options via the row click (previewFriend + menu).
-      // Do not suppress click / bump optionsRequestKey alone — that races
-      // selectedPeer and feels like a no-op on the first press.
+      // Friends list: A / click → Message (compose + OSK). X opens Options.
       if (
         friendsPageActive &&
         friendsPanelTab === "friends" &&
-        friendsFocusCtx === "list" &&
+        (friendsFocusCtx === "list" || friendsFocusCtx === "dm") &&
         t.id.startsWith("friends-row-")
       ) {
-        setHint("Options");
+        setHint("Message");
         return;
+      }
+      // Highlighted chat history: A jumps to Type a message… + OSK (RS scrolls).
+      if (friendsPageActive && t.id === "friends-chat-messages") {
+        const el = document.querySelector<HTMLInputElement>(
+          '[data-console-focus="friends-chat-compose"]',
+        );
+        el?.focus({ preventScroll: true });
+        if (el) {
+          window.dispatchEvent(
+            new CustomEvent("vexis:open-osk", { detail: el }),
+          );
+        }
+        setHint("Message");
+        return false;
       }
       setHint(`Selected ${t.id}`);
     },
     // Friends list: Right from a hovered/focused player → Write a message.
     // Settings: Right from a category → first right-pane control.
-    // Chat: focusable message list scrolls with Up/Down / stick; compose above.
+    // Chat: highlight messages + right stick / D-pad scroll (Jacob option 1).
     onDirection: (direction, from) => {
       if (settingsOpen) {
         if (direction === "right" && from.id.startsWith("settings-cat-")) {
@@ -1905,12 +1915,13 @@ export default function ConsoleShell({
         direction === "right" &&
         friendsPageActive &&
         friendsPanelTab === "friends" &&
-        friendsFocusCtx === "list" &&
+        (friendsFocusCtx === "list" || friendsFocusCtx === "dm") &&
         from.id.startsWith("friends-row-")
       ) {
         return "friends-chat-compose";
       }
-      if (!friendsPageActive || friendsPanelTab !== "friends") return;
+      // Chat pane pad graph — Friends, Parties & Groups, and Notifications.
+      if (!friendsPageActive) return;
 
       if (from.id === "friends-chat-messages") {
         const bubbles = document.querySelector<HTMLElement>(
@@ -1919,13 +1930,15 @@ export default function ConsoleShell({
         if (direction === "up" || direction === "down") {
           if (!bubbles) return false;
           const step = Math.max(72, Math.floor(bubbles.clientHeight * 0.45));
-          if (direction === "up") {
-            bubbles.scrollBy({ top: -step, behavior: "smooth" });
-            return false;
-          }
+          const atTop = bubbles.scrollTop <= 12;
           const atBottom =
             bubbles.scrollTop + bubbles.clientHeight >=
             bubbles.scrollHeight - 12;
+          if (direction === "up") {
+            if (atTop) return "friends-chat-start-voice";
+            bubbles.scrollBy({ top: -step, behavior: "smooth" });
+            return false;
+          }
           if (atBottom) return "friends-chat-compose";
           bubbles.scrollBy({ top: step, behavior: "smooth" });
           return false;
@@ -1948,12 +1961,8 @@ export default function ConsoleShell({
         direction === "up" &&
         (from.id === "friends-chat-compose" || from.id === "friends-chat-send")
       ) {
-        // Skip the message log — Up from the chat box lands on header actions
-        // (Start Voice / Invite / View Profile). Select focuses the log to scroll.
-        if (from.id === "friends-chat-send") {
-          return "friends-chat-view-profile";
-        }
-        return "friends-chat-start-voice";
+        // Reachable chat history (highlight + RS scroll). Header is Up from top.
+        return "friends-chat-messages";
       }
       if (
         direction === "down" &&
@@ -1961,10 +1970,7 @@ export default function ConsoleShell({
           from.id === "friends-chat-invite-header" ||
           from.id === "friends-chat-view-profile")
       ) {
-        if (from.id === "friends-chat-view-profile") {
-          return "friends-chat-send";
-        }
-        return "friends-chat-compose";
+        return "friends-chat-messages";
       }
     },
     onBack: () => {
@@ -2176,9 +2182,9 @@ export default function ConsoleShell({
         return;
       }
 
-      // Options from friend-list context when a peer is previewed (hover/focus).
+      // Options from friend-list / DM preview when a peer is open.
       // Never on tab focus alone.
-      if (friendsFocusCtx === "list") {
+      if (friendsFocusCtx === "list" || friendsFocusCtx === "dm") {
         setFriendsOptionsKey((n) => n + 1);
       }
     },
@@ -2194,27 +2200,16 @@ export default function ConsoleShell({
         }
         return;
       }
-      // Chat context: X Invites the selected peer to Co-Op.
-      if (friendsPageActive && friendsFocusCtx === "chat") {
-        const inviteBtn = document.querySelector<HTMLButtonElement>(
-          '[data-console-focus="friends-chat-invite-header"]',
-        );
-        if (inviteBtn && !inviteBtn.disabled) {
-          inviteBtn.click();
-          setHint("Invite to Co-Op");
-          return;
-        }
-      }
-      if (friendsPageActive && friendsFocusCtx === "list" && friendsPanelTab === "friends") {
-        // X / □ opens Options popup (same as A) when a friend row is focused.
-        const focused = document.querySelector<HTMLElement>(
-          "[data-friends-chat-panel] .friend-row.is-focused, [data-friends-chat-panel] .friend-row.is-selected",
-        );
-        if (focused) {
-          setFriendsOptionsKey((n) => n + 1);
-          setHint("Options");
-          return;
-        }
+      // Friends DM open: X / □ always opens Options (not Invite).
+      if (
+        friendsPageActive &&
+        (friendsFocusCtx === "list" ||
+          friendsFocusCtx === "dm" ||
+          friendsFocusCtx === "chat")
+      ) {
+        setFriendsOptionsKey((n) => n + 1);
+        setHint("Options");
+        return;
       }
       // Library: X = Sort By (filters stay LT/RT only).
       if (libraryActive) {
@@ -2256,10 +2251,11 @@ export default function ConsoleShell({
       }
     },
     // Library Y = Guide/Menu like other pages (Sort moved to X).
-    // Friends chat: Y toggles Quick Chat radial.
+    // Friends DM open: Y toggles Quick Chat radial.
     // Elsewhere leave undefined so Y / △ falls through to Guide (Menu).
     onFaceNorth:
-      friendsPageActive && friendsFocusCtx === "chat"
+      friendsPageActive &&
+      (friendsFocusCtx === "chat" || friendsFocusCtx === "dm")
         ? () => {
             setFriendsQuickChatKey((n) => n + 1);
             setHint("Quick Chat · Y · B close");
@@ -2278,7 +2274,8 @@ export default function ConsoleShell({
     if (selectedStoreEntry) return "storeDetail";
     if (peerProfile) return "account";
     if (friendsPageActive) {
-      if (friendsFocusCtx === "chat") return "chat";
+      // DM open (list preview or chat pane): A Message · X Options · RS Scroll.
+      if (friendsFocusCtx === "chat" || friendsFocusCtx === "dm") return "chat";
       return "friends";
     }
     if (nav === "store") return "store";
@@ -2848,6 +2845,11 @@ export default function ConsoleShell({
                   : undefined
               }
               onRemove={() => void removeGame(selected)}
+              onUninstall={
+                selected.metadataSource === "vexis-store"
+                  ? () => void removeGame(selected)
+                  : undefined
+              }
               onOpenProfile={() => {
                 closeSelectedGame();
                 goNav("account");

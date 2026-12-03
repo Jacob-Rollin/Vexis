@@ -9,9 +9,12 @@ import {
   formatWeeklyBountyResetCountdown,
   getWeekId,
   getWeeklyBounties,
+  invalidateOwnProfileCache,
+  invalidateUserMedalsCache,
   markBountyClaimed,
   readBountyProgress,
   requestMedalAward,
+  type AwardMedalResult,
   type WeeklyBountyDef,
   type WeeklyBountyProgress,
 } from "@retro-gaming/shared";
@@ -19,7 +22,7 @@ import { getAppwrite } from "../lib/appwrite";
 
 type Props = {
   userId: string | null;
-  onClaimed?: () => void;
+  onClaimed?: (result: AwardMedalResult) => void;
 };
 
 /** /medals hub banner mirroring desktop weekly bounties. */
@@ -72,11 +75,14 @@ export default function WeeklyBountiesBanner({ userId, onClaimed }: Props) {
       try {
         const result = await requestMedalAward(clients, def.medalId, {
           awardKey: bountyAwardKey(def.medalId, weekId),
+          userId,
         });
         if (result.ok && (result.awarded || result.alreadyHad)) {
           markBountyClaimed(userId, def.medalId, weekId);
           setProgress(readBountyProgress(userId, weekId));
-          onClaimed?.();
+          invalidateOwnProfileCache(userId);
+          invalidateUserMedalsCache(userId);
+          onClaimed?.(result);
           setHint(
             result.awarded
               ? `Claimed ${def.title} · +${def.vx} VX`

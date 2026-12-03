@@ -520,11 +520,17 @@ export {
   gameMetadataUrl,
   httpsArtUrl,
   isPublicHttpsUrl,
+  isTitleScreenAssetUrl,
   normalizeMediaUrls,
   orderGameDetailShots,
   raMediaUrl,
   raSiteUrl,
 } from "./roms/gameMetadata";
+export { resolveSignatureGameCover } from "./profile/signatureCover";
+export type {
+  SignatureLocalGame,
+  SignatureShelfItem,
+} from "./profile/signatureCover";
 export type {
   GameMetadataRequest,
   GameMetadataResponse,

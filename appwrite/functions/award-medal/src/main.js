@@ -89,8 +89,13 @@ function defaultAwardKey(userId, medalId) {
 function sanitizeAwardKey(raw, userId, medalId) {
   const trimmed = String(raw || "").trim();
   if (!trimmed) return defaultAwardKey(userId, medalId);
+  // award_key is globally unique — always scope to this user so one
+  // dogfooder's weekly claim cannot shadow another's (SCHEMA: user prefix).
+  const uid = String(userId || "").trim();
+  const scoped =
+    uid && !trimmed.startsWith(`${uid}:`) ? `${uid}:${trimmed}` : trimmed;
   // Keep keys compact for string(128) attr + unique index.
-  return trimmed.slice(0, 120);
+  return scoped.slice(0, 120);
 }
 
 function syncLevel(vx) {
@@ -134,10 +139,11 @@ function makeDb() {
   return new Databases(client);
 }
 
-async function findExistingByAwardKey(databases, awardKey) {
+async function findExistingByAwardKey(databases, userId, awardKey) {
   try {
     const list = await databases.listDocuments(DATABASE_ID, COL_USER_MEDALS, [
       Query.equal("award_key", awardKey),
+      Query.equal("user_id", userId),
       Query.limit(1),
     ]);
     return list.documents[0] ?? null;
@@ -149,7 +155,7 @@ async function findExistingByAwardKey(databases, awardKey) {
 
 async function findExisting(databases, userId, medalId, awardKey) {
   if (awardKey) {
-    const byKey = await findExistingByAwardKey(databases, awardKey);
+    const byKey = await findExistingByAwardKey(databases, userId, awardKey);
     if (byKey) return byKey;
   }
   // Legacy path (pre-award_key) — one row per user+medal for non-bounty medals.
@@ -414,7 +420,8 @@ async function writeUserTrophy(databases, userId, medalId, raTrophy) {
         unlocked_at: new Date().toISOString(),
         is_hardcore: raTrophy.hardcore !== false,
       },
-      [`read("user:${userId}")`],
+      // Showcase-readable: Friend Profile lists peer trophies for RA badge art.
+      [`read("users")`],
     );
   } catch {
     return null;
@@ -501,7 +508,9 @@ async function awardOne(databases, userId, medalId, opts = {}) {
       COL_USER_MEDALS,
       ID.unique(),
       payload,
-      [`read("user:${userId}")`],
+      // Showcase-readable: friends must list peer unlocks on Friend Profile.
+      // Owner-only read hid RA/system medals that game page still showed via RA API.
+      [`read("users")`],
     );
   } catch (err) {
     // Older Cloud without award_key — retry without it (bounty week re-awards need migrate).
@@ -513,7 +522,7 @@ async function awardOne(databases, userId, medalId, opts = {}) {
         COL_USER_MEDALS,
         ID.unique(),
         payload,
-        [`read("user:${userId}")`],
+        [`read("users")`],
       );
     } else if (/unique|already exists|conflict|duplicate/i.test(msg)) {
       // Race or unique (user_id, medal_id) still present — treat as alreadyHad.
