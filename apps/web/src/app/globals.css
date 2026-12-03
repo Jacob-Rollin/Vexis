@@ -1537,16 +1537,15 @@ body {
 .profile-hero {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem 1.5rem;
-  margin-top: -3.25rem;
+  gap: 0.75rem 1.25rem;
+  /*
+    Avatar hangs ~half below the banner. Keep identity (name + handle/status)
+    in the upper half so the display name never straddles the banner edge.
+  */
+  margin-top: -3.5rem;
   position: relative;
   z-index: 1;
   align-items: flex-end;
-}
-@media (min-width: 768px) {
-  .profile-hero {
-    align-items: center;
-  }
 }
 
 .profile-avatar-wrap {
@@ -1576,23 +1575,48 @@ body {
   border-radius: 999px;
   display: block;
 }
+.profile-hero-identity {
+  /*
+    flex-end + bottom pad: name stays fully inside the lower banner (above the
+    edge); @handle + status sit immediately under it beside the avatar's lower
+    half (near / just below the banner edge). Pad ≈ hang − subrow height.
+  */
+  align-self: flex-end;
+  padding-bottom: 2.25rem; /* hang 3.5rem − ~1.25rem subrow */
+  color: #e2e8f0;
+  min-width: 0;
+}
 .profile-hero-name {
   margin: 0;
-  font-size: clamp(1.55rem, 5vw, 2.4rem);
+  font-size: 1.5rem; /* text-2xl — compact so it fits inside the banner */
   font-weight: 700;
+  line-height: 1.25; /* leading-tight */
   letter-spacing: -0.02em;
-  /* Sits over Obsidian banner — keep light type. */
-  color: #f8fafc;
+  color: #fff;
   text-shadow: 0 1px 12px rgba(9, 9, 11, 0.55);
   overflow-wrap: anywhere;
   word-break: break-word;
 }
-/* Hero copy overlaps the Obsidian banner — prefer light ink there. */
-.profile-hero-text {
+.profile-hero-subrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.55rem;
+  margin-top: 0.2rem; /* tight under name — no empty gap */
+  min-width: 0;
+}
+.profile-hero-handle {
+  margin: 0;
+  line-height: 1.2;
+}
+.profile-hero-meta {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
   color: #e2e8f0;
 }
 .profile-flair-row {
-  margin-top: 0.75rem;
+  margin: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
@@ -1620,38 +1644,14 @@ body {
   border-color: rgba(148, 163, 184, 0.35);
   color: #e2e8f0;
 }
-.profile-hero-title-row {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.35rem;
-  min-width: 0;
-}
-.profile-status-mobile {
-  display: none;
-  width: fit-content;
-  max-width: 100%;
-  flex: 0 0 auto;
-}
-.profile-hero-handle {
-  margin: 0.35rem 0 0;
-}
 .profile-hero-bio {
-  margin: 0.75rem 0 0;
+  margin: 0;
 }
 .profile-member-since {
-  margin: 0.5rem 0 0;
-}
-.profile-presence-row {
-  margin-top: 0.85rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
+  margin: 0;
 }
 .profile-hero-actions {
-  margin-top: 1rem;
+  margin-top: 0.35rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -1823,8 +1823,8 @@ body {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: 0.875rem; /* gap-3.5 */
-    margin-top: -2.5rem; /* -mt-10 */
+    gap: 0.75rem 0.875rem; /* gap-3.5 */
+    margin-top: -2.5rem; /* -mt-10 — half of 5rem avatar */
   }
   .profile-avatar-wrap {
     align-self: flex-end;
@@ -1836,36 +1836,16 @@ body {
     min-width: 5rem !important;
     min-height: 5rem !important;
   }
-  .profile-hero-text {
-    display: contents;
-  }
-  .profile-hero-title-row {
+  .profile-hero-identity {
     flex: 1;
     min-width: 0;
     align-self: flex-end;
-    /* Name + status sit in a compact row; bottoms flush with banner. */
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.35rem 0.55rem;
-    /*
-      Avatar (5rem) hangs (5rem - 2.5rem overlap) below the banner.
-      Lift the title cluster so its bottom meets the banner edge.
-    */
-    margin-bottom: 2.5rem;
+    /* hang 2.5rem − ~1.25rem subrow → name clear of banner edge. */
+    padding-bottom: 1.15rem;
   }
   .profile-hero-name {
-    line-height: 1.15;
-  }
-  .profile-status-mobile {
-    display: inline-flex;
-    width: fit-content;
-    max-width: 100%;
-    flex: 0 0 auto;
-    align-self: flex-end;
-  }
-  .profile-presence-desktop {
-    display: none;
+    font-size: 1.5rem;
+    line-height: 1.25;
   }
   .profile-hero-meta {
     flex: 0 0 100%;
@@ -1934,6 +1914,12 @@ body {
   /* Intentionally no overflow-x:clip on .profile-page — when overflow-x ≠
      visible, CSS forces overflow-y to auto and crops the negative-margin
      hero avatar on mobile. Shelves/tabs manage their own overflow. */
+}
+
+/* Sync Level micro-label — balances TOTAL VX (+ streak) height on mobile HUD. */
+.profile-stat-medals-micro {
+  margin: 0.15rem 0 0;
+  line-height: 1.25;
 }
 
 .profile-ghost-btn {

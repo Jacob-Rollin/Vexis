@@ -1210,7 +1210,7 @@ export default function ProfileView({
         </div>
 
         <div className="mx-auto max-w-5xl px-4 pb-16 sm:px-5 md:px-8">
-          <div className="profile-hero md:items-center">
+          <div className="profile-hero">
             <div className="profile-avatar-wrap">
               <VexisAvatar
                 src={avatarSrc}
@@ -1224,16 +1224,22 @@ export default function ProfileView({
               />
             </div>
 
-            <div className="profile-hero-text min-w-0 flex-1">
-              <div className="profile-hero-title-row">
-                <h1
-                  className="profile-hero-name"
-                  style={{ fontFamily: "var(--font-display)" }}
-                >
-                  {display}
-                </h1>
+            {/* Name + @handle/status sit inside the lower banner beside the avatar. */}
+            <div className="profile-hero-identity min-w-0 flex-1">
+              <h1
+                className="profile-hero-name text-2xl font-bold text-white leading-tight"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {display}
+              </h1>
+              <div className="profile-hero-subrow">
+                {handle ? (
+                  <span className="profile-hero-handle font-mono text-sm text-[#A5B4FC]">
+                    {handle}
+                  </span>
+                ) : null}
                 <span
-                  className={`profile-status-badge is-inline profile-status-mobile status-${status}`}
+                  className={`profile-status-badge is-inline status-${status}`}
                   title={
                     status === "in_game" && presence.current_game_title
                       ? `${STATUS_LABEL[status]} · ${presence.current_game_title}`
@@ -1247,165 +1253,148 @@ export default function ProfileView({
                     : ""}
                 </span>
               </div>
+            </div>
 
-              <div className="profile-hero-meta">
-                {handle && (
-                  <p className="profile-hero-handle font-mono text-sm text-[#A5B4FC]">
-                    {handle}
-                  </p>
-                )}
-                <p className="profile-hero-bio max-w-xl text-sm leading-relaxed text-[#94A3B8]">
-                  {profile.bio?.trim() ||
-                    (isOwn
-                      ? "Add a short bio so friends know your vibe."
-                      : "No bio yet.")}
-                </p>
+            <div className="profile-hero-meta space-y-2.5">
+              <p className="profile-hero-bio max-w-xl text-sm leading-relaxed text-[#94A3B8]">
+                {profile.bio?.trim() ||
+                  (isOwn
+                    ? "Add a short bio so friends know your vibe."
+                    : "No bio yet.")}
+              </p>
 
-                {(showFounder || favoriteSystem) && (
-                  <div className="profile-flair-row" aria-label="Hardware flair">
-                    {showFounder && (
-                      <span className="profile-flair-chip is-founder">
-                        Vexis Founder
-                      </span>
-                    )}
-                    {favoriteSystem && (
-                      <span className="profile-flair-chip is-system">
-                        {favoriteSystem}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                <p className="profile-member-since font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#94A3B8]">
-                  Member since {formatMemberSince(profile.created_at)}
-                </p>
-
-                {/* Desktop presence — mobile shows status beside the name */}
-                <div className="profile-presence-row profile-presence-desktop">
-                  <span
-                    className={`profile-status-badge is-inline status-${status}`}
-                    title={
-                      status === "in_game" && presence.current_game_title
-                        ? `${STATUS_LABEL[status]} · ${presence.current_game_title}`
-                        : STATUS_LABEL[status]
-                    }
-                  >
-                    <span className="profile-status-dot" />
-                    {STATUS_LABEL[status]}
-                    {status === "in_game" && presence.current_game_title
-                      ? ` · ${presence.current_game_title}`
-                      : ""}
-                  </span>
+              {(showFounder || favoriteSystem) && (
+                <div className="profile-flair-row" aria-label="Hardware flair">
+                  {showFounder && (
+                    <span className="profile-flair-chip is-founder">
+                      Vexis Founder
+                    </span>
+                  )}
+                  {favoriteSystem && (
+                    <span className="profile-flair-chip is-system">
+                      {favoriteSystem}
+                    </span>
+                  )}
                 </div>
+              )}
 
-                <div className="profile-hero-actions">
-                  <div className="profile-hero-actions-primary">
-                    {isOwn ? (
-                      <button
-                        type="button"
-                        className="vx-cta"
-                        onClick={openEdit}
-                      >
-                        Edit Profile & Avatar
-                      </button>
-                    ) : session ? (
-                      <>
-                        {relation?.friendship.status === "accepted" ? (
-                          <span className="profile-ghost-btn is-static">
-                            Friends ✓
-                          </span>
-                        ) : incomingOnThisProfile && relation ? (
-                          <>
-                            <button
-                              type="button"
-                              className="vx-cta"
-                              disabled={busy}
-                              onClick={() =>
-                                void handleRespondFriend(
-                                  relation.friendship.id,
-                                  "accepted",
-                                )
-                              }
-                            >
-                              Accept
-                            </button>
-                            <button
-                              type="button"
-                              className="profile-ghost-btn"
-                              disabled={busy}
-                              onClick={() =>
-                                void handleRespondFriend(
-                                  relation.friendship.id,
-                                  "blocked",
-                                )
-                              }
-                            >
-                              Decline
-                            </button>
-                          </>
-                        ) : relation?.friendship.status === "pending" &&
-                          relation.friendship.requester_id ===
-                            session.user.$id ? (
+              <p className="profile-member-since font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#94A3B8]">
+                Member since {formatMemberSince(profile.created_at)}
+              </p>
+
+              <div className="profile-hero-actions">
+                <div className="profile-hero-actions-primary">
+                  {isOwn ? (
+                    <button
+                      type="button"
+                      className="vx-cta"
+                      onClick={openEdit}
+                    >
+                      Edit Profile & Avatar
+                    </button>
+                  ) : session ? (
+                    <>
+                      {relation?.friendship.status === "accepted" ? (
+                        <span className="profile-ghost-btn is-static">
+                          Friends ✓
+                        </span>
+                      ) : incomingOnThisProfile && relation ? (
+                        <>
+                          <button
+                            type="button"
+                            className="vx-cta"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleRespondFriend(
+                                relation.friendship.id,
+                                "accepted",
+                              )
+                            }
+                          >
+                            Accept
+                          </button>
                           <button
                             type="button"
                             className="profile-ghost-btn"
                             disabled={busy}
                             onClick={() =>
-                              void handleCancelFriend(relation.friendship.id)
+                              void handleRespondFriend(
+                                relation.friendship.id,
+                                "blocked",
+                              )
                             }
                           >
-                            Cancel request
+                            Decline
                           </button>
-                        ) : relation?.friendship.status === "pending" ? (
-                          <span className="profile-ghost-btn is-static">
-                            Request pending
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="vx-cta"
-                            onClick={handleAddFriend}
-                            disabled={busy}
-                          >
-                            Add Friend
-                          </button>
-                        )}
+                        </>
+                      ) : relation?.friendship.status === "pending" &&
+                        relation.friendship.requester_id ===
+                          session.user.$id ? (
                         <button
                           type="button"
                           className="profile-ghost-btn"
-                          onClick={() => setCompareOpen(true)}
+                          disabled={busy}
+                          onClick={() =>
+                            void handleCancelFriend(relation.friendship.id)
+                          }
                         >
-                          Compare
+                          Cancel request
                         </button>
-                      </>
-                    ) : (
-                      <Link href="/" className="vx-cta">
-                        Sign in to connect
+                      ) : relation?.friendship.status === "pending" ? (
+                        <span className="profile-ghost-btn is-static">
+                          Request pending
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="vx-cta"
+                          onClick={handleAddFriend}
+                          disabled={busy}
+                        >
+                          Add Friend
+                        </button>
+                      )}
+                      <Link
+                        href={`/messages?peer=${encodeURIComponent(profile.id)}`}
+                        className="profile-ghost-btn"
+                      >
+                        Message
                       </Link>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className="profile-share-btn"
-                    onClick={() => void shareLink()}
-                    disabled={!profile.username}
-                    aria-label="Share profile link"
-                    title="Share profile link"
-                  >
-                    <Share2 className="h-4 w-4" aria-hidden />
-                    <span className="profile-share-btn-label">Share</span>
-                  </button>
+                      <button
+                        type="button"
+                        className="profile-ghost-btn"
+                        onClick={() => setCompareOpen(true)}
+                      >
+                        Compare
+                      </button>
+                    </>
+                  ) : (
+                    <Link href="/" className="vx-cta">
+                      Sign in to connect
+                    </Link>
+                  )}
                 </div>
-                {(shareHint || friendAction || error) && (
-                  <p className="mt-3 text-sm text-[#A5B4FC]" role="status">
-                    {error ? (
-                      <span className="text-[#FF4D6A]">{error}</span>
-                    ) : null}
-                    {!shareToast ? shareHint : null}
-                    {friendAction}
-                  </p>
-                )}
+                <button
+                  type="button"
+                  className="profile-share-btn"
+                  onClick={() => void shareLink()}
+                  disabled={!profile.username}
+                  aria-label="Share profile link"
+                  title="Share profile link"
+                >
+                  <Share2 className="h-4 w-4" aria-hidden />
+                  <span className="profile-share-btn-label">Share</span>
+                </button>
               </div>
+              {(shareHint || friendAction || error) && (
+                <p className="text-sm text-[#A5B4FC]" role="status">
+                  {error ? (
+                    <span className="text-[#FF4D6A]">{error}</span>
+                  ) : null}
+                  {!shareToast ? shareHint : null}
+                  {friendAction}
+                </p>
+              )}
             </div>
           </div>
 
@@ -1457,6 +1446,11 @@ export default function ProfileView({
               </div>
               <p className="mt-1 text-xs text-[#64748B]">
                 {250 - progress.intoLevel} VX to Level {sync + 1}
+              </p>
+              <p className="profile-stat-medals-micro text-[0.65rem] tabular-nums text-[#64748B]">
+                {unlockedIds.size}
+                {catalog.length > 0 ? ` / ${catalog.length}` : ""} Medals
+                Unlocked
               </p>
             </div>
 
