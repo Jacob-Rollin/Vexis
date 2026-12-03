@@ -191,6 +191,9 @@ export type GameOverlayStatePayload = {
   canInvite: boolean;
   sessionId: string | null;
   partyHint: string | null;
+  canSaveLoad?: boolean;
+  coverArtUrl?: string | null;
+  consoleSystem?: string | null;
 };
 
 export type GuideHotkeys = {

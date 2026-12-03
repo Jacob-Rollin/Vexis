@@ -1,5 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import {
+  AVATAR_SILHOUETTE_SRC,
+  detectPadFamily,
   formatSocialError,
   getSession,
   isRealtimePollFallback,
@@ -14,9 +24,12 @@ import {
   subscribeProfiles,
   type AuthSession,
   type Message,
+  type PadFamily,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import { friendAvatarSrc } from "../lib/avatars";
 import { loadQuickChatSlots } from "../lib/quickChat";
+import OnScreenKeyboard, { type OskTarget } from "../components/OnScreenKeyboard";
 
 type OverlayState = {
   gameTitle: string;
@@ -25,12 +38,15 @@ type OverlayState = {
   sessionId: string | null;
   partyHint: string | null;
   canSaveLoad?: boolean;
+  coverArtUrl?: string | null;
+  consoleSystem?: string | null;
 };
 
 type FriendRow = {
   userId: string;
   label: string;
   status: string;
+  avatarUrl?: string | null;
 };
 
 type StateSlot = {
@@ -44,6 +60,8 @@ type InboxPeek = {
   label: string;
   body: string;
   createdAt: string;
+  avatarUrl?: string | null;
+  status?: string;
 };
 
 type View =
@@ -77,7 +95,11 @@ export default function GameOverlayApp() {
   const [overwriteSlot, setOverwriteSlot] = useState<number | null>(null);
   /** In-flight save — keep pad responsive, show progress, block double-save. */
   const [savingSlot, setSavingSlot] = useState<number | null>(null);
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [oskTarget, setOskTarget] = useState<OskTarget | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const draftInputRef = useRef<HTMLInputElement>(null);
   const focusIdxRef = useRef(0);
   focusIdxRef.current = focusIdx;
   const savingRef = useRef(false);
@@ -135,6 +157,9 @@ export default function GameOverlayApp() {
       setStatus(null);
       setDmPeer(null);
       setDmMessages([]);
+      setComposeOpen(false);
+      setDraft("");
+      setOskTarget(null);
       setFocusIdx(0);
       focusFirstAction();
       void refreshSlots();
@@ -193,6 +218,7 @@ export default function GameOverlayApp() {
             r.peer?.username ||
             r.peerUserId.slice(0, 8),
           status: r.peer?.status || "offline",
+          avatarUrl: r.peer?.avatar_url ?? null,
         })),
     [],
   );
@@ -219,18 +245,21 @@ export default function GameOverlayApp() {
     }
     try {
       const msgs = await listInboxMessages(clients, session.user.$id, 8);
-      const friendMap = new Map(friends.map((f) => [f.userId, f.label]));
+      const friendMap = new Map(friends.map((f) => [f.userId, f]));
       const seen = new Set<string>();
       const peeks: InboxPeek[] = [];
       for (const m of msgs) {
         const peer = m.sender_id;
         if (!peer || peer === session.user.$id || seen.has(peer)) continue;
         seen.add(peer);
+        const friend = friendMap.get(peer);
         peeks.push({
           peerUserId: peer,
-          label: friendMap.get(peer) || peer.slice(0, 8),
+          label: friend?.label || peer.slice(0, 8),
           body: (m.body || "").slice(0, 72),
           createdAt: m.created_at || "",
+          avatarUrl: friend?.avatarUrl ?? null,
+          status: friend?.status || "offline",
         });
         if (peeks.length >= 3) break;
       }
@@ -254,7 +283,7 @@ export default function GameOverlayApp() {
           session.user.$id,
           friend.userId,
         );
-        setDmMessages(msgs.slice(-5));
+        setDmMessages(msgs.slice(-12));
       } catch {
         setDmMessages([]);
       }
@@ -304,7 +333,7 @@ export default function GameOverlayApp() {
                 clients,
                 session.user.$id,
                 dmPeer.userId,
-              ).then((msgs) => setDmMessages(msgs.slice(-5)))
+              ).then((msgs) => setDmMessages(msgs.slice(-12)))
                 .catch(() => undefined);
             }
           })
@@ -334,10 +363,12 @@ export default function GameOverlayApp() {
 
   const friendsFocusCount =
     inbox.length + friendsSheetRows.length + 1; /* + Back */
+  // Quick replies (≤4) · Type Custom · optional Invite · Back
   const friendDmFocusCount =
     quickReplies.length +
+    1 +
     (state?.netplay && state.canInvite && state.sessionId ? 1 : 0) +
-    1; /* Back */
+    1;
 
   const focusCount = (() => {
     if (view === "menu") return Math.max(menuItems.length, 1);
@@ -372,6 +403,12 @@ export default function GameOverlayApp() {
       return;
     }
     if (view === "friend-dm") {
+      if (composeOpen || oskTarget) {
+        setComposeOpen(false);
+        setOskTarget(null);
+        setDraft("");
+        return;
+      }
       setView("friends");
       setDmPeer(null);
       setDmMessages([]);
@@ -388,7 +425,48 @@ export default function GameOverlayApp() {
     }
     playUiSfx("guideClose");
     void window.retroConsole?.overlay?.resume?.();
-  }, [view]);
+  }, [view, composeOpen, oskTarget]);
+
+  const openComposeWithOsk = useCallback(() => {
+    setComposeOpen(true);
+    setDraft("");
+    playUiSfx("confirm");
+    window.requestAnimationFrame(() => {
+      const el = draftInputRef.current;
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      setOskTarget({ id: "overlay-dm-compose", element: el });
+    });
+  }, []);
+
+  const sendCustomDraft = useCallback(async () => {
+    const body = draft.trim();
+    if (!body || !dmPeer || !session) return;
+    const clients = getAppwrite();
+    if (!clients) {
+      setStatus("Cloud unavailable — message from Friends after Resume.");
+      playUiSfx("back");
+      return;
+    }
+    try {
+      playUiSfx("confirm");
+      await sendDirectMessage(clients, session.user.$id, dmPeer.userId, body);
+      setStatus(`Sent to ${dmPeer.label}`);
+      const msgs = await listDirectMessages(
+        clients,
+        session.user.$id,
+        dmPeer.userId,
+      );
+      setDmMessages(msgs.slice(-12));
+      setDraft("");
+      setComposeOpen(false);
+      setOskTarget(null);
+      playUiSfx("launch");
+    } catch (err) {
+      setStatus(formatSocialError(err, "Could not send message."));
+      playUiSfx("back");
+    }
+  }, [draft, dmPeer, session]);
 
   const runSave = useCallback(
     async (idx: number) => {
@@ -478,7 +556,8 @@ export default function GameOverlayApp() {
             sortedFriends.find((f) => f.userId === peek.peerUserId) ?? {
               userId: peek.peerUserId,
               label: peek.label,
-              status: "offline",
+              status: peek.status || "offline",
+              avatarUrl: peek.avatarUrl ?? null,
             };
           playUiSfx("confirm");
           void openFriendDm(friend);
@@ -524,7 +603,7 @@ export default function GameOverlayApp() {
               session.user.$id,
               dmPeer.userId,
             );
-            setDmMessages(msgs.slice(-5));
+            setDmMessages(msgs.slice(-12));
             playUiSfx("launch");
           } catch (err) {
             setStatus(formatSocialError(err, "Could not send message."));
@@ -532,7 +611,12 @@ export default function GameOverlayApp() {
           }
           return;
         }
-        if (canInvite && idx === quickReplies.length) {
+        const typeIdx = quickReplies.length;
+        if (idx === typeIdx) {
+          openComposeWithOsk();
+          return;
+        }
+        if (canInvite && idx === typeIdx + 1) {
           if (!clients || !state?.sessionId) {
             setStatus("Cloud unavailable — invite from Friends after Resume.");
             playUiSfx("back");
@@ -648,6 +732,7 @@ export default function GameOverlayApp() {
       quickReplies,
       goBack,
       openFriendDm,
+      openComposeWithOsk,
       refreshSlots,
       runSave,
     ],
@@ -655,6 +740,7 @@ export default function GameOverlayApp() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (oskTarget) return;
       if (e.key === "Escape" || e.key === "Backspace") {
         e.preventDefault();
         if (view !== "menu") {
@@ -679,15 +765,24 @@ export default function GameOverlayApp() {
         e.preventDefault();
         void activate(focusIdxRef.current);
       }
+      if (
+        (e.key === "x" || e.key === "X") &&
+        view === "friend-dm" &&
+        focusIdxRef.current === quickReplies.length
+      ) {
+        e.preventDefault();
+        openComposeWithOsk();
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, focusCount, activate, goBack]);
+  }, [view, focusCount, activate, goBack, oskTarget, quickReplies.length, openComposeWithOsk]);
 
   useEffect(() => {
     let raf = 0;
     let prevA = false;
     let prevB = false;
+    let prevX = false;
     let prevUp = false;
     let prevDown = false;
     let prevCombo = false;
@@ -697,6 +792,7 @@ export default function GameOverlayApp() {
     const seedFromPad = (pad: Gamepad) => {
       prevA = Boolean(pad.buttons[0]?.pressed);
       prevB = Boolean(pad.buttons[1]?.pressed);
+      prevX = Boolean(pad.buttons[2]?.pressed);
       prevUp =
         Boolean(pad.buttons[12]?.pressed) ||
         Boolean(pad.buttons[14]?.pressed) ||
@@ -736,6 +832,7 @@ export default function GameOverlayApp() {
         }
         const a = Boolean(pad.buttons[0]?.pressed);
         const b = Boolean(pad.buttons[1]?.pressed);
+        const x = Boolean(pad.buttons[2]?.pressed);
         const select = Boolean(pad.buttons[8]?.pressed);
         const start = Boolean(pad.buttons[9]?.pressed);
         const guide = Boolean(pad.buttons[16]?.pressed);
@@ -751,6 +848,18 @@ export default function GameOverlayApp() {
           (pad.axes[1] ?? 0) > 0.55 ||
           (pad.axes[0] ?? 0) > 0.55;
 
+        if (oskTarget) {
+          prevA = a;
+          prevB = b;
+          prevX = x;
+          prevUp = up;
+          prevDown = down;
+          prevCombo = combo;
+          prevGuide = guide;
+          raf = window.requestAnimationFrame(tick);
+          return;
+        }
+
         if ((guide && !prevGuide) || (combo && !prevCombo)) {
           // Main owns Guide / Start+Select toggle (debounced vs XInput) —
           // never call resume here or toggle can bounce-reopen after hide.
@@ -760,6 +869,7 @@ export default function GameOverlayApp() {
           prevGuide = guide;
           prevA = a;
           prevB = b;
+          prevX = x;
           prevUp = up;
           prevDown = down;
           raf = window.requestAnimationFrame(tick);
@@ -770,6 +880,7 @@ export default function GameOverlayApp() {
           prevGuide = guide;
           prevA = a;
           prevB = b;
+          prevX = x;
           prevUp = up;
           prevDown = down;
           raf = window.requestAnimationFrame(tick);
@@ -777,6 +888,14 @@ export default function GameOverlayApp() {
         }
 
         if (a && !prevA) void activate(focusIdxRef.current);
+        if (
+          x &&
+          !prevX &&
+          view === "friend-dm" &&
+          focusIdxRef.current === quickReplies.length
+        ) {
+          openComposeWithOsk();
+        }
         if (b && !prevB) {
           if (view !== "menu") {
             goBack();
@@ -799,6 +918,7 @@ export default function GameOverlayApp() {
         }
         prevA = a;
         prevB = b;
+        prevX = x;
         prevUp = up;
         prevDown = down;
         prevCombo = combo;
@@ -812,7 +932,15 @@ export default function GameOverlayApp() {
       window.removeEventListener("focus", onFocusCapture);
       unsubFocusCap?.();
     };
-  }, [view, focusCount, activate, goBack]);
+  }, [
+    view,
+    focusCount,
+    activate,
+    goBack,
+    oskTarget,
+    quickReplies.length,
+    openComposeWithOsk,
+  ]);
 
   useEffect(() => {
     const el = listRef.current?.querySelectorAll<HTMLElement>(
@@ -827,14 +955,22 @@ export default function GameOverlayApp() {
 
   const promptBack =
     view === "menu" ? "Resume" : view === "friend-dm" ? "Friends" : "Back";
+  const typeCustomFocused =
+    view === "friend-dm" && focusIdx === quickReplies.length;
+  const consoleLabel = (state?.consoleSystem || "").trim() || null;
+  const padFamily: PadFamily = detectPadFamily(
+    navigator.getGamepads?.()?.find(Boolean) ?? null,
+  );
 
   if (!state) {
     return (
       <div className="game-overlay-root">
         <div className="game-overlay-scrim" />
         <div className="game-overlay-panel">
-          <p className="game-overlay-kicker">Vexis Guide</p>
-          <p className="text-sm text-console-muted">Loading…</p>
+          <div className="game-overlay-panel-body">
+            <p className="game-overlay-kicker">Vexis Guide</p>
+            <p className="text-sm text-console-muted">Loading…</p>
+          </div>
         </div>
       </div>
     );
@@ -852,66 +988,136 @@ export default function GameOverlayApp() {
         }}
       />
       <div className="game-overlay-panel" role="dialog" aria-label="Guide">
-        <p className="game-overlay-kicker">Vexis Guide</p>
-        <h1 className="game-overlay-title">
-          {viewTitle(view, state, dmPeer)}
-        </h1>
-        <p className="game-overlay-party">
-          {view === "menu"
-            ? state.netplay
-              ? state.partyHint ||
-                `Netplay · ${onlineCount} friend${onlineCount === 1 ? "" : "s"} online`
-              : "Local session · Save / Load per your Vexis account"
-            : viewSubtitle(view, onlineCount, dmPeer, overwriteSlot)}
-        </p>
+        <div className="game-overlay-panel-body">
+          {view === "menu" ? (
+            <div className="game-overlay-game">
+              <div className="game-overlay-thumb" aria-hidden>
+                {state.coverArtUrl ? (
+                  <img src={state.coverArtUrl} alt="" />
+                ) : (
+                  <div className="game-overlay-thumb-fallback">
+                    {(consoleLabel || "GAME").slice(0, 4)}
+                  </div>
+                )}
+              </div>
+              <div className="game-overlay-game-meta">
+                <p className="game-overlay-kicker">Vexis Guide</p>
+                <h1 className="game-overlay-title">
+                  {state.gameTitle || "Now playing"}
+                </h1>
+                <p className="game-overlay-party">
+                  {[
+                    consoleLabel,
+                    state.netplay
+                      ? state.partyHint ||
+                        `Netplay · ${onlineCount} friend${onlineCount === 1 ? "" : "s"} online`
+                      : "Local session",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="game-overlay-kicker">Vexis Guide</p>
+              <h1 className="game-overlay-title">
+                {viewTitle(view, state, dmPeer)}
+              </h1>
+              <p className="game-overlay-party">
+                {viewSubtitle(view, onlineCount, dmPeer, overwriteSlot)}
+              </p>
+            </>
+          )}
 
-        {status ? (
-          <p className="game-overlay-status" role="status">
-            {status}
-          </p>
-        ) : null}
+          {status ? (
+            <p className="game-overlay-status" role="status">
+              {status}
+            </p>
+          ) : null}
 
-        {view === "friend-dm" && dmMessages.length > 0 ? (
-          <ul className="game-overlay-dm-log" aria-label="Recent messages">
-            {dmMessages.map((m) => (
-              <li key={m.id}>
-                <span className="game-overlay-dm-who">
-                  {m.sender_id === session?.user.$id ? "You" : dmPeer?.label}
-                </span>
-                <span className="game-overlay-dm-body">{m.body}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+          {view === "friend-dm" && dmMessages.length > 0 ? (
+            <ul className="game-overlay-dm-log" aria-label="Recent messages">
+              {dmMessages.map((m) => {
+                const mine = m.sender_id === session?.user.$id;
+                return (
+                  <li
+                    key={m.id}
+                    className={`game-overlay-dm-row ${mine ? "is-mine" : "is-theirs"}`}
+                  >
+                    <span className="game-overlay-dm-bubble">{m.body}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
 
-        <div className="system-power-list" ref={listRef}>
-          {renderList({
-            view,
-            menuItems,
-            focusIdx,
-            slots,
-            overwriteSlot,
-            savingSlot,
-            friends,
-            sortedFriends,
-            friendsSheetRows,
-            inbox,
-            quickReplies,
-            canInvite: Boolean(
-              state.netplay && state.canInvite && state.sessionId,
-            ),
-            activate,
-            setFocusIdx,
-            goBack,
-          })}
+          <div
+            className={`game-overlay-list${view === "friend-dm" ? " game-overlay-qr-host" : ""}`}
+            ref={listRef}
+          >
+            {renderList({
+              view,
+              menuItems,
+              focusIdx,
+              slots,
+              overwriteSlot,
+              savingSlot,
+              friends,
+              sortedFriends,
+              friendsSheetRows,
+              inbox,
+              quickReplies,
+              onlineCount,
+              canInvite: Boolean(
+                state.netplay && state.canInvite && state.sessionId,
+              ),
+              composeOpen,
+              draft,
+              setDraft,
+              draftInputRef,
+              sendCustomDraft,
+              activate,
+              setFocusIdx,
+            })}
+          </div>
         </div>
 
-        <p className="game-overlay-prompts">
-          {view === "save-overwrite"
-            ? "A Confirm · B Cancel · D-pad move"
-            : `A Confirm · B ${promptBack} · D-pad move · Guide close · Start+Select fallback`}
-        </p>
+        <div className="game-overlay-footer" aria-hidden>
+          <span>
+            <strong>A</strong> Confirm
+          </span>
+          <span>
+            <strong>B</strong>{" "}
+            {view === "save-overwrite" ? "Cancel" : promptBack}
+          </span>
+          {typeCustomFocused || composeOpen ? (
+            <span>
+              <strong>X</strong> Type
+            </span>
+          ) : null}
+          <span>
+            <strong>D-pad</strong> Move
+          </span>
+          <span>
+            <strong>Guide</strong> Close
+          </span>
+        </div>
       </div>
+
+      {oskTarget ? (
+        <OnScreenKeyboard
+          target={oskTarget}
+          padFamily={padFamily}
+          onChange={setDraft}
+          onClose={() => {
+            setOskTarget(null);
+            window.requestAnimationFrame(() => {
+              draftInputRef.current?.focus({ preventScroll: true });
+            });
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -983,6 +1189,42 @@ function formatSlotMeta(
   }
 }
 
+function friendStatusLabel(status: string): string {
+  if (status === "in_game") return "In Game";
+  if (status === "online") return "Online";
+  if (status === "away") return "Away";
+  return "Offline";
+}
+
+function FriendAvatar({
+  avatarUrl,
+  status,
+}: {
+  avatarUrl?: string | null;
+  status: string;
+}) {
+  const src = friendAvatarSrc(avatarUrl);
+  return (
+    <div className="game-overlay-friend-avatar" aria-hidden>
+      <div
+        className={`console-avatar is-circle friend-avatar-ring status-${status}`}
+        data-status={status}
+      >
+        <img
+          src={src}
+          alt=""
+          onError={(e) => {
+            const el = e.currentTarget;
+            if (el.dataset.avatarFallback === "1") return;
+            el.dataset.avatarFallback = "1";
+            el.src = AVATAR_SILHOUETTE_SRC;
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function renderList(args: {
   view: View;
   menuItems: ReturnType<typeof buildMenuItems>;
@@ -995,10 +1237,15 @@ function renderList(args: {
   friendsSheetRows: FriendRow[];
   inbox: InboxPeek[];
   quickReplies: string[];
+  onlineCount: number;
   canInvite: boolean;
+  composeOpen: boolean;
+  draft: string;
+  setDraft: (v: string) => void;
+  draftInputRef: RefObject<HTMLInputElement | null>;
+  sendCustomDraft: () => void | Promise<void>;
   activate: (idx: number) => void | Promise<void>;
   setFocusIdx: (i: number) => void;
-  goBack: () => void;
 }) {
   const {
     view,
@@ -1011,7 +1258,13 @@ function renderList(args: {
     friendsSheetRows,
     inbox,
     quickReplies,
+    onlineCount,
     canInvite,
+    composeOpen,
+    draft,
+    setDraft,
+    draftInputRef,
+    sendCustomDraft,
     activate,
     setFocusIdx,
   } = args;
@@ -1029,7 +1282,14 @@ function renderList(args: {
         onClick={() => void activate(i)}
         onFocus={() => setFocusIdx(i)}
       >
-        <span className="system-power-item-label">{item.label}</span>
+        <span className="system-power-item-label">
+          {item.label}
+          {item.id === "friends" && onlineCount > 0 ? (
+            <span className="game-overlay-online-pill">
+              {onlineCount} online
+            </span>
+          ) : null}
+        </span>
         <span className="system-power-item-meta">{item.meta}</span>
       </button>
     ));
@@ -1133,9 +1393,17 @@ function renderList(args: {
           onClick={() => void activate(i)}
           onFocus={() => setFocusIdx(i)}
         >
-          <span className="system-power-item-label">{peek.label}</span>
-          <span className="system-power-item-meta">
-            Recent · {peek.body || "Message"}
+          <span className="game-overlay-friend-row">
+            <FriendAvatar
+              avatarUrl={peek.avatarUrl}
+              status={peek.status || "offline"}
+            />
+            <span className="game-overlay-friend-copy">
+              <span className="system-power-item-label">{peek.label}</span>
+              <span className="system-power-item-meta">
+                Recent · {peek.body || "Message"}
+              </span>
+            </span>
           </span>
         </button>
       )),
@@ -1153,9 +1421,17 @@ function renderList(args: {
             onClick={() => void activate(idx)}
             onFocus={() => setFocusIdx(idx)}
           >
-            <span className="system-power-item-label">{f.label}</span>
-            <span className="system-power-item-meta">
-              {f.status} · Message
+            <span className="game-overlay-friend-row">
+              <FriendAvatar avatarUrl={f.avatarUrl} status={f.status} />
+              <span className="game-overlay-friend-copy">
+                <span className="system-power-item-label">{f.label}</span>
+                <span className="system-power-item-meta">
+                  <span className={`friend-status-pill status-${f.status}`}>
+                    {friendStatusLabel(f.status)}
+                  </span>
+                  {" · Message"}
+                </span>
+              </span>
             </span>
           </button>
         );
@@ -1179,25 +1455,69 @@ function renderList(args: {
   }
 
   if (view === "friend-dm") {
-    const items = [
-      ...quickReplies.map((text, i) => (
-        <button
-          key={`qr-${i}`}
-          type="button"
-          className={`system-power-item console-focusable${
-            i === focusIdx ? " is-focused" : ""
-          }`}
-          data-console-focus={`overlay-dm-qr-${i}`}
-          tabIndex={0}
-          onClick={() => void activate(i)}
-          onFocus={() => setFocusIdx(i)}
-        >
-          <span className="system-power-item-label">{text}</span>
-          <span className="system-power-item-meta">Quick reply</span>
-        </button>
-      )),
+    const typeIdx = quickReplies.length;
+    const items: ReactNode[] = [
+      <div key="qr-grid" className="game-overlay-qr-grid">
+        {quickReplies.map((text, i) => (
+          <button
+            key={`qr-${i}`}
+            type="button"
+            className={`system-power-item console-focusable${
+              i === focusIdx ? " is-focused" : ""
+            }`}
+            data-console-focus={`overlay-dm-qr-${i}`}
+            tabIndex={0}
+            onClick={() => void activate(i)}
+            onFocus={() => setFocusIdx(i)}
+          >
+            <span className="system-power-item-label">{text}</span>
+            <span className="system-power-item-meta">Quick reply</span>
+          </button>
+        ))}
+      </div>,
+      <button
+        key="type-custom"
+        type="button"
+        className={`system-power-item console-focusable${
+          typeIdx === focusIdx ? " is-focused" : ""
+        }`}
+        data-console-focus="overlay-dm-type"
+        tabIndex={0}
+        onClick={() => void activate(typeIdx)}
+        onFocus={() => setFocusIdx(typeIdx)}
+      >
+        <span className="system-power-item-label">Type Custom Message</span>
+        <span className="system-power-item-meta">X · On-screen keyboard</span>
+      </button>,
     ];
-    let next = quickReplies.length;
+    if (composeOpen) {
+      items.push(
+        <form
+          key="compose"
+          className="game-overlay-compose-wrap"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void sendCustomDraft();
+          }}
+        >
+          <input
+            ref={draftInputRef as RefObject<HTMLInputElement>}
+            className="game-overlay-compose-input"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Custom message"
+            aria-label="Custom message"
+            data-osk="overlay-dm-compose"
+            data-osk-submit="true"
+            autoComplete="off"
+          />
+          <button type="submit" className="sr-only">
+            Send
+          </button>
+        </form>,
+      );
+    }
+    let next = typeIdx + 1;
     if (canInvite) {
       const inviteIdx = next;
       items.push(
@@ -1252,9 +1572,17 @@ function renderList(args: {
         onClick={() => void activate(i)}
         onFocus={() => setFocusIdx(i)}
       >
-        <span className="system-power-item-label">{f.label}</span>
-        <span className="system-power-item-meta">
-          {f.status} · Invite to session
+        <span className="game-overlay-friend-row">
+          <FriendAvatar avatarUrl={f.avatarUrl} status={f.status} />
+          <span className="game-overlay-friend-copy">
+            <span className="system-power-item-label">{f.label}</span>
+            <span className="system-power-item-meta">
+              <span className={`friend-status-pill status-${f.status}`}>
+                {friendStatusLabel(f.status)}
+              </span>
+              {" · Invite to session"}
+            </span>
+          </span>
         </span>
       </button>
     )),

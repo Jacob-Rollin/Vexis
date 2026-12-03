@@ -824,6 +824,8 @@ export default function ConsoleShell({
             canInvite: false,
             sessionId: playedGame.id,
             partyHint: "Netplay guest · Pass controller for turn-taking",
+            coverArtUrl: local.coverArtUrl ?? null,
+            consoleSystem: local.consoleSystem ?? null,
           });
         }
         setEmulatorRunning(true);
@@ -2258,6 +2260,8 @@ export default function ConsoleShell({
           partyHint: wantHost
             ? "Netplay host · Invite / Pass controller from Guide overlay"
             : null,
+          coverArtUrl: playedGame.coverArtUrl ?? null,
+          consoleSystem: playedGame.consoleSystem ?? null,
         });
         // First-run tip only when entering gameplay with Guide — never on return.
         const tipKey = `vexis.tip.guide-playing.${session.user.$id}`;

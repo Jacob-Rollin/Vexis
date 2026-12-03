@@ -9566,7 +9566,7 @@ html.pad-active * {
   border-color: color-mix(in srgb, var(--medal-indigo, #6366f1) 42%, transparent);
 }
 
-/* —— Steam-style in-game Guide overlay (borderless RA) —— */
+/* —— Steam-style in-game Guide overlay — left smoked-glass blade —— */
 html:has(.game-overlay-body),
 .game-overlay-body {
   background: transparent !important;
@@ -9577,9 +9577,10 @@ html:has(.game-overlay-body),
   position: fixed;
   inset: 0;
   z-index: 100;
-  display: grid;
-  place-items: center;
-  padding: 1.5rem;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
   pointer-events: auto;
 }
 
@@ -9587,25 +9588,48 @@ html:has(.game-overlay-body),
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  /* Dim the game behind the blade — light blur only. */
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
   cursor: pointer;
 }
 
 .game-overlay-panel {
   position: relative;
   z-index: 1;
-  width: min(28rem, 92vw);
-  max-height: min(86vh, 40rem);
-  overflow: auto;
-  /* Extra horizontal inset so purple focus rings stay inside the card */
-  padding: 1.25rem 0.95rem 0.95rem;
-  border-radius: var(--console-radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(16, 18, 24, 0.94);
-  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.6);
-  animation: console-fade-up 220ms var(--console-ease) both;
+  display: flex;
+  flex-direction: column;
+  width: min(26.5rem, 40vw);
+  min-width: 20rem;
+  height: 100%;
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  border-radius: 0;
+  border: 0;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(22, 26, 36, 0.88) 0%,
+      rgba(12, 14, 20, 0.92) 100%
+    );
+  backdrop-filter: blur(22px) saturate(1.15);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  box-shadow: 18px 0 48px rgba(0, 0, 0, 0.45);
+  animation: game-overlay-blade-in 220ms var(--console-ease) both;
+}
+
+@keyframes game-overlay-blade-in {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .game-overlay-panel [data-console-focus].is-focused,
@@ -9615,33 +9639,88 @@ html:has(.game-overlay-body),
   transform: none;
 }
 
-.game-overlay-kicker {
-  margin: 0 0 0.25rem;
-  padding: 0 0.75rem;
+.game-overlay-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 1.15rem 1rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.game-overlay-game {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.15rem 0.35rem 0.55rem;
+}
+
+.game-overlay-thumb {
+  flex: 0 0 auto;
+  width: 3.6rem;
+  height: 4.8rem;
+  border-radius: 0.55rem;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background:
+    linear-gradient(135deg, rgba(99, 102, 241, 0.35), transparent 55%),
+    #12151c;
+}
+
+.game-overlay-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.game-overlay-thumb-fallback {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
   font-family: var(--console-font-mono);
-  font-size: 0.68rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--console-brand-bright);
+}
+
+.game-overlay-game-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.game-overlay-kicker {
+  margin: 0 0 0.2rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--console-brand-bright);
 }
 
 .game-overlay-title {
-  margin: 0 0 0.35rem;
-  padding: 0 0.75rem;
+  margin: 0;
   font-family: var(--console-font-display);
-  font-size: 1.45rem;
-  font-weight: 600;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .game-overlay-party {
-  margin: 0 0 0.85rem;
-  padding: 0 0.75rem;
+  margin: 0.25rem 0 0;
   font-size: 0.82rem;
-  color: var(--console-muted);
+  color: var(--console-text-muted);
 }
 
 .game-overlay-status {
-  margin: 0 0.75rem 0.75rem;
+  margin: 0;
   padding: 0.55rem 0.7rem;
   border-radius: var(--console-radius-md);
   background: rgba(99, 102, 241, 0.14);
@@ -9649,48 +9728,178 @@ html:has(.game-overlay-body),
   font-size: 0.8rem;
 }
 
-.game-overlay-prompts {
-  margin: 0.75rem 0 0;
-  padding: 0 0.75rem;
+.game-overlay-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.game-overlay-list .system-power-item {
+  min-height: 3.55rem;
+  padding: 0.95rem 1rem;
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.game-overlay-list .system-power-item-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  font-size: 1.08rem;
+}
+
+.game-overlay-online-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.18);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  color: #bbf7d0;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.game-overlay-friend-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.game-overlay-friend-avatar {
+  flex: 0 0 auto;
+  width: 2.35rem;
+  height: 2.35rem;
+}
+
+.game-overlay-friend-avatar .console-avatar {
+  width: 2.35rem;
+  height: 2.35rem;
+}
+
+.game-overlay-friend-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.game-overlay-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  padding: 0.75rem 1.05rem 0.95rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.28);
   font-family: var(--console-font-mono);
   font-size: 0.68rem;
-  letter-spacing: 0.04em;
-  color: var(--console-muted);
-  text-align: center;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
+}
+
+.game-overlay-footer strong {
+  color: var(--console-text);
+  font-weight: 600;
+  margin-right: 0.28rem;
 }
 
 .game-overlay-dm-log {
   list-style: none;
-  margin: 0 0.75rem 0.75rem;
-  padding: 0.55rem 0.65rem;
-  max-height: 7.5rem;
+  margin: 0;
+  padding: 0.55rem 0.35rem;
+  max-height: min(38vh, 16rem);
   overflow: auto;
-  border-radius: var(--console-radius-md);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(0, 0, 0, 0.28);
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
-.game-overlay-dm-log li {
-  display: grid;
-  gap: 0.1rem;
+.game-overlay-dm-row {
+  display: flex;
+  width: 100%;
 }
 
-.game-overlay-dm-who {
-  font-family: var(--console-font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--console-brand-bright);
+.game-overlay-dm-row.is-mine {
+  justify-content: flex-end;
 }
 
-.game-overlay-dm-body {
-  font-size: 0.78rem;
-  color: var(--console-text);
-  line-height: 1.35;
+.game-overlay-dm-row.is-theirs {
+  justify-content: flex-start;
+}
+
+.game-overlay-dm-bubble {
+  max-width: 88%;
+  padding: 0.65rem 0.85rem;
+  border-radius: 1rem;
+  font-size: 0.92rem;
+  line-height: 1.4;
   word-break: break-word;
+}
+
+.game-overlay-dm-row.is-theirs .game-overlay-dm-bubble {
+  background: rgba(51, 65, 85, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: var(--console-text);
+  border-bottom-left-radius: 0.35rem;
+}
+
+.game-overlay-dm-row.is-mine .game-overlay-dm-bubble {
+  background: color-mix(in srgb, #6366f1 55%, rgba(15, 17, 28, 0.88));
+  border: 1px solid color-mix(in srgb, #6366f1 65%, transparent);
+  color: #eef2ff;
+  border-bottom-right-radius: 0.35rem;
+}
+
+.game-overlay-qr-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.game-overlay-qr-grid .system-power-item {
+  min-height: 3.1rem;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0.7rem 0.65rem;
+}
+
+.game-overlay-qr-grid .system-power-item-meta {
+  display: none;
+}
+
+.game-overlay-compose-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.25rem;
+}
+
+.game-overlay-compose-input {
+  width: 100%;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(8, 10, 14, 0.72);
+  color: var(--console-text);
+  padding: 0.7rem 0.85rem;
+  outline: none;
+  font-size: 0.95rem;
+}
+
+.game-overlay-compose-input:focus {
+  box-shadow: var(--console-focus-ring);
+  border-color: rgba(99, 102, 241, 0.55);
 }
 
 /* —— Vexis Store (Phase 1 homebrew) —— */

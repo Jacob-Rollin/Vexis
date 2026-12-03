@@ -207,6 +207,8 @@ type GameOverlayStatePayload = {
   partyHint: string | null;
   /** True when this session has per-user RetroArch savestate roots. */
   canSaveLoad?: boolean;
+  coverArtUrl?: string | null;
+  consoleSystem?: string | null;
 };
 
 type OverlayStateSlot = {
