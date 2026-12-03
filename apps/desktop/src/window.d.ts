@@ -48,8 +48,8 @@ type DesktopSettings = {
   uiVolume: number;
   /** UI SFX pack id: indigo | chiptune | off. */
   uiSfxPack?: "indigo" | "chiptune" | "off";
-  /** Menu ambient pack: hearth | plaza | arcade-glow | crt-hum. */
-  ambientPadPack?: "hearth" | "plaza" | "arcade-glow" | "crt-hum";
+  /** Menu ambient: obsidian-drift | midnight-cartridge | off. */
+  ambientPadPack?: "obsidian-drift" | "midnight-cartridge" | "off";
   /** Best-effort: Vexis owns Xbox Guide while the shell is open. */
   vexisOwnsGuide: boolean;
 };
