@@ -181,7 +181,9 @@ function badgeLabel(
 
 /**
  * Steam Big Picture–style controller keyboard:
- * Y space · X backspace (hold accelerates) · LT shift · L3 caps · Start enter
+ * Y space · X backspace (hold accelerates) · LT shift · L3 caps · Start enter.
+ * While open, a connected physical keyboard also types into the target field
+ * (printables / Backspace / arrows) without stealing OSK pad spatial nav.
  */
 export default function OnScreenKeyboard({
   target,
@@ -422,8 +424,13 @@ export default function OnScreenKeyboard({
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
+  // Physical keyboard while OSK is up: type into the target field.
+  // Pad D-pad / face buttons stay on useGamepadNavigation — we only handle
+  // KeyboardEvent here and never remap arrows into OSK key focus.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (e.isComposing) return;
+
       if (e.key === "Escape") {
         e.preventDefault();
         onCloseRef.current();
@@ -434,14 +441,46 @@ export default function OnScreenKeyboard({
         doSubmit();
         return;
       }
+      if (e.key === "Tab") {
+        // Keep focus on the OSK pad grid — don't tab into shell chrome.
+        e.preventDefault();
+        return;
+      }
       if (e.key === "Backspace") {
         e.preventDefault();
         doBackspace();
         return;
       }
-      if (e.key === " ") {
+      if (e.key === "Delete") {
         e.preventDefault();
-        insertChar(" ");
+        const value = draftRef.current;
+        const at = caretRef.current;
+        if (at >= value.length) return;
+        commit(value.slice(0, at) + value.slice(at + 1), at);
+        return;
+      }
+      if (e.key === "Home") {
+        e.preventDefault();
+        const next = 0;
+        setCaret(next);
+        caretRef.current = next;
+        try {
+          target.element.setSelectionRange(next, next);
+        } catch {
+          /* ignore */
+        }
+        return;
+      }
+      if (e.key === "End") {
+        e.preventDefault();
+        const next = draftRef.current.length;
+        setCaret(next);
+        caretRef.current = next;
+        try {
+          target.element.setSelectionRange(next, next);
+        } catch {
+          /* ignore */
+        }
         return;
       }
       if (e.key === "ArrowLeft") {
@@ -452,11 +491,31 @@ export default function OnScreenKeyboard({
       if (e.key === "ArrowRight") {
         e.preventDefault();
         moveCaret(1);
+        return;
+      }
+      // ArrowUp/Down: ignore — do not steal OSK pad spatial nav metaphors.
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        return;
+      }
+
+      // Browser / OS shortcuts (Ctrl/Cmd/Alt) — leave alone.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      // Printable character from a connected keyboard → insert as typed
+      // (already cased by Shift/Caps Lock). Bypass OSK upper so we don't
+      // double-apply pad Caps/Shift to physical keys.
+      if (e.key.length === 1) {
+        e.preventDefault();
+        const value = draftRef.current;
+        const at = caretRef.current;
+        const ch = e.key;
+        commit(value.slice(0, at) + ch + value.slice(at), at + ch.length);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [target.element]);
 
   const fieldLabel =
     target.element.getAttribute("aria-label") ||
@@ -484,7 +543,7 @@ export default function OnScreenKeyboard({
       <div className="osk-panel">
         <header className="osk-head">
           <div>
-            <p className="osk-kicker">Controller keyboard</p>
+            <p className="osk-kicker">Controller + keyboard</p>
             <h2 className="osk-title">{fieldLabel}</h2>
           </div>
           <div className="osk-case-indicator" aria-live="polite">
@@ -575,8 +634,8 @@ export default function OnScreenKeyboard({
         </div>
 
         <p className="osk-foot">
-          {hints.confirm} type · hold {hints.faceWest} ⌫ · {flatKeys.length}{" "}
-          keys
+          {hints.confirm} type · hold {hints.faceWest} ⌫ · physical keyboard
+          OK · {flatKeys.length} keys
         </p>
       </div>
     </div>
