@@ -30,6 +30,68 @@
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.55);
 }
 
+/* Decorative frames — overflow visible so rings sit outside the crop. */
+.vexis-avatar.has-frame {
+  overflow: visible;
+}
+
+.vexis-avatar.has-frame .vexis-avatar-img {
+  border-radius: 999px;
+  overflow: hidden;
+  clip-path: circle(50%);
+}
+
+.vexis-avatar.frame-indigo-pulse {
+  box-shadow:
+    0 0 0 2px rgba(99, 102, 241, 0.85),
+    0 0 12px 2px rgba(99, 102, 241, 0.45);
+  animation: vexis-frame-pulse 2.4s ease-in-out infinite;
+}
+
+.vexis-avatar.frame-cobalt-grid {
+  box-shadow:
+    0 0 0 2px #1e3a8a,
+    0 0 0 4px #38bdf8,
+    0 0 0 5px #1e3a8a;
+}
+
+.vexis-avatar.frame-16bit-gold {
+  box-shadow:
+    0 0 0 2px #854d0e,
+    0 0 0 4px #fbbf24,
+    0 0 0 6px #854d0e,
+    0 0 0 7px #fef08a;
+  image-rendering: pixelated;
+}
+
+.vexis-avatar.frame-apex-prism {
+  box-shadow:
+    0 0 0 2px #6366f1,
+    0 0 0 4px #a855f7,
+    0 0 0 6px #22d3ee,
+    0 0 14px 2px rgba(168, 85, 247, 0.55);
+}
+
+@keyframes vexis-frame-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px rgba(99, 102, 241, 0.75),
+      0 0 8px 1px rgba(99, 102, 241, 0.35);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px rgba(99, 102, 241, 0.95),
+      0 0 16px 3px rgba(99, 102, 241, 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vexis-avatar.frame-indigo-pulse {
+    animation: none;
+  }
+}
+
 .vexis-avatar-status {
   position: absolute;
   right: 4%;

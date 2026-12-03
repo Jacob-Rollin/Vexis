@@ -297,7 +297,45 @@ export const SYSTEM_MEDALS_SEED: readonly MedalCatalogEntry[] = [
     icon_name: "pioneer",
     is_secret: false,
   },
+  {
+    id: "bounty-console-hopper",
+    unlock_type: "system",
+    game_id: null,
+    title: "Console Hopper",
+    description: "Weekly Bounty — launch games on 2 different consoles.",
+    tier: "enhanced",
+    vx_value: 40,
+    icon_name: "systems",
+    is_secret: false,
+  },
+  {
+    id: "bounty-squad-night",
+    unlock_type: "system",
+    game_id: null,
+    title: "Squad Night",
+    description: "Weekly Bounty — play or chat with a friend.",
+    tier: "enhanced",
+    vx_value: 50,
+    icon_name: "squad",
+    is_secret: false,
+  },
+  {
+    id: "bounty-dedicated-player",
+    unlock_type: "system",
+    game_id: null,
+    title: "Dedicated Player",
+    description: "Weekly Bounty — play for 45 minutes.",
+    tier: "enhanced",
+    vx_value: 45,
+    icon_name: "clock",
+    is_secret: false,
+  },
 ] as const;
+
+/** Weekly bounty medals — excluded from Pioneer progress requirements. */
+export function isBountyCatalogMedal(id: string): boolean {
+  return id.startsWith("bounty-");
+}
 
 export function medalById(id: string): MedalCatalogEntry | undefined {
   return SYSTEM_MEDALS_SEED.find((m) => m.id === id);

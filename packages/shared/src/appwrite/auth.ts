@@ -119,6 +119,11 @@ type ProfileDoc = Models.Document & {
   banner_theme?: string | null;
   favorite_system?: string | null;
   is_founder?: boolean | null;
+  avatar_frame?: string | null;
+  play_streak_days?: number | null;
+  last_active_date?: string | null;
+  signature_game_title?: string | null;
+  signature_game_cover?: string | null;
 };
 
 function mapPinnedMedals(raw: unknown): string[] {
@@ -161,6 +166,23 @@ function mapProfile(doc: Models.Document): Profile {
         ? d.favorite_system.trim()
         : null,
     is_founder: Boolean(d.is_founder),
+    avatar_frame:
+      typeof d.avatar_frame === "string" && d.avatar_frame.trim()
+        ? d.avatar_frame.trim()
+        : null,
+    play_streak_days: Math.max(0, Math.floor(Number(d.play_streak_days ?? 0))),
+    last_active_date:
+      typeof d.last_active_date === "string" && d.last_active_date.trim()
+        ? d.last_active_date.trim()
+        : null,
+    signature_game_title:
+      typeof d.signature_game_title === "string" && d.signature_game_title.trim()
+        ? d.signature_game_title.trim()
+        : null,
+    signature_game_cover:
+      typeof d.signature_game_cover === "string" && d.signature_game_cover.trim()
+        ? d.signature_game_cover.trim()
+        : null,
     created_at: d.$createdAt,
     updated_at: d.$updatedAt,
   };

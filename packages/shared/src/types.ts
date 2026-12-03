@@ -45,6 +45,16 @@ export interface Profile {
   favorite_system: string | null;
   /** Hardware flair: Vexis Founder badge when true. */
   is_founder: boolean;
+  /** Optional decorative avatar frame id (see AVATAR_FRAMES). */
+  avatar_frame: string | null;
+  /** Consecutive calendar-day play streak (owner-synced ≤1 write/day). */
+  play_streak_days: number;
+  /** Local calendar YYYY-MM-DD of last streak-bumping activity. */
+  last_active_date: string | null;
+  /** Pinned signature game title for profile header backdrop. */
+  signature_game_title: string | null;
+  /** Cover URL/path for signature game backdrop. */
+  signature_game_cover: string | null;
   created_at?: string;
   updated_at?: string;
 }

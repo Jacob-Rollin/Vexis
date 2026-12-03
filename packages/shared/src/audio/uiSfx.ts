@@ -4,7 +4,14 @@
  *
  * Mute is shared with boot Sound A via desktop `muteBootSound`
  * (Display → Mute UI sounds). Volume is shared via `uiVolume` (Guide + Display).
+ * Pack swap: Indigo (default) / 16-Bit Chiptune / Off — see `sfxPacks`.
  */
+
+import {
+  DEFAULT_UI_SFX_PACK,
+  type UiSfxPackId,
+  normalizeUiSfxPack,
+} from "./sfxPacks";
 
 export type UiSfxKind =
   | "moveUp"
@@ -40,6 +47,11 @@ let muted = false;
 let volume = 1;
 /** When true, skip move ticks under prefers-reduced-motion (confirm/back/guide still play). */
 let respectReducedMotion = true;
+/** Active SFX pack — `off` silences playUiSfx without flipping mute checkbox. */
+let sfxPack: UiSfxPackId = DEFAULT_UI_SFX_PACK;
+
+type PackListener = (pack: UiSfxPackId) => void;
+const packListeners = new Set<PackListener>();
 
 let sharedCtx: AudioContext | null = null;
 let sharedMaster: GainNode | null = null;
@@ -188,12 +200,15 @@ function noiseBurst(
   src.stop(t0 + dur + 0.02);
 }
 
-function playPatch(kind: UiSfxKind, ctx: AudioContext, master: GainNode): void {
+function playPatchIndigo(
+  kind: UiSfxKind,
+  ctx: AudioContext,
+  master: GainNode,
+): void {
   const t = ctx.currentTime + 0.002;
 
   switch (kind) {
     case "moveUp":
-      // D-pad: bright short tick (higher than shoulders)
       tone(ctx, master, 640, t, 0.04, "triangle", 0.072);
       tone(ctx, master, 960, t + 0.01, 0.028, "sine", 0.032);
       break;
@@ -210,30 +225,25 @@ function playPatch(kind: UiSfxKind, ctx: AudioContext, master: GainNode): void {
       tone(ctx, master, 760, t + 0.009, 0.026, "triangle", 0.028);
       break;
     case "tabLeft":
-      // LB / L1 — darker filtered thump + soft tone (not a D-pad tick)
       noiseBurst(ctx, master, t, 0.055, 0.055, 280);
       tone(ctx, master, 220, t, 0.07, "sine", 0.05);
       tone(ctx, master, 330, t + 0.02, 0.05, "triangle", 0.03);
       break;
     case "tabRight":
-      // RB / R1 — mirrored shoulder color
       noiseBurst(ctx, master, t, 0.055, 0.055, 360);
       tone(ctx, master, 260, t, 0.07, "sine", 0.05);
       tone(ctx, master, 390, t + 0.02, 0.05, "triangle", 0.03);
       break;
     case "confirm":
-      // Soft A / Cross — short ascending pair
       tone(ctx, master, 660, t, 0.07, "triangle", 0.1);
       tone(ctx, master, 990, t + 0.04, 0.09, "sine", 0.08);
       break;
     case "launch":
-      // Richer A-on-Play — confirm + bloom (game start)
       tone(ctx, master, 520, t, 0.08, "triangle", 0.09);
       tone(ctx, master, 780, t + 0.045, 0.1, "sine", 0.085);
       tone(ctx, master, 1170, t + 0.1, 0.14, "sine", 0.055);
       break;
     case "back":
-      // Soft B / Circle — descending
       tone(ctx, master, 520, t, 0.06, "triangle", 0.08);
       tone(ctx, master, 340, t + 0.035, 0.08, "sine", 0.06);
       break;
@@ -258,6 +268,106 @@ function playPatch(kind: UiSfxKind, ctx: AudioContext, master: GainNode): void {
     default:
       break;
   }
+}
+
+/** Square-wave / arpeggio envelopes for the 16-Bit Chiptune pack. */
+function playPatchChiptune(
+  kind: UiSfxKind,
+  ctx: AudioContext,
+  master: GainNode,
+): void {
+  const t = ctx.currentTime + 0.002;
+
+  switch (kind) {
+    case "moveUp":
+      tone(ctx, master, 880, t, 0.035, "square", 0.055);
+      break;
+    case "moveDown":
+      tone(ctx, master, 440, t, 0.04, "square", 0.055);
+      break;
+    case "moveLeft":
+      tone(ctx, master, 660, t, 0.032, "square", 0.05);
+      break;
+    case "moveRight":
+      tone(ctx, master, 740, t, 0.032, "square", 0.05);
+      break;
+    case "tabLeft":
+      tone(ctx, master, 220, t, 0.05, "square", 0.045);
+      tone(ctx, master, 330, t + 0.04, 0.04, "square", 0.035);
+      break;
+    case "tabRight":
+      tone(ctx, master, 330, t, 0.05, "square", 0.045);
+      tone(ctx, master, 440, t + 0.04, 0.04, "square", 0.035);
+      break;
+    case "confirm":
+      tone(ctx, master, 523, t, 0.05, "square", 0.07);
+      tone(ctx, master, 659, t + 0.05, 0.05, "square", 0.06);
+      tone(ctx, master, 784, t + 0.1, 0.07, "square", 0.05);
+      break;
+    case "launch":
+      tone(ctx, master, 392, t, 0.06, "square", 0.065);
+      tone(ctx, master, 523, t + 0.05, 0.06, "square", 0.06);
+      tone(ctx, master, 659, t + 0.1, 0.08, "square", 0.05);
+      tone(ctx, master, 784, t + 0.16, 0.1, "square", 0.04);
+      break;
+    case "back":
+      tone(ctx, master, 659, t, 0.05, "square", 0.055);
+      tone(ctx, master, 392, t + 0.05, 0.07, "square", 0.045);
+      break;
+    case "guideOpen":
+      tone(ctx, master, 262, t, 0.07, "square", 0.05);
+      tone(ctx, master, 392, t + 0.06, 0.07, "square", 0.05);
+      tone(ctx, master, 523, t + 0.12, 0.09, "square", 0.04);
+      break;
+    case "guideClose":
+      tone(ctx, master, 523, t, 0.06, "square", 0.045);
+      tone(ctx, master, 392, t + 0.05, 0.06, "square", 0.04);
+      tone(ctx, master, 262, t + 0.1, 0.08, "square", 0.035);
+      break;
+    case "modalOpen":
+      tone(ctx, master, 440, t, 0.05, "square", 0.05);
+      tone(ctx, master, 554, t + 0.05, 0.07, "square", 0.045);
+      break;
+    case "modalClose":
+      tone(ctx, master, 554, t, 0.05, "square", 0.045);
+      tone(ctx, master, 349, t + 0.05, 0.07, "square", 0.04);
+      break;
+    default:
+      break;
+  }
+}
+
+function playPatch(kind: UiSfxKind, ctx: AudioContext, master: GainNode): void {
+  if (sfxPack === "chiptune") {
+    playPatchChiptune(kind, ctx, master);
+    return;
+  }
+  playPatchIndigo(kind, ctx, master);
+}
+
+/** Select UI SFX pack (`off` skips cues; mute still applies when pack is audible). */
+export function setUiSfxPack(pack: UiSfxPackId | string): void {
+  const next = normalizeUiSfxPack(pack);
+  if (next === sfxPack) return;
+  sfxPack = next;
+  for (const fn of packListeners) {
+    try {
+      fn(sfxPack);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function getUiSfxPack(): UiSfxPackId {
+  return sfxPack;
+}
+
+export function onUiSfxPackChange(listener: PackListener): () => void {
+  packListeners.add(listener);
+  return () => {
+    packListeners.delete(listener);
+  };
 }
 
 /** Mute boot + navigation UI sounds + ambient pad (Display setting). */
@@ -334,6 +444,7 @@ export function setUiSfxRespectReducedMotion(value: boolean): void {
 
 /** Play a short console UI cue. Safe to call from rAF / React handlers. */
 export function playUiSfx(kind: UiSfxKind): void {
+  if (sfxPack === "off") return;
   if (muted || volume <= 0.001) return;
   if (typeof window === "undefined") return;
 

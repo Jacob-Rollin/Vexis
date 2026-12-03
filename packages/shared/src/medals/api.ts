@@ -212,14 +212,20 @@ function parseExecutionPayload(raw: string): AwardMedalResult {
 /**
  * Call the server-trusted `awardMedal` Function.
  * Never write `user_medals` / `vx_score` / `sync_level` from the client.
+ * Optional `awardKey` scopes idempotency (e.g. `bounty-console-hopper:2025-12-02`).
  */
 export async function requestMedalAward(
   clients: AppwriteClients,
   medalId: string,
+  opts?: { awardKey?: string },
 ): Promise<AwardMedalResult> {
+  const payload: { medalId: string; awardKey?: string } = { medalId };
+  const key = typeof opts?.awardKey === "string" ? opts.awardKey.trim() : "";
+  if (key) payload.awardKey = key;
+
   const execution = await clients.functions.createExecution(
     APPWRITE_FUNCTIONS.awardMedal,
-    JSON.stringify({ medalId }),
+    JSON.stringify(payload),
     false,
     "/",
     ExecutionMethod.POST,

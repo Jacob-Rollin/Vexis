@@ -1,7 +1,8 @@
 # Function: `awardMedal`
 
-Idempotent Medal unlock. Recalculates `profiles.vx_score` as the sum of unlocked
-`user_medals` catalog `vx_value` (not a blind increment), recomputes Sync Level,
+Idempotent Medal unlock. Optional body `awardKey` (e.g. `bounty-console-hopper:2025-12-02`)
+scopes weekly bounty re-awards of the same catalog medal. Recalculates `profiles.vx_score`
+as the sum of unlocked `user_medals` catalog `vx_value` (not a blind increment), recomputes Sync Level,
 and auto-grants Apex `sys_vexis_pioneer` when all other system Medals are unlocked.
 Idempotent re-awards also heal a drifted `vx_score`.
 

@@ -16,8 +16,12 @@ import {
   MEDAL_TIER_COLORS,
   MEDAL_TIER_SHORT,
   PIONEER_MEDAL_ID,
+  AVATAR_FRAMES,
   PROFILE_BANNER_THEMES,
   VexisAvatar,
+  avatarFrameUnlockLabel,
+  avatarFrameUnlocked,
+  bumpPlayStreak,
   computeSyncLevel,
   computeVxFromMedals,
   copyText,
@@ -30,7 +34,9 @@ import {
   listMedalsCatalog,
   listUserGameShelf,
   listUserMedals,
+  normalizeAvatarFrame,
   normalizeBannerTheme,
+  readLocalPlayStreak,
   requestMedalAward,
   canonicalPoolAvatarSrc,
   resolveAvatarSrc,
@@ -40,10 +46,13 @@ import {
   respondToFriendRequest,
   formatSocialError,
   sendFriendRequest,
+  shouldSyncPlayStreak,
   updateProfile,
   uploadAvatar,
   useMedalUnlock,
+  writeLocalPlayStreak,
   type AuthSession,
+  type AvatarFrameId,
   type FriendRow,
   type MedalCatalogEntry,
   type MedalTier,
@@ -298,6 +307,9 @@ export default function ProfileView({ username }: Props) {
   const [editBanner, setEditBanner] =
     useState<ProfileBannerThemeId>("indigo-horizon");
   const [editFavorite, setEditFavorite] = useState("");
+  const [editFrame, setEditFrame] = useState<AvatarFrameId>("default");
+  const [editSigTitle, setEditSigTitle] = useState("");
+  const [editSigCover, setEditSigCover] = useState("");
   const [editAvatar, setEditAvatar] = useState<AvatarOption | null>(null);
   const [customAvatarFile, setCustomAvatarFile] = useState<File | null>(null);
   const [avatarTab, setAvatarTab] = useState<"pool" | "upload">("pool");
@@ -614,12 +626,47 @@ export default function ProfileView({ username }: Props) {
     setEditBio(profile.bio || "");
     setEditBanner(bannerTheme);
     setEditFavorite(favoriteSystem || "");
+    setEditFrame(normalizeAvatarFrame(profile.avatar_frame));
+    setEditSigTitle(profile.signature_game_title || "");
+    setEditSigCover(profile.signature_game_cover || "");
     setEditAvatar(null);
     setCustomAvatarFile(null);
     setAvatarTab("pool");
     setError(null);
     setEditOpen(true);
   }
+
+  // Own profile: bump local streak on visit; sync ≤1/day when cloud is stale.
+  useEffect(() => {
+    if (!isOwn || !session?.user?.$id || !profile || !clients) return;
+    const local = bumpPlayStreak(
+      readLocalPlayStreak(session.user.$id) ?? {
+        play_streak_days: profile.play_streak_days ?? 0,
+        last_active_date: profile.last_active_date ?? "",
+      },
+    );
+    writeLocalPlayStreak(session.user.$id, local);
+    if (!shouldSyncPlayStreak(profile.last_active_date, local.last_active_date)) {
+      return;
+    }
+    let cancelled = false;
+    void updateProfile(clients, profile.id, {
+      play_streak_days: local.play_streak_days,
+      last_active_date: local.last_active_date,
+    })
+      .then((next) => {
+        if (cancelled) return;
+        setProfile(next);
+        setSession((s) => (s ? { ...s, profile: next } : s));
+      })
+      .catch(() => {
+        /* attrs may be missing until migrate */
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per own profile load
+  }, [isOwn, session?.user?.$id, profile?.id]);
 
   // Lock page scroll while Edit Profile modal is open (drawer owns the only scroll).
   useEffect(() => {
@@ -642,12 +689,22 @@ export default function ProfileView({ username }: Props) {
       const fav = editFavorite.trim() || null;
       const theme = normalizeBannerTheme(editBanner);
 
+      const frameUnlocked = avatarFrameUnlocked(editFrame, profile.sync_level ?? 1, {
+        hasApexMedal: unlockedIds.has(PIONEER_MEDAL_ID),
+      });
+      const frameToSave = frameUnlocked ? editFrame : "default";
+      const retentionPatch = {
+        avatar_frame: frameToSave === "default" ? null : frameToSave,
+        signature_game_title: editSigTitle.trim() || null,
+        signature_game_cover: editSigCover.trim() || null,
+      };
       try {
         next = await updateProfile(clients, profile.id, {
           display_name: name || profile.display_name,
           bio: bio || null,
           banner_theme: theme,
           favorite_system: fav,
+          ...retentionPatch,
         });
       } catch {
         // Save core fields, then retry flair alone so banner_theme still persists
@@ -660,12 +717,22 @@ export default function ProfileView({ username }: Props) {
           next = await updateProfile(clients, profile.id, {
             banner_theme: theme,
             favorite_system: fav,
+            ...retentionPatch,
           });
         } catch {
+          try {
+            next = await updateProfile(clients, profile.id, {
+              banner_theme: theme,
+              favorite_system: fav,
+            });
+          } catch {
+            /* ignore */
+          }
           next = {
             ...next,
             banner_theme: theme,
             favorite_system: fav,
+            ...retentionPatch,
           };
         }
       }
@@ -710,6 +777,9 @@ export default function ProfileView({ username }: Props) {
         ...next,
         banner_theme: theme,
         favorite_system: fav,
+        avatar_frame: retentionPatch.avatar_frame,
+        signature_game_title: retentionPatch.signature_game_title,
+        signature_game_cover: retentionPatch.signature_game_cover,
       });
       setSession({
         user: session.user,
@@ -717,6 +787,9 @@ export default function ProfileView({ username }: Props) {
           ...next,
           banner_theme: theme,
           favorite_system: fav,
+          avatar_frame: retentionPatch.avatar_frame,
+          signature_game_title: retentionPatch.signature_game_title,
+          signature_game_cover: retentionPatch.signature_game_cover,
         },
       });
       await medals.refresh();
@@ -1018,9 +1091,16 @@ export default function ProfileView({ username }: Props) {
       <div className="profile-page">
         {/* Banner */}
         <div
-          className={`profile-banner theme-${bannerTheme}`}
+          className={`profile-banner theme-${bannerTheme}${profile.signature_game_cover ? " has-signature" : ""}`}
           data-theme={bannerTheme}
           aria-hidden
+          style={
+            profile.signature_game_cover
+              ? ({
+                  "--vx-signature-cover": `url(${JSON.stringify(profile.signature_game_cover)})`,
+                } as CSSProperties)
+              : undefined
+          }
         >
           <div className="profile-banner-pattern" />
           <div className="profile-banner-glow" />
@@ -1035,6 +1115,7 @@ export default function ProfileView({ username }: Props) {
                 name={display}
                 size="lg"
                 glow
+                frameId={profile.avatar_frame}
                 className="profile-avatar"
                 alt={`${display} avatar`}
               />
@@ -1215,6 +1296,11 @@ export default function ProfileView({ username }: Props) {
                   ? "Sync Pioneer"
                   : "Vexis Score"}
               </p>
+              {(profile.play_streak_days ?? 0) > 0 ? (
+                <span className="vx-streak mt-1" aria-hidden>
+                  🔥 {profile.play_streak_days}-Day Streak
+                </span>
+              ) : null}
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col justify-center gap-2 px-4 py-4 md:px-5">
@@ -2175,6 +2261,76 @@ export default function ProfileView({ username }: Props) {
                 ))}
               </select>
             </label>
+
+            <fieldset className="mt-5">
+              <legend className="profile-banner-picker-label">
+                Avatar frame
+              </legend>
+              <div className="profile-edit-frames-web">
+                {AVATAR_FRAMES.map((frame) => {
+                  const unlocked = avatarFrameUnlocked(
+                    frame.id,
+                    profile.sync_level ?? 1,
+                    { hasApexMedal: unlockedIds.has(PIONEER_MEDAL_ID) },
+                  );
+                  const selected = editFrame === frame.id;
+                  return (
+                    <button
+                      key={frame.id}
+                      type="button"
+                      className={`profile-edit-frame-web${selected ? " is-selected" : ""}${!unlocked ? " is-locked" : ""}`}
+                      onClick={() => setEditFrame(frame.id)}
+                    >
+                      <strong>{frame.label}</strong>
+                      <span>
+                        {unlocked
+                          ? frame.description
+                          : avatarFrameUnlockLabel(frame)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <fieldset className="mt-5">
+              <legend className="profile-banner-picker-label">
+                Signature game
+              </legend>
+              <button
+                type="button"
+                className={`profile-edit-frame-web${!editSigTitle ? " is-selected" : ""}`}
+                onClick={() => {
+                  setEditSigTitle("");
+                  setEditSigCover("");
+                }}
+              >
+                <strong>None</strong>
+                <span>Clear signature backdrop</span>
+              </button>
+              <div className="profile-edit-frames-web mt-2">
+                {shelfGames
+                  .filter((g) => g.cover_art_url)
+                  .slice(0, 12)
+                  .map((g) => {
+                    const selected = editSigTitle === g.title;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        className={`profile-edit-frame-web${selected ? " is-selected" : ""}`}
+                        onClick={() => {
+                          setEditSigTitle(g.title);
+                          setEditSigCover(g.cover_art_url || "");
+                        }}
+                      >
+                        <strong>{g.title}</strong>
+                        <span>{g.console_system || "Game"}</span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </fieldset>
 
             <div
               className="profile-avatar-tabs"

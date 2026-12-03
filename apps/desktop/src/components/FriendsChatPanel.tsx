@@ -18,6 +18,7 @@ import {
   resolvePresence,
   respondToFriendRequest,
   sendDirectMessage,
+  trackBountySquad,
   sendFriendRequest,
   subscribeMessages,
   subscribeProfiles,
@@ -543,6 +544,7 @@ export default function FriendsChatPanel({
       stickChatToBottomRef.current = true;
       setMessages((prev) => [...prev, msg]);
       setDraft("");
+      trackBountySquad(userId);
       onMedalUnlock?.("sys_first_dm");
       window.requestAnimationFrame(() => scrollChatToBottom("smooth"));
     } catch (err) {

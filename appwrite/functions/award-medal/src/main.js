@@ -1,7 +1,9 @@
 /**
  * awardMedal — idempotent server-trusted Medal unlock for Vexis.
  *
- * Body JSON: { "medalId": "sys_first_boot" }
+ * Body JSON: { "medalId": "sys_first_boot", "awardKey"?: "bounty-console-hopper:2025-12-02" }
+ * Optional awardKey scopes idempotency (weekly bounties re-award the same catalog
+ * medal each week without colliding). Defaults to `${userId}:${medalId}`.
  * Env: APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_API_KEY, APPWRITE_DATABASE_ID
  */
 import { Client, Databases, ID, Query } from "node-appwrite";
@@ -11,6 +13,21 @@ const COL_CATALOG = "medals_catalog";
 const COL_USER_MEDALS = "user_medals";
 const COL_PROFILES = "profiles";
 const PIONEER_ID = "sys_vexis_pioneer";
+
+function isBountyMedal(medalId) {
+  return String(medalId || "").startsWith("bounty-");
+}
+
+function defaultAwardKey(userId, medalId) {
+  return `${userId}:${medalId}`;
+}
+
+function sanitizeAwardKey(raw, userId, medalId) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return defaultAwardKey(userId, medalId);
+  // Keep keys compact for string(128) attr + unique index.
+  return trimmed.slice(0, 120);
+}
 
 function syncLevel(vx) {
   return Math.floor(Number(vx) / 250) + 1;
@@ -53,7 +70,28 @@ function makeDb() {
   return new Databases(client);
 }
 
-async function findExisting(databases, userId, medalId) {
+async function findExistingByAwardKey(databases, awardKey) {
+  try {
+    const list = await databases.listDocuments(DATABASE_ID, COL_USER_MEDALS, [
+      Query.equal("award_key", awardKey),
+      Query.limit(1),
+    ]);
+    return list.documents[0] ?? null;
+  } catch {
+    // award_key attr missing on older Cloud — fall through.
+    return null;
+  }
+}
+
+async function findExisting(databases, userId, medalId, awardKey) {
+  if (awardKey) {
+    const byKey = await findExistingByAwardKey(databases, awardKey);
+    if (byKey) return byKey;
+  }
+  // Legacy path (pre-award_key) — one row per user+medal for non-bounty medals.
+  if (isBountyMedal(medalId) && awardKey) {
+    return null;
+  }
   const list = await databases.listDocuments(DATABASE_ID, COL_USER_MEDALS, [
     Query.equal("user_id", userId),
     Query.equal("medal_id", medalId),
@@ -130,9 +168,15 @@ async function writeVxFromMedals(databases, profile, userId, catalogMap) {
 }
 
 async function countSystemUnlocked(databases, userId) {
-  // Count non-pioneer system medals unlocked for this user.
+  // Count non-pioneer / non-bounty system medals unlocked for this user.
   const docs = await listUserMedalDocs(databases, userId);
-  return docs.filter((d) => d.medal_id !== PIONEER_ID).length;
+  const seen = new Set();
+  for (const d of docs) {
+    const id = String(d.medal_id || "");
+    if (!id || id === PIONEER_ID || isBountyMedal(id)) continue;
+    seen.add(id);
+  }
+  return seen.size;
 }
 
 async function countNonApexSystemCatalog(databases, catalogMap) {
@@ -142,7 +186,8 @@ async function countNonApexSystemCatalog(databases, catalogMap) {
     if (
       doc.unlock_type === "system" &&
       doc.$id !== PIONEER_ID &&
-      doc.tier !== "apex"
+      doc.tier !== "apex" &&
+      !isBountyMedal(doc.$id)
     ) {
       n += 1;
     }
@@ -155,8 +200,13 @@ async function countNonApexSystemCatalog(databases, catalogMap) {
  * Always recalculates profiles.vx_score from the sum of unlocked medal vx_value.
  */
 async function awardOne(databases, userId, medalId, opts = {}) {
-  const { skipPioneerCheck = false, catalogMap: catalogMapOpt } = opts;
+  const {
+    skipPioneerCheck = false,
+    catalogMap: catalogMapOpt,
+    awardKey: awardKeyOpt,
+  } = opts;
   const catalogMap = catalogMapOpt ?? (await loadCatalogMap(databases));
+  const awardKey = sanitizeAwardKey(awardKeyOpt, userId, medalId);
 
   const catalog = catalogMap.get(medalId) ?? (await loadCatalog(databases, medalId));
   if (!catalog) {
@@ -166,7 +216,7 @@ async function awardOne(databases, userId, medalId, opts = {}) {
   }
   if (!catalogMap.has(medalId)) catalogMap.set(medalId, catalog);
 
-  const existing = await findExisting(databases, userId, medalId);
+  const existing = await findExisting(databases, userId, medalId, awardKey);
   if (existing) {
     const profile = await loadProfile(databases, userId);
     // Heal stale vx_score even on idempotent re-award.
@@ -186,17 +236,58 @@ async function awardOne(databases, userId, medalId, opts = {}) {
   }
 
   const unlockedAt = new Date().toISOString();
-  const userMedal = await databases.createDocument(
-    DATABASE_ID,
-    COL_USER_MEDALS,
-    ID.unique(),
-    {
-      user_id: userId,
-      medal_id: medalId,
-      unlocked_at: unlockedAt,
-    },
-    [`read("user:${userId}")`],
-  );
+  const payload = {
+    user_id: userId,
+    medal_id: medalId,
+    unlocked_at: unlockedAt,
+    award_key: awardKey,
+  };
+
+  let userMedal;
+  try {
+    userMedal = await databases.createDocument(
+      DATABASE_ID,
+      COL_USER_MEDALS,
+      ID.unique(),
+      payload,
+      [`read("user:${userId}")`],
+    );
+  } catch (err) {
+    // Older Cloud without award_key — retry without it (bounty week re-awards need migrate).
+    const msg = String(err?.message || err);
+    if (/award_key|unknown attribute/i.test(msg)) {
+      delete payload.award_key;
+      userMedal = await databases.createDocument(
+        DATABASE_ID,
+        COL_USER_MEDALS,
+        ID.unique(),
+        payload,
+        [`read("user:${userId}")`],
+      );
+    } else if (/unique|already exists|conflict|duplicate/i.test(msg)) {
+      // Race or unique (user_id, medal_id) still present — treat as alreadyHad.
+      const raced = await findExisting(databases, userId, medalId, awardKey);
+      if (raced) {
+        const profile = await loadProfile(databases, userId);
+        const healed = await writeVxFromMedals(
+          databases,
+          profile,
+          userId,
+          catalogMap,
+        );
+        return {
+          awarded: false,
+          alreadyHad: true,
+          medal: catalog,
+          userMedal: raced,
+          profile: healed,
+        };
+      }
+      throw err;
+    } else {
+      throw err;
+    }
+  }
 
   const profile = await loadProfile(databases, userId);
   const updatedProfile = await writeVxFromMedals(
@@ -214,7 +305,7 @@ async function awardOne(databases, userId, medalId, opts = {}) {
     profile: updatedProfile,
   };
 
-  if (!skipPioneerCheck && medalId !== PIONEER_ID) {
+  if (!skipPioneerCheck && medalId !== PIONEER_ID && !isBountyMedal(medalId)) {
     const needed = await countNonApexSystemCatalog(databases, catalogMap);
     const have = await countSystemUnlocked(databases, userId);
     if (needed > 0 && have >= needed) {
@@ -248,12 +339,14 @@ export default async ({ req, res, log, error }) => {
     if (!medalId) {
       return json(res, 400, { error: "medalId is required" });
     }
+    const awardKeyRaw = body.awardKey || body.award_key || "";
+    const awardKey = sanitizeAwardKey(awardKeyRaw, userId, medalId);
 
     const databases = makeDb();
-    const result = await awardOne(databases, userId, medalId);
+    const result = await awardOne(databases, userId, medalId, { awardKey });
 
     log(
-      `awardMedal user=${userId} medal=${medalId} awarded=${result.awarded} pioneer=${Boolean(result.pioneer?.awarded)}`,
+      `awardMedal user=${userId} medal=${medalId} key=${awardKey} awarded=${result.awarded} pioneer=${Boolean(result.pioneer?.awarded)}`,
     );
 
     return json(res, 200, {
@@ -261,6 +354,7 @@ export default async ({ req, res, log, error }) => {
       awarded: result.awarded,
       alreadyHad: result.alreadyHad,
       medalId,
+      awardKey,
       medal: {
         id: result.medal.$id,
         title: result.medal.title,

@@ -15,15 +15,20 @@ import {
   isNetplayAllowlistedSystem,
   listFriends,
   playUiSfx,
+  readLocalUiSfxPack,
   respondToFriendRequest,
   sanitizeNetplayNick,
   searchGamesLibrary,
   sendSessionInvite,
   setAmbientPadDucked,
   setUiSfxMuted,
+  setUiSfxPack,
   setUiVolume,
   startAmbientPad,
   stopAmbientPad,
+  trackBountyConsoleLaunch,
+  trackBountyPlayMs,
+  trackBountySquad,
   updateGameSession,
   updateProfile,
   useGamepadNavigation,
@@ -42,6 +47,10 @@ import {
   medalIdsForPlayStats,
   recordPlaySession,
 } from "./lib/medalProgressLocal";
+import {
+  bumpLocalPlayStreak,
+  syncPlayStreakIfNeeded,
+} from "./lib/playStreakSync";
 import { joinGameSession } from "./lib/netplayJoin";
 import { notifyFriendshipAccepted } from "./lib/notifications";
 import { isFavorite } from "./lib/favorites";
@@ -275,11 +284,33 @@ export default function ConsoleShell({
       setUiSfxMuted(muted);
       setUiVolume(vol);
       setUiMutedState(muted);
+      const pack =
+        s && typeof (s as { uiSfxPack?: string }).uiSfxPack === "string"
+          ? (s as { uiSfxPack: string }).uiSfxPack
+          : readLocalUiSfxPack(session.user.$id);
+      setUiSfxPack(pack);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [session.user.$id]);
+
+  // Play streak: bump local on boot; ≤1 Appwrite write/day when cloud is stale.
+  useEffect(() => {
+    let cancelled = false;
+    const local = bumpLocalPlayStreak(session.user.$id);
+    const clients = getAppwrite();
+    if (!clients || !session.profile) return;
+    void syncPlayStreakIfNeeded(clients, session, local).then((next) => {
+      if (cancelled || !next) return;
+      onSessionChange({ user: session.user, profile: next });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Mount / user change only — avoid write loops from session patches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.user.$id]);
 
   // Ambient menu pad while in the shell; duck when a game is running.
   useEffect(() => {
@@ -947,6 +978,13 @@ export default function ConsoleShell({
         const stats = recordPlaySession(authUserId, elapsedSec);
         for (const id of medalIdsForPlayStats(stats)) {
           medalUnlockRef.current?.(id);
+        }
+        // Weekly Dedicated Player bounty — local playMs only.
+        if (elapsedSec > 0) {
+          trackBountyPlayMs(authUserId, elapsedSec * 1000);
+        }
+        if (playing.netplay) {
+          trackBountySquad(authUserId);
         }
       }
       if (clients && profile) {
@@ -1793,6 +1831,13 @@ export default function ConsoleShell({
         return;
       }
 
+      // Weekly bounty: Console Hopper + play streak bump on successful launch.
+      trackBountyConsoleLaunch(session.user.$id, game.consoleSystem);
+      bumpLocalPlayStreak(session.user.$id);
+      if (wantHost) {
+        trackBountySquad(session.user.$id);
+      }
+
       let sessionId: string | null = null;
       const clients = getAppwrite();
       const profile = session.profile;
@@ -2162,6 +2207,8 @@ export default function ConsoleShell({
               onOpenEmulatorSettings={() => openSettings("emulator")}
               raUsername={session.profile?.ra_username ?? null}
               busy={busy}
+              userId={session.user.$id}
+              onMedalUnlock={awardMedal}
             />
           ) : nav === "library" ? (
             <LibraryScreen

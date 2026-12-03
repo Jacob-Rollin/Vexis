@@ -18,6 +18,7 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import SiteChrome from "./SiteChrome";
+import WeeklyBountiesBanner from "./WeeklyBountiesBanner";
 
 type TierFilter = "all" | MedalTier;
 
@@ -59,6 +60,7 @@ export default function MedalsHubView() {
   const [tier, setTier] = useState<TierFilter>("all");
   const [query, setQuery] = useState("");
   const [remoteReady, setRemoteReady] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -71,6 +73,7 @@ export default function MedalsHubView() {
       try {
         const session = await getSession(clients).catch(() => null);
         const userId = session?.user?.$id ?? null;
+        if (!cancelled) setUserId(userId);
         const [board, progress, cats] = await Promise.all([
           listVxLeaderboard(clients, 20).catch(() => [] as Profile[]),
           userId
@@ -145,6 +148,8 @@ export default function MedalsHubView() {
             </Link>
           </div>
         </header>
+
+        <WeeklyBountiesBanner userId={userId} />
 
         <section className="hub-section" aria-labelledby="tier-heading">
           <h2 id="tier-heading">Tiers</h2>

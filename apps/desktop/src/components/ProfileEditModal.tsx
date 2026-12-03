@@ -1,12 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  AVATAR_FRAMES,
   MedalBadge,
+  PIONEER_MEDAL_ID,
   SYSTEM_MEDALS_SEED,
+  VexisAvatar,
+  avatarFrameUnlockLabel,
+  avatarFrameUnlocked,
+  normalizeAvatarFrame,
+  playUiSfx,
   updateProfile,
   type AuthSession,
+  type AvatarFrameId,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import { displayAvatarSrc } from "../lib/avatars";
+
+type LocalGame = {
+  id: string;
+  title: string;
+  coverArtUrl: string | null;
+  consoleSystem?: string;
+};
 
 type Props = {
   open: boolean;
@@ -14,12 +30,15 @@ type Props = {
   onClose: () => void;
   onSessionChange: (session: AuthSession) => void;
   onMedalUnlock?: (medalId: string) => void;
+  /** Local library for Signature Game picker. */
+  games?: LocalGame[];
 };
 
 const MAX_PINNED = 3;
 
 /**
- * Controller-friendly edit modal for bio + pinned Medals (MedalBadge glyphs).
+ * Controller-friendly edit modal: bio, pinned Medals, avatar frames,
+ * signature game. Locked frames stay focusable for unlock preview.
  */
 export default function ProfileEditModal({
   open,
@@ -27,6 +46,7 @@ export default function ProfileEditModal({
   onClose,
   onSessionChange,
   onMedalUnlock,
+  games = [],
 }: Props) {
   const profile = session.profile;
   const [displayName, setDisplayName] = useState(
@@ -35,6 +55,15 @@ export default function ProfileEditModal({
   const [bio, setBio] = useState(profile?.bio || "");
   const [pinned, setPinned] = useState<string[]>(
     profile?.pinned_medals?.slice(0, MAX_PINNED) ?? [],
+  );
+  const [frameId, setFrameId] = useState<AvatarFrameId>(
+    normalizeAvatarFrame(profile?.avatar_frame),
+  );
+  const [sigTitle, setSigTitle] = useState(
+    profile?.signature_game_title || "",
+  );
+  const [sigCover, setSigCover] = useState(
+    profile?.signature_game_cover || "",
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,11 +81,18 @@ export default function ProfileEditModal({
     }
   }, [session.user.$id]);
 
+  const syncLevel = profile?.sync_level ?? 1;
+  const hasApex = unlockedIds.has(PIONEER_MEDAL_ID);
+  const avatarSrc = displayAvatarSrc(profile?.avatar_url);
+
   useEffect(() => {
     if (!open || !profile) return;
     setDisplayName(profile.display_name || profile.username || "");
     setBio(profile.bio || "");
     setPinned(profile.pinned_medals?.slice(0, MAX_PINNED) ?? []);
+    setFrameId(normalizeAvatarFrame(profile.avatar_frame));
+    setSigTitle(profile.signature_game_title || "");
+    setSigCover(profile.signature_game_cover || "");
     setError(null);
   }, [open, profile]);
 
@@ -82,9 +118,33 @@ export default function ProfileEditModal({
     });
   }
 
+  function selectFrame(id: AvatarFrameId) {
+    const unlocked = avatarFrameUnlocked(id, syncLevel, {
+      hasApexMedal: hasApex,
+    });
+    setFrameId(id);
+    playUiSfx(unlocked ? "confirm" : "back");
+  }
+
+  function selectSignature(game: LocalGame | null) {
+    if (!game) {
+      setSigTitle("");
+      setSigCover("");
+      playUiSfx("back");
+      return;
+    }
+    setSigTitle(game.title);
+    setSigCover(game.coverArtUrl || "");
+    playUiSfx("confirm");
+  }
+
   async function handleSave() {
     const clients = getAppwrite();
     if (!clients || !profile) return;
+    const equippedUnlocked = avatarFrameUnlocked(frameId, syncLevel, {
+      hasApexMedal: hasApex,
+    });
+    const frameToSave = equippedUnlocked ? frameId : "default";
     setBusy(true);
     setError(null);
     try {
@@ -92,6 +152,9 @@ export default function ProfileEditModal({
         display_name: displayName.trim() || null,
         bio: bio.trim() || null,
         pinned_medals: pinned,
+        avatar_frame: frameToSave === "default" ? null : frameToSave,
+        signature_game_title: sigTitle.trim() || null,
+        signature_game_cover: sigCover.trim() || null,
       });
       onSessionChange({ user: session.user, profile: next });
       const customName =
@@ -100,13 +163,37 @@ export default function ProfileEditModal({
       if (customName || next.bio?.trim()) {
         onMedalUnlock?.("sys_profile_bio");
       }
+      playUiSfx("confirm");
       onClose();
     } catch (err) {
+      // Partial save if new attrs missing on Cloud.
+      try {
+        const next = await updateProfile(clients, profile.id, {
+          display_name: displayName.trim() || null,
+          bio: bio.trim() || null,
+          pinned_medals: pinned,
+        });
+        onSessionChange({
+          user: session.user,
+          profile: {
+            ...next,
+            avatar_frame: frameToSave === "default" ? null : frameToSave,
+            signature_game_title: sigTitle.trim() || null,
+            signature_game_cover: sigCover.trim() || null,
+          },
+        });
+        playUiSfx("confirm");
+        onClose();
+        return;
+      } catch {
+        /* fall through */
+      }
       setError(
         err && typeof err === "object" && "message" in err
           ? String((err as { message: string }).message)
           : "Could not save profile.",
       );
+      playUiSfx("back");
     } finally {
       setBusy(false);
     }
@@ -116,10 +203,12 @@ export default function ProfileEditModal({
     (m) => unlockedIds.has(m.id) || pinned.includes(m.id),
   );
 
+  const sigGames = games
+    .filter((g) => g.coverArtUrl)
+    .slice(0, 24);
+
   if (typeof document === "undefined") return null;
 
-  /* Portal above AccountScreen animate-fade-up so fixed overlay is not
-     trapped to the profile scroll box or clipped by shell overflow. */
   return createPortal(
     <div
       className="profile-edit-overlay"
@@ -178,6 +267,93 @@ export default function ProfileEditModal({
 
           <div className="mt-4">
             <p className="mb-2 font-mono text-xs uppercase tracking-[0.18em] text-console-muted">
+              Avatar frame
+            </p>
+            <div className="profile-edit-frame-preview">
+              <VexisAvatar
+                src={avatarSrc}
+                name={displayName || "Player"}
+                size={64}
+                frameId={frameId}
+              />
+            </div>
+            <ul className="profile-edit-frames">
+              {AVATAR_FRAMES.map((frame) => {
+                const unlocked = avatarFrameUnlocked(frame.id, syncLevel, {
+                  hasApexMedal: hasApex,
+                });
+                const active = frameId === frame.id;
+                return (
+                  <li key={frame.id}>
+                    <button
+                      type="button"
+                      className={`profile-edit-frame${active ? " is-active" : ""}${!unlocked ? " is-locked" : ""}`}
+                      data-console-focus={`profile-edit-frame-${frame.id}`}
+                      disabled={busy}
+                      onClick={() => selectFrame(frame.id)}
+                    >
+                      <span className="profile-edit-frame-label">
+                        {frame.label}
+                      </span>
+                      <span className="profile-edit-frame-meta">
+                        {unlocked
+                          ? active
+                            ? "Equipped"
+                            : "A · Equip"
+                          : avatarFrameUnlockLabel(frame)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div className="mt-4">
+            <p className="mb-2 font-mono text-xs uppercase tracking-[0.18em] text-console-muted">
+              Signature game
+            </p>
+            <button
+              type="button"
+              className={`profile-edit-sig-clear${!sigTitle ? " is-active" : ""}`}
+              data-console-focus="profile-edit-sig-none"
+              disabled={busy}
+              onClick={() => selectSignature(null)}
+            >
+              None
+            </button>
+            {sigGames.length === 0 ? (
+              <p className="mt-2 text-sm text-console-muted">
+                Add games with cover art to pin a signature backdrop.
+              </p>
+            ) : (
+              <ul className="profile-edit-sig-list">
+                {sigGames.map((g) => {
+                  const active = sigTitle === g.title;
+                  return (
+                    <li key={g.id}>
+                      <button
+                        type="button"
+                        className={`profile-edit-sig${active ? " is-active" : ""}`}
+                        data-console-focus={`profile-edit-sig-${g.id}`}
+                        disabled={busy}
+                        onClick={() => selectSignature(g)}
+                      >
+                        {g.coverArtUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={g.coverArtUrl} alt="" />
+                        ) : null}
+                        <span>{g.title}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <div className="mt-4">
+            <p className="mb-2 font-mono text-xs uppercase tracking-[0.18em] text-console-muted">
               Pinned Medals ({pinned.length}/{MAX_PINNED})
             </p>
             {pinCandidates.length === 0 ? (
@@ -194,7 +370,9 @@ export default function ProfileEditModal({
                         type="button"
                         className={`profile-edit-pin ${active ? "is-active" : ""}`}
                         data-console-focus={`profile-edit-pin-${medal.id}`}
-                        disabled={busy || (!active && pinned.length >= MAX_PINNED)}
+                        disabled={
+                          busy || (!active && pinned.length >= MAX_PINNED)
+                        }
                         onClick={() => togglePin(medal.id)}
                       >
                         <MedalBadge
@@ -226,7 +404,7 @@ export default function ProfileEditModal({
               onClick={onClose}
               disabled={busy}
             >
-              Cancel
+              B · Cancel
             </button>
             <button
               type="button"
@@ -235,7 +413,7 @@ export default function ProfileEditModal({
               onClick={() => void handleSave()}
               disabled={busy}
             >
-              Save
+              A · Save
             </button>
           </div>
         </div>
