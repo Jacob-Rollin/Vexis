@@ -11,7 +11,6 @@ import {
   displayConsoleSystem,
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
-import OnThisDayPill from "../components/OnThisDayPill";
 
 type LocalGame = {
   id: string;
@@ -46,15 +45,37 @@ type Props = {
   busy?: boolean;
 };
 
-/** Prefer RA Named_Titles / banner URLs; cover is last-resort wash. */
-function heroArtFor(game: LocalGame | null): string | null {
-  if (!game) return null;
-  return (
-    game.bannerArtUrl ||
-    game.bannerRemoteUrl ||
-    game.coverArtUrl ||
-    null
-  );
+type HeroPresentation = {
+  /** Sharp widescreen hero vs saturated cover wash. */
+  mode: "hero" | "cover-glow";
+  url: string | null;
+};
+
+/** Low-res RA / Libretro title screens — never stretch as a Steam-style hero. */
+function isLikelyTitleScreen(url: string): boolean {
+  return /retroachievements\.org|thumbnails\.libretro|libretro/i.test(url);
+}
+
+/**
+ * Prefer SteamGridDB / remote widescreen banner. Skip 240p RA title screens.
+ * Fallback: saturated cover ambient glow (no stretched box art as hero).
+ */
+function heroPresentationFor(game: LocalGame | null): HeroPresentation {
+  if (!game) return { mode: "hero", url: null };
+  const remote = game.bannerRemoteUrl?.trim() || null;
+  const local = game.bannerArtUrl?.trim() || null;
+  const cover = game.coverArtUrl?.trim() || null;
+
+  if (remote && !isLikelyTitleScreen(remote)) {
+    return { mode: "hero", url: remote };
+  }
+  if (local && !isLikelyTitleScreen(local)) {
+    return { mode: "hero", url: local };
+  }
+  if (cover) {
+    return { mode: "cover-glow", url: cover };
+  }
+  return { mode: "hero", url: null };
 }
 
 export default function HomeScreen({
@@ -88,9 +109,13 @@ export default function HomeScreen({
   const highlighted =
     visible.find((g) => g.id === focusedId) ?? continueGame;
 
-  const heroArt = heroArtFor(highlighted);
+  const presentation = heroPresentationFor(highlighted);
+  const heroArt = presentation.url;
+  const heroMode = presentation.mode;
   const [bgA, setBgA] = useState<string | null>(heroArt);
   const [bgB, setBgB] = useState<string | null>(null);
+  const [modeA, setModeA] = useState<"hero" | "cover-glow">(heroMode);
+  const [modeB, setModeB] = useState<"hero" | "cover-glow">(heroMode);
   const [showA, setShowA] = useState(true);
   const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
 
@@ -101,16 +126,18 @@ export default function HomeScreen({
       return;
     }
     if (showA) {
-      if (bgA === heroArt) return;
+      if (bgA === heroArt && modeA === heroMode) return;
       setBgB(heroArt);
+      setModeB(heroMode);
       setShowA(false);
     } else {
-      if (bgB === heroArt) return;
+      if (bgB === heroArt && modeB === heroMode) return;
       setBgA(heroArt);
+      setModeA(heroMode);
       setShowA(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- crossfade only on art URL
-  }, [heroArt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- crossfade only on art URL / mode
+  }, [heroArt, heroMode]);
 
   // Game-specific RA progress for focused/continue hero — never OS medal totals.
   useEffect(() => {
@@ -163,18 +190,17 @@ export default function HomeScreen({
     <div className="home-console animate-fade-up">
       <div className="home-console-bg" aria-hidden>
         <div
-          className={`home-console-art ${showA ? "is-active" : ""}`}
+          className={`home-console-art${modeA === "cover-glow" ? " home-console-art--cover-glow" : ""} ${showA ? "is-active" : ""}`}
           style={bgA ? { backgroundImage: `url(${bgA})` } : undefined}
         />
         <div
-          className={`home-console-art ${!showA ? "is-active" : ""}`}
+          className={`home-console-art${modeB === "cover-glow" ? " home-console-art--cover-glow" : ""} ${!showA ? "is-active" : ""}`}
           style={bgB ? { backgroundImage: `url(${bgB})` } : undefined}
         />
       </div>
       <div className="home-console-scrim" aria-hidden />
 
       <div className="home-console-content">
-        <OnThisDayPill />
         {visible.length === 0 ? (
           <EmptyLibrary
             onAddFolder={onAddFolder}

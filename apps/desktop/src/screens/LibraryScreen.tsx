@@ -398,7 +398,7 @@ export default function LibraryScreen({
           </p>
         </div>
 
-        <div className="library-grid-scroll">
+        <div className="library-grid-scroll" data-console-scroll-y>
           {filtered.length === 0 ? (
             <div className="console-empty">
               <p className="font-display text-lg">

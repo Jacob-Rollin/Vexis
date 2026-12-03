@@ -9,7 +9,7 @@ export type MedalToastProps = {
   vxScore?: number;
   syncLevel?: number;
   onDismiss: () => void;
-  /** Auto-dismiss ms (default 4200). */
+  /** Auto-dismiss ms (default 10000 — live notification dwell). */
   durationMs?: number;
   /** Prefer muted chime when true. */
   muted?: boolean;
@@ -52,7 +52,7 @@ export function MedalToast({
   vxScore,
   syncLevel,
   onDismiss,
-  durationMs = 4200,
+  durationMs = 10000,
   muted,
   kicker = "Recently Earned",
 }: MedalToastProps) {
@@ -112,7 +112,8 @@ export function MedalToast({
       </div>
       <button
         type="button"
-        className="medal-toast-dismiss"
+        className="medal-toast-dismiss console-focusable"
+        data-console-focus="medal-toast-dismiss"
         onClick={onDismiss}
         aria-label="Dismiss"
       >

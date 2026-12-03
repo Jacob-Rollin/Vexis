@@ -21,6 +21,84 @@ import {
 } from "../lib/quickChat";
 import ControllersPanel from "../components/ControllersPanel";
 
+function RaLinkStatusCard({
+  raUsername,
+  onOpenProfile,
+}: {
+  raUsername: string | null;
+  onOpenProfile: () => void;
+}) {
+  const [label, setLabel] = useState("Checking RetroAchievements…");
+  const [ready, setReady] = useState(false);
+  const [linked, setLinked] = useState(Boolean(raUsername?.trim()));
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const cloudUser = raUsername?.trim() || null;
+      setLinked(Boolean(cloudUser));
+      let status = await window.retroConsole?.ra?.getStatus?.();
+      if (cloudUser && status && !status.hasToken) {
+        status =
+          (await window.retroConsole?.ra?.importFromRetroArch?.(cloudUser)) ??
+          status;
+      }
+      if (cancelled) return;
+      if (!cloudUser) {
+        setReady(false);
+        setLabel("Not linked — add your RA username on Profile.");
+        return;
+      }
+      if (!status) {
+        setReady(false);
+        setLabel(
+          "Username linked — open Profile to enable RetroArch hardcore unlocks.",
+        );
+        return;
+      }
+      setReady(status.readyForInGame);
+      setLabel(status.statusLabel);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [raUsername]);
+
+  return (
+    <div className="settings-ra-status mt-4" aria-label="RetroAchievements status">
+      <p className="font-mono text-xs uppercase tracking-[0.18em] text-console-muted">
+        RetroAchievements
+      </p>
+      <p className="mt-1 text-sm">
+        {linked ? (
+          <>
+            Linked as{" "}
+            <span className="text-console-brand-bright">{raUsername}</span>
+            {ready ? (
+              <span className="account-ra-pill is-ready">Hardcore ready</span>
+            ) : (
+              <span className="account-ra-pill is-warn">Incomplete</span>
+            )}
+          </>
+        ) : (
+          "Not linked"
+        )}
+      </p>
+      <p className="mt-1 text-xs text-console-muted">{label}</p>
+      {!ready ? (
+        <button
+          type="button"
+          className="console-ghost-btn mt-2"
+          data-console-focus="settings-ra-complete"
+          onClick={onOpenProfile}
+        >
+          {linked ? "Complete RA link on Profile" : "Link on Profile"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 type DesktopSettings = {
   fullscreenOnLaunch: boolean;
   zoomFactor: number;
@@ -288,6 +366,13 @@ export default function SettingsScreen({
                     <p className="mt-1 text-xs text-console-dim">{session.user.email}</p>
                   </div>
                 </div>
+                <RaLinkStatusCard
+                  raUsername={session.profile?.ra_username ?? null}
+                  onOpenProfile={() => {
+                    onOpenProfile();
+                    onClose();
+                  }}
+                />
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button
                     type="button"

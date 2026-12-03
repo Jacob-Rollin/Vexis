@@ -14,6 +14,10 @@ import {
   GUIDE_EXIT,
   buildSeamlessSessionCfgBody,
 } from "./seamless-session-cfg";
+import {
+  loadRaCredentialsForSession,
+  tryImportCheevosFromRetroArch,
+} from "./ra-credentials";
 import { getVexisUserId } from "./session-user";
 import { ensureUserSaveRoots } from "./user-save-paths-fs";
 
@@ -93,11 +97,25 @@ export function writeSeamlessAppendConfig(
     }
   }
 
+  // Prefer stored Vexis token; silently import from RetroArch.cfg when missing.
+  let cheevos = loadRaCredentialsForSession();
+  if (!cheevos) {
+    tryImportCheevosFromRetroArch();
+    cheevos = loadRaCredentialsForSession();
+  }
+
   const body = buildSeamlessSessionCfgBody({
     extra: extra || undefined,
     platform: process.platform,
     savefileDirectory: roots.saves,
     savestateDirectory: roots.states,
+    cheevos: cheevos
+      ? {
+          username: cheevos.username,
+          token: cheevos.token,
+          hardcoreEnabled: cheevos.hardcoreEnabled,
+        }
+      : null,
   });
   fs.writeFileSync(file, body, "utf8");
   return {

@@ -191,6 +191,8 @@ type ShellApi = {
   onJoinSession?: (
     cb: (payload: { sessionId: string }) => void,
   ) => () => void;
+  /** Soft Guide reclaim — re-wake Chromium Gamepad without a mouse click. */
+  onFocusRestored?: (cb: () => void) => () => void;
 };
 
 type GuideApi = {
@@ -240,6 +242,33 @@ type OverlayApi = {
 type SessionApi = {
   /** Push signed-in Appwrite user id for per-user RetroArch save/state dirs. */
   setVexisUser?: (userId: string | null) => Promise<boolean>;
+};
+
+type RaCredentialStatus = {
+  username: string | null;
+  hasToken: boolean;
+  hardcoreEnabled: boolean;
+  source: "none" | "vexis" | "retroarch-cfg";
+  statusLabel: string;
+  readyForInGame: boolean;
+};
+
+type RaApi = {
+  getStatus?: () => Promise<RaCredentialStatus>;
+  link?: (input: {
+    username: string;
+    password?: string | null;
+    token?: string | null;
+    hardcoreEnabled?: boolean;
+  }) => Promise<{
+    ok: boolean;
+    status: RaCredentialStatus;
+    message: string;
+  }>;
+  unlink?: () => Promise<RaCredentialStatus>;
+  importFromRetroArch?: (
+    preferUsername?: string | null,
+  ) => Promise<RaCredentialStatus>;
 };
 
 type StoreDownloadKind =
@@ -390,6 +419,7 @@ declare global {
       shell?: ShellApi;
       overlay?: OverlayApi;
       session?: SessionApi;
+      ra?: RaApi;
       guide?: GuideApi;
       cores?: CoresApi;
       store?: StoreApi;

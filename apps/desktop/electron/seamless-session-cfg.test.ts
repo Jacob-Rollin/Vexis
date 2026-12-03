@@ -101,6 +101,26 @@ describe("seamless session appendconfig", () => {
     assert.ok(audioIdx >= 0);
     assert.ok(extraIdx > audioIdx);
   });
+
+  it("injects cheevos_* when credentials are provided", () => {
+    const body = buildSeamlessSessionCfgBody({
+      cheevos: {
+        username: "Billy",
+        token: 'tok"en',
+        hardcoreEnabled: true,
+      },
+    });
+    assert.match(body, /cheevos_enable = "true"/);
+    assert.match(body, /cheevos_username = "Billy"/);
+    assert.match(body, /cheevos_token = "tok\\"en"/);
+    assert.match(body, /cheevos_hardcore_mode_enable = "true"/);
+  });
+
+  it("omits cheevos_* when credentials are absent", () => {
+    const body = buildSeamlessSessionCfgBody();
+    assert.doesNotMatch(body, /cheevos_enable/);
+    assert.doesNotMatch(body, /cheevos_token/);
+  });
 });
 
 describe("stripExclusiveFullscreenFlags", () => {

@@ -39,6 +39,14 @@ export default function AvatarPickerModal({
   const [targets, setTargets] = useState<GamepadFocusTarget[]>([]);
   const [oskOpen, setOskOpen] = useState(false);
   const updateBlocksPad = useUpdatePromptBlocksPad();
+  /**
+   * Ignore residual A/B from the Profile “Change Avatar” press that opened us —
+   * otherwise A re-clicks the already-selected tile and auto-closes, or B
+   * dismisses before the user can browse.
+   */
+  const confirmArmedRef = useRef(false);
+  const backArmedRef = useRef(false);
+  const ignoreOverlayCloseUntilRef = useRef(0);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -71,6 +79,22 @@ export default function AvatarPickerModal({
     return () => mo.disconnect();
   }, [open]);
 
+  useEffect(() => {
+    if (!open) {
+      confirmArmedRef.current = false;
+      backArmedRef.current = false;
+      return;
+    }
+    confirmArmedRef.current = false;
+    backArmedRef.current = false;
+    ignoreOverlayCloseUntilRef.current = Date.now() + 400;
+    const t = window.setTimeout(() => {
+      confirmArmedRef.current = true;
+      backArmedRef.current = true;
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [open]);
+
   const preferredFocus =
     selectedId != null
       ? `avatar-${selectedId}`
@@ -81,9 +105,15 @@ export default function AvatarPickerModal({
     enabled: open && targets.length > 0 && !updateBlocksPad && !oskOpen,
     mode: "spatial",
     wrap: true,
-    focusResetKey: open ? `avatar-picker:${selectedId ?? "none"}` : null,
+    // Stable key — do not remount pad when selection updates mid-browse.
+    focusResetKey: open ? "avatar-picker" : null,
     initialFocusId: preferredFocus,
+    onConfirm: () => {
+      if (!confirmArmedRef.current) return false;
+    },
     onBack: () => {
+      if (!backArmedRef.current) return false;
+      playUiSfx("modalClose");
       onClose();
       return false;
     },
@@ -94,6 +124,7 @@ export default function AvatarPickerModal({
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
+        if (!backArmedRef.current) return;
         onClose();
       }
     }
@@ -120,6 +151,7 @@ export default function AvatarPickerModal({
       role="presentation"
       data-avatar-picker="true"
       onClick={() => {
+        if (Date.now() < ignoreOverlayCloseUntilRef.current) return;
         playUiSfx("modalClose");
         onClose();
       }}

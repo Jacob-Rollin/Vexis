@@ -22,6 +22,12 @@ export const GUIDE_EXIT = {
   networkCmdPort: 55355,
 } as const;
 
+export type SeamlessCheevosCreds = {
+  username: string;
+  token: string;
+  hardcoreEnabled?: boolean;
+};
+
 export type SeamlessSessionCfgParts = {
   /** Extra body (netplay / N64 preset) appended after the base session keys. */
   extra?: string;
@@ -40,6 +46,11 @@ export type SeamlessSessionCfgParts = {
    * Guide Save/Load isolation per Vexis user.
    */
   savestateDirectory?: string | null;
+  /**
+   * When set, inject cheevos_* so RetroArch hardcore unlocks fire in-core
+   * without the user editing retroarch.cfg by hand.
+   */
+  cheevos?: SeamlessCheevosCreds | null;
 };
 
 /**
@@ -151,6 +162,20 @@ savestate_auto_index = "false"
     if (stateDir) {
       body += `savestate_directory = "${esc(stateDir)}"\n`;
     }
+  }
+
+  if (parts?.cheevos?.username && parts.cheevos.token) {
+    const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    const hardcore = parts.cheevos.hardcoreEnabled !== false ? "true" : "false";
+    body += `
+# RetroAchievements — injected by Vexis from linked credentials (session only).
+cheevos_enable = "true"
+cheevos_username = "${esc(parts.cheevos.username)}"
+cheevos_token = "${esc(parts.cheevos.token)}"
+cheevos_hardcore_mode_enable = "${hardcore}"
+cheevos_start_active = "true"
+cheevos_richpresence_enable = "true"
+`;
   }
 
   if (parts?.extra) {

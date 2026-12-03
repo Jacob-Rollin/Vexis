@@ -1,7 +1,8 @@
 /**
  * Shared RetroAchievements user-progress Worker contract.
  * Clients call GET /api/ra-progress — never hold RA platform keys.
- * Progress is display-only; never merge into medals_catalog.
+ * Display on Game Details / Home / Library; hardcore unlocks are also synced
+ * into medals via `syncRaHardcoreUnlocks` → awardMedal (Function path only).
  */
 
 export type RaProgressRequest = {

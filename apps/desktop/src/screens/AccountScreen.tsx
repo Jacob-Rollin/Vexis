@@ -128,6 +128,32 @@ export default function AccountScreen({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [raDraft, setRaDraft] = useState(profile?.ra_username ?? "");
+  const [raPassword, setRaPassword] = useState("");
+  const [raStatusLabel, setRaStatusLabel] = useState<string | null>(null);
+  const [raReadyForInGame, setRaReadyForInGame] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const status = await window.retroConsole?.ra?.getStatus?.();
+      if (cancelled || !status) return;
+      setRaStatusLabel(status.statusLabel);
+      setRaReadyForInGame(status.readyForInGame);
+      // Silent: import cheevos from RetroArch.cfg when cloud username exists.
+      if (profile?.ra_username && !status.hasToken) {
+        const imported = await window.retroConsole?.ra?.importFromRetroArch?.(
+          profile.ra_username,
+        );
+        if (!cancelled && imported) {
+          setRaStatusLabel(imported.statusLabel);
+          setRaReadyForInGame(imported.readyForInGame);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.ra_username]);
 
   const display =
     localProfile?.display_name ||
@@ -288,6 +314,21 @@ export default function AccountScreen({
     setError(null);
     setNotice(null);
     try {
+      // Local token first (password never leaves the machine after login).
+      const local = await window.retroConsole?.ra?.link?.({
+        username: nextName,
+        password: raPassword.trim() || null,
+      });
+      if (local && !local.ok) {
+        setError(local.message);
+        setBusy(false);
+        return;
+      }
+      if (local) {
+        setRaStatusLabel(local.status.statusLabel);
+        setRaReadyForInGame(local.status.readyForInGame);
+      }
+
       const next = await updateProfile(clients, localProfile.id, {
         ra_username: nextName,
       });
@@ -298,9 +339,47 @@ export default function AccountScreen({
       };
       setLocalProfile(linked);
       setRaDraft(linked.ra_username ?? nextName);
+      setRaPassword("");
       onSessionChange({ user, profile: linked });
-      setNotice(`Linked RetroAchievements as ${linked.ra_username}.`);
+      setNotice(
+        local?.message ||
+          `Linked RetroAchievements as ${linked.ra_username}.`,
+      );
       rememberUnlock("sys_ra_linked");
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function completeRaToken() {
+    const name =
+      (localProfile?.ra_username || raDraft).trim().slice(0, 64) || "";
+    if (!name) {
+      setError("Link an RA username first.");
+      return;
+    }
+    if (!raPassword.trim()) {
+      setError("Enter your RA password (or paste a login token).");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const local = await window.retroConsole?.ra?.link?.({
+        username: name,
+        password: raPassword.trim(),
+      });
+      if (!local?.ok) {
+        setError(local?.message || "Could not store RA credentials.");
+        return;
+      }
+      setRaPassword("");
+      setRaStatusLabel(local.status.statusLabel);
+      setRaReadyForInGame(local.status.readyForInGame);
+      setNotice(local.message);
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -315,11 +394,15 @@ export default function AccountScreen({
     setError(null);
     setNotice(null);
     try {
+      await window.retroConsole?.ra?.unlink?.();
       const next = await updateProfile(clients, localProfile.id, {
         ra_username: null,
       });
       setLocalProfile(next);
       setRaDraft("");
+      setRaPassword("");
+      setRaReadyForInGame(false);
+      setRaStatusLabel("Not linked — add your RA username on Profile.");
       onSessionChange({ user, profile: next });
       setNotice("RetroAchievements unlinked.");
     } catch (err) {
@@ -575,22 +658,62 @@ export default function AccountScreen({
               RetroAchievements
             </h2>
             {localProfile?.ra_username ? (
-              <div className="account-ra-linked-row">
-                <p className="account-ra-linked-name">
-                  Linked as{" "}
-                  <span className="text-console-brand-bright">
-                    {localProfile.ra_username}
-                  </span>
-                </p>
-                <button
-                  type="button"
-                  className="console-ghost-btn"
-                  data-console-focus="account-ra-unlink"
-                  disabled={busy || !localProfile}
-                  onClick={() => void unlinkRa()}
-                >
-                  Unlink
-                </button>
+              <div className="account-ra-linked-stack">
+                <div className="account-ra-linked-row">
+                  <p className="account-ra-linked-name">
+                    Linked as{" "}
+                    <span className="text-console-brand-bright">
+                      {localProfile.ra_username}
+                    </span>
+                    {raReadyForInGame ? (
+                      <span className="account-ra-pill is-ready">Hardcore ready</span>
+                    ) : (
+                      <span className="account-ra-pill is-warn">Needs password</span>
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    className="console-ghost-btn"
+                    data-console-focus="account-ra-unlink"
+                    disabled={busy || !localProfile}
+                    onClick={() => void unlinkRa()}
+                  >
+                    Unlink
+                  </button>
+                </div>
+                {raStatusLabel ? (
+                  <p className="account-ra-status text-xs text-console-muted">
+                    {raStatusLabel}
+                  </p>
+                ) : null}
+                {!raReadyForInGame ? (
+                  <div className="account-ra-link-form mt-2">
+                    <label className="console-field account-ra-field">
+                      <span className="mb-1 block text-xs text-console-muted">
+                        RA password (once — enables in-game hardcore)
+                      </span>
+                      <input
+                        type="password"
+                        value={raPassword}
+                        onChange={(e) => setRaPassword(e.target.value)}
+                        disabled={busy || !localProfile}
+                        placeholder="RA password"
+                        autoComplete="off"
+                        data-console-focus="account-ra-password"
+                        data-osk="account-ra-password"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="console-cta"
+                      data-console-focus="account-ra-complete"
+                      disabled={busy || !localProfile || !raPassword.trim()}
+                      onClick={() => void completeRaToken()}
+                    >
+                      Enable in-game
+                    </button>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <div className="account-ra-link-form">
@@ -608,6 +731,21 @@ export default function AccountScreen({
                     spellCheck={false}
                     data-console-focus="account-ra-username"
                     data-osk="account-ra-username"
+                  />
+                </label>
+                <label className="console-field account-ra-field">
+                  <span className="mb-1 block text-xs text-console-muted">
+                    RA password (optional now — needed for hardcore in RetroArch)
+                  </span>
+                  <input
+                    type="password"
+                    value={raPassword}
+                    onChange={(e) => setRaPassword(e.target.value)}
+                    disabled={busy || !localProfile}
+                    placeholder="RA password"
+                    autoComplete="off"
+                    data-console-focus="account-ra-password"
+                    data-osk="account-ra-password"
                   />
                 </label>
                 <button

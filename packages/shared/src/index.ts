@@ -136,6 +136,8 @@ export type { SupabaseEnv } from "./supabase/client";
 export {
   useGamepadNavigation,
   scrollFocusIntoNearestPort,
+  resolveVerticalScrollPort,
+  isVerticallyScrollablePort,
   isGamepadConnected,
   isLiveGamepad,
   resolveGamepadSlot,
@@ -450,6 +452,16 @@ export type {
   RaProgressRequest,
   RaProgressResponse,
 } from "./roms/raProgress";
+export {
+  raAwardKeyForAchievement,
+  raMedalIdForAchievement,
+  syncRaHardcoreUnlocks,
+} from "./roms/raUnlockSync";
+export type {
+  RaUnlockSyncResult,
+  RaUnlockSyncTarget,
+} from "./roms/raUnlockSync";
+export type { RaTrophyAwardPayload } from "./medals/api";
 export {
   dedupeBinWhenCueExists,
   displayConsoleSystem,

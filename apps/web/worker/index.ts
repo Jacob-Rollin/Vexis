@@ -493,7 +493,7 @@ async function fetchSteamGridDb(
         { headers },
       ),
       fetch(
-        `https://www.steamgriddb.com/api/v2/heroes/game/${gameId}?types=static&limit=1`,
+        `https://www.steamgriddb.com/api/v2/heroes/game/${gameId}?types=static&dimensions=1920x620&limit=1`,
         { headers },
       ),
     ]);

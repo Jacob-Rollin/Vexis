@@ -8,6 +8,7 @@ import {
   MedalToast,
   isNightOwlLocalHour,
   medalById,
+  syncRaHardcoreUnlocks,
   useMedalUnlock,
   type AuthSession,
 } from "@retro-gaming/shared";
@@ -43,8 +44,15 @@ type Props = {
    * awardKey write, when unlock would skip the FIFO toast as alreadyHad.
    */
   celebrateRef?: MutableRefObject<((medalId: string) => void) | null>;
-  /** Local library snapshot for depth / systems medals. */
-  libraryGames?: Array<{ consoleSystem?: string | null; customCoverOverride?: boolean }>;
+  /** Local library snapshot for depth / systems medals + RA sync. */
+  libraryGames?: Array<{
+    id?: string;
+    remoteGameId?: string | null;
+    consoleSystem?: string | null;
+    customCoverOverride?: boolean;
+    raGameId?: number | null;
+    title?: string | null;
+  }>;
   friendsCount?: number;
 };
 
@@ -189,6 +197,73 @@ export default function MedalRuntime({
     if (session.profile?.ra_username?.trim()) unlock("sys_ra_linked");
   }, [session.profile?.ra_username, unlock]);
 
+  // Periodic hardcore RA → medal sync (Worker progress + awardMedal Function).
+  const celebrateFn = medals.celebrate;
+  const raGameKey = libraryGames
+    .map((g) => g.raGameId)
+    .filter((id): id is number => typeof id === "number" && id > 0)
+    .slice(0, 12)
+    .join(",");
+  useEffect(() => {
+    const raUser = session.profile?.ra_username?.trim();
+    if (!clients || !raUser || !raGameKey) return;
+    const targets = libraryGames
+      .filter(
+        (g) =>
+          typeof g.raGameId === "number" &&
+          Number.isFinite(g.raGameId) &&
+          (g.raGameId as number) > 0,
+      )
+      .slice(0, 12)
+      .map((g) => ({
+        raGameId: g.raGameId as number,
+        gameId: g.remoteGameId ?? g.id ?? null,
+        title: g.title ?? null,
+      }));
+
+    let cancelled = false;
+    async function run() {
+      const sync = await syncRaHardcoreUnlocks(clients!, {
+        username: raUser!,
+        targets,
+        limit: 16,
+      }).catch(() => null);
+      if (cancelled || !sync) return;
+      for (const award of sync.awards) {
+        if (award.awarded && award.medalId) {
+          celebrateFn(award.medalId, {
+            vx_score: award.vx_score,
+            sync_level: award.sync_level,
+          });
+          notifyMedal(userId, award.medalId);
+          persistUnlocked(userId, award.medalId);
+        }
+      }
+      if (
+        sync.awarded > 0 &&
+        typeof sync.lastVx === "number" &&
+        onProgress
+      ) {
+        onProgress(sync.lastVx, sync.lastSync ?? 1);
+      }
+    }
+    void run();
+    const timer = window.setInterval(() => void run(), 15 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+    // libraryGames identity changes often — key off raGameKey instead.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional
+  }, [
+    clients,
+    session.profile?.ra_username,
+    raGameKey,
+    celebrateFn,
+    userId,
+    onProgress,
+  ]);
+
   // Library depth + systems
   useEffect(() => {
     for (const id of medalIdsForLibrary(libraryGames)) unlock(id);
@@ -302,6 +377,7 @@ export default function MedalRuntime({
             vxScore={medals.currentToast.vx_score}
             syncLevel={medals.currentToast.sync_level}
             onDismiss={medals.dismissToast}
+            durationMs={10000}
           />
         </div>
       ) : null}

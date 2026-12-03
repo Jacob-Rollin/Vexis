@@ -15,8 +15,27 @@ const DATABASE_ID = process.env.APPWRITE_DATABASE_ID || "vexis";
 const COL_CATALOG = "medals_catalog";
 const COL_USER_MEDALS = "user_medals";
 const COL_PROFILES = "profiles";
+const COL_TROPHIES = "user_trophies";
 const PIONEER_ID = "sys_vexis_pioneer";
 const CATALOG_CACHE_TTL_MS = 30 * 60 * 1000;
+
+/** Dynamic RA achievement medals: medalId = `ra-{achievementId}`. */
+function isRaMedal(medalId) {
+  return /^ra-\d+$/.test(String(medalId || ""));
+}
+
+function raAchievementIdFromMedal(medalId) {
+  const m = String(medalId || "").match(/^ra-(\d+)$/);
+  return m ? Number(m[1]) : null;
+}
+
+function tierForRaPoints(points) {
+  const n = Number(points) || 0;
+  if (n >= 50) return "elite";
+  if (n >= 25) return "enhanced";
+  if (n >= 10) return "standard";
+  return "standard";
+}
 
 /** @type {{ at: number, map: Map<string, any>, nonApexSystemCount: number } | null} */
 let catalogWarm = null;
@@ -279,12 +298,98 @@ async function countNonApexSystemCatalog(databases, catalogMap) {
  * Award one medal. Returns { awarded, alreadyHad, medal, userMedal, profile, pioneer? }
  * Always recalculates profiles.vx_score from the sum of unlocked medal vx_value.
  */
+/**
+ * Ensure a medals_catalog row exists for an RA achievement (upsert by $id).
+ * vx_value mirrors RA points so Game Details “+N VX” becomes real VX.
+ */
+async function ensureRaCatalog(databases, medalId, raTrophy, catalogMap) {
+  let catalog = catalogMap.get(medalId) ?? (await loadCatalog(databases, medalId));
+  if (catalog) {
+    catalogMap.set(medalId, catalog);
+    return catalog;
+  }
+  const points = Math.max(0, Math.floor(Number(raTrophy?.points ?? 0) || 0));
+  const title = String(raTrophy?.title || `RA Achievement ${medalId}`).slice(
+    0,
+    128,
+  );
+  const description = String(raTrophy?.description || "RetroAchievements unlock")
+    .slice(0, 512);
+  const payload = {
+    unlock_type: "game",
+    title,
+    description,
+    tier: tierForRaPoints(points),
+    vx_value: points,
+    icon_name: "ra",
+    is_secret: Boolean(raTrophy?.isSecret),
+  };
+  if (raTrophy?.gameId) {
+    payload.game_id = String(raTrophy.gameId).slice(0, 36);
+  }
+  try {
+    catalog = await databases.createDocument(
+      DATABASE_ID,
+      COL_CATALOG,
+      medalId,
+      payload,
+    );
+  } catch (err) {
+    // Race / already exists — re-read.
+    catalog = await loadCatalog(databases, medalId);
+    if (!catalog) throw err;
+  }
+  catalogMap.set(medalId, catalog);
+  return catalog;
+}
+
+async function writeUserTrophy(databases, userId, medalId, raTrophy) {
+  const achId = raAchievementIdFromMedal(medalId);
+  if (achId == null || !raTrophy) return;
+  try {
+    // Idempotent-ish: look for existing trophy for this achievement.
+    const existing = await databases.listDocuments(DATABASE_ID, COL_TROPHIES, [
+      Query.equal("user_id", userId),
+      Query.equal("ra_achievement_id", achId),
+      Query.limit(1),
+    ]);
+    if (existing.documents[0]) return existing.documents[0];
+  } catch {
+    // Collection / attrs may be missing on older Cloud — skip quietly.
+    return null;
+  }
+  try {
+    return await databases.createDocument(
+      DATABASE_ID,
+      COL_TROPHIES,
+      ID.unique(),
+      {
+        user_id: userId,
+        game_id: raTrophy.gameId ? String(raTrophy.gameId).slice(0, 36) : null,
+        ra_achievement_id: achId,
+        title: String(raTrophy.title || medalId).slice(0, 256),
+        description: String(raTrophy.description || "").slice(0, 1024),
+        badge_url: raTrophy.badgeUrl
+          ? String(raTrophy.badgeUrl).slice(0, 2048)
+          : null,
+        points: Math.max(0, Math.floor(Number(raTrophy.points ?? 0) || 0)),
+        unlocked_at: new Date().toISOString(),
+        is_hardcore: raTrophy.hardcore !== false,
+      },
+      [`read("user:${userId}")`],
+    );
+  } catch {
+    return null;
+  }
+}
+
 async function awardOne(databases, userId, medalId, opts = {}) {
   const {
     skipPioneerCheck = false,
     catalogMap: catalogMapOpt,
     awardKey: awardKeyOpt,
     ownedDocs: ownedDocsOpt,
+    raTrophy = null,
   } = opts;
 
   const catalogMap = catalogMapOpt ?? new Map();
@@ -301,6 +406,9 @@ async function awardOne(databases, userId, medalId, opts = {}) {
   if (!catalog) {
     catalog = await loadCatalog(databases, medalId);
     if (catalog) catalogMap.set(medalId, catalog);
+  }
+  if (!catalog && isRaMedal(medalId) && raTrophy) {
+    catalog = await ensureRaCatalog(databases, medalId, raTrophy, catalogMap);
   }
   if (!catalog) {
     const err = new Error(`Unknown medal: ${medalId}`);
@@ -386,6 +494,10 @@ async function awardOne(databases, userId, medalId, opts = {}) {
     }
   }
 
+  if (isRaMedal(medalId) && raTrophy) {
+    await writeUserTrophy(databases, userId, medalId, raTrophy);
+  }
+
   const ownedAfter = [...ownedDocs, userMedal];
   const profile = await loadProfile(databases, userId);
   const updatedProfile = await writeVxFromMedals(
@@ -404,7 +516,13 @@ async function awardOne(databases, userId, medalId, opts = {}) {
     profile: updatedProfile,
   };
 
-  if (!skipPioneerCheck && medalId !== PIONEER_ID && !isBountyMedal(medalId)) {
+  // RA cheevos are game trophies — never count toward Vexis Pioneer.
+  if (
+    !skipPioneerCheck &&
+    medalId !== PIONEER_ID &&
+    !isBountyMedal(medalId) &&
+    !isRaMedal(medalId)
+  ) {
     const needed = await countNonApexSystemCatalog(databases, catalogMap);
     const have = countSystemUnlocked(ownedAfter);
     if (needed > 0 && have >= needed) {
@@ -456,9 +574,31 @@ export default async ({ req, res, log, error }) => {
     }
     const awardKeyRaw = body.awardKey || body.award_key || "";
     const awardKey = sanitizeAwardKey(awardKeyRaw, userId, medalId);
+    const raTrophyRaw = body.raTrophy || body.ra_trophy || null;
+    const raTrophy =
+      raTrophyRaw && typeof raTrophyRaw === "object"
+        ? {
+            title: raTrophyRaw.title,
+            description: raTrophyRaw.description,
+            points: raTrophyRaw.points,
+            badgeUrl: raTrophyRaw.badgeUrl || raTrophyRaw.badge_url,
+            hardcore: raTrophyRaw.hardcore !== false,
+            gameId: raTrophyRaw.gameId || raTrophyRaw.game_id || null,
+            isSecret: Boolean(raTrophyRaw.isSecret || raTrophyRaw.is_secret),
+          }
+        : null;
+
+    if (isRaMedal(medalId) && !raTrophy) {
+      return json(res, 400, {
+        error: "raTrophy payload is required for RA achievement medals",
+      });
+    }
 
     const databases = makeDb();
-    const result = await awardOne(databases, userId, medalId, { awardKey });
+    const result = await awardOne(databases, userId, medalId, {
+      awardKey,
+      raTrophy,
+    });
 
     log(
       `awardMedal user=${userId} medal=${medalId} key=${awardKey} awarded=${result.awarded} pioneer=${Boolean(result.pioneer?.awarded)}`,

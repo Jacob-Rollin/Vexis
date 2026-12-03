@@ -17,11 +17,45 @@ import { markPadDrivingUi } from "./padCursor";
 export { isLiveGamepad, resolveGamepadSlot } from "./gamepadSlot";
 export { markPadDrivingUi, PAD_ACTIVE_CLASS } from "./padCursor";
 
+/** overflow-y is a scrolling mode (not hidden/visible). */
+function isScrollYContainer(node: HTMLElement): boolean {
+  const style = window.getComputedStyle(node);
+  const oy = style.overflowY;
+  return oy === "auto" || oy === "scroll" || oy === "overlay";
+}
+
+/** True when a node can scroll vertically right now (content overflows). */
+export function isVerticallyScrollablePort(node: HTMLElement): boolean {
+  return isScrollYContainer(node) && node.scrollHeight > node.clientHeight + 4;
+}
+
+/**
+ * Nearest ancestor that owns vertical scrolling.
+ * Prefer `[data-console-scroll-y]` (Library grid) even before content overflows.
+ * Do NOT grab `.console-main` when it is overflow:hidden and a child port
+ * scrolls — that left bottom-row tiles clipped under the docked meta strip.
+ */
+export function resolveVerticalScrollPort(
+  el: HTMLElement,
+): HTMLElement | null {
+  const marked = el.closest<HTMLElement>("[data-console-scroll-y]");
+  if (marked && isScrollYContainer(marked)) return marked;
+
+  let node: HTMLElement | null = el.parentElement;
+  let fallback: HTMLElement | null = null;
+  while (node && node !== document.body) {
+    if (isVerticallyScrollablePort(node)) return node;
+    if (!fallback && isScrollYContainer(node)) fallback = node;
+    node = node.parentElement;
+  }
+  return fallback;
+}
+
 /**
  * Scroll only the nearest vertical overflow port so the focused control stays
- * inside with a small ring gutter. Avoids native scrollIntoView stacking
- * smooth scrolls across transformed ancestors (console page fade-up roots),
- * which left Profile / long pages unable to return to scrollTop 0.
+ * inside with a ring gutter. Avoids native scrollIntoView stacking smooth
+ * scrolls across transformed ancestors (console page fade-up roots), which
+ * left Profile / long pages unable to return to scrollTop 0.
  */
 export function scrollFocusIntoNearestPort(
   el: HTMLElement,
@@ -29,34 +63,24 @@ export function scrollFocusIntoNearestPort(
 ): void {
   const behavior = opts?.behavior ?? "smooth";
   const padding = opts?.padding ?? 28;
-  let port: HTMLElement | null =
-    el.closest<HTMLElement>(".console-main, [data-console-scroll-y]") ?? null;
-  if (!port) {
-    let node: HTMLElement | null = el.parentElement;
-    while (node && node !== document.body) {
-      const style = window.getComputedStyle(node);
-      const oy = style.overflowY;
-      if (
-        (oy === "auto" || oy === "scroll" || oy === "overlay") &&
-        node.scrollHeight > node.clientHeight + 4
-      ) {
-        port = node;
-        break;
-      }
-      node = node.parentElement;
-    }
-  }
+  const port = resolveVerticalScrollPort(el);
   if (!port) {
     el.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
     return;
   }
   const portRect = port.getBoundingClientRect();
   const elRect = el.getBoundingClientRect();
+  // Honor author scroll-margin (Library cards set ring inset) when larger.
+  const cs = window.getComputedStyle(el);
+  const marginTop = Number.parseFloat(cs.scrollMarginTop) || 0;
+  const marginBottom = Number.parseFloat(cs.scrollMarginBottom) || 0;
+  const padTop = Math.max(padding, marginTop);
+  const padBottom = Math.max(padding, marginBottom);
   let dy = 0;
-  if (elRect.top < portRect.top + padding) {
-    dy = elRect.top - portRect.top - padding;
-  } else if (elRect.bottom > portRect.bottom - padding) {
-    dy = elRect.bottom - portRect.bottom + padding;
+  if (elRect.top < portRect.top + padTop) {
+    dy = elRect.top - portRect.top - padTop;
+  } else if (elRect.bottom > portRect.bottom - padBottom) {
+    dy = elRect.bottom - portRect.bottom + padBottom;
   }
   if (dy !== 0) {
     const maxTop = Math.max(0, port.scrollHeight - port.clientHeight);
@@ -579,16 +603,20 @@ export function useGamepadNavigation(
   }, [activeIndex, targets]);
 
   // Lifetime connect/disconnect listeners — bump padEpoch so the poll loop remounts.
+  // Also re-wake after OS focus steal (Guide → Game Bar flash): Chromium stops
+  // delivering pads until getGamepads() + poll remount — mouse click used to
+  // be the only recovery; window focus / shell reclaim covers the no-mouse path.
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const onConnect = (ev: GamepadEvent) => {
-      // Wake Gamepad API + adopt the new slot. After idle disconnect/reconnect,
-      // Chrome can leave a stale index; LB/RB rising edges die until remount.
+    let lastWakeAt = 0;
+    const wakePad = (preferred: number | null = padIndexRef.current) => {
+      const now = Date.now();
+      if (now - lastWakeAt < 80) return;
+      lastWakeAt = now;
       void navigator.getGamepads?.();
-      padIndexRef.current = ev.gamepad.index;
       const pads = navigator.getGamepads?.() ?? [];
-      const { pad, index } = resolveGamepadSlot(pads, ev.gamepad.index);
+      const { pad, index } = resolveGamepadSlot(pads, preferred);
       padIndexRef.current = index;
       prevRef.current = pad ? readPad(pad) : emptyPad();
       lastFireRef.current = {};
@@ -597,25 +625,42 @@ export function useGamepadNavigation(
       setPadEpoch((n) => n + 1);
     };
 
+    const onConnect = (ev: GamepadEvent) => {
+      // Wake Gamepad API + adopt the new slot. After idle disconnect/reconnect,
+      // Chrome can leave a stale index; LB/RB rising edges die until remount.
+      wakePad(ev.gamepad.index);
+    };
+
     const onDisconnect = (ev: GamepadEvent) => {
       if (padIndexRef.current === ev.gamepad.index) {
         padIndexRef.current = null;
       }
-      prevRef.current = emptyPad();
-      lastFireRef.current = {};
-      const pads = navigator.getGamepads?.() ?? [];
-      const { pad, index } = resolveGamepadSlot(pads, null);
-      padIndexRef.current = index;
-      setConnected(pad != null);
-      setPadFamily(detectPadFamily(pad));
-      setPadEpoch((n) => n + 1);
+      wakePad(null);
     };
+
+    const onWindowFocus = () => wakePad();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") wakePad();
+    };
+    const onShellFocusRestored = () => wakePad();
 
     window.addEventListener("gamepadconnected", onConnect);
     window.addEventListener("gamepaddisconnected", onDisconnect);
+    window.addEventListener("focus", onWindowFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener(
+      "vexis:shell-focus-restored",
+      onShellFocusRestored,
+    );
     return () => {
       window.removeEventListener("gamepadconnected", onConnect);
       window.removeEventListener("gamepaddisconnected", onDisconnect);
+      window.removeEventListener("focus", onWindowFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener(
+        "vexis:shell-focus-restored",
+        onShellFocusRestored,
+      );
     };
   }, []);
 

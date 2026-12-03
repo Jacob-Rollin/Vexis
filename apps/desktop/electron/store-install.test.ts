@@ -97,6 +97,12 @@ describe("isAllowedStoreDownloadUrl", () => {
       ),
       true,
     );
+    assert.equal(
+      isAllowedStoreDownloadUrl(
+        "https://raw.githubusercontent.com/retrobrews/gba-games/master/anguna.gba",
+      ),
+      true,
+    );
   });
 
   it("rejects dump sites and http", () => {

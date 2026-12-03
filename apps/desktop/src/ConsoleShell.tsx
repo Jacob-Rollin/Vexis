@@ -34,6 +34,7 @@ import {
   useGamepadNavigation,
   padHintLabels,
   dedupeBinWhenCueExists,
+  syncRaHardcoreUnlocks,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
@@ -581,6 +582,7 @@ export default function ConsoleShell({
         "tabindex",
         "hidden",
         "data-console-focus",
+        "data-account-status-open",
       ],
     });
     // Portaled Profile Edit / Avatar picker mount on body, not shell.
@@ -637,7 +639,13 @@ export default function ConsoleShell({
         return false;
       }
       // Account dropdown: trap focus to menu items only.
-      if (menuOpen) return Boolean(el.closest("[data-account-menu]"));
+      // Status selector open → only Online/Away/Offline options (not Settings).
+      if (menuOpen) {
+        if (document.querySelector("[data-account-status-open]")) {
+          return Boolean(el.closest(".account-menu-status-list"));
+        }
+        return Boolean(el.closest("[data-account-menu]"));
+      }
       // Settings modal owns pad focus while open (no mouse traps).
       if (settingsOpen) return Boolean(el.closest(".settings-overlay"));
       if (wizardOpen) return false;
@@ -851,6 +859,16 @@ export default function ConsoleShell({
     };
   }, [runJoinSession]);
 
+  // Soft Guide reclaim → wake Chromium Gamepad without a mouse click.
+  useEffect(() => {
+    const off = window.retroConsole?.shell?.onFocusRestored?.(() => {
+      window.dispatchEvent(new Event("vexis:shell-focus-restored"));
+    });
+    return () => {
+      off?.();
+    };
+  }, []);
+
   const closeFriendsPanel = useCallback(() => {
     setFriendsPanelOpen(false);
     setPeerProfile(null);
@@ -1001,6 +1019,13 @@ export default function ConsoleShell({
     }));
   }, []);
 
+  const onAccountStatusSelectorChange = useCallback(
+    ({ focusId }: { open: boolean; focusId: string | null }) => {
+      if (focusId) jumpAccountMenuFocus(focusId);
+    },
+    [jumpAccountMenuFocus],
+  );
+
   useEffect(() => {
     if (!menuOpen) setAccountMenuFocus(null);
   }, [menuOpen]);
@@ -1098,6 +1123,52 @@ export default function ConsoleShell({
               user: sessionRef.current.user,
               profile: next,
             });
+          }
+
+          // Post-session: pull hardcore RA unlocks → awardMedal (Function only).
+          const raUser = profile.ra_username?.trim();
+          const raGameId = playing?.game?.raGameId;
+          if (
+            raUser &&
+            typeof raGameId === "number" &&
+            Number.isFinite(raGameId) &&
+            raGameId > 0
+          ) {
+            const sync = await syncRaHardcoreUnlocks(clients, {
+              username: raUser,
+              targets: [
+                {
+                  raGameId,
+                  gameId: playing?.game?.remoteGameId ?? playing?.game?.id,
+                  title: playing?.game?.title,
+                },
+              ],
+              limit: 24,
+            }).catch(() => null);
+            if (sync && typeof sync.lastVx === "number") {
+              const cur = sessionRef.current.profile;
+              if (cur) {
+                onSessionChangeRef.current({
+                  user: sessionRef.current.user,
+                  profile: {
+                    ...cur,
+                    vx_score: sync.lastVx,
+                    sync_level: sync.lastSync ?? cur.sync_level,
+                  },
+                });
+              }
+              for (const award of sync.awards) {
+                if (award.awarded && award.medalId) {
+                  // Already wrote via Function — toast only (no second award).
+                  medalCelebrateRef.current?.(award.medalId);
+                }
+              }
+              if (sync.awarded > 0) {
+                setHint(
+                  `${sync.awarded} RA hardcore unlock${sync.awarded === 1 ? "" : "s"} synced`,
+                );
+              }
+            }
           }
         } catch {
           // ignore
@@ -1369,11 +1440,14 @@ export default function ConsoleShell({
 
   // While RetroArch is alive, shell must NOT see the pad — Start+Select / Guide
   // are owned by main → overlay only. Enabling shell pad leaked LB/RB tab changes.
+  // Profile Edit / Avatar picker own their pad loops — keep shell pad off so
+  // residual A/B cannot auto-close the portal or open OSK on mount.
   const overlaysBlockPad =
     wizardOpen ||
     Boolean(oskTarget) ||
     updateBlocksPad ||
-    emulatorRunning;
+    emulatorRunning ||
+    Boolean(portalPadLock);
 
   const openOskFor = useCallback((el: HTMLInputElement | HTMLTextAreaElement) => {
     const id =
@@ -1469,7 +1543,7 @@ export default function ConsoleShell({
     // Entering a game from Library must reset pad focus — otherwise the
     // remembered library-card id vanishes and recovery lands on primary-home.
     // Include primary tab so LB/RB / top-nav switches drop focus off the
-    // previous tab (active = underline only; focus ring is separate).
+    // previous tab (active = solid inner pill; focus ring is separate).
     focusResetKey: systemOpen
       ? "system"
       : guideMenuOpen
@@ -1559,11 +1633,17 @@ export default function ConsoleShell({
       }
       // Account menu: two columns — menu left, Weekly Bounties right.
       // Spatial row-band (~40px) often skips the bounty stack; force the jump.
+      // Status selector traps Left/Right so Settings/bounties stay unfocused.
       if (menuOpen) {
         const jump = accountMenuColumnJump(
           direction,
           from.id,
           firstAccountBountyFocusId(),
+          {
+            statusSelectorOpen: Boolean(
+              document.querySelector("[data-account-status-open]"),
+            ),
+          },
         );
         if (jump !== undefined) return jump;
       }
@@ -1646,6 +1726,17 @@ export default function ConsoleShell({
         return;
       }
       if (menuOpen) {
+        // B closes status selector first — Settings/bounties stay out of the ring.
+        if (document.querySelector("[data-account-status-open]")) {
+          document
+            .querySelector<HTMLElement>(
+              '[data-console-focus="account-status-toggle"]',
+            )
+            ?.click();
+          jumpAccountMenuFocus("account-status-toggle");
+          setHint("Status");
+          return;
+        }
         setMenuOpen(false);
         setHint("Closed account menu");
         return;
@@ -1739,7 +1830,9 @@ export default function ConsoleShell({
       if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
         return;
       // Account menu: LT → menu column (same idea as Settings left pane).
+      // Status selector owns the pad — do not jump to Settings/profile.
       if (menuOpen) {
+        if (document.querySelector("[data-account-status-open]")) return;
         jumpAccountMenuFocus("account-profile");
         setHint("Account menu");
         return;
@@ -1754,7 +1847,9 @@ export default function ConsoleShell({
       if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
         return;
       // Account menu: RT → Weekly Bounties (claimable with A).
+      // Status selector owns the pad — do not jump to bounties.
       if (menuOpen) {
+        if (document.querySelector("[data-account-status-open]")) return;
         const id = firstAccountBountyFocusId();
         if (!id) return;
         jumpAccountMenuFocus(id);
@@ -2087,7 +2182,7 @@ export default function ConsoleShell({
 
   useEffect(() => {
     if (!exitTip) return;
-    const t = window.setTimeout(() => setExitTip(null), 9000);
+    const t = window.setTimeout(() => setExitTip(null), 10000);
     return () => window.clearTimeout(t);
   }, [exitTip]);
 
@@ -2255,6 +2350,7 @@ export default function ConsoleShell({
               avatarFallbackSrc={poolAvatar?.src ?? null}
               onSwitchProfile={onSwitchProfile}
               onCelebrateMedal={celebrateMedal}
+              onStatusSelectorChange={onAccountStatusSelectorChange}
             />
           </div>
         </div>
@@ -2271,6 +2367,7 @@ export default function ConsoleShell({
                   key={tab.id}
                   type="button"
                   className={`console-primary-item ${active ? "is-active" : ""}`}
+                  data-console-focus={`primary-${tab.id}`}
                   aria-current={active ? "page" : undefined}
                   tabIndex={-1}
                   onClick={() => goPrimaryTab(tab.id)}
