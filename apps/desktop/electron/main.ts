@@ -338,6 +338,13 @@ function restoreVexisShell(): void {
       /* ignore */
     }
     win.focus();
+    try {
+      if (!win.webContents.isDestroyed()) win.webContents.focus();
+    } catch {
+      /* ignore */
+    }
+    // Re-assert exclusive fullscreen so OS Guide / Game Bar cannot leave a
+    // taskbar flash after reclaim (Guide-from-Home pad dies without focus).
     if (wantFullscreen && !win.isFullScreen()) {
       applyFullscreenOnLaunch(win, true);
     }
@@ -347,7 +354,10 @@ function restoreVexisShell(): void {
   try {
     win.setAlwaysOnTop(true, "screen-saver");
     setTimeout(() => {
-      if (!win.isDestroyed()) win.setAlwaysOnTop(false);
+      if (win.isDestroyed()) return;
+      win.setAlwaysOnTop(false);
+      // Clearing always-on-top can briefly yield OS chrome — reclaim immediately.
+      assertForeground();
     }, 900);
   } catch {
     // Some hosts reject always-on-top levels — focus/show still help.
@@ -604,7 +614,10 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
 
   if (event.type === "exited") {
     clearRaWindowCache();
+    // Drop the in-game worker, then rewarm so the next shell Guide (Home)
+    // does not pay cold Add-Type while Game Bar paints (taskbar flash).
     stopOsGuideStealersWorker();
+    prewarmOsGuideStealers();
     gameOverlay?.hide();
     overlaySession = null;
     restoreVexisShell();
