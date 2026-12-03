@@ -10,10 +10,12 @@ import {
   AVATAR_SILHOUETTE_SRC,
   cancelFriendRequest,
   formatSocialError,
+  appendDirectMessageCache,
   listDirectMessages,
   listFriends,
   friendsCacheFresh,
   isRealtimePollFallback,
+  messageFromRealtimePayload,
   patchFriendsCacheFromProfileDoc,
   removeFriendship,
   MedalBadge,
@@ -282,7 +284,8 @@ export default function FriendsChatPanel({
       openedRef.current = true;
       if (tab === "notifications") onNotificationsOpenedRef.current?.();
     }
-    void refresh();
+    // Tab switch must not re-list friendships when TTL still warm.
+    if (firstOpen || !friendsCacheFresh(userId)) void refresh();
     setQuickSlots(loadQuickChatSlots(userId));
     const clients = getAppwrite();
     if (!clients) return;
@@ -503,7 +506,6 @@ export default function FriendsChatPanel({
       return;
     }
     let cancelled = false;
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let lastFullLoadAt = 0;
     async function load(showBusy: boolean) {
       const clients = getAppwrite();
@@ -531,21 +533,32 @@ export default function FriendsChatPanel({
     const clients = getAppwrite();
     const unsub = clients
       ? subscribeMessages(clients, (event) => {
-          // Poll fallback: skip if we loaded recently.
-          if (isRealtimePollFallback(event) && Date.now() - lastFullLoadAt < 20_000) {
+          // Poll fallback: skip while thread TTL/cache is warm.
+          if (isRealtimePollFallback(event)) {
+            if (Date.now() - lastFullLoadAt < 120_000) return;
+            void load(false);
             return;
           }
-          // Debounce Realtime bursts — every message used to re-list 2×50 docs.
-          if (debounceTimer != null) clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(() => {
-            debounceTimer = null;
-            void load(false);
-          }, 600);
+          const msg = messageFromRealtimePayload(event.payload);
+          if (!msg || !selectedPeer) return;
+          const peer = selectedPeer.id;
+          const involves =
+            (msg.sender_id === userId && msg.receiver_id === peer) ||
+            (msg.sender_id === peer && msg.receiver_id === userId);
+          if (!involves) return;
+          appendDirectMessageCache(userId, peer, msg);
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === msg.id)) return prev;
+            return [...prev, msg].sort((a, b) => {
+              const ta = a.created_at ?? "";
+              const tb = b.created_at ?? "";
+              return ta.localeCompare(tb);
+            });
+          });
         })
       : () => undefined;
     return () => {
       cancelled = true;
-      if (debounceTimer != null) clearTimeout(debounceTimer);
       unsub();
     };
   }, [selectedPeer, userId]);

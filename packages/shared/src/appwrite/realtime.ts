@@ -14,7 +14,7 @@ export type CollectionEvent<T = Models.Document> = {
 export type SubscribeCollectionsOptions = {
   /**
    * When Appwrite Realtime subscribe throws, poll `onEvent` on this interval
-   * so chat/invites still refresh. `0` disables. Default 15s.
+   * so chat/invites still refresh. `0` disables. Default 120s (Free-tier cut).
    */
   pollFallbackMs?: number;
 };
@@ -58,7 +58,7 @@ export function subscribeCollections(
   };
 
   const startPoll = () => {
-    const ms = opts?.pollFallbackMs ?? 15_000;
+    const ms = opts?.pollFallbackMs ?? 120_000;
     if (ms <= 0) return;
     clearPoll();
     pollTimer = setInterval(() => {

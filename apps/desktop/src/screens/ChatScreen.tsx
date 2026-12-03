@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   AVATAR_SILHOUETTE_SRC,
+  appendDirectMessageCache,
   formatSocialError,
   isRealtimePollFallback,
   listDirectMessages,
   listFriends,
+  messageFromRealtimePayload,
   sendDirectMessage,
   subscribeMessages,
   trackBountySquadChat,
@@ -93,7 +95,6 @@ export default function ChatScreen({
       }
     }
 
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let lastFullLoadAt = 0;
     const loadTracked = async (showBusy: boolean) => {
       await loadThread(showBusy);
@@ -103,22 +104,32 @@ export default function ChatScreen({
     const clients = getAppwrite();
     const unsub = clients
       ? subscribeMessages(clients, (event) => {
-          if (
-            isRealtimePollFallback(event) &&
-            Date.now() - lastFullLoadAt < 20_000
-          ) {
+          if (isRealtimePollFallback(event)) {
+            if (Date.now() - lastFullLoadAt < 120_000) return;
+            void loadTracked(false);
             return;
           }
-          if (debounceTimer != null) clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(() => {
-            debounceTimer = null;
-            void loadTracked(false);
-          }, 600);
+          const msg = messageFromRealtimePayload(event.payload);
+          if (!msg || !peerId) return;
+          const involves =
+            (msg.sender_id === userId && msg.receiver_id === peerId) ||
+            (msg.sender_id === peerId && msg.receiver_id === userId);
+          if (!involves) return;
+          appendDirectMessageCache(userId, peerId, msg);
+          if (!cancelled) {
+            setMessages((prev) => {
+              if (prev.some((m) => m.id === msg.id)) return prev;
+              return [...prev, msg].sort((a, b) => {
+                const ta = a.created_at ?? "";
+                const tb = b.created_at ?? "";
+                return ta.localeCompare(tb);
+              });
+            });
+          }
         })
       : () => undefined;
     return () => {
       cancelled = true;
-      if (debounceTimer != null) clearTimeout(debounceTimer);
       unsub();
     };
   }, [peerId, userId]);

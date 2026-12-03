@@ -12,11 +12,13 @@ import {
   detectPadFamily,
   formatSocialError,
   getSession,
+  appendDirectMessageCache,
   friendsCacheFresh,
   isRealtimePollFallback,
   listDirectMessages,
   listFriends,
   listInboxMessages,
+  messageFromRealtimePayload,
   patchFriendsCacheFromProfileDoc,
   playUiSfx,
   sendDirectMessage,
@@ -377,7 +379,6 @@ export default function GameOverlayApp() {
     }
     const clients = getAppwrite();
     if (!clients || !session) return;
-    let dmDebounce: ReturnType<typeof setTimeout> | null = null;
     const unsubProfiles = subscribeProfiles(clients, (event) => {
       if (isRealtimePollFallback(event)) {
         if (!friendsCacheFresh(session.user.$id)) void loadFriends();
@@ -393,32 +394,42 @@ export default function GameOverlayApp() {
     const unsubMessages =
       view === "friends" || view === "friend-dm"
         ? subscribeMessages(clients, (event) => {
-            if (
-              isRealtimePollFallback(event) &&
-              view === "friend-dm"
-            ) {
-              // Slow poll while a thread is open — skip full DM re-list.
+            if (isRealtimePollFallback(event)) {
+              // Slow poll — skip DM re-list; inbox uses its own TTL.
+              if (view === "friends") void loadInbox();
               return;
             }
             if (view === "friends") void loadInbox();
             if (view === "friend-dm" && dmPeer) {
-              // Debounce Realtime bursts; keep #193 applyDmMessages scroll stick.
-              if (dmDebounce != null) clearTimeout(dmDebounce);
-              dmDebounce = setTimeout(() => {
-                dmDebounce = null;
-                void listDirectMessages(
-                  clients,
-                  session.user.$id,
-                  dmPeer.userId,
-                )
-                  .then((msgs) => applyDmMessages(msgs))
-                  .catch(() => undefined);
-              }, 600);
+              const msg = messageFromRealtimePayload(event.payload);
+              if (!msg) return;
+              const peer = dmPeer.userId;
+              const me = session.user.$id;
+              const involves =
+                (msg.sender_id === me && msg.receiver_id === peer) ||
+                (msg.sender_id === peer && msg.receiver_id === me);
+              if (!involves) return;
+              appendDirectMessageCache(me, peer, msg);
+              setDmMessages((prev) => {
+                if (prev.some((m) => m.id === msg.id)) return prev;
+                const next = [...prev, msg]
+                  .sort((a, b) => {
+                    const ta = a.created_at ?? "";
+                    const tb = b.created_at ?? "";
+                    return ta.localeCompare(tb);
+                  })
+                  .slice(-12);
+                if (stickDmToBottomRef.current) {
+                  window.requestAnimationFrame(() =>
+                    scrollDmLogToBottom("auto"),
+                  );
+                }
+                return next;
+              });
             }
           })
         : null;
     return () => {
-      if (dmDebounce != null) clearTimeout(dmDebounce);
       unsubProfiles();
       unsubMessages?.();
     };
@@ -429,7 +440,7 @@ export default function GameOverlayApp() {
     loadInbox,
     dmPeer,
     mapAcceptedFriends,
-    applyDmMessages,
+    scrollDmLogToBottom,
   ]);
 
   // Ambient inbound DM toast (top-right) while Guide overlay is alive.
@@ -606,14 +617,18 @@ export default function GameOverlayApp() {
     }
     try {
       playUiSfx("confirm");
-      await sendDirectMessage(clients, session.user.$id, dmPeer.userId, body);
-      setStatus(`Sent to ${dmPeer.label}`);
-      const msgs = await listDirectMessages(
+      const sent = await sendDirectMessage(
         clients,
         session.user.$id,
         dmPeer.userId,
+        body,
       );
-      applyDmMessages(msgs, { forceBottom: true });
+      setStatus(`Sent to ${dmPeer.label}`);
+      setDmMessages((prev) => {
+        if (prev.some((m) => m.id === sent.id)) return prev;
+        return [...prev, sent].slice(-12);
+      });
+      stickDmToBottomRef.current = true;
       window.requestAnimationFrame(() => scrollDmLogToBottom("smooth"));
       setDraft("");
       setComposeOpen(false);
@@ -623,7 +638,7 @@ export default function GameOverlayApp() {
       setStatus(formatSocialError(err, "Could not send message."));
       playUiSfx("back");
     }
-  }, [applyDmMessages, draft, dmPeer, scrollDmLogToBottom, session]);
+  }, [draft, dmPeer, scrollDmLogToBottom, session]);
 
   const runSave = useCallback(
     async (idx: number) => {
@@ -1531,19 +1546,18 @@ export default function GameOverlayApp() {
           void (async () => {
             try {
               playUiSfx("confirm");
-              await sendDirectMessage(
+              const sent = await sendDirectMessage(
                 clients,
                 session.user.$id,
                 dmPeer.userId,
                 text,
               );
               setStatus(`Sent to ${dmPeer.label}`);
-              const msgs = await listDirectMessages(
-                clients,
-                session.user.$id,
-                dmPeer.userId,
-              );
-              applyDmMessages(msgs, { forceBottom: true });
+              setDmMessages((prev) => {
+                if (prev.some((m) => m.id === sent.id)) return prev;
+                return [...prev, sent].slice(-12);
+              });
+              stickDmToBottomRef.current = true;
               window.requestAnimationFrame(() => scrollDmLogToBottom("smooth"));
               playUiSfx("launch");
             } catch (err) {

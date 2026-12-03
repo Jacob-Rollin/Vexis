@@ -67,17 +67,11 @@ export default function MultiplayerHubView() {
     let cancelled = false;
     let unsub: (() => void) | null = null;
 
-    async function refresh(clients: NonNullable<ReturnType<typeof getAppwrite>>, auth: AuthSession | null) {
+    async function refreshSessions(
+      clients: NonNullable<ReturnType<typeof getAppwrite>>,
+    ) {
       const sessions = await listActiveGameSessions(clients, 24);
       if (cancelled) return;
-      if (auth) {
-        const pending = await listPendingSessionInvites(
-          clients,
-          auth.user.$id,
-          12,
-        ).catch(() => [] as SessionInvite[]);
-        if (!cancelled) setInvites(pending);
-      }
       if (sessions.length === 0) {
         setRows([]);
         return;
@@ -97,6 +91,19 @@ export default function MultiplayerHubView() {
       }
     }
 
+    async function refreshInvites(
+      clients: NonNullable<ReturnType<typeof getAppwrite>>,
+      auth: AuthSession | null,
+    ) {
+      if (!auth) return;
+      const pending = await listPendingSessionInvites(
+        clients,
+        auth.user.$id,
+        12,
+      ).catch(() => [] as SessionInvite[]);
+      if (!cancelled) setInvites(pending);
+    }
+
     (async () => {
       const clients = getAppwrite();
       if (!clients) {
@@ -107,20 +114,29 @@ export default function MultiplayerHubView() {
         const auth = await getSession(clients).catch(() => null);
         if (cancelled) return;
         setSession(auth);
-        await refresh(clients, auth);
+        await Promise.all([
+          refreshSessions(clients),
+          refreshInvites(clients, auth),
+        ]);
         if (!cancelled) setLoadState("ready");
-        // Invites/friendships only — DMs must not re-list ≤100 game_sessions.
+        // Invite Realtime: invites only — do not re-list game_sessions.
         let hubDebounce: ReturnType<typeof setTimeout> | null = null;
+        let sessionsTimer: ReturnType<typeof setInterval> | null = null;
         unsub = subscribeSessionInvites(clients, () => {
           if (hubDebounce != null) clearTimeout(hubDebounce);
           hubDebounce = setTimeout(() => {
             hubDebounce = null;
-            void refresh(clients, auth);
+            void refreshInvites(clients, auth);
           }, 5000);
         });
+        // Slow lobby refresh while hub is mounted (not on every invite event).
+        sessionsTimer = setInterval(() => {
+          void refreshSessions(clients);
+        }, 60_000);
         const prevUnsub = unsub;
         unsub = () => {
           if (hubDebounce != null) clearTimeout(hubDebounce);
+          if (sessionsTimer != null) clearInterval(sessionsTimer);
           prevUnsub();
         };
       } catch {

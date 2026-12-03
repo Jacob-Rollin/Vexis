@@ -111,7 +111,7 @@ export async function listMedalsCatalog(
   return [...SYSTEM_MEDALS_SEED];
 }
 
-const USER_MEDALS_TTL_MS = 60_000;
+const USER_MEDALS_TTL_MS = 600_000;
 const userMedalsMem = new Map<
   string,
   { at: number; data: UserMedal[]; inflight?: Promise<UserMedal[]> }
@@ -238,7 +238,7 @@ function mapUserTrophy(doc: Models.Document): UserTrophy {
   };
 }
 
-const USER_TROPHIES_TTL_MS = 60_000;
+const USER_TROPHIES_TTL_MS = 600_000;
 const userTrophiesMem = new Map<
   string,
   { at: number; data: UserTrophy[]; inflight?: Promise<UserTrophy[]> }
