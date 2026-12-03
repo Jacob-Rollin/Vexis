@@ -4,6 +4,7 @@ import {
   bountyComplete,
   bountyProgressLabel,
   bountyProgressValue,
+  formatWeeklyBountyResetCountdown,
   getWeekId,
   getWeeklyBounties,
   markBountyClaimed,
@@ -44,19 +45,34 @@ export default function WeeklyBountiesStrip({
   layout = "panel",
   focusPrefix,
 }: Props) {
-  const weekId = getWeekId();
+  const [weekId, setWeekId] = useState(() => getWeekId());
   const bounties = getWeeklyBounties(weekId);
   const [progress, setProgress] = useState<WeeklyBountyProgress>(() =>
     readBountyProgress(userId, weekId),
   );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  const [resetLabel, setResetLabel] = useState(() =>
+    formatWeeklyBountyResetCountdown(),
+  );
   const idPrefix =
     focusPrefix ?? (layout === "panel" ? "account-bounty" : "home-bounty");
 
   useEffect(() => {
     setProgress(readBountyProgress(userId, weekId));
   }, [userId, weekId]);
+
+  // Live reset countdown + week rollover (was wrongly showing week-start id).
+  useEffect(() => {
+    const tick = () => {
+      const nextWeek = getWeekId();
+      setWeekId((prev) => (prev === nextWeek ? prev : nextWeek));
+      setResetLabel(formatWeeklyBountyResetCountdown());
+    };
+    tick();
+    const id = window.setInterval(tick, 15_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Refresh when other surfaces mutate local progress (launch / chat).
   useEffect(() => {
@@ -137,11 +153,7 @@ export default function WeeklyBountiesStrip({
     <section className={rootClass} aria-label="Weekly Bounties">
       <div className="weekly-bounties-head">
         <h2 className="weekly-bounties-title">Weekly Bounties</h2>
-        <p className="weekly-bounties-sub">
-          {layout === "panel"
-            ? `Resets Tue UTC · ${weekId}`
-            : `Rotating trio · resets Tuesday UTC · ${weekId}`}
-        </p>
+        <p className="weekly-bounties-sub">{resetLabel}</p>
       </div>
       <ul
         className={

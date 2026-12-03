@@ -241,6 +241,40 @@ export function getWeekId(now: Date = new Date()): string {
   return `${y}-${m}-${dd}`;
 }
 
+/** Instant of the current bounty week's Tuesday 00:00 UTC. */
+export function getWeeklyBountyWeekStartAt(now: Date = new Date()): Date {
+  const id = getWeekId(now);
+  const [y, m, d] = id.split("-").map((part) => Number(part));
+  return new Date(Date.UTC(y!, (m ?? 1) - 1, d ?? 1, 0, 0, 0, 0));
+}
+
+/**
+ * Next Tuesday 00:00 UTC after the current week start (rotation boundary).
+ * Always in the future relative to `now` (week start + 7d).
+ */
+export function getNextWeeklyBountyResetAt(now: Date = new Date()): Date {
+  return new Date(getWeeklyBountyWeekStartAt(now).getTime() + 7 * 24 * 60 * 60 * 1000);
+}
+
+/**
+ * Live subtitle for Weekly Bounties — never echoes weekId (that was the
+ * week-start date, which read as a stale/wrong "reset" date).
+ * Examples: `Resets in 5d 14:22`, `Resets in 09:41`, `Resets in 00:42`.
+ */
+export function formatWeeklyBountyResetCountdown(
+  now: Date = new Date(),
+): string {
+  const ms = Math.max(0, getNextWeeklyBountyResetAt(now).getTime() - now.getTime());
+  const totalMin = Math.floor(ms / 60_000);
+  const days = Math.floor(totalMin / (24 * 60));
+  const hours = Math.floor((totalMin % (24 * 60)) / 60);
+  const mins = totalMin % 60;
+  const hh = String(hours).padStart(2, "0");
+  const mm = String(mins).padStart(2, "0");
+  if (days > 0) return `Resets in ${days}d ${hh}:${mm}`;
+  return `Resets in ${hh}:${mm}`;
+}
+
 /** Stable uint32 hash of weekId for rotation. */
 export function hashWeekId(weekId: string): number {
   let h = 2166136261;

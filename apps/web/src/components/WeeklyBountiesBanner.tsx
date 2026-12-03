@@ -6,6 +6,7 @@ import {
   bountyComplete,
   bountyProgressLabel,
   emptyBountyProgress,
+  formatWeeklyBountyResetCountdown,
   getWeekId,
   getWeeklyBounties,
   markBountyClaimed,
@@ -23,18 +24,32 @@ type Props = {
 
 /** /medals hub banner mirroring desktop weekly bounties. */
 export default function WeeklyBountiesBanner({ userId, onClaimed }: Props) {
-  const weekId = getWeekId();
+  const [weekId, setWeekId] = useState(() => getWeekId());
   const bounties = getWeeklyBounties(weekId);
   const [progress, setProgress] = useState<WeeklyBountyProgress>(() =>
     userId ? readBountyProgress(userId, weekId) : emptyBountyProgress(weekId),
   );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  const [resetLabel, setResetLabel] = useState(() =>
+    formatWeeklyBountyResetCountdown(),
+  );
 
   useEffect(() => {
     if (!userId) return;
     setProgress(readBountyProgress(userId, weekId));
   }, [userId, weekId]);
+
+  useEffect(() => {
+    const tick = () => {
+      const nextWeek = getWeekId();
+      setWeekId((prev) => (prev === nextWeek ? prev : nextWeek));
+      setResetLabel(formatWeeklyBountyResetCountdown());
+    };
+    tick();
+    const id = window.setInterval(tick, 15_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const claim = useCallback(
     async (def: WeeklyBountyDef) => {
@@ -83,7 +98,7 @@ export default function WeeklyBountiesBanner({ userId, onClaimed }: Props) {
     <section className="web-weekly-bounties" aria-label="Weekly Bounties">
       <div className="web-weekly-bounties-head">
         <h2>Weekly Bounties</h2>
-        <p>Rotating trio · resets Tuesday UTC · {weekId}</p>
+        <p>{resetLabel}</p>
       </div>
       {!userId ? (
         <p className="web-weekly-bounties-hint">
