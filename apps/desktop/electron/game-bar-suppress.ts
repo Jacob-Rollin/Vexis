@@ -478,9 +478,11 @@ export function dismissGameBarBurst(
 
 export type DismissStealersOptions = {
   /**
-   * Overlay HWND (decimal string) or live provider. Prefer a provider so
-   * later burst passes still refocus after the overlay HWND appears
-   * (first Guide used to capture `null` for the whole burst → Steam flash).
+   * Refocus HWND after dismiss (decimal string) or live provider.
+   * In-game: Vexis Guide overlay. Shell: main window (never a hidden overlay —
+   * that flashes the taskbar and kills pad on Guide-from-Home).
+   * Prefer a provider so later burst passes still refocus after the target
+   * HWND appears (first Guide used to capture `null` → Steam flash).
    */
   overlayHwnd?: string | null | (() => string | null);
   delaysMs?: readonly number[];

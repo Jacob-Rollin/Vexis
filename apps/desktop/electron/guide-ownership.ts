@@ -19,6 +19,10 @@
  *      `bUseXboxGuideButton=0`, dismiss Game Bar windows, and minimize Steam
  *      Big Picture that still spawns — then re-focus the overlay HWND so
  *      minimize does not hand the pad to RetroArch.
+ *   6. Shell Guide (Home / Library / …): dismiss stealers must re-focus the
+ *      **main window** HWND — never a hidden overlay left over from a prior
+ *      session. Refocusing the wrong HWND flashes the taskbar (fullscreen
+ *      focus loss) and kills Chromium Gamepad on the Guide Menu flyout.
  *
  * Tips: disable Steam “Xbox button opens Big Picture” (registry suppress is
  * best-effort; dismiss + overlay refocus remains the reactive path).
@@ -32,7 +36,11 @@ import {
   prewarmOsGuideStealers,
   restoreOsGuideSuppressors,
 } from "./game-bar-suppress";
+import { resolveGuideStealerRefocusHwnd } from "./guide-stealer-refocus";
+import { hwndFromNativeHandle } from "./overlay-focus";
 import { loadSettings } from "./settings";
+
+export { resolveGuideStealerRefocusHwnd } from "./guide-stealer-refocus";
 
 export type GuideWhileEmulatingReason = "chord" | "steal";
 
@@ -228,12 +236,46 @@ export function attachGuideOwnership(options: {
     guideEdgeUntil = Date.now() + GUIDE_EDGE_MS;
   };
 
-  /** Game Bar close + Steam BPM minimize + overlay refocus after a Guide edge. */
+  /** Main-window HWND for shell Guide stealer dismiss (exclusive fullscreen hold). */
+  const shellHwnd = (): string | null => {
+    const win = options.getWindow();
+    if (!win || win.isDestroyed()) return null;
+    try {
+      return hwndFromNativeHandle(win.getNativeWindowHandle());
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * Soft shell focus — no always-on-top thrash (that can flash the taskbar).
+   * Enough for Chromium Gamepad to keep delivering to the Guide Menu.
+   */
+  const holdShellFocus = () => {
+    if (options.isEmulatorRunning?.()) return;
+    const win = options.getWindow();
+    if (!win || win.isDestroyed()) return;
+    try {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+      if (!win.webContents.isDestroyed()) win.webContents.focus();
+    } catch {
+      /* best-effort */
+    }
+  };
+
+  /** Game Bar close + Steam BPM minimize + correct HWND refocus after Guide. */
   const fightOsGuideStealers = () => {
     if (!enabled || disposed) return;
-    // Live provider — later burst ticks still see HWND after overlay prewarm/show.
+    // Live provider — in-game later ticks still see overlay after prewarm/show;
+    // shell ticks always re-assert the main window (never a hidden overlay).
     dismissOsGuideStealersBurst({
-      overlayHwnd: () => overlayHwndProvider?.() ?? null,
+      overlayHwnd: () =>
+        resolveGuideStealerRefocusHwnd({
+          emulating: Boolean(options.isEmulatorRunning?.()),
+          overlayHwnd: overlayHwndProvider?.() ?? null,
+          shellHwnd: shellHwnd(),
+        }),
     });
   };
 
@@ -332,6 +374,17 @@ export function attachGuideOwnership(options: {
     if (!win || win.isDestroyed()) return;
     if (win.isMinimized() || !win.isFocused()) {
       reclaimShell("renderer-guide-stolen");
+      return;
+    }
+    // Still "focused" in Electron, but OS Guide / Game Bar may steal a beat
+    // later — hold shell so fullscreen + pad stay on the Guide Menu flyout.
+    holdShellFocus();
+    for (const ms of [40, 120, 320] as const) {
+      setTimeout(() => {
+        if (disposed || !enabled) return;
+        if (options.isEmulatorRunning?.()) return;
+        holdShellFocus();
+      }, ms);
     }
   };
 
@@ -376,12 +429,27 @@ export function attachGuideOwnership(options: {
     // Shell path: both chords use the same reclaim-if-stolen policy.
     // When focused, Chromium Gamepad (Guide / Start+Select / Y) owns toggle
     // of the left Menu flyout — never force-open System from main.
+    // Always soft-hold shell after the stealer dismiss so fullscreen + pad
+    // survive Game Bar's brief flash even when Electron still reports focused.
+    const holdShellAfterChord = () => {
+      holdShellFocus();
+      for (const ms of [40, 120, 320] as const) {
+        setTimeout(() => {
+          if (disposed || !enabled) return;
+          if (options.isEmulatorRunning?.()) return;
+          holdShellFocus();
+        }, ms);
+      }
+    };
+
     if (kind === "SELECT_START") {
       reclaimShellIfStolen("xinput-select-start");
+      holdShellAfterChord();
       return;
     }
 
     reclaimShellIfStolen("xinput-guide");
+    holdShellAfterChord();
     setTimeout(() => {
       if (disposed || !enabled) return;
       if (options.isEmulatorRunning?.()) {
@@ -390,6 +458,7 @@ export function attachGuideOwnership(options: {
         return;
       }
       reclaimShellIfStolen("xinput-guide-delayed");
+      holdShellFocus();
       // Still focused → renderer Gamepad path owns the toggle.
     }, XINPUT_FOCUS_GRACE_MS);
   };
