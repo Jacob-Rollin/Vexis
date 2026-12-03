@@ -13,6 +13,7 @@ import {
   setPresencePreference,
   type PresenceChoice,
 } from "../lib/presencePreference";
+import { accountMenuColumnJump } from "../lib/accountMenuFocus";
 import WeeklyBountiesStrip from "./WeeklyBountiesStrip";
 
 type Props = {
@@ -155,19 +156,29 @@ export default function AccountMenu({
 
       e.preventDefault();
 
-      if (e.key === "ArrowRight" && menuItems.length && bountyItems.length) {
-        const inMenu = idx >= 0 && isMenuColumn(focusables[idx]!);
-        if (inMenu || idx < 0) {
-          bountyItems[0]?.focus();
+      const fromId =
+        idx >= 0
+          ? focusables[idx]!.getAttribute("data-console-focus") || ""
+          : "";
+      const firstBountyId =
+        bountyItems[0]?.getAttribute("data-console-focus") || null;
+      if (
+        e.key === "ArrowLeft" ||
+        e.key === "ArrowRight"
+      ) {
+        const jump = accountMenuColumnJump(
+          e.key === "ArrowRight" ? "right" : "left",
+          fromId || "account-profile",
+          firstBountyId,
+        );
+        if (typeof jump === "string") {
+          const target = focusables.find(
+            (el) => el.getAttribute("data-console-focus") === jump,
+          );
+          target?.focus();
           return;
         }
-      }
-      if (e.key === "ArrowLeft" && menuItems.length && bountyItems.length) {
-        const inBounty = idx >= 0 && isBountyColumn(focusables[idx]!);
-        if (inBounty || idx < 0) {
-          menuItems[0]?.focus();
-          return;
-        }
+        if (jump === false) return;
       }
 
       const column =
@@ -179,13 +190,15 @@ export default function AccountMenu({
       let colIdx = column.findIndex((el) => el === active || el.contains(active));
       if (e.key === "Home") colIdx = 0;
       else if (e.key === "End") colIdx = column.length - 1;
-      else if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+      else if (e.key === "ArrowDown") {
         colIdx = colIdx < 0 ? 0 : (colIdx + 1) % column.length;
-      } else {
+      } else if (e.key === "ArrowUp") {
         colIdx =
           colIdx < 0
             ? column.length - 1
             : (colIdx - 1 + column.length) % column.length;
+      } else {
+        return;
       }
       column[colIdx]?.focus();
     }

@@ -166,6 +166,7 @@ export default function WeeklyBountiesStrip({
                 type="button"
                 className={`weekly-bounty-card${done ? " is-complete" : ""}${claimed ? " is-claimed" : ""}`}
                 data-console-focus={`${idPrefix}-${def.id}`}
+                tabIndex={-1}
                 disabled={busyId === def.medalId}
                 onClick={() => void claim(def)}
               >

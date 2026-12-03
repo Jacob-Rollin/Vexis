@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  accountMenuColumnJump,
+  isAccountBountyFocusId,
+  isAccountMenuFocusId,
+} from "./accountMenuFocus.ts";
+
+describe("accountMenuColumnJump", () => {
+  it("Right from menu rows lands on first bounty", () => {
+    assert.equal(
+      accountMenuColumnJump("right", "account-profile", "account-bounty-a"),
+      "account-bounty-a",
+    );
+    assert.equal(
+      accountMenuColumnJump("right", "account-settings", "account-bounty-a"),
+      "account-bounty-a",
+    );
+    assert.equal(
+      accountMenuColumnJump("right", "account-status-online", "account-bounty-a"),
+      "account-bounty-a",
+    );
+  });
+
+  it("Right with no bounties consumes the press", () => {
+    assert.equal(
+      accountMenuColumnJump("right", "account-profile", null),
+      false,
+    );
+  });
+
+  it("Left from a bounty returns to My profile", () => {
+    assert.equal(
+      accountMenuColumnJump("left", "account-bounty-a", "account-bounty-a"),
+      "account-profile",
+    );
+  });
+
+  it("Up/Down and already-on-bounty Right fall through", () => {
+    assert.equal(
+      accountMenuColumnJump("down", "account-profile", "account-bounty-a"),
+      undefined,
+    );
+    assert.equal(
+      accountMenuColumnJump("right", "account-bounty-a", "account-bounty-b"),
+      undefined,
+    );
+    assert.equal(
+      accountMenuColumnJump("left", "account-profile", "account-bounty-a"),
+      undefined,
+    );
+  });
+
+  it("ignores non-account focus ids", () => {
+    assert.equal(
+      accountMenuColumnJump("right", "home-resume", "account-bounty-a"),
+      undefined,
+    );
+  });
+});
+
+describe("account menu focus id helpers", () => {
+  it("classifies bounty vs menu ids", () => {
+    assert.equal(isAccountBountyFocusId("account-bounty-x"), true);
+    assert.equal(isAccountBountyFocusId("account-profile"), false);
+    assert.equal(isAccountMenuFocusId("account-settings"), true);
+    assert.equal(isAccountMenuFocusId("profile"), false);
+  });
+});
