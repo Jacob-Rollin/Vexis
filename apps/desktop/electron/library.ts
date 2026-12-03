@@ -171,6 +171,11 @@ export type LocalGame = {
   bannerArtUrl: string | null;
   /** Public banner URL for Cloud sync. */
   bannerRemoteUrl: string | null;
+  /**
+   * True title-screen asset (Named_Titles / RA ImageTitle) for Highlights TITLE
+   * badges. Not a SteamGridDB hero.
+   */
+  titleScreenUrl: string | null;
   /** RetroAchievements game id when MD5 matched. */
   raGameId: number | null;
   /** ROM content CRC32 (hex) for DAT / libretro matching. */
@@ -256,6 +261,7 @@ function normalizeGame(g: LocalGame): LocalGame {
     coverRemoteUrl: g.coverRemoteUrl ?? null,
     bannerArtUrl: g.bannerArtUrl ?? null,
     bannerRemoteUrl: g.bannerRemoteUrl ?? null,
+    titleScreenUrl: httpsArtUrl((g as LocalGame).titleScreenUrl) ?? null,
     raGameId: typeof g.raGameId === "number" ? g.raGameId : null,
     developer: g.developer ?? null,
     publisher: g.publisher ?? null,
@@ -579,6 +585,7 @@ export function patchGameMeta(
       | "coverRemoteUrl"
       | "bannerArtUrl"
       | "bannerRemoteUrl"
+      | "titleScreenUrl"
       | "raGameId"
       | "title"
       | "consoleSystem"
@@ -713,6 +720,10 @@ export async function enrichGameMedia(
           patch.bannerArtUrl = local || workerBanner;
         }
       }
+      const workerTitleScreen = httpsArtUrl(workerMeta.titleScreenUrl);
+      if (workerTitleScreen) {
+        patch.titleScreenUrl = workerTitleScreen;
+      }
     }
   }
 
@@ -769,6 +780,23 @@ export async function enrichGameMedia(
           if (!bannerArt) {
             const local = await cacheRemoteBanner(game.id, remoteBanner);
             patch.bannerArtUrl = local || remoteBanner;
+          }
+          // Libretro banner slot is Named_Titles — usable as Highlights TITLE.
+          if (
+            !httpsArtUrl(patch.titleScreenUrl ?? game.titleScreenUrl) &&
+            /Named_Titles/i.test(remoteBanner)
+          ) {
+            patch.titleScreenUrl = remoteBanner;
+            const currentShots = normalizeMediaUrls(
+              patch.screenshotUrls ?? game.screenshotUrls,
+              8,
+            );
+            if (!currentShots.includes(remoteBanner)) {
+              patch.screenshotUrls = normalizeMediaUrls(
+                [remoteBanner, ...currentShots],
+                8,
+              );
+            }
           }
         }
       }

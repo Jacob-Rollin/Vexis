@@ -22,6 +22,7 @@ function baseGame(partial: Partial<MergeableGame> & Pick<
     coverRemoteUrl: null,
     bannerArtUrl: null,
     bannerRemoteUrl: null,
+    titleScreenUrl: null,
     raGameId: null,
     contentCrc32: null,
     contentSha1: null,

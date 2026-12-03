@@ -1053,6 +1053,7 @@ function registerIpc() {
           | "coverRemoteUrl"
           | "bannerArtUrl"
           | "bannerRemoteUrl"
+          | "titleScreenUrl"
           | "raGameId"
           | "title"
           | "consoleSystem"

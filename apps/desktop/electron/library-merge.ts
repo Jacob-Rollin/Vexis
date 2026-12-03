@@ -17,6 +17,7 @@ export type MergeableGame = {
   coverRemoteUrl: string | null;
   bannerArtUrl: string | null;
   bannerRemoteUrl: string | null;
+  titleScreenUrl: string | null;
   raGameId: number | null;
   contentCrc32: string | null;
   contentSha1: string | null;
@@ -107,6 +108,7 @@ export function inheritGameIdentity<T extends MergeableGame>(
     coverRemoteUrl: previous.coverRemoteUrl,
     bannerArtUrl: previous.bannerArtUrl,
     bannerRemoteUrl: previous.bannerRemoteUrl,
+    titleScreenUrl: previous.titleScreenUrl,
     raGameId: previous.raGameId,
     contentCrc32: next.contentCrc32 ?? previous.contentCrc32,
     contentSha1: next.contentSha1 ?? previous.contentSha1,
@@ -185,6 +187,7 @@ function newGameFromScan(rom: ScannedRom, nowIso: string): MergeableGame {
     coverRemoteUrl: null,
     bannerArtUrl: null,
     bannerRemoteUrl: null,
+    titleScreenUrl: null,
     raGameId: null,
     contentCrc32: rom.contentCrc32,
     contentSha1: rom.contentSha1,

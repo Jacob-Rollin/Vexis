@@ -82,6 +82,8 @@ type LocalGame = {
   coverRemoteUrl?: string | null;
   bannerArtUrl?: string | null;
   bannerRemoteUrl?: string | null;
+  /** True title-screen asset for Highlights TITLE badges (not SGDB heroes). */
+  titleScreenUrl?: string | null;
   raGameId?: number | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
@@ -391,6 +393,7 @@ type LibraryApi = {
         | "coverRemoteUrl"
         | "bannerArtUrl"
         | "bannerRemoteUrl"
+        | "titleScreenUrl"
         | "raGameId"
         | "title"
         | "consoleSystem"

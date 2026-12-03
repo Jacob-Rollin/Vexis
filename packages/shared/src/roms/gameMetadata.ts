@@ -23,6 +23,12 @@ export type GameMetadataResponse = {
   description: string | null;
   coverUrl: string | null;
   bannerUrl: string | null;
+  /**
+   * True title-screen / title asset (Libretro Named_Titles or RA ImageTitle).
+   * Not a SteamGridDB hero. Used so Game Details can TITLE-badge only real
+   * title art — never a gameplay still.
+   */
+  titleScreenUrl: string | null;
   screenshots: string[];
   raGameId: number | null;
   sources: string[];
@@ -71,6 +77,7 @@ export function emptyGameMetadata(
     description: null,
     coverUrl: null,
     bannerUrl: null,
+    titleScreenUrl: null,
     screenshots: [],
     raGameId: null,
     sources: [],
@@ -137,6 +144,27 @@ export function isPublicHttpsUrl(path: string | undefined | null): boolean {
   return httpsArtUrl(path) != null;
 }
 
+/**
+ * True title-screen / title asset URLs for Game Details TITLE badges.
+ * Libretro Named_Titles counts by path. RetroAchievements ImageTitle must be
+ * passed via titleHints (same CDN path as ImageIngame). SteamGridDB heroes
+ * and Named_Snaps / gameplay stills never count.
+ */
+export function isTitleScreenAssetUrl(
+  url: string | null | undefined,
+): boolean {
+  const healed = httpsArtUrl(url);
+  if (!healed) return false;
+  try {
+    const u = new URL(healed);
+    if (/Named_Titles/i.test(u.pathname)) return true;
+    if (/steamgriddb\.com/i.test(u.hostname)) return false;
+    return false;
+  } catch {
+    return /Named_Titles/i.test(healed);
+  }
+}
+
 /** Normalize a screenshot / art URL list: heal RA paths, keep http(s) only. */
 export function normalizeMediaUrls(
   urls: ReadonlyArray<string | null | undefined> | null | undefined,
@@ -185,8 +213,8 @@ function galleryDedupeKey(url: string): string {
 }
 
 /**
- * Game Details gallery: Title first, then Gameplay, then extras.
- * Uses banner/title hints + Named_Titles / Named_Snaps when present.
+ * Game Details gallery: Title first (only when a real title asset exists),
+ * then Gameplay, then extras. Never promotes a gameplay still to TITLE.
  */
 export function orderGameDetailShots(
   urls: ReadonlyArray<string | null | undefined> | null | undefined,
@@ -210,6 +238,8 @@ export function orderGameDetailShots(
     if (shots.length >= limit) break;
   }
 
+  // Caller-supplied title-screen URLs (e.g. Worker titleScreenUrl / RA ImageTitle).
+  // Hints are authoritative even when the CDN path looks like a generic RA image.
   const hints = new Set<string>();
   for (const h of titleHints) {
     const healed = httpsArtUrl(h);
@@ -218,11 +248,12 @@ export function orderGameDetailShots(
 
   let titleUrl: string | null = null;
   for (const u of shots) {
-    if (hints.has(u) || /Named_Titles/i.test(u)) {
+    if (hints.has(u) || isTitleScreenAssetUrl(u)) {
       titleUrl = u;
       break;
     }
   }
+
   let gameplayUrl: string | null = null;
   for (const u of shots) {
     if (u === titleUrl) continue;
@@ -231,9 +262,14 @@ export function orderGameDetailShots(
       break;
     }
   }
-  for (const u of shots) {
-    if (!titleUrl) titleUrl = u;
-    else if (!gameplayUrl && u !== titleUrl) gameplayUrl = u;
+  // Prefer a non-title still for Gameplay; never fill TITLE from leftovers.
+  if (!gameplayUrl) {
+    for (const u of shots) {
+      if (u === titleUrl) continue;
+      if (hints.has(u) || isTitleScreenAssetUrl(u)) continue;
+      gameplayUrl = u;
+      break;
+    }
   }
 
   const used = new Set<string>();

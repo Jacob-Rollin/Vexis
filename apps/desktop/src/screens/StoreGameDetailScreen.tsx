@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { isNetplayAllowlistedSystem } from "@retro-gaming/shared";
+import {
+  isNetplayAllowlistedSystem,
+  isTitleScreenAssetUrl,
+  orderGameDetailShots,
+} from "@retro-gaming/shared";
 import StoreCoverArt, {
   StoreCoverFallback,
 } from "../components/StoreCoverArt";
@@ -157,31 +161,31 @@ export default function StoreGameDetailScreen({
   const coverUrl = resolveCover(entry, installed);
   const summary = storeSummary(entry);
 
-  const shots = useMemo(() => {
+  const gallery = useMemo(() => {
     const fromEntry = [
       ...(entry.screenshotUrls || []),
       entry.screenshotUrl || "",
     ].filter(Boolean) as string[];
     const fromInstalled = installed?.screenshotUrls || [];
-    const merged = [...fromEntry, ...fromInstalled, coverUrl || ""].filter(
-      Boolean,
-    ) as string[];
-    const seen = new Set<string>();
-    const unique: string[] = [];
-    for (const u of merged) {
-      if (seen.has(u) || shotFailed.has(u)) continue;
-      seen.add(u);
-      unique.push(u);
-      if (unique.length >= 4) break;
-    }
-    return unique;
+    const merged = [...fromEntry, ...fromInstalled].filter(Boolean) as string[];
+    const titleHints = merged.filter((u) => isTitleScreenAssetUrl(u));
+    const ordered = orderGameDetailShots(merged, titleHints, 4);
+    const alive = (u: string) => !shotFailed.has(u);
+    const feature = ordered.feature.filter(alive);
+    const rail = ordered.rail.filter(alive);
+    return {
+      shots: [...feature, ...rail],
+      featureShots: feature,
+      titleUrl:
+        ordered.titleUrl && alive(ordered.titleUrl) ? ordered.titleUrl : null,
+    };
   }, [
     entry.screenshotUrl,
     entry.screenshotUrls,
     installed?.screenshotUrls,
-    coverUrl,
     shotFailed,
   ]);
+  const { shots, featureShots } = gallery;
 
   const heroUrl =
     (!heroFailed &&
@@ -386,33 +390,39 @@ export default function StoreGameDetailScreen({
         <div className="game-detail-body-grid">
           <div className="game-detail-body-main">
             {shots.length > 0 ? (
-              <section className="game-detail-shots" aria-label="Screenshots">
-                <h2 className="game-detail-section-label">Screenshots</h2>
+              <section className="game-detail-shots" aria-label="Highlights">
+                <h2 className="game-detail-section-label">Highlights</h2>
                 <div
-                  className={`game-detail-shots-pair${shots.length < 2 ? " is-single" : ""}`}
+                  className={`game-detail-shots-pair${featureShots.length < 2 ? " is-single" : ""}`}
                 >
-                  {shots.slice(0, 2).map((url, i) => (
-                    <div
-                      key={`store-shot-${url}-${i}`}
-                      className="game-detail-shot-frame"
-                    >
-                      <span className="game-detail-shot-caption">
-                        {i === 0 ? "Title" : "Gameplay"}
-                      </span>
-                      <img
-                        src={url}
-                        alt=""
-                        onError={() =>
-                          setShotFailed((prev) => {
-                            if (prev.has(url)) return prev;
-                            const next = new Set(prev);
-                            next.add(url);
-                            return next;
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
+                  {featureShots.map((url, i) => {
+                    const label =
+                      gallery.titleUrl && url === gallery.titleUrl
+                        ? "Title"
+                        : "Gameplay";
+                    return (
+                      <div
+                        key={`store-shot-${url}-${i}`}
+                        className="game-detail-shot-frame"
+                      >
+                        <span className="game-detail-shot-caption">
+                          {label}
+                        </span>
+                        <img
+                          src={url}
+                          alt=""
+                          onError={() =>
+                            setShotFailed((prev) => {
+                              if (prev.has(url)) return prev;
+                              const next = new Set(prev);
+                              next.add(url);
+                              return next;
+                            })
+                          }
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             ) : (

@@ -53,6 +53,7 @@ async function pump(): Promise<void> {
         before.coverRemoteUrl !== updated.coverRemoteUrl ||
         before.bannerArtUrl !== updated.bannerArtUrl ||
         before.bannerRemoteUrl !== updated.bannerRemoteUrl ||
+        before.titleScreenUrl !== updated.titleScreenUrl ||
         before.raGameId !== updated.raGameId ||
         before.title !== updated.title ||
         before.developer !== updated.developer ||
