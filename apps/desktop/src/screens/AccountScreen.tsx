@@ -16,7 +16,7 @@ import {
   type MedalTier,
   type ProfileStatus,
 } from "@retro-gaming/shared";
-import AvatarPicker from "../components/AvatarPicker";
+import AvatarPickerModal from "../components/AvatarPickerModal";
 import ProfileEditModal from "../components/ProfileEditModal";
 import {
   avatarById,
@@ -485,7 +485,7 @@ export default function AccountScreen({
               type="button"
               className="account-profile-action"
               data-console-focus="account-change-avatar"
-              onClick={() => setShowPicker((v) => !v)}
+              onClick={() => setShowPicker(true)}
               disabled={busy || !localProfile}
             >
               Change Avatar
@@ -659,36 +659,6 @@ export default function AccountScreen({
         </div>
       </div>
 
-      {showPicker && (
-        <section className="mb-10 mt-6 rounded-[var(--console-radius-lg)] border border-[var(--console-border)] bg-[rgba(24,27,33,0.85)] p-5">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-                Choose gamerpic
-              </h2>
-              <p className="mt-1 text-sm text-console-muted">
-                Pool avatars upload to Appwrite — BYO art only.
-              </p>
-            </div>
-            <label className="console-ghost-btn cursor-pointer">
-              Upload custom
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                className="hidden"
-                disabled={busy || !localProfile}
-                onChange={(e) => handleCustomUpload(e.target.files?.[0])}
-              />
-            </label>
-          </div>
-          <AvatarPicker
-            selectedId={poolId}
-            onSelect={handlePoolSelect}
-            disabled={busy || !localProfile}
-          />
-        </section>
-      )}
-
       <div className="mt-10">
         <MedalsShowcase
           catalog={[...SYSTEM_MEDALS_SEED]}
@@ -712,6 +682,15 @@ export default function AccountScreen({
           on sign-up.
         </p>
       )}
+
+      <AvatarPickerModal
+        open={showPicker}
+        selectedId={poolId}
+        disabled={busy || !localProfile}
+        onClose={() => setShowPicker(false)}
+        onSelect={(avatar) => void handlePoolSelect(avatar)}
+        onUploadCustom={(file) => void handleCustomUpload(file)}
+      />
 
       <ProfileEditModal
         open={editOpen}

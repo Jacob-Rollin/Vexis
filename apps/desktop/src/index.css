@@ -38,8 +38,10 @@ html.pad-active * {
     transform: translateY(10px);
   }
   to {
+    /* `none` — not translateY(0) — so fill-mode does not leave a transform
+       containing block that breaks console-main scroll restore. */
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -52,7 +54,8 @@ html.pad-active * {
 }
 
 .screen-pad {
-  padding: 1.5rem 1.75rem 2rem;
+  /* Extra bottom room so last-row focus rings clear the prompt footer */
+  padding: 1.5rem 1.75rem 2.75rem;
 }
 
 /* —— Who's playing today? (Xbox profile picker) —— */
@@ -511,6 +514,9 @@ html.pad-active * {
   flex: 1;
   overflow-y: auto;
   scroll-behavior: smooth;
+  /* Gutter for 7px focus rings + glow on first/last pad targets */
+  scroll-padding: 1.25rem 0.75rem 1.75rem;
+  overscroll-behavior-y: contain;
 }
 
 /* Guide / Y left flyout — replaces permanent left rail */
@@ -1465,6 +1471,10 @@ html.pad-active * {
 .friend-options-panel [data-console-focus]:focus-visible,
 .osk-panel [data-console-focus].is-focused,
 .osk-panel [data-console-focus]:focus-visible,
+.profile-edit-modal [data-console-focus].is-focused,
+.profile-edit-modal [data-console-focus]:focus-visible,
+.avatar-picker-modal [data-console-focus].is-focused,
+.avatar-picker-modal [data-console-focus]:focus-visible,
 .game-hero [data-console-focus].is-focused,
 .game-hero [data-console-focus]:focus-visible,
 .game-hero .console-focusable.is-focused,
@@ -8067,7 +8077,8 @@ html.pad-active * {
 .medals-showcase-grid {
   list-style: none;
   margin: 0;
-  padding: 0;
+  /* Inset so last-row focus rings are not clipped by console-main */
+  padding: 0.55rem 0.35rem 0.85rem;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr)); /* grid-cols-5 */
   gap: 0.875rem; /* gap-3.5 */
@@ -8098,6 +8109,19 @@ html.pad-active * {
   border-radius: var(--console-radius-md);
   background: var(--medal-elevated);
   border: 1px solid var(--console-border);
+  scroll-margin: 1.1rem;
+}
+
+/* No float scale — ring stays inside scrollport (matches Library / Profile CTAs) */
+.medals-showcase-card.is-focused,
+.medals-showcase-card:focus-visible,
+.medals-showcase [data-console-focus].is-focused,
+.medals-showcase [data-console-focus]:focus-visible {
+  outline: none;
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 2;
 }
 
 .medals-showcase-card.is-unlocked {
@@ -8491,7 +8515,8 @@ html.pad-active * {
   line-height: 1.45;
 }
 
-.profile-edit-overlay {
+.profile-edit-overlay,
+.avatar-picker-overlay {
   position: fixed;
   inset: 0;
   /* Match OSK band; Friend Options (90) still wins if both ever stack */
@@ -8500,6 +8525,79 @@ html.pad-active * {
   place-items: center;
   padding: 1.25rem;
   background: rgba(0, 0, 0, 0.55);
+}
+
+.avatar-picker-modal {
+  width: min(44rem, 100%);
+  max-height: min(88vh, 42rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--console-radius-lg);
+  border: 1px solid var(--console-border);
+  background: rgba(16, 18, 22, 0.97);
+  box-shadow: var(--console-shadow-panel);
+  padding-inline: 0.55rem;
+}
+
+.avatar-picker-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.1rem 0.65rem;
+  flex-shrink: 0;
+}
+
+.avatar-picker-top h2 {
+  margin: 0;
+  font-family: var(--console-font-display);
+  font-size: 1.35rem;
+}
+
+.avatar-picker-sub {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  color: var(--console-text-muted);
+}
+
+.avatar-picker-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.55rem 1.1rem 0.85rem;
+  scroll-padding: 0.75rem;
+}
+
+.avatar-picker-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+
+.avatar-picker-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  padding: 0.65rem 1.1rem 1.15rem;
+  flex-shrink: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.avatar-picker-modal .avatar-pool {
+  /* Ring gutter inside the modal scrollport */
+  padding: 0.35rem 0.15rem 0.55rem;
+}
+
+.avatar-picker-modal .avatar-pool-item.is-focused,
+.avatar-picker-modal .avatar-pool-item:focus-visible,
+.avatar-picker-modal [data-console-focus].is-focused,
+.avatar-picker-modal [data-console-focus]:focus-visible {
+  outline: none;
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 2;
 }
 
 .profile-edit-modal {

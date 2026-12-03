@@ -17,6 +17,54 @@ import { markPadDrivingUi } from "./padCursor";
 export { isLiveGamepad, resolveGamepadSlot } from "./gamepadSlot";
 export { markPadDrivingUi, PAD_ACTIVE_CLASS } from "./padCursor";
 
+/**
+ * Scroll only the nearest vertical overflow port so the focused control stays
+ * inside with a small ring gutter. Avoids native scrollIntoView stacking
+ * smooth scrolls across transformed ancestors (console page fade-up roots),
+ * which left Profile / long pages unable to return to scrollTop 0.
+ */
+export function scrollFocusIntoNearestPort(
+  el: HTMLElement,
+  opts?: { behavior?: ScrollBehavior; padding?: number },
+): void {
+  const behavior = opts?.behavior ?? "smooth";
+  const padding = opts?.padding ?? 28;
+  let port: HTMLElement | null =
+    el.closest<HTMLElement>(".console-main, [data-console-scroll-y]") ?? null;
+  if (!port) {
+    let node: HTMLElement | null = el.parentElement;
+    while (node && node !== document.body) {
+      const style = window.getComputedStyle(node);
+      const oy = style.overflowY;
+      if (
+        (oy === "auto" || oy === "scroll" || oy === "overlay") &&
+        node.scrollHeight > node.clientHeight + 4
+      ) {
+        port = node;
+        break;
+      }
+      node = node.parentElement;
+    }
+  }
+  if (!port) {
+    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
+    return;
+  }
+  const portRect = port.getBoundingClientRect();
+  const elRect = el.getBoundingClientRect();
+  let dy = 0;
+  if (elRect.top < portRect.top + padding) {
+    dy = elRect.top - portRect.top - padding;
+  } else if (elRect.bottom > portRect.bottom - padding) {
+    dy = elRect.bottom - portRect.bottom + padding;
+  }
+  if (dy !== 0) {
+    const maxTop = Math.max(0, port.scrollHeight - port.clientHeight);
+    const next = Math.max(0, Math.min(maxTop, port.scrollTop + dy));
+    port.scrollTo({ top: next, behavior });
+  }
+}
+
 export type GamepadNavigationState = {
   connected: boolean;
   activeIndex: number;
@@ -504,12 +552,11 @@ export function useGamepadNavigation(
       if (t !== target) t.element?.classList.remove("is-focused");
     }
     // Keep focused tile/row in view without jumping the whole page (console feel).
+    // Prefer the nearest vertical scrollport (usually `.console-main`) over
+    // native scrollIntoView — transformed page roots (animate-fade-up fill)
+    // + nested overflow made Profile unable to scroll back to its header.
     target.element.focus({ preventScroll: true });
-    target.element.scrollIntoView({
-      block: "nearest",
-      inline: "nearest",
-      behavior: "smooth",
-    });
+    scrollFocusIntoNearestPort(target.element);
     // Horizontal carousels (home rows, library strips): center when possible.
     const row = target.element.closest(
       ".home-row-track, .library-grid, .console-primary-tabs, [data-console-scroll-row]",

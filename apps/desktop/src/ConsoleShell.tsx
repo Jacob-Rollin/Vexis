@@ -221,6 +221,10 @@ export default function ConsoleShell({
   const [friendsOptionsKey, setFriendsOptionsKey] = useState(0);
   /** Bump to toggle Quick Chat radial (Y while in chat). */
   const [friendsQuickChatKey, setFriendsQuickChatKey] = useState(0);
+  /** Portaled Profile Edit / Avatar picker — trap pad + block LB/RB. */
+  const [portalPadLock, setPortalPadLock] = useState<
+    "profile-edit" | "avatar-picker" | null
+  >(null);
   /** Bump to dismiss Options / Quick Chat without leaving Friends. */
   const [friendsOverlayDismissKey, setFriendsOverlayDismissKey] = useState(0);
   /** A / X / Right from a settings category → land on first right-pane control. */
@@ -538,13 +542,22 @@ export default function ConsoleShell({
     };
   }, [games.length, session?.user?.$id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Profile edit / nested modals mount without shell state — refresh pad targets.
+  // Profile edit / avatar picker portal to document.body — watch shell + body.
   useEffect(() => {
     const root = shellRef.current;
     if (!root) return;
-    const mo = new MutationObserver(() => {
-      setFocusTick((n) => n + 1);
-    });
+    const bump = () => setFocusTick((n) => n + 1);
+    const syncPortalLock = () => {
+      if (document.querySelector("[data-profile-edit]")) {
+        setPortalPadLock("profile-edit");
+      } else if (document.querySelector("[data-avatar-picker]")) {
+        setPortalPadLock("avatar-picker");
+      } else {
+        setPortalPadLock(null);
+      }
+      bump();
+    };
+    const mo = new MutationObserver(bump);
     // Attribute changes matter: Chat Send enables after typing, Accept/Deny
     // busy toggles, etc. Without this, D-pad never re-harvests those controls.
     mo.observe(root, {
@@ -561,7 +574,14 @@ export default function ConsoleShell({
         "data-console-focus",
       ],
     });
-    return () => mo.disconnect();
+    // Portaled Profile Edit / Avatar picker mount on body, not shell.
+    const bodyMo = new MutationObserver(syncPortalLock);
+    bodyMo.observe(document.body, { childList: true });
+    syncPortalLock();
+    return () => {
+      mo.disconnect();
+      bodyMo.disconnect();
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -571,10 +591,17 @@ export default function ConsoleShell({
       return;
     }
 
+    // Portaled Profile Edit / Avatar picker own their pad loops — clear shell
+    // targets so lastFocusId (Change Avatar / Edit Profile) survives close.
+    const portalTrap = Boolean(
+      document.querySelector("[data-profile-edit], [data-avatar-picker]"),
+    );
+
     const nodes = Array.from(
       root.querySelectorAll<HTMLElement>("[data-console-focus]"),
     ).filter((el) => {
       if (!isConsoleFocusCandidate(el)) return false;
+      if (portalTrap) return false;
       // Home / Library / Friends / Profile — LB/RB only; never D-pad/spatial.
       // Friends section tabs — LT/RT only (same underline-only chrome as primary).
       // Library filter chips — LT/RT only (active = solid indigo fill; no pad ring).
@@ -605,9 +632,6 @@ export default function ConsoleShell({
       // Settings modal owns pad focus while open (no mouse traps).
       if (settingsOpen) return Boolean(el.closest(".settings-overlay"));
       if (wizardOpen) return false;
-      if (document.querySelector("[data-profile-edit]")) {
-        return Boolean(el.closest("[data-profile-edit]"));
-      }
       // Game Details screenshot lightbox owns pad until closed.
       if (document.querySelector("[data-shot-lightbox]")) {
         return Boolean(el.closest("[data-shot-lightbox]"));
@@ -649,6 +673,7 @@ export default function ConsoleShell({
     libraryFilterId,
     librarySortMode,
     exitTip,
+    portalPadLock,
   ]);
 
   const openFriendsPanel = useCallback(
@@ -1347,6 +1372,18 @@ export default function ConsoleShell({
     setHint("On-screen keyboard");
   }, []);
 
+  // Profile Edit portal owns pad — A on name/bio dispatches this to open OSK.
+  useEffect(() => {
+    function onOpenOsk(e: Event) {
+      const el = (e as CustomEvent<unknown>).detail;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        openOskFor(el);
+      }
+    }
+    window.addEventListener("vexis:open-osk", onOpenOsk);
+    return () => window.removeEventListener("vexis:open-osk", onOpenOsk);
+  }, [openOskFor]);
+
   const friendsPageActive =
     (nav === "friends" || friendsPanelOpen) &&
     !selected &&
@@ -1406,6 +1443,7 @@ export default function ConsoleShell({
     !guideMenuOpen &&
     !menuOpen &&
     !wizardOpen &&
+    !portalPadLock &&
     friendsFocusCtx !== "options" &&
     friendsFocusCtx !== "quickchat";
 
@@ -1440,6 +1478,8 @@ export default function ConsoleShell({
                   : `shell-${activePrimaryTab}`,
     // When Guide flyout opens, land on a menu item — never keep detail-play
     // (which is filtered out of targets and left the pad with nowhere to go).
+    // Profile Edit / Avatar picker keep shell focusResetKey stable so
+    // lastFocusId (Edit Profile / Change Avatar) restores after B close.
     initialFocusId:
       settingsOpen && settingsPaneFocus
         ? settingsPaneFocus.id
@@ -1591,6 +1631,25 @@ export default function ConsoleShell({
       if (menuOpen) {
         setMenuOpen(false);
         setHint("Closed account menu");
+        return;
+      }
+      // Portaled Profile Edit / Avatar picker — B closes, restore Profile focus.
+      if (portalPadLock === "profile-edit") {
+        document
+          .querySelector<HTMLElement>(
+            '[data-console-focus="profile-edit-cancel"]',
+          )
+          ?.click();
+        setHint("Closed Edit Profile");
+        return;
+      }
+      if (portalPadLock === "avatar-picker") {
+        document
+          .querySelector<HTMLElement>(
+            '[data-console-focus="avatar-picker-close"]',
+          )
+          ?.click();
+        setHint("Closed avatar picker");
         return;
       }
       // Screenshot lightbox: B closes fullscreen only (stay on Game Details).

@@ -135,6 +135,7 @@ export type { SupabaseEnv } from "./supabase/client";
 
 export {
   useGamepadNavigation,
+  scrollFocusIntoNearestPort,
   isGamepadConnected,
   isLiveGamepad,
   resolveGamepadSlot,

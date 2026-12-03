@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   AVATAR_FRAMES,
@@ -11,11 +11,19 @@ import {
   normalizeAvatarFrame,
   playUiSfx,
   updateProfile,
+  useGamepadNavigation,
   type AuthSession,
   type AvatarFrameId,
+  type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { displayAvatarSrc } from "../lib/avatars";
+import {
+  isConsoleFocusCandidate,
+  toConsoleFocusTargets,
+} from "../lib/consoleFocus";
+import { isOskField } from "./OnScreenKeyboard";
+import { useUpdatePromptBlocksPad } from "../lib/updatePromptPad";
 
 type LocalGame = {
   id: string;
@@ -36,9 +44,14 @@ type Props = {
 
 const MAX_PINNED = 3;
 
+export const OPEN_OSK_EVENT = "vexis:open-osk";
+
 /**
  * Controller-friendly edit modal: bio, pinned Medals, avatar frames,
  * signature game. Locked frames stay focusable for unlock preview.
+ *
+ * Portaled to document.body with its own pad loop (shell cannot see portal
+ * nodes). Marks `.xbox-shell` inert so Edit Profile cannot keep a focus ring.
  */
 export default function ProfileEditModal({
   open,
@@ -49,6 +62,10 @@ export default function ProfileEditModal({
   games = [],
 }: Props) {
   const profile = session.profile;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [targets, setTargets] = useState<GamepadFocusTarget[]>([]);
+  const [oskOpen, setOskOpen] = useState(false);
+  const updateBlocksPad = useUpdatePromptBlocksPad();
   const [displayName, setDisplayName] = useState(
     profile?.display_name || profile?.username || "",
   );
@@ -96,6 +113,58 @@ export default function ProfileEditModal({
     setError(null);
   }, [open, profile]);
 
+  useLayoutEffect(() => {
+    if (!open) {
+      setTargets([]);
+      return;
+    }
+    const root = panelRef.current;
+    if (!root) {
+      setTargets([]);
+      return;
+    }
+    const nodes = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+    ).filter(isConsoleFocusCandidate);
+    setTargets(
+      toConsoleFocusTargets(
+        nodes,
+        (el, i) => el.getAttribute("data-console-focus") || `profile-edit-${i}`,
+      ),
+    );
+  }, [open, busy, pinned, frameId, sigTitle, games.length]);
+
+  useEffect(() => {
+    if (!open) return;
+    const check = () =>
+      setOskOpen(Boolean(document.querySelector(".osk-overlay")));
+    check();
+    const mo = new MutationObserver(check);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [open]);
+
+  useGamepadNavigation({
+    targets,
+    enabled: open && targets.length > 0 && !updateBlocksPad && !oskOpen,
+    mode: "spatial",
+    wrap: false,
+    focusResetKey: open ? "profile-edit" : null,
+    initialFocusId: "profile-edit-name",
+    onConfirm: (t) => {
+      if (isOskField(t.element)) {
+        window.dispatchEvent(
+          new CustomEvent(OPEN_OSK_EVENT, { detail: t.element }),
+        );
+        return false;
+      }
+    },
+    onBack: () => {
+      onClose();
+      return false;
+    },
+  });
+
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
@@ -108,7 +177,18 @@ export default function ProfileEditModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open || !profile) return null;
+  // Inert the console shell so mouse / AT / residual focus cannot drive
+  // Profile chrome (Edit Profile button) while this portal owns the pad.
+  useEffect(() => {
+    if (!open) return;
+    const shell = document.querySelector(".xbox-shell");
+    if (!(shell instanceof HTMLElement)) return;
+    const prev = shell.inert;
+    shell.inert = true;
+    return () => {
+      shell.inert = prev;
+    };
+  }, [open]);
 
   function togglePin(medalId: string) {
     setPinned((prev) => {
@@ -203,11 +283,9 @@ export default function ProfileEditModal({
     (m) => unlockedIds.has(m.id) || pinned.includes(m.id),
   );
 
-  const sigGames = games
-    .filter((g) => g.coverArtUrl)
-    .slice(0, 24);
+  const sigGames = games.filter((g) => g.coverArtUrl).slice(0, 24);
 
-  if (typeof document === "undefined") return null;
+  if (!open || !profile || typeof document === "undefined") return null;
 
   return createPortal(
     <div
@@ -221,6 +299,7 @@ export default function ProfileEditModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-edit-title"
+        ref={panelRef}
         onClick={(e) => e.stopPropagation()}
       >
         <header className="profile-edit-top">
