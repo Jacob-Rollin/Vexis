@@ -4,6 +4,7 @@ import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { api } from "../../../../convex/_generated/api";
 import { getConvexReactClient } from "../lib/convex-client";
 import { isConvexConfigured } from "@retro-gaming/shared";
+import ConvexCompanionPresence from "./ConvexCompanionPresence";
 
 /**
  * Wraps the tree in Convex Auth when `NEXT_PUBLIC_DATA_BACKEND=convex`
@@ -30,6 +31,7 @@ export default function ConvexProviders({
         isAuthenticated: api.auth.isAuthenticated,
       }}
     >
+      <ConvexCompanionPresence />
       {children}
     </ConvexAuthProvider>
   );

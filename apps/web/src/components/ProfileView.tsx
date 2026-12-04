@@ -9,7 +9,13 @@ import {
   type FormEvent,
 } from "react";
 import Link from "next/link";
-import { useAction, useConvex, useConvexAuth, useMutation } from "convex/react";
+import {
+  useAction,
+  useConvex,
+  useConvexAuth,
+  useMutation,
+  useQuery,
+} from "convex/react";
 import {
   MedalBadge,
   MedalToast,
@@ -334,11 +340,18 @@ export default function ProfileView({
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const updateMine = useMutation(api.profiles.updateMine);
   const setStatus = useMutation(api.profiles.setStatus);
+  const linkRa = useMutation(api.profiles.linkRa);
+  const syncRa = useAction(api.raSync.syncHardcoreOnLink);
   const sendFriendReq = useMutation(api.friendships.sendRequest);
   const respondFriend = useMutation(api.friendships.respond);
   const cancelFriend = useMutation(api.friendships.cancel);
   const awardMedal = useMutation(api.medals.awardMedal);
   const seedCatalog = useMutation(api.medals.seedCatalog);
+
+  const liveMe = useQuery(
+    api.profiles.getMyProfile,
+    isAuthenticated ? {} : "skip",
+  );
 
   const [load, setLoad] = useState<"loading" | "ready" | "missing">("loading");
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -351,6 +364,13 @@ export default function ProfileView({
     }
     return (usernameProp ?? "").trim();
   });
+  const livePeerHandle = routeUsername.trim() || (usernameProp ?? "").trim();
+  const livePeer = useQuery(
+    api.profiles.getByUsername,
+    isAuthenticated && livePeerHandle
+      ? { username: livePeerHandle }
+      : "skip",
+  );
   /** Public routes wait one tick for window.location (CF Workers SPA). */
   const [pathReady, setPathReady] = useState(
     () => !resolveFromPath || typeof window !== "undefined",
@@ -384,6 +404,9 @@ export default function ProfileView({
   const [editAvatar, setEditAvatar] = useState<AvatarOption | null>(null);
   const [customAvatarFile, setCustomAvatarFile] = useState<File | null>(null);
   const [avatarTab, setAvatarTab] = useState<"pool" | "upload">("pool");
+  const [raUsername, setRaUsername] = useState("");
+  const [raApiKey, setRaApiKey] = useState("");
+  const [raHint, setRaHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shareHint, setShareHint] = useState<string | null>(null);
@@ -738,9 +761,64 @@ export default function ProfileView({
     [profile],
   );
 
+  // Merge live Convex presence (and light fields) into the one-shot profile card.
+  useEffect(() => {
+    const raw = isOwn ? liveMe : livePeer;
+    if (!raw || !profile) return;
+    const live = profileFromConvex(raw as ConvexPublicProfile);
+    if (!live || live.user_id !== profile.user_id) return;
+    if (
+      live.status === profile.status &&
+      live.current_game_title === profile.current_game_title &&
+      live.current_console === profile.current_console &&
+      live.ra_username === profile.ra_username &&
+      live.vx_score === profile.vx_score &&
+      live.sync_level === profile.sync_level
+    ) {
+      return;
+    }
+    setProfile((p) =>
+      p && p.user_id === live.user_id
+        ? {
+            ...p,
+            status: live.status,
+            current_game_title: live.current_game_title,
+            current_console: live.current_console,
+            ra_username: live.ra_username,
+            vx_score: live.vx_score,
+            sync_level: live.sync_level,
+          }
+        : p,
+    );
+    if (isOwn) {
+      setSession((s) =>
+        s?.profile && s.profile.user_id === live.user_id
+          ? {
+              ...s,
+              profile: {
+                ...s.profile,
+                status: live.status,
+                current_game_title: live.current_game_title,
+                current_console: live.current_console,
+                ra_username: live.ra_username,
+                vx_score: live.vx_score,
+                sync_level: live.sync_level,
+              },
+            }
+          : s,
+      );
+    }
+  }, [isOwn, liveMe, livePeer, profile]);
+
   // Own profile: clear sticky in_game when display considers it stale.
   useEffect(() => {
     if (!profile || !isOwn || !presence.stale) return;
+    if (
+      typeof document !== "undefined" &&
+      document.visibilityState === "hidden"
+    ) {
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
@@ -774,7 +852,7 @@ export default function ProfileView({
             : s,
         );
       } catch {
-        /* best-effort */
+        /* best-effort — layout ConvexCompanionPresence also writes */
       }
     })();
     return () => {
@@ -821,8 +899,73 @@ export default function ProfileView({
     setEditAvatar(null);
     setCustomAvatarFile(null);
     setAvatarTab("pool");
+    setRaUsername(profile.ra_username || "");
+    setRaApiKey("");
+    setRaHint(null);
     setError(null);
     setEditOpen(true);
+  }
+
+  async function onLinkRa(e: FormEvent) {
+    e.preventDefault();
+    if (!profile || !isOwn) return;
+    const name = raUsername.trim() || profile.ra_username || "";
+    if (!name) {
+      setRaHint("Enter a RetroAchievements username.");
+      return;
+    }
+    setBusy(true);
+    setRaHint(null);
+    setError(null);
+    try {
+      await seedCatalog({}).catch(() => undefined);
+      const linkedRaw = await linkRa({
+        raUsername: name,
+        raApiKey: raApiKey.trim() || undefined,
+      });
+      const linked = profileFromConvex(linkedRaw as ConvexPublicProfile);
+      if (linked) {
+        setProfile(linked);
+        setSession((s) => (s ? { ...s, profile: linked } : s));
+        setRaUsername(linked.ra_username || name);
+      }
+      const sync = await syncRa({});
+      if (!sync.ok) {
+        setRaHint(
+          sync.error || "RA linked but no hardcore unlocks imported yet",
+        );
+      } else {
+        setRaHint(
+          `RA linked. Imported ${sync.scanned} hardcore unlocks ` +
+            `(${sync.awarded} new, ${sync.alreadyHad} already had) → ${sync.vx_score} VX`,
+        );
+        if (linked) {
+          setProfile({
+            ...linked,
+            vx_score: sync.vx_score,
+            sync_level: sync.sync_level,
+          });
+          setSession((s) =>
+            s
+              ? {
+                  ...s,
+                  profile: {
+                    ...linked,
+                    vx_score: sync.vx_score,
+                    sync_level: sync.sync_level,
+                  },
+                }
+              : s,
+          );
+        }
+        void refreshMedals(profile.user_id, { isViewer: true });
+      }
+      setRaApiKey("");
+    } catch (err) {
+      setRaHint(formatSocialError(err, "Could not link RetroAchievements"));
+    } finally {
+      setBusy(false);
+    }
   }
 
   // Own profile: bump local streak on visit; sync ≤1/day when cloud is stale.
@@ -2664,6 +2807,62 @@ export default function ProfileView({
                 KB WebP)
               </p>
             )}
+
+            <fieldset className="mt-5">
+              <legend className="profile-banner-picker-label">
+                RetroAchievements
+              </legend>
+              <p className="mb-2 text-xs text-[#94A3B8]">
+                Link your RA username (and API key) to import prior hardcore
+                unlocks into VX — same as desktop Profile.
+                {profile.ra_username
+                  ? ` Currently linked as @${profile.ra_username}.`
+                  : ""}
+              </p>
+              <form
+                onSubmit={(e) => void onLinkRa(e)}
+                className="flex flex-col gap-3"
+              >
+                <label className="vx-field !text-[#94A3B8]">
+                  RA username
+                  <input
+                    type="text"
+                    value={raUsername}
+                    onChange={(e) => setRaUsername(e.target.value)}
+                    maxLength={64}
+                    disabled={busy}
+                    placeholder="Your RA username"
+                    autoComplete="username"
+                    spellCheck={false}
+                    className="!border-white/10 !bg-[#09090B] !text-[#F8FAFC]"
+                  />
+                </label>
+                <label className="vx-field !text-[#94A3B8]">
+                  RA API key (optional — helps import hardcore)
+                  <input
+                    type="password"
+                    value={raApiKey}
+                    onChange={(e) => setRaApiKey(e.target.value)}
+                    disabled={busy}
+                    placeholder="RA API key"
+                    autoComplete="off"
+                    className="!border-white/10 !bg-[#09090B] !text-[#F8FAFC]"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  className="vx-cta w-full"
+                  disabled={busy || !raUsername.trim()}
+                >
+                  {busy ? "Linking…" : "Link RA & import hardcore"}
+                </button>
+              </form>
+              {raHint ? (
+                <p className="mt-2 text-sm text-[#A5B4FC]" role="status">
+                  {raHint}
+                </p>
+              ) : null}
+            </fieldset>
 
             {error && (
               <p className="mt-4 text-sm text-[#FF4D6A]" role="alert">

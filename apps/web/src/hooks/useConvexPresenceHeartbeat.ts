@@ -7,33 +7,54 @@ import { api } from "../../../../convex/_generated/api";
 const HEARTBEAT_MS = 60_000;
 
 /**
- * Throttled presence heartbeat — one mutation / minute while the tab is visible.
- * Keeps `in_game` / online fresh for friends without spamming Convex.
+ * Companion-wide presence while signed in (mount under ConvexAuthProvider).
+ * - Marks Online when the tab is visible; Offline when hidden
+ * - Heartbeats ≤1/min so last_seen stays fresh (stale in_game checks)
+ * - Does **not** write Offline on unmount — SiteChrome remounts on nav;
+ *   page-scoped Offline was flipping profiles to Offline after leaving Messages
  */
 export function useConvexPresenceHeartbeat(enabled: boolean) {
   const heartbeat = useMutation(api.profiles.heartbeat);
-  const lastRef = useRef(0);
+  const setStatus = useMutation(api.profiles.setStatus);
+  const lastBeatRef = useRef(0);
 
   useEffect(() => {
     if (!enabled) return;
 
-    const tick = () => {
+    const markOnline = () => {
+      void setStatus({ status: "online" }).catch(() => undefined);
+    };
+    const markOffline = () => {
+      void setStatus({ status: "offline" }).catch(() => undefined);
+    };
+
+    const tickBeat = () => {
       if (document.visibilityState === "hidden") return;
       const now = Date.now();
-      if (now - lastRef.current < HEARTBEAT_MS - 1000) return;
-      lastRef.current = now;
+      if (now - lastBeatRef.current < HEARTBEAT_MS - 1000) return;
+      lastBeatRef.current = now;
       void heartbeat({}).catch(() => undefined);
     };
 
-    tick();
-    const id = window.setInterval(tick, HEARTBEAT_MS);
+    if (document.visibilityState === "visible") {
+      markOnline();
+      tickBeat();
+    }
+
+    const id = window.setInterval(tickBeat, HEARTBEAT_MS);
     const onVis = () => {
-      if (document.visibilityState === "visible") tick();
+      if (document.visibilityState === "visible") {
+        markOnline();
+        tickBeat();
+      } else {
+        markOffline();
+      }
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVis);
+      // Intentionally no Offline write here — layout/nav remounts this hook.
     };
-  }, [enabled, heartbeat]);
+  }, [enabled, heartbeat, setStatus]);
 }
