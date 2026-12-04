@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 
 /**
- * Profile → Admin: mint and list unused one-use invite codes.
+ * Admin page: mint and list unused one-use invite codes.
  * Only mounts when the signed-in profile is admin.
  */
 export default function ConvexInviteAdmin() {

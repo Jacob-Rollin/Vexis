@@ -14,7 +14,6 @@ import {
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import { useConvexFriends } from "../hooks/useConvexFriends";
-import ConvexInviteAdmin from "./ConvexInviteAdmin";
 import SiteChrome from "./SiteChrome";
 
 const STATUS_LABEL: Record<ProfileStatus, string> = {
@@ -332,8 +331,6 @@ export default function ConvexProfileView({
                 </div>
               </form>
             ) : null}
-
-            {isOwn ? <ConvexInviteAdmin /> : null}
 
             {isOwn ? (
               <section className="hub-section">

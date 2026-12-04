@@ -32,6 +32,7 @@ type NavKey =
   | "medals"
   | "multiplayer"
   | "messages"
+  | "admin"
   | "setup"
   | "none";
 
@@ -58,7 +59,7 @@ const PRIMARY_LINKS: { href: string; label: string; key: NavKey }[] = [
  * Shared top nav + optional auth dialog for companion routes.
  * Obsidian navbar/footer sitewide; page bodies stay white/slate (Jacob).
  * Primary links: Multiplayer / Setup Guide / Updates (+ Download when logged out).
- * Medals & VX + Messages live in the signed-in Profile pill menu.
+ * Medals & VX + Messages (+ Admin for owners) live in the signed-in Profile pill menu.
  * Search sits next to the logo; mobile uses a drawer.
  */
 export default function SiteChrome({
@@ -199,7 +200,7 @@ export default function SiteChrome({
                 onSignOut={async () => {
                   await convexSignOutRef.current?.();
                 }}
-                active={active === "profile"}
+                active={active === "profile" || active === "admin"}
                 tone="console"
                 avatarFallbackSrc={DEFAULT_POOL_AVATAR}
               />
@@ -300,6 +301,11 @@ export default function SiteChrome({
                   <Link href="/messages" onClick={() => setDrawerOpen(false)}>
                     Messages
                   </Link>
+                  {session.profile?.is_admin ? (
+                    <Link href="/admin" onClick={() => setDrawerOpen(false)}>
+                      Admin
+                    </Link>
+                  ) : null}
                 </>
               ) : null}
             </nav>
