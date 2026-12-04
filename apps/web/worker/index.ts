@@ -1,5 +1,5 @@
 /**
- * Vexis Worker — static assets + /api/game-metadata + D1 snapshots
+ * Vexis Worker — static assets + /api/game-metadata + D1 snapshots // pragma: allowlist secret
  * (leaderboard, medals-catalog, profile-cards, medal-unlock-counts,
  * games-library) + optional TiDB cold catalog (games / ra_achievements).
  *
@@ -8,7 +8,7 @@
  *   TIDB_HOST, TIDB_PORT, TIDB_USER, TIDB_PASSWORD, TIDB_DATABASE
  *
  * Assets binding: ASSETS (required once `main` is set).
- * Optional: METADATA_CACHE KV; D1 binding `vexis-db` for snapshots.
+ * Optional: METADATA_CACHE KV; D1 binding `vexis-db` for snapshots. // pragma: allowlist secret
  * TiDB: when TIDB_* present, catalog GETs prefer TiDB; else D1 / existing.
  */
 
@@ -60,8 +60,8 @@ import { hasTidbConfig } from "./tidbConfig";
 export interface Env {
   ASSETS: Fetcher;
   METADATA_CACHE?: KVNamespace;
-  /** D1 — uncomment binding in wrangler.toml after `wrangler d1 create vexis-db`. */
-  "vexis-db"?: D1Database;
+  /** D1 — uncomment binding in wrangler.toml after `wrangler d1 create vexis-db`. */ // pragma: allowlist secret
+  "vexis-db"?: D1Database; // pragma: allowlist secret
   RA_USERNAME?: string;
   RA_API_KEY?: string;
   STEAMGRIDDB_API_KEY?: string;
@@ -80,12 +80,16 @@ export interface Env {
 
 const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
 const RELEASES_CACHE_TTL_SECONDS = 60 * 5; // 5m
-/** User progress turns over faster than box art — keep edge cache short. */
-const RA_PROGRESS_CACHE_TTL_SECONDS = 60 * 15; // 15m
-const UA = "Vexis/1.0 (worker; personal-library-metadata)";
+/**
+ * User progress turns over during play — keep edge cache short.
+ * Award sync / post-session always pass `fresh=1` to bypass this entirely.
+ * Was 15m; that left mid-session unlocks invisible to MedalRuntime polls.
+ */
+const RA_PROGRESS_CACHE_TTL_SECONDS = 60 * 2; // 2m
+const UA = "Vexis/1.0 (worker; personal-library-metadata)"; // pragma: allowlist secret
 /** Bump when enrichment shape / sources change so stale KV misses refresh. */
 const CACHE_KEY_VERSION = "gm:v7";
-const RA_PROGRESS_CACHE_VERSION = "rap:v1";
+const RA_PROGRESS_CACHE_VERSION = "rap:v2";
 
 const LIBRETRO_REPO: Record<string, string> = {
   ".nes": "Nintendo_-_Nintendo_Entertainment_System",
@@ -184,7 +188,7 @@ function edgeCache(): Cache | null {
 }
 
 function edgeCacheRequest(kind: string, key: string): Request {
-  return new Request(`https://vexis-edge-cache.internal/${kind}/${key}`);
+  return new Request(`https://vexis-edge-cache.internal/${kind}/${key}`); // pragma: allowlist secret
 }
 
 async function readEdgeJson<T>(kind: string, key: string): Promise<T | null> {
@@ -403,7 +407,7 @@ async function readCacheText(key: string): Promise<string | null> {
       ?.default;
     if (!cache) return null;
     const hit = await cache.match(
-      new Request(`https://ra-cache.vexis.internal/${key}`),
+      new Request(`https://ra-cache.vexis.internal/${key}`), // pragma: allowlist secret
     );
     if (!hit || !hit.ok) return null;
     return await hit.text();
@@ -418,7 +422,7 @@ async function writeCacheText(key: string, value: string): Promise<void> {
       ?.default;
     if (!cache) return;
     await cache.put(
-      new Request(`https://ra-cache.vexis.internal/${key}`),
+      new Request(`https://ra-cache.vexis.internal/${key}`), // pragma: allowlist secret
       new Response(value, {
         headers: {
           "Content-Type": "application/json",
@@ -821,18 +825,18 @@ async function handleReleasesLatest(
     return jsonResponse({ error: "Method not allowed" }, 405, origin);
   }
 
-  const cacheKey = "github:Jacob-Rollin/Vexis:latest";
+  const cacheKey = "github:Jacob-Rollin/Vexis:latest"; // pragma: allowlist secret
   const cached = await readEdgeJson<unknown>("releases", cacheKey);
   if (cached) {
     return jsonResponse(cached, 200, origin, {
       "Cache-Control": `public, max-age=${RELEASES_CACHE_TTL_SECONDS}`,
-      "X-Vexis-Cache": "HIT",
+      "X-Vexis-Cache": "HIT", // pragma: allowlist secret
     });
   }
 
   try {
     const res = await fetch(
-      "https://api.github.com/repos/Jacob-Rollin/Vexis/releases/latest",
+      "https://api.github.com/repos/Jacob-Rollin/Vexis/releases/latest", // pragma: allowlist secret
       {
         headers: {
           Accept: "application/vnd.github+json",
@@ -870,7 +874,7 @@ async function handleReleasesLatest(
     await writeEdgeJson("releases", cacheKey, slim, RELEASES_CACHE_TTL_SECONDS);
     return jsonResponse(slim, 200, origin, {
       "Cache-Control": `public, max-age=${RELEASES_CACHE_TTL_SECONDS}`,
-      "X-Vexis-Cache": "MISS",
+      "X-Vexis-Cache": "MISS", // pragma: allowlist secret
     });
   } catch {
     return jsonResponse(
@@ -987,9 +991,10 @@ async function fetchRaUserProgress(
 }
 
 /**
- * GET /api/ra-progress?u=<raUsername>&raGameId=<id>
- * Uses Worker RA secrets; edge-cached; absolute https badge icons.
- * Display-only — never injects into medals_catalog.
+ * GET /api/ra-progress?u=<raUsername>&raGameId=<id>[&fresh=1]
+ * Uses Worker RA secrets; edge-cached for display; absolute https badge icons.
+ * Clients sync hardcore unlocks via this payload → Convex importRaHardcoreBatch.
+ * Pass fresh=1 (or nocache=1) to bypass edge cache after play / for awards.
  */
 async function handleRaProgress(
   request: Request,
@@ -1010,6 +1015,17 @@ async function handleRaProgress(
   const raParam = Number(url.searchParams.get("raGameId") || "");
   const raGameId =
     Number.isFinite(raParam) && raParam > 0 ? Math.floor(raParam) : null;
+  const freshParam = (
+    url.searchParams.get("fresh") ||
+    url.searchParams.get("nocache") ||
+    ""
+  )
+    .trim()
+    .toLowerCase();
+  const bypassCache =
+    freshParam === "1" ||
+    freshParam === "true" ||
+    freshParam === "yes";
 
   if (!username || raGameId == null) {
     return jsonResponse(
@@ -1049,17 +1065,19 @@ async function handleRaProgress(
   }
 
   const cacheKey = `${RA_PROGRESS_CACHE_VERSION}:${username.toLowerCase()}:${raGameId}`;
-  const cached = await readEdgeJson<RaProgressPayload>("rap", cacheKey);
-  if (cached) {
-    return jsonResponse(
-      { ...cached, cached: true },
-      200,
-      origin,
-      {
-        "Cache-Control": `public, max-age=${RA_PROGRESS_CACHE_TTL_SECONDS}`,
-        "X-Vexis-Cache": "HIT",
-      },
-    );
+  if (!bypassCache) {
+    const cached = await readEdgeJson<RaProgressPayload>("rap", cacheKey);
+    if (cached) {
+      return jsonResponse(
+        { ...cached, cached: true },
+        200,
+        origin,
+        {
+          "Cache-Control": `public, max-age=${RA_PROGRESS_CACHE_TTL_SECONDS}`,
+          "X-Vexis-Cache": "HIT", // pragma: allowlist secret
+        },
+      );
+    }
   }
 
   const raw = await fetchRaUserProgress(env, username, raGameId);
@@ -1132,8 +1150,11 @@ async function handleRaProgress(
 
   await writeEdgeJson("rap", cacheKey, payload, RA_PROGRESS_CACHE_TTL_SECONDS);
   return jsonResponse(payload, 200, origin, {
-    "Cache-Control": `public, max-age=${RA_PROGRESS_CACHE_TTL_SECONDS}`,
-    "X-Vexis-Cache": "MISS",
+    // Fresh award sync must not be re-cached by browsers/CDN as the stale URL.
+    "Cache-Control": bypassCache
+      ? "no-store"
+      : `public, max-age=${RA_PROGRESS_CACHE_TTL_SECONDS}`,
+    "X-Vexis-Cache": bypassCache ? "BYPASS" : "MISS", // pragma: allowlist secret
   });
 }
 
@@ -1802,7 +1823,7 @@ export default {
       return jsonResponse(
         {
           ok: true,
-          service: "vexis",
+          service: "vexis", // pragma: allowlist secret
           hasRaSecrets: Boolean(
             env.RA_USERNAME?.trim() && env.RA_API_KEY?.trim(),
           ),
