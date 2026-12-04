@@ -37,8 +37,9 @@ import { loadSettings } from "./settings";
 import {
   findGameByContentHash,
   markPlayed,
+  resolveLibraryGame,
+  type LibraryGameRef,
   type LocalGame,
-  loadLibrary,
 } from "./library";
 import {
   contentBasenameFromRomPath,
@@ -656,11 +657,10 @@ function resolveNetplayOpts(
 
 /** Launch via configured emulator with RetroArch-aware defaults. */
 export async function launchGame(
-  gameId: string,
+  gameRef: string | LibraryGameRef,
   netplay?: LaunchNetplayOptions | null,
 ): Promise<LaunchResult> {
-  const games = loadLibrary();
-  const game = games.find((g) => g.id === gameId) ?? null;
+  const game = resolveLibraryGame(gameRef);
   if (!game) {
     return {
       ok: false,
@@ -669,6 +669,7 @@ export async function launchGame(
       game: null,
     };
   }
+  const gameId = game.id;
 
   if (!fs.existsSync(game.filePath)) {
     return {
@@ -1003,10 +1004,9 @@ export async function joinNetplaySession(
 
 /** Optional OS association path kept for advanced Settings use. */
 export async function launchViaAssociation(
-  gameId: string,
+  gameRef: string | LibraryGameRef,
 ): Promise<LaunchResult> {
-  const games = loadLibrary();
-  const game = games.find((g) => g.id === gameId) ?? null;
+  const game = resolveLibraryGame(gameRef);
   if (!game) {
     return {
       ok: false,
@@ -1024,7 +1024,7 @@ export async function launchViaAssociation(
       game,
     };
   }
-  const updated = markPlayed(gameId);
+  const updated = markPlayed(game.id);
   return {
     ok: true,
     mode: "associate",
