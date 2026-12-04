@@ -22,7 +22,6 @@ import {
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import { useConvexFriends } from "../hooks/useConvexFriends";
-import { useConvexPresenceHeartbeat } from "../hooks/useConvexPresenceHeartbeat";
 import SiteChrome from "./SiteChrome";
 
 const STATUS_LABEL: Record<ProfileStatus, string> = {
@@ -58,7 +57,6 @@ export default function ConvexFriendsChatView() {
   const friendsApi = useConvexFriends({ enabled: isAuthenticated });
   const sendDm = useMutation(api.messages.send);
   const markRead = useMutation(api.messages.markThreadRead);
-  useConvexPresenceHeartbeat(isAuthenticated);
 
   const [peerId, setPeerId] = useState<string | null>(peerFromUrl);
   const [body, setBody] = useState("");
@@ -78,23 +76,7 @@ export default function ConvexFriendsChatView() {
       : "skip",
   );
 
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    void friendsApi.setOnline().catch(() => undefined);
-    const onHide = () => {
-      if (document.visibilityState === "hidden") {
-        void friendsApi.setOffline().catch(() => undefined);
-      } else {
-        void friendsApi.setOnline().catch(() => undefined);
-      }
-    };
-    document.addEventListener("visibilitychange", onHide);
-    return () => {
-      document.removeEventListener("visibilitychange", onHide);
-      void friendsApi.setOffline().catch(() => undefined);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- set once per auth
-  }, [isAuthenticated]);
+  // Presence lives in ConvexCompanionPresence (layout) — not page-scoped.
 
   // Clear unread for the open thread without pulling extra history.
   useEffect(() => {
