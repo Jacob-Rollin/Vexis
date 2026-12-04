@@ -58,6 +58,10 @@ import {
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
 import { accountMenuColumnJump } from "./lib/accountMenuFocus";
+import {
+  librarySearchPadNav,
+  readLibrarySearchPadContext,
+} from "./lib/librarySearchPadNav";
 import { useUpdatePromptBlocksPad } from "./lib/updatePromptPad";
 import {
   medalIdsForPlayStats,
@@ -2285,6 +2289,13 @@ export default function ConsoleShell({
             ),
           },
         );
+        if (jump !== undefined) return jump;
+      }
+      // Library Search: Left → Sort; Down → cover under / near far-right upper row
+      // (spatial otherwise sends Down → Sort and Left has no same-row neighbor).
+      if (libraryActive && from.id === "library-filter") {
+        const ctx = readLibrarySearchPadContext();
+        const jump = librarySearchPadNav(direction, from.id, ctx);
         if (jump !== undefined) return jump;
       }
       if (
