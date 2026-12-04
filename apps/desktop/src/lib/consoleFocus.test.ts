@@ -8,6 +8,7 @@ import {
   measureConsoleFocusHarvest,
   mutationsAffectConsoleFocus,
   queryConsoleFocusNodes,
+  resolveDetailShotLeaveOffFocusId,
   resolveHomeGameLeaveOffFocusId,
   resolveStoreGameLeaveOffFocusId,
 } from "./consoleFocus.ts";
@@ -286,5 +287,25 @@ describe("resolveStoreGameLeaveOffFocusId", () => {
       resolveStoreGameLeaveOffFocusId("e3", "store-hero-details", () => false),
       "store-card-e3",
     );
+  });
+});
+
+describe("resolveDetailShotLeaveOffFocusId", () => {
+  it("keeps feature / rail Highlights thumbs", () => {
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-shot-0"), "detail-shot-0");
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-shot-1"), "detail-shot-1");
+    assert.equal(
+      resolveDetailShotLeaveOffFocusId("detail-shot-rail-3"),
+      "detail-shot-rail-3",
+    );
+  });
+
+  it("rejects lightbox chrome and Play — never leave-off there", () => {
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-shot-close"), null);
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-shot-prev"), null);
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-shot-next"), null);
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-play"), null);
+    assert.equal(resolveDetailShotLeaveOffFocusId(null), null);
+    assert.equal(resolveDetailShotLeaveOffFocusId("library-card-1"), null);
   });
 });

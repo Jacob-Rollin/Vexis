@@ -52,6 +52,7 @@ import {
   FOCUS_HARVEST_MO_ENABLED,
   isConsoleFocusCandidate,
   mutationsAffectConsoleFocus,
+  resolveDetailShotLeaveOffFocusId,
   resolveHomeGameLeaveOffFocusId,
   resolveStoreGameLeaveOffFocusId,
   sameConsoleFocusTargets,
@@ -241,6 +242,12 @@ export default function ConsoleShell({
     useState<StoreCatalogEntry | null>(null);
   /** After Store Details B — restore pad focus to this Store card. */
   const [storeLeaveOffFocusId, setStoreLeaveOffFocusId] = useState<
+    string | null
+  >(null);
+  /** Game Details Highlights lightbox open — harvest dep (MO off). */
+  const [shotLightboxOpen, setShotLightboxOpen] = useState(false);
+  /** After lightbox B — restore pad focus to that Highlights thumb. */
+  const [detailShotLeaveOffFocusId, setDetailShotLeaveOffFocusId] = useState<
     string | null
   >(null);
   const [storeFilterId, setStoreFilterId] =
@@ -942,6 +949,9 @@ export default function ConsoleShell({
     // Store Details open/close must re-harvest (MO off). Without this, B leaves
     // detached store-detail targets → D-pad dead until LB/RB remounts nav.
     selectedStoreEntry?.id,
+    // Highlights lightbox open/close must re-harvest (MO off). Without this, B
+    // leaves detached detail-shot-close/prev/next → pad dead until leave/reopen.
+    shotLightboxOpen,
     systemOpen,
     guideMenuOpen,
     friendsPanelOpen,
@@ -1683,8 +1693,22 @@ export default function ConsoleShell({
         setLibraryLeaveOffFocusId(`library-card-${cur.id}`);
       }
     }
+    setShotLightboxOpen(false);
+    setDetailShotLeaveOffFocusId(null);
     setSelected(null);
   }, []);
+
+  /** Highlights lightbox — re-harvest + stamp shot leave-off (Store/Home class). */
+  const onShotLightboxChange = useCallback(
+    (open: boolean, shotFocusId: string | null) => {
+      setShotLightboxOpen(open);
+      if (open) {
+        const leaveOff = resolveDetailShotLeaveOffFocusId(shotFocusId);
+        if (leaveOff) setDetailShotLeaveOffFocusId(leaveOff);
+      }
+    },
+    [],
+  );
 
   /** Close Store Game Details and land pad focus on the opened card. */
   const closeSelectedStoreEntry = useCallback(() => {
@@ -2099,11 +2123,13 @@ export default function ConsoleShell({
                   ? // Keep key stable across LT/RT so leave-off focusId can restore
                     // on return; tab swaps focus via FriendsChatPanel itself.
                     "friends"
-                  : selected
-                    ? `detail:${selected.id}`
-                    : selectedStoreEntry
-                      ? `store-detail:${selectedStoreEntry.id}`
-                      : `shell-${activePrimaryTab}`,
+                  : selected && shotLightboxOpen
+                    ? `detail-lightbox:${selected.id}`
+                    : selected
+                      ? `detail:${selected.id}`
+                      : selectedStoreEntry
+                        ? `store-detail:${selectedStoreEntry.id}`
+                        : `shell-${activePrimaryTab}`,
     // When Guide flyout opens, land on a menu item — never keep detail-play
     // (which is filtered out of targets and left the pad with nowhere to go).
     // Profile Edit / Avatar picker keep shell focusResetKey stable so
@@ -2114,6 +2140,8 @@ export default function ConsoleShell({
     // activeIndex → account-status-toggle (Online) while AccountMenu's
     // DOM focus still rings My profile (:focus-visible) — dual rings.
     // Compare popup: land on Close only — never the full modal box.
+    // Highlights lightbox: Close is always harvestable (prev/next may be
+    // disabled). After B, prefer the stamped shot thumb over detail-play.
     initialFocusId:
       systemOpen && systemPreferredFocus
         ? systemPreferredFocus.id
@@ -2127,17 +2155,19 @@ export default function ConsoleShell({
               ? "friend-profile-compare-close"
               : friendsPageActive && friendsLeaveOff.focusId
                 ? friendsLeaveOff.focusId
-                : selected
-                  ? "detail-play"
-                  : selectedStoreEntry
-                    ? "store-detail-primary"
-                    : homeLeaveOffFocusId && homeActive
-                      ? homeLeaveOffFocusId
-                      : libraryLeaveOffFocusId && libraryActive
-                        ? libraryLeaveOffFocusId
-                        : storeLeaveOffFocusId && storeActive
-                          ? storeLeaveOffFocusId
-                          : null,
+                : selected && shotLightboxOpen
+                  ? "detail-shot-close"
+                  : selected
+                    ? detailShotLeaveOffFocusId ?? "detail-play"
+                    : selectedStoreEntry
+                      ? "store-detail-primary"
+                      : homeLeaveOffFocusId && homeActive
+                        ? homeLeaveOffFocusId
+                        : libraryLeaveOffFocusId && libraryActive
+                          ? libraryLeaveOffFocusId
+                          : storeLeaveOffFocusId && storeActive
+                            ? storeLeaveOffFocusId
+                            : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // Home/Library → Details: block residual A from clicking Play.
@@ -3017,6 +3047,8 @@ export default function ConsoleShell({
   function openGame(game: LocalGame) {
     setSelectedStoreEntry(null);
     setStoreLeaveOffFocusId(null);
+    setShotLightboxOpen(false);
+    setDetailShotLeaveOffFocusId(null);
     if (nav === "home") {
       const focusedId =
         document
@@ -3042,6 +3074,8 @@ export default function ConsoleShell({
     setSelected(null);
     setLibraryLeaveOffFocusId(null);
     setHomeLeaveOffFocusId(null);
+    setShotLightboxOpen(false);
+    setDetailShotLeaveOffFocusId(null);
     const focusedId =
       document
         .querySelector<HTMLElement>(".is-focused[data-console-focus]")
@@ -3342,6 +3376,7 @@ export default function ConsoleShell({
                 if (g.customCoverOverride) awardMedal("sys_cover_curator");
               }}
               onMedalUnlock={awardMedal}
+              onShotLightboxChange={onShotLightboxChange}
               unlockedMedalIds={(() => {
                 try {
                   const raw = window.localStorage.getItem(

@@ -195,6 +195,36 @@ export function resolveStoreGameLeaveOffFocusId(
 }
 
 /**
+ * Game Details Highlights lightbox B leave-off — land on the opened feature /
+ * rail shot thumb (`detail-shot-*` / `detail-shot-rail-*`), never lightbox
+ * chrome (`detail-shot-close|prev|next`) or hero Play (`detail-play`).
+ *
+ * Call when opening a shot (while the thumb still owns the pad ring). Closing
+ * the lightbox with MO off must re-harvest + prefer this id, or pad stays on
+ * detached lightbox targets until leave/reopen (Store/Home leave-off class).
+ */
+export function resolveDetailShotLeaveOffFocusId(
+  focusedId: string | null | undefined,
+): string | null {
+  if (!focusedId) return null;
+  if (
+    focusedId === "detail-shot-close" ||
+    focusedId === "detail-shot-prev" ||
+    focusedId === "detail-shot-next" ||
+    focusedId === "detail-play"
+  ) {
+    return null;
+  }
+  if (
+    focusedId.startsWith("detail-shot-rail-") ||
+    /^detail-shot-\d+$/.test(focusedId)
+  ) {
+    return focusedId;
+  }
+  return null;
+}
+
+/**
  * Whether a MutationObserver batch should re-run shell focus harvest.
  *
  * Cover scrape fills mount/unmount `<img>` inside already-harvested cards.

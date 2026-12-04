@@ -72,6 +72,11 @@ type Props = {
   status?: string | null;
   /** Soft 0–100 while a missing libretro core downloads. */
   coreProgress?: number | null;
+  /**
+   * Highlights fullscreen open/close — shell re-harvests (MO off) and stamps
+   * shot leave-off so B returns pad to the thumb, not a dead lightbox target.
+   */
+  onShotLightboxChange?: (open: boolean, shotFocusId: string | null) => void;
 };
 
 function readUnlockedIds(userId: string): string[] {
@@ -116,6 +121,7 @@ export default function GameDetailScreen({
   busy,
   status,
   coreProgress = null,
+  onShotLightboxChange,
 }: Props) {
   const [coverBusy, setCoverBusy] = useState(false);
   const coverUrl = displayCoverUrl(game);
@@ -362,12 +368,24 @@ export default function GameDetailScreen({
     });
   }
 
+  function focusIdForShotIndex(index: number): string {
+    const url = shots[index];
+    if (url) {
+      const featureIdx = featureShots.indexOf(url);
+      if (featureIdx >= 0) return `detail-shot-${featureIdx}`;
+    }
+    return `detail-shot-rail-${index}`;
+  }
+
   function openShot(index: number) {
     if (index < 0 || index >= shots.length) return;
+    const shotFocusId = focusIdForShotIndex(index);
+    onShotLightboxChange?.(true, shotFocusId);
     setLightboxIndex(index);
   }
 
   function closeLightbox() {
+    onShotLightboxChange?.(false, null);
     setLightboxIndex(null);
   }
 
