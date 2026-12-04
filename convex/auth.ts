@@ -6,6 +6,13 @@ const auth = setupConvexAuth({ component: components.auth });
 
 export const { signOut, refreshSession, isAuthenticated } = auth;
 
+/**
+ * Stock username/password auth.
+ * Open signup is gated in `users.createUser` (requires a one-shot signup
+ * ticket minted by `inviteCodes.signUpWithInvite` in the same transaction).
+ * Clients must call `inviteCodes.signUpWithInvite` — direct signup fails
+ * without a ticket.
+ */
 export const {
   signUpWithUsernamePassword,
   signInWithUsernamePassword,

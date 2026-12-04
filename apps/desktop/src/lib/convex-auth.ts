@@ -1,7 +1,7 @@
 import {
   useSignInWithUsernamePassword,
-  useSignUpWithUsernamePassword,
 } from "@convex-dev/auth/methods/username-password/react";
+import { useAuthActions } from "@convex-dev/auth/react";
 import { useMutation, useConvex } from "convex/react";
 import {
   authSessionFromConvexProfile,
@@ -42,13 +42,14 @@ function formatConvexAuthError(result: {
 }
 
 /**
- * Hooks for Phase 1 Convex username+password auth on the web companion.
- * Call only under ConvexAuthProvider when DATA_BACKEND=convex.
+ * Hooks for Phase 1 Convex username+password auth on desktop.
+ * Signup requires a one-use invite code (same gate as web).
  */
 export function useConvexAuthActions() {
   const convex = useConvex();
-  const { signUp: signUpAuth } = useSignUpWithUsernamePassword(api.auth);
+  const { setSession } = useAuthActions();
   const { signIn: signInAuth } = useSignInWithUsernamePassword(api.auth);
+  const signUpWithInvite = useMutation(api.inviteCodes.signUpWithInvite);
   const bootstrap = useMutation(api.profiles.bootstrapProfile);
 
   async function loadSession(): Promise<AuthSession> {
@@ -64,16 +65,23 @@ export function useConvexAuthActions() {
   async function signUp(input: {
     username: string;
     password: string;
+    inviteCode: string;
     displayName?: string;
     avatarUrl?: string | null;
   }): Promise<AuthSession> {
-    const result = await signUpAuth({
+    const code = input.inviteCode.trim();
+    if (!code) {
+      throw new Error("Invite code is required.");
+    }
+    const result = await signUpWithInvite({
       username: input.username.trim(),
       password: input.password,
+      inviteCode: code,
     });
     if (result.status !== "complete") {
-      throw new Error(formatConvexAuthError(result));
+      throw new Error("Could not create account.");
     }
+    await setSession(result.tokens);
     await bootstrap({
       displayName: input.displayName ?? input.username.trim(),
       avatarUrl: input.avatarUrl ?? "/avatars/avatar-01.png",

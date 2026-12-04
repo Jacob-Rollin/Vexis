@@ -53,6 +53,8 @@ const publicProfileValidator = v.object({
   banner_theme: v.string(),
   favorite_system: v.union(v.string(), v.null()),
   is_founder: v.boolean(),
+  /** Owner-only; omitted / false on public lookups. */
+  is_admin: v.optional(v.boolean()),
   avatar_frame: v.union(v.string(), v.null()),
   play_streak_days: v.number(),
   last_active_date: v.union(v.string(), v.null()),
@@ -62,7 +64,7 @@ const publicProfileValidator = v.object({
   updated_at: v.optional(v.union(v.string(), v.null())),
 });
 
-function mapPublicProfile(doc: Doc<"profiles">) {
+function mapPublicProfile(doc: Doc<"profiles">, opts?: { includeAdmin?: boolean }) {
   const lastSeen = doc.last_seen_ms ?? doc._creationTime;
   return {
     id: doc._id,
@@ -82,6 +84,7 @@ function mapPublicProfile(doc: Doc<"profiles">) {
     banner_theme: doc.banner_theme,
     favorite_system: doc.favorite_system,
     is_founder: doc.is_founder,
+    ...(opts?.includeAdmin ? { is_admin: Boolean(doc.is_admin) } : {}),
     avatar_frame: doc.avatar_frame,
     play_streak_days: doc.play_streak_days,
     last_active_date: doc.last_active_date,
@@ -102,7 +105,7 @@ export const getMyProfile = query({
       .query("profiles")
       .withIndex("by_userId", (q) => q.eq("userId", userId as Id<"users">))
       .unique();
-    return doc ? mapPublicProfile(doc) : null;
+    return doc ? mapPublicProfile(doc, { includeAdmin: true }) : null;
   },
 });
 
@@ -140,7 +143,7 @@ export const searchByPrefix = query({
         idx.gte("username", prefix).lt("username", upper),
       )
       .take(take);
-    return rows.map(mapPublicProfile);
+    return rows.map((doc) => mapPublicProfile(doc));
   },
 });
 
@@ -181,7 +184,7 @@ export const bootstrapProfile = mutation({
 
     const fresh = await ctx.db.get(doc._id);
     if (!fresh) throw new Error("Profile missing");
-    return mapPublicProfile(fresh);
+    return mapPublicProfile(fresh, { includeAdmin: true });
   },
 });
 
@@ -233,7 +236,7 @@ export const updateMine = mutation({
     }
     const fresh = await ctx.db.get(doc._id);
     if (!fresh) throw new Error("Profile missing");
-    return mapPublicProfile(fresh);
+    return mapPublicProfile(fresh, { includeAdmin: true });
   },
 });
 

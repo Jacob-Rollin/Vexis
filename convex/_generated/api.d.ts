@@ -10,6 +10,7 @@
 
 import type * as auth from "../auth.js";
 import type * as friendships from "../friendships.js";
+import type * as inviteCodes from "../inviteCodes.js";
 import type * as medals from "../medals.js";
 import type * as medalsSeed from "../medalsSeed.js";
 import type * as messages from "../messages.js";
@@ -29,6 +30,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   friendships: typeof friendships;
+  inviteCodes: typeof inviteCodes;
   medals: typeof medals;
   medalsSeed: typeof medalsSeed;
   messages: typeof messages;

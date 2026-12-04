@@ -25,6 +25,7 @@ export default function ConvexAuthScreen({
   const [mode, setMode] = useState<Mode>(initialMode);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,11 +35,17 @@ export default function ConvexAuthScreen({
     setBusy(true);
     setError(null);
     try {
+      if (mode === "sign-up" && !inviteCode.trim()) {
+        setError("Invite code is required.");
+        setBusy(false);
+        return;
+      }
       const session =
         mode === "sign-up"
           ? await signUp({
               username: username.trim(),
               password,
+              inviteCode: inviteCode.trim(),
               displayName: displayName.trim() || undefined,
             })
           : await signIn({
@@ -65,19 +72,37 @@ export default function ConvexAuthScreen({
         />
         <h1>{mode === "sign-in" ? "Sign in" : "Create account"}</h1>
         <p className="auth-sub">
-          Username + password · fresh Vexis account (Convex)
+          {mode === "sign-up"
+            ? "Invite-only · username + password (Convex)"
+            : "Username + password · Convex"}
         </p>
         <form onSubmit={(e) => void onSubmit(e)}>
           {mode === "sign-up" ? (
-            <label>
-              Display name
-              <input
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                autoComplete="nickname"
-                disabled={busy}
-              />
-            </label>
+            <>
+              <label>
+                Invite code
+                <input
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  autoComplete="one-time-code"
+                  required
+                  minLength={8}
+                  maxLength={12}
+                  spellCheck={false}
+                  disabled={busy}
+                  placeholder="XXXXXXXXXX"
+                />
+              </label>
+              <label>
+                Display name
+                <input
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  autoComplete="nickname"
+                  disabled={busy}
+                />
+              </label>
+            </>
           ) : null}
           <label>
             Username
