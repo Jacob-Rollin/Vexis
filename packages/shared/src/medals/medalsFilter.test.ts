@@ -58,4 +58,13 @@ describe("matchesMedalsFilter", () => {
       all.map((m) => m.id).sort(),
     );
   });
+
+  it("LOCKED is non-empty when catalog has unearned system medals", () => {
+    const catalog = [systemLocked, ownedRa];
+    const locked = catalog.filter((m) =>
+      matchesMedalsFilter(m, "locked", unlocked),
+    );
+    assert.equal(locked.length, 1);
+    assert.equal(locked[0]!.id, "sys_first_boot");
+  });
 });

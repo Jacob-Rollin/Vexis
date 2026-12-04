@@ -84,10 +84,11 @@ export function withSystemMedalSeed(
 
 /**
  * Build a showcase catalog for one profile:
- * - All system medals (locked or unlocked)
- * - Game / `ra-*` rows only when the viewed user unlocked them
- * - Synthesize missing `ra-*` stubs from unlocks + trophies
- * - Fill missing system rows for unlocked `sys_*` ids from `systemSeed`
+ * - All system / bounty seed rows (locked + unlocked) so LOCKED is never empty
+ *   when the player still has unearned OS medals
+ * - Non-`ra-*` game catalog rows (locked or unlocked) — canonical game defs
+ * - Owned `ra-*` only (never dump other users' RetroAchievements from global DB)
+ * - Synthesize missing owned `ra-*` stubs from unlocks + trophies
  */
 export function buildViewedUserMedalCatalog(
   remote: ReadonlyArray<MedalCatalogEntry>,
@@ -102,27 +103,61 @@ export function buildViewedUserMedalCatalog(
     seedById.set(String(m.id), m);
   }
 
-  // Prefer an already-merged remote; if callers forgot withSystemMedalSeed,
-  // still paint system OS from the optional seed argument.
-  const source =
-    systemSeed.length > 0 ? withSystemMedalSeed(remote, systemSeed) : remote;
+  // 1) Full system/bounty seed first — LOCKED/System OS depend on these rows
+  // even when Convex `medals_catalog` is RA-only or mis-typed.
+  for (const m of systemSeed) {
+    if (!m?.id) continue;
+    byId.set(String(m.id), m);
+  }
 
-  // System rows come from `remote` (+ optional seed). Avoid importing
-  // ./catalog here — node:test strip-types cannot resolve extensionless hops.
-  for (const m of source) {
+  // 2) Remote overlay. Seed ids keep system unlock_type (DB may mislabel).
+  // Unowned global `ra-*` stay out; other game defs stay for LOCKED.
+  for (const m of remote) {
     if (!m?.id) continue;
     const id = String(m.id);
-    // RA rows are never system — even if unlock_type was defaulted wrong in D1.
+    const seed = seedById.get(id);
+    if (seed) {
+      byId.set(id, {
+        ...seed,
+        // Prefer live titles/tiers from Convex when present.
+        title: m.title || seed.title,
+        description: m.description || seed.description,
+        tier: m.tier || seed.tier,
+        vx_value: m.vx_value ?? seed.vx_value,
+        icon_name: m.icon_name || seed.icon_name,
+        is_secret: m.is_secret ?? seed.is_secret,
+        unlock_type: "system",
+        game_id: null,
+      });
+      continue;
+    }
+
     const isRa = /^ra-\d+$/i.test(id);
+    const owned = unlockedIds.has(id);
+    if (isRa) {
+      if (!owned) continue;
+      byId.set(
+        id,
+        m.unlock_type === "game" ? m : { ...m, unlock_type: "game" },
+      );
+      continue;
+    }
+
     const isGame =
-      isRa ||
       m.unlock_type === "game" ||
       (typeof m.game_id === "string" && m.game_id.trim().length > 0);
-    const isSystem = !isGame && m.unlock_type === "system";
-    const owned = unlockedIds.has(id) || unlockedIds.has(m.id);
-    // System OS always; game/RA only when this viewed user unlocked them.
-    if (!isSystem && !owned) continue;
-    byId.set(m.id, isRa && m.unlock_type !== "game" ? { ...m, unlock_type: "game" } : m);
+    if (isGame) {
+      // Canonical (non-RA) game medals — include locked for LOCKED tab.
+      byId.set(
+        id,
+        m.unlock_type === "game" ? m : { ...m, unlock_type: "game" },
+      );
+      continue;
+    }
+
+    if (m.unlock_type === "system") {
+      byId.set(id, m);
+    }
   }
 
   for (const t of trophies) {
@@ -146,7 +181,6 @@ export function buildViewedUserMedalCatalog(
       byId.set(id, synthesizeRaMedalStub(id));
       continue;
     }
-    // Unlocked system / bounty ids missing from a partial Convex catalog.
     const fromSeed = seedById.get(id);
     if (fromSeed) byId.set(id, fromSeed);
   }

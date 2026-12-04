@@ -110,11 +110,28 @@ export function MedalsShowcase({
     });
   }, [filter]);
 
+  function selectFilter(next: MedalsFilter) {
+    // Mount the tab synchronously so LOCKED/GAMES do not flash empty for one
+    // frame while waiting on the useEffect that expands mountedFilters.
+    setMountedFilters((prev) => {
+      if (prev.has(next)) return prev;
+      const copy = new Set(prev);
+      copy.add(next);
+      return copy;
+    });
+    setFilter(next);
+  }
+
   const mountedRows = useMemo(() => {
+    // Always keep Unlocked∪Locked mounted once either is visited so LOCKED
+    // cards exist as soon as the catalog includes unearned system/game rows.
+    const filters = new Set(mountedFilters);
+    if (filters.has("unlocked") || filters.has("locked") || filters.has("all")) {
+      filters.add("unlocked");
+      filters.add("locked");
+    }
     return catalog.filter((m) =>
-      [...mountedFilters].some((f) =>
-        matchesMedalsFilter(m, f, unlockedIds),
-      ),
+      [...filters].some((f) => matchesMedalsFilter(m, f, unlockedIds)),
     );
   }, [catalog, mountedFilters, unlockedIds]);
 
@@ -154,7 +171,7 @@ export function MedalsShowcase({
             aria-selected={filter === tab.id}
             className={`medals-showcase-tab${filter === tab.id ? " is-active" : ""}`}
             data-console-focus={`medals-filter-${tab.id}`}
-            onClick={() => setFilter(tab.id)}
+            onClick={() => selectFilter(tab.id)}
           >
             {tab.label}
           </button>
