@@ -386,6 +386,8 @@ export default function ProfileView({
     () => new Map(),
   );
   const [userMedals, setUserMedals] = useState<UserMedal[]>([]);
+  /** RA trophies — badge_url drives MedalBadge art (desktop parity). */
+  const [trophies, setTrophies] = useState<UserTrophy[]>([]);
   const [friends, setFriends] = useState<FriendRow[]>([]);
   /** Incoming pending requests addressed to the signed-in user (own profile). */
   const [incomingRequests, setIncomingRequests] = useState<FriendRow[]>([]);
@@ -515,9 +517,11 @@ export default function ProfileView({
           ),
         );
         setUserMedals(owned);
+        setTrophies(peerTrophies);
         setUnlockedIds(unlocked);
       } catch {
         setCatalog([...SYSTEM_MEDALS_SEED]);
+        setTrophies([]);
       }
     },
     [convex, seedCatalog],
@@ -569,6 +573,7 @@ export default function ProfileView({
         setShelfGames([]);
         setCatalog([]);
         setUserMedals([]);
+        setTrophies([]);
         setUnlockedIds(new Set());
         setLoad("ready");
         return;
@@ -879,6 +884,33 @@ export default function ProfileView({
       .filter((row) => row.medal);
     return rows;
   }, [userMedals, catalog]);
+
+  /** `ra-{id}` → RetroAchievements badge CDN URL (same map as desktop Profile). */
+  const medalImageById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const t of trophies) {
+      if (t.ra_achievement_id == null || !t.badge_url) continue;
+      const healed = httpsArtUrl(t.badge_url) || t.badge_url.trim();
+      if (healed) map[`ra-${t.ra_achievement_id}`] = healed;
+    }
+    return map;
+  }, [trophies]);
+
+  /** Game-cover fallback when badge art is missing/broken. */
+  const medalCoverById = useMemo(() => {
+    const map: Record<string, string> = {};
+    const coverByGame = new Map<string, string>();
+    for (const g of shelfGames) {
+      const cover = httpsArtUrl(g.cover_art_url);
+      if (g.id && cover) coverByGame.set(g.id, cover);
+    }
+    for (const t of trophies) {
+      if (t.ra_achievement_id == null || !t.game_id) continue;
+      const cover = coverByGame.get(t.game_id);
+      if (cover) map[`ra-${t.ra_achievement_id}`] = cover;
+    }
+    return map;
+  }, [trophies, shelfGames]);
 
   const relation = useMemo(() => {
     if (!profile || !session) return null;
@@ -1836,6 +1868,8 @@ export default function ProfileView({
                               tier={medal.tier}
                               size={22}
                               className="profile-pinned-icon"
+                              imageSrc={medalImageById[medal.id]}
+                              fallbackImageSrc={medalCoverById[medal.id]}
                             />
                             <p className="profile-pinned-title">{medal.title}</p>
                             <p className="profile-pinned-meta">
@@ -1982,6 +2016,8 @@ export default function ProfileView({
                               tier={medal!.tier}
                               size={16}
                               className="profile-activity-badge"
+                              imageSrc={medalImageById[medal!.id]}
+                              fallbackImageSrc={medalCoverById[medal!.id]}
                             />
                             <span className="min-w-0 flex-1">
                               <span className="block truncate font-semibold text-[#F8FAFC]">
@@ -2124,6 +2160,8 @@ export default function ProfileView({
                 catalog={catalog}
                 unlockedIds={unlockedIds}
                 unlockCountsByMedalId={unlockCounts}
+                imageByMedalId={medalImageById}
+                coverByMedalId={medalCoverById}
               />
             )}
 
