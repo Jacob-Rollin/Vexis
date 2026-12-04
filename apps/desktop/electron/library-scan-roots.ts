@@ -187,10 +187,51 @@ export function walkRomFiles(
 }
 
 /**
+ * Lift `Roms/N64/<Game Folder>` watches up to the console shelf (`Roms/N64`).
+ * Does **not** climb `Roms/N64` → `Roms` (RGU-352). Jacob’s N64 layout stores
+ * one folder per title; Refresh/heal must watch the shelf so Play/scrape keep a
+ * stable tree and sibling titles stay discoverable.
+ */
+export function liftPerGameFoldersToConsoleShelf(
+  folders: readonly string[],
+): string[] {
+  const resolved = [
+    ...new Set(
+      folders
+        .map((f) => resolveSafe(f))
+        .filter((f): f is string => Boolean(f)),
+    ),
+  ].filter(pathExists);
+
+  if (resolved.length === 0) return [];
+
+  const out = new Set<string>();
+  for (const abs of resolved) {
+    const parent = path.dirname(abs);
+    const base = path.basename(abs);
+    if (
+      parent &&
+      parent !== abs &&
+      pathExists(parent) &&
+      isConsoleShelfFolderName(path.basename(parent)) &&
+      !isConsoleShelfFolderName(base) &&
+      !isRomLibraryRootName(base)
+    ) {
+      out.add(path.resolve(parent));
+    } else {
+      out.add(abs);
+    }
+  }
+  return [...out];
+}
+
+/**
  * Normalize watched library folders for a scan. Never climbs a console shelf
  * to its ROM-root parent — Add Games / Refresh of `Roms/N64` must stay N64-only
- * (RGU-352). Nested titles under each watched path are still found via
- * `walkRomFiles`. To import every console, the user adds the `Roms` parent.
+ * (RGU-352). Per-game folders under a console shelf (`N64/Super Mario 64`) are
+ * lifted to that shelf so nested `*.z64` stays in one watch (RGU-356). Nested
+ * titles under each watched path are still found via `walkRomFiles`. To import
+ * every console, the user adds the `Roms` parent.
  */
 export function expandLibraryScanRoots(folders: readonly string[]): string[] {
   const resolved = [
@@ -202,7 +243,9 @@ export function expandLibraryScanRoots(folders: readonly string[]): string[] {
   ].filter(pathExists);
 
   if (resolved.length === 0) return [];
-  return preferParentOverRedundantChildren(resolved);
+  return preferParentOverRedundantChildren(
+    liftPerGameFoldersToConsoleShelf(resolved),
+  );
 }
 
 /**
@@ -242,7 +285,8 @@ export function preferParentOverRedundantChildren(
 
 /**
  * Normalize Settings.libraryFolders without promoting console shelves to a
- * shared ROM root. Never rewrite `Roms/N64` → `Roms`.
+ * shared ROM root. Never rewrite `Roms/N64` → `Roms`. Does rewrite
+ * `Roms/N64/<Game>` → `Roms/N64` so per-game folder heals stay on the shelf.
  */
 export function coalesceSiblingConsoleFolders(
   folders: readonly string[],
@@ -256,5 +300,7 @@ export function coalesceSiblingConsoleFolders(
   ].filter(pathExists);
 
   if (resolved.length === 0) return [];
-  return preferParentOverRedundantChildren(resolved);
+  return preferParentOverRedundantChildren(
+    liftPerGameFoldersToConsoleShelf(resolved),
+  );
 }

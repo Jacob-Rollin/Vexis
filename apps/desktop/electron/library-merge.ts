@@ -43,6 +43,8 @@ export type ScannedRom = {
   contentSha1: string | null;
   contentMd5: string | null;
   coverArtUrl: string | null;
+  /** Optional local sidecar snaps from the per-game ROM folder. */
+  screenshotUrls?: string[];
 };
 
 export type LibraryMergeResult<T extends MergeableGame> = {
@@ -120,9 +122,15 @@ export function inheritGameIdentity<T extends MergeableGame>(
     description: previous.description,
     metadataSource: previous.metadataSource,
     customCoverOverride: previous.customCoverOverride,
-    screenshotUrls: Array.isArray(previous.screenshotUrls)
-      ? previous.screenshotUrls
-      : [],
+    screenshotUrls: (() => {
+      const prev = Array.isArray(previous.screenshotUrls)
+        ? previous.screenshotUrls.filter((u) => typeof u === "string" && u.trim())
+        : [];
+      if (prev.length > 0) return prev;
+      return Array.isArray(next.screenshotUrls)
+        ? next.screenshotUrls.filter((u) => typeof u === "string" && u.trim())
+        : [];
+    })(),
   };
 }
 
@@ -199,7 +207,9 @@ function newGameFromScan(rom: ScannedRom, nowIso: string): MergeableGame {
     description: null,
     metadataSource: null,
     customCoverOverride: false,
-    screenshotUrls: [],
+    screenshotUrls: Array.isArray(rom.screenshotUrls)
+      ? rom.screenshotUrls.filter((u) => typeof u === "string" && u.trim())
+      : [],
   };
 }
 
