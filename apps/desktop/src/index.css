@@ -6293,41 +6293,67 @@ html.pad-active * {
   align-items: center;
 }
 
-.setup-pad-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-  max-width: 18rem;
-}
-
-.setup-pad-key {
+/* First-run pad step — selectable controller card → live ControllerTester */
+.setup-pad-card {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.75rem;
-  border-radius: var(--console-radius-md);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.65rem;
+  width: 100%;
+  max-width: 22rem;
+  padding: 0.75rem 0.75rem 0.9rem;
+  border-radius: var(--console-radius-lg);
   border: 1px solid var(--console-border);
-  background: rgba(255, 255, 255, 0.03);
-  font-family: var(--console-font-mono);
-  font-size: 0.85rem;
-  color: var(--console-text-dim);
-  transition:
-    border-color 120ms ease,
-    background 120ms ease,
-    color 120ms ease,
-    box-shadow 120ms ease;
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(99, 102, 241, 0.1), transparent 55%),
+    rgba(0, 0, 0, 0.35);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.setup-pad-key.is-seen {
-  border-color: rgba(99, 102, 241, 0.45);
-  color: var(--console-text-muted);
+.setup-pad-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 652 / 473;
+  object-fit: contain;
+  border-radius: var(--console-radius-md);
+  pointer-events: none;
+  user-select: none;
 }
 
-.setup-pad-key.is-lit {
-  border-color: var(--console-brand);
-  background: rgba(99, 102, 241, 0.22);
+.setup-pad-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0 0.15rem;
+}
+
+.setup-pad-card-title {
+  font-family: var(--console-font-display);
+  font-size: 1rem;
+  font-weight: 600;
   color: var(--console-text);
-  box-shadow: 0 0 0 3px rgba(184, 77, 255, 0.18);
+}
+
+.setup-pad-card-hint {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+}
+
+.setup-pad-live {
+  max-width: 26rem;
+}
+
+.setup-modal .vx-ctl-align-ghost {
+  display: none;
+}
+
+.setup-modal .vx-ctl-tester {
+  max-width: 100%;
 }
 
 /* —— Launch exit tip —— */
