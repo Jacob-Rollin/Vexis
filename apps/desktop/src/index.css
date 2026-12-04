@@ -1599,14 +1599,6 @@ html.pad-active * {
   z-index: 2;
 }
 
-/* Preferred / selected cover — same purple glow language as focus */
-.home-tile.is-preferred:not(.is-focused):not(:focus-visible) {
-  border-color: color-mix(in srgb, #b84dff 55%, transparent);
-  box-shadow:
-    0 0 0 2px rgba(9, 9, 11, 0.85),
-    0 0 18px rgba(184, 77, 255, 0.28);
-}
-
 /* Dialogs / side panels / overlays — no scale float; keep rings inside padded cards */
 .system-power-panel [data-console-focus].is-focused,
 .system-power-panel [data-console-focus]:focus-visible,

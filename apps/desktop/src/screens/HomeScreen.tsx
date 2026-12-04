@@ -285,7 +285,7 @@ export default function HomeScreen({
 
             <div className="home-rows">
               <Row label="Jump Back In">
-                {recentRow.map((game, i) => {
+                {recentRow.map((game) => {
                   const consoleLabel = displayConsoleSystem(game);
                   const ago = game.lastPlayedAt
                     ? formatRelative(game.lastPlayedAt)
@@ -303,7 +303,6 @@ export default function HomeScreen({
                       meta={meta}
                       size="lg"
                       focusId={`home-recent-${game.id}`}
-                      preferred={i === 0}
                     />
                   );
                 })}
@@ -462,7 +461,6 @@ function GameTile({
   meta,
   size,
   focusId,
-  preferred,
 }: {
   game: LocalGame;
   onOpen: (g: LocalGame) => void;
@@ -470,7 +468,6 @@ function GameTile({
   meta: string;
   size: "lg" | "md";
   focusId: string;
-  preferred?: boolean;
 }) {
   const cover = displayCoverUrl(game);
   const [coverBroken, setCoverBroken] = useState(false);
@@ -479,7 +476,7 @@ function GameTile({
     <div className="home-tile-cell">
       <button
         type="button"
-        className={`home-tile home-tile-${size} console-focusable ${preferred ? "is-preferred" : ""}`}
+        className={`home-tile home-tile-${size} console-focusable`}
         data-console-focus={focusId}
         onFocus={() => onHighlight(game.id)}
         onMouseEnter={() => onHighlight(game.id)}
