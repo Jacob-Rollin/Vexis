@@ -108,9 +108,10 @@ export default function HomeScreen({
           DEFAULT_GAME_METADATA_WORKER_ORIGIN,
           { username: user, raGameId: raId },
         );
+        // Soft-fail returns last-good; only clear when nothing usable.
         if (!cancelled) setRaProgress(data);
       } catch {
-        if (!cancelled) setRaProgress(null);
+        // Keep prior paint on flaky RA/Worker.
       }
     })();
     return () => {

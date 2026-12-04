@@ -87,6 +87,13 @@ export const MEDALS_FILTER_ORDER: readonly MedalsFilter[] = FILTERS.map(
 export const MEDALS_FILTER_CHANGED_EVENT = "vexis:medals-filter"; // pragma: allowlist secret
 
 /**
+ * Game Details RA badge grid mounts async after progress SWR. Shell harvest MO
+ * is off — dispatch this so pad/mouse can hover newly painted medal tiles.
+ */
+export const GAME_DETAIL_RA_MEDALS_EVENT = "vexis:game-detail-ra-medals"; // pragma: allowlist secret
+
+
+/**
  * Medals gallery — Unlocked / Locked / All / System OS / Games.
  * Secret medals show a placeholder title until unlocked.
  *

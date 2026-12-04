@@ -11,7 +11,8 @@ import {
   orderGameDetailShots,
   persistLocalUnlockedMedal,
   fetchRaProgressCached,
-  invalidateRaProgressClientCache,
+  readRaProgressLastGood,
+  GAME_DETAIL_RA_MEDALS_EVENT,
   raAwardKeyForAchievement,
   raMedalIdForAchievement,
   type RaProgressResponse,
@@ -232,10 +233,10 @@ export default function GameDetailScreen({
     );
   }, [raProgress]);
 
-  // RA unlock progress — fresh=1 once per Details open so prior hardcore
-  // unlocks are not stuck behind client/edge cache, then import missing
-  // awards into Convex once (award_key dedupes). Do NOT depend on the
-  // mutation identity — that re-fired fetch+import storms after paint.
+  // RA unlock progress — stale-while-revalidate: paint durable last-good
+  // immediately (icons + unlock state), then revalidate. Soft-fail / rate-limit
+  // keeps last-good — never flip to Progress unavailable after a good paint.
+  // Do NOT depend on the mutation identity — that re-fired fetch+import storms.
   useEffect(() => {
     const user = (raUsername || "").trim();
     const raIdRaw = game.raGameId;
@@ -247,32 +248,37 @@ export default function GameDetailScreen({
       raHealKeyRef.current = null;
       return;
     }
+    const req = { username: user, raGameId: raId };
+    const seed = readRaProgressLastGood(req);
+    if (seed) setRaProgress(seed);
+
     const healKey = `${user}:${raId}:${game.id}`;
     let cancelled = false;
-    setRaBusy(true);
+    setRaBusy(!seed);
     void (async () => {
       try {
-        invalidateRaProgressClientCache({
-          username: user,
-          raGameId: raId,
-        });
+        // Prefer cached/last-good; only fresh when we have nothing to paint
+        // (avoids per-open rate-limit storms that wiped peer clients).
         const data = await fetchRaProgressCached(
           DEFAULT_GAME_METADATA_WORKER_ORIGIN,
           {
             username: user,
             raGameId: raId,
-            fresh: true,
+            fresh: !seed,
           },
         );
         if (cancelled) return;
-        setRaProgress(data);
+        if (data) setRaProgress(data);
+        // Soft-fail with no seed → stay null (Progress unavailable). With seed,
+        // fetchRaProgressCached already returned last-good.
 
-        // Heal Convex medals from this fresh progress payload — prior hardcore
-        // unlocks import without re-play (award_key dedupes alreadyHad).
-        if (!data || !userId) return;
+        // Heal Convex medals from progress payload — prior hardcore unlocks
+        // import without re-play (award_key dedupes alreadyHad).
+        const healFrom = data ?? seed;
+        if (!healFrom || !userId) return;
         if (raHealKeyRef.current === healKey) return;
         raHealKeyRef.current = healKey;
-        const items = (data.badges || [])
+        const items = (healFrom.badges || [])
           .filter((b) => b.earnedHardcore && Number(b.id) > 0)
           .slice(0, 40)
           .map((b) => ({
@@ -301,7 +307,7 @@ export default function GameDetailScreen({
           persistLocalUnlockedMedal(userId, medalId);
         }
       } catch {
-        if (!cancelled) setRaProgress(null);
+        // Keep last-good paint — do not wipe on flaky RA/Worker.
       } finally {
         if (!cancelled) setRaBusy(false);
       }
@@ -312,6 +318,20 @@ export default function GameDetailScreen({
     // remoteGameId / title only feed the import payload — read from render
     // closure; do not re-fetch when scrape patches those fields.
   }, [raUsername, game.raGameId, game.id, userId]);
+
+  // Async RA badge grid — force pad/mouse harvest (shell MO is off).
+  useEffect(() => {
+    if (!raProgress?.badges?.length) return;
+    let cancelled = false;
+    const kick = () => {
+      if (cancelled) return;
+      window.dispatchEvent(new Event(GAME_DETAIL_RA_MEDALS_EVENT));
+    };
+    requestAnimationFrame(() => requestAnimationFrame(kick));
+    return () => {
+      cancelled = true;
+    };
+  }, [raProgress?.badges?.length, game.id]);
 
   // Persist static details locally so Home/Library/Details reopen without scrape.
   useEffect(() => {
@@ -884,6 +904,7 @@ export default function GameDetailScreen({
                             className="game-detail-ra-badge-btn"
                             {...focusWhenOpen(`detail-ra-badge-${i}`)}
                             onFocus={() => setFocusedBadgeId(badge.id)}
+                            onPointerEnter={() => setFocusedBadgeId(badge.id)}
                             aria-label={
                               badge.earned
                                 ? `${badge.title}, unlocked, +${badge.points} VX`

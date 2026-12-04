@@ -490,6 +490,7 @@ export {
   MedalsShowcase,
   MEDALS_FILTER_ORDER,
   MEDALS_FILTER_CHANGED_EVENT,
+  GAME_DETAIL_RA_MEDALS_EVENT,
   matchesMedalsFilter,
 } from "./components/MedalsShowcase";
 export type {
@@ -593,12 +594,15 @@ export type { RaHashCompatibility } from "./roms/raVirtualGameId";
 export {
   RA_PROGRESS_CLIENT_NEG_TTL_MS,
   RA_PROGRESS_CLIENT_TTL_MS,
+  RA_PROGRESS_LAST_GOOD_TTL_MS,
   clearRaProgressClientCache,
+  clearRaProgressLastGood,
   fetchRaProgressCached,
   invalidateRaProgressClientCache,
   raProgressClientCacheKey,
   readRaProgressClientCache,
   readRaProgressClientNegative,
+  readRaProgressLastGood,
   writeRaProgressClientCache,
   writeRaProgressClientNegative,
 } from "./roms/raProgressClientCache";

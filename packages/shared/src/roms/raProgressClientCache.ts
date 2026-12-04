@@ -1,8 +1,10 @@
 /**
- * Short-lived client cache for Worker `/api/ra-progress`.
- * Unlocked achievements can change — keep TTL short; Worker edge is ~2m
- * (award/post-session paths pass `fresh=1` to bypass entirely).
- * Static game metadata belongs in durable library / Store caches instead.
+ * Client cache for Worker `/api/ra-progress`.
+ *
+ * - Short in-memory TTL (~2m) for calm reopens while still picking up unlocks.
+ * - Durable last-good (localStorage) for stale-while-revalidate across sessions.
+ * - Soft-fail / rate-limit / negative cache returns last-good — never wipe a
+ *   successful progress payload (icons + unlock state) on flaky RA/Worker.
  *
  * Kept free of relative value imports so Node strip-types tests and `tsc`
  * both work. Canonicalize is inlined — keep in sync with `raVirtualGameId.ts`.
@@ -62,6 +64,10 @@ export const RA_PROGRESS_CLIENT_TTL_MS = 2 * 60 * 1000;
  */
 export const RA_PROGRESS_CLIENT_NEG_TTL_MS = 45 * 1000;
 
+/** Durable last-good across sessions — soft-fail keeps painting this. */
+export const RA_PROGRESS_LAST_GOOD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const RA_PROGRESS_LAST_GOOD_VERSION = "ra-progress-swr-v1";
+
 type MemoryEntry = {
   expiresAt: number;
   data: RaProgressResponse;
@@ -71,7 +77,16 @@ type NegEntry = {
   expiresAt: number;
 };
 
+type LastGoodEnvelope = {
+  v: number;
+  appVersion: string;
+  expiresAt: number;
+  data: RaProgressResponse;
+};
+
 const memory = new Map<string, MemoryEntry>();
+/** Last successful enriched payload — survives memory TTL + soft-fail. */
+const lastGood = new Map<string, RaProgressResponse>();
 const negative = new Map<string, NegEntry>();
 
 function emptyRaProgress(
@@ -93,6 +108,85 @@ function emptyRaProgress(
     enriched: false,
     ...partial,
   };
+}
+
+function normalizeProgress(data: RaProgressResponse): RaProgressResponse {
+  return {
+    ...emptyRaProgress(),
+    ...data,
+    badges: Array.isArray(data.badges) ? data.badges : [],
+  };
+}
+
+function isUsableProgress(
+  data: RaProgressResponse | null | undefined,
+): data is RaProgressResponse {
+  if (!data || typeof data !== "object") return false;
+  // Soft-fail / rate-limit payloads are enriched:false — never last-good.
+  return Boolean(data.enriched);
+}
+
+function storage(): Storage | null {
+  try {
+    const g = globalThis as { localStorage?: Storage };
+    if (!g.localStorage) return null;
+    return g.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function durableKey(cacheKey: string): string {
+  return `vexis.swr.raProgress.${cacheKey}`; // pragma: allowlist secret
+}
+
+function readDurableLastGood(cacheKey: string): RaProgressResponse | null {
+  const store = storage();
+  if (!store) return null;
+  try {
+    const raw = store.getItem(durableKey(cacheKey));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LastGoodEnvelope;
+    if (!parsed || typeof parsed !== "object") return null;
+    if (parsed.appVersion !== RA_PROGRESS_LAST_GOOD_VERSION) return null;
+    if (typeof parsed.expiresAt !== "number" || Date.now() >= parsed.expiresAt) {
+      store.removeItem(durableKey(cacheKey));
+      return null;
+    }
+    const data = normalizeProgress(parsed.data);
+    return isUsableProgress(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDurableLastGood(
+  cacheKey: string,
+  data: RaProgressResponse,
+): void {
+  const store = storage();
+  if (!store) return;
+  try {
+    const envelope: LastGoodEnvelope = {
+      v: 1,
+      appVersion: RA_PROGRESS_LAST_GOOD_VERSION,
+      expiresAt: Date.now() + RA_PROGRESS_LAST_GOOD_TTL_MS,
+      data: normalizeProgress({ ...data, cached: true }),
+    };
+    store.setItem(durableKey(cacheKey), JSON.stringify(envelope));
+  } catch {
+    // Quota / private mode — ignore.
+  }
+}
+
+function clearDurableLastGood(cacheKey: string): void {
+  const store = storage();
+  if (!store) return;
+  try {
+    store.removeItem(durableKey(cacheKey));
+  } catch {
+    // ignore
+  }
 }
 
 function buildRaProgressUrl(
@@ -131,22 +225,44 @@ export function readRaProgressClientCache(
   return hit.data;
 }
 
+/**
+ * Last successful progress for this user+game (memory, then durable).
+ * Used to paint Game Medals immediately and survive soft-fail revalidate.
+ */
+export function readRaProgressLastGood(
+  params: RaProgressRequest,
+): RaProgressResponse | null {
+  const key = raProgressClientCacheKey(params);
+  const mem = lastGood.get(key);
+  if (mem && isUsableProgress(mem)) {
+    return { ...normalizeProgress(mem), cached: true };
+  }
+  const durable = readDurableLastGood(key);
+  if (durable) {
+    lastGood.set(key, durable);
+    return { ...durable, cached: true };
+  }
+  return null;
+}
+
 export function writeRaProgressClientCache(
   params: RaProgressRequest,
   data: RaProgressResponse,
 ): void {
   if (!data || typeof data !== "object") return;
+  if (!isUsableProgress(data)) return;
   const key = raProgressClientCacheKey(params);
   negative.delete(key);
+  const normalized = {
+    ...normalizeProgress(data),
+    cached: true,
+  };
   memory.set(key, {
     expiresAt: Date.now() + RA_PROGRESS_CLIENT_TTL_MS,
-    data: {
-      ...emptyRaProgress(),
-      ...data,
-      badges: Array.isArray(data.badges) ? data.badges : [],
-      cached: true,
-    },
+    data: normalized,
   });
+  lastGood.set(key, normalized);
+  writeDurableLastGood(key, normalized);
 }
 
 /** Record a failed fetch so callers do not hammer the Worker. */
@@ -174,6 +290,7 @@ export function readRaProgressClientNegative(
 export function clearRaProgressClientCache(): void {
   memory.clear();
   negative.clear();
+  lastGood.clear();
 }
 
 /** Drop one user+game entry (e.g. after a play session ends). */
@@ -183,13 +300,38 @@ export function invalidateRaProgressClientCache(
   const key = raProgressClientCacheKey(params);
   memory.delete(key);
   negative.delete(key);
+  // Keep durable last-good so reopen still paints — only clear short TTL + neg.
+}
+
+/** Full wipe including durable last-good (tests / sign-out). */
+export function clearRaProgressLastGood(params?: RaProgressRequest): void {
+  if (!params) {
+    lastGood.clear();
+    const store = storage();
+    if (!store) return;
+    try {
+      const prefix = "vexis.swr.raProgress."; // pragma: allowlist secret
+      const keys: string[] = [];
+      for (let i = 0; i < store.length; i++) {
+        const k = store.key(i);
+        if (k && k.startsWith(prefix)) keys.push(k);
+      }
+      for (const k of keys) store.removeItem(k);
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  const key = raProgressClientCacheKey(params);
+  lastGood.delete(key);
+  clearDurableLastGood(key);
 }
 
 /**
- * Fetch RA progress with in-memory short TTL. Always network after TTL;
- * Convex medal awards remain the unlock source of truth for VX.
- * Pass `fresh: true` (or opts.fresh) to bypass client + Worker edge cache.
- * Negative cache still applies on fresh — storm breaker for Worker 502/429.
+ * Fetch RA progress with short memory TTL + durable last-good SWR.
+ * Soft-fail / negative / network errors return last-good when available.
+ * Pass `fresh: true` to bypass positive memory + Worker edge (post-session);
+ * negative storm brake still applies, but last-good still paints.
  */
 export async function fetchRaProgressCached(
   workerOrigin: string,
@@ -206,17 +348,19 @@ export async function fetchRaProgressCached(
     return null;
   }
   const fresh = Boolean(params.fresh || init?.fresh);
+  const stale = readRaProgressLastGood(params);
+
   if (!fresh) {
     const cached = readRaProgressClientCache(params);
     if (cached) return cached;
   } else {
-    // Drop positive hit so UI can refresh — keep negative storm brake.
+    // Drop short TTL only — keep last-good for soft-fail paint.
     const key = raProgressClientCacheKey(params);
     memory.delete(key);
   }
 
   if (readRaProgressClientNegative(params)) {
-    return null;
+    return stale;
   }
 
   const url = buildRaProgressUrl(workerOrigin, {
@@ -238,26 +382,26 @@ export async function fetchRaProgressCached(
     });
     if (!res.ok) {
       writeRaProgressClientNegative(params);
-      return null;
+      return stale;
     }
     const data = (await res.json()) as RaProgressResponse & { error?: string };
     if (!data || typeof data !== "object") {
       writeRaProgressClientNegative(params);
-      return null;
+      return stale;
     }
     if (!data.enriched && data.error) {
       writeRaProgressClientNegative(params);
-      return null;
+      return stale;
     }
-    const normalized: RaProgressResponse = {
-      ...emptyRaProgress(),
-      ...data,
-      badges: Array.isArray(data.badges) ? data.badges : [],
-    };
+    if (!isUsableProgress(data)) {
+      writeRaProgressClientNegative(params);
+      return stale;
+    }
+    const normalized = normalizeProgress(data);
     writeRaProgressClientCache(params, normalized);
     return normalized;
   } catch {
     writeRaProgressClientNegative(params);
-    return null;
+    return stale;
   }
 }

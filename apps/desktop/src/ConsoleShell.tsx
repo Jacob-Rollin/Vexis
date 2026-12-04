@@ -44,6 +44,7 @@ import {
   dedupeBinWhenCueExists,
   getProgressSnapshot,
   MEDALS_FILTER_CHANGED_EVENT,
+  GAME_DETAIL_RA_MEDALS_EVENT,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
@@ -983,8 +984,13 @@ export default function ConsoleShell({
     // MedalsShowcase filter tabs — LT/RT `.click()` does not reliably focusin,
     // and mouse tab clicks land inside harvestQuietUntil. Force re-harvest so
     // locked medals (every filter) join the pad/hover set.
+    // Game Details RA badges mount async after SWR — same force bump.
     window.addEventListener(
       MEDALS_FILTER_CHANGED_EVENT,
+      forceMedalsFilterFocusBump,
+    );
+    window.addEventListener(
+      GAME_DETAIL_RA_MEDALS_EVENT,
       forceMedalsFilterFocusBump,
     );
 
@@ -996,6 +1002,10 @@ export default function ConsoleShell({
       root?.removeEventListener("focusin", onSoftFocusIn, true);
       window.removeEventListener(
         MEDALS_FILTER_CHANGED_EVENT,
+        forceMedalsFilterFocusBump,
+      );
+      window.removeEventListener(
+        GAME_DETAIL_RA_MEDALS_EVENT,
         forceMedalsFilterFocusBump,
       );
       if (focusBumpTrailRef.current) {

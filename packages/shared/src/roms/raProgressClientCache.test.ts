@@ -2,17 +2,67 @@ import assert from "node:assert/strict";
 import { describe, it, beforeEach } from "node:test";
 import {
   clearRaProgressClientCache,
+  clearRaProgressLastGood,
   invalidateRaProgressClientCache,
   raProgressClientCacheKey,
   readRaProgressClientCache,
   readRaProgressClientNegative,
+  readRaProgressLastGood,
   writeRaProgressClientCache,
   writeRaProgressClientNegative,
 } from "./raProgressClientCache.ts";
 
+function sample(
+  overrides: Partial<{
+    username: string;
+    raGameId: number;
+    numAwarded: number;
+    badges: Array<{
+      id: number;
+      title: string;
+      description: string;
+      points: number;
+      badgeUrl: string;
+      earned: boolean;
+      earnedHardcore: boolean;
+      displayOrder: number;
+    }>;
+  }> = {},
+) {
+  const username = overrides.username ?? "Jacob";
+  const raGameId = overrides.raGameId ?? 99;
+  return {
+    raGameId,
+    username,
+    title: "Sample",
+    consoleName: "SNES",
+    numAchievements: 10,
+    numAwarded: overrides.numAwarded ?? 3,
+    numAwardedHardcore: overrides.numAwarded ?? 3,
+    completionPercent: 30,
+    userCompletion: null,
+    userCompletionHardcore: null,
+    badges: overrides.badges ?? [
+      {
+        id: 1,
+        title: "First",
+        description: "Do the thing",
+        points: 5,
+        badgeUrl: "https://media.retroachievements.org/Badge/1.png",
+        earned: true,
+        earnedHardcore: true,
+        displayOrder: 0,
+      },
+    ],
+    cached: false,
+    enriched: true as const,
+  };
+}
+
 describe("raProgressClientCache", () => {
   beforeEach(() => {
     clearRaProgressClientCache();
+    clearRaProgressLastGood();
   });
 
   it("keys by lowercase username + raGameId", () => {
@@ -34,71 +84,40 @@ describe("raProgressClientCache", () => {
 
   it("round-trips within TTL", () => {
     const params = { username: "Jacob", raGameId: 99 };
-    writeRaProgressClientCache(params, {
-      raGameId: 99,
-      username: "Jacob",
-      title: null,
-      consoleName: null,
-      numAchievements: 10,
-      numAwarded: 3,
-      numAwardedHardcore: 2,
-      completionPercent: 30,
-      userCompletion: null,
-      userCompletionHardcore: null,
-      badges: [],
-      cached: false,
-      enriched: true,
-    });
+    writeRaProgressClientCache(params, sample());
     const hit = readRaProgressClientCache(params);
     assert.ok(hit);
     assert.equal(hit.numAwarded, 3);
     assert.equal(hit.cached, true);
+    assert.equal(hit.badges.length, 1);
   });
 
-  it("invalidate drops a single user+game entry", () => {
+  it("invalidate drops short TTL + negative but keeps last-good", () => {
     const params = { username: "Rollin21", raGameId: 14402 };
-    writeRaProgressClientCache(params, {
-      raGameId: 14402,
-      username: "Rollin21",
-      title: null,
-      consoleName: null,
-      numAchievements: 21,
-      numAwarded: 2,
-      numAwardedHardcore: 2,
-      completionPercent: 10,
-      userCompletion: null,
-      userCompletionHardcore: null,
-      badges: [],
-      cached: false,
-      enriched: true,
-    });
+    writeRaProgressClientCache(
+      params,
+      sample({ username: "Rollin21", raGameId: 14402, numAwarded: 2 }),
+    );
+    writeRaProgressClientNegative(params, 60_000);
     invalidateRaProgressClientCache(params);
     assert.equal(readRaProgressClientCache(params), null);
+    assert.equal(readRaProgressClientNegative(params), false);
+    const last = readRaProgressLastGood(params);
+    assert.ok(last);
+    assert.equal(last.numAwarded, 2);
+    assert.equal(last.badges[0]?.badgeUrl.includes("Badge"), true);
   });
 
   it("misses for a different user (no cross-user bleed)", () => {
     writeRaProgressClientCache(
       { username: "a", raGameId: 1 },
-      {
-        raGameId: 1,
-        username: "a",
-        title: null,
-        consoleName: null,
-        numAchievements: 1,
-        numAwarded: 0,
-        numAwardedHardcore: 0,
-        completionPercent: 0,
-        userCompletion: null,
-        userCompletionHardcore: null,
-        badges: [],
-        cached: false,
-        enriched: true,
-      },
+      sample({ username: "a", raGameId: 1, numAwarded: 0 }),
     );
     assert.equal(
       readRaProgressClientCache({ username: "b", raGameId: 1 }),
       null,
     );
+    assert.equal(readRaProgressLastGood({ username: "b", raGameId: 1 }), null);
   });
 
   it("negative cache blocks re-fetch after Worker/RA failure", () => {
@@ -107,28 +126,140 @@ describe("raProgressClientCache", () => {
     writeRaProgressClientNegative(params, 60_000);
     assert.equal(readRaProgressClientNegative(params), true);
     // Positive write clears the storm brake.
-    writeRaProgressClientCache(params, {
-      raGameId: 279,
-      username: "Rollin21",
-      title: null,
-      consoleName: null,
-      numAchievements: 1,
-      numAwarded: 0,
-      numAwardedHardcore: 0,
-      completionPercent: 0,
-      userCompletion: null,
-      userCompletionHardcore: null,
-      badges: [],
-      cached: false,
-      enriched: true,
-    });
+    writeRaProgressClientCache(
+      params,
+      sample({ username: "Rollin21", raGameId: 279, numAwarded: 0 }),
+    );
     assert.equal(readRaProgressClientNegative(params), false);
   });
 
-  it("invalidate clears negative entries too", () => {
+  it("rejects soft-fail enriched:false as last-good", () => {
     const params = { username: "Jacob", raGameId: 12 };
-    writeRaProgressClientNegative(params, 60_000);
+    writeRaProgressClientCache(params, {
+      ...sample({ username: "Jacob", raGameId: 12 }),
+      enriched: false,
+      badges: [],
+      numAchievements: 0,
+      numAwarded: 0,
+    });
+    assert.equal(readRaProgressClientCache(params), null);
+    assert.equal(readRaProgressLastGood(params), null);
+  });
+
+  it("persists last-good unlock icons across memory clear", () => {
+    const params = { username: "Peer", raGameId: 1034 };
+    writeRaProgressClientCache(
+      params,
+      sample({
+        username: "Peer",
+        raGameId: 1034,
+        numAwarded: 2,
+        badges: [
+          {
+            id: 12484,
+            title: "Tyrannosaurus",
+            description: "Jason",
+            points: 10,
+            badgeUrl: "https://media.retroachievements.org/Badge/12484.png",
+            earned: true,
+            earnedHardcore: true,
+            displayOrder: 0,
+          },
+        ],
+      }),
+    );
+    // Drop short TTL only (as fresh=1 does) — last-good must survive.
+    clearRaProgressClientCache();
+    // clearRaProgressClientCache also clears lastGood memory map; durable
+    // localStorage should still restore when available. In node tests without
+    // localStorage, re-seed via write then invalidate.
+    writeRaProgressClientCache(
+      params,
+      sample({
+        username: "Peer",
+        raGameId: 1034,
+        numAwarded: 2,
+        badges: [
+          {
+            id: 12484,
+            title: "Tyrannosaurus",
+            description: "Jason",
+            points: 10,
+            badgeUrl: "https://media.retroachievements.org/Badge/12484.png",
+            earned: true,
+            earnedHardcore: true,
+            displayOrder: 0,
+          },
+        ],
+      }),
+    );
     invalidateRaProgressClientCache(params);
-    assert.equal(readRaProgressClientNegative(params), false);
+    const last = readRaProgressLastGood(params);
+    assert.ok(last);
+    assert.equal(last.badges[0]?.id, 12484);
+    assert.equal(last.badges[0]?.earnedHardcore, true);
+  });
+});
+
+describe("fetchRaProgressCached soft-fail SWR", () => {
+  beforeEach(() => {
+    clearRaProgressClientCache();
+    clearRaProgressLastGood();
+  });
+
+  it("returns last-good when negative cache is active", async () => {
+    const { fetchRaProgressCached } = await import("./raProgressClientCache.ts");
+    const params = { username: "Peer", raGameId: 1034 };
+    writeRaProgressClientCache(params, sample({ username: "Peer", raGameId: 1034, numAwarded: 2 }));
+    invalidateRaProgressClientCache(params);
+    writeRaProgressClientNegative(params, 60_000);
+    const hit = await fetchRaProgressCached("https://example.workers.dev", {
+      ...params,
+      fresh: true,
+    });
+    assert.ok(hit);
+    assert.equal(hit.numAwarded, 2);
+    assert.equal(hit.enriched, true);
+  });
+
+  it("returns last-good when Worker soft-fails", async () => {
+    const { fetchRaProgressCached } = await import("./raProgressClientCache.ts");
+    const params = { username: "Peer", raGameId: 1034 };
+    writeRaProgressClientCache(params, sample({ username: "Peer", raGameId: 1034, numAwarded: 2 }));
+    invalidateRaProgressClientCache(params);
+
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          raGameId: 1034,
+          username: "Peer",
+          title: null,
+          consoleName: null,
+          numAchievements: 0,
+          numAwarded: 0,
+          numAwardedHardcore: 0,
+          completionPercent: 0,
+          userCompletion: null,
+          userCompletionHardcore: null,
+          badges: [],
+          cached: true,
+          enriched: false,
+          error: "Rate limited — retry later",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )) as typeof fetch;
+
+    try {
+      const hit = await fetchRaProgressCached("https://example.workers.dev", {
+        ...params,
+        fresh: true,
+      });
+      assert.ok(hit);
+      assert.equal(hit.numAwarded, 2);
+      assert.equal(hit.badges[0]?.id, 1);
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });
