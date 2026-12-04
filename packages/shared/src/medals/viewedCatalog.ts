@@ -6,7 +6,8 @@
 
 import type { MedalCatalogEntry, UserTrophy } from "../types";
 
-function synthesizeRaStub(
+/** Build a Games-tab catalog row for an awarded `ra-*` medal id. */
+export function synthesizeRaMedalStub(
   id: string,
   opts?: {
     title?: string;
@@ -68,7 +69,7 @@ export function buildViewedUserMedalCatalog(
     if (byId.has(id)) continue;
     byId.set(
       id,
-      synthesizeRaStub(id, {
+      synthesizeRaMedalStub(id, {
         title: t.title || undefined,
         description: t.description || undefined,
         vx_value: t.points,
@@ -79,7 +80,7 @@ export function buildViewedUserMedalCatalog(
 
   for (const id of unlockedIds) {
     if (byId.has(id) || !/^ra-\d+$/.test(id)) continue;
-    byId.set(id, synthesizeRaStub(id));
+    byId.set(id, synthesizeRaMedalStub(id));
   }
 
   return Array.from(byId.values());

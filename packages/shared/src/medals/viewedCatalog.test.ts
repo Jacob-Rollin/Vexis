@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildViewedUserMedalCatalog,
+  synthesizeRaMedalStub,
   unlockIdsFromMedalsAndTrophies,
 } from "./viewedCatalog.ts";
 import type { MedalCatalogEntry, UserTrophy } from "../types.ts";
@@ -82,6 +83,15 @@ describe("buildViewedUserMedalCatalog", () => {
       false,
     );
     assert.ok(catalog.some((m) => m.id === "sys_first_boot"));
+  });
+
+  it("synthesizeRaMedalStub always marks unlock_type game", () => {
+    const row = synthesizeRaMedalStub("ra-8047", {
+      title: "Downtown Angel Grove",
+      vx_value: 10,
+    });
+    assert.equal(row.unlock_type, "game");
+    assert.equal(row.title, "Downtown Angel Grove");
   });
 
   it("synthesizes trophy rows into unlocks + catalog", () => {

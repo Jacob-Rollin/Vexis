@@ -16,8 +16,10 @@ import {
   medalById,
   persistLocalUnlockedMedal,
   raAwardKeyForAchievement,
+  raMedalIdForAchievement,
   seedProgressFromLocalCache,
   subscribeProgress,
+  synthesizeRaMedalStub,
   useMedalUnlock,
   type AuthSession,
   type MedalCatalogEntry,
@@ -378,12 +380,27 @@ export default function MedalRuntime({
             raAwardKeyForAchievement(achId, true),
           );
         }
+        const batchItem = collected.items.find(
+          (item) => raMedalIdForAchievement(item.achievementId) === medalId,
+        );
+        const medal =
+          medalById(medalId) ??
+          (batchItem
+            ? synthesizeRaMedalStub(medalId, {
+                title: batchItem.title,
+                description: batchItem.description,
+                vx_value: batchItem.points,
+                game_id: batchItem.gameId ?? null,
+              })
+            : /^ra-\d+$/.test(medalId)
+              ? synthesizeRaMedalStub(medalId)
+              : null);
         celebrateFn(medalId, {
           vx_score: sync.vx_score,
           sync_level: sync.sync_level,
-          medal: medalById(medalId),
+          medal,
         });
-        notifyMedal(userId, medalId, medalById(medalId));
+        notifyMedal(userId, medalId, medal);
         persistLocalUnlockedMedal(userId, medalId);
       }
       if (sync.awarded > 0 && onProgress) {

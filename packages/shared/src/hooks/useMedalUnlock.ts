@@ -27,6 +27,7 @@ import {
   subscribeProgress,
   upsertCatalogEntries,
 } from "../medals/progressStore";
+import { synthesizeRaMedalStub } from "../medals/viewedCatalog";
 
 export type MedalToastItem = {
   queueId: string;
@@ -149,7 +150,9 @@ export function useMedalUnlock(
         opts?.medal ??
         medalById(medalId) ??
         catalog.find((m) => m.id === medalId) ??
-        null;
+        (/^ra-\d+$/.test(medalId)
+          ? synthesizeRaMedalStub(medalId)
+          : null);
       if (!medal) return;
       if (userId) {
         upsertCatalogEntries(userId, [medal]);

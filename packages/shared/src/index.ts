@@ -241,6 +241,7 @@ export type {
 export {
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
+  synthesizeRaMedalStub,
 } from "./medals/viewedCatalog";
 export {
   SYSTEM_MEDALS_SEED,
