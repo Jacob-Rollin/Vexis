@@ -1019,6 +1019,7 @@ export default function AccountScreen({
         onMedalUnlock={(id) => rememberUnlock(id)}
         games={games}
         medalCatalog={medalCatalog}
+        unlockedIds={unlockedIds}
       />
 
       <LinkRaModal
