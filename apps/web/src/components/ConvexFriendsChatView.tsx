@@ -1,0 +1,500 @@
+"use client";
+
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import {
+  VexisAvatar,
+  formatSocialError,
+  resolveAvatarSrc,
+  resolvePresence,
+  type FriendRow,
+  type Friendship,
+  type Message,
+  type ProfileStatus,
+} from "@retro-gaming/shared";
+import { api } from "../../../../convex/_generated/api";
+import { useConvexFriends } from "../hooks/useConvexFriends";
+import SiteChrome from "./SiteChrome";
+
+const STATUS_LABEL: Record<ProfileStatus, string> = {
+  online: "Online",
+  in_game: "In Game",
+  offline: "Offline",
+};
+
+function formatChatError(err: unknown): string {
+  try {
+    return formatSocialError(err);
+  } catch {
+    if (err && typeof err === "object" && "message" in err) {
+      return String((err as { message: string }).message);
+    }
+    return "Something went wrong.";
+  }
+}
+
+/**
+ * Convex Phase 2 friends + presence + DMs (reactive; no Appwrite).
+ */
+export default function ConvexFriendsChatView() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const peerFromUrl = searchParams.get("peer");
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
+  const me = useQuery(
+    api.profiles.getMyProfile,
+    isAuthenticated ? {} : "skip",
+  );
+  const friendsApi = useConvexFriends();
+  const sendDm = useMutation(api.messages.send);
+
+  const [peerId, setPeerId] = useState<string | null>(peerFromUrl);
+  const [body, setBody] = useState("");
+  const [addUsername, setAddUsername] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [mobileThreadOpen, setMobileThreadOpen] = useState(Boolean(peerFromUrl));
+  const bubblesRef = useRef<HTMLDivElement>(null);
+
+  const userId = me?.user_id ? String(me.user_id) : null;
+
+  const threadMessages = useQuery(
+    api.messages.listWithPeer,
+    isAuthenticated && peerId
+      ? { peerUserId: peerId as never, limit: 100 }
+      : "skip",
+  );
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    void friendsApi.setOnline().catch(() => undefined);
+    const onHide = () => {
+      if (document.visibilityState === "hidden") {
+        void friendsApi.setOffline().catch(() => undefined);
+      } else {
+        void friendsApi.setOnline().catch(() => undefined);
+      }
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      void friendsApi.setOffline().catch(() => undefined);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- set once per auth
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (peerFromUrl) {
+      setPeerId(peerFromUrl);
+      setMobileThreadOpen(true);
+    }
+  }, [peerFromUrl]);
+
+  const accepted: FriendRow[] = useMemo(
+    () =>
+      friendsApi.friends.filter((r) => r.friendship.status === "accepted"),
+    [friendsApi.friends],
+  );
+  const incoming: FriendRow[] = useMemo(
+    () =>
+      friendsApi.friends.filter(
+        (r) =>
+          r.friendship.status === "pending" &&
+          userId != null &&
+          r.friendship.addressee_id === userId,
+      ),
+    [friendsApi.friends, userId],
+  );
+
+  const peerRow = useMemo(
+    () => accepted.find((r) => r.peerUserId === peerId) ?? null,
+    [accepted, peerId],
+  );
+
+  const peerLabel = useMemo(() => {
+    if (peerRow?.peer) {
+      return (
+        peerRow.peer.display_name ||
+        peerRow.peer.username ||
+        peerRow.peerUserId.slice(0, 8)
+      );
+    }
+    if (peerId) return peerId.slice(0, 8);
+    return "";
+  }, [peerRow, peerId]);
+
+  const peerPresence = useMemo(() => {
+    if (!peerRow?.peer) {
+      return {
+        status: "offline" as ProfileStatus,
+        current_game_title: null as string | null,
+      };
+    }
+    const p = resolvePresence(peerRow.peer);
+    return {
+      status: p.status,
+      current_game_title: p.current_game_title,
+    };
+  }, [peerRow]);
+
+  const messages: Message[] = useMemo(() => {
+    if (!threadMessages) return [];
+    return threadMessages.map((m) => ({
+      id: String(m.id),
+      sender_id: String(m.sender_id),
+      receiver_id: String(m.receiver_id),
+      session_id: null,
+      session_invite_id: null,
+      body: m.body,
+      created_at: m.created_at,
+    }));
+  }, [threadMessages]);
+
+  useEffect(() => {
+    const el = bubblesRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length, peerId]);
+
+  function selectPeer(nextPeerId: string) {
+    setPeerId(nextPeerId);
+    setMobileThreadOpen(true);
+    setError(null);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("peer", nextPeerId);
+    router.replace(`/messages?${params.toString()}`, { scroll: false });
+  }
+
+  function backToPeers() {
+    setMobileThreadOpen(false);
+    setPeerId(null);
+    router.replace("/messages", { scroll: false });
+  }
+
+  async function onSend(e: FormEvent) {
+    e.preventDefault();
+    if (!peerId || !body.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await sendDm({ peerUserId: peerId as never, body });
+      setBody("");
+    } catch (err) {
+      setError(formatChatError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onAddFriend(e: FormEvent) {
+    e.preventDefault();
+    if (!addUsername.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await friendsApi.sendRequest(addUsername.trim());
+      setAddUsername("");
+    } catch (err) {
+      setError(formatChatError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onRespond(
+    friendshipId: string,
+    status: Extract<Friendship["status"], "accepted" | "blocked">,
+  ) {
+    setBusy(true);
+    setError(null);
+    try {
+      await friendsApi.respond(friendshipId, status);
+    } catch (err) {
+      setError(formatChatError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const threadOpen = Boolean(mobileThreadOpen && peerId);
+  const loading =
+    authLoading || (isAuthenticated && (friendsApi.loading || me === undefined));
+
+  return (
+    <SiteChrome active="messages">
+      <main
+        className={`hub-page friends-chat-page${
+          threadOpen ? " is-thread-open" : ""
+        }`}
+      >
+        <header
+          className={`hub-hero friends-chat-hero${
+            threadOpen ? " is-thread-hidden" : ""
+          }`}
+        >
+          <p className="hub-eyebrow">Messages</p>
+          <h1>Chat with friends</h1>
+          <p className="hub-lede">
+            Live friends and presence on Convex — add by username, accept
+            requests, then DM.
+          </p>
+        </header>
+
+        {loading ? (
+          <div className="hub-empty">
+            <p>Loading conversations…</p>
+          </div>
+        ) : !isAuthenticated ? (
+          <div className="hub-empty">
+            <p className="hub-empty-title">Sign in to message friends</p>
+            <p>Create a Convex account first — Appwrite signup is frozen.</p>
+            <div className="hub-cta-row">
+              <Link href="/login" className="vx-cta">
+                Sign in
+              </Link>
+              <Link href="/signup" className="vx-ghost">
+                Create account
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div
+            className={`friends-chat-layout${
+              threadOpen ? " is-thread-open" : ""
+            }`}
+          >
+            <aside className="friends-chat-peers" aria-label="Friends">
+              <form
+                className="friends-chat-add"
+                onSubmit={onAddFriend}
+                style={{ padding: "0.75rem", display: "grid", gap: "0.5rem" }}
+              >
+                <label className="sr-only" htmlFor="add-friend-username">
+                  Add friend by username
+                </label>
+                <input
+                  id="add-friend-username"
+                  type="text"
+                  autoComplete="username"
+                  placeholder="Add friend (@username)"
+                  value={addUsername}
+                  onChange={(e) => setAddUsername(e.target.value)}
+                  disabled={busy}
+                />
+                <button type="submit" className="vx-cta" disabled={busy}>
+                  Send request
+                </button>
+              </form>
+
+              {incoming.length > 0 ? (
+                <ul className="friends-chat-peer-list" aria-label="Incoming">
+                  {incoming.map((row) => {
+                    const label =
+                      row.peer?.display_name ||
+                      row.peer?.username ||
+                      row.peerUserId.slice(0, 8);
+                    return (
+                      <li key={row.friendship.id}>
+                        <div className="friends-chat-peer">
+                          <span className="friends-chat-peer-meta">
+                            <span className="friends-chat-peer-name">
+                              {label}
+                            </span>
+                            <span className="friends-chat-peer-status">
+                              Incoming request
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            className="vx-cta"
+                            disabled={busy}
+                            onClick={() =>
+                              void onRespond(row.friendship.id, "accepted")
+                            }
+                          >
+                            Accept
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+
+              {accepted.length === 0 ? (
+                <div className="friends-chat-empty">
+                  <p className="hub-empty-title">No friends yet</p>
+                  <p>Send a request by username above. Presence updates live.</p>
+                </div>
+              ) : (
+                <ul className="friends-chat-peer-list">
+                  {accepted.map((row) => {
+                    const label =
+                      row.peer?.display_name ||
+                      row.peer?.username ||
+                      row.peerUserId.slice(0, 8);
+                    const active = peerId === row.peerUserId;
+                    const presence = row.peer
+                      ? resolvePresence(row.peer)
+                      : {
+                          status: "offline" as ProfileStatus,
+                          current_game_title: null,
+                          current_console: null,
+                          stale: false,
+                        };
+                    const src = row.peer?.avatar_url
+                      ? resolveAvatarSrc(row.peer.avatar_url)
+                      : null;
+                    return (
+                      <li key={row.friendship.id}>
+                        <button
+                          type="button"
+                          className={`friends-chat-peer${active ? " is-active" : ""}`}
+                          onClick={() => selectPeer(row.peerUserId)}
+                          aria-current={active ? "true" : undefined}
+                        >
+                          <VexisAvatar
+                            src={src}
+                            name={label}
+                            size="md"
+                            status={presence.status}
+                            showStatus
+                            frameId={row.peer?.avatar_frame}
+                          />
+                          <span className="friends-chat-peer-meta">
+                            <span className="friends-chat-peer-name">
+                              {label}
+                            </span>
+                            <span className="friends-chat-peer-status">
+                              <span
+                                className={`friends-chat-status-pill status-${presence.status}`}
+                              >
+                                {STATUS_LABEL[presence.status]}
+                              </span>
+                              {presence.status === "in_game" &&
+                              presence.current_game_title
+                                ? ` · ${presence.current_game_title}`
+                                : ""}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </aside>
+
+            <section
+              className="friends-chat-thread"
+              aria-label={peerId ? `Chat with ${peerLabel}` : "Conversation"}
+            >
+              {!peerId ? (
+                <div className="friends-chat-placeholder">
+                  <p className="hub-empty-title">Select a conversation</p>
+                  <p>
+                    Pick a friend on the left. Threads update live on Convex.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <header className="friends-chat-thread-head">
+                    <button
+                      type="button"
+                      className="friends-chat-back"
+                      onClick={backToPeers}
+                    >
+                      Back
+                    </button>
+                    <div className="friends-chat-thread-identity">
+                      <VexisAvatar
+                        src={
+                          peerRow?.peer?.avatar_url
+                            ? resolveAvatarSrc(peerRow.peer.avatar_url)
+                            : null
+                        }
+                        name={peerLabel}
+                        size="sm"
+                        status={peerPresence.status}
+                        showStatus
+                        frameId={peerRow?.peer?.avatar_frame}
+                      />
+                      <div className="friends-chat-thread-title">
+                        <strong>{peerLabel}</strong>
+                        <span className="friends-chat-thread-sub">
+                          <span
+                            className={`friends-chat-status-pill status-${peerPresence.status}`}
+                          >
+                            {STATUS_LABEL[peerPresence.status]}
+                          </span>
+                          {peerRow?.peer?.username
+                            ? ` · @${peerRow.peer.username}`
+                            : ""}
+                        </span>
+                      </div>
+                    </div>
+                  </header>
+
+                  <div className="friends-chat-bubbles" ref={bubblesRef}>
+                    {threadMessages === undefined ? (
+                      <p className="hub-empty">Loading messages…</p>
+                    ) : messages.length === 0 ? (
+                      <p className="hub-empty">No messages yet — say hi.</p>
+                    ) : (
+                      messages.map((m) => {
+                        const mine = m.sender_id === userId;
+                        return (
+                          <div
+                            key={m.id}
+                            className={`friends-chat-bubble${mine ? " is-mine" : ""}`}
+                          >
+                            <p>{m.body}</p>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <form className="friends-chat-composer" onSubmit={onSend}>
+                    <label className="sr-only" htmlFor="dm-body">
+                      Message
+                    </label>
+                    <input
+                      id="dm-body"
+                      type="text"
+                      value={body}
+                      onChange={(e) => setBody(e.target.value)}
+                      placeholder="Write a message…"
+                      disabled={busy}
+                      autoComplete="off"
+                    />
+                    <button
+                      type="submit"
+                      className="vx-cta"
+                      disabled={busy || !body.trim()}
+                    >
+                      Send
+                    </button>
+                  </form>
+                </>
+              )}
+            </section>
+          </div>
+        )}
+
+        {error ? (
+          <p className="hub-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </main>
+    </SiteChrome>
+  );
+}

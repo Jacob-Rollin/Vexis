@@ -19,6 +19,8 @@ type Props = {
   session: AuthSession;
   /** When session changes after sign-out. */
   onSessionChange?: (session: AuthSession | null) => void;
+  /** Convex / custom sign-out (skips Appwrite when set). */
+  onSignOut?: () => Promise<void>;
   /** Highlight when on /profile or menu open. */
   active?: boolean;
   /** Console (dark) chrome variant. */
@@ -37,6 +39,7 @@ type Props = {
 export default function AccountPill({
   session,
   onSessionChange,
+  onSignOut,
   active = false,
   tone = "light",
   avatarFallbackSrc = null,
@@ -98,11 +101,15 @@ export default function AccountPill({
   }, [menuOpen]);
 
   async function handleSignOut() {
-    const clients = getAppwrite();
-    if (!clients) return;
     setSigningOut(true);
     try {
-      await signOut(clients);
+      if (onSignOut) {
+        await onSignOut();
+      } else {
+        const clients = getAppwrite();
+        if (!clients) return;
+        await signOut(clients);
+      }
       onSessionChange?.(null);
       setMenuOpen(false);
       router.push("/");

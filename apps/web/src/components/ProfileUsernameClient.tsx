@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { isConvexConfigured } from "@retro-gaming/shared";
+import ConvexProfileView from "./ConvexProfileView";
 import ProfileView from "./ProfileView";
 
 type Props = {
@@ -23,6 +25,15 @@ export default function ProfileUsernameClient({ initialUsername }: Props) {
   useEffect(() => {
     setUsername(resolvePublicUsername(pathname, initialUsername));
   }, [pathname, initialUsername]);
+
+  if (isConvexConfigured()) {
+    return (
+      <ConvexProfileView
+        username={username || undefined}
+        isOwnProfile={false}
+      />
+    );
+  }
 
   return (
     <ProfileView

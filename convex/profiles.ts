@@ -131,6 +131,58 @@ export const bootstrapProfile = mutation({
   },
 });
 
+/** Owner edit for gamer card fields (Phase 2). */
+export const updateMine = mutation({
+  args: {
+    displayName: v.optional(v.union(v.string(), v.null())),
+    bio: v.optional(v.union(v.string(), v.null())),
+    avatarUrl: v.optional(v.union(v.string(), v.null())),
+    bannerTheme: v.optional(v.string()),
+    favoriteSystem: v.optional(v.union(v.string(), v.null())),
+    avatarFrame: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: publicProfileValidator,
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    const doc = await ctx.db
+      .query("profiles")
+      .withIndex("by_userId", (q) => q.eq("userId", userId as Id<"users">))
+      .unique();
+    if (!doc) throw new Error("Profile missing");
+
+    const patch: Partial<Doc<"profiles">> = {};
+    if (args.displayName !== undefined) {
+      const name = args.displayName?.trim() || null;
+      patch.display_name = name;
+    }
+    if (args.bio !== undefined) {
+      const bio = args.bio?.trim() || null;
+      if (bio && bio.length > 280) throw new Error("Bio too long");
+      patch.bio = bio;
+    }
+    if (args.avatarUrl !== undefined) {
+      patch.avatar_url = args.avatarUrl;
+    }
+    if (args.bannerTheme !== undefined) {
+      patch.banner_theme = args.bannerTheme.trim() || "indigo-horizon";
+    }
+    if (args.favoriteSystem !== undefined) {
+      patch.favorite_system = args.favoriteSystem;
+    }
+    if (args.avatarFrame !== undefined) {
+      patch.avatar_frame = args.avatarFrame;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await ctx.db.patch(doc._id, patch);
+    }
+    const fresh = await ctx.db.get(doc._id);
+    if (!fresh) throw new Error("Profile missing");
+    return mapPublicProfile(fresh);
+  },
+});
+
 /** Presence write — Phase 2 will subscribe peers; Phase 1 keeps own status fresh. */
 export const setStatus = mutation({
   args: {
