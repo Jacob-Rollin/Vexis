@@ -32,3 +32,4 @@ apps/desktop/dist-electron
 # Wrangler local state
 .wrangler/
 apps/web/.wrangler/
+.bootstrap-invite.local.json

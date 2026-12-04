@@ -45,6 +45,8 @@ export interface Profile {
   favorite_system: string | null;
   /** Hardware flair: Vexis Founder badge when true. */
   is_founder: boolean;
+  /** Owner-only: can mint invite codes (Convex). */
+  is_admin?: boolean;
   /** Optional decorative avatar frame id (see AVATAR_FRAMES). */
   avatar_frame: string | null;
   /** Consecutive calendar-day play streak (owner-synced ≤1 write/day). */

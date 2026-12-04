@@ -33,6 +33,7 @@ export default function ConvexAuthPages({ mode }: { mode: Mode }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [avatarId, setAvatarId] = useState(AVATAR_POOL[0]?.id ?? "01");
   const [busy, setBusy] = useState(false);
@@ -58,10 +59,16 @@ export default function ConvexAuthPages({ mode }: { mode: Mode }) {
     setError(null);
     try {
       if (isSignup) {
+        if (!inviteCode.trim()) {
+          setError("Invite code is required.");
+          setBusy(false);
+          return;
+        }
         const avatarUrl = canonicalPoolAvatarSrc(selected?.id ?? avatarId);
         await signUp({
           username,
           password,
+          inviteCode,
           displayName: displayName || undefined,
           avatarUrl,
         });
@@ -92,7 +99,7 @@ export default function ConvexAuthPages({ mode }: { mode: Mode }) {
             </h1>
             <p>
               {isSignup
-                ? "Create a fresh Vexis username (Convex). Prior Appwrite accounts do not carry over."
+                ? "Invite-only for now — enter your one-use code, then pick a fresh Vexis username."
                 : "Sign in with your Convex username + password. Old Appwrite email logins no longer work."}
             </p>
           </div>
@@ -100,6 +107,20 @@ export default function ConvexAuthPages({ mode }: { mode: Mode }) {
           <form className="auth-page-form" onSubmit={onSubmit}>
             {isSignup && (
               <>
+                <label className="vx-field">
+                  <span>Invite code</span>
+                  <input
+                    required
+                    autoComplete="one-time-code"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    placeholder="XXXXXXXXXX"
+                    minLength={8}
+                    maxLength={12}
+                    spellCheck={false}
+                  />
+                </label>
+
                 <div className="auth-avatar-picker">
                   <div className="auth-avatar-preview">
                     <VexisAvatar

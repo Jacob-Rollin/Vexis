@@ -20,6 +20,8 @@ export type ConvexPublicProfile = {
   banner_theme: string;
   favorite_system: string | null;
   is_founder: boolean;
+  /** Owner-only; present on getMyProfile for admin mint UI. */
+  is_admin?: boolean;
   avatar_frame: string | null;
   play_streak_days: number;
   last_active_date: string | null;
@@ -47,6 +49,7 @@ export function mapConvexProfile(doc: ConvexPublicProfile): Profile {
     banner_theme: doc.banner_theme || "indigo-horizon",
     favorite_system: doc.favorite_system,
     is_founder: Boolean(doc.is_founder),
+    is_admin: Boolean(doc.is_admin),
     avatar_frame: doc.avatar_frame,
     play_streak_days: doc.play_streak_days ?? 0,
     last_active_date: doc.last_active_date,

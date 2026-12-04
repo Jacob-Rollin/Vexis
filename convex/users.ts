@@ -9,6 +9,9 @@ import {
 /**
  * Create the Auth `users` row. Profile bootstrap happens in `onSignIn` /
  * `bootstrapProfile` so we can read the username component after signup.
+ *
+ * Requires a one-shot `signup_tickets` row minted by `inviteCodes.signUpWithInvite`
+ * in the same transaction — blocks open / bypass signup.
  */
 export const createUser = internalMutation({
   args: {
@@ -19,7 +22,18 @@ export const createUser = internalMutation({
   },
   returns: v.id("users"),
   handler: async (ctx) => {
-    return await ctx.db.insert("users", {});
+    const ticket = await ctx.db.query("signup_tickets").take(1);
+    if (!ticket[0]) {
+      throw new Error("Invite code required to create an account");
+    }
+    const grantsAdmin = ticket[0].grantsAdmin;
+    await ctx.db.delete(ticket[0]._id);
+
+    const userId = await ctx.db.insert("users", {});
+    if (grantsAdmin) {
+      await ctx.db.insert("pending_admin_grants", { userId });
+    }
+    return userId;
   },
 });
 
@@ -50,6 +64,16 @@ export const ensureProfile = internalMutation({
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
       .unique();
     if (existing) {
+      const grant = await ctx.db
+        .query("pending_admin_grants")
+        .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+        .unique();
+      if (grant) {
+        if (!existing.is_admin) {
+          await ctx.db.patch(existing._id, { is_admin: true });
+        }
+        await ctx.db.delete(grant._id);
+      }
       return existing._id;
     }
 
@@ -69,7 +93,13 @@ export const ensureProfile = internalMutation({
       throw new Error("Username already has a profile");
     }
 
-    return await ctx.db.insert("profiles", {
+    const grant = await ctx.db
+      .query("pending_admin_grants")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .unique();
+    const isAdmin = Boolean(grant);
+
+    const profileId = await ctx.db.insert("profiles", {
       userId: args.userId,
       username,
       display_name: args.displayName ?? username,
@@ -87,12 +117,19 @@ export const ensureProfile = internalMutation({
       banner_theme: "indigo-horizon",
       favorite_system: null,
       is_founder: false,
+      is_admin: isAdmin,
       avatar_frame: null,
       play_streak_days: 0,
       last_active_date: null,
       signature_game_title: null,
       signature_game_cover: null,
     });
+
+    if (grant) {
+      await ctx.db.delete(grant._id);
+    }
+
+    return profileId;
   },
 });
 

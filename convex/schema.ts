@@ -34,6 +34,8 @@ export default defineSchema({
     banner_theme: v.string(),
     favorite_system: v.union(v.string(), v.null()),
     is_founder: v.boolean(),
+    /** Owner-only; mint invite codes. First bootstrap signup is granted admin. */
+    is_admin: v.optional(v.boolean()),
     avatar_frame: v.union(v.string(), v.null()),
     play_streak_days: v.number(),
     last_active_date: v.union(v.string(), v.null()),
@@ -44,6 +46,33 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"])
     .index("by_username", ["username"]),
+
+  /**
+   * One-use signup invite codes. Rows are deleted on successful signup so
+   * used codes vanish from the admin list and DB (Free-tier friendly).
+   */
+  invite_codes: defineTable({
+    /** Normalized uppercase opaque code (8–12 chars, readable alphabet). */
+    code: v.string(),
+    /** When true, redeeming this code sets is_admin on the new profile. */
+    grantsAdmin: v.boolean(),
+    createdAt: v.number(),
+    createdBy: v.optional(v.union(v.id("users"), v.null())),
+  }).index("by_code", ["code"]),
+
+  /**
+   * One-shot signup tickets minted inside `signUpWithInvite` and consumed by
+   * `users.createUser` in the same transaction. Blocks open signup.
+   */
+  signup_tickets: defineTable({
+    grantsAdmin: v.boolean(),
+    createdAt: v.number(),
+  }),
+
+  /** Pending admin flag until the profile row exists. */
+  pending_admin_grants: defineTable({
+    userId: v.id("users"),
+  }).index("by_userId", ["userId"]),
 
   /**
    * Social graph — parties are Auth `users` ids (not profile doc ids).
