@@ -35,39 +35,35 @@ function RaLinkStatusCard({
 }) {
   const [label, setLabel] = useState("Checking RetroAchievements…");
   const [ready, setReady] = useState(false);
-  const [linked, setLinked] = useState(Boolean(raUsername?.trim()));
+  /** Convex `profiles.ra_username` is the source of Linked — match Profile RA Link. */
+  const linked = Boolean(raUsername?.trim());
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       const cloudUser = raUsername?.trim() || null;
-      setLinked(Boolean(cloudUser));
+      if (!cloudUser) {
+        if (!cancelled) {
+          setReady(false);
+          setLabel("Not linked — open Profile/Account to add your RA username.");
+        }
+        return;
+      }
       let status = await window.retroConsole?.ra?.getStatus?.(cloudUser);
-      if (cloudUser && status && !status.hasToken) {
+      if (status && !status.hasToken) {
         status =
           (await window.retroConsole?.ra?.importFromRetroArch?.(cloudUser)) ??
           status;
       }
       if (cancelled) return;
-      if (!cloudUser) {
-        setReady(false);
-        setLabel("Not linked — open Profile/Account to add your RA username.");
-        return;
-      }
-      if (!status) {
-        setReady(false);
-        setLabel(
-          "Cloud username linked — open Profile/Account to manage RetroAchievements.",
-        );
-        return;
-      }
-      setReady(status.readyForInGame);
+      const hardcoreReady = Boolean(status?.readyForInGame);
+      setReady(hardcoreReady);
+      // Cloud link alone is Linked (not Incomplete). Local token is Hardcore ready.
       setLabel(
-        status.readyForInGame
-          ? status.statusLabel
-          : /not linked/i.test(status.statusLabel)
-            ? "Username linked — manage RetroAchievements on Profile/Account."
-            : status.statusLabel,
+        hardcoreReady
+          ? status?.statusLabel ||
+              `Linked as ${cloudUser} — hardcore ready on this PC.`
+          : `Linked as ${cloudUser}.`,
       );
     })();
     return () => {
@@ -87,25 +83,21 @@ function RaLinkStatusCard({
             <span className="text-console-brand-bright">{raUsername}</span>
             {ready ? (
               <span className="account-ra-pill is-ready">Hardcore ready</span>
-            ) : (
-              <span className="account-ra-pill is-warn">Incomplete</span>
-            )}
+            ) : null}
           </>
         ) : (
           "Not linked"
         )}
       </p>
       <p className="mt-1 text-xs text-console-muted">{label}</p>
-      {!ready ? (
+      {!linked ? (
         <button
           type="button"
           className="console-ghost-btn mt-2"
           data-console-focus="settings-ra-complete"
           onClick={onOpenProfile}
         >
-          {linked
-            ? "Manage on Profile/Account"
-            : "Link on Profile/Account"}
+          Link on Profile/Account
         </button>
       ) : null}
     </div>
