@@ -452,7 +452,7 @@ export default function MedalRuntime({
         limit: playing ? 24 : 16,
         knownUnlockedIds: known,
         // Idle catch-up must not bypass Worker/client cache (Free-tier storm).
-        fresh: playing,
+        fresh: playing === true,
       }).catch(() => null);
       if (cancelled || !collected?.items.length) return;
       const sync = await importRaBatchRef
@@ -487,7 +487,7 @@ export default function MedalRuntime({
         notifyMedal(userId, medalId, medal, {
           vx_score: sync.vx_score,
           sync_level: sync.sync_level,
-          inGame: playing,
+          inGame: playing === true,
         });
         persistLocalUnlockedMedal(userId, medalId);
       }

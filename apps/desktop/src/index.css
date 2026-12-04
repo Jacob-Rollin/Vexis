@@ -9104,7 +9104,7 @@ html.pad-active * {
   list-style: none;
   margin: 0;
   /* Inset so last-row focus rings are not clipped by console-main */
-  padding: 0.55rem 0.35rem 0.85rem;
+  padding: 0.55rem 0.35rem 1.35rem;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)); /* grid-cols-3 */
   gap: 1rem; /* gap-4 */
@@ -9133,7 +9133,9 @@ html.pad-active * {
   border-radius: 1rem; /* rounded-2xl */
   background: var(--medal-elevated);
   border: 1px solid var(--console-border);
-  scroll-margin: 1.1rem;
+  scroll-margin: 1.35rem;
+  /* Locked + unlocked tiles must stay pointer/pad hittable when visible. */
+  pointer-events: auto;
   content-visibility: auto;
   contain-intrinsic-size: auto 108px;
 }
@@ -9159,8 +9161,10 @@ html.pad-active * {
   border-color: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 50%, transparent);
 }
 
+/* Dim only — never skip pad/mouse focus (Locked filter + locked tiles in All/System/Games). */
 .medals-showcase-card.is-locked {
   opacity: 0.72;
+  pointer-events: auto;
 }
 
 .medals-showcase-card.is-apex.is-unlocked {

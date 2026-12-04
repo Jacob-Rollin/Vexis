@@ -489,6 +489,7 @@ export type { VxProfileHeaderProps } from "./components/VxProfileHeader";
 export {
   MedalsShowcase,
   MEDALS_FILTER_ORDER,
+  MEDALS_FILTER_CHANGED_EVENT,
   matchesMedalsFilter,
 } from "./components/MedalsShowcase";
 export type {

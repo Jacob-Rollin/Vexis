@@ -43,6 +43,7 @@ import {
   padHintLabels,
   dedupeBinWhenCueExists,
   getProgressSnapshot,
+  MEDALS_FILTER_CHANGED_EVENT,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
@@ -880,6 +881,23 @@ export default function ConsoleShell({
     }, 120);
   }, []);
 
+  /**
+   * Medals filter tab change (Unlocked / Locked / All / System OS / Games).
+   * Must re-harvest even inside the post-paint quiet window — otherwise locked
+   * (and newly visible) tiles never enter the pad/mouse target list while MO
+   * is off. Double-rAF in MedalsShowcase already waited for paint; bump ASAP.
+   */
+  const forceMedalsFilterFocusBump = useCallback(() => {
+    harvestQuietUntilRef.current = 0;
+    if (focusBumpTrailRef.current) {
+      window.clearTimeout(focusBumpTrailRef.current);
+    }
+    focusBumpTrailRef.current = window.setTimeout(() => {
+      focusBumpTrailRef.current = 0;
+      setFocusTick((n) => n + 1);
+    }, 32);
+  }, []);
+
   // Profile edit / avatar picker portal to document.body — watch body only.
   // Shell MutationObserver → focusTick is DISABLED (FOCUS_HARVEST_MO_ENABLED).
   useEffect(() => {
@@ -957,6 +975,13 @@ export default function ConsoleShell({
       passive: true,
       capture: true,
     });
+    // MedalsShowcase filter tabs — LT/RT `.click()` does not reliably focusin,
+    // and mouse tab clicks land inside harvestQuietUntil. Force re-harvest so
+    // locked medals (every filter) join the pad/hover set.
+    window.addEventListener(
+      MEDALS_FILTER_CHANGED_EVENT,
+      forceMedalsFilterFocusBump,
+    );
 
     return () => {
       mo?.disconnect();
@@ -964,12 +989,16 @@ export default function ConsoleShell({
       root?.removeEventListener("input", onSoft, true);
       root?.removeEventListener("change", onSoft, true);
       root?.removeEventListener("focusin", onSoftFocusIn, true);
+      window.removeEventListener(
+        MEDALS_FILTER_CHANGED_EVENT,
+        forceMedalsFilterFocusBump,
+      );
       if (focusBumpTrailRef.current) {
         window.clearTimeout(focusBumpTrailRef.current);
         focusBumpTrailRef.current = 0;
       }
     };
-  }, [softFocusBump]);
+  }, [softFocusBump, forceMedalsFilterFocusBump]);
 
   // Harvest AFTER paint — never useLayoutEffect. Prior sync harvest blocked
   // Chromium while screens sat mid fade → BrowserWindow #09090b black screen.
