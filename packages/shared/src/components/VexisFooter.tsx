@@ -31,12 +31,12 @@ function platformLinks(
   const links: FooterLink[] = [
     { label: "Features", href: "/#features" },
   ];
-  // Medals hub is signed-in only (Free-tier auth gate).
+  // Medals + Multiplayer hubs are signed-in only (Free-tier auth gate).
   if (signedIn) {
     links.push({ label: "Medals & VX", href: "/medals" });
+    links.push({ label: "Multiplayer", href: "/multiplayer" });
   }
   links.push(
-    { label: "Multiplayer", href: "/multiplayer" },
     { label: "Setup Guide", href: "/setup" },
     { label: "Updates", href: "/updates" },
     { label: "Download", href: downloadHref, external: true },

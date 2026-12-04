@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Angled CSS/React mock of the Vexis 10-foot TV dashboard.
- * Stylized geometric / synthwave SVG covers — fake titles only, no copyrighted art.
+ * Angled CSS/React mock of the Vexis desktop Library — Xbox-style top chrome, // pragma: allowlist secret
+ * charcoal console panel, focus rings in brand purple (#B84DFF).
+ * Stylized geometric covers only (fake titles — no copyrighted art).
  */
 
 type Cover = {
@@ -50,6 +51,16 @@ const COVERS: readonly Cover[] = [
     console: "ARCADE",
   },
 ] as const;
+
+const PRIMARY_TABS = [
+  "Home",
+  "Store",
+  "Library",
+  "Friends",
+  "Profile",
+] as const;
+
+const FILTER_CHIPS = ["All", "Recent", "N64", "SNES", "GBA"] as const;
 
 function ConsoleTag({ label }: { label: string }) {
   return (
@@ -126,7 +137,6 @@ function DriftArt({ accent, accent2 }: { accent: string; accent2: string }) {
       </defs>
       <rect width="120" height="160" fill="url(#drift-sky)" rx="6" />
       <rect width="120" height="160" fill="url(#drift-haze)" rx="6" />
-      {/* Distant mountains */}
       <path
         d="M0 88 L18 62 L32 78 L48 50 L68 74 L86 44 L104 70 L120 58 L120 100 L0 100 Z"
         fill="#120526"
@@ -137,10 +147,8 @@ function DriftArt({ accent, accent2 }: { accent: string; accent2: string }) {
         fill="#1e0a3c"
         opacity="0.85"
       />
-      {/* Setting sun */}
       <circle cx="60" cy="78" r="26" fill="url(#drift-sun)" />
       <circle cx="60" cy="78" r="16" fill={accent2} opacity="0.35" />
-      {/* Perspective grid */}
       <path d="M0 96 L60 78 L120 96 L120 160 L0 160 Z" fill="url(#drift-floor)" />
       {[-50, -30, -10, 10, 30, 50].map((x) => (
         <line
@@ -166,7 +174,6 @@ function DriftArt({ accent, accent2 }: { accent: string; accent2: string }) {
           opacity={0.3 + i * 0.08}
         />
       ))}
-      {/* Neon road lines */}
       <path
         d="M52 96 L48 160 M68 96 L72 160"
         fill="none"
@@ -175,7 +182,6 @@ function DriftArt({ accent, accent2 }: { accent: string; accent2: string }) {
         opacity="0.55"
         strokeDasharray="6 5"
       />
-      {/* Speed streaks */}
       <path d="M14 42 L38 36" stroke={accent} strokeWidth="1.4" opacity="0.7" />
       <path d="M88 34 L110 42" stroke={accent2} strokeWidth="1.4" opacity="0.65" />
       <path d="M20 54 L44 50" stroke={accent} strokeWidth="0.9" opacity="0.45" />
@@ -205,7 +211,6 @@ function KeelArt({ accent, accent2 }: { accent: string; accent2: string }) {
       </defs>
       <rect width="120" height="160" fill="url(#keel-sky)" rx="6" />
       <rect width="120" height="160" fill="url(#keel-nebula)" rx="6" />
-      {/* Stars */}
       {[
         [12, 18],
         [28, 34],
@@ -229,7 +234,6 @@ function KeelArt({ accent, accent2 }: { accent: string; accent2: string }) {
           opacity={0.45 + (i % 4) * 0.12}
         />
       ))}
-      {/* Large planet */}
       <circle cx="78" cy="52" r="28" fill="url(#keel-planet)" />
       <ellipse
         cx="78"
@@ -253,13 +257,10 @@ function KeelArt({ accent, accent2 }: { accent: string; accent2: string }) {
         opacity="0.4"
         transform="rotate(-18 78 52)"
       />
-      {/* Smaller moon */}
       <circle cx="28" cy="88" r="12" fill={accent2} opacity="0.85" />
       <circle cx="24" cy="84" r="4" fill="#1e1b4b" opacity="0.45" />
       <circle cx="32" cy="92" r="2.5" fill="#1e1b4b" opacity="0.35" />
-      {/* Distant planet */}
       <circle cx="100" cy="118" r="8" fill={accent} opacity="0.55" />
-      {/* Hull silhouette */}
       <path
         d="M18 138 L42 108 L60 98 L78 108 L102 138 Z"
         fill="#0b1020"
@@ -297,16 +298,13 @@ function TideArt({ accent, accent2 }: { accent: string; accent2: string }) {
         </linearGradient>
       </defs>
       <rect width="120" height="160" fill="url(#tide-sky)" rx="6" />
-      {/* Soft sun */}
       <circle cx="88" cy="42" r="18" fill="url(#tide-sun)" opacity="0.85" />
       <circle cx="88" cy="42" r="10" fill="#ecfeff" opacity="0.35" />
-      {/* Pixel islands */}
       <rect x="14" y="68" width="22" height="10" fill="#115e59" opacity="0.8" />
       <rect x="18" y="60" width="14" height="8" fill="#0f766e" opacity="0.85" />
       <rect x="22" y="54" width="6" height="6" fill="#14b8a6" opacity="0.7" />
       <rect x="78" y="72" width="28" height="8" fill="#115e59" opacity="0.75" />
       <rect x="84" y="66" width="16" height="6" fill="#0f766e" opacity="0.8" />
-      {/* Layered waves */}
       <path
         d="M0 96 Q15 86 30 96 T60 96 T90 96 T120 96 L120 160 L0 160 Z"
         fill="url(#tide-water)"
@@ -327,7 +325,6 @@ function TideArt({ accent, accent2 }: { accent: string; accent2: string }) {
         fill="#042f2e"
         opacity="0.7"
       />
-      {/* Foam tips */}
       <path
         d="M0 108 Q20 98 40 108 T80 108 T120 108"
         fill="none"
@@ -342,7 +339,6 @@ function TideArt({ accent, accent2 }: { accent: string; accent2: string }) {
         strokeWidth="1"
         opacity="0.45"
       />
-      {/* Pixel fish / sparkles */}
       <rect x="48" y="118" width="4" height="3" fill="#f0fdfa" opacity="0.7" />
       <rect x="70" y="130" width="3" height="2" fill="#ccfbf1" opacity="0.6" />
       <rect x="32" y="140" width="5" height="3" fill="#f0fdfa" opacity="0.5" />
@@ -372,7 +368,6 @@ function VoidArt({ accent, accent2 }: { accent: string; accent2: string }) {
         </radialGradient>
       </defs>
       <rect width="120" height="160" fill="url(#void-sky)" rx="6" />
-      {/* Background stars */}
       {[
         [10, 20],
         [30, 40],
@@ -396,7 +391,6 @@ function VoidArt({ accent, accent2 }: { accent: string; accent2: string }) {
           opacity={0.35 + (i % 5) * 0.1}
         />
       ))}
-      {/* Portal outer rings */}
       <circle cx="60" cy="76" r="46" fill="url(#void-rim)" />
       <circle
         cx="60"
@@ -426,11 +420,9 @@ function VoidArt({ accent, accent2 }: { accent: string; accent2: string }) {
         strokeWidth="1.2"
         opacity="0.5"
       />
-      {/* Portal core */}
       <circle cx="60" cy="76" r="18" fill="url(#void-core)" />
       <circle cx="60" cy="76" r="8" fill="#0c0a14" opacity="0.85" />
       <circle cx="60" cy="76" r="3.5" fill={accent} opacity="0.95" />
-      {/* Energy spokes */}
       {[0, 45, 90, 135].map((deg) => {
         const rad = (deg * Math.PI) / 180;
         const x1 = 60 + Math.cos(rad) * 20;
@@ -450,7 +442,6 @@ function VoidArt({ accent, accent2 }: { accent: string; accent2: string }) {
           />
         );
       })}
-      {/* Bottom reflection */}
       <ellipse cx="60" cy="138" rx="28" ry="6" fill={accent} opacity="0.18" />
     </>
   );
@@ -479,7 +470,6 @@ function SpireArt({ accent, accent2 }: { accent: string; accent2: string }) {
         </linearGradient>
       </defs>
       <rect width="120" height="160" fill="url(#spire-sky)" rx="6" />
-      {/* Checker floor */}
       {[0, 1, 2, 3, 4, 5].map((row) =>
         [0, 1, 2, 3, 4, 5].map((col) => {
           const y = 112 + row * 8;
@@ -497,23 +487,17 @@ function SpireArt({ accent, accent2 }: { accent: string; accent2: string }) {
           );
         }),
       )}
-      {/* Distant towers */}
       <path d="M16 112 L22 70 L28 112 Z" fill="#44403c" opacity="0.7" />
       <path d="M92 112 L100 62 L108 112 Z" fill="#57534e" opacity="0.65" />
-      {/* Isometric main spire — left face */}
       <path d="M60 28 L36 48 L36 118 L60 138 Z" fill="url(#spire-face)" opacity="0.95" />
-      {/* Right face */}
       <path d="M60 28 L84 48 L84 118 L60 138 Z" fill="url(#spire-side)" opacity="0.9" />
-      {/* Top diamond */}
       <path d="M60 18 L84 48 L60 58 L36 48 Z" fill="url(#spire-top)" />
-      {/* Window lights */}
       {[58, 72, 86, 100].map((y) => (
         <g key={`sw-${y}`}>
           <rect x="44" y={y} width="6" height="5" fill="#fef3c7" opacity="0.85" />
           <rect x="70" y={y} width="6" height="5" fill="#fde68a" opacity="0.65" />
         </g>
       ))}
-      {/* Neon trim edges */}
       <path
         d="M60 28 L36 48 L36 118 L60 138 L84 118 L84 48 Z"
         fill="none"
@@ -522,7 +506,6 @@ function SpireArt({ accent, accent2 }: { accent: string; accent2: string }) {
         opacity="0.7"
       />
       <line x1="60" y1="28" x2="60" y2="138" stroke="#fef3c7" strokeWidth="0.8" opacity="0.5" />
-      {/* Ground glow */}
       <ellipse cx="60" cy="140" rx="32" ry="5" fill={accent} opacity="0.25" />
     </>
   );
@@ -554,20 +537,63 @@ function CoverArt({ cover }: { cover: Cover }) {
   );
 }
 
+/**
+ * Landing hero Library mock — mirrors desktop ConsoleShell topbar + Library BPM.
+ */
 export default function TvDashboardMock() {
   return (
     <div className="tv-mock" aria-hidden>
       <div className="tv-mock-glow" />
       <div className="tv-mock-stage">
         <div className="tv-mock-chrome">
-          <div className="tv-mock-top">
-            <span className="tv-mock-brand">Library</span>
-            <span className="tv-mock-tabs">
-              <span className="is-active">Home</span>
-              <span>Recent</span>
-              <span>Friends</span>
-            </span>
-            <span className="tv-mock-profile-dot" />
+          {/* Xbox-style top chrome: account left · LB/RB primary tabs · tools right */}
+          <div className="tv-mock-topbar">
+            <div className="tv-mock-account">
+              <span className="tv-mock-avatar" />
+              <span className="tv-mock-account-text">
+                <span className="tv-mock-gamertag">PlayerOne</span>
+                <span className="tv-mock-vx">VX 1840 · Sync 12</span>
+              </span>
+            </div>
+            <nav className="tv-mock-primary" aria-hidden>
+              <span className="tv-mock-shoulder">LB</span>
+              {PRIMARY_TABS.map((tab) => (
+                <span
+                  key={tab}
+                  className={`tv-mock-primary-item${
+                    tab === "Library" ? " is-active" : ""
+                  }`}
+                >
+                  {tab}
+                </span>
+              ))}
+              <span className="tv-mock-shoulder">RB</span>
+            </nav>
+            <div className="tv-mock-top-tools">
+              <span className="tv-mock-bell" />
+              <span className="tv-mock-search-pill">Search</span>
+            </div>
+          </div>
+
+          <div className="tv-mock-library-head">
+            <div>
+              <p className="tv-mock-eyebrow">Library</p>
+              <p className="tv-mock-title">My games</p>
+            </div>
+            <span className="tv-mock-add-cta">Add Games</span>
+          </div>
+
+          <div className="tv-mock-filters">
+            <span className="tv-mock-filter-hint">LT</span>
+            {FILTER_CHIPS.map((chip, i) => (
+              <span
+                key={chip}
+                className={`tv-mock-chip${i === 0 ? " is-active" : ""}`}
+              >
+                {chip}
+              </span>
+            ))}
+            <span className="tv-mock-filter-hint">RT</span>
           </div>
 
           <div className="tv-mock-row">
@@ -589,10 +615,13 @@ export default function TvDashboardMock() {
               <kbd>A</kbd> Launch
             </span>
             <span>
-              <kbd>Y</kbd> Favorite
+              <kbd>X</kbd> Options
             </span>
             <span>
-              <kbd>LB/RB</kbd> Switch Tab
+              <kbd>Y</kbd> Details
+            </span>
+            <span>
+              <kbd>LB/RB</kbd> Tabs
             </span>
           </div>
         </div>

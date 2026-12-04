@@ -49,7 +49,10 @@ export default function SquadOnline() {
               <span className="squad-vx" title="VX score">
                 <span>VX</span> {friend.vx.toLocaleString()}
               </span>
-              <Link href="/multiplayer" className="squad-join">
+              <Link
+                href={`/login?next=${encodeURIComponent("/multiplayer")}`}
+                className="squad-join"
+              >
                 Join Co-Op
               </Link>
             </div>

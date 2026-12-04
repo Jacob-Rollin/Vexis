@@ -130,20 +130,13 @@ export default function CompanionApp() {
               <div className="mt-8">
                 <SquadOnline />
               </div>
-              <div className="mt-6 flex flex-wrap gap-2">
-                <Link href="/multiplayer" className="vx-cta">
-                  Multiplayer hub
-                </Link>
-                {!isAuthenticated ? (
-                  <Link href="/signup" className="vx-ghost">
-                    Create account
+              {!isAuthenticated ? (
+                <div className="mt-6 flex flex-wrap gap-2">
+                  <Link href="/signup" className="vx-cta">
+                    Sign up
                   </Link>
-                ) : (
-                  <Link href="/profile" className="vx-ghost">
-                    Open profile
-                  </Link>
-                )}
-              </div>
+                </div>
+              ) : null}
             </article>
           </div>
         </section>
@@ -191,15 +184,11 @@ export default function CompanionApp() {
                   );
                 })}
               </div>
-              {isAuthenticated ? (
-                <Link href="/medals" className="vx-cta">
-                  Open Medals hub
-                </Link>
-              ) : (
+              {!isAuthenticated ? (
                 <Link href="/signup" className="vx-cta">
-                  Create account
+                  Sign up
                 </Link>
-              )}
+              ) : null}
             </div>
           </div>
         </section>

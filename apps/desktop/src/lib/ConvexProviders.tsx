@@ -3,7 +3,7 @@ import { isConvexConfigured } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import { getConvexReactClient } from "./convex-client";
 
-/** Desktop Convex Auth shell — no-op unless `VITE_DATA_BACKEND=convex`. */
+/** Desktop Convex Auth shell — no-op unless Convex backend is selected (default). */
 export default function ConvexProviders({
   children,
 }: {

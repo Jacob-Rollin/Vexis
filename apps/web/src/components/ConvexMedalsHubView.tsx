@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
+  httpsArtUrl,
   MedalBadge,
   MEDAL_TIER_COLORS,
   MEDAL_TIER_VX,
@@ -53,6 +54,12 @@ export default function ConvexMedalsHubView() {
     api.medals.listMine,
     isAuthenticated ? {} : "skip",
   );
+  // Badge art lives on user_trophies (written at hardcore import via Worker
+  // batch) — reuse Convex rows; never hit RA per medal on this hub.
+  const trophies = useQuery(
+    api.medals.listMyTrophies,
+    isAuthenticated ? {} : "skip",
+  );
   const me = useQuery(
     api.profiles.getMyProfile,
     isAuthenticated ? {} : "skip",
@@ -91,6 +98,20 @@ export default function ConvexMedalsHubView() {
     }
     return set;
   }, [mine]);
+
+  /** `ra-{achievementId}` → RetroAchievements badge CDN (ProfileView parity). */
+  const medalImageById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const t of (trophies ?? []) as Array<{
+      ra_achievement_id?: number | null;
+      badge_url?: string | null;
+    }>) {
+      if (t.ra_achievement_id == null || !t.badge_url) continue;
+      const healed = httpsArtUrl(t.badge_url) || t.badge_url.trim();
+      if (healed) map[`ra-${t.ra_achievement_id}`] = healed;
+    }
+    return map;
+  }, [trophies]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -233,6 +254,7 @@ export default function ConvexMedalsHubView() {
                       tier={m.tier}
                       size={22}
                       secretLocked={m.is_secret && !unlocked}
+                      imageSrc={medalImageById[m.id] ?? null}
                     />
                     <div>
                       <strong>
