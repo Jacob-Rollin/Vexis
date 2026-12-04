@@ -41,6 +41,11 @@ import {
   type LibraryGameRef,
 } from "./library-resolve";
 import {
+  coalesceSiblingConsoleFolders,
+  expandLibraryScanRoots,
+  walkRomFiles,
+} from "./library-scan-roots";
+import {
   shouldRefuseEmptyLibraryWrite,
   shouldSkipEmptyScanMerge,
 } from "./library-wipe-guard";
@@ -264,6 +269,8 @@ function readLibraryBackup(): LocalGame[] | null {
 /**
  * Heal Settings.libraryFolders from existing game parent dirs when configured
  * folders are missing/empty so Refresh rescans like a fresh Add Games pick.
+ * Coalesces per-console sibling shelves (NES/SNES/N64) into their shared parent
+ * so nested console folders stay discoverable on Refresh.
  */
 export function healLibraryFoldersFromGames(
   games: LocalGame[] = lastGoodLibrary,
@@ -286,10 +293,15 @@ export function healLibraryFoldersFromGames(
     }
   });
   if (live.length > 0) {
-    if (live.length !== existing.length) {
-      saveSettings({ libraryFolders: live });
+    const coalesced = coalesceSiblingConsoleFolders(live);
+    const changed =
+      coalesced.length !== existing.length ||
+      coalesced.some((f, i) => f !== existing[i]) ||
+      live.length !== existing.length;
+    if (changed) {
+      saveSettings({ libraryFolders: coalesced });
     }
-    return live;
+    return coalesced;
   }
 
   const derived = [
@@ -314,10 +326,11 @@ export function healLibraryFoldersFromGames(
     }
   });
 
-  if (derived.length > 0) {
-    saveSettings({ libraryFolders: derived });
+  const coalesced = coalesceSiblingConsoleFolders(derived);
+  if (coalesced.length > 0) {
+    saveSettings({ libraryFolders: coalesced });
   }
-  return derived;
+  return coalesced;
 }
 
 function gameIdForPath(filePath: string): string {
@@ -637,26 +650,6 @@ function saveLibrary(
   return rememberGoodLibrary(games);
 }
 
-function walkDir(dir: string, out: string[], depth = 0): void {
-  if (depth > 8) return;
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name.startsWith(".")) continue;
-      walkDir(full, out, depth + 1);
-    } else if (entry.isFile()) {
-      const ext = path.extname(entry.name).toLowerCase();
-      if (ROM_EXTENSIONS.has(ext)) out.push(full);
-    }
-  }
-}
-
 export type ScanResult = {
   games: LocalGame[];
   added: number;
@@ -728,8 +721,9 @@ export type MultiScanResult = {
 };
 
 /**
- * Walk many library folders, then merge once so Archive→ROM rematch works
- * even when the zip lived in folder A and the extract landed in folder B.
+ * Walk many library folders (parent + nested console shelves), then merge once
+ * so Archive→ROM rematch works even when the zip lived in folder A and the
+ * extract landed in folder B. Expands per-console siblings to their parent.
  */
 export function scanRomFolders(folders: string[]): MultiScanResult {
   const existing = loadLibrary();
@@ -737,16 +731,16 @@ export function scanRomFolders(folders: string[]): MultiScanResult {
   const scanned: ScannedRom[] = [];
   const seenPath = new Set<string>();
   let foldersScanned = 0;
+  const roots = expandLibraryScanRoots(folders);
 
-  for (const folder of folders) {
+  for (const folder of roots) {
     const abs = path.resolve(folder);
     try {
       if (!fs.existsSync(abs)) continue;
     } catch {
       continue;
     }
-    const found: string[] = [];
-    walkDir(abs, found);
+    const found = walkRomFiles(abs, ROM_EXTENSIONS);
     foldersScanned += 1;
     for (const filePath of found) {
       const key = filePath.replace(/\\/g, "/").toLowerCase();
@@ -788,13 +782,12 @@ export function scanRomFolders(folders: string[]): MultiScanResult {
   };
 }
 
-/** Scan a folder (recursive) and merge into the persisted local library. */
+/** Scan a folder (recursive, including nested console shelves) and merge. */
 export function scanRomFolder(folder: string): ScanResult {
   const abs = path.resolve(folder);
   // Re-pick should undo prior Remove exclusions for files under this folder.
   try {
-    const found: string[] = [];
-    walkDir(abs, found);
+    const found = walkRomFiles(abs, ROM_EXTENSIONS);
     if (found.length > 0) clearExcludedPaths(found);
   } catch {
     /* ignore */
@@ -802,10 +795,23 @@ export function scanRomFolder(folder: string): ScanResult {
   const result = scanRomFolders([abs]);
 
   const settings = loadSettings();
-  if (!settings.libraryFolders.includes(abs)) {
-    saveSettings({
-      libraryFolders: [...settings.libraryFolders, abs],
-    });
+  // Prefer the picked folder; coalesce away redundant console-child watches.
+  const nextFolders = coalesceSiblingConsoleFolders([
+    ...settings.libraryFolders,
+    abs,
+  ]);
+  const prevKey = settings.libraryFolders
+    .map((f) => {
+      try {
+        return path.resolve(f);
+      } catch {
+        return f;
+      }
+    })
+    .join("|");
+  const nextKey = nextFolders.join("|");
+  if (prevKey !== nextKey) {
+    saveSettings({ libraryFolders: nextFolders });
   }
 
   return {
