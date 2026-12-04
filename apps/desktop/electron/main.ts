@@ -11,6 +11,7 @@ import {
 import fs from "node:fs";
 import path from "node:path";
 import { setupAutoUpdater } from "./updater";
+import { applyWindowsProcessNames } from "./windows-process-names";
 import {
   installCoverArtProtocol,
   registerCoverArtScheme,
@@ -171,6 +172,9 @@ app.setName("Vexis"); // pragma: allowlist secret
     app.setPath("userData", brandUserData);
   }
 }
+// Cosmetic Task Manager titles — browser process.title only until ready/lock.
+// Full GPU/Renderer/Utility apply runs after single-instance lock in whenReady.
+applyWindowsProcessNames();
 
 // Custom cover protocol must be registered before ready.
 registerCoverArtScheme();
@@ -1283,6 +1287,8 @@ if (process.platform === "win32") {
 app.whenReady().then(() => {
   if (!gotLock) return;
 
+  // Refresh helper titles once children exist (GPU/Renderer/Utility).
+  applyWindowsProcessNames(app);
   installCoverArtProtocol();
   setEmulatorSessionHandler(onEmulatorSessionEvent);
   setStoreInstallProgressHandler((event: StoreInstallProgress) => {
