@@ -16,7 +16,9 @@ import {
   registerCoverArtScheme,
 } from "./cover-art";
 import {
+  broadcastLibrary,
   rescanLibraryFolders,
+  scanAndBroadcastFolders,
   stopLibraryFolderWatches,
   syncLibraryFolderWatches,
 } from "./folder-watch";
@@ -818,16 +820,38 @@ function registerIpc() {
       }
       if (partial?.libraryFolders) {
         syncLibraryFolderWatches(next.libraryFolders);
-      }
-      // First-run / setup complete: quietly prefetch a curated core set.
-      if (
-        next.setupComplete &&
-        !prev.setupComplete &&
-        next.emulatorPath.trim()
-      ) {
-        void prefetchCuratedCores(next.emulatorPath).catch(() => {
-          // Soft — Play downloads on demand.
+        const prevSet = new Set(
+          prev.libraryFolders.map((f) => {
+            try {
+              return path.resolve(f);
+            } catch {
+              return f;
+            }
+          }),
+        );
+        const addedFolders = next.libraryFolders.filter((f) => {
+          try {
+            return !prevSet.has(path.resolve(f));
+          } catch {
+            return !prevSet.has(f);
+          }
         });
+        // Settings / first-run folder add without going through pickFolder —
+        // auto-scan so the shelf fills without a manual Refresh.
+        if (addedFolders.length > 0) {
+          scanAndBroadcastFolders(addedFolders);
+        }
+      }
+      // First-run / setup complete: scan watched folders + prefetch cores.
+      if (next.setupComplete && !prev.setupComplete) {
+        if (next.libraryFolders.length > 0) {
+          rescanLibraryFolders();
+        }
+        if (next.emulatorPath.trim()) {
+          void prefetchCuratedCores(next.emulatorPath).catch(() => {
+            // Soft — Play downloads on demand.
+          });
+        }
       }
       return next;
     },
@@ -1005,7 +1029,11 @@ function registerIpc() {
   ipcMain.handle("library:list", (): LocalGame[] => loadLibrary());
 
   /** Rescan watched library folders — no Explorer / file picker. */
-  ipcMain.handle("library:rescan", () => rescanLibraryFolders());
+  ipcMain.handle("library:rescan", async () => {
+    // Yield so the renderer can paint "Refreshing…" over current tiles first.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    return rescanLibraryFolders();
+  });
 
   ipcMain.handle("library:pick-folder", async () => {
     if (!mainWindow) return { cancelled: true as const };
@@ -1024,6 +1052,8 @@ function registerIpc() {
       .map((g) => g.id);
     if (addedIds.length > 0) enqueueMany(addedIds);
     else enqueueMissingScrapes(32);
+    // Push shelf immediately (wizard / Settings may only call list() later).
+    broadcastLibrary();
     return { cancelled: false as const, ...scan };
   });
 
@@ -1227,8 +1257,22 @@ app.whenReady().then(() => {
   setupAutoUpdater(() => mainWindow);
   registerGuideShortcut();
   syncLibraryFolderWatches();
-  // Quiet background fill for existing library rows missing art / RA ids.
-  enqueueMissingScrapes(48);
+  // Auto-scan watched folders on boot (first-run / userData migrate) so the
+  // shelf fills without requiring Library → Refresh. Hash-free scan is cheap.
+  {
+    const folders = loadSettings().libraryFolders;
+    if (folders.length > 0) {
+      setImmediate(() => {
+        try {
+          rescanLibraryFolders();
+        } catch {
+          enqueueMissingScrapes(48);
+        }
+      });
+    } else {
+      enqueueMissingScrapes(48);
+    }
+  }
 
   gameOverlay = createGameOverlayController({
     preloadPath: path.join(__dirname, "preload.js"),

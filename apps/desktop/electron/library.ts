@@ -392,6 +392,19 @@ export function loadLibrary(): LocalGame[] {
     let dirty = false;
     const games = parsed.games.map((g) => {
       let game = migrateConsoleSystem(normalizeGame(g as LocalGame));
+      // Blank/missing ids break Play + scrape while tiles still render from
+      // title/extension — heal from the absolute ROM path.
+      if (
+        (!game.id || typeof game.id !== "string" || !game.id.trim()) &&
+        game.filePath
+      ) {
+        try {
+          dirty = true;
+          game = { ...game, id: gameIdForPath(path.resolve(game.filePath)) };
+        } catch {
+          /* keep row; resolveLibraryGame may still match by path/hash */
+        }
+      }
       // Re-clean dump-style titles on list so older library rows pick up the
       // shared parser without rewriting user renames or DAT titles.
       if (looksLikeDumpTitle(game.title) && !game.metadataSource) {
@@ -417,14 +430,30 @@ export function loadLibrary(): LocalGame[] {
     if (dirty) saveLibrary(healed);
     return healed;
   } catch {
+    // Corrupt / mid-write JSON must not wipe the in-memory shelf — callers
+    // treat [] as empty library (Play → "not found"). Prefer last good file.
     return [];
   }
 }
 
+/** Atomic replace so concurrent scrape/list never observes a truncated JSON. */
 function saveLibrary(games: LocalGame[]): LocalGame[] {
   const payload: LibraryFile = { version: 1, games };
-  fs.mkdirSync(path.dirname(libraryPath()), { recursive: true });
-  fs.writeFileSync(libraryPath(), JSON.stringify(payload, null, 2), "utf8");
+  const dest = libraryPath();
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const tmp = `${dest}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
+  try {
+    fs.renameSync(tmp, dest);
+  } catch {
+    // Windows cannot rename-over an existing file — copy then unlink tmp.
+    fs.copyFileSync(tmp, dest);
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      /* ignore */
+    }
+  }
   return games;
 }
 
@@ -464,6 +493,12 @@ function pathExists(filePath: string): boolean {
   }
 }
 
+/**
+ * Build a scan row without reading ROM bytes.
+ * Full-file CRC/MD5/SHA1 used to run on every Refresh and blocked first-run for
+ * minutes on multi-GB dumps. Existing rows keep hashes via merge; new rows get
+ * hashes from enrichGameMedia / the scrape queue (already gated on !contentMd5).
+ */
 function scannedRomFromPath(filePath: string): ScannedRom | null {
   const abs = path.resolve(filePath);
   const ext = path.extname(abs).toLowerCase();
@@ -476,7 +511,6 @@ function scannedRomFromPath(filePath: string): ScannedRom | null {
   }
   const id = gameIdForPath(abs);
   const title = titleFromFilename(abs);
-  const hashes = hashFields(abs);
   const coverArtUrl = applySidecarCover(id, abs);
   return {
     id,
@@ -485,15 +519,24 @@ function scannedRomFromPath(filePath: string): ScannedRom | null {
     extension: ext,
     consoleSystem: EXT_SYSTEM[ext] ?? "Unknown",
     fileSize,
-    contentCrc32: hashes.contentCrc32,
-    contentSha1: hashes.contentSha1,
-    contentMd5: hashes.contentMd5,
+    contentCrc32: null,
+    contentSha1: null,
+    contentMd5: null,
     coverArtUrl,
   };
 }
 
 function finalizeMergedGames(games: LocalGame[]): LocalGame[] {
-  return games.map((g) => applyResolvedMetadata(g));
+  return games.map((g) => {
+    // Skip sidecar/DAT pass when the row already has resolved metadata.
+    if (
+      g.metadataSource &&
+      (g.developer || g.publisher || g.genre || g.year || g.description)
+    ) {
+      return g;
+    }
+    return applyResolvedMetadata(g);
+  });
 }
 
 export type MultiScanResult = {

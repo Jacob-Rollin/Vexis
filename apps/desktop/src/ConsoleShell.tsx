@@ -1534,6 +1534,8 @@ export default function ConsoleShell({
 
   /** Rescan watched library folders — no Explorer / file picker. */
   const refreshGames = useCallback(async () => {
+    // Keep current tiles visible; only disable Refresh while scan runs.
+    setHint("Refreshing library…");
     setBusy(true);
     try {
       const result = await window.retroConsole?.library?.rescan?.();
@@ -3331,6 +3333,7 @@ export default function ConsoleShell({
           onSessionChange={(s) => onSessionChange(s)}
           onComplete={() => {
             setWizardOpen(false);
+            // settings:set(setupComplete) auto-scans libraryFolders + broadcasts.
             void refreshLibrary();
             setHint("Setup complete — pick a game and Play");
           }}
