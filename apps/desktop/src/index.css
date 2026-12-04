@@ -1164,12 +1164,6 @@ html.pad-active * {
   color: var(--console-text-dim, #64748b);
 }
 
-.setup-body > .on-this-day {
-  position: static;
-  margin-bottom: 0.85rem;
-  max-width: min(26rem, 70vw);
-}
-
 .home-continue {
   position: relative;
   z-index: 1;
@@ -1614,6 +1608,8 @@ html.pad-active * {
 .profile-edit-modal [data-console-focus]:focus-visible,
 .avatar-picker-modal [data-console-focus].is-focused,
 .avatar-picker-modal [data-console-focus]:focus-visible,
+.setup-modal [data-console-focus].is-focused,
+.setup-modal [data-console-focus]:focus-visible,
 .game-hero [data-console-focus].is-focused,
 .game-hero [data-console-focus]:focus-visible,
 .game-hero .console-focusable.is-focused,
@@ -6144,6 +6140,22 @@ html.pad-active * {
   box-shadow: var(--console-glow-accent);
 }
 
+/* Hover / pad focus must beat .is-selected chrome — same #B84DFF ring as console focus.
+   Preselected web avatars were losing the ring because selected box-shadow overrode focus. */
+.avatar-pool-item:hover,
+.avatar-pool-item.is-focused,
+.avatar-pool-item:focus-visible,
+.avatar-pool-item.is-selected:hover,
+.avatar-pool-item.is-selected.is-focused,
+.avatar-pool-item.is-selected:focus-visible {
+  outline: none;
+  border-color: #b84dff;
+  color: var(--console-brand-bright);
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 2;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -9333,7 +9345,8 @@ html.pad-active * {
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.avatar-picker-modal .avatar-pool {
+.avatar-picker-modal .avatar-pool,
+.setup-modal .avatar-pool {
   /* Ring gutter inside the modal scrollport */
   padding: 0.35rem 0.15rem 0.55rem;
 }
@@ -9341,7 +9354,15 @@ html.pad-active * {
 .avatar-picker-modal .avatar-pool-item.is-focused,
 .avatar-picker-modal .avatar-pool-item:focus-visible,
 .avatar-picker-modal [data-console-focus].is-focused,
-.avatar-picker-modal [data-console-focus]:focus-visible {
+.avatar-picker-modal [data-console-focus]:focus-visible,
+.setup-modal .avatar-pool-item.is-focused,
+.setup-modal .avatar-pool-item:focus-visible,
+.setup-modal .avatar-pool-item:hover,
+.setup-modal .avatar-pool-item.is-selected:hover,
+.setup-modal .avatar-pool-item.is-selected.is-focused,
+.setup-modal .avatar-pool-item.is-selected:focus-visible,
+.setup-modal [data-console-focus].is-focused,
+.setup-modal [data-console-focus]:focus-visible {
   outline: none;
   border-color: #b84dff;
   box-shadow: var(--console-focus-ring);

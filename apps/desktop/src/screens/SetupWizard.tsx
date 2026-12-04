@@ -8,10 +8,10 @@ import {
   VexisLogo,
 } from "@retro-gaming/shared";
 import AvatarPicker from "../components/AvatarPicker";
-import OnThisDayPill from "../components/OnThisDayPill";
 import {
   getSavedAvatarId,
   saveAvatarId,
+  syncLocalPoolFromAvatarUrl,
   type AvatarOption,
 } from "../lib/avatars";
 import { VEXIS_BRAND_BASE } from "../lib/assets";
@@ -97,9 +97,14 @@ export default function SetupWizard({
     setRomCount(0);
     setPadLit(EMPTY_PAD);
     setPadSeen(EMPTY_PAD);
+    // Keep pool selection aligned with the avatar already chosen on the website.
+    setPoolId(
+      syncLocalPoolFromAvatarUrl(session.profile?.avatar_url) ??
+        getSavedAvatarId(),
+    );
     void window.retroConsole?.settings?.get().then(setSettings);
     void window.retroConsole?.emulator?.detect().then(setDetected);
-  }, [open]);
+  }, [open, session.profile?.avatar_url]);
 
   // Live A/B/D-pad readout for the optional controller test step.
   useEffect(() => {
@@ -244,6 +249,7 @@ export default function SetupWizard({
   async function selectAvatar(avatar: AvatarOption) {
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       saveAvatarId(avatar.id);
       setPoolId(avatar.id);
@@ -253,15 +259,14 @@ export default function SetupWizard({
           avatar_url: canonicalPoolAvatarSrc(avatar.id),
         });
         onSessionChange({ user: session.user, profile: next });
-        setNotice(`Avatar saved: ${avatar.name}`);
-      } else {
-        setNotice(`Avatar saved locally: ${avatar.name}`);
       }
       try {
         onMedalUnlock?.("sys_set_avatar");
       } catch {
         // optional
       }
+      // Selection is the confirm — advance without a separate Next press.
+      setStep("paths");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save avatar.");
     } finally {
@@ -324,7 +329,6 @@ export default function SetupWizard({
         </header>
 
         <div className="setup-body">
-          <OnThisDayPill />
           {step === "avatar" && (
             <section className="setup-step">
               <h2>1 · Avatar</h2>
@@ -346,15 +350,6 @@ export default function SetupWizard({
                   onClick={() => setStep("paths")}
                 >
                   Skip
-                </button>
-                <button
-                  type="button"
-                  className="console-cta console-focusable"
-                  data-console-focus="setup-avatar-next"
-                  disabled={busy}
-                  onClick={() => setStep("paths")}
-                >
-                  Next
                 </button>
               </div>
             </section>
