@@ -1,9 +1,10 @@
 /**
- * D1 games_library_snapshots — Appwrite games_library → edge snapshot.
+ * Games library catalog — GET prefers TiDB cold warehouse when TIDB_* secrets
+ * are set; falls back to D1 games_library_snapshots. Cron / POST sync still
+ * writes D1 only (TiDB is seeded offline via infra/tidb/seed-catalog.mjs).
  *
- * Cron / POST sync. GET serves D1 only for search / by-ids / list.
  * Store browse already uses static /store-catalog.json (not this table).
- * user_games ownership stays Appwrite.
+ * user_games ownership stays Convex / Appwrite — never TiDB.
  */
 
 import {
@@ -20,8 +21,14 @@ import {
   type AppwriteGamesLibraryDoc,
   type GamesLibraryEntry,
 } from "./gamesLibraryMap";
+import { hasTidbConfig, type TidbEnv } from "./tidbConfig";
+import {
+  tidbListGames,
+  tidbReadGamesByIds,
+  tidbSearchGames,
+} from "./tidbCatalog";
 
-export type GamesLibraryEnv = LeaderboardEnv;
+export type GamesLibraryEnv = LeaderboardEnv & TidbEnv;
 export type { GamesLibraryEntry };
 export {
   buildGamesLibraryPageQueries,
@@ -309,13 +316,56 @@ export async function listGamesLibrarySnapshot(
   }
 }
 
+export type GamesLibrarySource = "tidb" | "d1";
+
 export type GamesLibraryJson = {
   ok: boolean;
-  source: "d1";
+  source: GamesLibrarySource;
   entries: GamesLibraryEntry[];
   syncedAt: string | null;
   error?: string;
 };
+
+async function resolveGamesLibrarySnap(
+  env: GamesLibraryEnv,
+  kind: "ids" | "search" | "list",
+  opts: { ids?: string[]; q?: string; limit: number },
+): Promise<{
+  source: GamesLibrarySource;
+  entries: GamesLibraryEntry[];
+  syncedAt: string | null;
+} | null> {
+  if (hasTidbConfig(env)) {
+    let tidb:
+      | { entries: GamesLibraryEntry[]; syncedAt: string | null }
+      | null = null;
+    if (kind === "ids") {
+      tidb = await tidbReadGamesByIds(env, opts.ids ?? []);
+    } else if (kind === "search") {
+      tidb = await tidbSearchGames(env, opts.q ?? "", opts.limit);
+    } else {
+      tidb = await tidbListGames(env, opts.limit);
+    }
+    // Prefer TiDB when rows exist, or when catalog_meta says it was seeded
+    // (empty search / by-ids are valid). Unseeded TiDB → fall through to D1.
+    if (tidb && (tidb.entries.length > 0 || tidb.syncedAt)) {
+      return { source: "tidb", ...tidb };
+    }
+  }
+
+  let d1Snap:
+    | { entries: GamesLibraryEntry[]; syncedAt: string | null }
+    | null = null;
+  if (kind === "ids") {
+    d1Snap = await readGamesLibraryByIds(env, opts.ids ?? []);
+  } else if (kind === "search") {
+    d1Snap = await searchGamesLibrarySnapshot(env, opts.q ?? "", opts.limit);
+  } else {
+    d1Snap = await listGamesLibrarySnapshot(env, opts.limit);
+  }
+  if (!d1Snap) return null;
+  return { source: "d1", ...d1Snap };
+}
 
 export async function buildGamesLibraryResponse(
   env: GamesLibraryEnv,
@@ -328,7 +378,7 @@ export async function buildGamesLibraryResponse(
 
   if (idsRaw) {
     const ids = idsRaw.split(",").map((s) => s.trim()).filter(Boolean);
-    const snap = await readGamesLibraryByIds(env, ids);
+    const snap = await resolveGamesLibrarySnap(env, "ids", { ids, limit });
     if (!snap) {
       return {
         status: 503,
@@ -345,7 +395,7 @@ export async function buildGamesLibraryResponse(
       status: 200,
       body: {
         ok: true,
-        source: "d1",
+        source: snap.source,
         entries: snap.entries,
         syncedAt: snap.syncedAt,
       },
@@ -353,7 +403,7 @@ export async function buildGamesLibraryResponse(
   }
 
   if (q) {
-    const snap = await searchGamesLibrarySnapshot(env, q, limit);
+    const snap = await resolveGamesLibrarySnap(env, "search", { q, limit });
     if (!snap) {
       return {
         status: 503,
@@ -370,14 +420,14 @@ export async function buildGamesLibraryResponse(
       status: 200,
       body: {
         ok: true,
-        source: "d1",
+        source: snap.source,
         entries: snap.entries,
         syncedAt: snap.syncedAt,
       },
     };
   }
 
-  const snap = await listGamesLibrarySnapshot(env, limit);
+  const snap = await resolveGamesLibrarySnap(env, "list", { limit });
   if (!snap) {
     return {
       status: 503,
@@ -394,7 +444,7 @@ export async function buildGamesLibraryResponse(
     status: 200,
     body: {
       ok: true,
-      source: "d1",
+      source: snap.source,
       entries: snap.entries,
       syncedAt: snap.syncedAt,
     },

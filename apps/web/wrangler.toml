@@ -14,7 +14,14 @@
 #   npx wrangler secret put RA_API_KEY --config wrangler.toml
 #   npx wrangler secret put STEAMGRIDDB_API_KEY --config wrangler.toml
 #   npx wrangler secret put APPWRITE_API_KEY --config wrangler.toml
+# TiDB cold catalog (optional — when set, games-library / ra-achievements prefer TiDB):
+#   npx wrangler secret put TIDB_HOST --config wrangler.toml
+#   npx wrangler secret put TIDB_PORT --config wrangler.toml
+#   npx wrangler secret put TIDB_USER --config wrangler.toml
+#   npx wrangler secret put TIDB_PASSWORD --config wrangler.toml
+#   npx wrangler secret put TIDB_DATABASE --config wrangler.toml
 # Dashboard: Workers & Pages → vexis → Settings → Variables and Secrets
+# Schema + seed: ../../infra/tidb/
 #
 # Optional KV (create in dashboard, paste id):
 #   [[kv_namespaces]]
@@ -22,12 +29,17 @@
 #   id = "<kv_namespace_id>"
 #
 # D1 snapshots (leaderboard, medals_catalog, profile_cards, medal_unlock_counts,
-# games_library) — apply migrations when new, then POST syncs:
+# games_library) — apply migrations when new, then POST syncs. D1 stays the
+# RA/light cache + fallback when TIDB_* is unset:
 #   cd apps/web && npx wrangler d1 migrations apply vexis-db --remote --config wrangler.toml
 #   for path in medals-catalog profile-cards medal-unlock-counts games-library; do
 #     curl -X POST "https://vexis.vexisos.workers.dev/api/$path/sync" \
 #       -H "Authorization: Bearer $APPWRITE_API_KEY"
 #   done
+#
+# TiDB cold warehouse (games + ra_achievements) — see ../../infra/tidb/README.md
+#   mysql … < ../../infra/tidb/0001_catalog.sql
+#   node ../../infra/tidb/seed-catalog.mjs
 #
 # Env (Build only): NODE_VERSION=20, NEXT_PUBLIC_APPWRITE_* — never APPWRITE_API_KEY
 # or RA/SGDB keys in Build variables.
