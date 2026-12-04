@@ -2,8 +2,8 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 /**
- * Phase 1 schema: Auth `users` + public `profiles`.
- * Later phases add friendships, messages, medals, sessions, user_games.
+ * Phase 1–2 schema: Auth `users` + `profiles` + `friendships` + `messages`.
+ * Later: medals, sessions, user_games, parties.
  */
 export default defineSchema({
   /** Convex Auth account row — keep lean; gamer card lives in `profiles`. */
@@ -42,4 +42,32 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"])
     .index("by_username", ["username"]),
+
+  /**
+   * Social graph — parties are Auth `users` ids (not profile doc ids).
+   * Reactive listMine joins peer `profiles` for presence.
+   */
+  friendships: defineTable({
+    requesterId: v.id("users"),
+    addresseeId: v.id("users"),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("accepted"),
+      v.literal("blocked"),
+    ),
+  })
+    .index("by_requester", ["requesterId"])
+    .index("by_addressee", ["addresseeId"])
+    .index("by_pair", ["requesterId", "addresseeId"]),
+
+  /** 1:1 DMs between Auth users (party/session invites come in Phase 4). */
+  messages: defineTable({
+    senderId: v.id("users"),
+    receiverId: v.id("users"),
+    body: v.string(),
+  })
+    .index("by_sender", ["senderId"])
+    .index("by_receiver", ["receiverId"])
+    .index("by_pair_sender", ["senderId", "receiverId"])
+    .index("by_pair_receiver", ["receiverId", "senderId"]),
 });

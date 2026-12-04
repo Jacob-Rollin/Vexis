@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ensureProgressLoaded,
   getSession,
+  isConvexConfigured,
   resolveAvatarSrc,
   signOut,
   VexisAvatar,
@@ -18,6 +26,7 @@ import { DESKTOP_DOWNLOAD_URL, DESKTOP_VERSION } from "../lib/downloads";
 import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AccountPill from "./AccountPill";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
+import ConvexChromeAuth from "./ConvexChromeAuth";
 import ProfileSearch from "./ProfileSearch";
 import WebMedalRuntime from "./WebMedalRuntime";
 
@@ -71,8 +80,19 @@ export default function SiteChrome({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const dialogTitleId = useId();
   const drawerTitleId = useId();
+  const convexSignOutRef = useRef<(() => Promise<void>) | null>(null);
+  const convexOn = isConvexConfigured();
+
+  const onConvexSession = useCallback(
+    (next: AuthSession | null, ready: boolean) => {
+      setSession(next);
+      if (ready) setLoad("ready");
+    },
+    [],
+  );
 
   useEffect(() => {
+    if (convexOn) return;
     let cancelled = false;
     (async () => {
       const clients = getAppwrite();
@@ -97,7 +117,7 @@ export default function SiteChrome({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [convexOn]);
 
   useEffect(() => {
     if (!authOpen && !drawerOpen) return;
@@ -138,10 +158,14 @@ export default function SiteChrome({
   }
 
   async function onDrawerSignOut() {
-    const clients = getAppwrite();
     setDrawerOpen(false);
     try {
-      if (clients) await signOut(clients);
+      if (convexOn && convexSignOutRef.current) {
+        await convexSignOutRef.current();
+      } else {
+        const clients = getAppwrite();
+        if (clients) await signOut(clients);
+      }
     } catch {
       /* still clear local session */
     }
@@ -156,6 +180,12 @@ export default function SiteChrome({
     <div
       className={`site-chrome site-chrome--obsidian flex min-h-screen flex-col ${className}`.trim()}
     >
+      {convexOn ? (
+        <ConvexChromeAuth
+          onSession={onConvexSession}
+          signOutRef={convexSignOutRef}
+        />
+      ) : null}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(9,9,11,0.92)] backdrop-blur-md text-[#F8FAFC]">
         <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
           <div className="flex shrink-0 items-center gap-2 px-3">
@@ -210,6 +240,13 @@ export default function SiteChrome({
               <AccountPill
                 session={session}
                 onSessionChange={setSession}
+                onSignOut={
+                  convexOn
+                    ? async () => {
+                        await convexSignOutRef.current?.();
+                      }
+                    : undefined
+                }
                 active={active === "profile"}
                 tone="console"
                 avatarFallbackSrc={DEFAULT_POOL_AVATAR}
