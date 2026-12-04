@@ -12,4 +12,6 @@ Full migrate / seed / verify steps: [`infra/tidb/README.md`](../infra/tidb/READM
 | Medals awards / friends / chat / presence | Convex (never TiDB) |
 | ROM / BIOS files | BYO only — never stored |
 
-Worker secrets: `TIDB_HOST`, `TIDB_PORT`, `TIDB_USER`, `TIDB_PASSWORD`, `TIDB_DATABASE`.
+Worker + Cursor Cloud Agent secrets: `TIDB_HOST`, `TIDB_PORT`, `TIDB_USER`, `TIDB_PASSWORD`, `TIDB_DATABASE`.
+
+**Important:** set `TIDB_DATABASE=vexis` (app schema). Do **not** use TiDB Connect’s `Sys` system schema — migrate/seed refuse it. Create with `CREATE DATABASE IF NOT EXISTS vexis;` then update both Worker and Cursor secrets.

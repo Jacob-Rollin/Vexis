@@ -31,6 +31,14 @@ const WORKER_ORIGIN = (
   "https://vexis.vexisos.workers.dev"
 ).replace(/\/$/, "");
 
+const FORBIDDEN_DBS = new Set([
+  "sys",
+  "mysql",
+  "information_schema",
+  "performance_schema",
+  "metrics_schema",
+]);
+
 function requireEnv(name) {
   const v = process.env[name]?.trim() ?? "";
   if (!v) {
@@ -40,13 +48,27 @@ function requireEnv(name) {
   return v;
 }
 
+function assertAppDatabase(name) {
+  const n = String(name || "").trim();
+  if (FORBIDDEN_DBS.has(n.toLowerCase())) {
+    console.error(
+      `TIDB_DATABASE=${n} is a system schema. Do not seed catalog tables into it.`,
+    );
+    console.error(
+      "Jacob action: set TIDB_DATABASE=vexis on Worker + Cursor (after CREATE DATABASE vexis / migrate).",
+    );
+    process.exit(2);
+  }
+  return n;
+}
+
 function tidbConfig() {
   return {
     host: requireEnv("TIDB_HOST"),
     port: Number(process.env.TIDB_PORT?.trim() || "4000") || 4000,
     user: requireEnv("TIDB_USER"),
     password: requireEnv("TIDB_PASSWORD"),
-    database: requireEnv("TIDB_DATABASE"),
+    database: assertAppDatabase(requireEnv("TIDB_DATABASE")),
   };
 }
 

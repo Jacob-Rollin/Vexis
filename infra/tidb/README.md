@@ -6,9 +6,9 @@
 
 Clients never connect to TiDB. Only the Worker (and one-shot seed/migrate from a trusted host) use `TIDB_*` secrets.
 
-## Secrets (Jacob — Worker + optional Cursor env)
+## Secrets (Jacob — Worker + Cursor Cloud Agent env)
 
-Set on Cloudflare Worker `vexis` (`vexis.vexisos.workers.dev`) via Dashboard → Variables and Secrets, or:
+### Cloudflare Worker `vexis` (`vexis.vexisos.workers.dev`)
 
 ```bash
 cd apps/web
@@ -19,27 +19,56 @@ npx wrangler secret put TIDB_PASSWORD --config wrangler.toml
 npx wrangler secret put TIDB_DATABASE --config wrangler.toml
 ```
 
+### Cursor Cloud Agent environment
+
+Add the **same five names** as Cloud Agent secrets so migrate/seed can run from agents.  
+Worker secrets alone are **not** injected into agent shells.
+
 Never commit values. Never put these in Build env / `NEXT_PUBLIC_*`.
+
+### `TIDB_DATABASE` must be an app DB — not `Sys`
+
+TiDB Connect often suggests **`Sys`** (system schema). **Do not use it** for Vexis catalog tables.
+
+**Required value:** `vexis`
+
+1. In TiDB Cloud SQL editor (or mysql client):
+
+   ```sql
+   CREATE DATABASE IF NOT EXISTS vexis;
+   ```
+
+2. Update **both** Worker secret and Cursor secret:
+
+   ```text
+   TIDB_DATABASE=vexis
+   ```
+
+Migrate/seed scripts **refuse** `Sys` / `mysql` / `INFORMATION_SCHEMA` / etc. and exit with code 2.
 
 ## Migrate (apply schema)
 
-From a machine that can reach TiDB Cloud (allowlist / public endpoint as configured):
-
 ```bash
-# Example with mysql client (TiDB is MySQL-compatible):
-mysql -h "$TIDB_HOST" -P "${TIDB_PORT:-4000}" -u "$TIDB_USER" -p"$TIDB_PASSWORD" \
-  "$TIDB_DATABASE" < infra/tidb/0001_catalog.sql
+# From repo root — creates DB if missing (when name is allowed), then applies 0001_catalog.sql
+node infra/tidb/migrate-catalog.mjs
 ```
 
-Or run the statements in the TiDB Cloud SQL editor.
+Or manually:
+
+```bash
+mysql -h "$TIDB_HOST" -P "${TIDB_PORT:-4000}" -u "$TIDB_USER" -p"$TIDB_PASSWORD" \
+  -e "CREATE DATABASE IF NOT EXISTS vexis;"
+mysql -h "$TIDB_HOST" -P "${TIDB_PORT:-4000}" -u "$TIDB_USER" -p"$TIDB_PASSWORD" \
+  vexis < infra/tidb/0001_catalog.sql
+```
 
 ## Seed (one-shot)
 
 After secrets + schema:
 
 ```bash
-# From repo root — copies Worker/D1 games-library into TiDB `games`.
-# Optional RA defs when RA_USERNAME / RA_API_KEY are set (or leave ra_achievements empty).
+# Copies Worker/D1 games-library into TiDB `games`.
+# Optional RA defs when RA_USERNAME / RA_API_KEY are set.
 node infra/tidb/seed-catalog.mjs
 ```
 
@@ -57,9 +86,10 @@ When secrets are absent, existing D1 / RA API paths are unchanged. D1 remains th
 
 ## Verify
 
-1. Set Worker secrets; redeploy if needed (`pnpm --filter @retro-gaming/web deploy:cf`).
-2. Apply `0001_catalog.sql`; run `seed-catalog.mjs` once.
-3. `curl https://vexis.vexisos.workers.dev/api/health` → `hasTidb: true`, `hasD1: true`.
-4. `curl 'https://vexis.vexisos.workers.dev/api/games-library?limit=5'` → `source: "tidb"` when seeded.
-5. Store / Home / Library / one game page still load; Convex social + medal awards unchanged.
-6. Confirm no browser network calls to TiDB host.
+1. Set Worker + Cursor secrets with `TIDB_DATABASE=vexis` (not `Sys`).
+2. `node infra/tidb/migrate-catalog.mjs` then `node infra/tidb/seed-catalog.mjs`.
+3. Deploy Worker with TiDB bridge (`pnpm --filter @retro-gaming/web deploy:cf` or merge PR).
+4. `curl https://vexis.vexisos.workers.dev/api/health` → `hasTidb: true`, `hasD1: true`.
+5. `curl 'https://vexis.vexisos.workers.dev/api/games-library?limit=5'` → `source: "tidb"` when seeded.
+6. Store / Home / Library / one game page still load; Convex social + medal awards unchanged.
+7. Confirm no browser network calls to TiDB host.
