@@ -67,7 +67,7 @@ function statusPillLabel(
   return "Offline";
 }
 
-/** 3:4 contain-over-blur — letter fallback only when no usable cover. */
+/** 3:4 contain over cheap wash — never dual-decode + filter:blur. */
 function ShelfCoverArt({
   cover,
   title,
@@ -81,16 +81,12 @@ function ShelfCoverArt({
     <span className="account-games-cover-art" aria-hidden>
       {showCover ? (
         <>
-          <img
-            className="account-games-cover-blur"
-            src={cover!}
-            alt=""
-            aria-hidden
-          />
+          <span className="account-games-cover-blur" aria-hidden />
           <img
             className="account-games-cover-contain"
             src={cover!}
             alt=""
+            decoding="async"
             onError={() => setFailed(true)}
           />
         </>

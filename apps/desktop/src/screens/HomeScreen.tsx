@@ -49,39 +49,6 @@ type Props = {
   busy?: boolean;
 };
 
-type HeroPresentation = {
-  /** Sharp widescreen hero vs saturated cover wash. */
-  mode: "hero" | "cover-glow";
-  url: string | null;
-};
-
-/** Low-res RA / Libretro title screens — never stretch as a Steam-style hero. */
-function isLikelyTitleScreen(url: string): boolean {
-  return /retroachievements\.org|thumbnails\.libretro|libretro/i.test(url);
-}
-
-/**
- * Prefer SteamGridDB / remote widescreen banner. Skip 240p RA title screens.
- * Fallback: saturated cover ambient glow (no stretched box art as hero).
- */
-function heroPresentationFor(game: LocalGame | null): HeroPresentation {
-  if (!game) return { mode: "hero", url: null };
-  const remote = game.bannerRemoteUrl?.trim() || null;
-  const local = game.bannerArtUrl?.trim() || null;
-  const cover = displayCoverUrl(game);
-
-  if (remote && !isLikelyTitleScreen(remote)) {
-    return { mode: "hero", url: remote };
-  }
-  if (local && !isLikelyTitleScreen(local)) {
-    return { mode: "hero", url: local };
-  }
-  if (cover) {
-    return { mode: "cover-glow", url: cover };
-  }
-  return { mode: "hero", url: null };
-}
-
 export default function HomeScreen({
   games,
   onOpenGame,
@@ -108,40 +75,11 @@ export default function HomeScreen({
   const featuredRow =
     featured.length > 0 ? featured : visible.slice(0, 6);
 
-  /** Focused Jump Back In / Library tile drives cinematic hero (not only last-played). */
+  /** Focused Jump Back In / Library tile drives hero copy (not only last-played). */
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const highlighted =
     visible.find((g) => g.id === focusedId) ?? continueGame;
-
-  const presentation = heroPresentationFor(highlighted);
-  const heroArt = presentation.url;
-  const heroMode = presentation.mode;
-  const [bgA, setBgA] = useState<string | null>(heroArt);
-  const [bgB, setBgB] = useState<string | null>(null);
-  const [modeA, setModeA] = useState<"hero" | "cover-glow">(heroMode);
-  const [modeB, setModeB] = useState<"hero" | "cover-glow">(heroMode);
-  const [showA, setShowA] = useState(true);
   const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
-
-  useEffect(() => {
-    if (!heroArt) {
-      setBgA(null);
-      setBgB(null);
-      return;
-    }
-    if (showA) {
-      if (bgA === heroArt && modeA === heroMode) return;
-      setBgB(heroArt);
-      setModeB(heroMode);
-      setShowA(false);
-    } else {
-      if (bgB === heroArt && modeB === heroMode) return;
-      setBgA(heroArt);
-      setModeA(heroMode);
-      setShowA(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- crossfade only on art URL / mode
-  }, [heroArt, heroMode]);
 
   // Durable static snapshot for reopen/scroll — covers + banner, not RA unlocks.
   useEffect(() => {
@@ -199,22 +137,9 @@ export default function HomeScreen({
   return (
     <div className="home-console animate-fade-up">
       <div className="home-console-bg" aria-hidden>
-        <div
-          className={`home-console-art${modeA === "cover-glow" ? " home-console-art--cover-glow" : ""} ${showA ? "is-active" : ""}`}
-          style={
-            modeA === "cover-glow" || !bgA
-              ? undefined
-              : { backgroundImage: `url(${bgA})` }
-          }
-        />
-        <div
-          className={`home-console-art${modeB === "cover-glow" ? " home-console-art--cover-glow" : ""} ${!showA ? "is-active" : ""}`}
-          style={
-            modeB === "cover-glow" || !bgB
-              ? undefined
-              : { backgroundImage: `url(${bgB})` }
-          }
-        />
+        {/* Single CSS wash — never dual-layer SGDB/banner url() crossfade.
+            Pad-focus tile swaps used to decode widescreen heroes and freeze Home. */}
+        <div className="home-console-art home-console-art--cover-glow is-active" />
       </div>
       <div className="home-console-scrim" aria-hidden />
 
@@ -499,6 +424,7 @@ const GameTile = memo(
                 <img
                   src={cover!}
                   alt=""
+                  decoding="async"
                   onError={() => setCoverBroken(true)}
                 />
               </>

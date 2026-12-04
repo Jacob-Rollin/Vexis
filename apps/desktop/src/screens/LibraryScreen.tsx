@@ -538,6 +538,7 @@ const LibraryCard = memo(
               <img
                 src={cover!}
                 alt=""
+                decoding="async"
                 onError={() => setCoverBroken(true)}
               />
             </>
