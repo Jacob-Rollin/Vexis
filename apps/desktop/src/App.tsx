@@ -12,7 +12,6 @@ import {
 import AuthScreen from "./AuthScreen";
 import ConvexAuthScreen from "./ConvexAuthScreen";
 import ConsoleShell from "./ConsoleShell";
-import UpdatePrompt from "./UpdatePrompt";
 import ProfilePickerScreen from "./screens/ProfilePickerScreen";
 import BootSplash from "./components/BootSplash";
 import ConvexSessionBootstrap from "./ConvexSessionBootstrap";
@@ -246,7 +245,6 @@ export default function App() {
         ) : (
           <BootSplash muted={muteBoot} onComplete={onBootComplete} />
         )}
-        <UpdatePrompt />
       </main>
     );
   }
@@ -308,7 +306,6 @@ export default function App() {
           initialFocusId={pickerFocusId}
         />
       )}
-      <UpdatePrompt />
     </main>
   );
 }

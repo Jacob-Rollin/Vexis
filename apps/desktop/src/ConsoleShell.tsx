@@ -309,6 +309,11 @@ export default function ConsoleShell({
     id: string;
     nonce: number;
   } | null>(null);
+  /** System → About update actions — bump reset so Restart/Download win over Back. */
+  const [systemPreferredFocus, setSystemPreferredFocus] = useState<{
+    id: string;
+    nonce: number;
+  } | null>(null);
   /** Options → View Profile — peer's in-app profile (not Settings). */
   const [peerProfile, setPeerProfile] = useState<{
     id: string;
@@ -1821,6 +1826,10 @@ export default function ConsoleShell({
     return () => window.clearTimeout(t);
   }, [systemOpen]);
 
+  useEffect(() => {
+    if (!systemOpen) setSystemPreferredFocus(null);
+  }, [systemOpen]);
+
   /**
    * After opening Game Details from Home/Library, suppress A on detail-play
    * briefly so a held/residual confirm cannot auto-launch Play.
@@ -1891,7 +1900,9 @@ export default function ConsoleShell({
     // Include primary tab so LB/RB / top-nav switches drop focus off the
     // previous tab (active = solid inner pill; focus ring is separate).
     focusResetKey: systemOpen
-      ? "system"
+      ? systemPreferredFocus
+        ? `system:${systemPreferredFocus.nonce}`
+        : "system"
       : guideMenuOpen
         ? "guide"
         : settingsOpen
@@ -1926,7 +1937,9 @@ export default function ConsoleShell({
     // DOM focus still rings My profile (:focus-visible) — dual rings.
     // Compare popup: land on Close only — never the full modal box.
     initialFocusId:
-      settingsOpen && settingsPaneFocus
+      systemOpen && systemPreferredFocus
+        ? systemPreferredFocus.id
+        : settingsOpen && settingsPaneFocus
         ? settingsPaneFocus.id
         : menuOpen
           ? accountMenuFocus?.id ?? "account-profile"
@@ -3334,6 +3347,9 @@ export default function ConsoleShell({
 
       <SystemPowerMenu
         open={systemOpen}
+        onPreferredFocus={(id) =>
+          setSystemPreferredFocus({ id, nonce: Date.now() })
+        }
         gameTitle={nowPlaying?.game.title ?? null}
         canCloseGame={emulatorRunning || Boolean(nowPlaying)}
         canInviteToSession={Boolean(
