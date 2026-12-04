@@ -7,6 +7,7 @@ import {
   coalesceSiblingConsoleFolders,
   expandLibraryScanRoots,
   isConsoleShelfFolderName,
+  liftPerGameFoldersToConsoleShelf,
   preferParentOverRedundantChildren,
   walkRomFiles,
 } from "./library-scan-roots.ts";
@@ -35,6 +36,9 @@ describe("isConsoleShelfFolderName", () => {
     assert.equal(isConsoleShelfFolderName("Nintendo_64"), true);
     assert.equal(isConsoleShelfFolderName("NES"), true);
     assert.equal(isConsoleShelfFolderName("SNES"), true);
+    assert.equal(isConsoleShelfFolderName("PS2"), true);
+    assert.equal(isConsoleShelfFolderName("PlayStation 2"), true);
+    assert.equal(isConsoleShelfFolderName("playstation-2"), true);
     assert.equal(isConsoleShelfFolderName("Roms"), false);
     assert.equal(isConsoleShelfFolderName("Downloads"), false);
   });
@@ -207,5 +211,56 @@ describe("preferParentOverRedundantChildren", () => {
     const child = path.resolve("/roms/N64");
     const out = preferParentOverRedundantChildren([child, parent]);
     assert.deepEqual(out, [parent]);
+  });
+});
+
+describe("liftPerGameFoldersToConsoleShelf", () => {
+  it("lifts ROMs/N64/<Game> watches up to the N64 shelf", () => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "rg-per-game-"));
+    const n64 = path.join(parent, "ROMs", "N64");
+    const mario = path.join(n64, "Super Mario 64");
+    const ge = path.join(n64, "GoldenEye 007");
+    fs.mkdirSync(mario, { recursive: true });
+    fs.mkdirSync(ge, { recursive: true });
+    fs.writeFileSync(path.join(mario, "sm64.z64"), "n64");
+    fs.writeFileSync(path.join(ge, "ge.z64"), "n64");
+    try {
+      const lifted = liftPerGameFoldersToConsoleShelf([mario, ge]);
+      assert.deepEqual(
+        lifted.map((f) => path.resolve(f)),
+        [path.resolve(n64)],
+      );
+      const coalesced = coalesceSiblingConsoleFolders([mario, ge]);
+      assert.deepEqual(
+        coalesced.map((f) => path.resolve(f)),
+        [path.resolve(n64)],
+      );
+      const roots = expandLibraryScanRoots([mario]);
+      assert.deepEqual(
+        roots.map((f) => path.resolve(f)),
+        [path.resolve(n64)],
+      );
+      const found = walkRomFiles(roots[0]!, ROM_EXTS);
+      assert.equal(found.length, 2);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("does not lift Roms/N64 up to Roms", () => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "rg-no-lift-roms-"));
+    const roms = path.join(parent, "Roms");
+    const n64 = path.join(roms, "N64");
+    fs.mkdirSync(n64, { recursive: true });
+    fs.writeFileSync(path.join(n64, "OoT.z64"), "n64");
+    try {
+      const lifted = liftPerGameFoldersToConsoleShelf([n64]);
+      assert.deepEqual(
+        lifted.map((f) => path.resolve(f)),
+        [path.resolve(n64)],
+      );
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
   });
 });

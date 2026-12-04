@@ -11,8 +11,9 @@ import {
   displayConsoleSystem,
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
-import { displayCoverUrl } from "../lib/gameCover";
+import { displayCoverUrl, displayLocalBannerUrl } from "../lib/gameCover";
 import { writeGameStaticCache } from "../lib/gameStaticCache";
+import { usePaintedLocalBanner } from "../lib/usePaintedLocalBanner";
 import { StoreCoverFallback } from "../components/StoreCoverArt";
 
 type LocalGame = {
@@ -27,6 +28,8 @@ type LocalGame = {
   remoteGameId: string | null;
   coverArtUrl: string | null;
   coverRemoteUrl?: string | null;
+  bannerArtUrl?: string | null;
+  bannerRemoteUrl?: string | null;
   raGameId?: number | null;
   metadataSource?: string | null;
 };
@@ -216,16 +219,21 @@ export default function LibraryScreen({
   const highlighted =
     filtered.find((g) => g.id === focusedId) ?? filtered[0] ?? null;
 
-  // Durable static snapshot for scroll/reopen — covers, not RA unlocks.
+  // Local disk banner only — never cover+blur or https/Worker dual-decode.
+  const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
+  const paintedBanner = usePaintedLocalBanner(localBanner);
+
+  // Durable static snapshot for scroll/reopen — covers + local banner, not RA unlocks.
   useEffect(() => {
     if (!highlighted) return;
     writeGameStaticCache({
       gameId: highlighted.id,
       title: highlighted.title,
       coverUrl: displayCoverUrl(highlighted),
+      bannerUrl: localBanner || null,
       raGameId: highlighted.raGameId,
     });
-  }, [highlighted]);
+  }, [highlighted, localBanner]);
 
   // Game-specific RA unlock progress — short client TTL; static metadata is durable.
   useEffect(() => {
@@ -242,9 +250,10 @@ export default function LibraryScreen({
           DEFAULT_GAME_METADATA_WORKER_ORIGIN,
           { username: user, raGameId: raId },
         );
+        // Soft-fail returns last-good; only clear when nothing usable.
         if (!cancelled) setRaProgress(data);
       } catch {
-        if (!cancelled) setRaProgress(null);
+        // Keep prior paint on flaky RA/Worker.
       }
     })();
     return () => {
@@ -259,8 +268,18 @@ export default function LibraryScreen({
 
   return (
     <div className="library-bpm screen-pad animate-fade-up">
-      {/* Gradient wash only — never url()+filter:blur on remount after Details. */}
-      <div className="library-bpm-ambient" aria-hidden />
+      {/* Single local banner when cached; else CSS wash. Never url()+blur. */}
+      <div
+        className={`library-bpm-ambient${
+          paintedBanner ? " library-bpm-ambient--photo" : ""
+        }`}
+        aria-hidden
+        style={
+          paintedBanner
+            ? { backgroundImage: `url(${paintedBanner})` }
+            : undefined
+        }
+      />
       <div className="library-bpm-scrim" aria-hidden />
 
       <div className="library-bpm-content">

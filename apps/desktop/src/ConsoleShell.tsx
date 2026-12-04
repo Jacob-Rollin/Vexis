@@ -44,6 +44,7 @@ import {
   dedupeBinWhenCueExists,
   getProgressSnapshot,
   MEDALS_FILTER_CHANGED_EVENT,
+  GAME_DETAIL_RA_MEDALS_EVENT,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
@@ -59,7 +60,10 @@ import {
   sameConsoleFocusTargets,
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
-import { accountMenuColumnJump } from "./lib/accountMenuFocus";
+import {
+  ACCOUNT_STATUS_TOGGLE_FOCUS_ID,
+  accountMenuColumnJump,
+} from "./lib/accountMenuFocus";
 import {
   librarySearchPadNav,
   readLibrarySearchPadContext,
@@ -408,6 +412,11 @@ export default function ConsoleShell({
     id: string;
     nonce: number;
   } | null>(null);
+  // Stable identity — inline arrow re-fired About layout effect every shell
+  // paint and kept resetting pad focus on Check for updates (A/B felt dead).
+  const bumpSystemPreferredFocus = useCallback((id: string) => {
+    setSystemPreferredFocus({ id, nonce: Date.now() });
+  }, []);
   /** Options → View Profile — peer's in-app profile (not Settings). */
   const [peerProfile, setPeerProfile] = useState<{
     id: string;
@@ -978,8 +987,13 @@ export default function ConsoleShell({
     // MedalsShowcase filter tabs — LT/RT `.click()` does not reliably focusin,
     // and mouse tab clicks land inside harvestQuietUntil. Force re-harvest so
     // locked medals (every filter) join the pad/hover set.
+    // Game Details RA badges mount async after SWR — same force bump.
     window.addEventListener(
       MEDALS_FILTER_CHANGED_EVENT,
+      forceMedalsFilterFocusBump,
+    );
+    window.addEventListener(
+      GAME_DETAIL_RA_MEDALS_EVENT,
       forceMedalsFilterFocusBump,
     );
 
@@ -991,6 +1005,10 @@ export default function ConsoleShell({
       root?.removeEventListener("focusin", onSoftFocusIn, true);
       window.removeEventListener(
         MEDALS_FILTER_CHANGED_EVENT,
+        forceMedalsFilterFocusBump,
+      );
+      window.removeEventListener(
+        GAME_DETAIL_RA_MEDALS_EVENT,
         forceMedalsFilterFocusBump,
       );
       if (focusBumpTrailRef.current) {
@@ -1025,9 +1043,24 @@ export default function ConsoleShell({
           ),
         );
 
-        const nodes = Array.from(
-          root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-        ).filter((el) => {
+        // Compare is portaled to document.body — Close is outside shellRef.
+        const compareClose = compareOpen
+          ? document.querySelector<HTMLElement>(
+              '[data-friend-profile-compare] [data-console-focus="friend-profile-compare-close"]',
+            )
+          : null;
+        const harvestRoots: HTMLElement[] = compareClose
+          ? Array.from(
+              new Set([
+                ...root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+                compareClose,
+              ]),
+            )
+          : Array.from(
+              root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+            );
+
+        const nodes = harvestRoots.filter((el) => {
           if (!isConsoleFocusCandidate(el)) return false;
           if (portalTrap) return false;
           // Home / Library / Friends / Profile — LB/RB only; never D-pad/spatial.
@@ -1134,6 +1167,10 @@ export default function ConsoleShell({
     nowPlaying,
     settingsOpen,
     menuOpen,
+    // Account status open/close swaps focus nodes (status options ↔ Online
+    // toggle) with MO off — nonce from onStatusSelectorChange must re-harvest
+    // or pad stays on detached Away/Online rows after A select.
+    accountMenuFocus?.nonce,
     wizardOpen,
     oskTarget,
     // Length only — full `games` identity changes on every cover scrape.
@@ -2664,10 +2701,10 @@ export default function ConsoleShell({
         if (document.querySelector("[data-account-status-open]")) {
           document
             .querySelector<HTMLElement>(
-              '[data-console-focus="account-status-toggle"]',
+              `[data-console-focus="${ACCOUNT_STATUS_TOGGLE_FOCUS_ID}"]`,
             )
             ?.click();
-          jumpAccountMenuFocus("account-status-toggle");
+          jumpAccountMenuFocus(ACCOUNT_STATUS_TOGGLE_FOCUS_ID);
           setHint("Status");
           return;
         }
@@ -3817,9 +3854,7 @@ export default function ConsoleShell({
 
       <SystemPowerMenu
         open={systemOpen}
-        onPreferredFocus={(id) =>
-          setSystemPreferredFocus({ id, nonce: Date.now() })
-        }
+        onPreferredFocus={bumpSystemPreferredFocus}
         gameTitle={nowPlaying?.game.title ?? null}
         canCloseGame={emulatorRunning || Boolean(nowPlaying)}
         canInviteToSession={Boolean(

@@ -11,8 +11,9 @@ import {
   displayConsoleSystem,
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
-import { displayCoverUrl } from "../lib/gameCover";
+import { displayCoverUrl, displayLocalBannerUrl } from "../lib/gameCover";
 import { writeGameStaticCache } from "../lib/gameStaticCache";
+import { usePaintedLocalBanner } from "../lib/usePaintedLocalBanner";
 
 type LocalGame = {
   id: string;
@@ -81,17 +82,22 @@ export default function HomeScreen({
     visible.find((g) => g.id === focusedId) ?? continueGame;
   const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
 
-  // Durable static snapshot for reopen/scroll — covers + banner, not RA unlocks.
+  // Local disk banner only — never https/Worker; single layer (no A/B dual-decode).
+  const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
+  const paintedBanner = usePaintedLocalBanner(localBanner);
+
+  // Durable static snapshot for reopen/scroll — covers + local banner, not RA unlocks.
   useEffect(() => {
     if (!highlighted) return;
     writeGameStaticCache({
       gameId: highlighted.id,
       title: highlighted.title,
       coverUrl: displayCoverUrl(highlighted),
-      bannerUrl: highlighted.bannerArtUrl || highlighted.bannerRemoteUrl || null,
+      // Prefer local cache URL in the snapshot; skip remote to avoid Worker paint later.
+      bannerUrl: localBanner || highlighted.bannerArtUrl || null,
       raGameId: highlighted.raGameId,
     });
-  }, [highlighted]);
+  }, [highlighted, localBanner]);
 
   // Game-specific RA unlock progress — short client TTL; static metadata is durable.
   useEffect(() => {
@@ -108,9 +114,10 @@ export default function HomeScreen({
           DEFAULT_GAME_METADATA_WORKER_ORIGIN,
           { username: user, raGameId: raId },
         );
+        // Soft-fail returns last-good; only clear when nothing usable.
         if (!cancelled) setRaProgress(data);
       } catch {
-        if (!cancelled) setRaProgress(null);
+        // Keep prior paint on flaky RA/Worker.
       }
     })();
     return () => {
@@ -137,9 +144,20 @@ export default function HomeScreen({
   return (
     <div className="home-console animate-fade-up">
       <div className="home-console-bg" aria-hidden>
-        {/* Single CSS wash — never dual-layer SGDB/banner url() crossfade.
-            Pad-focus tile swaps used to decode widescreen heroes and freeze Home. */}
-        <div className="home-console-art home-console-art--cover-glow is-active" />
+        {/* Single layer: local banner when cached, else CSS wash.
+            Never dual A/B url() crossfade; never https/Worker remote. */}
+        <div
+          className={`home-console-art${
+            paintedBanner
+              ? " home-console-art--photo"
+              : " home-console-art--cover-glow"
+          } is-active`}
+          style={
+            paintedBanner
+              ? { backgroundImage: `url(${paintedBanner})` }
+              : undefined
+          }
+        />
       </div>
       <div className="home-console-scrim" aria-hidden />
 

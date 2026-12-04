@@ -1,6 +1,7 @@
 /**
  * Living-room library display helpers — titles, console labels, .cue/.bin dedupe.
  * Kept free of relative TS imports so Node strip-types tests and `tsc` both work.
+ * Path heal mirrors `consoleFromPath.ts` (keep in sync) for PS1/PS2 mistags.
  */
 
 /** Same rules as `formatDisplayTitle` / `reorderTitleArticle`. */
@@ -48,16 +49,71 @@ const LEGACY_DISC_LABELS = new Set([
   "disc image",
 ]);
 
+const AMBIGUOUS_DISC = new Set([".iso", ".cue", ".chd", ".bin"]);
+
+/**
+ * Inline path hint (no relative imports). Prefer PS2 > PSP over generic PS1.
+ * Keep aligned with `inferConsoleSystemFromPath` in consoleFromPath.ts.
+ */
+function discPathHint(filePath: string | undefined): string | null {
+  if (!filePath) return null;
+  const parts = filePath
+    .replace(/\\/g, "/")
+    .split("/")
+    .filter(Boolean)
+    .map((p) => p.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " "));
+  const folders = parts.slice(0, -1);
+  const stem = (parts[parts.length - 1] || "").replace(/\.[^.]+$/i, "");
+  const folderHit = (keys: string[]) =>
+    folders.some((f) => {
+      const compact = f.replace(/\s+/g, "");
+      return keys.some((k) => f === k || compact === k.replace(/\s+/g, ""));
+    });
+  if (
+    folderHit(["ps2", "playstation 2", "playstation2"]) ||
+    /(?:^|[^a-z0-9])ps2(?:[^a-z0-9]|$)|playstation\s*2/i.test(stem)
+  ) {
+    return "PS2";
+  }
+  if (
+    folderHit(["psp", "playstation portable", "playstationportable"]) ||
+    /(?:^|[^a-z0-9])psp(?:[^a-z0-9]|$)|playstation\s*portable/i.test(stem)
+  ) {
+    return "PSP";
+  }
+  return null;
+}
+
+function isGenericPs1OrLegacy(label: string, legacy: boolean): boolean {
+  if (legacy || !label) return true;
+  if (/^disc/i.test(label) || /^binary/i.test(label)) return true;
+  return (
+    /^ps1$/i.test(label) ||
+    /^psx$/i.test(label) ||
+    /^playstation$/i.test(label) ||
+    /^playstation 1$/i.test(label)
+  );
+}
+
 /**
  * Map raw dump extensions / legacy "BINARY" / "DISC IMAGE" pills → console names.
+ * Optional `filePath` heals PS2 (and other disc) shelves that were tagged PS1.
  */
 export function displayConsoleSystem(game: {
   extension: string;
   consoleSystem: string;
+  filePath?: string;
 }): string {
   const label = (game.consoleSystem || "").trim();
   const ext = (game.extension || "").toLowerCase();
   const legacy = LEGACY_DISC_LABELS.has(label.toLowerCase());
+  const pathHint =
+    AMBIGUOUS_DISC.has(ext) || legacy ? discPathHint(game.filePath) : null;
+
+  // Path-aware heal: stored PS1 (or legacy disc) under a PS2 shelf → PS2.
+  if (pathHint && isGenericPs1OrLegacy(label, legacy)) {
+    return pathHint;
+  }
 
   if (!legacy && label && !/^disc/i.test(label) && !/^binary/i.test(label)) {
     return label;
@@ -66,8 +122,8 @@ export function displayConsoleSystem(game: {
   if (ext === ".cso") return "PSP";
   if (ext === ".pbp") return "PSP / PS1";
   if (ext === ".chd" || ext === ".iso" || ext === ".cue" || ext === ".bin") {
-    return "PS1";
+    return pathHint || "PS1";
   }
-  if (legacy) return "PS1";
+  if (legacy) return pathHint || "PS1";
   return label || "Unknown";
 }

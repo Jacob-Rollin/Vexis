@@ -78,3 +78,17 @@ export function rememberGameCover(
 export function cachedCoverUrl(gameId: string): string | null {
   return readGameStaticCache(gameId)?.coverUrl?.trim() || null;
 }
+
+/** Remember a local banner URL for Home/Library reopen (skip https). */
+export function rememberGameBanner(
+  gameId: string,
+  bannerUrl: string | null | undefined,
+): void {
+  const url = (bannerUrl || "").trim();
+  if (!url || /^https?:\/\//i.test(url)) return;
+  writeGameStaticCache({ gameId, bannerUrl: url });
+}
+
+export function cachedBannerUrl(gameId: string): string | null {
+  return readGameStaticCache(gameId)?.bannerUrl?.trim() || null;
+}

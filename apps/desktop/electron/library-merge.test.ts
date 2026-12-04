@@ -309,6 +309,37 @@ describe("pruneMissingGames", () => {
   });
 });
 
+describe("mergeLibraryScan — PS2 console heal", () => {
+  it("updates PS1 → PS2 on refresh when scan re-infers the shelf", () => {
+    const existing = [
+      baseGame({
+        id: "colossus",
+        title: "Shadow of the Colossus",
+        filePath: "C:/Roms/PS2/Shadow of the Colossus.iso",
+        extension: ".iso",
+        consoleSystem: "PS1",
+      }),
+    ];
+    const roms = [
+      scanned({
+        id: "colossus",
+        title: "Shadow of the Colossus",
+        filePath: "C:/Roms/PS2/Shadow of the Colossus.iso",
+        extension: ".iso",
+        consoleSystem: "PS2",
+      }),
+    ];
+    const result = mergeLibraryScan(existing, roms, {
+      nowIso: "2026-12-04T00:00:00.000Z",
+      pathExists: () => true,
+    });
+    assert.equal(result.added, 0);
+    assert.equal(result.games.length, 1);
+    assert.equal(result.games[0]!.consoleSystem, "PS2");
+    assert.equal(result.games[0]!.id, "colossus");
+  });
+});
+
 describe("mergeLibraryScan — exclusion list", () => {
   it("does not re-add excluded ROM paths on rescan", () => {
     const existing: MergeableGame[] = [];

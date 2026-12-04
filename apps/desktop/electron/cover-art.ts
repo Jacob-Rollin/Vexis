@@ -3,6 +3,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { findSidecarCover as findSidecarCoverPure } from "./rom-sidecars";
+
+export { findSidecarScreenshots } from "./rom-sidecars";
+export const findSidecarCover = findSidecarCoverPure;
 
 /** CRC32 (No-Intro / libretro DAT friendly). */
 const CRC_TABLE = (() => {
@@ -64,6 +68,15 @@ function bannersRoot(): string {
   return path.join(app.getPath("userData"), "banners");
 }
 
+function snapsRoot(): string {
+  return path.join(app.getPath("userData"), "screenshots");
+}
+
+/** Custom protocol URL for cached local art (cover / banner / snap). */
+function artUrl(host: "local" | "banner" | "snap", id: string): string {
+  return `vexis-art://${host}/${id}`; // pragma: allowlist secret
+}
+
 function findCachedArt(root: string, gameId: string): string | null {
   if (!fs.existsSync(root)) return null;
   const match = fs
@@ -78,6 +91,11 @@ export function coverFileForGame(gameId: string): string | null {
 
 export function bannerFileForGame(gameId: string): string | null {
   return findCachedArt(bannersRoot(), gameId);
+}
+
+/** `gameId-0.ext` … local sidecar snaps cached under userData/screenshots. */
+export function snapFileForGame(gameIdAndIndex: string): string | null {
+  return findCachedArt(snapsRoot(), gameIdAndIndex);
 }
 
 function clearArtForGame(root: string, gameId: string): void {
@@ -111,33 +129,56 @@ export function storeCoverImage(
   const dest = path.join(coversRoot(), `${gameId}${safeExt}`);
   fs.copyFileSync(sourcePath, dest);
   return {
-    coverArtUrl: `vexis-art://local/${gameId}`,
+    coverArtUrl: artUrl("local", gameId),
     filePath: dest,
   };
 }
 
-const SIDECAR_NAMES = (base: string) => [
-  `${base}.png`,
-  `${base}.jpg`,
-  `${base}.jpeg`,
-  `${base}.webp`,
-  "cover.png",
-  "cover.jpg",
-  "folder.png",
-  "folder.jpg",
-  "boxart.png",
-  "boxart.jpg",
-];
+const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"]);
 
-/** Look for cover art beside the ROM (same folder). */
-export function findSidecarCover(romPath: string): string | null {
-  const dir = path.dirname(romPath);
-  const base = path.basename(romPath, path.extname(romPath));
-  for (const name of SIDECAR_NAMES(base)) {
-    const full = path.join(dir, name);
-    if (fs.existsSync(full)) return full;
+/** Copy local sidecar snaps into userData and return art://snap URLs. */
+export function storeScreenshotImages(
+  gameId: string,
+  sourcePaths: string[],
+): string[] {
+  if (!gameId || sourcePaths.length === 0) return [];
+  fs.mkdirSync(snapsRoot(), { recursive: true });
+  // Clear prior snaps for this game so Refresh does not leave stale indices.
+  try {
+    for (const name of fs.readdirSync(snapsRoot())) {
+      if (name === gameId || name.startsWith(`${gameId}-`)) {
+        try {
+          fs.unlinkSync(path.join(snapsRoot(), name));
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  } catch {
+    /* ignore */
   }
-  return null;
+
+  const urls: string[] = [];
+  let index = 0;
+  for (const sourcePath of sourcePaths) {
+    if (index >= 8) break;
+    const ext = path.extname(sourcePath).toLowerCase() || ".png";
+    const safeExt = IMAGE_EXTS.has(ext)
+      ? ext === ".jpeg"
+        ? ".jpg"
+        : ext
+      : ".png";
+    const id = `${gameId}-${index}`;
+    const dest = path.join(snapsRoot(), `${id}${safeExt}`);
+    try {
+      fs.copyFileSync(sourcePath, dest);
+      urls.push(artUrl("snap", id));
+      index += 1;
+    } catch {
+      /* skip unreadable */
+    }
+  }
+  return urls;
 }
 
 /**
@@ -333,7 +374,7 @@ async function cacheRemoteArt(
     clearArtForGame(root, gameId);
     const dest = path.join(root, `${gameId}.png`);
     fs.writeFileSync(dest, buf);
-    return `vexis-art://${schemeHost}/${gameId}`;
+    return artUrl(schemeHost, gameId);
   } catch {
     // timeout / offline / disk — caller keeps the public https URL
     return null;
@@ -376,10 +417,11 @@ export function registerCoverArtScheme(): void {
 
 function resolveArtRequest(requestUrl: string): string | null {
   const u = new URL(requestUrl);
-  const host = u.hostname; // local | banner
+  const host = u.hostname; // local | banner | snap
   const id = decodeURIComponent(u.pathname.replace(/^\//, ""));
   if (!id) return null;
   if (host === "banner") return bannerFileForGame(id);
+  if (host === "snap") return snapFileForGame(id);
   return coverFileForGame(id);
 }
 

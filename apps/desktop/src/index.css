@@ -1040,8 +1040,8 @@ html.pad-active * {
   background: #09090b;
 }
 
-/* Home ambient — CSS wash only. Photographic SGDB/banner url() crossfades
-   froze Home when pad-focus swapped tiles (dual-layer decode). */
+/* Home ambient — single layer only (no A/B dual url() crossfade).
+   Local disk banner when cached; CSS wash otherwise. Never filter:blur. */
 .home-console-art {
   position: absolute;
   inset: -8% -4% auto;
@@ -1069,7 +1069,39 @@ html.pad-active * {
   opacity: 0.9;
 }
 
-/* Alias kept for HomeScreen className — same wash as .home-console-art. */
+/* Local cached banner — one photographic layer, soft-masked into charcoal. */
+.home-console-art--photo {
+  top: 0;
+  right: 0;
+  left: 22%;
+  inset: unset;
+  width: auto;
+  height: min(78%, 38rem);
+  background-color: transparent;
+  background-size: cover;
+  background-position: center 22%;
+  background-repeat: no-repeat;
+  filter: none;
+  transform: none;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+  mask-image:
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.home-console-art--photo.is-active {
+  opacity: 1;
+}
+
+/* Wash when no local banner — same base as .home-console-art. */
 .home-console-art--cover-glow {
   /* inherits wash from .home-console-art */
 }
@@ -4534,8 +4566,7 @@ html.pad-active * {
   position: absolute;
   inset: -8% -4%;
   z-index: 0;
-  /* Cheap wash — Back from Game Details remounted url()+blur(42px) and froze. */
-  background-image: none !important;
+  /* Cheap wash default — never filter:blur (Back→Details cycle freeze). */
   background:
     radial-gradient(
       ellipse 60% 50% at 50% 20%,
@@ -4552,7 +4583,18 @@ html.pad-active * {
   opacity: 0.55;
   transform: none;
   pointer-events: none;
-  transition: opacity 320ms var(--console-ease);
+  transition: opacity 320ms var(--console-ease), background-image 320ms var(--console-ease);
+}
+
+/* Single local banner layer — no blur, no dual-decode, no https. */
+.library-bpm-ambient--photo {
+  background-color: #0c0e14;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: none;
+  opacity: 0.42;
+  transform: none;
 }
 
 .library-bpm-scrim {
@@ -10524,14 +10566,19 @@ html.pad-active * {
   color: var(--console-text-muted);
 }
 
+/* Portaled to document.body — must stay viewport-fixed (not trapped by
+   animate-fade-up / console-main overflow) so Head-to-head centers on screen. */
 .friend-profile-compare-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 88;
   display: grid;
   place-items: center;
+  place-content: center;
   padding: 1.25rem;
   background: rgba(6, 8, 14, 0.72);
+  /* Never inherit scroll from console-main when Close receives pad focus. */
+  overscroll-behavior: none;
 }
 
 .friend-profile-compare-modal {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
   MedalBadge,
@@ -831,72 +832,75 @@ export default function FriendProfileScreen({
         </section>
       ) : null}
 
-      {compareOpen && profile ? (
-        <div
-          className="friend-profile-compare-backdrop"
-          role="presentation"
-          data-friend-profile-compare="true"
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Compare profiles"
-            className="friend-profile-compare-modal"
-          >
-            <div className="friend-profile-compare-head">
-              <h2>Head-to-head</h2>
-              <button
-                type="button"
-                className="account-profile-action"
-                data-console-focus="friend-profile-compare-close"
-                onClick={() => setCompareOpen(false)}
+      {compareOpen && profile && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="friend-profile-compare-backdrop"
+              role="presentation"
+              data-friend-profile-compare="true"
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Compare profiles"
+                className="friend-profile-compare-modal"
               >
-                Close
-              </button>
-            </div>
-            <p className="friend-profile-compare-hint">
-              Quick VX / Sync / Medals compare.
-            </p>
-            <table className="friend-profile-compare-table">
-              <thead>
-                <tr>
-                  <th>Stat</th>
-                  <th>You</th>
-                  <th>{display}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Total VX</td>
-                  <td>{viewerProfile?.vx_score ?? 0}</td>
-                  <td>{profile.vx_score ?? 0}</td>
-                </tr>
-                <tr>
-                  <td>Sync Level</td>
-                  <td>
-                    {viewerProfile?.sync_level ??
-                      computeSyncLevel(viewerProfile?.vx_score ?? 0)}
-                  </td>
-                  <td>
-                    {profile.sync_level ??
-                      computeSyncLevel(profile.vx_score ?? 0)}
-                  </td>
-                </tr>
-                <tr>
-                  <td>Medals</td>
-                  <td>{viewerUnlockedIds.size}</td>
-                  <td>{unlockedIds.size}</td>
-                </tr>
-                <tr>
-                  <td>Play streak</td>
-                  <td>{viewerProfile?.play_streak_days ?? 0}</td>
-                  <td>{profile.play_streak_days ?? 0}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : null}
+                <div className="friend-profile-compare-head">
+                  <h2>Head-to-head</h2>
+                  <button
+                    type="button"
+                    className="account-profile-action"
+                    data-console-focus="friend-profile-compare-close"
+                    onClick={() => setCompareOpen(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <p className="friend-profile-compare-hint">
+                  Quick VX / Sync / Medals compare.
+                </p>
+                <table className="friend-profile-compare-table">
+                  <thead>
+                    <tr>
+                      <th>Stat</th>
+                      <th>You</th>
+                      <th>{display}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Total VX</td>
+                      <td>{viewerProfile?.vx_score ?? 0}</td>
+                      <td>{profile.vx_score ?? 0}</td>
+                    </tr>
+                    <tr>
+                      <td>Sync Level</td>
+                      <td>
+                        {viewerProfile?.sync_level ??
+                          computeSyncLevel(viewerProfile?.vx_score ?? 0)}
+                      </td>
+                      <td>
+                        {profile.sync_level ??
+                          computeSyncLevel(profile.vx_score ?? 0)}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Medals</td>
+                      <td>{viewerUnlockedIds.size}</td>
+                      <td>{unlockedIds.size}</td>
+                    </tr>
+                    <tr>
+                      <td>Play streak</td>
+                      <td>{viewerProfile?.play_streak_days ?? 0}</td>
+                      <td>{profile.play_streak_days ?? 0}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

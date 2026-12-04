@@ -7,6 +7,10 @@ import {
   looksLikeDumpTitle,
 } from "@retro-gaming/shared/roms/cleanTitle";
 import {
+  isGenericPs1DiscLabel,
+  resolveConsoleSystem,
+} from "@retro-gaming/shared/roms/consoleFromPath";
+import {
   httpsArtUrl,
   isPublicHttpsUrl,
   normalizeMediaUrls,
@@ -18,12 +22,16 @@ import {
 import {
   cacheRemoteBanner,
   cacheRemoteCover,
-  findSidecarCover,
   hashRomFile,
   storeCoverImage,
+  storeScreenshotImages,
   tryLibretroArtUrl,
   tryLibretroSnapUrls,
 } from "./cover-art";
+import {
+  findSidecarCover,
+  findSidecarScreenshots,
+} from "./rom-sidecars";
 import { fetchGameMetadataFromWorker } from "./game-metadata-client";
 import {
   clearExcludedPaths,
@@ -43,6 +51,9 @@ import {
 import {
   coalesceSiblingConsoleFolders,
   expandLibraryScanRoots,
+  isConsoleShelfFolderName,
+  isRomLibraryRootName,
+  liftPerGameFoldersToConsoleShelf,
   preferParentOverRedundantChildren,
   walkRomFiles,
 } from "./library-scan-roots";
@@ -174,14 +185,39 @@ const LEGACY_DISC_SYSTEMS = new Set([
   "disc image",
 ]);
 
+function consoleSystemForRom(filePath: string, extension: string): string {
+  const ext = (extension || "").toLowerCase();
+  const fromExt = EXT_SYSTEM[ext] ?? "Unknown";
+  return resolveConsoleSystem({
+    extension: ext,
+    filePath,
+    extensionSystem: fromExt,
+  });
+}
+
 function migrateConsoleSystem(game: LocalGame): LocalGame {
   const label = (game.consoleSystem || "").trim();
-  if (!LEGACY_DISC_SYSTEMS.has(label.toLowerCase())) return game;
   const ext = (game.extension || "").toLowerCase();
+  const pathResolved = consoleSystemForRom(game.filePath || "", ext);
+
+  // Heal PS2 (etc.) shelf dumps that were stamped PS1 from extension alone.
+  if (
+    isGenericPs1DiscLabel(label) &&
+    pathResolved &&
+    pathResolved !== label &&
+    pathResolved !== "PS1"
+  ) {
+    return { ...game, consoleSystem: pathResolved };
+  }
+
+  if (!LEGACY_DISC_SYSTEMS.has(label.toLowerCase())) return game;
   const next =
-    EXT_SYSTEM[ext] && !LEGACY_DISC_SYSTEMS.has(EXT_SYSTEM[ext]!.toLowerCase())
-      ? EXT_SYSTEM[ext]!
-      : "PS1";
+    pathResolved && pathResolved !== "Unknown"
+      ? pathResolved
+      : EXT_SYSTEM[ext] &&
+          !LEGACY_DISC_SYSTEMS.has(EXT_SYSTEM[ext]!.toLowerCase())
+        ? EXT_SYSTEM[ext]!
+        : "PS1";
   if (next === game.consoleSystem) return game;
   return { ...game, consoleSystem: next };
 }
@@ -268,9 +304,29 @@ function readLibraryBackup(): LocalGame[] | null {
 }
 
 /**
+ * Prefer the console shelf when a ROM lives in `N64/<Game Folder>/title.z64`
+ * so heal/Refresh watches `…/N64` instead of hundreds of per-game dirs.
+ */
+function libraryFolderFromRomPath(filePath: string): string {
+  const romDir = path.resolve(path.dirname(filePath));
+  const parent = path.dirname(romDir);
+  if (
+    parent &&
+    parent !== romDir &&
+    isConsoleShelfFolderName(path.basename(parent)) &&
+    !isConsoleShelfFolderName(path.basename(romDir)) &&
+    !isRomLibraryRootName(path.basename(romDir))
+  ) {
+    return path.resolve(parent);
+  }
+  return romDir;
+}
+
+/**
  * Heal Settings.libraryFolders from existing game parent dirs when configured
  * folders are missing/empty so Refresh rescans like a fresh Add Games pick.
- * Does not promote console shelves to a shared ROM root (RGU-352).
+ * Does not promote console shelves to a shared ROM root (RGU-352). Lifts
+ * per-game folders under a console shelf up to that shelf (RGU-356).
  */
 export function healLibraryFoldersFromGames(
   games: LocalGame[] = lastGoodLibrary,
@@ -311,7 +367,7 @@ export function healLibraryFoldersFromGames(
           try {
             const fp = (g.filePath || "").trim();
             if (!fp) return "";
-            return path.resolve(path.dirname(fp));
+            return libraryFolderFromRomPath(fp);
           } catch {
             return "";
           }
@@ -326,7 +382,9 @@ export function healLibraryFoldersFromGames(
     }
   });
 
-  const coalesced = coalesceSiblingConsoleFolders(derived);
+  const coalesced = coalesceSiblingConsoleFolders(
+    liftPerGameFoldersToConsoleShelf(derived),
+  );
   if (coalesced.length > 0) {
     saveSettings({ libraryFolders: coalesced });
   }
@@ -379,6 +437,13 @@ export function resolveLibraryGameOrHeal(
         const again = resolveLibraryGame({ ...ref, filePath: abs });
         if (again) return again;
       }
+      // Per-game N64 layout: rescan the console shelf so rematch/path-hash can hit.
+      const shelf = libraryFolderFromRomPath(abs);
+      if (shelf && fs.existsSync(shelf)) {
+        scanRomFolders([shelf], { expandSiblings: false });
+        const fromShelf = resolveLibraryGame(input);
+        if (fromShelf) return fromShelf;
+      }
     } catch {
       /* continue */
     }
@@ -403,9 +468,45 @@ export function writeLibraryGames(games: LocalGame[]): LocalGame[] {
   return saveLibrary(games);
 }
 
-/** Display title only — `filePath` stays the original dump name for launch. */
+/**
+ * Display title only — `filePath` stays the original dump name for launch.
+ * For `ROMs/N64/<Game Folder>/*.z64`, prefer the game folder name so Worker /
+ * Libretro lookup matches living-room titles (not abbreviated dump basenames).
+ */
 function titleFromFilename(filePath: string): string {
+  try {
+    const abs = path.resolve(filePath);
+    const parentName = path.basename(path.dirname(abs));
+    if (
+      parentName &&
+      !isConsoleShelfFolderName(parentName) &&
+      !isRomLibraryRootName(parentName)
+    ) {
+      const fromParent = cleanRomTitle(parentName);
+      if (fromParent) return fromParent;
+    }
+  } catch {
+    /* fall through */
+  }
   return cleanRomTitle(filePath) || path.basename(filePath);
+}
+
+function applySidecarScreenshots(
+  gameId: string,
+  romPath: string,
+  existing: string[] | null | undefined,
+): string[] | null {
+  const current = normalizeMediaUrls(existing, 8);
+  if (current.length >= 3) return null;
+  const local = findSidecarScreenshots(romPath, 8);
+  if (local.length === 0) return null;
+  try {
+    const stored = storeScreenshotImages(gameId, local);
+    const merged = normalizeMediaUrls([...current, ...stored], 8);
+    return merged.length > current.length ? merged : null;
+  } catch {
+    return null;
+  }
 }
 
 function hashFields(filePath: string): {
@@ -685,17 +786,19 @@ function scannedRomFromPath(filePath: string): ScannedRom | null {
   const id = gameIdForPath(abs);
   const title = titleFromFilename(abs);
   const coverArtUrl = applySidecarCover(id, abs);
+  const screenshotUrls = applySidecarScreenshots(id, abs, []) ?? [];
   return {
     id,
     title,
     filePath: abs,
     extension: ext,
-    consoleSystem: EXT_SYSTEM[ext] ?? "Unknown",
+    consoleSystem: consoleSystemForRom(abs, ext),
     fileSize,
     contentCrc32: null,
     contentSha1: null,
     contentMd5: null,
     coverArtUrl,
+    screenshotUrls,
   };
 }
 
@@ -1104,6 +1207,16 @@ export async function enrichGameMedia(
   if (!coverLocked && !game.coverArtUrl && !patch.coverArtUrl) {
     const sidecar = applySidecarCover(game.id, game.filePath);
     if (sidecar) patch.coverArtUrl = sidecar;
+  }
+
+  // Local snaps beside the ROM (`N64/<Game>/snap.png`, screenshots/, …).
+  if (!opts?.coverOnly) {
+    const sidecarShots = applySidecarScreenshots(
+      game.id,
+      game.filePath,
+      patch.screenshotUrls ?? game.screenshotUrls,
+    );
+    if (sidecarShots) patch.screenshotUrls = sidecarShots;
   }
 
   const coverArt = patch.coverArtUrl ?? game.coverArtUrl;

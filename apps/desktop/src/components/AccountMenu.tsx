@@ -23,6 +23,7 @@ import {
   type PresenceChoice,
 } from "../lib/presencePreference";
 import {
+  ACCOUNT_STATUS_TOGGLE_FOCUS_ID,
   accountMenuColumnJump,
   accountStatusOptionFocusId,
 } from "../lib/accountMenuFocus";
@@ -263,10 +264,21 @@ export default function AccountMenu({
     }
     if (wasStatusOpenRef.current) {
       wasStatusOpenRef.current = false;
+      // Snap pad back to the Online/Away row — shell re-harvests via focus
+      // nonce (MO off). Also DOM-focus the toggle so soft focusin can bump
+      // harvest if the nonce pass races ahead of the status-list unmount.
       onStatusSelectorChange?.({
         open: false,
-        focusId: "account-status-toggle",
+        focusId: ACCOUNT_STATUS_TOGGLE_FOCUS_ID,
       });
+      const id = window.requestAnimationFrame(() => {
+        ref.current
+          ?.querySelector<HTMLElement>(
+            `[data-console-focus="${ACCOUNT_STATUS_TOGGLE_FOCUS_ID}"]`,
+          )
+          ?.focus();
+      });
+      return () => window.cancelAnimationFrame(id);
     }
   }, [
     open,
@@ -445,7 +457,7 @@ export default function AccountMenu({
             type="button"
             role="menuitem"
             tabIndex={-1}
-            data-console-focus="account-status-toggle"
+            data-console-focus={ACCOUNT_STATUS_TOGGLE_FOCUS_ID}
             className={`account-menu-item account-menu-item-expand ${statusOpen ? "is-expanded" : ""}`}
             aria-expanded={statusOpen}
             disabled={remoteStatus === "in_game"}

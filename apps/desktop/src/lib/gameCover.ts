@@ -4,7 +4,15 @@
  * then durable client snapshot (reopen/scroll without re-fetch).
  */
 
-import { cachedCoverUrl, rememberGameCover } from "./gameStaticCache";
+import {
+  cachedBannerUrl,
+  cachedCoverUrl,
+  rememberGameBanner,
+  rememberGameCover,
+} from "./gameStaticCache";
+import { isLocalCachedArtUrl } from "./localArtUrl";
+
+export { isLocalCachedArtUrl } from "./localArtUrl";
 
 export function displayCoverUrl(game: {
   id?: string;
@@ -19,6 +27,27 @@ export function displayCoverUrl(game: {
     return fromGame;
   }
   if (game.id) return cachedCoverUrl(game.id);
+  return null;
+}
+
+/**
+ * Home / Library hover ambient — local banner cache only.
+ * Never paints bannerRemoteUrl (Worker burn) or dual-decode remote heroes.
+ */
+export function displayLocalBannerUrl(game: {
+  id?: string;
+  bannerArtUrl?: string | null;
+  bannerRemoteUrl?: string | null;
+}): string | null {
+  const local = (game.bannerArtUrl || "").trim();
+  if (isLocalCachedArtUrl(local)) {
+    if (game.id) rememberGameBanner(game.id, local);
+    return local;
+  }
+  if (game.id) {
+    const cached = cachedBannerUrl(game.id);
+    if (isLocalCachedArtUrl(cached)) return cached;
+  }
   return null;
 }
 

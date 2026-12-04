@@ -43,6 +43,8 @@ export type ScannedRom = {
   contentSha1: string | null;
   contentMd5: string | null;
   coverArtUrl: string | null;
+  /** Optional local sidecar snaps from the per-game ROM folder. */
+  screenshotUrls?: string[];
 };
 
 export type LibraryMergeResult<T extends MergeableGame> = {
@@ -120,9 +122,15 @@ export function inheritGameIdentity<T extends MergeableGame>(
     description: previous.description,
     metadataSource: previous.metadataSource,
     customCoverOverride: previous.customCoverOverride,
-    screenshotUrls: Array.isArray(previous.screenshotUrls)
-      ? previous.screenshotUrls
-      : [],
+    screenshotUrls: (() => {
+      const prev = Array.isArray(previous.screenshotUrls)
+        ? previous.screenshotUrls.filter((u) => typeof u === "string" && u.trim())
+        : [];
+      if (prev.length > 0) return prev;
+      return Array.isArray(next.screenshotUrls)
+        ? next.screenshotUrls.filter((u) => typeof u === "string" && u.trim())
+        : [];
+    })(),
   };
 }
 
@@ -199,7 +207,9 @@ function newGameFromScan(rom: ScannedRom, nowIso: string): MergeableGame {
     description: null,
     metadataSource: null,
     customCoverOverride: false,
-    screenshotUrls: [],
+    screenshotUrls: Array.isArray(rom.screenshotUrls)
+      ? rom.screenshotUrls.filter((u) => typeof u === "string" && u.trim())
+      : [],
   };
 }
 
@@ -244,7 +254,26 @@ export function mergeLibraryScan<T extends MergeableGame>(
   for (const rom of activeScanned) {
     const np = normPath(rom.filePath);
     const existingId = pathToId.get(np);
-    if (existingId && byId.has(existingId)) continue;
+    if (existingId && byId.has(existingId)) {
+      // Refresh may re-infer console (PS2 shelf → PS2) without rematching path.
+      const prev = byId.get(existingId)!;
+      if (
+        rom.consoleSystem &&
+        rom.consoleSystem !== prev.consoleSystem &&
+        (rom.consoleSystem === "PS2" ||
+          rom.consoleSystem === "PSP" ||
+          rom.consoleSystem === "Dreamcast" ||
+          rom.consoleSystem === "GameCube")
+      ) {
+        byId.set(existingId, {
+          ...prev,
+          consoleSystem: rom.consoleSystem,
+          fileSize: rom.fileSize || prev.fileSize,
+          extension: rom.extension || prev.extension,
+        });
+      }
+      continue;
+    }
     if (byId.has(rom.id)) continue;
 
     const match = pickDisplacedMatch(rom, displaced);
