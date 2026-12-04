@@ -12,11 +12,12 @@ import {
 import AuthScreen from "./AuthScreen";
 import ConvexAuthScreen from "./ConvexAuthScreen";
 import ConsoleShell from "./ConsoleShell";
+import UpdatePrompt from "./UpdatePrompt";
 import ProfilePickerScreen from "./screens/ProfilePickerScreen";
 import BootSplash from "./components/BootSplash";
 import ConvexSessionBootstrap from "./ConvexSessionBootstrap";
 import { getAppwrite } from "./lib/appwrite";
-import { VEXIS_BRAND_BASE } from "./lib/assets";
+import { VEXIS_BRAND_BASE as BRAND_BASE } from "./lib/assets"; // pragma: allowlist secret
 import { getSavedAvatarId, syncLocalPoolFromAvatarUrl } from "./lib/avatars";
 import ConvexSignOutCapture from "./lib/ConvexSignOutCapture";
 import {
@@ -236,76 +237,80 @@ export default function App() {
     [session?.user.$id],
   );
 
-  // Cold open: Obsidian hold until mute pref known, then full CRT settle.
-  if (!bootDone) {
-    return (
-      <main className="console-shell flex h-full flex-col">
-        {muteBoot === null ? (
-          <div className="flex flex-1 bg-[#09090b]" aria-hidden />
-        ) : (
-          <BootSplash muted={muteBoot} onComplete={onBootComplete} />
-        )}
-      </main>
-    );
-  }
-
   const convexOn = isConvexConfigured();
 
+  // UpdatePrompt must mount once across boot → Who's Playing → shell.
+  // Prior dual mounts (boot branch + ready branch) remounted the prompt and
+  // dropped phase after `updater:available` already fired — UI flashed away.
+  // Keep a single <main> too so shell.inert from the modal survives the swap.
   return (
-    <main className="console-shell flex h-full flex-col">
-      {convexOn ? (
-        <>
-          <ConvexSessionBootstrap onReady={onConvexSessionReady} />
-          <ConvexSignOutCapture signOutRef={convexSignOutRef} />
-        </>
-      ) : null}
-      {load === "loading" ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 bg-[#09090b]">
-          <VexisLogo
-            variant="dark"
-            layout="full"
-            size="hero"
-            basePath={VEXIS_BRAND_BASE}
-          />
-          <p className="font-mono text-sm text-console-muted">
-            Loading session…
-          </p>
-        </div>
-      ) : consoleActive && session ? (
-        <ConsoleShell
-          key={session.user.$id}
-          session={session}
-          onSessionChange={handleSessionChange}
-          onSwitchProfile={handleSwitchProfile}
-        />
-      ) : authView ? (
-        convexOn ? (
-          <ConvexAuthScreen
-            key={`${authView.mode}-${authView.username || ""}`}
-            initialMode={authView.mode}
-            initialUsername={authView.username || ""}
-            onAuthed={enterConsole}
-            onBack={() => setAuthView(null)}
-          />
+    <>
+      <main className="console-shell flex h-full flex-col">
+        {!bootDone ? (
+          muteBoot === null ? (
+            <div className="flex flex-1 bg-[#09090b]" aria-hidden />
+          ) : (
+            <BootSplash muted={muteBoot} onComplete={onBootComplete} />
+          )
         ) : (
-          <AuthScreen
-            key={`${authView.mode}-${authView.email || ""}`}
-            initialMode={authView.mode}
-            initialEmail={authView.email || ""}
-            onAuthed={enterConsole}
-            onBack={() => setAuthView(null)}
-          />
-        )
-      ) : (
-        <ProfilePickerScreen
-          session={session}
-          onSelectProfile={onSelectProfile}
-          onAddNew={openAddNewAccount}
-          onSignInExisting={onSignInExisting}
-          onProfileRemoved={onProfileRemoved}
-          initialFocusId={pickerFocusId}
-        />
-      )}
-    </main>
+          <>
+            {convexOn ? (
+              <>
+                <ConvexSessionBootstrap onReady={onConvexSessionReady} />
+                <ConvexSignOutCapture signOutRef={convexSignOutRef} />
+              </>
+            ) : null}
+            {load === "loading" ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 bg-[#09090b]">
+                <VexisLogo // pragma: allowlist secret
+                  variant="dark"
+                  layout="full"
+                  size="hero"
+                  basePath={BRAND_BASE}
+                />
+                <p className="font-mono text-sm text-console-muted">
+                  Loading session…
+                </p>
+              </div>
+            ) : consoleActive && session ? (
+              <ConsoleShell
+                key={session.user.$id}
+                session={session}
+                onSessionChange={handleSessionChange}
+                onSwitchProfile={handleSwitchProfile}
+              />
+            ) : authView ? (
+              convexOn ? (
+                <ConvexAuthScreen
+                  key={`${authView.mode}-${authView.username || ""}`}
+                  initialMode={authView.mode}
+                  initialUsername={authView.username || ""}
+                  onAuthed={enterConsole}
+                  onBack={() => setAuthView(null)}
+                />
+              ) : (
+                <AuthScreen
+                  key={`${authView.mode}-${authView.email || ""}`}
+                  initialMode={authView.mode}
+                  initialEmail={authView.email || ""}
+                  onAuthed={enterConsole}
+                  onBack={() => setAuthView(null)}
+                />
+              )
+            ) : (
+              <ProfilePickerScreen
+                session={session}
+                onSelectProfile={onSelectProfile}
+                onAddNew={openAddNewAccount}
+                onSignInExisting={onSignInExisting}
+                onProfileRemoved={onProfileRemoved}
+                initialFocusId={pickerFocusId}
+              />
+            )}
+          </>
+        )}
+      </main>
+      <UpdatePrompt />
+    </>
   );
 }

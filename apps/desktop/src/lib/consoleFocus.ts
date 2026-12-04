@@ -30,6 +30,20 @@ export function toConsoleFocusTargets(
   });
 }
 
+/** True when two harvest results point at the same ids + elements in order. */
+export function sameConsoleFocusTargets(
+  a: ReadonlyArray<GamepadFocusTarget>,
+  b: ReadonlyArray<GamepadFocusTarget>,
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i]!;
+    const right = b[i]!;
+    if (left.id !== right.id || left.element !== right.element) return false;
+  }
+  return true;
+}
+
 /** Visible + enabled filter shared by shell / overlays / wizard / OSK. */
 export function isConsoleFocusCandidate(el: HTMLElement): boolean {
   if (el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true") {
@@ -45,4 +59,45 @@ export function isConsoleFocusCandidate(el: HTMLElement): boolean {
   const rect = el.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return false;
   return true;
+}
+
+function nodeTouchesConsoleFocus(node: Node): boolean {
+  if (node.nodeType !== 1) return false;
+  const el = node as Element;
+  if (el.hasAttribute("data-console-focus")) return true;
+  // Cover img / blur mounts are descendants of a focusable card — they must
+  // NOT count (that re-harvested every tile during scrape cover-fill).
+  return Boolean(el.querySelector?.("[data-console-focus]"));
+}
+
+function nodesTouchConsoleFocus(nodes: NodeList | ReadonlyArray<Node>): boolean {
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (n && nodeTouchesConsoleFocus(n)) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether a MutationObserver batch should re-run shell focus harvest.
+ *
+ * Cover scrape fills mount/unmount `<img>` inside already-harvested cards.
+ * Those childList records must be ignored — otherwise every art patch
+ * re-queries getComputedStyle across the whole Library/Home grid and freezes.
+ */
+export function mutationsAffectConsoleFocus(
+  records: ReadonlyArray<MutationRecord>,
+): boolean {
+  for (const rec of records) {
+    if (rec.type === "attributes") return true;
+    if (rec.type === "childList") {
+      if (
+        nodesTouchConsoleFocus(rec.addedNodes) ||
+        nodesTouchConsoleFocus(rec.removedNodes)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
