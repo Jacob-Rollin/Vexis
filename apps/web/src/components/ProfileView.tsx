@@ -484,9 +484,20 @@ export default function ProfileView({
   const refreshMedals = useCallback(
     async (userId: string, opts?: { isViewer: boolean }) => {
       try {
-        await seedCatalog({}).catch(() => undefined);
-        const catRaw = await convex.query(api.medals.listCatalog, {});
-        const cat = (catRaw as MedalCatalogEntry[]) ?? [];
+        let catRaw = (await convex.query(
+          api.medals.listCatalog,
+          {},
+        )) as MedalCatalogEntry[];
+        // Seed only when catalog is empty — avoid a mutation (+ N lookups) on
+        // every Profile open once SYSTEM_MEDALS_SEED is already in Convex.
+        if (!catRaw?.length) {
+          await seedCatalog({}).catch(() => undefined);
+          catRaw = (await convex.query(
+            api.medals.listCatalog,
+            {},
+          )) as MedalCatalogEntry[];
+        }
+        const cat = catRaw ?? [];
         const ownedRaw = opts?.isViewer
           ? await convex.query(api.medals.listMine, {})
           : await convex.query(api.medals.listForUser, {
@@ -579,14 +590,12 @@ export default function ProfileView({
         return;
       }
 
+      // Reuse chrome/Profile `useQuery(getMyProfile)` — do not imperative-query
+      // the same function (Health was counting getMyProfile ×8 on one open).
+      if (liveMe === undefined) return;
       let sess: AuthSession | null = null;
-      try {
-        const meRaw = await convex.query(api.profiles.getMyProfile, {});
-        const me = profileFromConvex(meRaw as ConvexPublicProfile | null);
-        if (me) sess = authSessionFromConvexProfile(me);
-      } catch {
-        sess = null;
-      }
+      const me = profileFromConvex(liveMe as ConvexPublicProfile | null);
+      if (me) sess = authSessionFromConvexProfile(me);
       if (cancelled) return;
       setSession(sess);
 
@@ -725,6 +734,7 @@ export default function ProfileView({
     pathReady,
     authLoading,
     isAuthenticated,
+    liveMe,
     convex,
     routeUsername,
     resolveFromPath,

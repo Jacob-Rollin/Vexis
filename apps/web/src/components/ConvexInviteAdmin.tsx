@@ -7,9 +7,14 @@ import { api } from "../../../../convex/_generated/api";
 /**
  * Admin page: mint and list unused one-use invite codes.
  * Only mounts when the signed-in profile is admin.
+ * Pass `isAdmin` from the parent gate so we do not double-subscribe `amIAdmin`.
  */
-export default function ConvexInviteAdmin() {
-  const isAdmin = useQuery(api.inviteCodes.amIAdmin, {});
+export default function ConvexInviteAdmin({
+  isAdmin = true,
+}: {
+  /** Parent already resolved admin via `amIAdmin` — default true when gated. */
+  isAdmin?: boolean;
+}) {
   const unused = useQuery(
     api.inviteCodes.listUnused,
     isAdmin ? {} : "skip",

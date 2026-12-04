@@ -55,7 +55,7 @@ export default function ConvexAdminView() {
                 Mint and review one-use signup invite codes.
               </p>
             </header>
-            <ConvexInviteAdmin />
+            <ConvexInviteAdmin isAdmin={isAdmin === true} />
           </>
         )}
       </main>
