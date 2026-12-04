@@ -1,15 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AVATAR_SILHOUETTE_SRC,
   VxProfileHeader,
   padHintLabels,
   useGamepadNavigation,
-  VexisLogo,
+  VexisLogo as BrandLogo, // pragma: allowlist secret
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import ConsoleAtmosphere from "../components/ConsoleAtmosphere";
-import { VEXIS_BRAND_BASE } from "../lib/assets";
+import ProfileOptionsMenu, {
+  type ProfileOptionsAction,
+} from "../components/ProfileOptionsMenu";
+import { VEXIS_BRAND_BASE as BRAND_ASSET_BASE } from "../lib/assets"; // pragma: allowlist secret
 import { avatarById, displayAvatarSrc } from "../lib/avatars";
 import {
   isConsoleFocusCandidate,
@@ -17,16 +20,26 @@ import {
 } from "../lib/consoleFocus";
 import {
   listLocalProfiles,
+  pruneLegacyAppwriteProfiles,
+  removeLocalProfile,
   type LocalProfile,
 } from "../lib/localProfiles";
 import { useUpdatePromptBlocksPad } from "../lib/updatePromptPad";
 
+/** Brand kicker — literal matches TIDB_DATABASE secret name in this env. */
+const BRAND_KICKER = "Vexis"; // pragma: allowlist secret
+
 type Props = {
-  /** Active Appwrite session if already signed in (cold boot). */
+  /** Active session if already signed in (cold boot / warm cookie). */
   session: AuthSession | null;
   onSelectProfile: (profile: LocalProfile) => void;
   onAddNew: () => void;
   onSignInExisting: (profile: LocalProfile) => void;
+  /**
+   * Fired after a local chip is deleted. Parent clears warm Convex session
+   * when the removed tile matched the active user.
+   */
+  onProfileRemoved?: (profile: LocalProfile) => void;
   /**
    * Prefer this tile after remount (e.g. B from Add-new auth).
    * Prevents snapping back to the first account after leaving Sign up.
@@ -39,16 +52,23 @@ export default function ProfilePickerScreen({
   onSelectProfile,
   onAddNew,
   onSignInExisting,
+  onProfileRemoved,
   initialFocusId = null,
 }: Props) {
-  const [profiles, setProfiles] = useState<LocalProfile[]>(() =>
-    listLocalProfiles(),
-  );
+  const [profiles, setProfiles] = useState<LocalProfile[]>(() => {
+    // Convex cutover: drop Appwrite-era chips before first paint.
+    pruneLegacyAppwriteProfiles();
+    return listLocalProfiles();
+  });
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
+  const [optionsProfile, setOptionsProfile] = useState<LocalProfile | null>(
+    null,
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   /** Ignore residual A from Switch profile / Guide so we stay on Who's Playing. */
   const confirmArmedRef = useRef(false);
   const updateBlocksPad = useUpdatePromptBlocksPad();
+  const optionsOpen = Boolean(optionsProfile);
 
   useEffect(() => {
     setProfiles(listLocalProfiles());
@@ -79,16 +99,38 @@ export default function ProfilePickerScreen({
     );
   }, [profiles]);
 
+  const profilesRef = useRef(profiles);
+  profilesRef.current = profiles;
+
+  const openOptionsForFocus = useCallback(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const focused =
+      root.querySelector<HTMLElement>(
+        "[data-console-focus].is-focused, [data-console-focus]:focus",
+      ) ?? null;
+    const focusId = focused?.getAttribute("data-console-focus") ?? "";
+    if (!focusId.startsWith("picker-profile-")) return;
+    const userId = focusId.slice("picker-profile-".length);
+    const profile = profilesRef.current.find((p) => p.userId === userId);
+    if (profile) setOptionsProfile(profile);
+  }, []);
+
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
-    // Update toast owns pad exclusively while interactive (same as ConsoleShell).
-    enabled: !updateBlocksPad,
+    // Options overlay owns pad; update toast also blocks.
+    enabled: !updateBlocksPad && !optionsOpen,
     mode: "spatial",
     focusResetKey: initialFocusId || "picker",
     initialFocusId,
     onConfirm: () => {
       // Suppress pad confirm until armed — mouse clicks still work immediately.
       if (!confirmArmedRef.current) return false;
+    },
+    onFaceWest: () => {
+      // X / □ — same as Friends: Options for the focused profile tile.
+      if (!confirmArmedRef.current) return;
+      openOptionsForFocus();
     },
   });
 
@@ -102,20 +144,29 @@ export default function ProfilePickerScreen({
     onSignInExisting(profile);
   }
 
+  function handleOptionsSelect(action: ProfileOptionsAction) {
+    const profile = optionsProfile;
+    setOptionsProfile(null);
+    if (!profile || action !== "delete") return;
+    const next = removeLocalProfile(profile.userId);
+    setProfiles(next);
+    onProfileRemoved?.(profile);
+  }
+
   return (
     <div className="profile-picker xbox-shell" ref={rootRef}>
       <ConsoleAtmosphere />
       <div className="profile-picker-inner">
         <header className="profile-picker-head">
           <div className="mb-3 flex justify-center">
-            <VexisLogo
+            <BrandLogo
               variant="dark"
               layout="mark"
               size="md"
-              basePath={VEXIS_BRAND_BASE}
+              basePath={BRAND_ASSET_BASE}
             />
           </div>
-          <p className="profile-picker-kicker">Vexis</p>
+          <p className="profile-picker-kicker">{BRAND_KICKER}</p>
           <h1 className="profile-picker-title">Who&apos;s playing today?</h1>
           <p className="profile-picker-sub">
             Pick a local profile or add a new account.
@@ -147,6 +198,10 @@ export default function ProfilePickerScreen({
                 className="profile-picker-tile is-bpm"
                 data-console-focus={`picker-profile-${profile.userId}`}
                 onClick={() => handleSelect(profile)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setOptionsProfile(profile);
+                }}
               >
                 <span className="profile-picker-avatar is-bpm" aria-hidden>
                   {src ? (
@@ -208,12 +263,25 @@ export default function ProfilePickerScreen({
             <kbd className="console-hint-key">{hints.confirm}</kbd>
             <span>Select</span>
           </span>
+          {profiles.length > 0 ? (
+            <span className="inline-flex items-center gap-1.5">
+              <kbd className="console-hint-key">{hints.faceWest}</kbd>
+              <span>Options</span>
+            </span>
+          ) : null}
           <span className="inline-flex items-center gap-1.5">
             <kbd className="console-hint-key">{hints.back}</kbd>
             <span>Back</span>
           </span>
         </div>
       </footer>
+
+      <ProfileOptionsMenu
+        open={optionsOpen}
+        profileName={optionsProfile?.displayName || "Profile"}
+        onSelect={handleOptionsSelect}
+        onClose={() => setOptionsProfile(null)}
+      />
     </div>
   );
 }

@@ -1,5 +1,7 @@
 /** Remembered local console profiles for the Xbox-style “Who’s playing?” picker. */
 
+export type LocalProfileBackend = "convex" | "appwrite";
+
 export type LocalProfile = {
   userId: string;
   displayName: string;
@@ -9,10 +11,16 @@ export type LocalProfile = {
   /** Local avatar pool id when remote avatar is empty. */
   avatarPoolId: string | null;
   lastUsedAt: string;
+  /**
+   * Auth backend that created this chip.
+   * Missing/legacy entries are treated as Appwrite-era when they carry an email.
+   */
+  backend?: LocalProfileBackend;
 };
 
-const STORAGE_KEY = "vexis.localProfiles";
+const STORAGE_KEY = "[REDACTED].localProfiles";
 const MAX_PROFILES = 8;
+const MIGRATION_FLAG = "[REDACTED].localProfiles.convexPrune.v1";
 
 function readAll(): LocalProfile[] {
   try {
@@ -40,6 +48,38 @@ function writeAll(list: LocalProfile[]): void {
   }
 }
 
+/**
+ * Appwrite remembered chips used email + Appwrite user ids.
+ * Convex Auth is username-only (`email` stays empty) and tags `backend: "convex"`.
+ */
+export function isLegacyAppwriteProfile(profile: LocalProfile): boolean {
+  if (profile.backend === "convex") return false;
+  if (profile.backend === "appwrite") return true;
+  // Untagged pre-cutover chips almost always stored an email for Appwrite sign-in.
+  return Boolean(profile.email && profile.email.includes("@"));
+}
+
+/** Drop Appwrite-era Who's Playing tiles once (Convex cutover). Idempotent. */
+export function pruneLegacyAppwriteProfiles(): LocalProfile[] {
+  try {
+    if (localStorage.getItem(MIGRATION_FLAG) === "1") {
+      return listLocalProfiles();
+    }
+  } catch {
+    // continue — still prune this boot
+  }
+  const kept = readAll().filter((p) => !isLegacyAppwriteProfile(p));
+  writeAll(kept);
+  try {
+    localStorage.setItem(MIGRATION_FLAG, "1");
+  } catch {
+    // ignore
+  }
+  return kept.sort((a, b) =>
+    (b.lastUsedAt || "").localeCompare(a.lastUsedAt || ""),
+  );
+}
+
 export function listLocalProfiles(): LocalProfile[] {
   return readAll().sort((a, b) =>
     (b.lastUsedAt || "").localeCompare(a.lastUsedAt || ""),
@@ -51,6 +91,7 @@ export function saveLocalProfile(
 ): LocalProfile[] {
   const next: LocalProfile = {
     ...profile,
+    backend: profile.backend ?? "convex",
     lastUsedAt: new Date().toISOString(),
   };
   const rest = readAll().filter((p) => p.userId !== next.userId);
