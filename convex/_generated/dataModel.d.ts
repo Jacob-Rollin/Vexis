@@ -1,64 +1,60 @@
 /* eslint-disable */
 /**
- * PLACEHOLDER — run `npx convex dev` to regenerate from schema.ts.
+ * Generated data model types.
+ *
+ * THIS CODE IS AUTOMATICALLY GENERATED.
+ *
+ * To regenerate, run `npx convex dev`.
  * @module
  */
+
+import type {
+  DataModelFromSchemaDefinition,
+  DocumentByName,
+  TableNamesInDataModel,
+  SystemTableNames,
+} from "convex/server";
 import type { GenericId } from "convex/values";
+import schema from "../schema.js";
 
-export type TableNames = "users" | "profiles";
-export type Id<TableName extends TableNames | string> = GenericId<TableName>;
+/**
+ * The names of all of your Convex tables.
+ */
+export type TableNames = TableNamesInDataModel<DataModel>;
 
-export type UsersDoc = {
-  _id: Id<"users">;
-  _creationTime: number;
-};
+/**
+ * The type of a document stored in Convex.
+ *
+ * @typeParam TableName - A string literal type of the table name (like "users").
+ */
+export type Doc<TableName extends TableNames> = DocumentByName<
+  DataModel,
+  TableName
+>;
 
-export type ProfilesDoc = {
-  _id: Id<"profiles">;
-  _creationTime: number;
-  userId: Id<"users">;
-  username: string;
-  display_name: string | null;
-  avatar_url: string | null;
-  bio: string | null;
-  status: "online" | "in_game" | "offline";
-  current_game_title: string | null;
-  current_console: string | null;
-  ra_username: string | null;
-  ra_api_key?: string | null;
-  is_pro: boolean;
-  vx_score: number;
-  sync_level: number;
-  pinned_medals: string[];
-  banner_theme: string;
-  favorite_system: string | null;
-  is_founder: boolean;
-  avatar_frame: string | null;
-  play_streak_days: number;
-  last_active_date: string | null;
-  signature_game_title: string | null;
-  signature_game_cover: string | null;
-};
+/**
+ * An identifier for a document in Convex.
+ *
+ * Convex documents are uniquely identified by their `Id`, which is accessible
+ * on the `_id` field. To learn more, see [Document IDs](https://docs.convex.dev/using/document-ids).
+ *
+ * Documents can be loaded using `db.get(tableName, id)` in query and mutation functions.
+ *
+ * IDs are just strings at runtime, but this type can be used to distinguish them from other
+ * strings when type checking.
+ *
+ * @typeParam TableName - A string literal type of the table name (like "users").
+ */
+export type Id<TableName extends TableNames | SystemTableNames> =
+  GenericId<TableName>;
 
-export type Doc<TableName extends TableNames> = TableName extends "users"
-  ? UsersDoc
-  : TableName extends "profiles"
-    ? ProfilesDoc
-    : never;
-
-export type DataModel = {
-  users: {
-    document: UsersDoc;
-    fieldPaths: string;
-    indexes: Record<string, any>;
-    searchIndexes: Record<string, any>;
-    vectorIndexes: Record<string, any>;
-  };
-  profiles: {
-    document: ProfilesDoc;
-    fieldPaths: string;
-    indexes: Record<string, any>;
-    searchIndexes: Record<string, any>;
-    vectorIndexes: Record<string, any>;
-  };
-};
+/**
+ * A type describing your Convex data model.
+ *
+ * This type includes information about what tables you have, the type of
+ * documents stored in those tables, and the indexes defined on them.
+ *
+ * This type is used to parameterize methods like `queryGeneric` and
+ * `mutationGeneric` to make them type-safe.
+ */
+export type DataModel = DataModelFromSchemaDefinition<typeof schema>;

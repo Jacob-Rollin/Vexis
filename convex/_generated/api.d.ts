@@ -1,46 +1,57 @@
 /* eslint-disable */
 /**
- * PLACEHOLDER — run `npx convex dev` to regenerate.
+ * Generated `api` utility.
+ *
+ * THIS CODE IS AUTOMATICALLY GENERATED.
+ *
+ * To regenerate, run `npx convex dev`.
  * @module
  */
-import type { FunctionReference } from "convex/server";
 
-export declare const api: {
-  auth: {
-    signOut: FunctionReference<"mutation", "public", any, any>;
-    refreshSession: FunctionReference<"mutation", "public", any, any>;
-    isAuthenticated: FunctionReference<"query", "public", any, any>;
-    signUpWithUsernamePassword: FunctionReference<"mutation", "public", any, any>;
-    signInWithUsernamePassword: FunctionReference<"mutation", "public", any, any>;
-    changePassword: FunctionReference<"mutation", "public", any, any>;
-  };
-  profiles: {
-    getMyProfile: FunctionReference<"query", "public", any, any>;
-    getByUsername: FunctionReference<"query", "public", any, any>;
-    bootstrapProfile: FunctionReference<"mutation", "public", any, any>;
-    setStatus: FunctionReference<"mutation", "public", any, any>;
-    loggedInUsername: FunctionReference<"query", "public", any, any>;
-  };
-  users: Record<string, never>;
-};
+import type * as auth from "../auth.js";
+import type * as profiles from "../profiles.js";
+import type * as users from "../users.js";
 
-export declare const internal: {
-  users: {
-    createUser: FunctionReference<"mutation", "internal", any, any>;
-    getUsernameForUser: FunctionReference<"query", "internal", any, any>;
-    ensureProfile: FunctionReference<"mutation", "internal", any, any>;
-    onSignIn: FunctionReference<"mutation", "internal", any, any>;
-  };
-};
+import type {
+  ApiFromModules,
+  FilterApi,
+  FunctionReference,
+} from "convex/server";
+
+declare const fullApi: ApiFromModules<{
+  auth: typeof auth;
+  profiles: typeof profiles;
+  users: typeof users;
+}>;
+
+/**
+ * A utility for referencing Convex functions in your app's public API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = api.myModule.myFunction;
+ * ```
+ */
+export declare const api: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "public">
+>;
+
+/**
+ * A utility for referencing Convex functions in your app's internal API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = internal.myModule.myFunction;
+ * ```
+ */
+export declare const internal: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "internal">
+>;
 
 export declare const components: {
-  auth: any;
-  authPassword: any;
-  authUsername: {
-    public: {
-      getUsername: FunctionReference<"query", "internal", any, any>;
-      getUserIdByUsername: FunctionReference<"query", "internal", any, any>;
-      setUsername: FunctionReference<"mutation", "internal", any, any>;
-    };
-  };
+  auth: import("@convex-dev/auth/_generated/component.js").ComponentApi<"auth">;
+  authPassword: import("@convex-dev/auth/components/password/_generated/component.js").ComponentApi<"authPassword">;
+  authUsername: import("@convex-dev/auth/components/username/_generated/component.js").ComponentApi<"authUsername">;
 };

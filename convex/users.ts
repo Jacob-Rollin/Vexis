@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import {
   internalMutation,
   internalQuery,
@@ -43,7 +44,7 @@ export const ensureProfile = internalMutation({
     avatarUrl: v.optional(v.union(v.string(), v.null())),
   },
   returns: v.id("profiles"),
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<Id<"profiles">> => {
     const existing = await ctx.db
       .query("profiles")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
@@ -52,9 +53,10 @@ export const ensureProfile = internalMutation({
       return existing._id;
     }
 
-    const username = await ctx.runQuery(internal.users.getUsernameForUser, {
-      userId: args.userId,
-    });
+    const username: string | null = await ctx.runQuery(
+      internal.users.getUsernameForUser,
+      { userId: args.userId },
+    );
     if (!username) {
       throw new Error("Username missing for new Convex user");
     }

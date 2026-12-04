@@ -11,29 +11,30 @@ Project-store plan: cutover doc in the Vexis Project Context (`docs/appwrite-cut
 - Web login/signup UI path for Convex (username, not email)
 - Placeholder `convex/_generated/` until Jacob runs `npx convex dev`
 
-## Jacob setup
+## Live deployment
 
+- **URL:** `https://uncommon-fly-691.convex.cloud/` (Jacob, 2026-12-03 America/Chicago)
+- **Env examples** already point web/desktop at this URL + `DATA_BACKEND=convex`
+
+### Deploy functions (required once)
+
+Cloud agents cannot interactively `convex login`. Pick **one**:
+
+**A — Deploy key (preferred for agents/CI)**  
+1. Convex Dashboard → project → **Settings → Deploy Keys** → create production deploy key.  
+2. Put it in local `.env.local` as `CONVEX_DEPLOY_KEY=…` (gitignored) **or** add as a Cursor/CI secret.  
+3. From repo root on this branch: `pnpm exec convex deploy -y`
+
+**B — Laptop**  
 ```bash
 pnpm install
 npx convex login
-npx convex dev   # create project "vexis", US region
+npx convex dev   # links directory + pushes schema/Auth/functions; commit updated convex/_generated/
 ```
 
-Env (local only):
+Until functions are pushed, signup/signin will fail against an empty deployment.
 
-```bash
-# web
-NEXT_PUBLIC_CONVEX_URL=https://….convex.cloud
-NEXT_PUBLIC_DATA_BACKEND=convex
-
-# desktop
-VITE_CONVEX_URL=https://….convex.cloud
-VITE_DATA_BACKEND=convex
-```
-
-Commit the real `convex/_generated/` output from `convex dev`.
-
-Re-create dogfood accounts (passwords do not transfer from Appwrite).
+Re-create dogfood accounts after deploy succeeds (passwords do not transfer from Appwrite).
 
 ## Later phases
 
