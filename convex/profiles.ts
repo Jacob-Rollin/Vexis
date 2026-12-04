@@ -60,6 +60,8 @@ const publicProfileValidator = v.object({
   last_active_date: v.union(v.string(), v.null()),
   signature_game_title: v.union(v.string(), v.null()),
   signature_game_cover: v.union(v.string(), v.null()),
+  /** ISO join date from profile `_creationTime` (Member since). */
+  created_at: v.string(),
   /** ISO from last_seen_ms for resolvePresence stale checks. */
   updated_at: v.optional(v.union(v.string(), v.null())),
 });
@@ -90,6 +92,7 @@ function mapPublicProfile(doc: Doc<"profiles">, opts?: { includeAdmin?: boolean 
     last_active_date: doc.last_active_date,
     signature_game_title: doc.signature_game_title,
     signature_game_cover: doc.signature_game_cover,
+    created_at: new Date(doc._creationTime).toISOString(),
     updated_at: new Date(lastSeen).toISOString(),
   };
 }

@@ -117,7 +117,9 @@ import FriendProfileScreen from "./screens/FriendProfileScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import SetupWizard from "./screens/SetupWizard";
 import { useIdlePresence } from "./hooks/useIdlePresence";
+import { useConvexPresenceHeartbeat } from "./hooks/useConvexPresenceHeartbeat";
 import { useNotifications } from "./hooks/useNotifications";
+import { isConvexConfigured } from "@retro-gaming/shared";
 
 type LocalGame = {
   id: string;
@@ -339,6 +341,13 @@ export default function ConsoleShell({
     enabled: !emulatorRunning,
     session,
     onSessionChange,
+  });
+
+  // Convex Online/Away/Offline — throttled; idle/minimize → Away (not Offline).
+  useConvexPresenceHeartbeat({
+    enabled: isConvexConfigured() && Boolean(session.user.$id),
+    userId: session.user.$id,
+    forceBeat: emulatorRunning,
   });
 
   const notifications = useNotifications({

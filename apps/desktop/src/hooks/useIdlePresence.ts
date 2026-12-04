@@ -33,6 +33,9 @@ type Options = {
 /**
  * Auto Away after 5 minutes idle; auto Online on input when Away was idle-set.
  * Manual Away is never auto-swapped.
+ *
+ * Convex path: local preference only (heartbeat pauses separately so friends
+ * see Away via last_seen). Appwrite path: also patches remote status online.
  */
 export function useIdlePresence({
   userId,
@@ -68,9 +71,8 @@ export function useIdlePresence({
       awaySource: "idle" | null,
     ) => {
       if (busyRef.current) return;
-      const clients = getAppwrite();
       const profile = sessionRef.current.profile;
-      if (!clients || !profile) return;
+      if (!profile) return;
 
       const current = getPresencePreference(userId, remoteRef.current);
       if (choice === "away" && current === "away") return;
@@ -89,17 +91,26 @@ export function useIdlePresence({
         choice === "away" ? { awaySource: "idle" } : { awaySource: null },
       );
       try {
-        // Away stays `online` on Appwrite until schema gains `away`.
-        const updated = await updateProfileStatus(
-          clients,
-          profile.id,
-          "online",
-          { current: profile },
-        );
-        onChangeRef.current({
-          user: sessionRef.current.user,
-          profile: updated,
-        });
+        const clients = getAppwrite();
+        if (clients) {
+          // Away stays `online` remotely until schema gains `away`.
+          const updated = await updateProfileStatus(
+            clients,
+            profile.id,
+            "online",
+            { current: profile },
+          );
+          onChangeRef.current({
+            user: sessionRef.current.user,
+            profile: updated,
+          });
+        } else {
+          // Convex: preference only — heartbeat pause ages last_seen → Away.
+          onChangeRef.current({
+            user: sessionRef.current.user,
+            profile: sessionRef.current.profile,
+          });
+        }
       } catch {
         // Presence is best-effort.
       } finally {

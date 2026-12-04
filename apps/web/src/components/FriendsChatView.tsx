@@ -37,11 +37,12 @@ import { getAppwrite } from "../lib/appwrite";
 import { markWebInboxSeen } from "../lib/webInboxSeen";
 import SiteChrome from "./SiteChrome";
 
-const STATUS_LABEL: Record<ProfileStatus, string> = {
+const STATUS_LABEL = {
   online: "Online",
+  away: "Away",
   in_game: "In Game",
   offline: "Offline",
-};
+} as const;
 
 const FIVE_MIN_MS = 5 * 60 * 1000;
 

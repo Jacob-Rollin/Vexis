@@ -24,11 +24,12 @@ import { api } from "../../../../convex/_generated/api";
 import { useConvexFriends } from "../hooks/useConvexFriends";
 import SiteChrome from "./SiteChrome";
 
-const STATUS_LABEL: Record<ProfileStatus, string> = {
+const STATUS_LABEL = {
   online: "Online",
+  away: "Away",
   in_game: "In Game",
   offline: "Offline",
-};
+} as const;
 
 function formatChatError(err: unknown): string {
   try {
