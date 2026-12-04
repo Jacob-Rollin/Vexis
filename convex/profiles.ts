@@ -4,6 +4,31 @@ import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 
+/** Owner-only RA credentials (never returned from public profile queries). */
+export const getMyRaCredentials = query({
+  args: {},
+  returns: v.union(
+    v.object({
+      ra_username: v.union(v.string(), v.null()),
+      ra_api_key: v.union(v.string(), v.null()),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return null;
+    const doc = await ctx.db
+      .query("profiles")
+      .withIndex("by_userId", (q) => q.eq("userId", userId as Id<"users">))
+      .unique();
+    if (!doc) return null;
+    return {
+      ra_username: doc.ra_username,
+      ra_api_key: doc.ra_api_key ?? null,
+    };
+  },
+});
+
 const profileStatus = v.union(
   v.literal("online"),
   v.literal("in_game"),
@@ -33,9 +58,12 @@ const publicProfileValidator = v.object({
   last_active_date: v.union(v.string(), v.null()),
   signature_game_title: v.union(v.string(), v.null()),
   signature_game_cover: v.union(v.string(), v.null()),
+  /** ISO from last_seen_ms for resolvePresence stale checks. */
+  updated_at: v.optional(v.union(v.string(), v.null())),
 });
 
 function mapPublicProfile(doc: Doc<"profiles">) {
+  const lastSeen = doc.last_seen_ms ?? doc._creationTime;
   return {
     id: doc._id,
     user_id: doc.userId,
@@ -59,6 +87,7 @@ function mapPublicProfile(doc: Doc<"profiles">) {
     last_active_date: doc.last_active_date,
     signature_game_title: doc.signature_game_title,
     signature_game_cover: doc.signature_game_cover,
+    updated_at: new Date(lastSeen).toISOString(),
   };
 }
 
@@ -87,6 +116,31 @@ export const getByUsername = query({
       .withIndex("by_username", (q) => q.eq("username", username.trim()))
       .unique();
     return doc ? mapPublicProfile(doc) : null;
+  },
+});
+
+/**
+ * Navbar player search — prefix on `by_username` (no full table scan).
+ * Keeps Free-tier reads tiny for companion chrome.
+ */
+export const searchByPrefix = query({
+  args: {
+    q: v.string(),
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(publicProfileValidator),
+  handler: async (ctx, { q, limit }) => {
+    const prefix = q.trim();
+    if (prefix.length < 2) return [];
+    const take = Math.min(Math.max(limit ?? 8, 1), 20);
+    const upper = `${prefix}\uffff`;
+    const rows = await ctx.db
+      .query("profiles")
+      .withIndex("by_username", (idx) =>
+        idx.gte("username", prefix).lt("username", upper),
+      )
+      .take(take);
+    return rows.map(mapPublicProfile);
   },
 });
 
@@ -183,7 +237,7 @@ export const updateMine = mutation({
   },
 });
 
-/** Presence write — Phase 2 will subscribe peers; Phase 1 keeps own status fresh. */
+/** Presence write — also bumps last_seen_ms. */
 export const setStatus = mutation({
   args: {
     status: profileStatus,
@@ -208,11 +262,13 @@ export const setStatus = mutation({
       args.currentConsole !== undefined
         ? args.currentConsole
         : doc.current_console;
+    const now = Date.now();
 
     if (
       doc.status === args.status &&
       doc.current_game_title === nextTitle &&
-      doc.current_console === nextConsole
+      doc.current_console === nextConsole &&
+      (doc.last_seen_ms ?? 0) > now - 30_000
     ) {
       return null;
     }
@@ -221,8 +277,68 @@ export const setStatus = mutation({
       status: args.status,
       current_game_title: nextTitle,
       current_console: nextConsole,
+      last_seen_ms: now,
     });
     return null;
+  },
+});
+
+/**
+ * Throttled heartbeat (client ≥60s). Refreshes last_seen_ms only —
+ * no status flip. Skips write if last_seen within 45s.
+ */
+export const heartbeat = mutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return null;
+    const doc = await ctx.db
+      .query("profiles")
+      .withIndex("by_userId", (q) => q.eq("userId", userId as Id<"users">))
+      .unique();
+    if (!doc) return null;
+    const now = Date.now();
+    if ((doc.last_seen_ms ?? 0) > now - 45_000) return null;
+    await ctx.db.patch(doc._id, { last_seen_ms: now });
+    return null;
+  },
+});
+
+/**
+ * Link RetroAchievements username (+ optional API key). Caller should run
+ * `raSync.syncHardcoreOnLink` after this so prior hardcore unlocks → VX.
+ */
+export const linkRa = mutation({
+  args: {
+    raUsername: v.string(),
+    raApiKey: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: publicProfileValidator,
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    const doc = await ctx.db
+      .query("profiles")
+      .withIndex("by_userId", (q) => q.eq("userId", userId as Id<"users">))
+      .unique();
+    if (!doc) throw new Error("Profile missing");
+
+    const raUsername = args.raUsername.trim().slice(0, 64);
+    if (!raUsername) throw new Error("Enter a RetroAchievements username");
+
+    const patch: Partial<Doc<"profiles">> = {
+      ra_username: raUsername,
+    };
+    if (args.raApiKey !== undefined) {
+      const key = args.raApiKey?.trim() || null;
+      patch.ra_api_key = key ? key.slice(0, 64) : null;
+    }
+
+    await ctx.db.patch(doc._id, patch);
+    const fresh = await ctx.db.get(doc._id);
+    if (!fresh) throw new Error("Profile missing");
+    return mapPublicProfile(fresh);
   },
 });
 

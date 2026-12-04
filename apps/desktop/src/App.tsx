@@ -3,16 +3,19 @@ import {
   ensureProgressLoaded,
   getSession,
   installUiAudioUnlock,
+  isConvexConfigured,
   setUiSfxMuted,
   setUiVolume,
   VexisLogo,
   type AuthSession,
 } from "@retro-gaming/shared";
 import AuthScreen from "./AuthScreen";
+import ConvexAuthScreen from "./ConvexAuthScreen";
 import ConsoleShell from "./ConsoleShell";
 import UpdatePrompt from "./UpdatePrompt";
 import ProfilePickerScreen from "./screens/ProfilePickerScreen";
 import BootSplash from "./components/BootSplash";
+import ConvexSessionBootstrap from "./ConvexSessionBootstrap";
 import { getAppwrite } from "./lib/appwrite";
 import { VEXIS_BRAND_BASE } from "./lib/assets";
 import { getSavedAvatarId, syncLocalPoolFromAvatarUrl } from "./lib/avatars";
@@ -98,6 +101,13 @@ export default function App() {
       setUiSfxMuted(Boolean(s?.muteBootSound));
       if (typeof s?.uiVolume === "number") setUiVolume(s.uiVolume);
     });
+    // Convex session restore runs in ConvexSessionBootstrap (Auth cookie / local).
+    if (isConvexConfigured()) {
+      if (!cancelled) setLoad("ready");
+      return () => {
+        cancelled = true;
+      };
+    }
     (async () => {
       const clients = getAppwrite();
       if (!clients) {
@@ -204,8 +214,18 @@ export default function App() {
     );
   }
 
+  const convexOn = isConvexConfigured();
+
   return (
     <main className="console-shell flex h-full flex-col">
+      {convexOn ? (
+        <ConvexSessionBootstrap
+          onReady={(s) => {
+            setSession(s);
+            if (s) rememberFromSession(s);
+          }}
+        />
+      ) : null}
       {load === "loading" ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 bg-[#09090b]">
           <VexisLogo
@@ -226,13 +246,22 @@ export default function App() {
           onSwitchProfile={handleSwitchProfile}
         />
       ) : authView ? (
-        <AuthScreen
-          key={`${authView.mode}-${authView.email || ""}`}
-          initialMode={authView.mode}
-          initialEmail={authView.email || ""}
-          onAuthed={enterConsole}
-          onBack={() => setAuthView(null)}
-        />
+        convexOn ? (
+          <ConvexAuthScreen
+            key={authView.mode}
+            initialMode={authView.mode}
+            onAuthed={enterConsole}
+            onBack={() => setAuthView(null)}
+          />
+        ) : (
+          <AuthScreen
+            key={`${authView.mode}-${authView.email || ""}`}
+            initialMode={authView.mode}
+            initialEmail={authView.email || ""}
+            onAuthed={enterConsole}
+            onBack={() => setAuthView(null)}
+          />
+        )
       ) : (
         <ProfilePickerScreen
           session={session}

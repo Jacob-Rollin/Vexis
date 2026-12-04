@@ -1122,6 +1122,249 @@ async function handleRaProgress(
   });
 }
 
+type RaHardcoreBatchItem = {
+  id: number;
+  title: string;
+  description: string;
+  points: number;
+  badgeUrl: string | null;
+  gameId: string | null;
+  hardcore: true;
+};
+
+/**
+ * GET /api/ra-hardcore-batch?u=<raUsername>
+ * Platform RA secrets → every hardcore unlock we can discover for that user
+ * (earned-between + completed-games progress walk). Used by Convex on RA link.
+ */
+async function handleRaHardcoreBatch(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "Method not allowed" }, 405, origin);
+  }
+
+  const url = new URL(request.url);
+  const username = (
+    url.searchParams.get("u") ||
+    url.searchParams.get("username") ||
+    ""
+  )
+    .trim()
+    .slice(0, 64);
+
+  if (!username) {
+    return jsonResponse({ error: "Provide u (RA username)" }, 400, origin);
+  }
+
+  const z = env.RA_USERNAME?.trim();
+  const y = env.RA_API_KEY?.trim();
+  if (!z || !y) {
+    return jsonResponse(
+      { username, items: [], error: "RA secrets not configured", truncated: false },
+      200,
+      origin,
+      { "Cache-Control": "no-store" },
+    );
+  }
+
+  const auth =
+    `z=${encodeURIComponent(z)}&y=${encodeURIComponent(y)}` +
+    `&u=${encodeURIComponent(username)}`;
+  const byId = new Map<number, RaHardcoreBatchItem>();
+  let truncated = false;
+
+  const pushBadge = (opts: {
+    id: number;
+    title?: string;
+    description?: string;
+    points?: number;
+    badgeName?: string;
+    gameId?: number | string | null;
+  }) => {
+    const id = Math.floor(Number(opts.id));
+    if (!Number.isFinite(id) || id <= 0) return;
+    byId.set(id, {
+      id,
+      title: String(opts.title || `Achievement ${id}`).slice(0, 128),
+      description: String(opts.description || "").slice(0, 512),
+      points: Number(opts.points ?? 0) || 0,
+      badgeUrl: raBadgeAbsolute(opts.badgeName, false),
+      gameId: opts.gameId != null ? String(opts.gameId) : null,
+      hardcore: true,
+    });
+  };
+
+  // 1) Full date-range earned list (hardcore only).
+  try {
+    const from = 946684800;
+    const to = Math.floor(Date.now() / 1000) + 86400;
+    const betweenUrl =
+      `https://retroachievements.org/API/API_GetAchievementsEarnedBetween.php?${auth}` +
+      `&f=${from}&t=${to}`;
+    const res = await fetch(betweenUrl, {
+      headers: { "User-Agent": UA, Accept: "application/json" },
+    });
+    if (res.ok) {
+      const raw = (await res.json()) as Array<{
+        AchievementID?: number;
+        HardcoreMode?: number | string | boolean;
+        Title?: string;
+        Description?: string;
+        Points?: number;
+        BadgeName?: string;
+        GameID?: number;
+      }>;
+      if (Array.isArray(raw)) {
+        for (const row of raw) {
+          const hc = row.HardcoreMode;
+          const hardcore =
+            hc === true ||
+            hc === 1 ||
+            hc === "1" ||
+            String(hc).toLowerCase() === "true";
+          if (!hardcore) continue;
+          pushBadge({
+            id: Number(row.AchievementID),
+            title: row.Title,
+            description: row.Description,
+            points: row.Points,
+            badgeName: row.BadgeName,
+            gameId: row.GameID,
+          });
+        }
+      }
+    }
+  } catch {
+    /* continue */
+  }
+
+  // 2) Completed games → per-game progress (fills gaps / older API shapes).
+  try {
+    const completedUrl =
+      `https://retroachievements.org/API/API_GetUserCompletedGames.php?${auth}`;
+    const res = await fetch(completedUrl, {
+      headers: { "User-Agent": UA, Accept: "application/json" },
+    });
+    if (res.ok) {
+      const games = (await res.json()) as Array<{
+        GameID?: number;
+        NumAwardedHardcore?: number | string;
+      }>;
+      const targets = Array.isArray(games)
+        ? games
+            .map((g) => ({
+              id: Math.floor(Number(g.GameID)),
+              hc: Number(g.NumAwardedHardcore ?? 0) || 0,
+            }))
+            .filter((g) => g.id > 0 && g.hc > 0)
+        : [];
+      // Cap to stay under Workers CPU — Convex action + user RA key walks the rest.
+      const MAX_GAMES = 40;
+      if (targets.length > MAX_GAMES) truncated = true;
+      for (const game of targets.slice(0, MAX_GAMES)) {
+        try {
+          const progressUrl =
+            `https://retroachievements.org/API/API_GetGameInfoAndUserProgress.php?${auth}` +
+            `&g=${game.id}`;
+          const pr = await fetch(progressUrl, {
+            headers: { "User-Agent": UA, Accept: "application/json" },
+          });
+          if (!pr.ok) continue;
+          const raw = (await pr.json()) as {
+            Achievements?: Record<
+              string,
+              {
+                ID?: number;
+                Title?: string;
+                Description?: string;
+                Points?: number;
+                BadgeName?: string;
+                DateEarnedHardcore?: string;
+              }
+            >;
+          };
+          const map = raw.Achievements;
+          if (!map || Array.isArray(map)) continue;
+          for (const entry of Object.values(map)) {
+            if (!entry?.DateEarnedHardcore) continue;
+            pushBadge({
+              id: Number(entry.ID),
+              title: entry.Title,
+              description: entry.Description,
+              points: entry.Points,
+              badgeName: entry.BadgeName,
+              gameId: game.id,
+            });
+          }
+        } catch {
+          /* next game */
+        }
+      }
+    }
+  } catch {
+    /* continue */
+  }
+
+  // 3) Recent safety net.
+  try {
+    const recentUrl =
+      `https://retroachievements.org/API/API_GetUserRecentAchievements.php?${auth}&c=500`;
+    const res = await fetch(recentUrl, {
+      headers: { "User-Agent": UA, Accept: "application/json" },
+    });
+    if (res.ok) {
+      const raw = (await res.json()) as Array<{
+        AchievementID?: number;
+        HardcoreMode?: number | string | boolean;
+        Title?: string;
+        Description?: string;
+        Points?: number;
+        BadgeName?: string;
+        GameID?: number;
+      }>;
+      if (Array.isArray(raw)) {
+        for (const row of raw) {
+          const hc = row.HardcoreMode;
+          const hardcore =
+            hc === true ||
+            hc === 1 ||
+            hc === "1" ||
+            String(hc).toLowerCase() === "true";
+          if (!hardcore) continue;
+          pushBadge({
+            id: Number(row.AchievementID),
+            title: row.Title,
+            description: row.Description,
+            points: row.Points,
+            badgeName: row.BadgeName,
+            gameId: row.GameID,
+          });
+        }
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+
+  return jsonResponse(
+    {
+      username,
+      items: [...byId.values()],
+      truncated,
+      enriched: true,
+    },
+    200,
+    origin,
+    { "Cache-Control": "no-store" },
+  );
+}
+
 async function handleLeaderboardGet(
   request: Request,
   env: Env,
@@ -1385,6 +1628,10 @@ export default {
 
     if (apiPath === "/api/ra-progress") {
       return handleRaProgress(request, env);
+    }
+
+    if (apiPath === "/api/ra-hardcore-batch") {
+      return handleRaHardcoreBatch(request, env);
     }
 
     if (apiPath === "/api/leaderboard") {

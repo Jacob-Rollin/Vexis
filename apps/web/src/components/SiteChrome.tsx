@@ -27,6 +27,8 @@ import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AccountPill from "./AccountPill";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ConvexChromeAuth from "./ConvexChromeAuth";
+import ConvexMedalRuntime from "./ConvexMedalRuntime";
+import ConvexProfileSearch from "./ConvexProfileSearch";
 import ProfileSearch from "./ProfileSearch";
 import WebMedalRuntime from "./WebMedalRuntime";
 
@@ -209,7 +211,11 @@ export default function SiteChrome({
               </span>
             </Link>
             <div className="hidden min-w-0 max-w-md flex-1 sm:block">
-              <ProfileSearch tone="console" />
+              {convexOn ? (
+                <ConvexProfileSearch tone="console" />
+              ) : (
+                <ProfileSearch tone="console" />
+              )}
             </div>
           </div>
 
@@ -270,8 +276,12 @@ export default function SiteChrome({
 
       <div className="site-chrome-body flex-1">{children}</div>
 
-      {load === "ready" && session ? (
+      {/* Single backend: Convex XOR Appwrite — never both. */}
+      {load === "ready" && session && !convexOn ? (
         <WebMedalRuntime session={session} />
+      ) : null}
+      {load === "ready" && session && convexOn ? (
+        <ConvexMedalRuntime enabled />
       ) : null}
 
       <VexisFooter
@@ -310,11 +320,19 @@ export default function SiteChrome({
                 Close
               </button>
             </div>
-            <ProfileSearch
-              tone="console"
-              compact
-              onNavigate={() => setDrawerOpen(false)}
-            />
+            {convexOn ? (
+              <ConvexProfileSearch
+                tone="console"
+                compact
+                onNavigate={() => setDrawerOpen(false)}
+              />
+            ) : (
+              <ProfileSearch
+                tone="console"
+                compact
+                onNavigate={() => setDrawerOpen(false)}
+              />
+            )}
             <nav className="site-drawer-nav" aria-label="Mobile">
               {PRIMARY_LINKS.map((link) => (
                 <Link

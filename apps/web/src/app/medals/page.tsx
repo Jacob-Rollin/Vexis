@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
-import MedalsHubView from "../../components/MedalsHubView";
+import MedalsPageSwitch from "../../components/MedalsPageSwitch";
 
 export const metadata: Metadata = {
   title: "Medals & VX · Vexis",
   description:
-    "Browse Vexis Medal tiers, the full catalog, and the VX leaderboard — synced through Appwrite.",
+    "Browse Vexis Medal tiers, the full catalog, and unlocks — Convex-backed after cutover.",
   openGraph: {
     title: "Medals & VX · Vexis",
     description:
-      "Earn Medals, bank VX, climb Sync Level. Catalog + leaderboard on the companion.",
+      "Earn Medals, bank VX, climb Sync Level. Catalog + unlocks on the companion.",
     images: [{ url: "/brand/icon-512.png" }],
   },
 };
 
 export default function MedalsPage() {
-  return <MedalsHubView />;
+  return <MedalsPageSwitch />;
 }

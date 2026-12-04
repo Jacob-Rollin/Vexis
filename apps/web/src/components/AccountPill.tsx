@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   computeVxFromMedals,
   ensureProgressLoaded,
+  isConvexConfigured,
   listInboxMessages,
   resolveAvatarSrc,
   signOut,
@@ -16,6 +17,7 @@ import {
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
 import { markWebInboxSeen, readSeenInboxIds } from "../lib/webInboxSeen";
+import ConvexAccountUnread from "./ConvexAccountUnread";
 
 type Props = {
   session: AuthSession;
@@ -54,6 +56,8 @@ export default function AccountPill({
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
   const [unlockedIds, setUnlockedIds] = useState<Set<string> | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
+  const [convexUnread, setConvexUnread] = useState(0);
+  const convexOn = isConvexConfigured();
 
   const displayName =
     session.profile?.display_name ||
@@ -72,13 +76,16 @@ export default function AccountPill({
     : null;
   const storedVx = session.profile?.vx_score ?? 0;
   const liveVx = useMemo(() => {
+    if (convexOn) return null;
     if (!catalog.length || !unlockedIds) return null;
     return computeVxFromMedals(catalog, unlockedIds);
-  }, [catalog, unlockedIds]);
+  }, [catalog, unlockedIds, convexOn]);
   const vxScore = liveVx ?? storedVx;
   const showVx = showZeroVx || vxScore > 0;
+  const unreadCount = convexOn ? convexUnread : unreadMessages;
 
   useEffect(() => {
+    if (convexOn) return;
     const clients = getAppwrite();
     const userId = session.user.$id;
     if (!clients || !userId) return;
@@ -88,11 +95,11 @@ export default function AccountPill({
       if (snap.catalog.length) setCatalog(snap.catalog);
       setUnlockedIds(new Set(snap.unlockedIds));
     });
-  }, [session.user.$id]);
+  }, [session.user.$id, convexOn]);
 
-  // Lazy inbox unread — only when the menu opens (Free-tier read budget).
+  // Lazy Appwrite inbox unread — only when the menu opens (Free-tier read budget).
   useEffect(() => {
-    if (!menuOpen) return;
+    if (convexOn || !menuOpen) return;
     const clients = getAppwrite();
     const userId = session.user.$id;
     if (!clients || !userId) return;
@@ -113,7 +120,7 @@ export default function AccountPill({
     return () => {
       cancelled = true;
     };
-  }, [menuOpen, session.user.$id]);
+  }, [menuOpen, session.user.$id, convexOn]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -154,26 +161,34 @@ export default function AccountPill({
   }
 
   function onOpenMessages() {
-    const clients = getAppwrite();
-    const userId = session.user.$id;
-    if (clients && userId) {
-      void listInboxMessages(clients, userId, 25)
-        .then((inbox) => {
-          markWebInboxSeen(
-            userId,
-            inbox.filter((m) => !m.session_invite_id).map((m) => m.id),
-          );
-          setUnreadMessages(0);
-        })
-        .catch(() => {
-          /* ignore */
-        });
+    if (!convexOn) {
+      const clients = getAppwrite();
+      const userId = session.user.$id;
+      if (clients && userId) {
+        void listInboxMessages(clients, userId, 25)
+          .then((inbox) => {
+            markWebInboxSeen(
+              userId,
+              inbox.filter((m) => !m.session_invite_id).map((m) => m.id),
+            );
+            setUnreadMessages(0);
+          })
+          .catch(() => {
+            /* ignore */
+          });
+      }
     }
     setMenuOpen(false);
   }
 
   return (
     <div className="relative" ref={menuRef}>
+      {convexOn ? (
+        <ConvexAccountUnread
+          menuOpen={menuOpen}
+          onUnread={setConvexUnread}
+        />
+      ) : null}
       <button
         type="button"
         className={`profile-pill${tone === "console" ? " profile-pill--console" : ""}${
@@ -231,9 +246,9 @@ export default function AccountPill({
             onClick={onOpenMessages}
           >
             <span>Messages</span>
-            {unreadMessages > 0 ? (
-              <span className="profile-pill-menu-badge" aria-label={`${unreadMessages} unread`}>
-                {unreadMessages > 99 ? "99+" : unreadMessages}
+            {unreadCount > 0 ? (
+              <span className="profile-pill-menu-badge" aria-label={`${unreadCount} unread`}>
+                {unreadCount > 99 ? "99+" : unreadCount}
               </span>
             ) : null}
           </Link>
