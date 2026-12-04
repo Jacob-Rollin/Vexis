@@ -31,6 +31,7 @@ import {
   ROM_EXTENSIONS,
   scanRomFolder,
   setCoverFromFile,
+  type LibraryGameRef,
   type LocalGame,
 } from "./library";
 import {
@@ -1086,13 +1087,17 @@ function registerIpc() {
 
   ipcMain.handle(
     "library:launch",
-    async (_e, gameId: string, netplay?: LaunchNetplayOptions | null) => {
+    async (
+      _e,
+      gameRef: string | LibraryGameRef,
+      netplay?: LaunchNetplayOptions | null,
+    ) => {
       // RetroArch fullscreen often minimizes Vexis. Guide ownership would treat
       // that as Steam stealing Guide → open System (and wipe the game detail /
       // launch error). Suppress reclaim for the whole Play attempt + handoff.
       guideOwnership?.ignoreNextMinimize(180_000);
       try {
-        const result = await launchGame(gameId, netplay ?? null);
+        const result = await launchGame(gameRef, netplay ?? null);
         // Keep suppress briefly after return so stable-spawn focus settle is quiet.
         guideOwnership?.ignoreNextMinimize(result.ok ? 8_000 : 2_000);
         return result;
@@ -1118,22 +1123,28 @@ function registerIpc() {
     },
   );
 
-  ipcMain.handle("library:enrich-cover", (_e, gameId: string) =>
-    enrichCoverArt(gameId),
+  ipcMain.handle(
+    "library:enrich-cover",
+    (_e, gameRef: string | LibraryGameRef) => enrichCoverArt(gameRef),
   );
 
-  ipcMain.handle("library:enrich-media", (_e, gameId: string) =>
-    enrichGameMedia(gameId),
+  ipcMain.handle(
+    "library:enrich-media",
+    (_e, gameRef: string | LibraryGameRef) => enrichGameMedia(gameRef),
   );
 
-  ipcMain.handle("library:enrich-metadata", (_e, gameId: string) =>
-    enrichMetadata(gameId),
+  ipcMain.handle(
+    "library:enrich-metadata",
+    (_e, gameRef: string | LibraryGameRef) => enrichMetadata(gameRef),
   );
 
-  ipcMain.handle("library:queue-scrape", (_e, gameId: string) => {
-    enqueueGameScrape(String(gameId || ""));
-    return true;
-  });
+  ipcMain.handle(
+    "library:queue-scrape",
+    (_e, gameRef: string | LibraryGameRef) => {
+      enqueueGameScrape(gameRef);
+      return true;
+    },
+  );
 
   ipcMain.handle("library:pick-cover", async (_e, gameId: string) => {
     if (!mainWindow) return { cancelled: true as const };

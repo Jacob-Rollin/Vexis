@@ -89,6 +89,17 @@ export type LocalGame = {
   screenshotUrls: string[];
 };
 
+/** Play / scrape lookup when UI id drifts from disk (path + hash fallbacks). */
+export type LibraryGameRef = {
+  id?: string | null;
+  filePath?: string | null;
+  contentSha1?: string | null;
+  contentCrc32?: string | null;
+  contentMd5?: string | null;
+  consoleSystem?: string | null;
+  title?: string | null;
+};
+
 export type LaunchResult = {
   ok: boolean;
   mode: "emulator" | "associate" | "error";
@@ -505,26 +516,31 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("library:patch-meta", gameId, patch) as Promise<
         LocalGame | null
       >,
-    launch: (gameId: string, netplay?: LaunchNetplayOptions | null) =>
+    launch: (
+      gameRef: string | LibraryGameRef,
+      netplay?: LaunchNetplayOptions | null,
+    ) =>
       ipcRenderer.invoke(
         "library:launch",
-        gameId,
+        gameRef,
         netplay ?? null,
       ) as Promise<LaunchResult>,
     joinNetplay: (input: JoinNetplaySessionInput) =>
       ipcRenderer.invoke("library:join-netplay", input) as Promise<LaunchResult>,
-    enrichCover: (gameId: string) =>
-      ipcRenderer.invoke("library:enrich-cover", gameId) as Promise<LocalGame | null>,
-    enrichMedia: (gameId: string) =>
-      ipcRenderer.invoke("library:enrich-media", gameId) as Promise<
+    enrichCover: (gameRef: string | LibraryGameRef) =>
+      ipcRenderer.invoke("library:enrich-cover", gameRef) as Promise<
         LocalGame | null
       >,
-    enrichMetadata: (gameId: string) =>
-      ipcRenderer.invoke("library:enrich-metadata", gameId) as Promise<
+    enrichMedia: (gameRef: string | LibraryGameRef) =>
+      ipcRenderer.invoke("library:enrich-media", gameRef) as Promise<
         LocalGame | null
       >,
-    queueScrape: (gameId: string) =>
-      ipcRenderer.invoke("library:queue-scrape", gameId) as Promise<boolean>,
+    enrichMetadata: (gameRef: string | LibraryGameRef) =>
+      ipcRenderer.invoke("library:enrich-metadata", gameRef) as Promise<
+        LocalGame | null
+      >,
+    queueScrape: (gameRef: string | LibraryGameRef) =>
+      ipcRenderer.invoke("library:queue-scrape", gameRef) as Promise<boolean>,
     pickCover: (gameId: string) =>
       ipcRenderer.invoke("library:pick-cover", gameId) as Promise<
         | { cancelled: true }

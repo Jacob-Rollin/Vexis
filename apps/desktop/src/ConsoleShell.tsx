@@ -540,7 +540,25 @@ export default function ConsoleShell({
         });
         setSelected((cur) => {
           if (!cur) return cur;
-          return next.find((g) => g.id === cur.id) ?? cur;
+          const byId = next.find((g) => g.id === cur.id);
+          if (byId) return byId;
+          // Rematch / rescan may rotate path-hash ids — recover by filePath
+          // instead of keeping a stale id that breaks Play + scrape.
+          const want = (cur.filePath || "")
+            .replace(/\\/g, "/")
+            .replace(/\/+$/, "")
+            .toLowerCase();
+          if (want) {
+            const byPath = next.find(
+              (g) =>
+                (g.filePath || "")
+                  .replace(/\\/g, "/")
+                  .replace(/\/+$/, "")
+                  .toLowerCase() === want,
+            );
+            if (byPath) return byPath;
+          }
+          return null;
         });
       },
     );
@@ -588,7 +606,15 @@ export default function ConsoleShell({
           shotCount < 1;
         if (needsScrape) {
           try {
-            await window.retroConsole?.library?.queueScrape?.(game.id);
+            await window.retroConsole?.library?.queueScrape?.({
+              id: game.id,
+              filePath: game.filePath,
+              contentSha1: game.contentSha1,
+              contentCrc32: game.contentCrc32,
+              contentMd5: game.contentMd5,
+              consoleSystem: game.consoleSystem,
+              title: game.title,
+            });
           } catch {
             // ignore
           }
@@ -2415,7 +2441,15 @@ export default function ConsoleShell({
     const netplayPassword = wantHost ? generateNetplayPassword() : null;
     try {
       const result = await window.retroConsole?.library?.launch(
-        game.id,
+        {
+          id: game.id,
+          filePath: game.filePath,
+          contentSha1: game.contentSha1,
+          contentCrc32: game.contentCrc32,
+          contentMd5: game.contentMd5,
+          consoleSystem: game.consoleSystem,
+          title: game.title,
+        },
         wantHost
           ? {
               role: "host",

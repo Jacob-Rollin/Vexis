@@ -2,11 +2,15 @@ import { BrowserWindow } from "electron";
 import {
   enrichGameMedia,
   loadLibrary,
+  normalizeLibraryGameRef,
+  resolveLibraryGame,
+  type LibraryGameRef,
   type LocalGame,
 } from "./library";
 
 type QueueItem = {
   gameId: string;
+  ref: LibraryGameRef;
   attempts: number;
 };
 
@@ -44,8 +48,8 @@ async function pump(): Promise<void> {
   inflight = true;
   pending.delete(next.gameId);
   try {
-    const before = loadLibrary().find((g) => g.id === next.gameId) ?? null;
-    const updated = await enrichGameMedia(next.gameId);
+    const before = resolveLibraryGame(next.ref);
+    const updated = await enrichGameMedia(next.ref);
     if (updated) {
       const changed =
         !before ||
@@ -67,12 +71,12 @@ async function pump(): Promise<void> {
       if (changed) broadcastLibraryUpdate(updated);
     } else if (next.attempts + 1 < MAX_ATTEMPTS) {
       const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;
-      enqueue(next.gameId, next.attempts + 1, delay);
+      enqueue(next.ref, next.attempts + 1, delay);
     }
   } catch {
     if (next.attempts + 1 < MAX_ATTEMPTS) {
       const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;
-      enqueue(next.gameId, next.attempts + 1, delay);
+      enqueue(next.ref, next.attempts + 1, delay);
     }
   } finally {
     inflight = false;
@@ -85,18 +89,27 @@ async function pump(): Promise<void> {
  * No modals — renderer listens for `library:game-updated`.
  */
 export function enqueueGameScrape(
-  gameId: string,
+  gameRef: string | LibraryGameRef,
   attempts = 0,
   delayMs = BASE_DELAY_MS,
 ): void {
-  enqueue(gameId, attempts, delayMs);
+  enqueue(gameRef, attempts, delayMs);
 }
 
-function enqueue(gameId: string, attempts: number, delayMs: number): void {
-  if (!gameId) return;
-  if (pending.has(gameId) && attempts === 0) return;
-  if (attempts === 0) pending.add(gameId);
-  queue.push({ gameId, attempts });
+function enqueue(
+  gameRef: string | LibraryGameRef,
+  attempts: number,
+  delayMs: number,
+): void {
+  const ref = normalizeLibraryGameRef(gameRef);
+  const key =
+    (ref.id || "").trim() ||
+    (ref.filePath || "").trim() ||
+    (ref.contentSha1 || "").trim();
+  if (!key) return;
+  if (pending.has(key) && attempts === 0) return;
+  if (attempts === 0) pending.add(key);
+  queue.push({ gameId: key, ref, attempts });
   schedule(delayMs);
 }
 
@@ -127,11 +140,19 @@ export function enqueueMissingScrapes(limit = 64): void {
       (!g.developer && !g.publisher && !g.description) ||
       shotCount < 1;
     if (!needs) continue;
-    enqueueGameScrape(g.id);
+    enqueueGameScrape({
+      id: g.id,
+      filePath: g.filePath,
+      contentSha1: g.contentSha1,
+      contentCrc32: g.contentCrc32,
+      contentMd5: g.contentMd5,
+      consoleSystem: g.consoleSystem,
+      title: g.title,
+    });
     n += 1;
   }
 }
 
-export function enqueueMany(gameIds: string[]): void {
-  for (const id of gameIds) enqueueGameScrape(id);
+export function enqueueMany(gameRefs: Array<string | LibraryGameRef>): void {
+  for (const ref of gameRefs) enqueueGameScrape(ref);
 }
