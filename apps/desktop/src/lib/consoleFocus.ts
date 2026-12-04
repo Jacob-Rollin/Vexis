@@ -36,6 +36,9 @@ export function isConsoleFocusCandidate(el: HTMLElement): boolean {
     return false;
   }
   if ((el as HTMLButtonElement).disabled) return false;
+  // Cheap exits before getComputedStyle — Medals filter-hide + [hidden] are common.
+  if (el.hidden || el.classList.contains("is-filter-hidden")) return false;
+  if (el.getAttribute("aria-hidden") === "true") return false;
   const style = window.getComputedStyle(el);
   if (style.display === "none" || style.visibility === "hidden") return false;
   if (style.pointerEvents === "none") return false;

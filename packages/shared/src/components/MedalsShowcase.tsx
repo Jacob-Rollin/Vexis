@@ -1,14 +1,19 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
 import type { MedalCatalogEntry } from "../types";
 import { MEDAL_INDIGO, MEDAL_TIER_COLORS } from "../medals/catalog";
+import {
+  matchesMedalsFilter,
+  type MedalsFilter,
+} from "../medals/medalsFilter";
 import { MedalBadge } from "./MedalBadge";
 
-export type MedalsFilter =
-  | "all"
-  | "unlocked"
-  | "locked"
-  | "system"
-  | "games";
+export type { MedalsFilter } from "../medals/medalsFilter";
+export { matchesMedalsFilter } from "../medals/medalsFilter";
 
 export type MedalsShowcaseProps = {
   catalog: MedalCatalogEntry[];
@@ -76,6 +81,9 @@ export const MEDALS_FILTER_ORDER: readonly MedalsFilter[] = FILTERS.map(
 /**
  * Medals gallery — Unlocked / Locked / All / System OS / Games.
  * Secret medals show a placeholder title until unlocked.
+ *
+ * Cards stay mounted across filter tabs (CSS-hidden when out of view) so
+ * Locked → All does not remount every owned RA row and freeze the shell.
  */
 export function MedalsShowcase({
   catalog,
@@ -88,24 +96,35 @@ export function MedalsShowcase({
   unlockCountsByMedalId,
 }: MedalsShowcaseProps) {
   const [filter, setFilter] = useState<MedalsFilter>(initialFilter);
+  /** Filters visited this mount — union keeps already-painted cards alive. */
+  const [mountedFilters, setMountedFilters] = useState(
+    () => new Set<MedalsFilter>([initialFilter]),
+  );
 
-  const rows = useMemo(() => {
-    return catalog.filter((m) => {
-      const owned = unlockedIds.has(m.id);
-      switch (filter) {
-        case "unlocked":
-          return owned;
-        case "locked":
-          return !owned;
-        case "system":
-          return m.unlock_type === "system";
-        case "games":
-          return m.unlock_type === "game";
-        default:
-          return true;
-      }
+  useEffect(() => {
+    setMountedFilters((prev) => {
+      if (prev.has(filter)) return prev;
+      const next = new Set(prev);
+      next.add(filter);
+      return next;
     });
-  }, [catalog, filter, unlockedIds]);
+  }, [filter]);
+
+  const mountedRows = useMemo(() => {
+    return catalog.filter((m) =>
+      [...mountedFilters].some((f) =>
+        matchesMedalsFilter(m, f, unlockedIds),
+      ),
+    );
+  }, [catalog, mountedFilters, unlockedIds]);
+
+  const visibleCount = useMemo(() => {
+    let n = 0;
+    for (const m of mountedRows) {
+      if (matchesMedalsFilter(m, filter, unlockedIds)) n += 1;
+    }
+    return n;
+  }, [mountedRows, filter, unlockedIds]);
 
   const unlockedCount = catalog.filter((m) => unlockedIds.has(m.id)).length;
 
@@ -139,56 +158,58 @@ export function MedalsShowcase({
       </div>
 
       <ul className="medals-showcase-grid">
-        {rows.length === 0 ? (
+        {mountedRows.map((medal) => {
+          const owned = unlockedIds.has(medal.id);
+          const alsoOwned = Boolean(owned && alsoOwnedIds?.has(medal.id));
+          const secretLocked = medal.is_secret && !owned;
+          const color = MEDAL_TIER_COLORS[medal.tier];
+          const visible = matchesMedalsFilter(medal, filter, unlockedIds);
+          return (
+            <li
+              key={medal.id}
+              className={`medals-showcase-card${owned ? " is-unlocked" : " is-locked"}${medal.tier === "apex" ? " is-apex" : ""}${alsoOwned ? " is-also-owned" : ""}${visible ? "" : " is-filter-hidden"}`}
+              style={{ "--medal-tier": color } as CSSProperties}
+              data-console-focus={visible ? `medal-${medal.id}` : undefined}
+              hidden={!visible}
+              aria-hidden={!visible}
+            >
+              <MedalBadge
+                medalId={medal.id}
+                iconName={medal.icon_name}
+                tier={medal.tier}
+                size={28}
+                secretLocked={secretLocked}
+                className="medals-showcase-icon"
+                imageSrc={lookupArt(imageByMedalId, medal.id)}
+                fallbackImageSrc={lookupArt(coverByMedalId, medal.id)}
+              />
+              <div className="medals-showcase-meta">
+                <p className="medals-showcase-name">
+                  {secretLocked ? "Secret Medal" : medal.title}
+                </p>
+                <p className="medals-showcase-desc text-xs">
+                  {secretLocked
+                    ? "Keep exploring to reveal this Medal."
+                    : medal.description}
+                </p>
+                <p className="medals-showcase-vx">
+                  {medal.vx_value} VX • {medal.tier}
+                  {owned ? " • Unlocked" : ""}
+                  {(() => {
+                    const n = lookupCount(unlockCountsByMedalId, medal.id);
+                    return n != null ? ` • ${n} unlocked` : "";
+                  })()}
+                </p>
+                {alsoOwned ? (
+                  <p className="medals-showcase-also">You also own</p>
+                ) : null}
+              </div>
+            </li>
+          );
+        })}
+        {visibleCount === 0 ? (
           <li className="medals-showcase-empty">No Medals in this view.</li>
-        ) : (
-          rows.map((medal) => {
-            const owned = unlockedIds.has(medal.id);
-            const alsoOwned = Boolean(owned && alsoOwnedIds?.has(medal.id));
-            const secretLocked = medal.is_secret && !owned;
-            const color = MEDAL_TIER_COLORS[medal.tier];
-            return (
-              <li
-                key={medal.id}
-                className={`medals-showcase-card${owned ? " is-unlocked" : " is-locked"}${medal.tier === "apex" ? " is-apex" : ""}${alsoOwned ? " is-also-owned" : ""}`}
-                style={{ "--medal-tier": color } as CSSProperties}
-                data-console-focus={`medal-${medal.id}`}
-              >
-                <MedalBadge
-                  medalId={medal.id}
-                  iconName={medal.icon_name}
-                  tier={medal.tier}
-                  size={28}
-                  secretLocked={secretLocked}
-                  className="medals-showcase-icon"
-                  imageSrc={lookupArt(imageByMedalId, medal.id)}
-                  fallbackImageSrc={lookupArt(coverByMedalId, medal.id)}
-                />
-                <div className="medals-showcase-meta">
-                  <p className="medals-showcase-name">
-                    {secretLocked ? "Secret Medal" : medal.title}
-                  </p>
-                  <p className="medals-showcase-desc text-xs">
-                    {secretLocked
-                      ? "Keep exploring to reveal this Medal."
-                      : medal.description}
-                  </p>
-                  <p className="medals-showcase-vx">
-                    {medal.vx_value} VX • {medal.tier}
-                    {owned ? " • Unlocked" : ""}
-                    {(() => {
-                      const n = lookupCount(unlockCountsByMedalId, medal.id);
-                      return n != null ? ` • ${n} unlocked` : "";
-                    })()}
-                  </p>
-                  {alsoOwned ? (
-                    <p className="medals-showcase-also">You also own</p>
-                  ) : null}
-                </div>
-              </li>
-            );
-          })
-        )}
+        ) : null}
       </ul>
     </section>
   );

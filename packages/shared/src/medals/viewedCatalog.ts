@@ -48,12 +48,18 @@ export function buildViewedUserMedalCatalog(
   // strip-types cannot resolve extensionless hops, and .ts imports break tsc.
   for (const m of remote) {
     if (!m?.id) continue;
-    const isRa = /^ra-\d+$/.test(m.id);
-    const isSystem = m.unlock_type === "system" && !isRa;
-    const owned = unlockedIds.has(m.id);
+    const id = String(m.id);
+    // RA rows are never system — even if unlock_type was defaulted wrong in D1.
+    const isRa = /^ra-\d+$/i.test(id);
+    const isGame =
+      isRa ||
+      m.unlock_type === "game" ||
+      (typeof m.game_id === "string" && m.game_id.trim().length > 0);
+    const isSystem = !isGame && m.unlock_type === "system";
+    const owned = unlockedIds.has(id) || unlockedIds.has(m.id);
     // System OS always; game/RA only when this viewed user unlocked them.
     if (!isSystem && !owned) continue;
-    byId.set(m.id, m);
+    byId.set(m.id, isRa && m.unlock_type !== "game" ? { ...m, unlock_type: "game" } : m);
   }
 
   for (const t of trophies) {

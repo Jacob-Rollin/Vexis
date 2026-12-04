@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setUiSfxMuted } from "@retro-gaming/shared";
 
 type Props = {
@@ -19,6 +19,11 @@ type Props = {
   onRefreshGames?: () => void;
   onSwitchProfile: () => void;
   onQuitApp: () => void;
+  /**
+   * Shell pad preferred focus (bumps focusResetKey). Used so About actions
+   * snap off Back onto Download / Restart & install when status changes.
+   */
+  onPreferredFocus?: (focusId: string) => void;
 };
 
 type AboutStatus =
@@ -52,6 +57,7 @@ export default function SystemPowerMenu({
   onRefreshGames,
   onSwitchProfile,
   onQuitApp,
+  onPreferredFocus,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<"menu" | "about">("menu");
@@ -61,6 +67,7 @@ export default function SystemPowerMenu({
     kind: "idle",
     detail: "Check GitHub Releases for a newer build.",
   });
+  const prevAboutKindRef = useRef<AboutStatus["kind"]>(aboutStatus.kind);
   // Reset to the System list whenever the overlay opens/closes — never resume About.
   useEffect(() => {
     if (!open) {
@@ -69,6 +76,7 @@ export default function SystemPowerMenu({
         kind: "idle",
         detail: "Check GitHub Releases for a newer build.",
       });
+      prevAboutKindRef.current = "idle";
       return;
     }
     setView("menu");
@@ -79,6 +87,36 @@ export default function SystemPowerMenu({
     });
     return () => window.cancelAnimationFrame(id);
   }, [open]);
+
+  // Entering About: land on Check for updates (not Back).
+  useLayoutEffect(() => {
+    if (!open || view !== "about") return;
+    if (
+      aboutStatus.kind === "downloading" ||
+      aboutStatus.kind === "ready" ||
+      aboutStatus.kind === "available"
+    ) {
+      return;
+    }
+    onPreferredFocus?.("system-check-updates");
+  }, [open, view]); // eslint-disable-line react-hooks/exhaustive-deps -- enter-About only
+
+  // After download finishes (or update becomes available): snap off Back.
+  useLayoutEffect(() => {
+    if (!open || view !== "about") {
+      prevAboutKindRef.current = aboutStatus.kind;
+      return;
+    }
+    const prev = prevAboutKindRef.current;
+    prevAboutKindRef.current = aboutStatus.kind;
+    if (aboutStatus.kind === "ready" && prev !== "ready") {
+      onPreferredFocus?.("system-install-update");
+      return;
+    }
+    if (aboutStatus.kind === "available" && prev !== "available") {
+      onPreferredFocus?.("system-download-update");
+    }
+  }, [open, view, aboutStatus.kind, onPreferredFocus]);
 
   useEffect(() => {
     if (!open) return;

@@ -485,6 +485,7 @@ export type { VxProfileHeaderProps } from "./components/VxProfileHeader";
 export {
   MedalsShowcase,
   MEDALS_FILTER_ORDER,
+  matchesMedalsFilter,
 } from "./components/MedalsShowcase";
 export type {
   MedalsShowcaseProps,

@@ -785,18 +785,6 @@ export default function AccountScreen({
             >
               Edit Profile
             </button>
-            {!localProfile?.ra_username ? (
-              <button
-                type="button"
-                className="account-profile-action"
-                data-console-focus="account-link-ra"
-                onClick={() => setLinkRaOpen(true)}
-                disabled={busy || !localProfile}
-                title="Link RetroAchievements"
-              >
-                Link RA
-              </button>
-            ) : null}
             <button
               type="button"
               className="account-profile-action"
@@ -809,6 +797,20 @@ export default function AccountScreen({
             <button
               type="button"
               className="account-profile-action"
+              data-console-focus="account-link-ra"
+              onClick={() => setLinkRaOpen(true)}
+              disabled={busy || !localProfile}
+              title={
+                localProfile?.ra_username
+                  ? "Manage RetroAchievements"
+                  : "Link RetroAchievements"
+              }
+            >
+              RA Link
+            </button>
+            <button
+              type="button"
+              className="account-profile-action"
               data-console-focus="account-copy-id"
               onClick={() => void copyTag()}
               title="Copy Vexis ID"
@@ -816,53 +818,6 @@ export default function AccountScreen({
               Copy ID
             </button>
           </div>
-
-          {localProfile?.ra_username ? (
-            <div
-              className="account-ra-link account-ra-link--compact"
-              aria-label="RetroAchievements status"
-            >
-              <div className="account-ra-linked-row">
-                <p className="account-ra-linked-name">
-                  Linked
-                  <span aria-hidden> • </span>
-                  {raReadyForInGame ? (
-                    <>
-                      Hardcore Active
-                      <span className="account-ra-pill is-ready">Ready</span>
-                    </>
-                  ) : (
-                    <>
-                      Needs password
-                      <span className="account-ra-pill is-warn">Enable</span>
-                    </>
-                  )}
-                  <span className="account-ra-linked-user">
-                    {" "}
-                    · @{localProfile.ra_username}
-                  </span>
-                </p>
-                <button
-                  type="button"
-                  className="console-ghost-btn"
-                  data-console-focus="account-link-ra"
-                  onClick={() => setLinkRaOpen(true)}
-                  disabled={busy}
-                >
-                  Manage
-                </button>
-                <button
-                  type="button"
-                  className="console-ghost-btn"
-                  data-console-focus="account-unlink-ra"
-                  onClick={() => void unlinkRa()}
-                  disabled={busy}
-                >
-                  Unlink
-                </button>
-              </div>
-            </div>
-          ) : null}
 
           <div
             className="account-profile-summary-strip"
