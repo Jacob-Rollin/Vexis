@@ -69,6 +69,21 @@ describe("buildViewedUserMedalCatalog", () => {
     );
   });
 
+  it("never includes unowned game_id rows as system (All-filter dump)", () => {
+    const leaked: MedalCatalogEntry = {
+      ...jacobRa,
+      id: "ach-not-ra-prefix",
+      unlock_type: "system",
+      game_id: "g-leaked",
+    };
+    const catalog = buildViewedUserMedalCatalog([leaked, system], new Set());
+    assert.equal(
+      catalog.some((m) => m.id === "ach-not-ra-prefix"),
+      false,
+    );
+    assert.ok(catalog.some((m) => m.id === "sys_first_boot"));
+  });
+
   it("synthesizes trophy rows into unlocks + catalog", () => {
     const trophies: UserTrophy[] = [
       {

@@ -9042,6 +9042,13 @@ html.pad-active * {
   background: var(--medal-elevated);
   border: 1px solid var(--console-border);
   scroll-margin: 1.1rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 108px;
+}
+
+/* Keep mounted across LT/RT filter tabs — hide without unmount (All freeze). */
+.medals-showcase-card.is-filter-hidden {
+  display: none !important;
 }
 
 /* No float scale — ring stays inside scrollport (matches Library / Profile CTAs) */

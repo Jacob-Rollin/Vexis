@@ -497,18 +497,33 @@ export default function ConsoleShell({
   }, []);
 
   // Quiet background scrape: main-process queue pushes art/RA updates via IPC.
+  // rAF-batch patches — cover fill used to setGames per game and re-harvest
+  // every shell focus target (games in layout deps), freezing Home after a while.
   useEffect(() => {
     const userId = session?.user?.$id ?? null;
-    const unsubUpdated = window.retroConsole?.library?.onGameUpdated?.(
-      (game) => {
-        setGames((prev) => {
+    const pending = new Map<string, LocalGame>();
+    let flushRaf = 0;
+    const flushUpdates = () => {
+      flushRaf = 0;
+      if (pending.size === 0) return;
+      const batch = Array.from(pending.values());
+      pending.clear();
+      setGames((prev) => {
+        let next: LocalGame[] | null = null;
+        for (const game of batch) {
           const idx = prev.findIndex((g) => g.id === game.id);
-          if (idx < 0) return prev;
-          const next = prev.slice();
+          if (idx < 0) continue;
+          if (!next) next = prev.slice();
           next[idx] = game;
-          return next;
-        });
-        setSelected((cur) => (cur?.id === game.id ? game : cur));
+        }
+        return next ?? prev;
+      });
+      setSelected((cur) => {
+        if (!cur) return cur;
+        const hit = batch.find((g) => g.id === cur.id);
+        return hit ?? cur;
+      });
+      for (const game of batch) {
         // Scrape often finishes after favorite/play sync — push public covers
         // so the web shelf is not stuck on letter tiles.
         if (
@@ -521,6 +536,13 @@ export default function ConsoleShell({
         ) {
           void syncGameArtToCloud(getAppwrite(), userId, game);
         }
+      }
+    };
+    const unsubUpdated = window.retroConsole?.library?.onGameUpdated?.(
+      (game) => {
+        pending.set(game.id, game);
+        if (flushRaf) return;
+        flushRaf = window.requestAnimationFrame(flushUpdates);
       },
     );
     const unsubChanged = window.retroConsole?.library?.onLibraryChanged?.(
@@ -576,6 +598,7 @@ export default function ConsoleShell({
       },
     );
     return () => {
+      if (flushRaf) window.cancelAnimationFrame(flushRaf);
       unsubUpdated?.();
       unsubChanged?.();
     };
@@ -680,11 +703,23 @@ export default function ConsoleShell({
     };
   }, [games.length, session?.user?.$id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Pause MO→focusTick while harvest stamps tabindex (avoids feedback storms
+  // when Medals All mounts many cards). Coalesce bursts to one rAF tick.
+  const focusHarvestPauseRef = useRef(false);
+  const focusBumpRafRef = useRef(0);
+
   // Profile edit / avatar picker portal to document.body — watch shell + body.
   useEffect(() => {
     const root = shellRef.current;
     if (!root) return;
-    const bump = () => setFocusTick((n) => n + 1);
+    const bump = () => {
+      if (focusHarvestPauseRef.current) return;
+      if (focusBumpRafRef.current) return;
+      focusBumpRafRef.current = window.requestAnimationFrame(() => {
+        focusBumpRafRef.current = 0;
+        setFocusTick((n) => n + 1);
+      });
+    };
     const syncPortalLock = () => {
       if (document.querySelector("[data-profile-edit]")) {
         setPortalPadLock("profile-edit");
@@ -730,6 +765,10 @@ export default function ConsoleShell({
     return () => {
       mo.disconnect();
       bodyMo.disconnect();
+      if (focusBumpRafRef.current) {
+        window.cancelAnimationFrame(focusBumpRafRef.current);
+        focusBumpRafRef.current = 0;
+      }
     };
   }, []);
 
@@ -748,6 +787,7 @@ export default function ConsoleShell({
       ),
     );
 
+    focusHarvestPauseRef.current = true;
     const nodes = Array.from(
       root.querySelectorAll<HTMLElement>("[data-console-focus]"),
     ).filter((el) => {
@@ -755,12 +795,13 @@ export default function ConsoleShell({
       if (portalTrap) return false;
       // Home / Library / Friends / Profile — LB/RB only; never D-pad/spatial.
       // Friends section tabs — LT/RT only (same underline-only chrome as primary).
-      // Library / Store filter chips — LT/RT only (active = solid indigo fill; no pad ring).
+      // Library / Store / Medals filter chips — LT/RT only (active = solid fill; no pad ring).
       const focusId = el.getAttribute("data-console-focus") || "";
       if (focusId.startsWith("primary-")) return false;
       if (focusId.startsWith("friends-tab-")) return false;
       if (focusId.startsWith("library-tab-")) return false;
       if (focusId.startsWith("store-filter-")) return false;
+      if (focusId.startsWith("medals-filter-")) return false;
       // OSK owns its own gamepad loop — hide shell targets while open.
       if (oskTarget) return false;
       if (systemOpen) {
@@ -805,13 +846,21 @@ export default function ConsoleShell({
       );
     });
 
-    setFocusTargets(
-      toConsoleFocusTargets(
-        nodes,
-        (el, i) =>
-          el.getAttribute("data-console-focus") || el.id || `focus-${i}`,
-      ),
-    );
+    try {
+      setFocusTargets(
+        toConsoleFocusTargets(
+          nodes,
+          (el, i) =>
+            el.getAttribute("data-console-focus") || el.id || `focus-${i}`,
+        ),
+      );
+    } finally {
+      // tabindex stamps from ensureConsoleFocusTabIndex land as MO records —
+      // release after microtask so that burst does not re-bump focusTick.
+      queueMicrotask(() => {
+        focusHarvestPauseRef.current = false;
+      });
+    }
   }, [
     nav,
     selected,
@@ -829,7 +878,10 @@ export default function ConsoleShell({
     menuOpen,
     wizardOpen,
     oskTarget,
-    games,
+    // Length only — full `games` identity changes on every cover scrape and
+    // re-harvested the whole shell (getComputedStyle × all tiles) until hang.
+    // Structural add/remove still bumps via MutationObserver → focusTick.
+    games.length,
     busy,
     focusTick,
     libraryFilterId,
