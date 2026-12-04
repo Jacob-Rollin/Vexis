@@ -27,6 +27,9 @@ import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AccountPill from "./AccountPill";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ConvexChromeAuth from "./ConvexChromeAuth";
+import ConvexMedalRuntime from "./ConvexMedalRuntime";
+import ConvexProfileSearch from "./ConvexProfileSearch";
+import ConvexUnreadBadge from "./ConvexUnreadBadge";
 import ProfileSearch from "./ProfileSearch";
 import WebMedalRuntime from "./WebMedalRuntime";
 
@@ -212,7 +215,11 @@ export default function SiteChrome({
           </div>
 
           <div className="hidden w-full max-w-md justify-self-center sm:block">
-            <ProfileSearch tone="console" />
+            {convexOn ? (
+              <ConvexProfileSearch tone="console" />
+            ) : (
+              <ProfileSearch tone="console" />
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-2 sm:gap-3">
@@ -220,15 +227,22 @@ export default function SiteChrome({
               className="hidden items-center gap-3 text-[0.78rem] font-semibold text-[#94A3B8] lg:flex"
               aria-label="Primary"
             >
-              {PRIMARY_LINKS.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={navClass(link.key)}
-                >
-                  {link.label}
-                </Link>
-              ))}
+              {PRIMARY_LINKS.map((link) =>
+                link.key === "messages" && convexOn ? (
+                  <ConvexUnreadBadge
+                    key={link.href}
+                    className={navClass(link.key)}
+                  />
+                ) : (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className={navClass(link.key)}
+                  >
+                    {link.label}
+                  </Link>
+                ),
+              )}
             </nav>
             <a
               href={DESKTOP_DOWNLOAD_URL}
@@ -273,8 +287,12 @@ export default function SiteChrome({
 
       <div className="site-chrome-body flex-1">{children}</div>
 
-      {load === "ready" && session ? (
+      {/* Single backend: Convex XOR Appwrite — never both. */}
+      {load === "ready" && session && !convexOn ? (
         <WebMedalRuntime session={session} />
+      ) : null}
+      {load === "ready" && session && convexOn ? (
+        <ConvexMedalRuntime enabled />
       ) : null}
 
       <VexisFooter
@@ -313,22 +331,37 @@ export default function SiteChrome({
                 Close
               </button>
             </div>
-            <ProfileSearch
-              tone="console"
-              compact
-              onNavigate={() => setDrawerOpen(false)}
-            />
+            {convexOn ? (
+              <ConvexProfileSearch
+                tone="console"
+                compact
+                onNavigate={() => setDrawerOpen(false)}
+              />
+            ) : (
+              <ProfileSearch
+                tone="console"
+                compact
+                onNavigate={() => setDrawerOpen(false)}
+              />
+            )}
             <nav className="site-drawer-nav" aria-label="Mobile">
-              {PRIMARY_LINKS.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={navClass(link.key)}
-                  onClick={() => setDrawerOpen(false)}
-                >
-                  {link.label}
-                </Link>
-              ))}
+              {PRIMARY_LINKS.map((link) =>
+                link.key === "messages" && convexOn ? (
+                  <ConvexUnreadBadge
+                    key={link.href}
+                    className={navClass(link.key)}
+                  />
+                ) : (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className={navClass(link.key)}
+                    onClick={() => setDrawerOpen(false)}
+                  >
+                    {link.label}
+                  </Link>
+                ),
+              )}
               <Link href="/profile" onClick={() => setDrawerOpen(false)}>
                 Profile
               </Link>

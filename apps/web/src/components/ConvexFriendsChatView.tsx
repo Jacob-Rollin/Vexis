@@ -22,6 +22,7 @@ import {
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import { useConvexFriends } from "../hooks/useConvexFriends";
+import { useConvexPresenceHeartbeat } from "../hooks/useConvexPresenceHeartbeat";
 import SiteChrome from "./SiteChrome";
 
 const STATUS_LABEL: Record<ProfileStatus, string> = {
@@ -53,8 +54,11 @@ export default function ConvexFriendsChatView() {
     api.profiles.getMyProfile,
     isAuthenticated ? {} : "skip",
   );
-  const friendsApi = useConvexFriends();
+  // Friends rail only while Messages is open — not site-wide.
+  const friendsApi = useConvexFriends({ enabled: isAuthenticated });
   const sendDm = useMutation(api.messages.send);
+  const markRead = useMutation(api.messages.markThreadRead);
+  useConvexPresenceHeartbeat(isAuthenticated);
 
   const [peerId, setPeerId] = useState<string | null>(peerFromUrl);
   const [body, setBody] = useState("");
@@ -66,10 +70,11 @@ export default function ConvexFriendsChatView() {
 
   const userId = me?.user_id ? String(me.user_id) : null;
 
+  // Thread sub only when a peer is selected (narrow).
   const threadMessages = useQuery(
     api.messages.listWithPeer,
     isAuthenticated && peerId
-      ? { peerUserId: peerId as never, limit: 100 }
+      ? { peerUserId: peerId as never, limit: 50 }
       : "skip",
   );
 
@@ -91,6 +96,12 @@ export default function ConvexFriendsChatView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- set once per auth
   }, [isAuthenticated]);
 
+  // Clear unread for the open thread without pulling extra history.
+  useEffect(() => {
+    if (!isAuthenticated || !peerId) return;
+    void markRead({ peerUserId: peerId as never }).catch(() => undefined);
+  }, [isAuthenticated, peerId, markRead]);
+
   useEffect(() => {
     if (peerFromUrl) {
       setPeerId(peerFromUrl);
@@ -100,13 +111,15 @@ export default function ConvexFriendsChatView() {
 
   const accepted: FriendRow[] = useMemo(
     () =>
-      friendsApi.friends.filter((r) => r.friendship.status === "accepted"),
+      friendsApi.friends.filter(
+        (r: FriendRow) => r.friendship.status === "accepted",
+      ),
     [friendsApi.friends],
   );
   const incoming: FriendRow[] = useMemo(
     () =>
       friendsApi.friends.filter(
-        (r) =>
+        (r: FriendRow) =>
           r.friendship.status === "pending" &&
           userId != null &&
           r.friendship.addressee_id === userId,
@@ -147,15 +160,23 @@ export default function ConvexFriendsChatView() {
 
   const messages: Message[] = useMemo(() => {
     if (!threadMessages) return [];
-    return threadMessages.map((m) => ({
-      id: String(m.id),
-      sender_id: String(m.sender_id),
-      receiver_id: String(m.receiver_id),
-      session_id: null,
-      session_invite_id: null,
-      body: m.body,
-      created_at: m.created_at,
-    }));
+    return threadMessages.map(
+      (m: {
+        id: string;
+        sender_id: string;
+        receiver_id: string;
+        body: string;
+        created_at: string;
+      }) => ({
+        id: String(m.id),
+        sender_id: String(m.sender_id),
+        receiver_id: String(m.receiver_id),
+        session_id: null,
+        session_invite_id: null,
+        body: m.body,
+        created_at: m.created_at,
+      }),
+    );
   }, [threadMessages]);
 
   useEffect(() => {

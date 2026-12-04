@@ -36,18 +36,29 @@ function mapRow(row: ConvexFriendRow): FriendRow {
   };
 }
 
-/** Reactive friends + presence for Convex backend. */
-export function useConvexFriends() {
-  const rows = useQuery(api.friendships.listMine, {});
+/**
+ * Reactive friends + presence — subscribe **only while the social screen is mounted**.
+ * Pass `enabled: false` to skip (e.g. chrome must not hang a friends rail sub).
+ */
+export function useConvexFriends(opts?: { enabled?: boolean }) {
+  const enabled = opts?.enabled !== false;
+  const rows = useQuery(
+    api.friendships.listMine,
+    enabled ? {} : "skip",
+  );
   const sendRequest = useMutation(api.friendships.sendRequest);
   const respond = useMutation(api.friendships.respond);
   const cancel = useMutation(api.friendships.cancel);
   const remove = useMutation(api.friendships.remove);
   const setStatus = useMutation(api.profiles.setStatus);
 
+  const friends: FriendRow[] = ((rows ?? []) as ConvexFriendRow[]).map(
+    (r) => mapRow(r),
+  );
+
   return {
     loading: rows === undefined,
-    friends: (rows ?? []).map((r) => mapRow(r as ConvexFriendRow)),
+    friends,
     sendRequest: async (addresseeUsername: string) => {
       await sendRequest({ addresseeUsername });
     },

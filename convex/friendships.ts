@@ -36,6 +36,7 @@ const publicProfileValidator = v.object({
   last_active_date: v.union(v.string(), v.null()),
   signature_game_title: v.union(v.string(), v.null()),
   signature_game_cover: v.union(v.string(), v.null()),
+  updated_at: v.optional(v.union(v.string(), v.null())),
 });
 
 const friendRowValidator = v.object({
@@ -50,6 +51,7 @@ const friendRowValidator = v.object({
 });
 
 function mapPublicProfile(doc: Doc<"profiles">) {
+  const lastSeen = doc.last_seen_ms ?? doc._creationTime;
   return {
     id: doc._id,
     user_id: doc.userId,
@@ -73,6 +75,7 @@ function mapPublicProfile(doc: Doc<"profiles">) {
     last_active_date: doc.last_active_date,
     signature_game_title: doc.signature_game_title,
     signature_game_cover: doc.signature_game_cover,
+    updated_at: new Date(lastSeen).toISOString(),
   };
 }
 

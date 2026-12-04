@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
   VexisAvatar,
   formatSocialError,
@@ -29,7 +29,7 @@ type Props = {
 };
 
 /**
- * Phase 2 Convex profile + friends (medals/VX awards return in Phase 3).
+ * Convex profile — friends, medals/VX, RA link → hardcore batch import.
  */
 export default function ConvexProfileView({
   username,
@@ -46,12 +46,17 @@ export default function ConvexProfileView({
     handle ? { username: handle } : "skip",
   );
   const updateMine = useMutation(api.profiles.updateMine);
-  const friendsApi = useConvexFriends();
+  const linkRa = useMutation(api.profiles.linkRa);
+  const syncRa = useAction(api.raSync.syncHardcoreOnLink);
+  const seedCatalog = useMutation(api.medals.seedCatalog);
+  const friendsApi = useConvexFriends({ enabled: isAuthenticated });
 
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState("");
   const [editBio, setEditBio] = useState("");
   const [inviteUsername, setInviteUsername] = useState("");
+  const [raUsername, setRaUsername] = useState("");
+  const [raApiKey, setRaApiKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
 
@@ -74,6 +79,23 @@ export default function ConvexProfileView({
       (!handle && profile) ||
       (profile && userId && profile.user_id === userId),
   );
+
+  const profileUserId = profile?.user_id
+    ? (profile.user_id as never)
+    : undefined;
+  const myMedals = useQuery(
+    api.medals.listMine,
+    isOwn && isAuthenticated ? {} : "skip",
+  );
+  const peerMedals = useQuery(
+    api.medals.listForUser,
+    !isOwn && profileUserId ? { userId: profileUserId } : "skip",
+  );
+  const myTrophies = useQuery(
+    api.medals.listMyTrophies,
+    isOwn && isAuthenticated ? {} : "skip",
+  );
+  const medalRows = isOwn ? myMedals : peerMedals;
 
   const accepted = friendsApi.friends.filter(
     (r) => r.friendship.status === "accepted",
@@ -119,6 +141,34 @@ export default function ConvexProfileView({
       setHint("Friend request sent");
     } catch (err) {
       setHint(formatSocialError(err, "Could not send friend request"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onLinkRa(e: FormEvent) {
+    e.preventDefault();
+    if (!isOwn) return;
+    setBusy(true);
+    setHint(null);
+    try {
+      await seedCatalog({});
+      await linkRa({
+        raUsername: raUsername.trim() || profile?.ra_username || "",
+        raApiKey: raApiKey.trim() || undefined,
+      });
+      const sync = await syncRa({});
+      if (!sync.ok) {
+        setHint(sync.error || "RA linked but no hardcore unlocks imported yet");
+      } else {
+        setHint(
+          `RA linked. Imported ${sync.scanned} hardcore unlocks ` +
+            `(${sync.awarded} new, ${sync.alreadyHad} already had) → ${sync.vx_score} VX`,
+        );
+      }
+      setRaApiKey("");
+    } catch (err) {
+      setHint(formatSocialError(err, "Could not link RetroAchievements"));
     } finally {
       setBusy(false);
     }
@@ -284,9 +334,91 @@ export default function ConvexProfileView({
 
             {isOwn ? (
               <section className="hub-section">
+                <h2>RetroAchievements</h2>
+                <p className="hub-lede">
+                  Link your RA username (and API key) to import every prior
+                  hardcore unlock onto this profile with award_key{" "}
+                  <code>ra:&#123;id&#125;:hc</code> → VX.
+                  {profile.ra_username
+                    ? ` Currently linked as @${profile.ra_username}.`
+                    : ""}
+                </p>
+                <form
+                  onSubmit={onLinkRa}
+                  style={{ display: "grid", gap: "0.5rem", maxWidth: 420 }}
+                >
+                  <input
+                    type="text"
+                    placeholder="RA username"
+                    value={raUsername}
+                    onChange={(e) => setRaUsername(e.target.value)}
+                    disabled={busy}
+                    autoComplete="username"
+                  />
+                  <input
+                    type="password"
+                    placeholder="RA API key (optional but recommended)"
+                    value={raApiKey}
+                    onChange={(e) => setRaApiKey(e.target.value)}
+                    disabled={busy}
+                    autoComplete="off"
+                  />
+                  <button type="submit" className="vx-cta" disabled={busy}>
+                    Link RA &amp; import hardcore
+                  </button>
+                </form>
+              </section>
+            ) : null}
+
+            <section className="hub-section">
+              <h2>Medals &amp; trophies</h2>
+              <p className="hub-lede">
+                {medalRows === undefined
+                  ? "Loading unlocks…"
+                  : `${medalRows.length} medal unlocks on Convex`}
+                {isOwn && myTrophies
+                  ? ` · ${myTrophies.length} RA trophies cached`
+                  : ""}
+              </p>
+              {medalRows && medalRows.length > 0 ? (
+                <ul>
+                  {(
+                    medalRows as Array<{
+                      id: string;
+                      medal_id: string;
+                      unlocked_at: string;
+                    }>
+                  )
+                    .slice(0, 40)
+                    .map((m) => (
+                      <li key={String(m.id)}>
+                        {m.medal_id}
+                        {m.unlocked_at
+                          ? ` · ${m.unlocked_at.slice(0, 10)}`
+                          : ""}
+                      </li>
+                    ))}
+                  {medalRows.length > 40 ? (
+                    <li>…and {medalRows.length - 40} more</li>
+                  ) : null}
+                </ul>
+              ) : (
+                <p className="hub-empty">
+                  {isOwn
+                    ? "No unlocks yet — link RA or earn system medals."
+                    : "No public unlocks yet."}
+                </p>
+              )}
+              <Link href="/medals" className="vx-ghost">
+                Open Medals hub
+              </Link>
+            </section>
+
+            {isOwn ? (
+              <section className="hub-section">
                 <h2>Friends</h2>
                 <p className="hub-lede">
-                  Live presence on Convex. Medals awards return in Phase 3.
+                  Live presence on Convex. Add by username, accept requests.
                 </p>
                 <form
                   onSubmit={onInvite}

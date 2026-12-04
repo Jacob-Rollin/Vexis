@@ -1,0 +1,154 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { formatSocialError } from "@retro-gaming/shared";
+import { api } from "../../../../convex/_generated/api";
+import { DESKTOP_DOWNLOAD_URL } from "../lib/downloads";
+import SiteChrome from "./SiteChrome";
+
+/**
+ * Phase 4 Convex parties — active lobbies + pending invites.
+ * Hosting still starts from desktop; web accepts/declines invites.
+ */
+export default function ConvexMultiplayerHubView() {
+  const { isAuthenticated, isLoading } = useConvexAuth();
+  const sessions = useQuery(api.sessions.listActive, { limit: 40 });
+  const invites = useQuery(
+    api.sessions.listMyInvites,
+    isAuthenticated ? {} : "skip",
+  );
+  const respond = useMutation(api.sessions.respondInvite);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+
+  async function onRespond(
+    inviteId: string,
+    status: "accepted" | "declined",
+  ) {
+    setBusy(inviteId);
+    setHint(null);
+    try {
+      await respond({ inviteId: inviteId as never, status });
+      setHint(status === "accepted" ? "Invite accepted" : "Invite declined");
+    } catch (err) {
+      setHint(formatSocialError(err, "Could not update invite"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <SiteChrome active="multiplayer">
+      <main className="hub-page">
+        <header className="hub-hero">
+          <p className="hub-eyebrow">Multiplayer</p>
+          <h1>Parties on Convex</h1>
+          <p className="hub-lede">
+            Host from the Windows console; see open lobbies and party invites
+            here. Same friends graph as Messages.
+          </p>
+        </header>
+
+        {isLoading ? (
+          <div className="hub-empty">
+            <p>Loading parties…</p>
+          </div>
+        ) : (
+          <>
+            {!isAuthenticated ? (
+              <div className="hub-empty">
+                <p className="hub-empty-title">Sign in to see invites</p>
+                <div className="hub-cta-row">
+                  <Link href="/login" className="vx-cta">
+                    Sign in
+                  </Link>
+                  <a href={DESKTOP_DOWNLOAD_URL} className="vx-ghost">
+                    Get desktop
+                  </a>
+                </div>
+              </div>
+            ) : null}
+
+            {isAuthenticated && invites && invites.length > 0 ? (
+              <section className="hub-section">
+                <h2>Pending invites</h2>
+                <ul>
+                  {(
+                    invites as Array<{
+                      id: string;
+                      session: { title: string } | null;
+                    }>
+                  ).map((inv) => (
+                    <li key={String(inv.id)}>
+                      {inv.session?.title || "Party"}{" "}
+                      <button
+                        type="button"
+                        className="vx-cta"
+                        disabled={busy === String(inv.id)}
+                        onClick={() =>
+                          void onRespond(String(inv.id), "accepted")
+                        }
+                      >
+                        Accept
+                      </button>{" "}
+                      <button
+                        type="button"
+                        className="vx-ghost"
+                        disabled={busy === String(inv.id)}
+                        onClick={() =>
+                          void onRespond(String(inv.id), "declined")
+                        }
+                      >
+                        Decline
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            <section className="hub-section">
+              <h2>Open lobbies</h2>
+              {sessions === undefined ? (
+                <p className="hub-empty">Loading…</p>
+              ) : sessions.length === 0 ? (
+                <p className="hub-empty">
+                  No active parties. Host from{" "}
+                  <a href={DESKTOP_DOWNLOAD_URL}>Vexis for Windows</a>.
+                </p>
+              ) : (
+                <ul>
+                  {(
+                    sessions as Array<{
+                      id: string;
+                      title: string;
+                      join_method: string;
+                      console_system: string | null;
+                      netplay_mode: string | null;
+                    }>
+                  ).map((s) => (
+                    <li key={String(s.id)}>
+                      <strong>{s.title}</strong>
+                      {" · "}
+                      {s.join_method}
+                      {s.console_system ? ` · ${s.console_system}` : ""}
+                      {s.netplay_mode ? ` · ${s.netplay_mode}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {hint ? (
+              <p className="hub-error" role="status">
+                {hint}
+              </p>
+            ) : null}
+          </>
+        )}
+      </main>
+    </SiteChrome>
+  );
+}

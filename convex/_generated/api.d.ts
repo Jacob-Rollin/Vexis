@@ -10,8 +10,14 @@
 
 import type * as auth from "../auth.js";
 import type * as friendships from "../friendships.js";
+import type * as medals from "../medals.js";
+import type * as medalsSeed from "../medalsSeed.js";
 import type * as messages from "../messages.js";
 import type * as profiles from "../profiles.js";
+import type * as raLinkContext from "../raLinkContext.js";
+import type * as raSync from "../raSync.js";
+import type * as sessions from "../sessions.js";
+import type * as userGames from "../userGames.js";
 import type * as users from "../users.js";
 
 import type {
@@ -23,8 +29,14 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   friendships: typeof friendships;
+  medals: typeof medals;
+  medalsSeed: typeof medalsSeed;
   messages: typeof messages;
   profiles: typeof profiles;
+  raLinkContext: typeof raLinkContext;
+  raSync: typeof raSync;
+  sessions: typeof sessions;
+  userGames: typeof userGames;
   users: typeof users;
 }>;
 

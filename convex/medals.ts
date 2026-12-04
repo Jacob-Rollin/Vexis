@@ -1,0 +1,744 @@
+import { getAuthUserId } from "@convex-dev/auth/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import {
+  internalMutation,
+  mutation,
+  query,
+  type MutationCtx,
+} from "./_generated/server";
+import { PIONEER_MEDAL_ID, SYSTEM_MEDALS_SEED } from "./medalsSeed";
+
+const medalTier = v.union(
+  v.literal("standard"),
+  v.literal("enhanced"),
+  v.literal("elite"),
+  v.literal("apex"),
+);
+
+const catalogEntryValidator = v.object({
+  id: v.string(),
+  unlock_type: v.union(v.literal("system"), v.literal("game")),
+  game_id: v.union(v.string(), v.null()),
+  title: v.string(),
+  description: v.string(),
+  tier: medalTier,
+  vx_value: v.number(),
+  icon_name: v.string(),
+  is_secret: v.boolean(),
+});
+
+const userMedalValidator = v.object({
+  id: v.id("user_medals"),
+  user_id: v.id("users"),
+  medal_id: v.string(),
+  unlocked_at: v.string(),
+  award_key: v.string(),
+});
+
+const awardResultValidator = v.object({
+  ok: v.boolean(),
+  awarded: v.boolean(),
+  alreadyHad: v.boolean(),
+  medalId: v.string(),
+  medal: v.union(catalogEntryValidator, v.null()),
+  vx_score: v.number(),
+  sync_level: v.number(),
+  pioneer: v.union(
+    v.object({
+      awarded: v.boolean(),
+      alreadyHad: v.boolean(),
+      medalId: v.string(),
+    }),
+    v.null(),
+  ),
+  error: v.optional(v.string()),
+});
+
+function mapCatalog(doc: Doc<"medals_catalog">) {
+  return {
+    id: doc.medalId,
+    unlock_type: doc.unlock_type,
+    game_id: doc.game_id,
+    title: doc.title,
+    description: doc.description,
+    tier: doc.tier,
+    vx_value: doc.vx_value,
+    icon_name: doc.icon_name,
+    is_secret: doc.is_secret,
+  };
+}
+
+function isRaMedal(medalId: string) {
+  return /^ra-\d+$/.test(medalId);
+}
+
+function isBountyMedal(medalId: string) {
+  return medalId.startsWith("bounty-");
+}
+
+function raAchievementIdFromMedal(medalId: string): number | null {
+  const m = medalId.match(/^ra-(\d+)$/);
+  return m ? Number(m[1]) : null;
+}
+
+function tierForRaPoints(points: number): Doc<"medals_catalog">["tier"] {
+  const n = Number(points) || 0;
+  if (n >= 50) return "elite";
+  if (n >= 25) return "enhanced";
+  return "standard";
+}
+
+function syncLevel(vx: number) {
+  return Math.floor(Math.max(0, vx) / 250) + 1;
+}
+
+function defaultAwardKey(userId: string, medalId: string) {
+  return `${userId}:${medalId}`;
+}
+
+function sanitizeAwardKey(
+  raw: string | undefined,
+  userId: string,
+  medalId: string,
+) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return defaultAwardKey(userId, medalId);
+  const scoped =
+    !trimmed.startsWith(`${userId}:`) ? `${userId}:${trimmed}` : trimmed;
+  return scoped.slice(0, 120);
+}
+
+async function getCatalogByMedalId(ctx: MutationCtx, medalId: string) {
+  return await ctx.db
+    .query("medals_catalog")
+    .withIndex("by_medalId", (q) => q.eq("medalId", medalId))
+    .unique();
+}
+
+async function ensureRaCatalog(
+  ctx: MutationCtx,
+  medalId: string,
+  raTrophy: {
+    title: string;
+    description?: string;
+    points: number;
+    gameId?: string | null;
+    isSecret?: boolean;
+  },
+) {
+  const existing = await getCatalogByMedalId(ctx, medalId);
+  if (existing) return existing;
+  const points = Math.max(0, Math.floor(Number(raTrophy.points) || 0));
+  const id = await ctx.db.insert("medals_catalog", {
+    medalId,
+    unlock_type: "game",
+    game_id: raTrophy.gameId ? String(raTrophy.gameId).slice(0, 36) : null,
+    title: String(raTrophy.title || `RA ${medalId}`).slice(0, 128),
+    description: String(
+      raTrophy.description || "RetroAchievements hardcore unlock",
+    ).slice(0, 512),
+    tier: tierForRaPoints(points),
+    vx_value: points,
+    icon_name: "ra",
+    is_secret: Boolean(raTrophy.isSecret),
+  });
+  const doc = await ctx.db.get(id);
+  if (!doc) throw new Error("Failed to create RA catalog row");
+  return doc;
+}
+
+async function listOwned(ctx: MutationCtx, userId: Id<"users">) {
+  return await ctx.db
+    .query("user_medals")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(2000);
+}
+
+/** One catalog scan → Map; avoid N get-by-medalId during VX sum. */
+async function loadCatalogVxMap(ctx: MutationCtx) {
+  const rows = await ctx.db.query("medals_catalog").take(2000);
+  const map = new Map<string, number>();
+  for (const doc of rows) {
+    map.set(doc.medalId, Number(doc.vx_value ?? 0));
+  }
+  return map;
+}
+
+function sumVxFromMap(
+  owned: Doc<"user_medals">[],
+  vxByMedalId: Map<string, number>,
+) {
+  let total = 0;
+  for (const row of owned) {
+    total += vxByMedalId.get(row.medal_id) ?? 0;
+  }
+  return total;
+}
+
+async function writeVx(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  owned: Doc<"user_medals">[],
+  vxByMedalId?: Map<string, number>,
+) {
+  const profile = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .unique();
+  if (!profile) return { vx_score: 0, sync_level: 1 };
+  const map = vxByMedalId ?? (await loadCatalogVxMap(ctx));
+  const nextVx = sumVxFromMap(owned, map);
+  const nextSync = syncLevel(nextVx);
+  if (
+    profile.vx_score === nextVx &&
+    profile.sync_level === nextSync
+  ) {
+    return { vx_score: nextVx, sync_level: nextSync };
+  }
+  await ctx.db.patch(profile._id, {
+    vx_score: nextVx,
+    sync_level: nextSync,
+  });
+  return { vx_score: nextVx, sync_level: nextSync };
+}
+
+function countSystemUnlocked(owned: Doc<"user_medals">[]) {
+  const seen = new Set<string>();
+  for (const d of owned) {
+    const id = d.medal_id;
+    if (!id || id === PIONEER_MEDAL_ID || isBountyMedal(id) || isRaMedal(id)) {
+      continue;
+    }
+    seen.add(id);
+  }
+  return seen.size;
+}
+
+async function countNonApexSystemNeeded(ctx: MutationCtx) {
+  const all = await ctx.db.query("medals_catalog").take(500);
+  let n = 0;
+  for (const doc of all) {
+    if (
+      doc.unlock_type === "system" &&
+      doc.medalId !== PIONEER_MEDAL_ID &&
+      doc.tier !== "apex" &&
+      !isBountyMedal(doc.medalId)
+    ) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+type RaTrophyInput = {
+  title: string;
+  description?: string;
+  points: number;
+  badgeUrl?: string | null;
+  hardcore?: boolean;
+  gameId?: string | null;
+  isSecret?: boolean;
+};
+
+type AwardOneResult = {
+  ok: boolean;
+  awarded: boolean;
+  alreadyHad: boolean;
+  medalId: string;
+  medal: ReturnType<typeof mapCatalog> | null;
+  vx_score: number;
+  sync_level: number;
+  pioneer: {
+    awarded: boolean;
+    alreadyHad: boolean;
+    medalId: string;
+  } | null;
+  error?: string;
+};
+
+async function awardOne(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  medalId: string,
+  opts: {
+    awardKey?: string;
+    raTrophy?: RaTrophyInput | null;
+    skipPioneerCheck?: boolean;
+    /** Batch mode: skip listOwned + profile VX patch (caller heals once). */
+    deferVxRecalc?: boolean;
+  } = {},
+): Promise<AwardOneResult> {
+  const awardKey = sanitizeAwardKey(opts.awardKey, userId, medalId);
+  const defer = Boolean(opts.deferVxRecalc);
+
+  const byKey = await ctx.db
+    .query("user_medals")
+    .withIndex("by_award_key", (q) => q.eq("award_key", awardKey))
+    .unique();
+  if (byKey) {
+    const cat = await getCatalogByMedalId(ctx, medalId);
+    if (defer) {
+      return {
+        ok: true,
+        awarded: false,
+        alreadyHad: true,
+        medalId,
+        medal: cat ? mapCatalog(cat) : null,
+        vx_score: 0,
+        sync_level: 1,
+        pioneer: null as null,
+      };
+    }
+    const scores = await writeVx(ctx, userId, await listOwned(ctx, userId));
+    return {
+      ok: true,
+      awarded: false,
+      alreadyHad: true,
+      medalId,
+      medal: cat ? mapCatalog(cat) : null,
+      vx_score: scores.vx_score,
+      sync_level: scores.sync_level,
+      pioneer: null as null,
+    };
+  }
+
+  let catalog = await getCatalogByMedalId(ctx, medalId);
+  if (!catalog && isRaMedal(medalId) && opts.raTrophy) {
+    catalog = await ensureRaCatalog(ctx, medalId, opts.raTrophy);
+  }
+  if (!catalog) {
+    return {
+      ok: false,
+      awarded: false,
+      alreadyHad: false,
+      medalId,
+      medal: null,
+      vx_score: 0,
+      sync_level: 1,
+      pioneer: null,
+      error: `Unknown medal: ${medalId}`,
+    };
+  }
+
+  if (!isBountyMedal(medalId)) {
+    const legacy = await ctx.db
+      .query("user_medals")
+      .withIndex("by_user_medal", (q) =>
+        q.eq("userId", userId).eq("medal_id", medalId),
+      )
+      .first();
+    if (legacy) {
+      if (defer) {
+        return {
+          ok: true,
+          awarded: false,
+          alreadyHad: true,
+          medalId,
+          medal: mapCatalog(catalog),
+          vx_score: 0,
+          sync_level: 1,
+          pioneer: null,
+        };
+      }
+      const scores = await writeVx(ctx, userId, await listOwned(ctx, userId));
+      return {
+        ok: true,
+        awarded: false,
+        alreadyHad: true,
+        medalId,
+        medal: mapCatalog(catalog),
+        vx_score: scores.vx_score,
+        sync_level: scores.sync_level,
+        pioneer: null,
+      };
+    }
+  }
+
+  const unlockedAt = Date.now();
+  await ctx.db.insert("user_medals", {
+    userId,
+    medal_id: medalId,
+    award_key: awardKey,
+    unlocked_at: unlockedAt,
+  });
+
+  if (isRaMedal(medalId) && opts.raTrophy) {
+    const achId = raAchievementIdFromMedal(medalId);
+    if (achId != null) {
+      const existingTrophy = await ctx.db
+        .query("user_trophies")
+        .withIndex("by_user_ra", (q) =>
+          q.eq("userId", userId).eq("ra_achievement_id", achId),
+        )
+        .unique();
+      if (!existingTrophy) {
+        await ctx.db.insert("user_trophies", {
+          userId,
+          game_id: opts.raTrophy.gameId
+            ? String(opts.raTrophy.gameId).slice(0, 36)
+            : null,
+          ra_achievement_id: achId,
+          title: String(opts.raTrophy.title || medalId).slice(0, 256),
+          description: opts.raTrophy.description
+            ? String(opts.raTrophy.description).slice(0, 1024)
+            : null,
+          badge_url: opts.raTrophy.badgeUrl
+            ? String(opts.raTrophy.badgeUrl).slice(0, 2048)
+            : null,
+          points: Math.max(0, Math.floor(Number(opts.raTrophy.points) || 0)),
+          unlocked_at: unlockedAt,
+          is_hardcore: opts.raTrophy.hardcore !== false,
+        });
+      }
+    }
+  }
+
+  if (defer) {
+    return {
+      ok: true,
+      awarded: true,
+      alreadyHad: false,
+      medalId,
+      medal: mapCatalog(catalog),
+      vx_score: 0,
+      sync_level: 1,
+      pioneer: null,
+    };
+  }
+
+  const ownedAfter = await listOwned(ctx, userId);
+  const scores = await writeVx(ctx, userId, ownedAfter);
+
+  let pioneer: { awarded: boolean; alreadyHad: boolean; medalId: string } | null =
+    null;
+  if (
+    !opts.skipPioneerCheck &&
+    medalId !== PIONEER_MEDAL_ID &&
+    !isBountyMedal(medalId) &&
+    !isRaMedal(medalId)
+  ) {
+    const needed = await countNonApexSystemNeeded(ctx);
+    const have = countSystemUnlocked(ownedAfter);
+    if (needed > 0 && have >= needed) {
+      const p = await awardOne(ctx, userId, PIONEER_MEDAL_ID, {
+        skipPioneerCheck: true,
+      });
+      pioneer = {
+        awarded: p.awarded,
+        alreadyHad: p.alreadyHad,
+        medalId: PIONEER_MEDAL_ID,
+      };
+      const afterPioneer = await listOwned(ctx, userId);
+      const rescored = await writeVx(ctx, userId, afterPioneer);
+      return {
+        ok: true,
+        awarded: true,
+        alreadyHad: false,
+        medalId,
+        medal: mapCatalog(catalog),
+        vx_score: rescored.vx_score,
+        sync_level: rescored.sync_level,
+        pioneer,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    awarded: true,
+    alreadyHad: false,
+    medalId,
+    medal: mapCatalog(catalog),
+    vx_score: scores.vx_score,
+    sync_level: scores.sync_level,
+    pioneer,
+  };
+}
+
+/**
+ * Idempotent seed of system + bounty catalog rows.
+ * Insert-only for existing ids (no patch storm) — lean on Free-tier writes.
+ */
+export const seedCatalog = mutation({
+  args: {},
+  returns: v.object({ inserted: v.number(), total: v.number() }),
+  handler: async (ctx) => {
+    let inserted = 0;
+    for (const m of SYSTEM_MEDALS_SEED) {
+      const existing = await getCatalogByMedalId(ctx, m.id);
+      if (existing) continue;
+      await ctx.db.insert("medals_catalog", {
+        medalId: m.id,
+        unlock_type: m.unlock_type,
+        game_id: m.game_id,
+        title: m.title,
+        description: m.description,
+        tier: m.tier,
+        vx_value: m.vx_value,
+        icon_name: m.icon_name,
+        is_secret: m.is_secret,
+      });
+      inserted += 1;
+    }
+    return { inserted, total: SYSTEM_MEDALS_SEED.length };
+  },
+});
+
+export const listCatalog = query({
+  args: {},
+  returns: v.array(catalogEntryValidator),
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("medals_catalog").take(500);
+    if (rows.length === 0) {
+      // Fallback so hub never blank before seed.
+      return SYSTEM_MEDALS_SEED.map((m) => ({
+        id: m.id,
+        unlock_type: m.unlock_type,
+        game_id: m.game_id,
+        title: m.title,
+        description: m.description,
+        tier: m.tier,
+        vx_value: m.vx_value,
+        icon_name: m.icon_name,
+        is_secret: m.is_secret,
+      }));
+    }
+    return rows.map(mapCatalog);
+  },
+});
+
+export const listMine = query({
+  args: {},
+  returns: v.array(userMedalValidator),
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+    const rows = await ctx.db
+      .query("user_medals")
+      .withIndex("by_user", (q) => q.eq("userId", userId as Id<"users">))
+      .take(1000);
+    return rows.map((r) => ({
+      id: r._id,
+      user_id: r.userId,
+      medal_id: r.medal_id,
+      unlocked_at: new Date(r.unlocked_at).toISOString(),
+      award_key: r.award_key,
+    }));
+  },
+});
+
+export const listForUser = query({
+  args: { userId: v.id("users") },
+  returns: v.array(userMedalValidator),
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query("user_medals")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .take(1000);
+    return rows.map((r) => ({
+      id: r._id,
+      user_id: r.userId,
+      medal_id: r.medal_id,
+      unlocked_at: new Date(r.unlocked_at).toISOString(),
+      award_key: r.award_key,
+    }));
+  },
+});
+
+export const listMyTrophies = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      id: v.id("user_trophies"),
+      user_id: v.id("users"),
+      game_id: v.union(v.string(), v.null()),
+      ra_achievement_id: v.number(),
+      title: v.string(),
+      description: v.union(v.string(), v.null()),
+      badge_url: v.union(v.string(), v.null()),
+      points: v.number(),
+      unlocked_at: v.string(),
+      is_hardcore: v.boolean(),
+    }),
+  ),
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+    const rows = await ctx.db
+      .query("user_trophies")
+      .withIndex("by_user", (q) => q.eq("userId", userId as Id<"users">))
+      .take(1000);
+    return rows.map((r) => ({
+      id: r._id,
+      user_id: r.userId,
+      game_id: r.game_id,
+      ra_achievement_id: r.ra_achievement_id,
+      title: r.title,
+      description: r.description,
+      badge_url: r.badge_url,
+      points: r.points,
+      unlocked_at: new Date(r.unlocked_at).toISOString(),
+      is_hardcore: r.is_hardcore,
+    }));
+  },
+});
+
+/** Server-trusted medal unlock — clients never write VX/sync themselves. */
+export const awardMedal = mutation({
+  args: {
+    medalId: v.string(),
+    awardKey: v.optional(v.string()),
+    raTrophy: v.optional(
+      v.object({
+        title: v.string(),
+        description: v.optional(v.string()),
+        points: v.number(),
+        badgeUrl: v.optional(v.union(v.string(), v.null())),
+        hardcore: v.optional(v.boolean()),
+        gameId: v.optional(v.union(v.string(), v.null())),
+        isSecret: v.optional(v.boolean()),
+      }),
+    ),
+  },
+  returns: awardResultValidator,
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      return {
+        ok: false,
+        awarded: false,
+        alreadyHad: false,
+        medalId: args.medalId,
+        medal: null,
+        vx_score: 0,
+        sync_level: 1,
+        pioneer: null,
+        error: "Not authenticated",
+      };
+    }
+    return await awardOne(ctx, userId as Id<"users">, args.medalId.trim(), {
+      awardKey: args.awardKey,
+      raTrophy: args.raTrophy ?? null,
+    });
+  },
+});
+
+const raBatchItem = v.object({
+  achievementId: v.number(),
+  title: v.string(),
+  description: v.optional(v.string()),
+  points: v.number(),
+  badgeUrl: v.optional(v.union(v.string(), v.null())),
+  gameId: v.optional(v.union(v.string(), v.null())),
+  hardcore: v.optional(v.boolean()),
+});
+
+/**
+ * Import hardcore RA unlocks with award_key `ra:{id}:hc`.
+ * Efficiency: deferVxRecalc on each row → one catalog map + one profile patch.
+ * Recalc-safe on re-import (award_key unique → alreadyHad, 0 VX writes mid-loop).
+ */
+export const importRaHardcoreBatch = mutation({
+  args: {
+    items: v.array(raBatchItem),
+  },
+  returns: v.object({
+    scanned: v.number(),
+    awarded: v.number(),
+    alreadyHad: v.number(),
+    skipped: v.number(),
+    vx_score: v.number(),
+    sync_level: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    return await runRaHardcoreBatch(ctx, userId as Id<"users">, args.items);
+  },
+});
+
+async function runRaHardcoreBatch(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  items: Array<{
+    achievementId: number;
+    title: string;
+    description?: string;
+    points: number;
+    badgeUrl?: string | null;
+    gameId?: string | null;
+    hardcore?: boolean;
+  }>,
+) {
+  let awarded = 0;
+  let alreadyHad = 0;
+  let skipped = 0;
+
+  for (const item of items) {
+    const achId = Math.floor(Number(item.achievementId));
+    if (!Number.isFinite(achId) || achId <= 0 || item.hardcore === false) {
+      skipped += 1;
+      continue;
+    }
+    const medalId = `ra-${achId}`;
+    const result = await awardOne(ctx, userId, medalId, {
+      awardKey: `ra:${achId}:hc`,
+      raTrophy: {
+        title: item.title,
+        description: item.description,
+        points: item.points,
+        badgeUrl: item.badgeUrl,
+        hardcore: true,
+        gameId: item.gameId ?? null,
+      },
+      skipPioneerCheck: true,
+      deferVxRecalc: true,
+    });
+    if (result.awarded) awarded += 1;
+    else if (result.alreadyHad) alreadyHad += 1;
+    else skipped += 1;
+  }
+
+  // Single VX heal: one catalog scan + one profile patch.
+  const vxMap = await loadCatalogVxMap(ctx);
+  const owned = await listOwned(ctx, userId);
+  let scores = await writeVx(ctx, userId, owned, vxMap);
+
+  if (awarded + alreadyHad > 0) {
+    await awardOne(ctx, userId, "sys_ra_linked", {
+      skipPioneerCheck: true,
+      deferVxRecalc: true,
+    });
+    const owned2 = await listOwned(ctx, userId);
+    scores = await writeVx(ctx, userId, owned2, vxMap);
+  }
+
+  return {
+    scanned: items.length,
+    awarded,
+    alreadyHad,
+    skipped,
+    vx_score: scores.vx_score,
+    sync_level: scores.sync_level,
+  };
+}
+
+/** Internal helper for raSync action — chunked batches, deferred VX. */
+export const importRaHardcoreBatchInternal = internalMutation({
+  args: {
+    userId: v.id("users"),
+    items: v.array(raBatchItem),
+  },
+  returns: v.object({
+    scanned: v.number(),
+    awarded: v.number(),
+    alreadyHad: v.number(),
+    skipped: v.number(),
+    vx_score: v.number(),
+    sync_level: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    return await runRaHardcoreBatch(ctx, args.userId, args.items);
+  },
+});
