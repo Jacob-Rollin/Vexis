@@ -2,7 +2,7 @@
 
 import { useEffect, type MutableRefObject } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { useConvexAuth, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
   authSessionFromConvexProfile,
   mapConvexProfile,
@@ -24,6 +24,7 @@ export default function ConvexChromeAuth({
 }) {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const { signOut } = useAuthActions();
+  const setStatus = useMutation(api.profiles.setStatus);
   const me = useQuery(
     api.profiles.getMyProfile,
     isAuthenticated ? {} : "skip",
@@ -31,12 +32,18 @@ export default function ConvexChromeAuth({
 
   useEffect(() => {
     signOutRef.current = async () => {
+      // Explicit Offline before session drop so friends don't linger Away.
+      try {
+        await setStatus({ status: "offline" });
+      } catch {
+        /* best-effort */
+      }
       await signOut();
     };
     return () => {
       signOutRef.current = null;
     };
-  }, [signOut, signOutRef]);
+  }, [signOut, signOutRef, setStatus]);
 
   useEffect(() => {
     if (isLoading) {

@@ -140,11 +140,15 @@ const TABS: { id: TabId; label: string; shortLabel?: string }[] = [
   { id: "friends", label: "Friends" },
 ];
 
-const STATUS_LABEL: Record<ProfileStatus, string> = {
+const STATUS_LABEL = {
   online: "Online",
+  away: "Away",
   in_game: "In Game",
   offline: "Offline",
-};
+} as const satisfies Record<
+  import("@retro-gaming/shared").DisplayPresenceStatus,
+  string
+>;
 
 /** Local fallback until Appwrite `profiles.pinned_medals` exists on Cloud. */
 const PINNED_LOCAL_KEY = "vexis.profile.pinnedMedals";

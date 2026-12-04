@@ -236,6 +236,10 @@ body {
   background: var(--online);
 }
 
+.vx-status-dot.status-away {
+  background: #f59e0b;
+}
+
 .vx-status-dot.status-in_game {
   background: var(--vx);
 }
@@ -1860,6 +1864,7 @@ body {
   flex-shrink: 0;
 }
 .profile-status-badge.status-online .profile-status-dot { background: #3dff9a; }
+.profile-status-badge.status-away .profile-status-dot { background: #f59e0b; }
 .profile-status-badge.status-in_game .profile-status-dot { background: #6366f1; }
 .profile-status-badge.status-offline .profile-status-dot { background: #64748b; }
 
@@ -2566,6 +2571,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   color: #64748b;
 }
 .profile-friend-status.status-online { color: #3dff9a; }
+.profile-friend-status.status-away { color: #f59e0b; }
 .profile-friend-status.status-in_game { color: #a5b4fc; }
 .profile-friend-invite {
   display: flex;
@@ -3969,6 +3975,11 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   color: #0f7a45;
   background: rgba(61, 255, 154, 0.16);
   border-color: rgba(15, 122, 69, 0.28);
+}
+.friends-chat-status-pill.status-away {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(180, 83, 9, 0.28);
 }
 .friends-chat-status-pill.status-in_game {
   color: #4338ca;

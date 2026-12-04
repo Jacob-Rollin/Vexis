@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useMutation } from "convex/react";
 import {
   VxProfileHeader,
   getProfileForCurrentUser,
   invalidateOwnProfileCache,
+  isConvexConfigured,
   setProgressProfile,
   updateProfileStatus,
   type AuthSession,
   type AwardMedalResult,
   type ProfileStatus,
 } from "@retro-gaming/shared";
+import { api } from "../../../../convex/_generated/api";
 import { getAppwrite } from "../lib/appwrite";
 import { displayAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
@@ -53,9 +56,9 @@ const CHOICE_LABEL: Record<PresenceChoice, string> = {
 };
 
 /**
- * Map UI presence choice → Appwrite status.
- * Away is stored as online remotely until the schema gains `away`;
- * local preference keeps the Away label on this client.
+ * Map UI presence choice → stored status.
+ * Away stays `online` remotely; friends see Away via paused heartbeats +
+ * resolvePresence (last_seen age). Local preference keeps Away on this client.
  * In Game is never offered here — set automatically on Play.
  */
 function choiceToStatus(choice: PresenceChoice): ProfileStatus {
@@ -88,6 +91,7 @@ export default function AccountMenu({
   /** Tracks prior statusOpen so we only snap back to the toggle on close. */
   const wasStatusOpenRef = useRef(false);
   const profile = session.profile;
+  const convexSetStatus = useMutation(api.profiles.setStatus);
   const display =
     profile?.display_name ||
     profile?.username ||
@@ -305,22 +309,51 @@ export default function AccountMenu({
     remoteStatus === "in_game" ? "in_game" : choice;
 
   async function applyChoice(next: PresenceChoice) {
-    const clients = getAppwrite();
-    if (!clients || !profile) return;
+    if (!profile) return;
     // Manual Away must never be auto-cleared by the idle timer.
     setPresencePreference(session.user.$id, next, {
       awaySource: next === "away" ? "manual" : null,
     });
     setChoice(next);
     try {
-      const nextStatus = choiceToStatus(next);
-      const updated = await updateProfileStatus(
-        clients,
-        profile.id,
-        nextStatus,
-        { current: profile },
-      );
-      onSessionChange({ user: session.user, profile: updated });
+      if (isConvexConfigured()) {
+        if (next === "away") {
+          // Local Away + pause heartbeats; do not refresh last_seen (would
+          // force friends to wait another 5 min). resolvePresence → Away.
+          setStatusOpen(false);
+          return;
+        }
+        const nextStatus = choiceToStatus(next);
+        await convexSetStatus({
+          status: nextStatus,
+          currentGameTitle: nextStatus === "offline" ? null : undefined,
+          currentConsole: nextStatus === "offline" ? null : undefined,
+        });
+        onSessionChange({
+          user: session.user,
+          profile: {
+            ...profile,
+            status: nextStatus,
+            updated_at: new Date().toISOString(),
+            ...(nextStatus === "offline"
+              ? { current_game_title: null, current_console: null }
+              : {}),
+          },
+        });
+      } else {
+        const clients = getAppwrite();
+        if (!clients) {
+          setStatusOpen(false);
+          return;
+        }
+        const updated = await updateProfileStatus(
+          clients,
+          profile.id,
+          choiceToStatus(next),
+          { current: profile },
+        );
+        onSessionChange({ user: session.user, profile: updated });
+      }
       setStatusOpen(false);
     } catch {
       // Presence is best-effort.

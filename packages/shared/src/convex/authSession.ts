@@ -27,6 +27,8 @@ export type ConvexPublicProfile = {
   last_active_date: string | null;
   signature_game_title: string | null;
   signature_game_cover: string | null;
+  /** ISO join date from Convex profile `_creationTime`. */
+  created_at?: string | null;
   updated_at?: string | null;
 };
 
@@ -55,6 +57,7 @@ export function mapConvexProfile(doc: ConvexPublicProfile): Profile {
     last_active_date: doc.last_active_date,
     signature_game_title: doc.signature_game_title,
     signature_game_cover: doc.signature_game_cover,
+    created_at: doc.created_at ?? undefined,
     updated_at: doc.updated_at ?? undefined,
   };
 }

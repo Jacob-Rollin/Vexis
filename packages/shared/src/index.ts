@@ -258,9 +258,12 @@ export {
 
 export {
   IN_GAME_STALE_MS,
+  AWAY_AFTER_MS,
+  OFFLINE_AFTER_MS,
   resolvePresence,
+  presenceStatusLabel,
 } from "./presence";
-export type { ResolvedPresence } from "./presence";
+export type { ResolvedPresence, DisplayPresenceStatus } from "./presence";
 
 export {
   PROFILE_BANNER_THEMES,
