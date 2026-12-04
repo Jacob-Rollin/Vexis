@@ -239,6 +239,16 @@ export default function ConsoleShell({
   const [homeLeaveOffFocusId, setHomeLeaveOffFocusId] = useState<string | null>(
     null,
   );
+  /**
+   * In-session leave-off — open Game Details per Home/Library tab (Friends
+   * profileOpen class). Survives LB/RB / top-nav swap; B closes clears it.
+   */
+  const [homeLeaveOffGameId, setHomeLeaveOffGameId] = useState<string | null>(
+    null,
+  );
+  const [libraryLeaveOffGameId, setLibraryLeaveOffGameId] = useState<
+    string | null
+  >(null);
   /** Store catalog entry open in unified Game Details (pre- or post-install). */
   const [selectedStoreEntry, setSelectedStoreEntry] =
     useState<StoreCatalogEntry | null>(null);
@@ -307,6 +317,65 @@ export default function ConsoleShell({
   friendsPanelTabRef.current = friendsPanelTab;
   const friendsLeaveOffRef = useRef(friendsLeaveOff);
   friendsLeaveOffRef.current = friendsLeaveOff;
+  const gamesRef = useRef(games);
+  gamesRef.current = games;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const selectedStoreEntryRef = useRef(selectedStoreEntry);
+  selectedStoreEntryRef.current = selectedStoreEntry;
+  const navRef = useRef(nav);
+  navRef.current = nav;
+  const homeLeaveOffGameIdRef = useRef(homeLeaveOffGameId);
+  homeLeaveOffGameIdRef.current = homeLeaveOffGameId;
+  const libraryLeaveOffGameIdRef = useRef(libraryLeaveOffGameId);
+  libraryLeaveOffGameIdRef.current = libraryLeaveOffGameId;
+
+  /** Stamp open Details onto the current Home/Library tab before unmounting. */
+  const stampSelectedGameLeaveOff = useCallback(() => {
+    const cur = selectedRef.current;
+    if (!cur) return;
+    const tab = navRef.current;
+    if (tab === "home") {
+      homeLeaveOffGameIdRef.current = cur.id;
+      setHomeLeaveOffGameId(cur.id);
+    } else if (tab === "library") {
+      libraryLeaveOffGameIdRef.current = cur.id;
+      setLibraryLeaveOffGameId(cur.id);
+    }
+  }, []);
+
+  /** Restore leave-off Details for Home/Library, or clear when landing elsewhere. */
+  const restoreOrClearSelectedGame = useCallback((id: NavId): LocalGame | null => {
+    if (id === "home" || id === "library") {
+      const leaveId =
+        id === "home"
+          ? homeLeaveOffGameIdRef.current
+          : libraryLeaveOffGameIdRef.current;
+      const restored = leaveId
+        ? (gamesRef.current.find((g) => g.id === leaveId) ?? null)
+        : null;
+      // Stale id (removed ROM) — drop leave-off so the grid shows.
+      if (leaveId && !restored) {
+        if (id === "home") {
+          homeLeaveOffGameIdRef.current = null;
+          setHomeLeaveOffGameId(null);
+        } else {
+          libraryLeaveOffGameIdRef.current = null;
+          setLibraryLeaveOffGameId(null);
+        }
+      }
+      setSelected(restored);
+      setSelectedStoreEntry(null);
+      if (restored) {
+        setShotLightboxOpen(false);
+        setDetailShotLeaveOffFocusId(null);
+      }
+      return restored;
+    }
+    setSelected(null);
+    setSelectedStoreEntry(null);
+    return null;
+  }, []);
   const [friendsFocusCtx, setFriendsFocusCtx] =
     useState<FriendsFocusContext>("other");
   const [friendsOptionsKey, setFriendsOptionsKey] = useState(0);
@@ -1005,6 +1074,8 @@ export default function ConsoleShell({
       if (wasOpen) playUiSfx("modalClose");
       return false;
     });
+    // Keep Home/Library Details leave-off; only clear the on-screen page.
+    stampSelectedGameLeaveOff();
     setSelected(null);
     const restoredProfile =
       tab !== "notifications" && leave.profileOpen && leave.peer;
@@ -1017,7 +1088,7 @@ export default function ConsoleShell({
     );
     // No page-local confirm/bed — LB/RB already plays tab SFX; shell ambient
     // stays the only bed (same as Home/Store/Library).
-  }, []);
+  }, [stampSelectedGameLeaveOff]);
 
   const runJoinSession = useCallback(
     async (sessionId: string, inviteId?: string | null) => {
@@ -1222,11 +1293,12 @@ export default function ConsoleShell({
     setFriendsPanelOpen(true);
     setNav("friends");
     setPeerProfile(null);
+    stampSelectedGameLeaveOff();
     setSelected(null);
     setSystemOpen(false);
     setGuideMenuOpen(false);
     setSettingsOpen(false);
-  }, []);
+  }, [stampSelectedGameLeaveOff]);
 
   /** Dismiss Friend Profile back to the Friends list (clears profile leave-off). */
   const closePeerProfile = useCallback(() => {
@@ -1665,10 +1737,14 @@ export default function ConsoleShell({
     };
   }, [openGuideMenu]);
 
-  const goNav = useCallback((id: NavId) => {
+  const goNav = useCallback((id: NavId): LocalGame | null => {
+    // Stamp open Details onto the tab we're leaving (Friends profileOpen class).
+    stampSelectedGameLeaveOff();
     setNav(id);
-    setSelected(null);
-    setSelectedStoreEntry(null);
+    // Restore per-tab Details leave-off on Home/Library; clear elsewhere.
+    const restored = restoreOrClearSelectedGame(id);
+    // Tile focus leave-offs only apply on B-back within the page; tab swap
+    // remounts the grid (or Details) so clear them — Details game ids stay.
     setLibraryLeaveOffFocusId(null);
     setHomeLeaveOffFocusId(null);
     setStoreLeaveOffFocusId(null);
@@ -1684,14 +1760,8 @@ export default function ConsoleShell({
       if (wasOpen) playUiSfx("modalClose");
       return false;
     });
-  }, []);
-
-  const selectedRef = useRef(selected);
-  selectedRef.current = selected;
-  const selectedStoreEntryRef = useRef(selectedStoreEntry);
-  selectedStoreEntryRef.current = selectedStoreEntry;
-  const navRef = useRef(nav);
-  navRef.current = nav;
+    return restored;
+  }, [stampSelectedGameLeaveOff, restoreOrClearSelectedGame]);
 
   /** Close Game Details and land pad focus on the opened Home/Library tile. */
   const closeSelectedGame = useCallback(() => {
@@ -1702,8 +1772,13 @@ export default function ConsoleShell({
         setHomeLeaveOffFocusId(
           (prev) => prev ?? `home-recent-${cur.id}`,
         );
+        // Explicit B — clear open-Details leave-off for this tab.
+        homeLeaveOffGameIdRef.current = null;
+        setHomeLeaveOffGameId(null);
       } else {
         setLibraryLeaveOffFocusId(`library-card-${cur.id}`);
+        libraryLeaveOffGameIdRef.current = null;
+        setLibraryLeaveOffGameId(null);
       }
     }
     setShotLightboxOpen(false);
@@ -1816,6 +1891,7 @@ export default function ConsoleShell({
           if (wasOpen) playUiSfx("guideClose");
           return false;
         });
+        stampSelectedGameLeaveOff();
         setSelected(null);
         openSettings("account", { fromGuide: true });
         setHint("Settings");
@@ -1825,18 +1901,19 @@ export default function ConsoleShell({
         openFriendsPanel();
         return;
       }
-      goNav(id);
+      const restored = goNav(id);
       setHint(
-        id === "home"
-          ? "Home"
-          : id === "store"
-            ? "Store"
-            : id === "library"
-              ? "Library"
-              : "Friends",
+        restored?.title ??
+          (id === "home"
+            ? "Home"
+            : id === "store"
+              ? "Store"
+              : id === "library"
+                ? "Library"
+                : "Friends"),
       );
     },
-    [goNav, openSystemMenu, openSettings, openFriendsPanel],
+    [goNav, openSystemMenu, openSettings, openFriendsPanel, stampSelectedGameLeaveOff],
   );
 
   const activeGuideMenuId = ((): GuideMenuId => {
@@ -1869,9 +1946,10 @@ export default function ConsoleShell({
         setHint("Profile");
         return;
       }
-      goNav(id);
+      const restored = goNav(id);
       setHint(
-        id === "home" ? "Home" : id === "store" ? "Store" : "Library",
+        restored?.title ??
+          (id === "home" ? "Home" : id === "store" ? "Store" : "Library"),
       );
     },
     [goNav, openFriendsPanel],
@@ -2542,8 +2620,8 @@ export default function ConsoleShell({
         // Mirror Friend Profile B: clear sticky Friends overlay ctx so the
         // next page's LB/RB aren't eaten after leaving Own Profile.
         setFriendsFocusCtx("list");
-        goNav("home");
-        setHint("Home");
+        const restored = goNav("home");
+        setHint(restored?.title ?? "Home");
         return;
       }
       // B / Circle is Back within UI only — never exit fullscreen / windowed.
@@ -3047,6 +3125,15 @@ export default function ConsoleShell({
       const next = (await window.retroConsole?.library?.remove(game.id)) ?? [];
       setGames(next);
       setSelected(null);
+      // Drop leave-off if this was the stamped Details game.
+      if (homeLeaveOffGameIdRef.current === game.id) {
+        homeLeaveOffGameIdRef.current = null;
+        setHomeLeaveOffGameId(null);
+      }
+      if (libraryLeaveOffGameIdRef.current === game.id) {
+        libraryLeaveOffGameIdRef.current = null;
+        setLibraryLeaveOffGameId(null);
+      }
       setHint(`Removed ${game.title}`);
     } finally {
       setBusy(false);
@@ -3071,9 +3158,14 @@ export default function ConsoleShell({
         ),
       );
       setLibraryLeaveOffFocusId(null);
+      // Stamp open-Details leave-off (survives tab swap; B clears).
+      homeLeaveOffGameIdRef.current = game.id;
+      setHomeLeaveOffGameId(game.id);
     } else {
       setHomeLeaveOffFocusId(null);
       setLibraryLeaveOffFocusId(`library-card-${game.id}`);
+      libraryLeaveOffGameIdRef.current = game.id;
+      setLibraryLeaveOffGameId(game.id);
     }
     setSelected(game);
     setLaunchStatus(null);
