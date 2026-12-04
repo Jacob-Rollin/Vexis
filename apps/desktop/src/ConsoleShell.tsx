@@ -60,7 +60,10 @@ import {
   sameConsoleFocusTargets,
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
-import { accountMenuColumnJump } from "./lib/accountMenuFocus";
+import {
+  ACCOUNT_STATUS_TOGGLE_FOCUS_ID,
+  accountMenuColumnJump,
+} from "./lib/accountMenuFocus";
 import {
   librarySearchPadNav,
   readLibrarySearchPadContext,
@@ -1164,6 +1167,10 @@ export default function ConsoleShell({
     nowPlaying,
     settingsOpen,
     menuOpen,
+    // Account status open/close swaps focus nodes (status options ↔ Online
+    // toggle) with MO off — nonce from onStatusSelectorChange must re-harvest
+    // or pad stays on detached Away/Online rows after A select.
+    accountMenuFocus?.nonce,
     wizardOpen,
     oskTarget,
     // Length only — full `games` identity changes on every cover scrape.
@@ -2694,10 +2701,10 @@ export default function ConsoleShell({
         if (document.querySelector("[data-account-status-open]")) {
           document
             .querySelector<HTMLElement>(
-              '[data-console-focus="account-status-toggle"]',
+              `[data-console-focus="${ACCOUNT_STATUS_TOGGLE_FOCUS_ID}"]`,
             )
             ?.click();
-          jumpAccountMenuFocus("account-status-toggle");
+          jumpAccountMenuFocus(ACCOUNT_STATUS_TOGGLE_FOCUS_ID);
           setHint("Status");
           return;
         }

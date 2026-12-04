@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  ACCOUNT_STATUS_TOGGLE_FOCUS_ID,
   accountMenuColumnJump,
   accountStatusOptionFocusId,
   isAccountBountyFocusId,
@@ -94,8 +95,12 @@ describe("account menu focus id helpers", () => {
     assert.equal(isAccountStatusOptionFocusId("account-status-online"), true);
     assert.equal(isAccountStatusOptionFocusId("account-status-away"), true);
     assert.equal(isAccountStatusOptionFocusId("account-status-offline"), true);
-    assert.equal(isAccountStatusOptionFocusId("account-status-toggle"), false);
+    assert.equal(
+      isAccountStatusOptionFocusId(ACCOUNT_STATUS_TOGGLE_FOCUS_ID),
+      false,
+    );
     assert.equal(isAccountStatusOptionFocusId("account-settings"), false);
     assert.equal(accountStatusOptionFocusId("away"), "account-status-away");
+    assert.equal(ACCOUNT_STATUS_TOGGLE_FOCUS_ID, "account-status-toggle");
   });
 });

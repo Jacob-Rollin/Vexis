@@ -4,8 +4,14 @@
  * callers force Left/Right (and LT/RT) via these helpers.
  *
  * Status selector: when open, pad focus snaps to the current choice and
- * stays trapped on status options until A selects or B closes.
+ * stays trapped on status options until A selects or B closes. On close
+ * (A select or B), shell must re-harvest (accountMenuFocus nonce) and
+ * prefer {@link ACCOUNT_STATUS_TOGGLE_FOCUS_ID} — otherwise pad stays on
+ * detached status-option nodes (MO harvest is off).
  */
+
+/** Pad focus id for the Online / Away / Appear Offline expand row. */
+export const ACCOUNT_STATUS_TOGGLE_FOCUS_ID = "account-status-toggle";
 
 /** True when focus id is a Weekly Bounty card inside the account menu. */
 export function isAccountBountyFocusId(id: string): boolean {
