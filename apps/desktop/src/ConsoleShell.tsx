@@ -499,14 +499,14 @@ export default function ConsoleShell({
   }, []);
 
   // Quiet background scrape: main-process queue pushes art/RA updates via IPC.
-  // rAF-batch patches — cover fill used to setGames per game and re-harvest
-  // every shell focus target (games in layout deps), freezing Home after a while.
+  // Trailing-batch patches (~3 frames) — cover fill used to setGames per game
+  // and re-render the whole Library grid while Jacob was LB/RB cycling.
   useEffect(() => {
     const userId = session?.user?.$id ?? null;
     const pending = new Map<string, LocalGame>();
-    let flushRaf = 0;
+    let flushTimer = 0;
     const flushUpdates = () => {
-      flushRaf = 0;
+      flushTimer = 0;
       if (pending.size === 0) return;
       const batch = Array.from(pending.values());
       pending.clear();
@@ -543,8 +543,8 @@ export default function ConsoleShell({
     const unsubUpdated = window.retroConsole?.library?.onGameUpdated?.(
       (game) => {
         pending.set(game.id, game);
-        if (flushRaf) return;
-        flushRaf = window.requestAnimationFrame(flushUpdates);
+        if (flushTimer) return;
+        flushTimer = window.setTimeout(flushUpdates, 48);
       },
     );
     const unsubChanged = window.retroConsole?.library?.onLibraryChanged?.(
@@ -600,7 +600,7 @@ export default function ConsoleShell({
       },
     );
     return () => {
-      if (flushRaf) window.cancelAnimationFrame(flushRaf);
+      if (flushTimer) window.clearTimeout(flushTimer);
       unsubUpdated?.();
       unsubChanged?.();
     };
@@ -611,12 +611,12 @@ export default function ConsoleShell({
     const userId = session?.user?.$id ?? null;
     if (games.length === 0) return;
     let cancelled = false;
-    // Same rAF batch as onGameUpdated — catalog patchMeta used to setGames
+    // Same trailing batch as onGameUpdated — catalog patchMeta used to setGames
     // per title and remount covers serially (MO→harvest storm on large shelves).
     const pending = new Map<string, LocalGame>();
-    let flushRaf = 0;
+    let flushTimer = 0;
     const flushPatches = () => {
-      flushRaf = 0;
+      flushTimer = 0;
       if (pending.size === 0) return;
       const batch = Array.from(pending.values());
       pending.clear();
@@ -633,8 +633,8 @@ export default function ConsoleShell({
     };
     const queuePatch = (game: LocalGame) => {
       pending.set(game.id, game);
-      if (flushRaf) return;
-      flushRaf = window.requestAnimationFrame(flushPatches);
+      if (flushTimer) return;
+      flushTimer = window.setTimeout(flushPatches, 48);
     };
     (async () => {
       for (const game of games.slice(0, 48)) {
@@ -723,14 +723,15 @@ export default function ConsoleShell({
     })();
     return () => {
       cancelled = true;
-      if (flushRaf) window.cancelAnimationFrame(flushRaf);
+      if (flushTimer) window.clearTimeout(flushTimer);
     };
   }, [games.length, session?.user?.$id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pause MO→focusTick while harvest stamps tabindex (avoids feedback storms
-  // when Medals All mounts many cards). Coalesce bursts to one rAF tick.
+  // when Medals All mounts many cards). Trailing-debounce MO bumps so page-cycle
+  // childList waves collapse to one harvest (nav dep still harvests immediately).
   const focusHarvestPauseRef = useRef(false);
-  const focusBumpRafRef = useRef(0);
+  const focusBumpTrailRef = useRef(0);
 
   // Profile edit / avatar picker portal to document.body — watch shell + body.
   useEffect(() => {
@@ -738,11 +739,14 @@ export default function ConsoleShell({
     if (!root) return;
     const bump = () => {
       if (focusHarvestPauseRef.current) return;
-      if (focusBumpRafRef.current) return;
-      focusBumpRafRef.current = window.requestAnimationFrame(() => {
-        focusBumpRafRef.current = 0;
+      if (focusBumpTrailRef.current) {
+        window.clearTimeout(focusBumpTrailRef.current);
+      }
+      focusBumpTrailRef.current = window.setTimeout(() => {
+        focusBumpTrailRef.current = 0;
+        if (focusHarvestPauseRef.current) return;
         setFocusTick((n) => n + 1);
-      });
+      }, 80);
     };
     const syncPortalLock = () => {
       const next = document.querySelector("[data-profile-edit]")
@@ -772,6 +776,8 @@ export default function ConsoleShell({
     });
     // Attribute changes matter: Chat Send enables after typing, Accept/Deny
     // busy toggles, etc. Without this, D-pad never re-harvests those controls.
+    // Do NOT watch tabindex — ensureConsoleFocusTabIndex stamps are harvest
+    // feedback (was a post-#240 page-cycle amplifier).
     mo.observe(root, {
       childList: true,
       subtree: true,
@@ -781,7 +787,6 @@ export default function ConsoleShell({
       attributeFilter: [
         "disabled",
         "aria-disabled",
-        "tabindex",
         "hidden",
         "data-console-focus",
         "data-account-status-open",
@@ -796,9 +801,9 @@ export default function ConsoleShell({
     return () => {
       mo.disconnect();
       bodyMo.disconnect();
-      if (focusBumpRafRef.current) {
-        window.cancelAnimationFrame(focusBumpRafRef.current);
-        focusBumpRafRef.current = 0;
+      if (focusBumpTrailRef.current) {
+        window.clearTimeout(focusBumpTrailRef.current);
+        focusBumpTrailRef.current = 0;
       }
     };
   }, []);
@@ -889,9 +894,9 @@ export default function ConsoleShell({
         sameConsoleFocusTargets(prev, next) ? prev : next,
       );
     } finally {
-      // tabindex stamps from ensureConsoleFocusTabIndex land as MO records —
-      // release after microtask so that burst does not re-bump focusTick.
-      queueMicrotask(() => {
+      // Hold pause through the next paint so page-mount childList + any residual
+      // attr MO cannot schedule a second full harvest in the same turn as nav.
+      window.requestAnimationFrame(() => {
         focusHarvestPauseRef.current = false;
       });
     }

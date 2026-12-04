@@ -15,6 +15,7 @@ import ConsoleShell from "./ConsoleShell";
 import UpdatePrompt from "./UpdatePrompt";
 import ProfilePickerScreen from "./screens/ProfilePickerScreen";
 import BootSplash from "./components/BootSplash";
+import ShellErrorBoundary from "./components/ShellErrorBoundary";
 import ConvexSessionBootstrap from "./ConvexSessionBootstrap";
 import { getAppwrite } from "./lib/appwrite";
 import { VEXIS_BRAND_BASE as BRAND_BASE } from "./lib/assets"; // pragma: allowlist secret
@@ -273,12 +274,14 @@ export default function App() {
                 </p>
               </div>
             ) : consoleActive && session ? (
-              <ConsoleShell
-                key={session.user.$id}
-                session={session}
-                onSessionChange={handleSessionChange}
-                onSwitchProfile={handleSwitchProfile}
-              />
+              <ShellErrorBoundary>
+                <ConsoleShell
+                  key={session.user.$id}
+                  session={session}
+                  onSessionChange={handleSessionChange}
+                  onSwitchProfile={handleSwitchProfile}
+                />
+              </ShellErrorBoundary>
             ) : authView ? (
               convexOn ? (
                 <ConvexAuthScreen

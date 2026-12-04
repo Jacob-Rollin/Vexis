@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mutationsAffectConsoleFocus } from "./consoleFocus.ts";
+import {
+  attributeMutationAffectsConsoleFocus,
+  mutationsAffectConsoleFocus,
+} from "./consoleFocus.ts";
 
 type FakeRecord = {
   type: MutationRecordType;
   addedNodes: Node[];
   removedNodes: Node[];
+  attributeName?: string | null;
+  target?: Node;
 };
 
 function el(tag: string, attrs: Record<string, string> = {}, kids: Node[] = []): HTMLElement {
@@ -41,12 +46,12 @@ function record(partial: Partial<FakeRecord> & { type: MutationRecordType }): Mu
     type: partial.type,
     addedNodes: (partial.addedNodes ?? []) as unknown as NodeList,
     removedNodes: (partial.removedNodes ?? []) as unknown as NodeList,
-    attributeName: null,
+    attributeName: partial.attributeName ?? null,
     attributeNamespace: null,
     nextSibling: null,
     previousSibling: null,
     oldValue: null,
-    target: el("div"),
+    target: partial.target ?? el("div"),
   } as MutationRecord;
 }
 
@@ -73,9 +78,29 @@ describe("mutationsAffectConsoleFocus", () => {
     assert.equal(mutationsAffectConsoleFocus(records), true);
   });
 
-  it("flags attribute mutations used by the shell observer", () => {
-    const records = [record({ type: "attributes" })];
+  it("flags attribute mutations on a focusable control", () => {
+    const btn = el("button", { "data-console-focus": "chat-send" });
+    const records = [
+      record({ type: "attributes", attributeName: "disabled", target: btn }),
+    ];
     assert.equal(mutationsAffectConsoleFocus(records), true);
+  });
+
+  it("ignores tabindex stamp noise", () => {
+    const btn = el("button", { "data-console-focus": "library-card-1" });
+    const records = [
+      record({ type: "attributes", attributeName: "tabindex", target: btn }),
+    ];
+    assert.equal(mutationsAffectConsoleFocus(records), false);
+    assert.equal(attributeMutationAffectsConsoleFocus(records[0]!), false);
+  });
+
+  it("ignores attribute noise on non-focusable nodes", () => {
+    const img = el("img");
+    const records = [
+      record({ type: "attributes", attributeName: "hidden", target: img }),
+    ];
+    assert.equal(mutationsAffectConsoleFocus(records), false);
   });
 
   it("ignores empty childList noise", () => {

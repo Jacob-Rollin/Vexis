@@ -601,7 +601,8 @@ export function useGamepadNavigation(
         : undefined;
     // No content target yet (e.g. Friends Notifications/Groups empty or still
     // harvesting) — clear every ring so the profile chip is not left lit.
-    if (!target?.element) {
+    // Detached nodes after page cycle must not throw (no ErrorBoundary → black).
+    if (!target?.element || !target.element.isConnected) {
       for (const t of list) t.element?.classList.remove("is-focused");
       return;
     }
@@ -635,7 +636,9 @@ export function useGamepadNavigation(
     return () => {
       target.element?.classList.remove("is-focused");
     };
-  }, [activeIndex, targets]);
+    // focusSetKey — not `targets` identity — so sameConsoleFocusTargets skips
+    // do not still re-run classList/scroll work via a new array reference.
+  }, [activeIndex, focusSetKey]);
 
   // Mouse / pen: adopt the hovered console target so pad rings don't stick on a
   // tile (e.g. Home Crash) while the cursor is on Play / another control.
