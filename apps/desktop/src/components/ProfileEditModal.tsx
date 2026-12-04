@@ -13,13 +13,17 @@ import {
   httpsArtUrl,
   mapConvexProfile,
   normalizeAvatarFrame,
+  padHintLabels,
   playUiSfx,
+  playUiSfxForTab,
   resolvePersistedAvatarFrame,
   useGamepadNavigation,
   type AuthSession,
   type AvatarFrameId,
   type ConvexPublicProfile,
   type GamepadFocusTarget,
+  type MedalCatalogEntry,
+  type SpatialDirection,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import { displayAvatarSrc } from "../lib/avatars";
@@ -48,22 +52,91 @@ type Props = {
   onMedalUnlock?: (medalId: string) => void;
   /** Local library for Signature Game picker. */
   games?: LocalGame[];
+  /** Viewed-user medal catalog (system + owned RA) for pin candidates. */
+  medalCatalog?: MedalCatalogEntry[];
 };
 
 const MAX_PINNED = 3;
+const SYSTEM_BUCKET_KEY = "system";
 const SYSTEM_MEDAL_IDS = new Set(SYSTEM_MEDALS_SEED.map((m) => m.id));
 
-/** Keep only known system Medal ids so the header matches highlighted pins. */
-function sanitizePinned(ids: string[] | null | undefined): string[] {
+type PinGameBucket = {
+  key: string;
+  label: string;
+  medals: MedalCatalogEntry[];
+};
+
+function isSystemMedal(m: MedalCatalogEntry): boolean {
+  if (SYSTEM_MEDAL_IDS.has(m.id) || /^sys_/i.test(m.id)) return true;
+  if (/^ra-\d+$/i.test(m.id)) return false;
+  if (m.unlock_type === "game") return false;
+  if (typeof m.game_id === "string" && m.game_id.trim()) return false;
+  return m.unlock_type === "system";
+}
+
+/** Keep pins that are known system ids or allowed catalog unlocks. */
+function sanitizePinned(
+  ids: string[] | null | undefined,
+  allowedIds?: ReadonlySet<string>,
+): string[] {
   if (!ids?.length) return [];
   const out: string[] = [];
   for (const raw of ids) {
     const id = typeof raw === "string" ? raw.trim() : "";
-    if (!id || !SYSTEM_MEDAL_IDS.has(id) || out.includes(id)) continue;
+    if (!id || out.includes(id)) continue;
+    const ok =
+      SYSTEM_MEDAL_IDS.has(id) ||
+      (allowedIds ? allowedIds.has(id) : false);
+    if (!ok) continue;
     out.push(id);
     if (out.length >= MAX_PINNED) break;
   }
   return out;
+}
+
+function buildPinBuckets(
+  candidates: MedalCatalogEntry[],
+  games: LocalGame[],
+): PinGameBucket[] {
+  const titleById = new Map(
+    games.map((g) => [g.id, g.title] as const),
+  );
+  const system: MedalCatalogEntry[] = [];
+  const byGame = new Map<string, MedalCatalogEntry[]>();
+  for (const m of candidates) {
+    if (isSystemMedal(m)) {
+      system.push(m);
+      continue;
+    }
+    const gid =
+      (typeof m.game_id === "string" && m.game_id.trim()) || "unknown";
+    const list = byGame.get(gid) ?? [];
+    list.push(m);
+    byGame.set(gid, list);
+  }
+  const buckets: PinGameBucket[] = [];
+  if (system.length > 0) {
+    buckets.push({
+      key: SYSTEM_BUCKET_KEY,
+      label: "System OS",
+      medals: system,
+    });
+  }
+  const gameKeys = Array.from(byGame.keys()).sort((a, b) => {
+    const ta = titleById.get(a) || a;
+    const tb = titleById.get(b) || b;
+    return ta.localeCompare(tb);
+  });
+  for (const key of gameKeys) {
+    const medals = byGame.get(key) ?? [];
+    if (!medals.length) continue;
+    buckets.push({
+      key,
+      label: titleById.get(key) || (key === "unknown" ? "Game achievements" : "Game"),
+      medals,
+    });
+  }
+  return buckets;
 }
 
 
@@ -84,6 +157,7 @@ export default function ProfileEditModal({
   onSessionChange,
   onMedalUnlock,
   games = [],
+  medalCatalog = [],
 }: Props) {
   const profile = session.profile;
   const updateMine = useMutation(api.profiles.updateMine);
@@ -111,6 +185,8 @@ export default function ProfileEditModal({
   );
   /** When pins are full, the pinned Medal selected to swap out. */
   const [replaceTarget, setReplaceTarget] = useState<string | null>(null);
+  /** Index into pin game buckets (System OS + games with achievements). */
+  const [pinGameIndex, setPinGameIndex] = useState(0);
   const [frameId, setFrameId] = useState<AvatarFrameId>("default");
   const [sigTitle, setSigTitle] = useState(
     profile?.signature_game_title || "",
@@ -134,6 +210,25 @@ export default function ProfileEditModal({
     }
   }, [session.user.$id]);
 
+  const catalogById = useMemo(() => {
+    const map = new Map<string, MedalCatalogEntry>();
+    for (const m of SYSTEM_MEDALS_SEED) map.set(m.id, m);
+    for (const m of medalCatalog) {
+      if (m?.id) map.set(m.id, m);
+    }
+    return map;
+  }, [medalCatalog]);
+
+  const pinAllowedIds = useMemo(() => {
+    const allowed = new Set<string>(SYSTEM_MEDAL_IDS);
+    for (const id of unlockedIds) allowed.add(id);
+    for (const m of medalCatalog) {
+      if (!m?.id) continue;
+      if (isSystemMedal(m) || unlockedIds.has(m.id)) allowed.add(m.id);
+    }
+    return allowed;
+  }, [medalCatalog, unlockedIds]);
+
   const syncLevel = profile?.sync_level ?? 1;
   const hasApex = unlockedIds.has(PIONEER_MEDAL_ID);
   const avatarSrc = displayAvatarSrc(profile?.avatar_url);
@@ -143,8 +238,9 @@ export default function ProfileEditModal({
     setDisplayName(profile.display_name || profile.username || "");
     setBio(profile.bio || "");
     setFavoriteSystem(profile.favorite_system?.trim() || "");
-    setPinned(sanitizePinned(profile.pinned_medals));
+    setPinned(sanitizePinned(profile.pinned_medals, pinAllowedIds));
     setReplaceTarget(null);
+    setPinGameIndex(0);
     const nextFrame = normalizeAvatarFrame(profile.avatar_frame);
     const level = profile.sync_level ?? 1;
     setFrameId(
@@ -155,7 +251,82 @@ export default function ProfileEditModal({
     setSigTitle(profile.signature_game_title || "");
     setSigCover(profile.signature_game_cover || "");
     setError(null);
-  }, [open, profile, hasApex]);
+  }, [open, profile, hasApex, pinAllowedIds]);
+
+  const pinCandidates = useMemo(() => {
+    const byId = new Map<string, MedalCatalogEntry>();
+    for (const m of SYSTEM_MEDALS_SEED) {
+      if (unlockedIds.has(m.id) || pinned.includes(m.id)) byId.set(m.id, m);
+    }
+    for (const m of medalCatalog) {
+      if (!m?.id) continue;
+      if (unlockedIds.has(m.id) || pinned.includes(m.id)) {
+        byId.set(m.id, m);
+      }
+    }
+    for (const id of pinned) {
+      if (byId.has(id)) continue;
+      const fromCat = catalogById.get(id);
+      if (fromCat) byId.set(id, fromCat);
+    }
+    return Array.from(byId.values());
+  }, [medalCatalog, unlockedIds, pinned, catalogById]);
+
+  const pinBuckets = useMemo(
+    () => buildPinBuckets(pinCandidates, games),
+    [pinCandidates, games],
+  );
+
+  const pinsFull = pinned.length >= MAX_PINNED;
+  /** Full + no replace target → pad may only land on the 3 pinned medals. */
+  const pinsBrowseLocked = pinsFull && !replaceTarget;
+  const canCyclePinGames =
+    pinBuckets.length > 1 && (!pinsFull || Boolean(replaceTarget));
+
+  useEffect(() => {
+    if (pinBuckets.length === 0) {
+      if (pinGameIndex !== 0) setPinGameIndex(0);
+      return;
+    }
+    if (pinGameIndex >= pinBuckets.length) {
+      setPinGameIndex(0);
+    }
+  }, [pinBuckets, pinGameIndex]);
+
+  const activePinBucket =
+    pinBuckets[
+      Math.min(Math.max(pinGameIndex, 0), Math.max(pinBuckets.length - 1, 0))
+    ] ?? null;
+
+  const visiblePinMedals = useMemo(() => {
+    if (pinsBrowseLocked) {
+      return pinned
+        .map(
+          (id) =>
+            catalogById.get(id) || pinCandidates.find((m) => m.id === id),
+        )
+        .filter((m): m is MedalCatalogEntry => Boolean(m));
+    }
+    return activePinBucket?.medals ?? [];
+  }, [
+    pinsBrowseLocked,
+    pinned,
+    catalogById,
+    pinCandidates,
+    activePinBucket,
+  ]);
+
+  function cyclePinGame(direction: -1 | 1) {
+    if (!canCyclePinGames || pinBuckets.length < 2) return;
+    setPinGameIndex(
+      (prev) => (prev + direction + pinBuckets.length) % pinBuckets.length,
+    );
+    playUiSfxForTab(direction < 0 ? "left" : "right");
+  }
+
+  function bucketIndexForMedal(medalId: string): number {
+    return pinBuckets.findIndex((b) => b.medals.some((m) => m.id === medalId));
+  }
 
   useLayoutEffect(() => {
     if (!open) {
@@ -182,10 +353,14 @@ export default function ProfileEditModal({
     busy,
     pinned,
     replaceTarget,
+    pinGameIndex,
     frameId,
     sigTitle,
     favoriteSystem,
     games.length,
+    medalCatalog.length,
+    pinsBrowseLocked,
+    visiblePinMedals.length,
   ]);
 
   useEffect(() => {
@@ -214,7 +389,7 @@ export default function ProfileEditModal({
     return () => window.clearTimeout(t);
   }, [open]);
 
-  useGamepadNavigation({
+  const gamepad = useGamepadNavigation({
     targets,
     enabled: open && targets.length > 0 && !updateBlocksPad && !oskOpen,
     mode: "spatial",
@@ -236,7 +411,29 @@ export default function ProfileEditModal({
       onClose();
       return false;
     },
+    onShoulderLeft: () => {
+      if (!canCyclePinGames) return;
+      cyclePinGame(-1);
+    },
+    onShoulderRight: () => {
+      if (!canCyclePinGames) return;
+      cyclePinGame(1);
+    },
+    onDirection: (direction: SpatialDirection, from) => {
+      if (!canCyclePinGames) return;
+      if (direction !== "left" && direction !== "right") return;
+      const id = from.id || "";
+      if (
+        !id.startsWith("profile-edit-pin-") &&
+        id !== "profile-edit-pin-game"
+      ) {
+        return;
+      }
+      cyclePinGame(direction === "left" ? -1 : 1);
+      return false;
+    },
   });
+  const padHints = padHintLabels(gamepad.padFamily);
 
   useEffect(() => {
     if (!open) return;
@@ -275,6 +472,8 @@ export default function ProfileEditModal({
     if (isPinned) {
       if (full && replaceTarget !== medalId) {
         setReplaceTarget(medalId);
+        const idx = bucketIndexForMedal(medalId);
+        if (idx >= 0) setPinGameIndex(idx);
         playUiSfx("confirm");
         return;
       }
@@ -336,7 +535,7 @@ export default function ProfileEditModal({
     const frameToSave = resolvePersistedAvatarFrame(frameId, syncLevel, {
       hasApexMedal: hasApex,
     });
-    const pinsToSave = sanitizePinned(pinned);
+    const pinsToSave = sanitizePinned(pinned, pinAllowedIds);
     setBusy(true);
     setError(null);
     try {
@@ -371,10 +570,6 @@ export default function ProfileEditModal({
     }
   }
 
-  const pinCandidates = SYSTEM_MEDALS_SEED.filter(
-    (m) => unlockedIds.has(m.id) || pinned.includes(m.id),
-  );
-
   const sigGames = useMemo(() => {
     const favIds = new Set(listFavorites(session.user.$id));
     // Favorites always list (title fallback when cover missing); others need cover.
@@ -389,17 +584,23 @@ export default function ProfileEditModal({
   const pinHint = (() => {
     if (pinCandidates.length === 0) return null;
     if (pinned.length < MAX_PINNED) {
-      return "Open slot — scroll the list and A to add.";
+      return pinBuckets.length > 1
+        ? `Open slot — ${padHints.shoulders} or ←/→ cycle games, A to add.`
+        : "Open slot — scroll the list and A to add.";
     }
     if (replaceTarget) {
       const label =
+        catalogById.get(replaceTarget)?.title ??
         SYSTEM_MEDALS_SEED.find((m) => m.id === replaceTarget)?.title ??
         "pinned Medal";
-      return `Replacing ${label} — pick a new Medal.`;
+      return pinBuckets.length > 1
+        ? `Replacing ${label} — ${padHints.shoulders} or ←/→ cycle games, A to pick.`
+        : `Replacing ${label} — pick a new Medal.`;
     }
-    return "Full — select a pinned Medal, then pick its replacement.";
+    return "Full — A on a pinned Medal to replace it.";
   })();
 
+  const showPinGameCycle = pinBuckets.length > 0 && !pinsBrowseLocked;
 
   if (!open || !profile || typeof document === "undefined") return null;
 
@@ -666,34 +867,87 @@ export default function ProfileEditModal({
                 Unlock Medals to pin them on your card.
               </p>
             ) : (
-              <ul className="profile-edit-pins">
-                {pinCandidates.map((medal) => {
-                  const active = pinned.includes(medal.id);
-                  const replacing = replaceTarget === medal.id;
-                  return (
-                    <li key={medal.id}>
-                      <button
-                        type="button"
-                        className={`profile-edit-pin${active ? " is-active" : ""}${replacing ? " is-replace-target" : ""}`}
-                        data-console-focus={`profile-edit-pin-${medal.id}`}
-                        disabled={busy}
-                        onClick={() => togglePin(medal.id)}
-                      >
-                        <MedalBadge
-                          medalId={medal.id}
-                          iconName={medal.icon_name}
-                          tier={medal.tier}
-                          size={18}
-                        />
-                        <span>{medal.title}</span>
-                        {replacing ? (
-                          <span className="profile-edit-pin-replace">Replace</span>
-                        ) : null}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <>
+                {showPinGameCycle && activePinBucket ? (
+                  <div
+                    className={`profile-edit-pin-game${canCyclePinGames ? " is-cycleable" : ""}`}
+                    role="group"
+                    aria-label="Medal game filter"
+                  >
+                    <button
+                      type="button"
+                      className="profile-edit-pin-game-btn"
+                      data-console-focus="profile-edit-pin-game"
+                      disabled={busy || !canCyclePinGames}
+                      aria-label={
+                        canCyclePinGames
+                          ? `Medal source ${activePinBucket.label}. ${padHints.shoulderLeft} or Left previous, ${padHints.shoulderRight} or Right next.`
+                          : `Medal source ${activePinBucket.label}`
+                      }
+                      onClick={() => {
+                        if (!canCyclePinGames) return;
+                        cyclePinGame(1);
+                      }}
+                    >
+                      {canCyclePinGames ? (
+                        <span className="profile-edit-pin-game-shoulder" aria-hidden>
+                          {padHints.shoulderLeft}
+                        </span>
+                      ) : null}
+                      <span className="profile-edit-pin-game-label">
+                        {activePinBucket.label}
+                      </span>
+                      {canCyclePinGames ? (
+                        <span className="profile-edit-pin-game-shoulder" aria-hidden>
+                          {padHints.shoulderRight}
+                        </span>
+                      ) : null}
+                    </button>
+                    {canCyclePinGames ? (
+                      <p className="profile-edit-pin-game-meta">
+                        {pinGameIndex + 1}/{pinBuckets.length} · ←/→ or{" "}
+                        {padHints.shoulders}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+                <ul className="profile-edit-pins">
+                  {visiblePinMedals.map((medal) => {
+                    const active = pinned.includes(medal.id);
+                    const replacing = replaceTarget === medal.id;
+                    const focusable =
+                      !pinsBrowseLocked || active;
+                    return (
+                      <li key={medal.id}>
+                        <button
+                          type="button"
+                          className={`profile-edit-pin${active ? " is-active" : ""}${replacing ? " is-replace-target" : ""}${!focusable ? " is-unfocusable" : ""}`}
+                          {...(focusable
+                            ? {
+                                "data-console-focus": `profile-edit-pin-${medal.id}`,
+                              }
+                            : { tabIndex: -1 })}
+                          disabled={busy}
+                          onClick={() => togglePin(medal.id)}
+                        >
+                          <MedalBadge
+                            medalId={medal.id}
+                            iconName={medal.icon_name}
+                            tier={medal.tier}
+                            size={18}
+                          />
+                          <span>{medal.title}</span>
+                          {replacing ? (
+                            <span className="profile-edit-pin-replace">
+                              Replace
+                            </span>
+                          ) : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
           </div>
 

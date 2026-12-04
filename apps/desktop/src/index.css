@@ -9812,6 +9812,72 @@ html.pad-active * {
   background: color-mix(in srgb, var(--console-warn, #e8b84a) 14%, transparent);
 }
 
+
+.profile-edit-pin-game {
+  margin: 0 0 0.55rem;
+}
+
+.profile-edit-pin-game-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid color-mix(in srgb, var(--console-brand) 40%, transparent);
+  background: color-mix(in srgb, var(--console-brand) 12%, transparent);
+  color: var(--console-text);
+  cursor: pointer;
+}
+
+.profile-edit-pin-game-btn:disabled {
+  cursor: default;
+  opacity: 0.9;
+}
+
+.profile-edit-pin-game-btn.is-focused,
+.profile-edit-pin-game-btn:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--console-brand) 70%, transparent);
+  background: color-mix(in srgb, var(--console-brand) 20%, transparent);
+}
+
+.profile-edit-pin-game-label {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--console-font-display);
+  font-size: 0.95rem;
+  font-weight: 650;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile-edit-pin-game-shoulder {
+  flex-shrink: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
+}
+
+.profile-edit-pin-game-meta {
+  margin: 0.35rem 0 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
+  text-align: center;
+}
+
+.profile-edit-pin.is-unfocusable {
+  opacity: 0.55;
+}
+
 .profile-edit-pin-replace {
   margin-left: auto;
   font-family: var(--console-font-mono);
