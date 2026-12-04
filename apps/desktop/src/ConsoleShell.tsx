@@ -408,6 +408,11 @@ export default function ConsoleShell({
     id: string;
     nonce: number;
   } | null>(null);
+  // Stable identity — inline arrow re-fired About layout effect every shell
+  // paint and kept resetting pad focus on Check for updates (A/B felt dead).
+  const bumpSystemPreferredFocus = useCallback((id: string) => {
+    setSystemPreferredFocus({ id, nonce: Date.now() });
+  }, []);
   /** Options → View Profile — peer's in-app profile (not Settings). */
   const [peerProfile, setPeerProfile] = useState<{
     id: string;
@@ -1025,9 +1030,24 @@ export default function ConsoleShell({
           ),
         );
 
-        const nodes = Array.from(
-          root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-        ).filter((el) => {
+        // Compare is portaled to document.body — Close is outside shellRef.
+        const compareClose = compareOpen
+          ? document.querySelector<HTMLElement>(
+              '[data-friend-profile-compare] [data-console-focus="friend-profile-compare-close"]',
+            )
+          : null;
+        const harvestRoots: HTMLElement[] = compareClose
+          ? Array.from(
+              new Set([
+                ...root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+                compareClose,
+              ]),
+            )
+          : Array.from(
+              root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+            );
+
+        const nodes = harvestRoots.filter((el) => {
           if (!isConsoleFocusCandidate(el)) return false;
           if (portalTrap) return false;
           // Home / Library / Friends / Profile — LB/RB only; never D-pad/spatial.
@@ -3817,9 +3837,7 @@ export default function ConsoleShell({
 
       <SystemPowerMenu
         open={systemOpen}
-        onPreferredFocus={(id) =>
-          setSystemPreferredFocus({ id, nonce: Date.now() })
-        }
+        onPreferredFocus={bumpSystemPreferredFocus}
         gameTitle={nowPlaying?.game.title ?? null}
         canCloseGame={emulatorRunning || Boolean(nowPlaying)}
         canInviteToSession={Boolean(

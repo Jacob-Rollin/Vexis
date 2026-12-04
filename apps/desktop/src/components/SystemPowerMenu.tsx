@@ -68,11 +68,14 @@ export default function SystemPowerMenu({
     detail: "Check GitHub Releases for a newer build.",
   });
   const prevViewRef = useRef<"menu" | "about">("menu");
+  // Ref so About status/view layout bumps never depend on callback identity.
+  const onPreferredFocusRef = useRef(onPreferredFocus);
+  onPreferredFocusRef.current = onPreferredFocus;
 
   function leaveAboutToMenu() {
     setView("menu");
     // Shell harvest MO is off — bump so System list replaces detached About nodes.
-    onPreferredFocus?.("system-about");
+    onPreferredFocusRef.current?.("system-about");
   }
 
   // Reset to the System list whenever the overlay opens/closes — never resume About.
@@ -101,47 +104,71 @@ export default function SystemPowerMenu({
    * remount. Bump preferred focus (nonce → focusResetKey + harvest dep) on every
    * About status change or pad stays on detached System rows (A/B dead).
    * Do NOT bump on the root System list open — that lands on the first row.
+   * Prefer a ref for onPreferredFocus — identity churn used to re-bump every
+   * shell paint while About was open and kill pad A/B on Check for updates.
    */
   useLayoutEffect(() => {
     if (!open) return;
+    const bump = onPreferredFocusRef.current;
     const prevView = prevViewRef.current;
     prevViewRef.current = view;
     if (view === "menu") {
       // About → menu already bumps via leaveAboutToMenu / Back; skip open.
-      if (prevView === "about") onPreferredFocus?.("system-about");
+      if (prevView === "about") bump?.("system-about");
       return;
     }
     if (aboutStatus.kind === "ready") {
-      onPreferredFocus?.("system-install-update");
+      bump?.("system-install-update");
       return;
     }
     if (aboutStatus.kind === "available") {
-      onPreferredFocus?.("system-download-update");
+      bump?.("system-download-update");
       return;
     }
     if (aboutStatus.kind === "downloading" || aboutStatus.kind === "checking") {
       // Primary action disabled / hidden — park on Back so A/B still work.
-      onPreferredFocus?.("system-about-back");
+      bump?.("system-about-back");
       return;
     }
-    onPreferredFocus?.("system-check-updates");
-  }, [open, view, aboutStatus.kind, onPreferredFocus]);
+    bump?.("system-check-updates");
+  }, [open, view, aboutStatus.kind]);
 
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        if (view === "about") {
-          leaveAboutToMenu();
-          return;
-        }
-        onClose();
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      if (view === "about") {
+        leaveAboutToMenu();
+        return;
       }
+      onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose, view, onPreferredFocus]);
+  }, [open, onClose, view]);
+
+  // Trailing harvest bump after About paints — double-rAF shell harvest can
+  // still hold System-list targets for one frame; re-assert Check for updates.
+  useEffect(() => {
+    if (!open || view !== "about") return;
+    const id = window.setTimeout(() => {
+      const bump = onPreferredFocusRef.current;
+      if (aboutStatus.kind === "ready") {
+        bump?.("system-install-update");
+      } else if (aboutStatus.kind === "available") {
+        bump?.("system-download-update");
+      } else if (
+        aboutStatus.kind === "downloading" ||
+        aboutStatus.kind === "checking"
+      ) {
+        bump?.("system-about-back");
+      } else {
+        bump?.("system-check-updates");
+      }
+    }, 48);
+    return () => window.clearTimeout(id);
+  }, [open, view, aboutStatus.kind]);
 
   useEffect(() => {
     if (!open || view !== "about") return;
@@ -480,13 +507,14 @@ export default function SystemPowerMenu({
               ) : null}
 
               {aboutStatus.kind !== "downloading" &&
-              aboutStatus.kind !== "ready" ? (
+              aboutStatus.kind !== "ready" &&
+              aboutStatus.kind !== "checking" ? (
                 <button
                   type="button"
-                  className="system-power-item"
+                  className="system-power-item console-focusable"
                   data-console-focus="system-check-updates"
+                  tabIndex={0}
                   onClick={() => void checkForUpdates()}
-                  disabled={aboutStatus.kind === "checking"}
                 >
                   <span className="system-power-item-label">
                     Check for updates

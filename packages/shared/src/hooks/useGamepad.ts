@@ -64,6 +64,15 @@ export function scrollFocusIntoNearestPort(
   const behavior = opts?.behavior ?? "smooth";
   const padding = opts?.padding ?? 28;
   const port = resolveVerticalScrollPort(el);
+  // Fixed overlays (Compare / System / Update / Edit) are viewport-centered —
+  // never scroll console-main toward their Close/action nodes.
+  if (
+    el.closest(
+      "[data-friend-profile-compare], [data-system-power], [data-update-prompt], [data-profile-edit], [data-avatar-picker], [data-link-ra], [data-friend-options], [data-quick-chat]",
+    )
+  ) {
+    return;
+  }
   if (!port) {
     el.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
     return;

@@ -10524,14 +10524,19 @@ html.pad-active * {
   color: var(--console-text-muted);
 }
 
+/* Portaled to document.body — must stay viewport-fixed (not trapped by
+   animate-fade-up / console-main overflow) so Head-to-head centers on screen. */
 .friend-profile-compare-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 88;
   display: grid;
   place-items: center;
+  place-content: center;
   padding: 1.25rem;
   background: rgba(6, 8, 14, 0.72);
+  /* Never inherit scroll from console-main when Close receives pad focus. */
+  overscroll-behavior: none;
 }
 
 .friend-profile-compare-modal {
