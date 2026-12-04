@@ -62,22 +62,26 @@ function lookupCount(
 }
 
 const FILTERS: { id: MedalsFilter; label: string }[] = [
-  { id: "all", label: "All" },
   { id: "unlocked", label: "Unlocked" },
   { id: "locked", label: "Locked" },
+  { id: "all", label: "All" },
   { id: "system", label: "System OS" },
   { id: "games", label: "Games" },
 ];
 
+export const MEDALS_FILTER_ORDER: readonly MedalsFilter[] = FILTERS.map(
+  (f) => f.id,
+);
+
 /**
- * Medals gallery — All / Unlocked / Locked / System OS / Games.
+ * Medals gallery — Unlocked / Locked / All / System OS / Games.
  * Secret medals show a placeholder title until unlocked.
  */
 export function MedalsShowcase({
   catalog,
   unlockedIds,
   className = "",
-  initialFilter = "all",
+  initialFilter = "unlocked",
   alsoOwnedIds,
   imageByMedalId,
   coverByMedalId,
@@ -170,11 +174,11 @@ export function MedalsShowcase({
                       : medal.description}
                   </p>
                   <p className="medals-showcase-vx">
-                    {medal.vx_value} VX · {medal.tier}
-                    {owned ? " · Unlocked" : ""}
+                    {medal.vx_value} VX • {medal.tier}
+                    {owned ? " • Unlocked" : ""}
                     {(() => {
                       const n = lookupCount(unlockCountsByMedalId, medal.id);
-                      return n != null ? ` · ${n} unlocked` : "";
+                      return n != null ? ` • ${n} unlocked` : "";
                     })()}
                   </p>
                   {alsoOwned ? (

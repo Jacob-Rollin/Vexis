@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   padHintLabels,
   useGamepadNavigation,
@@ -19,11 +20,11 @@ type Phase = "hidden" | "available" | "downloading" | "ready" | "error";
 export { UPDATE_PROMPT_EVENT };
 
 /**
- * Living-room toast for electron-updater.
+ * Centered modal for electron-updater.
  * While interactive (available / ready / error), owns pad exclusively via
- * `vexis:update-prompt` — shell / Who's Playing / auth must disable spatial nav.
- * Controller: D-pad between actions; A confirms; B dismisses / cancels.
- * "Restart & install" calls quitAndInstall immediately (silent NSIS + relaunch).
+ * `[REDACTED]:update-prompt` — shell / Who's Playing / auth must disable spatial nav.
+ * Modal-locked: A confirms the focused action only; B / Esc / backdrop do not
+ * dismiss — only explicit Update / Restart & install / Later / Dismiss.
  */
 export default function UpdatePrompt() {
   const [phase, setPhase] = useState<Phase>("hidden");
@@ -34,6 +35,7 @@ export default function UpdatePrompt() {
   const [dogfoodMin, setDogfoodMin] = useState<string>("0.2.47");
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const confirmArmedRef = useRef(false);
 
   useEffect(() => {
     const api = window.retroConsole?.updater;
@@ -80,6 +82,31 @@ export default function UpdatePrompt() {
     };
   }, [interactive]);
 
+  useEffect(() => {
+    if (!interactive) {
+      confirmArmedRef.current = false;
+      return;
+    }
+    confirmArmedRef.current = false;
+    const t = window.setTimeout(() => {
+      confirmArmedRef.current = true;
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [interactive, phase]);
+
+  useEffect(() => {
+    if (!interactive) return;
+    const shell =
+      document.querySelector(".xbox-shell") ??
+      document.querySelector(".console-shell");
+    if (!(shell instanceof HTMLElement)) return;
+    const prev = shell.inert;
+    shell.inert = true;
+    return () => {
+      shell.inert = prev;
+    };
+  }, [interactive]);
+
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || !interactive) {
@@ -104,16 +131,27 @@ export default function UpdatePrompt() {
     setPhase("hidden");
   };
 
+  const primaryFocusId =
+    phase === "available"
+      ? "update-download"
+      : phase === "ready"
+        ? "update-install"
+        : phase === "error"
+          ? "update-dismiss-error"
+          : null;
+
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
-    enabled: interactive,
+    enabled: interactive && focusTargets.length > 0,
     mode: "spatial",
+    focusResetKey: interactive ? `update-${phase}` : null,
+    initialFocusId: primaryFocusId,
     onConfirm: () => {
-      /* button onClick */
+      if (!confirmArmedRef.current) return false;
     },
     onBack: () => {
-      if (force) return;
-      void onLater();
+      // Modal-locked — B must not soft-dismiss; user picks Later / Dismiss.
+      return false;
     },
   });
 
@@ -135,122 +173,136 @@ export default function UpdatePrompt() {
     await window.retroConsole?.updater?.install();
   };
 
-  return (
+  const panel = (
     <div
-      ref={rootRef}
-      role="dialog"
-      aria-label="App update"
-      className="fixed bottom-6 right-6 z-[90] w-[min(22rem,calc(100vw-2rem))] rounded-[var(--console-radius-lg)] border border-console-brand/30 bg-console-elevated/95 p-4 shadow-panel backdrop-blur-sm"
+      className="update-prompt-overlay"
+      role="presentation"
+      data-update-prompt="true"
     >
-      {phase === "available" && (
-        <>
-          <p className="font-display text-sm font-semibold text-console-text">
-            {force ? "Required update" : "Update available"}
-          </p>
-          <p className="mt-1 text-sm text-console-muted">
-            Vexis {version} is ready to download.
-            {force
-              ? ` Dogfood needs ≥${dogfoodMin} (Appwrite read cuts) — install now.`
-              : null}
-          </p>
-          <div className="mt-4 flex gap-2">
-            <button
-              type="button"
-              className="console-cta console-focusable text-sm"
-              data-console-focus="update-download"
-              onClick={() => void onUpdate()}
-            >
-              Update
-            </button>
-            {!force ? (
+      <div className="update-prompt-backdrop" aria-hidden="true" />
+      <div
+        ref={rootRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="App update"
+        className="update-prompt-panel"
+      >
+        {phase === "available" && (
+          <>
+            <p className="font-display text-sm font-semibold text-console-text">
+              {force ? "Required update" : "Update available"}
+            </p>
+            <p className="mt-1 text-sm text-console-muted">
+              Version {version} is ready to download.
+              {force
+                ? ` Dogfood needs ≥${dogfoodMin} (Appwrite read cuts) — install now.`
+                : null}
+            </p>
+            <div className="mt-4 flex gap-2">
               <button
                 type="button"
-                className="console-focusable rounded-[var(--console-radius-md)] border border-white/10 px-3 py-2 font-display text-sm text-console-muted"
-                data-console-focus="update-later"
-                onClick={() => void onLater()}
+                className="console-cta console-focusable text-sm"
+                data-console-focus="update-download"
+                onClick={() => void onUpdate()}
               >
-                Later
+                Update
               </button>
-            ) : null}
-          </div>
-          <p className="mt-3 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
-            {force
-              ? `${hints.confirm} update · required`
-              : `${hints.confirm} update · ${hints.back} later`}
-          </p>
-        </>
-      )}
+              {!force ? (
+                <button
+                  type="button"
+                  className="console-focusable rounded-[var(--console-radius-md)] border border-white/10 px-3 py-2 font-display text-sm text-console-muted"
+                  data-console-focus="update-later"
+                  onClick={() => void onLater()}
+                >
+                  Later
+                </button>
+              ) : null}
+            </div>
+            <p className="mt-3 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
+              {force
+                ? `${hints.confirm} update · required`
+                : `${hints.confirm} confirm · D-pad Later`}
+            </p>
+          </>
+        )}
 
-      {phase === "downloading" && (
-        <>
-          <p className="font-display text-sm font-semibold text-console-text">
-            Downloading update…
-          </p>
-          <p className="mt-1 font-mono text-xs text-console-dim">{percent}%</p>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full bg-console-brand transition-[width] duration-200"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
-        </>
-      )}
+        {phase === "downloading" && (
+          <>
+            <p className="font-display text-sm font-semibold text-console-text">
+              Downloading update…
+            </p>
+            <p className="mt-1 font-mono text-xs text-console-dim">{percent}%</p>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full bg-console-brand transition-[width] duration-200"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+          </>
+        )}
 
-      {phase === "ready" && (
-        <>
-          <p className="font-display text-sm font-semibold text-console-text">
-            {force ? "Required update ready" : "Update ready"}
-          </p>
-          <p className="mt-1 text-sm text-console-muted">
-            Restart to install Vexis {version}.
-            {force
-              ? ` Below ${dogfoodMin} keeps burning Appwrite reads.`
-              : null}
-          </p>
-          <div className="mt-4 flex gap-2">
-            <button
-              type="button"
-              className="console-cta console-focusable text-sm"
-              data-console-focus="update-install"
-              onClick={() => void onInstall()}
-            >
-              Restart &amp; install
-            </button>
-            {!force ? (
+        {phase === "ready" && (
+          <>
+            <p className="font-display text-sm font-semibold text-console-text">
+              {force ? "Required update ready" : "Update ready"}
+            </p>
+            <p className="mt-1 text-sm text-console-muted">
+              Restart to install version {version}.
+              {force
+                ? ` Below ${dogfoodMin} keeps burning Appwrite reads.`
+                : null}
+            </p>
+            <div className="mt-4 flex gap-2">
               <button
                 type="button"
-                className="console-focusable rounded-[var(--console-radius-md)] border border-white/10 px-3 py-2 font-display text-sm text-console-muted"
-                data-console-focus="update-later-ready"
-                onClick={() => void onLater()}
+                className="console-cta console-focusable text-sm"
+                data-console-focus="update-install"
+                onClick={() => void onInstall()}
               >
-                Later
+                Restart &amp; install
               </button>
-            ) : null}
-          </div>
-          <p className="mt-3 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
-            {force
-              ? `${hints.confirm} restart · required`
-              : `${hints.confirm} restart · ${hints.back} later`}
-          </p>
-        </>
-      )}
+              {!force ? (
+                <button
+                  type="button"
+                  className="console-focusable rounded-[var(--console-radius-md)] border border-white/10 px-3 py-2 font-display text-sm text-console-muted"
+                  data-console-focus="update-later-ready"
+                  onClick={() => void onLater()}
+                >
+                  Later
+                </button>
+              ) : null}
+            </div>
+            <p className="mt-3 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
+              {force
+                ? `${hints.confirm} restart · required`
+                : `${hints.confirm} confirm · D-pad Later`}
+            </p>
+          </>
+        )}
 
-      {phase === "error" && (
-        <>
-          <p className="font-display text-sm font-semibold text-console-text">
-            Update failed
-          </p>
-          <p className="mt-1 text-sm text-console-muted">{error}</p>
-          <button
-            type="button"
-            className="console-focusable mt-4 rounded-[var(--console-radius-md)] border border-white/10 px-3 py-2 font-display text-sm text-console-muted"
-            data-console-focus="update-dismiss-error"
-            onClick={() => void onLater()}
-          >
-            Dismiss
-          </button>
-        </>
-      )}
+        {phase === "error" && (
+          <>
+            <p className="font-display text-sm font-semibold text-console-text">
+              Update failed
+            </p>
+            <p className="mt-1 text-sm text-console-muted">{error}</p>
+            <button
+              type="button"
+              className="console-focusable mt-4 rounded-[var(--console-radius-md)] border border-white/10 px-3 py-2 font-display text-sm text-console-muted"
+              data-console-focus="update-dismiss-error"
+              onClick={() => void onLater()}
+            >
+              Dismiss
+            </button>
+            <p className="mt-3 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
+              {hints.confirm} dismiss
+            </p>
+          </>
+        )}
+      </div>
     </div>
   );
+
+  if (typeof document === "undefined") return panel;
+  return createPortal(panel, document.body);
 }

@@ -188,7 +188,7 @@ type Props = {
 /** Guide / Y flyout — was the permanent left rail. */
 const GUIDE_MENU: { id: GuideMenuId; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "⌂" },
-  { id: "store", label: "Store", icon: "★" },
+  { id: "store", label: "Store", icon: "🛒" },
   { id: "library", label: "Library", icon: "▦" },
   { id: "friends", label: "Friends & Chat", icon: "👥" },
   { id: "settings", label: "Settings", icon: "⚙" },
@@ -290,7 +290,7 @@ export default function ConsoleShell({
   const [friendsQuickChatKey, setFriendsQuickChatKey] = useState(0);
   /** Portaled Profile Edit / Avatar picker — trap pad + block LB/RB. */
   const [portalPadLock, setPortalPadLock] = useState<
-    "profile-edit" | "avatar-picker" | null
+    "profile-edit" | "avatar-picker" | "link-ra" | null
   >(null);
   /** Friend Profile head-to-head Compare popup is open (Close / B only). */
   const [compareOpen, setCompareOpen] = useState(false);
@@ -521,6 +521,14 @@ export default function ConsoleShell({
     const unsubChanged = window.retroConsole?.library?.onLibraryChanged?.(
       (next) => {
         setGames((prev) => {
+          // Empty broadcast must not wipe a good shelf (Refresh / soft-fail).
+          if (
+            Array.isArray(next) &&
+            next.length === 0 &&
+            prev.length > 0
+          ) {
+            return prev;
+          }
           // Archive → extracted ROM rematch keeps the same id; push updated
           // console_system onto cloud favorites so the web shelf leaves ARCHIVE.
           if (userId) {
@@ -677,6 +685,8 @@ export default function ConsoleShell({
         setPortalPadLock("profile-edit");
       } else if (document.querySelector("[data-avatar-picker]")) {
         setPortalPadLock("avatar-picker");
+      } else if (document.querySelector("[data-link-ra]")) {
+        setPortalPadLock("link-ra");
       } else {
         setPortalPadLock(null);
       }
@@ -725,10 +735,12 @@ export default function ConsoleShell({
       return;
     }
 
-    // Portaled Profile Edit / Avatar picker own their pad loops — clear shell
+    // Portaled Profile Edit / Avatar / Link RA own their pad loops — clear shell
     // targets so lastFocusId (Change Avatar / Edit Profile) survives close.
     const portalTrap = Boolean(
-      document.querySelector("[data-profile-edit], [data-avatar-picker]"),
+      document.querySelector(
+        "[data-profile-edit], [data-avatar-picker], [data-link-ra]",
+      ),
     );
 
     const nodes = Array.from(
@@ -1543,10 +1555,24 @@ export default function ConsoleShell({
         setHint("Refresh unavailable");
         return;
       }
-      setGames(result.games);
+      // Never wipe Home/Library when Refresh returns an empty shelf.
+      setGames((prev) => {
+        if (
+          Array.isArray(result.games) &&
+          result.games.length === 0 &&
+          prev.length > 0
+        ) {
+          return prev;
+        }
+        return result.games ?? prev;
+      });
       const pruned = result.pruned ?? 0;
       const rematched = result.rematched ?? 0;
-      if (result.foldersScanned === 0 && pruned === 0) {
+      if (
+        result.foldersScanned === 0 &&
+        pruned === 0 &&
+        (result.games?.length ?? 0) === 0
+      ) {
         setHint("No watched folders — Add games first");
       } else if (result.added > 0 || pruned > 0 || rematched > 0) {
         const parts: string[] = [];
@@ -1761,6 +1787,26 @@ export default function ConsoleShell({
     [storeFilterId],
   );
 
+  /** Profile / Friend Profile medals pills — LT/RT cycle Unlocked→Locked→All→System OS→Games. */
+  const cycleMedalsFilters = useCallback((direction: -1 | 1) => {
+    const tabs = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".medals-showcase-tab"),
+    );
+    if (tabs.length === 0) return false;
+    const activeIdx = tabs.findIndex(
+      (t) =>
+        t.classList.contains("is-active") ||
+        t.getAttribute("aria-selected") === "true",
+    );
+    const i = activeIdx < 0 ? 0 : activeIdx;
+    const next = (i + direction + tabs.length) % tabs.length;
+    const btn = tabs[next];
+    if (!btn) return false;
+    btn.click();
+    setHint(`Medals · ${btn.textContent?.trim() || "Filter"}`);
+    return true;
+  }, []);
+
   /** Ignore residual A/X when System just opened (launch reclaim / Guide). */
   const systemConfirmArmedRef = useRef(true);
   useEffect(() => {
@@ -1954,57 +2000,86 @@ export default function ConsoleShell({
     // Chat: highlight messages + right stick / D-pad scroll (Jacob option 1).
     onDirection: (direction, from) => {
       if (settingsOpen) {
+        const activeCatId = () =>
+          document
+            .querySelector<HTMLElement>(
+              ".settings-cat.is-active[data-console-focus]",
+            )
+            ?.getAttribute("data-console-focus") || null;
+
         if (direction === "right" && from.id.startsWith("settings-cat-")) {
           return firstSettingsContentFocusId() || false;
         }
-        if (
-          direction === "left" &&
+
+        const inContentPane =
           from.id.startsWith("settings-") &&
           !from.id.startsWith("settings-cat-") &&
-          from.id !== "settings-close"
+          from.id !== "settings-close";
+
+        // Range sliders: Left/Right nudge value; Up/Down stay in pane order.
+        if (
+          inContentPane &&
+          (direction === "left" || direction === "right") &&
+          (from.id === "settings-ui-volume" || from.id === "settings-zoom")
         ) {
-          const active = document.querySelector<HTMLElement>(
-            ".settings-cat.is-active[data-console-focus]",
-          );
-          return active?.getAttribute("data-console-focus") || false;
-        }
-        // Audio pane: keep Mute → Volume → SFX packs in document order.
-        // Spatial band gating otherwise lets left-nav Controllers steal Down
-        // across the help-text gap, so pad never reached the pack rows.
-        const firstSfx = () =>
-          document
-            .querySelector<HTMLElement>(
-              '.settings-content [data-console-focus^="settings-sfx-"]',
-            )
-            ?.getAttribute("data-console-focus") || null;
-        const volumeFocusId = () => {
-          const vol = document.querySelector<HTMLInputElement>(
-            '.settings-content [data-console-focus="settings-ui-volume"]',
-          );
-          // Disabled while muted — skip so pad doesn't land on a missing target.
-          if (!vol || vol.disabled) return null;
-          return "settings-ui-volume";
-        };
-        const sfxPackIds = Array.from(
-          document.querySelectorAll<HTMLElement>(
-            '.settings-content [data-console-focus^="settings-sfx-"]',
-          ),
-        ).map((el) => el.getAttribute("data-console-focus") || "");
-        if (direction === "down") {
-          if (from.id === "settings-mute-ui") {
-            return volumeFocusId() || firstSfx() || undefined;
-          }
-          if (from.id === "settings-ui-volume") {
-            return firstSfx() || undefined;
+          const el = from.element;
+          if (el instanceof HTMLInputElement && el.type === "range" && !el.disabled) {
+            const step = Number(el.step) || 1;
+            const min = Number(el.min) || 0;
+            const max = Number(el.max) || 100;
+            const cur = Number(el.value) || 0;
+            const next =
+              direction === "right"
+                ? Math.min(max, cur + step)
+                : Math.max(min, cur - step);
+            if (next !== cur) {
+              el.value = String(next);
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+              el.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            return false;
           }
         }
-        if (direction === "up" && from.id.startsWith("settings-sfx-")) {
-          if (sfxPackIds[0] && from.id === sfxPackIds[0]) {
-            return volumeFocusId() || "settings-mute-ui";
-          }
+
+        // Left from open pane → sidebar only (never spatial into Emulator/etc.).
+        if (direction === "left" && inContentPane) {
+          return activeCatId() || false;
         }
-        if (direction === "up" && from.id === "settings-ui-volume") {
-          return "settings-mute-ui";
+
+        // Up/Down trapped in the open pane (General zoom, Audio ambient, …).
+        if (
+          inContentPane &&
+          (direction === "up" || direction === "down")
+        ) {
+          const contentIds = Array.from(
+            document.querySelectorAll<HTMLElement>(
+              ".settings-content [data-console-focus]",
+            ),
+          )
+            .filter((el) => {
+              if (!isConsoleFocusCandidate(el)) return false;
+              // Muted → UI volume disabled; skip so pad never lands dead.
+              if (
+                el instanceof HTMLInputElement &&
+                el.type === "range" &&
+                el.disabled
+              ) {
+                return false;
+              }
+              return true;
+            })
+            .map((el) => el.getAttribute("data-console-focus") || "")
+            .filter(Boolean);
+          const idx = contentIds.indexOf(from.id);
+          if (idx < 0) return false;
+          const next = direction === "down" ? idx + 1 : idx - 1;
+          if (next < 0 || next >= contentIds.length) return false;
+          return contentIds[next];
+        }
+
+        // Right while already in content — stay put (no jump to left nav).
+        if (direction === "right" && inContentPane) {
+          return false;
         }
       }
       // Account menu: two columns — menu left, Weekly Bounties right.
@@ -2127,6 +2202,29 @@ export default function ConsoleShell({
         return;
       }
       if (settingsOpen) {
+        // B from right pane → sidebar category first; second B closes Settings.
+        const focused = focusTargets.find((x) =>
+          Boolean(x.element?.classList.contains("is-focused")),
+        );
+        if (
+          focused &&
+          focused.id.startsWith("settings-") &&
+          !focused.id.startsWith("settings-cat-") &&
+          focused.id !== "settings-close"
+        ) {
+          const active = document.querySelector<HTMLElement>(
+            ".settings-cat.is-active[data-console-focus]",
+          );
+          const catId = active?.getAttribute("data-console-focus");
+          if (catId) {
+            setSettingsPaneFocus((prev) => ({
+              id: catId,
+              nonce: (prev?.nonce ?? 0) + 1,
+            }));
+            setHint("Settings");
+            return;
+          }
+        }
         // From Guide → Settings: closeSettings restores Guide + Settings row.
         // Elsewhere: just dismiss Settings.
         const fromGuide = settingsFromGuideRef.current;
@@ -2167,6 +2265,15 @@ export default function ConsoleShell({
           )
           ?.click();
         setHint("Closed avatar picker");
+        return;
+      }
+      if (portalPadLock === "link-ra") {
+        document
+          .querySelector<HTMLElement>(
+            '[data-console-focus="link-ra-close"]',
+          )
+          ?.click();
+        setHint("Closed Link RA");
         return;
       }
       // Screenshot lightbox: B closes fullscreen only (stay on Game Details).
@@ -2238,8 +2345,18 @@ export default function ConsoleShell({
       cyclePrimaryTabs(1);
     },
     onTriggerLeft: () => {
-      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
-        return;
+      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen) return;
+      // Friend Profile / own Profile medals: LT cycles filter pills.
+      if (
+        peerProfile ||
+        (nav === "account" &&
+          !menuOpen &&
+          !selected &&
+          !selectedStoreEntry)
+      ) {
+        if (cycleMedalsFilters(-1)) return;
+      }
+      if (peerProfile) return;
       // Account menu: LT → menu column (same idea as Settings left pane).
       // Status selector owns the pad — do not jump to Settings/profile.
       if (menuOpen) {
@@ -2256,8 +2373,18 @@ export default function ConsoleShell({
       if (storeActive) cycleStoreFilters(-1);
     },
     onTriggerRight: () => {
-      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen || peerProfile)
-        return;
+      if (oskTarget || systemOpen || settingsOpen || guideMenuOpen) return;
+      // Friend Profile / own Profile medals: RT cycles filter pills.
+      if (
+        peerProfile ||
+        (nav === "account" &&
+          !menuOpen &&
+          !selected &&
+          !selectedStoreEntry)
+      ) {
+        if (cycleMedalsFilters(1)) return;
+      }
+      if (peerProfile) return;
       // Account menu: RT → Weekly Bounties (claimable with A).
       // Status selector owns the pad — do not jump to bounties.
       if (menuOpen) {

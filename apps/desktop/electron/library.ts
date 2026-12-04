@@ -36,6 +36,10 @@ import {
   resolveLibraryGameFrom,
   type LibraryGameRef,
 } from "./library-resolve";
+import {
+  shouldRefuseEmptyLibraryWrite,
+  shouldSkipEmptyScanMerge,
+} from "./library-wipe-guard";
 import { resolveGameMetadata } from "./metadata";
 import { lookupRaGameIdByMd5 } from "./ra-lookup";
 import { loadSettings, saveSettings } from "./settings";
@@ -223,8 +227,93 @@ type LibraryFile = {
   games: LocalGame[];
 };
 
+/** Last successfully loaded/saved shelf — Refresh must not wipe this on empty scan. */
+let lastGoodLibrary: LocalGame[] = [];
+
 function libraryPath(): string {
   return path.join(app.getPath("userData"), "vexis-library.json");
+}
+
+
+function libraryBackupPath(): string {
+  return `${libraryPath()}.bak`;
+}
+
+function rememberGoodLibrary(games: LocalGame[]): LocalGame[] {
+  if (games.length > 0) lastGoodLibrary = games;
+  return games;
+}
+
+function readLibraryBackup(): LocalGame[] | null {
+  try {
+    const raw = fs.readFileSync(libraryBackupPath(), "utf8");
+    const parsed = JSON.parse(raw) as LibraryFile;
+    if (!Array.isArray(parsed?.games) || parsed.games.length === 0) return null;
+    return parsed.games.map((g) =>
+      normalizeGame(migrateConsoleSystem(g as LocalGame)),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Heal Settings.libraryFolders from existing game parent dirs when configured
+ * folders are missing/empty so Refresh rescans like a fresh Add Games pick.
+ */
+export function healLibraryFoldersFromGames(
+  games: LocalGame[] = lastGoodLibrary,
+): string[] {
+  const settings = loadSettings();
+  const existing = settings.libraryFolders
+    .map((f) => {
+      try {
+        return path.resolve(f);
+      } catch {
+        return "";
+      }
+    })
+    .filter(Boolean);
+  const live = existing.filter((f) => {
+    try {
+      return fs.existsSync(f);
+    } catch {
+      return false;
+    }
+  });
+  if (live.length > 0) {
+    if (live.length !== existing.length) {
+      saveSettings({ libraryFolders: live });
+    }
+    return live;
+  }
+
+  const derived = [
+    ...new Set(
+      games
+        .map((g) => {
+          try {
+            const fp = (g.filePath || "").trim();
+            if (!fp) return "";
+            return path.resolve(path.dirname(fp));
+          } catch {
+            return "";
+          }
+        })
+        .filter(Boolean),
+    ),
+  ].filter((f) => {
+    try {
+      return fs.existsSync(f);
+    } catch {
+      return false;
+    }
+  });
+
+  if (derived.length > 0) {
+    saveSettings({ libraryFolders: derived });
+  }
+  return derived;
 }
 
 function gameIdForPath(filePath: string): string {
@@ -250,6 +339,51 @@ export function resolveLibraryGame(
     }
   }
   return resolveLibraryGameFrom(loadLibrary(), ref, { pathHashId });
+}
+
+
+/**
+ * Play / scrape self-heal: resolve, then re-add by filePath if the ROM still
+ * exists on disk but drifted out of library JSON, then rescan folders once.
+ */
+export function resolveLibraryGameOrHeal(
+  input: string | LibraryGameRef | null | undefined,
+): LocalGame | null {
+  const hit = resolveLibraryGame(input);
+  if (hit) return hit;
+  const ref = normalizeLibraryGameRef(input);
+  const fp = (ref.filePath || "").trim();
+  if (fp) {
+    try {
+      const abs = path.resolve(fp);
+      if (fs.existsSync(abs)) {
+        clearExcludedPaths([abs]);
+        addRomFiles([abs]);
+        const again = resolveLibraryGame({ ...ref, filePath: abs });
+        if (again) return again;
+      }
+    } catch {
+      /* continue */
+    }
+  }
+  try {
+    const folders = healLibraryFoldersFromGames();
+    if (folders.length > 0) {
+      scanRomFolders(folders);
+      return resolveLibraryGame(input);
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/** Force-persist a non-empty shelf (Refresh restore after empty disk wipe). */
+export function writeLibraryGames(games: LocalGame[]): LocalGame[] {
+  if (!Array.isArray(games) || games.length === 0) {
+    return loadLibrary();
+  }
+  return saveLibrary(games);
 }
 
 /** Display title only — `filePath` stays the original dump name for launch. */
@@ -388,7 +522,14 @@ export function loadLibrary(): LocalGame[] {
   try {
     const raw = fs.readFileSync(libraryPath(), "utf8");
     const parsed = JSON.parse(raw) as LibraryFile;
-    if (!parsed || !Array.isArray(parsed.games)) return [];
+    if (!parsed || !Array.isArray(parsed.games)) {
+      const restored = readLibraryBackup() ?? (lastGoodLibrary.length > 0 ? lastGoodLibrary : null);
+      return restored && restored.length > 0 ? rememberGoodLibrary(restored) : [];
+    }
+    if (parsed.games.length === 0) {
+      const restored = readLibraryBackup() ?? (lastGoodLibrary.length > 0 ? lastGoodLibrary : null);
+      if (restored && restored.length > 0) return rememberGoodLibrary(restored);
+    }
     let dirty = false;
     const games = parsed.games.map((g) => {
       let game = migrateConsoleSystem(normalizeGame(g as LocalGame));
@@ -428,16 +569,44 @@ export function loadLibrary(): LocalGame[] {
       },
     );
     if (dirty) saveLibrary(healed);
-    return healed;
+    return rememberGoodLibrary(healed);
   } catch {
-    // Corrupt / mid-write JSON must not wipe the in-memory shelf — callers
-    // treat [] as empty library (Play → "not found"). Prefer last good file.
+    // Corrupt / mid-write JSON must not wipe the shelf — prefer bak / memory.
+    const restored = readLibraryBackup() ?? (lastGoodLibrary.length > 0 ? lastGoodLibrary : null);
+    if (restored && restored.length > 0) {
+      return rememberGoodLibrary(restored);
+    }
     return [];
   }
 }
 
 /** Atomic replace so concurrent scrape/list never observes a truncated JSON. */
-function saveLibrary(games: LocalGame[]): LocalGame[] {
+function saveLibrary(
+  games: LocalGame[],
+  opts?: { allowEmpty?: boolean },
+): LocalGame[] {
+  const priorCount = Math.max(lastGoodLibrary.length, 0);
+  try {
+    if (fs.existsSync(libraryPath())) {
+      // Prefer in-memory prior; disk count only used when memory cold.
+    }
+  } catch {
+    /* ignore */
+  }
+  if (
+    shouldRefuseEmptyLibraryWrite(
+      games,
+      Math.max(priorCount, lastGoodLibrary.length),
+      opts?.allowEmpty === true,
+    )
+  ) {
+    const keep =
+      lastGoodLibrary.length > 0
+        ? lastGoodLibrary
+        : readLibraryBackup() ?? [];
+    if (keep.length > 0) return rememberGoodLibrary(keep);
+  }
+
   const payload: LibraryFile = { version: 1, games };
   const dest = libraryPath();
   fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -454,7 +623,14 @@ function saveLibrary(games: LocalGame[]): LocalGame[] {
       /* ignore */
     }
   }
-  return games;
+  if (games.length > 0) {
+    try {
+      fs.copyFileSync(dest, libraryBackupPath());
+    } catch {
+      /* bak is best-effort */
+    }
+  }
+  return rememberGoodLibrary(games);
 }
 
 function walkDir(dir: string, out: string[], depth = 0): void {
@@ -578,6 +754,17 @@ export function scanRomFolders(folders: string[]): MultiScanResult {
     }
   }
 
+  if (shouldSkipEmptyScanMerge(scanned.length, existing.length)) {
+    // Empty / failed walk must never prune a good shelf (Refresh wipe).
+    return {
+      games: rememberGoodLibrary(existing),
+      added: 0,
+      pruned: 0,
+      rematched: 0,
+      foldersScanned,
+    };
+  }
+
   const merged = mergeLibraryScan(existing, scanned, {
     nowIso: now,
     pathExists,
@@ -589,7 +776,7 @@ export function scanRomFolders(folders: string[]): MultiScanResult {
   );
 
   return {
-    games,
+    games: rememberGoodLibrary(games),
     added: merged.added,
     pruned: merged.pruned,
     rematched: merged.rematched,
@@ -600,6 +787,14 @@ export function scanRomFolders(folders: string[]): MultiScanResult {
 /** Scan a folder (recursive) and merge into the persisted local library. */
 export function scanRomFolder(folder: string): ScanResult {
   const abs = path.resolve(folder);
+  // Re-pick should undo prior Remove exclusions for files under this folder.
+  try {
+    const found: string[] = [];
+    walkDir(abs, found);
+    if (found.length > 0) clearExcludedPaths(found);
+  } catch {
+    /* ignore */
+  }
   const result = scanRomFolders([abs]);
 
   const settings = loadSettings();
@@ -663,7 +858,8 @@ export function removeGame(gameId: string): LocalGame[] {
     excludeLibraryPath(target.filePath);
   }
   const next = games.filter((g) => g.id !== gameId);
-  return saveLibrary(next);
+  // Intentional remove — allow last-game empty shelf.
+  return saveLibrary(next, { allowEmpty: true });
 }
 
 export function markPlayed(gameId: string): LocalGame | null {
@@ -750,7 +946,7 @@ export async function enrichGameMedia(
   gameRef: string | LibraryGameRef,
   opts?: { coverOnly?: boolean },
 ): Promise<LocalGame | null> {
-  let game = resolveLibraryGame(gameRef);
+  let game = resolveLibraryGameOrHeal(gameRef);
   if (!game) return null;
   const gameId = game.id;
 

@@ -1,6 +1,7 @@
 /**
  * Resolve a library row when UI ids drift from the on-disk library JSON.
- * Order: exact id → normalized filePath → path-hash id → content hash.
+ * Order: exact id → normalized filePath → path-hash id → basename →
+ * content hash → loose title.
  * Pure (no Electron) so unit tests can cover rematch / stale-id cases.
  */
 
@@ -24,9 +25,30 @@ export type ResolvableGame = {
   contentMd5?: string | null;
 };
 
-/** Match merge / Windows case-insensitive paths. */
+/** Match merge / Windows case-insensitive paths (strip long-path prefixes). */
 export function normLibraryPath(filePath: string): string {
-  return filePath.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  let s = filePath.trim();
+  // Windows long-path / device prefixes
+  if (s.startsWith("\\\\?\\UNC\\") || s.startsWith("//?/UNC/")) {
+    s = "\\\\" + s.slice(8);
+  } else if (s.startsWith("\\\\?\\") || s.startsWith("//?/")) {
+    s = s.slice(4);
+  }
+  return s.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
+function basenameKey(filePath: string): string {
+  const n = normLibraryPath(filePath);
+  const i = n.lastIndexOf("/");
+  return i >= 0 ? n.slice(i + 1) : n;
+}
+
+function looseTitleKey(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
 }
 
 /**
@@ -126,13 +148,42 @@ export function resolveLibraryGameFrom<T extends ResolvableGame>(
       const byPathHash = games.find((g) => g.id === pathHash);
       if (byPathHash) return byPathHash;
     }
+
+    // Basename-only when folders moved but the ROM filename stayed the same.
+    const base = basenameKey(fp);
+    if (base) {
+      const byBase = games.filter((g) => basenameKey(g.filePath) === base);
+      if (byBase.length === 1) return byBase[0]!;
+      if (byBase.length > 1 && ref.consoleSystem?.trim()) {
+        const sys = ref.consoleSystem.trim();
+        const sysHit = byBase.filter((g) => g.consoleSystem === sys);
+        if (sysHit.length === 1) return sysHit[0]!;
+      }
+    }
   }
 
-  return findByContentHash(games, {
+  const byHash = findByContentHash(games, {
     sha1: ref.contentSha1,
     md5: ref.contentMd5,
     crc32: ref.contentCrc32,
     consoleSystem: ref.consoleSystem,
     title: ref.title,
   });
+  if (byHash) return byHash;
+
+  // Loose title (GoldenEye 007 vs goldeneye_007) when system is known.
+  const title = (ref.title || "").trim();
+  const system = (ref.consoleSystem || "").trim();
+  if (title && system) {
+    const want = looseTitleKey(title);
+    if (want) {
+      const hits = games.filter(
+        (g) =>
+          g.consoleSystem === system && looseTitleKey(g.title) === want,
+      );
+      if (hits.length === 1) return hits[0]!;
+    }
+  }
+
+  return null;
 }

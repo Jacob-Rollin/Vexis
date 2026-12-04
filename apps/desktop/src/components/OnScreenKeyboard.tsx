@@ -51,16 +51,23 @@ type KeyDef =
       label: string;
       char: string;
       wide?: boolean | "space" | "mod";
-      flex?: number;
+      /** CSS grid column span inside the 12-col OSK row. */
+      colSpan?: number;
+      /** Prefer left (104px) or right (116px) rail. */
+      side?: "left" | "right";
     }
   | {
       id: string;
       label: string;
       action: KeyAction;
       wide?: boolean | "space" | "mod";
-      flex?: number;
+      colSpan?: number;
+      side?: "left" | "right";
       badge?: KeyBadge;
     };
+
+/** Empty grid cell — keeps `104px | 10fr | 116px` rails aligned. */
+type OskCell = KeyDef | null;
 
 function charKeys(chars: string, prefix: string): KeyDef[] {
   return chars.split("").map((c, i) => ({
@@ -75,7 +82,7 @@ const BACKSPACE_KEY: KeyDef = {
   label: "Backspace",
   action: "backspace",
   wide: "mod",
-  flex: 1.6,
+  side: "right",
   badge: "faceWest",
 };
 
@@ -84,7 +91,7 @@ const DONE_KEY: KeyDef = {
   label: "Done",
   action: "done",
   wide: "mod",
-  flex: 1.5,
+  side: "right",
   badge: "start",
 };
 
@@ -93,7 +100,7 @@ const SPACE_KEY: KeyDef = {
   label: "Space",
   action: "space",
   wide: "space",
-  flex: 5.5,
+  colSpan: 6,
   badge: "faceNorth",
 };
 
@@ -102,7 +109,7 @@ const CLOSE_KEY: KeyDef = {
   label: "Close",
   action: "close",
   wide: "mod",
-  flex: 1.2,
+  side: "right",
   badge: "back",
 };
 
@@ -111,44 +118,42 @@ const CLEAR_KEY: KeyDef = {
   label: "Clear",
   action: "clear",
   wide: "mod",
-  flex: 1.15,
+};
+
+const CAPS_KEY: KeyDef = {
+  id: "caps",
+  label: "Caps",
+  action: "caps",
+  wide: "mod",
+  side: "left",
+  badge: "l3",
+};
+
+const SHIFT_KEY: KeyDef = {
+  id: "shift",
+  label: "Shift",
+  action: "shift",
+  wide: "mod",
+  side: "left",
+  badge: "triggerLeft",
 };
 
 /**
  * Steam BPM–density QWERTY + console Symbols pages (abc ↔ 123 ↔ #+=).
+ * Each row is 12 cells for `104px | 10fr | 116px` rails (null = spacer).
  * Controller badges painted on the hotkeyed keys.
  */
-const ALPHA_ROWS: KeyDef[][] = [
+const ALPHA_ROWS: OskCell[][] = [
+  [null, ...charKeys("1234567890", "n"), BACKSPACE_KEY],
+  [null, ...charKeys("qwertyuiop", "a"), null],
+  [CAPS_KEY, ...charKeys("asdfghjkl", "b"), null, DONE_KEY],
   [
-    ...charKeys("1234567890", "n"),
-    BACKSPACE_KEY,
-  ],
-  charKeys("qwertyuiop", "a"),
-  [
-    {
-      id: "caps",
-      label: "Caps",
-      action: "caps",
-      wide: "mod",
-      flex: 1.35,
-      badge: "l3",
-    },
-    ...charKeys("asdfghjkl", "b"),
-    DONE_KEY,
-  ],
-  [
-    {
-      id: "shift",
-      label: "Shift",
-      action: "shift",
-      wide: "mod",
-      flex: 1.5,
-      badge: "triggerLeft",
-    },
+    SHIFT_KEY,
     ...charKeys("zxcvbnm", "c"),
     { id: "alpha-comma", label: ",", char: "," },
     { id: "alpha-dot", label: ".", char: "." },
     { id: "alpha-q", label: "?", char: "?" },
+    null,
   ],
   [
     {
@@ -156,7 +161,7 @@ const ALPHA_ROWS: KeyDef[][] = [
       label: "123",
       action: "modeSymbols",
       wide: "mod",
-      flex: 1.45,
+      side: "left",
       badge: "triggerRight",
     },
     { id: "alpha-at", label: "@", char: "@" },
@@ -169,17 +174,20 @@ const ALPHA_ROWS: KeyDef[][] = [
 ];
 
 /** Numbers + common punctuation (console 123 / !#1 page). */
-const SYMBOLS_ROWS: KeyDef[][] = [
-  [...charKeys("1234567890", "s1"), BACKSPACE_KEY],
-  charKeys("-/:;()$&@\"", "s2"),
+const SYMBOLS_ROWS: OskCell[][] = [
+  [null, ...charKeys("1234567890", "s1"), BACKSPACE_KEY],
+  [null, ...charKeys("-/:;()$&@\"", "s2"), null],
   [
+    null,
     ...charKeys(".?!,'#%^*", "s3"),
     { id: "s3-plus", label: "+", char: "+" },
     DONE_KEY,
   ],
   [
+    null,
     ...charKeys("[]{}<>\\|=", "s4"),
     { id: "s4-tilde", label: "~", char: "~" },
+    null,
   ],
   [
     {
@@ -187,7 +195,7 @@ const SYMBOLS_ROWS: KeyDef[][] = [
       label: "abc",
       action: "modeAlpha",
       wide: "mod",
-      flex: 1.45,
+      side: "left",
       badge: "triggerRight",
     },
     {
@@ -195,8 +203,9 @@ const SYMBOLS_ROWS: KeyDef[][] = [
       label: "#+=",
       action: "modeSymbols2",
       wide: "mod",
-      flex: 1.35,
     },
+    null,
+    null,
     SPACE_KEY,
     CLEAR_KEY,
     CLOSE_KEY,
@@ -204,18 +213,21 @@ const SYMBOLS_ROWS: KeyDef[][] = [
 ];
 
 /** Extended symbols / currency (console #+= page). */
-const SYMBOLS2_ROWS: KeyDef[][] = [
-  [...charKeys("[]{}#%^*+=", "t1"), BACKSPACE_KEY],
-  charKeys("_\\|~<>€£¥•", "t2"),
+const SYMBOLS2_ROWS: OskCell[][] = [
+  [null, ...charKeys("[]{}#%^*+=", "t1"), BACKSPACE_KEY],
+  [null, ...charKeys("_\\|~<>€£¥•", "t2"), null],
   [
+    null,
     ...charKeys(".?!,'\"¿¡°", "t3"),
     { id: "t3-tm", label: "™", char: "™" },
     DONE_KEY,
   ],
   [
+    null,
     ...charKeys("©®§¶†‡™…", "t4"),
     { id: "t4-bullet", label: "·", char: "·" },
     { id: "t4-dash", label: "–", char: "–" },
+    null,
   ],
   [
     {
@@ -223,7 +235,7 @@ const SYMBOLS2_ROWS: KeyDef[][] = [
       label: "abc",
       action: "modeAlpha",
       wide: "mod",
-      flex: 1.45,
+      side: "left",
       badge: "triggerRight",
     },
     {
@@ -231,15 +243,16 @@ const SYMBOLS2_ROWS: KeyDef[][] = [
       label: "123",
       action: "modeSymbols",
       wide: "mod",
-      flex: 1.35,
     },
+    null,
+    null,
     SPACE_KEY,
     CLEAR_KEY,
     CLOSE_KEY,
   ],
 ];
 
-function rowsForMode(mode: OskMode): KeyDef[][] {
+function rowsForMode(mode: OskMode): OskCell[][] {
   if (mode === "symbols") return SYMBOLS_ROWS;
   if (mode === "symbols2") return SYMBOLS2_ROWS;
   return ALPHA_ROWS;
@@ -353,12 +366,16 @@ export default function OnScreenKeyboard({
 
   useEffect(() => {
     const value = target.element.value;
+    // Always open at end so existing text (e.g. Display name) continues from
+    // the last character — selectionStart is often 0 after gamepad .focus().
+    const end = value.length;
     setDraft(value);
-    const fromEl =
-      typeof target.element.selectionStart === "number"
-        ? target.element.selectionStart
-        : value.length;
-    setCaret(clampCaret(value, fromEl));
+    setCaret(end);
+    try {
+      target.element.setSelectionRange(end, end);
+    } catch {
+      /* password / unsupported */
+    }
     setMode("alpha");
     setShiftHeld(false);
   }, [target.element, target.id]);
@@ -780,7 +797,17 @@ export default function OnScreenKeyboard({
         <div className="osk-rows">
           {rows.map((row, ri) => (
             <div key={`row-${ri}`} className="osk-row">
-              {row.map((key) => {
+              {row.map((cell, ci) => {
+                if (!cell) {
+                  return (
+                    <span
+                      key={`gap-${ri}-${ci}`}
+                      className="osk-key-gap"
+                      aria-hidden="true"
+                    />
+                  );
+                }
+                const key = cell;
                 const isAction = "action" in key;
                 const action = isAction ? key.action : null;
                 const isShift = action === "shift";
@@ -808,20 +835,28 @@ export default function OnScreenKeyboard({
                     : key.wide === "mod" || key.wide === true
                       ? "is-wide"
                       : "";
+                const sideClass =
+                  key.side === "left"
+                    ? "is-side-left"
+                    : key.side === "right"
+                      ? "is-side-right"
+                      : "";
                 const active =
                   (isShift && shiftHeld) || (isCaps && caps);
+                const spanStyle =
+                  key.colSpan && key.colSpan > 1
+                    ? ({
+                        gridColumn: `span ${key.colSpan}`,
+                      } as CSSProperties)
+                    : undefined;
                 return (
                   <button
                     key={key.id}
                     type="button"
-                    className={`osk-key ${wideClass} ${
+                    className={`osk-key ${wideClass} ${sideClass} ${
                       isDone && key.id === "done" ? "is-done" : ""
                     } ${isMode ? "is-mode" : ""} ${active ? "is-active" : ""}`}
-                    style={
-                      key.flex
-                        ? ({ flex: key.flex } as CSSProperties)
-                        : undefined
-                    }
+                    style={spanStyle}
                     data-osk-key={key.id}
                     data-console-focus={`osk-${key.id}`}
                     aria-pressed={

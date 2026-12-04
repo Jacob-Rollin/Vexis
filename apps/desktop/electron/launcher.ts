@@ -37,7 +37,7 @@ import { loadSettings } from "./settings";
 import {
   findGameByContentHash,
   markPlayed,
-  resolveLibraryGame,
+  resolveLibraryGameOrHeal,
   type LibraryGameRef,
   type LocalGame,
 } from "./library";
@@ -660,7 +660,7 @@ export async function launchGame(
   gameRef: string | LibraryGameRef,
   netplay?: LaunchNetplayOptions | null,
 ): Promise<LaunchResult> {
-  const game = resolveLibraryGame(gameRef);
+  const game = resolveLibraryGameOrHeal(gameRef);
   if (!game) {
     return {
       ok: false,
@@ -1006,7 +1006,7 @@ export async function joinNetplaySession(
 export async function launchViaAssociation(
   gameRef: string | LibraryGameRef,
 ): Promise<LaunchResult> {
-  const game = resolveLibraryGame(gameRef);
+  const game = resolveLibraryGameOrHeal(gameRef);
   if (!game) {
     return {
       ok: false,
