@@ -681,13 +681,14 @@ body {
   right: 0;
   top: calc(100% + 0.45rem);
   z-index: 50;
-  min-width: 11.5rem;
-  padding: 0.35rem;
-  border-radius: 0.75rem;
-  background: #121216;
+  min-width: 13.5rem;
+  padding: 0.4rem;
+  border-radius: 0.85rem;
+  background: rgba(18, 18, 22, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
 .profile-pill-menu-item {
@@ -705,9 +706,57 @@ body {
   text-decoration: none;
 }
 
+.profile-pill-menu-item--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
 .profile-pill-menu-item:hover {
   background: rgba(99, 102, 241, 0.16);
   color: #fff;
+}
+
+.profile-pill-menu-vx {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(99, 102, 241, 0.32);
+  color: #c7d2fe;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.02em;
+  font-weight: 600;
+}
+
+.profile-pill-menu-vx span:first-child {
+  color: #818cf8;
+  font-weight: 700;
+}
+
+.profile-pill-menu-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #6366f1;
+  color: #f8fafc;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.profile-pill-menu-divider {
+  height: 1px;
+  margin: 0.3rem 0.4rem;
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .medal-badge {

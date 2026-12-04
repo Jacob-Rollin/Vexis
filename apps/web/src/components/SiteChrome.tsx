@@ -29,7 +29,6 @@ import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ConvexChromeAuth from "./ConvexChromeAuth";
 import ConvexMedalRuntime from "./ConvexMedalRuntime";
 import ConvexProfileSearch from "./ConvexProfileSearch";
-import ConvexUnreadBadge from "./ConvexUnreadBadge";
 import ProfileSearch from "./ProfileSearch";
 import WebMedalRuntime from "./WebMedalRuntime";
 
@@ -57,9 +56,7 @@ type Props = {
 type LoadState = "loading" | "ready";
 
 const PRIMARY_LINKS: { href: string; label: string; key: NavKey }[] = [
-  { href: "/medals", label: "Medals & VX", key: "medals" },
   { href: "/multiplayer", label: "Multiplayer", key: "multiplayer" },
-  { href: "/messages", label: "Messages", key: "messages" },
   { href: "/setup", label: "Setup Guide", key: "setup" },
   { href: "/updates", label: "Updates", key: "updates" },
 ];
@@ -67,8 +64,9 @@ const PRIMARY_LINKS: { href: string; label: string; key: NavKey }[] = [
 /**
  * Shared top nav + optional auth dialog for companion routes.
  * Obsidian navbar/footer sitewide; page bodies stay white/slate (Jacob).
- * Profile pill opens a glass menu (Profile / Sign Out) — not a modal.
- * Search hits Appwrite profiles; mobile uses a drawer.
+ * Primary links: Multiplayer / Setup Guide / Updates (+ Download when logged out).
+ * Medals & VX + Messages live in the signed-in Profile pill menu.
+ * Search sits next to the logo; mobile uses a drawer.
  */
 export default function SiteChrome({
   children,
@@ -190,8 +188,8 @@ export default function SiteChrome({
         />
       ) : null}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(9,9,11,0.92)] backdrop-blur-md text-[#F8FAFC]">
-        <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
-          <div className="flex shrink-0 items-center gap-2 px-3">
+        <div className="mx-auto grid h-14 max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
+          <div className="flex min-w-0 items-center gap-2 md:gap-4">
             <button
               type="button"
               className="site-menu-btn is-console md:hidden"
@@ -203,7 +201,7 @@ export default function SiteChrome({
               <span aria-hidden />
               <span aria-hidden />
             </button>
-            <Link href="/" className="flex items-center gap-2.5" aria-label="Vexis home">
+            <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Vexis home">
               <VexisLogo variant="dark" layout="mark" size="sm" />
               <span
                 className="text-[1.05rem] font-bold tracking-tight text-[#F8FAFC]"
@@ -212,14 +210,13 @@ export default function SiteChrome({
                 Vexis
               </span>
             </Link>
-          </div>
-
-          <div className="hidden w-full max-w-md justify-self-center sm:block">
-            {convexOn ? (
-              <ConvexProfileSearch tone="console" />
-            ) : (
-              <ProfileSearch tone="console" />
-            )}
+            <div className="hidden min-w-0 max-w-md flex-1 sm:block">
+              {convexOn ? (
+                <ConvexProfileSearch tone="console" />
+              ) : (
+                <ProfileSearch tone="console" />
+              )}
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 sm:gap-3">
@@ -227,29 +224,21 @@ export default function SiteChrome({
               className="hidden items-center gap-3 text-[0.78rem] font-semibold text-[#94A3B8] lg:flex"
               aria-label="Primary"
             >
-              {PRIMARY_LINKS.map((link) =>
-                link.key === "messages" && convexOn ? (
-                  <ConvexUnreadBadge
-                    key={link.href}
-                    className={navClass(link.key)}
-                  />
-                ) : (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className={navClass(link.key)}
-                  >
-                    {link.label}
-                  </Link>
-                ),
-              )}
+              {PRIMARY_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={navClass(link.key)}
+                >
+                  {link.label}
+                </Link>
+              ))}
+              {load === "ready" && !session ? (
+                <a href={DESKTOP_DOWNLOAD_URL} className="site-nav-link">
+                  Download
+                </a>
+              ) : null}
             </nav>
-            <a
-              href={DESKTOP_DOWNLOAD_URL}
-              className="vx-cta hidden !px-3.5 !py-2 !text-[0.78rem] xl:inline-flex"
-            >
-              Get app
-            </a>
             {load === "ready" && session ? (
               <AccountPill
                 session={session}
@@ -345,27 +334,39 @@ export default function SiteChrome({
               />
             )}
             <nav className="site-drawer-nav" aria-label="Mobile">
-              {PRIMARY_LINKS.map((link) =>
-                link.key === "messages" && convexOn ? (
-                  <ConvexUnreadBadge
-                    key={link.href}
-                    className={navClass(link.key)}
-                  />
-                ) : (
+              {PRIMARY_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={navClass(link.key)}
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  {link.label}
+                </Link>
+              ))}
+              {load === "ready" && !session ? (
+                <a href={DESKTOP_DOWNLOAD_URL}>Download</a>
+              ) : null}
+              {load === "ready" && session ? (
+                <>
                   <Link
-                    key={link.href}
-                    href={link.href}
-                    className={navClass(link.key)}
+                    href={
+                      session.profile?.username
+                        ? `/profile/${encodeURIComponent(session.profile.username)}`
+                        : "/profile"
+                    }
                     onClick={() => setDrawerOpen(false)}
                   >
-                    {link.label}
+                    Profile
                   </Link>
-                ),
-              )}
-              <Link href="/profile" onClick={() => setDrawerOpen(false)}>
-                Profile
-              </Link>
-              <a href={DESKTOP_DOWNLOAD_URL}>Get Vexis</a>
+                  <Link href="/medals" onClick={() => setDrawerOpen(false)}>
+                    Medals & VX
+                  </Link>
+                  <Link href="/messages" onClick={() => setDrawerOpen(false)}>
+                    Messages
+                  </Link>
+                </>
+              ) : null}
             </nav>
             {load === "ready" && session ? (
               <div className="site-drawer-auth flex flex-col gap-3">
@@ -391,13 +392,6 @@ export default function SiteChrome({
                     </p>
                   </div>
                 </div>
-                <Link
-                  href="/profile"
-                  className="vx-ghost site-chrome-ghost-dark w-full text-center"
-                  onClick={() => setDrawerOpen(false)}
-                >
-                  Open profile
-                </Link>
                 <button
                   type="button"
                   className="vx-ghost site-chrome-ghost-dark w-full"

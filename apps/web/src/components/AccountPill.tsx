@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   computeVxFromMedals,
   ensureProgressLoaded,
+  isConvexConfigured,
+  listInboxMessages,
   resolveAvatarSrc,
   signOut,
   subscribeProgress,
@@ -14,6 +16,8 @@ import {
   type MedalCatalogEntry,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import { markWebInboxSeen, readSeenInboxIds } from "../lib/webInboxSeen";
+import ConvexAccountUnread from "./ConvexAccountUnread";
 
 type Props = {
   session: AuthSession;
@@ -32,8 +36,8 @@ type Props = {
 };
 
 /**
- * Circular avatar + name + VX badge. Click opens glass menu:
- * Profile → /profile, Sign Out → session delete → /.
+ * Circular avatar + name + VX badge. Click opens dark glass menu:
+ * Profile → /profile/{username}, Medals & VX, Messages, Sign Out.
  * VX matches profile Total VX (medal-sum when catalog is loaded).
  */
 export default function AccountPill({
@@ -51,6 +55,9 @@ export default function AccountPill({
   const [signingOut, setSigningOut] = useState(false);
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
   const [unlockedIds, setUnlockedIds] = useState<Set<string> | null>(null);
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  const [convexUnread, setConvexUnread] = useState(0);
+  const convexOn = isConvexConfigured();
 
   const displayName =
     session.profile?.display_name ||
@@ -59,18 +66,26 @@ export default function AccountPill({
     session.user.email ||
     "Account";
 
+  const username = session.profile?.username?.trim() || "";
+  const profileHref = username
+    ? `/profile/${encodeURIComponent(username)}`
+    : "/profile";
+
   const avatarUrl = session.profile?.avatar_url
     ? resolveAvatarSrc(session.profile.avatar_url)
     : null;
   const storedVx = session.profile?.vx_score ?? 0;
   const liveVx = useMemo(() => {
+    if (convexOn) return null;
     if (!catalog.length || !unlockedIds) return null;
     return computeVxFromMedals(catalog, unlockedIds);
-  }, [catalog, unlockedIds]);
+  }, [catalog, unlockedIds, convexOn]);
   const vxScore = liveVx ?? storedVx;
   const showVx = showZeroVx || vxScore > 0;
+  const unreadCount = convexOn ? convexUnread : unreadMessages;
 
   useEffect(() => {
+    if (convexOn) return;
     const clients = getAppwrite();
     const userId = session.user.$id;
     if (!clients || !userId) return;
@@ -80,7 +95,32 @@ export default function AccountPill({
       if (snap.catalog.length) setCatalog(snap.catalog);
       setUnlockedIds(new Set(snap.unlockedIds));
     });
-  }, [session.user.$id]);
+  }, [session.user.$id, convexOn]);
+
+  // Lazy Appwrite inbox unread — only when the menu opens (Free-tier read budget).
+  useEffect(() => {
+    if (convexOn || !menuOpen) return;
+    const clients = getAppwrite();
+    const userId = session.user.$id;
+    if (!clients || !userId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const inbox = await listInboxMessages(clients, userId, 25);
+        if (cancelled) return;
+        const dmIds = inbox
+          .filter((m) => !m.session_invite_id)
+          .map((m) => m.id);
+        const seen = readSeenInboxIds(userId);
+        setUnreadMessages(dmIds.reduce((n, id) => (seen.has(id) ? n : n + 1), 0));
+      } catch {
+        if (!cancelled) setUnreadMessages(0);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [menuOpen, session.user.$id, convexOn]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -120,8 +160,35 @@ export default function AccountPill({
     }
   }
 
+  function onOpenMessages() {
+    if (!convexOn) {
+      const clients = getAppwrite();
+      const userId = session.user.$id;
+      if (clients && userId) {
+        void listInboxMessages(clients, userId, 25)
+          .then((inbox) => {
+            markWebInboxSeen(
+              userId,
+              inbox.filter((m) => !m.session_invite_id).map((m) => m.id),
+            );
+            setUnreadMessages(0);
+          })
+          .catch(() => {
+            /* ignore */
+          });
+      }
+    }
+    setMenuOpen(false);
+  }
+
   return (
     <div className="relative" ref={menuRef}>
+      {convexOn ? (
+        <ConvexAccountUnread
+          menuOpen={menuOpen}
+          onUnread={setConvexUnread}
+        />
+      ) : null}
       <button
         type="button"
         className={`profile-pill${tone === "console" ? " profile-pill--console" : ""}${
@@ -151,7 +218,7 @@ export default function AccountPill({
       {menuOpen && (
         <div className="profile-pill-menu" role="menu" aria-label="Account">
           <Link
-            href="/profile"
+            href={profileHref}
             role="menuitem"
             className="profile-pill-menu-item"
             onClick={() => setMenuOpen(false)}
@@ -159,13 +226,33 @@ export default function AccountPill({
             Profile
           </Link>
           <Link
-            href="/messages"
+            href="/medals"
             role="menuitem"
-            className="profile-pill-menu-item"
+            className="profile-pill-menu-item profile-pill-menu-item--row"
             onClick={() => setMenuOpen(false)}
           >
-            Messages
+            <span>Medals & VX</span>
+            {showVx ? (
+              <span className="profile-pill-menu-vx" title={`${vxScore} VX`}>
+                <span>VX</span>
+                <span>{vxScore}</span>
+              </span>
+            ) : null}
           </Link>
+          <Link
+            href="/messages"
+            role="menuitem"
+            className="profile-pill-menu-item profile-pill-menu-item--row"
+            onClick={onOpenMessages}
+          >
+            <span>Messages</span>
+            {unreadCount > 0 ? (
+              <span className="profile-pill-menu-badge" aria-label={`${unreadCount} unread`}>
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
+            ) : null}
+          </Link>
+          <div className="profile-pill-menu-divider" role="separator" />
           <button
             type="button"
             role="menuitem"
