@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { useConvexAuth, useQuery } from "convex/react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
   MedalBadge,
   MedalsShowcase,
@@ -16,6 +16,7 @@ import {
   SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
+  withSystemMedalSeed,
   AVATAR_SILHOUETTE_SRC,
   mapConvexProfile,
   medalById,
@@ -174,6 +175,8 @@ export default function FriendProfileScreen({
   const peerId = peerUserId as Id<"users">;
   const viewerId = viewerUserId as Id<"users">;
   const canQuery = Boolean(isAuthenticated && peerUserId && viewerUserId);
+  const seedCatalog = useMutation(api.medals.seedCatalog);
+  const seededCatalogRef = useRef(false);
 
   const peerRaw = useQuery(
     api.profiles.getByUserId,
@@ -197,6 +200,10 @@ export default function FriendProfileScreen({
   );
   const viewerMedalsQuery = useQuery(
     api.medals.listMine,
+    canQuery ? {} : "skip",
+  );
+  const viewerTrophiesQuery = useQuery(
+    api.medals.listMyTrophies,
     canQuery ? {} : "skip",
   );
   const shelfQuery = useQuery(
@@ -251,20 +258,52 @@ export default function FriendProfileScreen({
 
   const catalog: MedalCatalogEntry[] = useMemo(() => {
     const catRaw = (catalogQuery as MedalCatalogEntry[] | undefined) ?? [];
+    const base = withSystemMedalSeed(catRaw, SYSTEM_MEDALS_SEED);
     return buildViewedUserMedalCatalog(
-      catRaw.length ? catRaw : [...SYSTEM_MEDALS_SEED],
+      base,
       unlockedIds,
       trophies,
+      SYSTEM_MEDALS_SEED,
     );
   }, [catalogQuery, unlockedIds, trophies]);
 
   const viewerUnlockedIds = useMemo(() => {
     const progress = getProgressSnapshot();
-    if (progress?.userId === viewerUserId) return progress.unlockedIds;
     const owned = ((viewerMedalsQuery as Array<{ medal_id: string }> | undefined) ??
       []).map((m) => m.medal_id);
-    return new Set(owned);
-  }, [viewerMedalsQuery, viewerUserId]);
+    const viewerTrophies = (
+      (viewerTrophiesQuery as Array<{
+        ra_achievement_id: number;
+        title: string;
+        description: string | null;
+        badge_url: string | null;
+        points: number;
+        game_id: string | null;
+        unlocked_at: string;
+        is_hardcore: boolean;
+        id: string;
+        user_id: string;
+      }> | undefined) ?? []
+    ).map(
+      (t): UserTrophy => ({
+        id: String(t.id),
+        user_id: String(t.user_id),
+        game_id: t.game_id,
+        ra_achievement_id: t.ra_achievement_id,
+        title: t.title,
+        description: t.description,
+        badge_url: t.badge_url,
+        points: t.points,
+        unlocked_at: t.unlocked_at,
+        is_hardcore: t.is_hardcore,
+      }),
+    );
+    const fromConvex = unlockIdsFromMedalsAndTrophies(owned, viewerTrophies);
+    if (progress?.userId === viewerUserId) {
+      for (const id of progress.unlockedIds) fromConvex.add(id);
+    }
+    return fromConvex;
+  }, [viewerMedalsQuery, viewerTrophiesQuery, viewerUserId]);
 
   const shelfGames: UserGameShelfItem[] = useMemo(() => {
     if (!shelfQuery) return [];
@@ -290,7 +329,8 @@ export default function FriendProfileScreen({
         ra_game_id: null,
         favorite: g.is_favorite,
         last_played_at: g.last_played_at,
-        play_seconds: null,
+        // Convex stores play_count (sessions); hours via play_seconds.
+        play_seconds: Math.max(0, Math.floor(g.play_count || 0)) * 60,
       }),
     );
   }, [shelfQuery]);
@@ -310,6 +350,20 @@ export default function FriendProfileScreen({
       peerTrophiesQuery === undefined ||
       catalogQuery === undefined ||
       shelfQuery === undefined);
+
+  // Seed system catalog when Convex only has RA rows (same as AccountScreen).
+  useEffect(() => {
+    if (!canQuery || catalogQuery === undefined) return;
+    if (seededCatalogRef.current) return;
+    const rows = catalogQuery as MedalCatalogEntry[];
+    const ids = new Set(rows.map((m) => m.id));
+    const missingSystem = SYSTEM_MEDALS_SEED.some((m) => !ids.has(m.id));
+    if (rows.length > 0 && !missingSystem) return;
+    seededCatalogRef.current = true;
+    void seedCatalog({}).catch(() => {
+      seededCatalogRef.current = false;
+    });
+  }, [canQuery, catalogQuery, seedCatalog]);
 
   useEffect(() => {
     if (!viewerUserId || !peerUserId) {
@@ -414,13 +468,20 @@ export default function FriendProfileScreen({
     });
   }, [profile?.pinned_medals, catalog]);
 
-  const recentGames = useMemo(
-    () =>
-      shelfGames
-        .filter((g) => g.last_played_at || g.favorite)
-        .slice(0, 8),
-    [shelfGames],
-  );
+  const recentGames = useMemo(() => {
+    const ranked = shelfGames
+      .filter(
+        (g) =>
+          g.last_played_at ||
+          g.favorite ||
+          (g.play_seconds != null && g.play_seconds > 0),
+      )
+      .sort((a, b) => {
+        if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
+        return (b.last_played_at ?? "").localeCompare(a.last_played_at ?? "");
+      });
+    return ranked.slice(0, 8);
+  }, [shelfGames]);
 
   const medalImageById = useMemo(() => {
     const map: Record<string, string> = {};

@@ -81,6 +81,7 @@ import {
   syncGameArtToCloud,
   syncPlayedToCloud,
 } from "./lib/userGamesSync";
+import { syncShelfGameToConvex } from "./lib/convexUserGames";
 import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
 
@@ -591,6 +592,9 @@ export default function ConsoleShell({
                 isFavorite(userId, game.id)
               ) {
                 void syncFavoriteToCloud(getAppwrite(), userId, game, true);
+                void syncShelfGameToConvex(convex, game, {
+                  isFavorite: true,
+                });
               }
             }
           }
@@ -1446,6 +1450,13 @@ export default function ConsoleShell({
         if (playing.netplay) {
           trackBountySquadPlay(authUserId);
         }
+      }
+      // Convex shelf — not gated on Appwrite clients (always null post hard-cut).
+      if (playing?.game) {
+        void syncShelfGameToConvex(convex, playing.game, {
+          touchPlayed: true,
+          isFavorite: isFavorite(authUserId, playing.game.id),
+        });
       }
       if (clients && profile) {
         try {
@@ -2870,6 +2881,10 @@ export default function ConsoleShell({
       const clients = getAppwrite();
       const profile = session.profile;
       const playedGame = result.game ?? game;
+      void syncShelfGameToConvex(convex, playedGame, {
+        touchPlayed: true,
+        isFavorite: isFavorite(session.user.$id, playedGame.id),
+      });
       if (clients && profile) {
         try {
           void syncPlayedToCloud(clients, session.user.$id, playedGame, {
@@ -3479,15 +3494,9 @@ export default function ConsoleShell({
               }
               onBack={closePeerProfile}
               onMessage={(peerUserId, label) => {
-                setPeerProfile(null);
-                setChatPeer({ id: peerUserId, label });
-                setFriendsLeaveOff({
-                  peer: { id: peerUserId, label, friendshipId: "" },
-                  chatFocused: true,
-                  focusId: "friends-chat-compose",
-                  profileOpen: false,
-                });
-                openFriendsPanel("friends");
+                // Use openChat — openFriendsPanel reads leave-off sync and would
+                // restore Friend Profile (profileOpen still true on the ref).
+                openChat(peerUserId, label);
               }}
               onInviteToSession={inviteFriendToSession}
               onJoinGame={(game) => {

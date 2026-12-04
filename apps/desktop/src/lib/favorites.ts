@@ -1,4 +1,6 @@
 import type { AppwriteClients } from "@retro-gaming/shared";
+import { getConvexReactClient } from "./convex-client";
+import { syncShelfGameToConvex } from "./convexUserGames";
 import { syncFavoriteToCloud } from "./userGamesSync";
 
 const KEY_PREFIX = "vexis.favorites.";
@@ -52,5 +54,9 @@ export async function toggleFavoriteAndSync(
   const next = toggleFavorite(userId, game.id);
   const favorited = next.includes(game.id);
   void syncFavoriteToCloud(clients, userId, game, favorited);
+  // Convex is the live shelf SoT after Appwrite hard-cut.
+  void syncShelfGameToConvex(getConvexReactClient(), game, {
+    isFavorite: favorited,
+  });
   return next;
 }
