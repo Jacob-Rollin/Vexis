@@ -1,6 +1,7 @@
 /**
  * Resolve a library row when UI ids drift from the on-disk library JSON.
- * Order: exact id → normalized filePath → path-hash id → content hash.
+ * Order: exact id → normalized filePath → basename → path-hash id →
+ * content hash → cleaned title+system.
  * Pure (no Electron) so unit tests can cover rematch / stale-id cases.
  */
 
@@ -24,9 +25,30 @@ export type ResolvableGame = {
   contentMd5?: string | null;
 };
 
-/** Match merge / Windows case-insensitive paths. */
+/** Match merge / Windows case-insensitive paths. Strip \\?\ long-path prefix. */
 export function normLibraryPath(filePath: string): string {
-  return filePath.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  let s = filePath.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (/^\/\/\?\//i.test(s)) s = s.slice(4);
+  else if (/^\/\?\//i.test(s)) s = s.slice(3);
+  return s.toLowerCase();
+}
+
+function basenameKey(filePath: string): string {
+  const norm = normLibraryPath(filePath);
+  const slash = norm.lastIndexOf("/");
+  return slash >= 0 ? norm.slice(slash + 1) : norm;
+}
+
+/** Loose title key for Play fallback (dump tags / punctuation). */
+export function looseTitleKey(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[_]+/g, " ")
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .replace(/\s*\[[^\]]*\]\s*/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /**
@@ -95,6 +117,15 @@ function findByContentHash<T extends ResolvableGame>(
       (g) => g.consoleSystem === system && g.title.toLowerCase() === t,
     );
     if (titleHits.length === 1) return titleHits[0]!;
+
+    const loose = looseTitleKey(opts.title);
+    if (loose) {
+      const looseHits = games.filter(
+        (g) =>
+          g.consoleSystem === system && looseTitleKey(g.title) === loose,
+      );
+      if (looseHits.length === 1) return looseHits[0]!;
+    }
   }
 
   return null;
@@ -120,6 +151,13 @@ export function resolveLibraryGameFrom<T extends ResolvableGame>(
     const key = normLibraryPath(fp);
     const byPath = games.find((g) => normLibraryPath(g.filePath) === key);
     if (byPath) return byPath;
+
+    // Same dump, different folder (Downloads → extracted) — unique basename.
+    const base = basenameKey(fp);
+    if (base) {
+      const byBase = games.filter((g) => basenameKey(g.filePath) === base);
+      if (byBase.length === 1) return byBase[0]!;
+    }
 
     const pathHash = (opts?.pathHashId || "").trim();
     if (pathHash) {

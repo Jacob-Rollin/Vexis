@@ -33,6 +33,7 @@ import {
 } from "./library-merge";
 import {
   normalizeLibraryGameRef,
+  normLibraryPath,
   resolveLibraryGameFrom,
   type LibraryGameRef,
 } from "./library-resolve";
@@ -317,7 +318,10 @@ export function healLibraryFoldersFromGames(
 }
 
 function gameIdForPath(filePath: string): string {
-  return crypto.createHash("sha1").update(filePath).digest("hex").slice(0, 16);
+  // Case-normalize so Windows path casing does not rotate Play ids.
+  const abs = path.resolve(filePath);
+  const key = normLibraryPath(abs);
+  return crypto.createHash("sha1").update(key).digest("hex").slice(0, 16);
 }
 
 /**
@@ -339,6 +343,52 @@ export function resolveLibraryGame(
     }
   }
   return resolveLibraryGameFrom(loadLibrary(), ref, { pathHashId });
+}
+
+/**
+ * Play / scrape resolve with heal: re-add ROM by path, then rescan folders.
+ * Never leave Jacob stuck on "Game not found" when the file is still on disk.
+ */
+export function resolveLibraryGameOrHeal(
+  input: string | LibraryGameRef | null | undefined,
+): LocalGame | null {
+  let game = resolveLibraryGame(input);
+  if (game) return game;
+
+  const ref = normalizeLibraryGameRef(input);
+  const fp = (ref.filePath || "").trim();
+  if (fp) {
+    try {
+      const abs = path.resolve(fp);
+      if (fs.existsSync(abs)) {
+        clearExcludedPaths([abs]);
+        addRomFiles([abs]);
+        game = resolveLibraryGame(ref);
+        if (game) return game;
+      }
+    } catch {
+      /* soft */
+    }
+  }
+
+  const folders = healLibraryFoldersFromGames();
+  if (folders.length > 0) {
+    try {
+      scanRomFolders(folders);
+    } catch {
+      /* soft */
+    }
+    game = resolveLibraryGame(ref);
+    if (game) return game;
+  }
+
+  return null;
+}
+
+/** Re-persist a non-empty shelf (post-wipe heal from memory / Refresh guard). */
+export function writeLibraryGames(games: LocalGame[]): LocalGame[] {
+  if (!games.length) return loadLibrary();
+  return rememberGoodLibrary(saveLibrary(games, { allowEmpty: false }));
 }
 
 /** Display title only — `filePath` stays the original dump name for launch. */
@@ -725,6 +775,18 @@ export function scanRomFolders(folders: string[]): MultiScanResult {
     pathExists,
     isExcluded: isPathExcluded,
   });
+
+  // Merge emptied a good shelf (false pathExists) — keep prior.
+  if (existing.length > 0 && merged.games.length === 0) {
+    return {
+      games: rememberGoodLibrary(existing),
+      added: 0,
+      pruned: 0,
+      rematched: 0,
+      foldersScanned,
+    };
+  }
+
   const games = applyStoreCatalogCoversToLibrary(
     finalizeMergedGames(merged.games),
     saveLibrary,
@@ -742,10 +804,21 @@ export function scanRomFolders(folders: string[]): MultiScanResult {
 /** Scan a folder (recursive) and merge into the persisted local library. */
 export function scanRomFolder(folder: string): ScanResult {
   const abs = path.resolve(folder);
+  // Explicit Add folder / re-pick should undo Remove exclusions under this tree.
+  try {
+    const found: string[] = [];
+    walkDir(abs, found);
+    if (found.length > 0) clearExcludedPaths(found);
+  } catch {
+    /* soft */
+  }
   const result = scanRomFolders([abs]);
 
   const settings = loadSettings();
-  if (!settings.libraryFolders.includes(abs)) {
+  const already = settings.libraryFolders.some(
+    (f) => normLibraryPath(f) === normLibraryPath(abs),
+  );
+  if (!already) {
     saveSettings({
       libraryFolders: [...settings.libraryFolders, abs],
     });
@@ -770,6 +843,10 @@ export function pruneMissingLibraryGames(): {
 } {
   const existing = loadLibrary();
   const { games, pruned } = pruneMissingGames(existing, pathExists);
+  // Never blank the whole shelf in one prune pass (false-negative existsSync).
+  if (existing.length > 0 && games.length === 0) {
+    return { games: existing, pruned: 0 };
+  }
   if (pruned > 0) saveLibrary(games);
   return { games, pruned };
 }
@@ -893,7 +970,7 @@ export async function enrichGameMedia(
   gameRef: string | LibraryGameRef,
   opts?: { coverOnly?: boolean },
 ): Promise<LocalGame | null> {
-  let game = resolveLibraryGame(gameRef);
+  let game = resolveLibraryGameOrHeal(gameRef);
   if (!game) return null;
   const gameId = game.id;
 

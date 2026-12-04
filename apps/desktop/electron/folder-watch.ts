@@ -7,6 +7,7 @@ import {
   loadLibrary,
   pruneMissingLibraryGames,
   scanRomFolders,
+  writeLibraryGames,
 } from "./library";
 import { enqueueMany, enqueueMissingScrapes } from "./scraper-queue";
 import { loadSettings } from "./settings";
@@ -25,8 +26,8 @@ export type RescanResult = {
   foldersScanned: number;
 };
 
-export function broadcastLibrary(): void {
-  const games = loadLibrary();
+export function broadcastLibrary(gamesOverride?: ReturnType<typeof loadLibrary>): void {
+  const games = gamesOverride ?? loadLibrary();
   for (const win of BrowserWindow.getAllWindows()) {
     try {
       win.webContents.send("library:changed", games);
@@ -166,11 +167,30 @@ export function rescanLibraryFolders(): RescanResult {
   if (games.length === 0 && beforeGames.length > 0) {
     games = beforeGames;
   }
+  // Re-persist guarded shelf if disk was wiped empty.
+  if (games.length > 0) {
+    const disk = loadLibrary();
+    if (disk.length === 0) {
+      games = writeLibraryGames(games);
+    }
+  }
   const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
   if (addedIds.length > 0) {
-    enqueueMany(addedIds);
+    enqueueMany(
+      games
+        .filter((g) => addedIds.includes(g.id))
+        .map((g) => ({
+          id: g.id,
+          filePath: g.filePath,
+          contentSha1: g.contentSha1,
+          contentCrc32: g.contentCrc32,
+          contentMd5: g.contentMd5,
+          consoleSystem: g.consoleSystem,
+          title: g.title,
+        })),
+    );
   } else {
-    enqueueMissingScrapes(24);
+    enqueueMissingScrapes(48);
   }
   const result: RescanResult = {
     games,
@@ -179,7 +199,7 @@ export function rescanLibraryFolders(): RescanResult {
     rematched,
     foldersScanned,
   };
-  broadcastLibrary();
+  broadcastLibrary(games);
   broadcastRescanComplete(result);
   return result;
 }

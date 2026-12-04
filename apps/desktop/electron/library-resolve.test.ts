@@ -105,4 +105,31 @@ describe("resolveLibraryGameFrom", () => {
       null,
     );
   });
+
+  it("falls back to unique basename when folder differs", () => {
+    const hit = resolveLibraryGameFrom(library, {
+      id: "stale",
+      filePath: "D:/Other/GoldenEye 007.z64",
+    });
+    assert.equal(hit?.id, "old-archive-id");
+  });
+
+  it("falls back to loose title + system when hashes are null", () => {
+    const bare = [
+      game({
+        id: "ge2",
+        title: "GoldenEye 007 (USA)",
+        filePath: "C:/Roms/ge.z64",
+        contentSha1: null,
+        contentMd5: null,
+        contentCrc32: null,
+      }),
+    ];
+    const hit = resolveLibraryGameFrom(bare, {
+      id: "nope",
+      title: "GoldenEye 007",
+      consoleSystem: "N64",
+    });
+    assert.equal(hit?.id, "ge2");
+  });
 });
