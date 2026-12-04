@@ -15,6 +15,15 @@ describe("raProgress helpers", () => {
     assert.doesNotMatch(q, /fresh=/);
   });
 
+  it("canonicalizes Connect virtual game ids (KI USA → 279)", () => {
+    const q = raProgressQuery({
+      username: "Rollin21",
+      raGameId: 1_100_000_279,
+    });
+    assert.match(q, /raGameId=279/);
+    assert.doesNotMatch(q, /raGameId=1100000279/);
+  });
+
   it("adds fresh=1 when requested for award sync", () => {
     const q = raProgressQuery({
       username: "Rollin21",

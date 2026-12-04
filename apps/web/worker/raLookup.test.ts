@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  canonicalizeRaGameId,
   normalizeRaMatchTitle,
   pickRaGameIdFromList,
   resolveRaConsoleId,
@@ -55,5 +56,15 @@ describe("pickRaGameIdFromList", () => {
       pickRaGameIdFromList(list, "~Hack~ Super Mario 64 Multiplayer"),
       9001,
     );
+  });
+});
+
+describe("canonicalizeRaGameId", () => {
+  it("maps Killer Instinct USA untested hash id to the 53-cheev set", () => {
+    assert.equal(canonicalizeRaGameId(1_100_000_279), 279);
+    assert.equal(canonicalizeRaGameId(279), 279);
+    assert.equal(canonicalizeRaGameId(1_000_000_279), 279);
+    assert.equal(canonicalizeRaGameId(0), null);
+    assert.equal(canonicalizeRaGameId(null), null);
   });
 });

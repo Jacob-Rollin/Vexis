@@ -18,6 +18,7 @@ import {
   type GameMetadataResponse,
 } from "./metadata";
 import {
+  canonicalizeRaGameId,
   pickRaGameIdFromList,
   resolveRaConsoleId,
   type RaListGame,
@@ -88,7 +89,8 @@ const RELEASES_CACHE_TTL_SECONDS = 60 * 5; // 5m
 const RA_PROGRESS_CACHE_TTL_SECONDS = 60 * 2; // 2m
 const UA = "Vexis/1.0 (worker; personal-library-metadata)"; // pragma: allowlist secret
 /** Bump when enrichment shape / sources change so stale KV misses refresh. */
-const CACHE_KEY_VERSION = "gm:v7";
+// v8: canonicalize Connect virtual hash ids (untested/incompatible → real set).
+const CACHE_KEY_VERSION = "gm:v8";
 const RA_PROGRESS_CACHE_VERSION = "rap:v2";
 
 const LIBRETRO_REPO: Record<string, string> = {
@@ -359,9 +361,9 @@ async function softRaGameId(md5: string): Promise<number | null> {
       GameID?: number | string;
     };
     if (!data?.Success) return null;
-    const id = Number(data.GameID);
-    if (!Number.isFinite(id) || id <= 0) return null;
-    return Math.floor(id);
+    // Compatible hashes return the real id; untested/incompatible return
+    // realId+1.1e9 / +1e9 / +1.2e9. Always store the real set id for medals.
+    return canonicalizeRaGameId(Number(data.GameID));
   } catch {
     return null;
   }
@@ -613,8 +615,9 @@ async function handleGameMetadata(
   );
   const md5 = (url.searchParams.get("md5") || "").trim().toLowerCase();
   const raParam = Number(url.searchParams.get("raGameId") || "");
-  let raGameId =
-    Number.isFinite(raParam) && raParam > 0 ? Math.floor(raParam) : null;
+  let raGameId = canonicalizeRaGameId(
+    Number.isFinite(raParam) && raParam > 0 ? Math.floor(raParam) : null,
+  );
 
   if (!title && !md5 && raGameId == null) {
     return jsonResponse(
@@ -1013,8 +1016,9 @@ async function handleRaProgress(
     .trim()
     .slice(0, 64);
   const raParam = Number(url.searchParams.get("raGameId") || "");
-  const raGameId =
-    Number.isFinite(raParam) && raParam > 0 ? Math.floor(raParam) : null;
+  const raGameId = canonicalizeRaGameId(
+    Number.isFinite(raParam) && raParam > 0 ? Math.floor(raParam) : null,
+  );
   const freshParam = (
     url.searchParams.get("fresh") ||
     url.searchParams.get("nocache") ||

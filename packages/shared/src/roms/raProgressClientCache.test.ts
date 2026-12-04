@@ -20,6 +20,16 @@ describe("raProgressClientCache", () => {
     );
   });
 
+  it("canonicalizes virtual game ids in the cache key", () => {
+    assert.equal(
+      raProgressClientCacheKey({
+        username: "Rollin21",
+        raGameId: 1_100_000_279,
+      }),
+      "rollin21|279",
+    );
+  });
+
   it("round-trips within TTL", () => {
     const params = { username: "Jacob", raGameId: 99 };
     writeRaProgressClientCache(params, {

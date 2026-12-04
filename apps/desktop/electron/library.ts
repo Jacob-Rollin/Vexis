@@ -12,6 +12,10 @@ import {
   normalizeMediaUrls,
 } from "@retro-gaming/shared/roms/gameMetadata";
 import {
+  canonicalizeRaGameId,
+  isRaVirtualGameId,
+} from "@retro-gaming/shared/roms/raVirtualGameId";
+import {
   cacheRemoteBanner,
   cacheRemoteCover,
   findSidecarCover,
@@ -983,8 +987,16 @@ export async function enrichGameMedia(
       if (!game.description && workerMeta.description) {
         patch.description = workerMeta.description;
       }
-      if (game.raGameId == null && workerMeta.raGameId != null) {
-        patch.raGameId = workerMeta.raGameId;
+      if (workerMeta.raGameId != null) {
+        const canonical = canonicalizeRaGameId(workerMeta.raGameId);
+        if (
+          canonical != null &&
+          (game.raGameId == null ||
+            isRaVirtualGameId(game.raGameId) ||
+            game.raGameId !== canonical)
+        ) {
+          patch.raGameId = canonical;
+        }
       }
       if (workerMeta.screenshots.length > 0) {
         const healed = normalizeMediaUrls(workerMeta.screenshots, 8);
@@ -1123,12 +1135,16 @@ export async function enrichGameMedia(
       }
     }
 
-    if (
-      (game.raGameId == null && patch.raGameId == null) &&
-      game.contentMd5
-    ) {
-      const raId = await lookupRaGameIdByMd5(game.contentMd5);
-      if (raId != null) patch.raGameId = raId;
+    // Heal Connect virtual ids already stored on the row (KI USA → 279).
+    {
+      const effectiveRa = patch.raGameId ?? game.raGameId;
+      if (effectiveRa != null && isRaVirtualGameId(effectiveRa)) {
+        const healed = canonicalizeRaGameId(effectiveRa);
+        if (healed != null) patch.raGameId = healed;
+      } else if (effectiveRa == null && game.contentMd5) {
+        const raId = await lookupRaGameIdByMd5(game.contentMd5);
+        if (raId != null) patch.raGameId = raId;
+      }
     }
 
     // Fill metadata gaps from local sidecar / hash index.
