@@ -635,9 +635,10 @@ export default function ProfileView({
       peerTrophies,
     );
     const nextCatalog = buildViewedUserMedalCatalog(
-      catRaw.length ? catRaw : [...SYSTEM_MEDALS_SEED],
+      catRaw.length ? catRaw : [],
       unlocked,
       peerTrophies,
+      SYSTEM_MEDALS_SEED,
     );
     setCatalog(nextCatalog);
     setUserMedals(owned);

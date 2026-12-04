@@ -15,6 +15,45 @@ const shelfItem = v.object({
   play_count: v.number(),
 });
 
+type UserGameDoc = {
+  _id: Id<"user_games">;
+  userId: Id<"users">;
+  game_id: string;
+  title: string;
+  console_system: string | null;
+  cover_art_url: string | null;
+  is_favorite: boolean;
+  last_played_at: number | null;
+  play_count: number;
+};
+
+/** Favorites first, then most recently played — profile shelves care about both. */
+function sortShelfRows(rows: UserGameDoc[]): UserGameDoc[] {
+  return [...rows].sort((a, b) => {
+    if (a.is_favorite !== b.is_favorite) return a.is_favorite ? -1 : 1;
+    const at = a.last_played_at ?? 0;
+    const bt = b.last_played_at ?? 0;
+    if (at !== bt) return bt - at;
+    return (b.play_count ?? 0) - (a.play_count ?? 0);
+  });
+}
+
+function mapShelfRow(r: UserGameDoc) {
+  return {
+    id: r._id,
+    user_id: r.userId,
+    game_id: r.game_id,
+    title: r.title,
+    console_system: r.console_system,
+    cover_art_url: r.cover_art_url,
+    is_favorite: r.is_favorite,
+    last_played_at: r.last_played_at
+      ? new Date(r.last_played_at).toISOString()
+      : null,
+    play_count: r.play_count,
+  };
+}
+
 export const listMine = query({
   args: { limit: v.optional(v.number()) },
   returns: v.array(shelfItem),
@@ -22,23 +61,14 @@ export const listMine = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
     const limit = Math.min(Math.max(args.limit ?? 24, 1), 100);
+    // Take a wider window then rank — index order alone can hide favorites.
     const rows = await ctx.db
       .query("user_games")
       .withIndex("by_user", (q) => q.eq("userId", userId as Id<"users">))
-      .take(limit);
-    return rows.map((r) => ({
-      id: r._id,
-      user_id: r.userId,
-      game_id: r.game_id,
-      title: r.title,
-      console_system: r.console_system,
-      cover_art_url: r.cover_art_url,
-      is_favorite: r.is_favorite,
-      last_played_at: r.last_played_at
-        ? new Date(r.last_played_at).toISOString()
-        : null,
-      play_count: r.play_count,
-    }));
+      .take(Math.min(200, Math.max(limit * 4, limit)));
+    return sortShelfRows(rows as UserGameDoc[])
+      .slice(0, limit)
+      .map(mapShelfRow);
   },
 });
 
@@ -53,20 +83,10 @@ export const listForUser = query({
     const rows = await ctx.db
       .query("user_games")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
-      .take(limit);
-    return rows.map((r) => ({
-      id: r._id,
-      user_id: r.userId,
-      game_id: r.game_id,
-      title: r.title,
-      console_system: r.console_system,
-      cover_art_url: r.cover_art_url,
-      is_favorite: r.is_favorite,
-      last_played_at: r.last_played_at
-        ? new Date(r.last_played_at).toISOString()
-        : null,
-      play_count: r.play_count,
-    }));
+      .take(Math.min(200, Math.max(limit * 4, limit)));
+    return sortShelfRows(rows as UserGameDoc[])
+      .slice(0, limit)
+      .map(mapShelfRow);
   },
 });
 

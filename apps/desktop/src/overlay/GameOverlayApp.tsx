@@ -7,30 +7,23 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
   AVATAR_SILHOUETTE_SRC,
+  authSessionFromConvexProfile,
   detectPadFamily,
   formatSocialError,
-  getSession,
-  appendDirectMessageCache,
-  friendsCacheFresh,
-  isRealtimePollFallback,
-  listDirectMessages,
-  listFriends,
-  listInboxMessages,
-  messageFromRealtimePayload,
-  patchFriendsCacheFromProfileDoc,
+  mapConvexProfile,
   playUiSfx,
-  sendDirectMessage,
-  sendSessionInvite,
-  subscribeMessages,
-  subscribeProfiles,
+  resolvePresence,
   type AuthSession,
+  type ConvexPublicProfile,
   type Message,
   type PadFamily,
 } from "@retro-gaming/shared";
-import { getAppwrite } from "../lib/appwrite";
+import { api } from "../../../../convex/_generated/api";
 import { friendAvatarSrc } from "../lib/avatars";
+import { useConvexFriends } from "../hooks/useConvexFriends";
 import { loadQuickChatSlots } from "../lib/quickChat";
 import OnScreenKeyboard, { type OskTarget } from "../components/OnScreenKeyboard";
 import QuickChatRadial from "../components/QuickChatRadial";
@@ -121,12 +114,11 @@ function moveFriendDmFocus(
  */
 export default function GameOverlayApp() {
   const [state, setState] = useState<OverlayState | null>(null);
+  /** True while Guide blade is shown — drop social subs when Resume hides it. */
+  const [guideOpen, setGuideOpen] = useState(false);
   const [view, setView] = useState<View>("menu");
   const [status, setStatus] = useState<string | null>(null);
-  const [friends, setFriends] = useState<FriendRow[]>([]);
-  const [inbox, setInbox] = useState<InboxPeek[]>([]);
   const [dmPeer, setDmPeer] = useState<FriendRow | null>(null);
-  const [dmMessages, setDmMessages] = useState<Message[]>([]);
   const [slots, setSlots] = useState<StateSlot[]>([]);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [focusIdx, setFocusIdx] = useState(0);
@@ -158,7 +150,36 @@ export default function GameOverlayApp() {
   dmPeerRef.current = dmPeer;
   const knownToastIdsRef = useRef<Set<string> | null>(null);
   const friendsRef = useRef<FriendRow[]>([]);
-  friendsRef.current = friends;
+
+  const { isLoading: authLoading, isAuthenticated } = useConvexAuth();
+  const myProfile = useQuery(
+    api.profiles.getMyProfile,
+    isAuthenticated ? {} : "skip",
+  );
+  /** Mount-scoped friends graph — Guide open + Friends / DM / Invite blade. */
+  const friendsSocialOpen =
+    guideOpen &&
+    (view === "friends" || view === "friend-dm" || view === "invite");
+  const friendsApi = useConvexFriends({
+    enabled: Boolean(isAuthenticated && friendsSocialOpen),
+  });
+  const sendDm = useMutation(api.messages.send);
+  const sendSessionInviteMut = useMutation(api.sessions.sendInvite);
+  const markThreadRead = useMutation(api.messages.markThreadRead);
+  const inboxRows = useQuery(
+    api.messages.listInbox,
+    isAuthenticated &&
+      guideOpen &&
+      (view === "friends" || view === "friend-dm")
+      ? { limit: 8 }
+      : "skip",
+  );
+  const threadMessages = useQuery(
+    api.messages.listWithPeer,
+    isAuthenticated && guideOpen && view === "friend-dm" && dmPeer
+      ? { peerUserId: dmPeer.userId as never, limit: 12 }
+      : "skip",
+  );
 
   const openQuickChat = useCallback(() => {
     if (!session) return;
@@ -166,6 +187,12 @@ export default function GameOverlayApp() {
     setQuickChatOpen(true);
     setDmLogFocused(false);
   }, [session]);
+
+  /** Resume game + drop Guide-scoped Convex social subs. */
+  const resumeGame = useCallback(() => {
+    setGuideOpen(false);
+    void window.retroConsole?.overlay?.resume?.();
+  }, []);
 
   /** Fresh Guide open — land on first action. */
   const focusFirstAction = useCallback(() => {
@@ -211,10 +238,10 @@ export default function GameOverlayApp() {
   useEffect(() => {
     const unsub = window.retroConsole?.overlay?.onState?.((next) => {
       setState(next);
+      setGuideOpen(true);
       setView("menu");
       setStatus(null);
       setDmPeer(null);
-      setDmMessages([]);
       setDmLogFocused(false);
       setComposeOpen(false);
       setDraft("");
@@ -225,9 +252,9 @@ export default function GameOverlayApp() {
     });
     const unsubSync = window.retroConsole?.overlay?.onSync?.((next) => {
       setState(next);
+      setGuideOpen(true);
       reassertFocus();
-    });
-    const unsubFocus = window.retroConsole?.overlay?.onFocusCapture?.(() => {
+    });    const unsubFocus = window.retroConsole?.overlay?.onFocusCapture?.(() => {
       reassertFocus();
     });
     void window.retroConsole?.overlay?.getState?.().then((s) => {
@@ -244,89 +271,90 @@ export default function GameOverlayApp() {
     };
   }, [focusFirstAction, reassertFocus, refreshSlots]);
 
+  // Convex Auth session — shares shell localStorage via default Electron partition.
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const clients = getAppwrite();
-      if (!clients) return;
-      try {
-        const s = await getSession(clients);
-        if (!cancelled) {
-          setSession(s);
-          void window.retroConsole?.session?.setVexisUser?.(s.user.$id);
-        }
-      } catch {
-        if (!cancelled) setSession(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      setSession(null);
+      return;
+    }
+    if (myProfile === undefined) return;
+    if (!myProfile) {
+      setSession(null);
+      return;
+    }
+    const mapped = mapConvexProfile(myProfile as ConvexPublicProfile);
+    const next = authSessionFromConvexProfile(mapped);
+    setSession(next);
+    void window.retroConsole?.session?.setVexisUser?.(next.user.$id); // pragma: allowlist secret
+  }, [authLoading, isAuthenticated, myProfile]);
 
-  const mapAcceptedFriends = useCallback(
-    (
-      rows: Awaited<ReturnType<typeof listFriends>>,
-    ): FriendRow[] =>
-      rows
+  const friends: FriendRow[] = useMemo(
+    () =>
+      friendsApi.friends
         .filter((r) => r.friendship.status === "accepted")
-        .map((r) => ({
-          userId: r.peerUserId,
-          label:
-            r.peer?.display_name ||
-            r.peer?.username ||
-            r.peerUserId.slice(0, 8),
-          status: r.peer?.status || "offline",
-          avatarUrl: r.peer?.avatar_url ?? null,
-        })),
-    [],
+        .map((r) => {
+          const presence = r.peer
+            ? resolvePresence(r.peer).status
+            : "offline";
+          return {
+            userId: r.peerUserId,
+            label:
+              r.peer?.display_name ||
+              r.peer?.username ||
+              r.peerUserId.slice(0, 8),
+            status: presence,
+            avatarUrl: r.peer?.avatar_url ?? null,
+          };
+        }),
+    [friendsApi.friends],
   );
+  friendsRef.current = friends;
 
-  const loadFriends = useCallback(async () => {
-    const clients = getAppwrite();
-    if (!clients || !session) {
-      setFriends([]);
-      return;
+  const inbox: InboxPeek[] = useMemo(() => {
+    if (!inboxRows || !session) return [];
+    const friendMap = new Map(friends.map((f) => [f.userId, f]));
+    const peeks: InboxPeek[] = [];
+    for (const row of inboxRows) {
+      const peer = String(row.peer_user_id);
+      if (!peer || peer === session.user.$id) continue;
+      const friend = friendMap.get(peer);
+      peeks.push({
+        peerUserId: peer,
+        label:
+          friend?.label ||
+          row.peer_display_name?.trim() ||
+          peer.slice(0, 8),
+        body: (row.last_body_preview || "").slice(0, 72),
+        createdAt: row.last_message_at || "",
+        avatarUrl: friend?.avatarUrl ?? row.peer_avatar_url ?? null,
+        status: friend?.status || "offline",
+      });
+      if (peeks.length >= 3) break;
     }
-    try {
-      const rows = await listFriends(clients, session.user.$id);
-      setFriends(mapAcceptedFriends(rows));
-    } catch {
-      setFriends([]);
-    }
-  }, [mapAcceptedFriends, session]);
+    return peeks;
+  }, [inboxRows, friends, session]);
 
-  const loadInbox = useCallback(async () => {
-    const clients = getAppwrite();
-    if (!clients || !session) {
-      setInbox([]);
-      return;
-    }
-    try {
-      const msgs = await listInboxMessages(clients, session.user.$id, 8);
-      const friendMap = new Map(friends.map((f) => [f.userId, f]));
-      const seen = new Set<string>();
-      const peeks: InboxPeek[] = [];
-      for (const m of msgs) {
-        const peer = m.sender_id;
-        if (!peer || peer === session.user.$id || seen.has(peer)) continue;
-        seen.add(peer);
-        const friend = friendMap.get(peer);
-        peeks.push({
-          peerUserId: peer,
-          label: friend?.label || peer.slice(0, 8),
-          body: (m.body || "").slice(0, 72),
-          createdAt: m.created_at || "",
-          avatarUrl: friend?.avatarUrl ?? null,
-          status: friend?.status || "offline",
-        });
-        if (peeks.length >= 3) break;
-      }
-      setInbox(peeks);
-    } catch {
-      setInbox([]);
-    }
-  }, [session, friends]);
+  const dmMessages: Message[] = useMemo(() => {
+    if (!threadMessages) return [];
+    return threadMessages.map(
+      (m: {
+        id: string;
+        sender_id: string;
+        receiver_id: string;
+        body: string;
+        created_at: string;
+      }) => ({
+        id: String(m.id),
+        sender_id: String(m.sender_id),
+        receiver_id: String(m.receiver_id),
+        session_id: null,
+        session_invite_id: null,
+        body: m.body,
+        created_at: m.created_at,
+      }),
+    );
+  }, [threadMessages]);
 
   const scrollDmLogToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
     const el = dmLogRef.current;
@@ -334,179 +362,64 @@ export default function GameOverlayApp() {
     el.scrollTo({ top: el.scrollHeight, behavior });
   }, []);
 
-  const applyDmMessages = useCallback(
-    (msgs: Message[], opts?: { forceBottom?: boolean }) => {
-      const next = msgs.slice(-12);
-      if (opts?.forceBottom) stickDmToBottomRef.current = true;
-      setDmMessages(next);
-      if (stickDmToBottomRef.current) {
-        window.requestAnimationFrame(() => scrollDmLogToBottom("auto"));
-      }
-    },
-    [scrollDmLogToBottom],
-  );
-
-  const openFriendDm = useCallback(
-    async (friend: FriendRow) => {
-      setDmPeer(friend);
-      setView("friend-dm");
-      setStatus(null);
-      setDmLogFocused(false);
-      stickDmToBottomRef.current = true;
-      setDmMessages([]);
-      const clients = getAppwrite();
-      if (!clients || !session) return;
-      try {
-        const msgs = await listDirectMessages(
-          clients,
-          session.user.$id,
-          friend.userId,
-        );
-        applyDmMessages(msgs, { forceBottom: true });
-      } catch {
-        setDmMessages([]);
-      }
-    },
-    [applyDmMessages, session],
-  );
-
-  useEffect(() => {
-    if (view === "invite" || view === "friends" || view === "menu") {
-      void loadFriends();
-    }
-  }, [view, loadFriends]);
-
-  useEffect(() => {
-    if (view === "friends") void loadInbox();
-  }, [view, loadInbox]);
+  const openFriendDm = useCallback((friend: FriendRow) => {
+    setDmPeer(friend);
+    setView("friend-dm");
+    setStatus(null);
+    setDmLogFocused(false);
+    stickDmToBottomRef.current = true;
+  }, []);
 
   useEffect(() => {
     if (view === "save" || view === "load") void refreshSlots();
   }, [view, refreshSlots]);
 
-  // Keep Friends / presence fresh while Guide stays open (Realtime + poll fallback).
+  // Stick DM log to bottom when the reactive thread grows.
   useEffect(() => {
-    if (view !== "friends" && view !== "friend-dm" && view !== "invite") {
+    if (view !== "friend-dm") return;
+    if (!stickDmToBottomRef.current) return;
+    window.requestAnimationFrame(() => scrollDmLogToBottom("auto"));
+  }, [dmMessages, view, scrollDmLogToBottom]);
+
+  // Clear unread while a Guide DM thread is open.
+  useEffect(() => {
+    if (view !== "friend-dm" || !dmPeer || !isAuthenticated) return;
+    void markThreadRead({ peerUserId: dmPeer.userId as never }).catch(
+      () => undefined,
+    );
+  }, [view, dmPeer, isAuthenticated, markThreadRead]);
+
+  // Ambient inbound DM toast from mount-scoped inbox (Friends / DM blades).
+  useEffect(() => {
+    if (!session || !inboxRows) return;
+    const userId = session.user.$id;
+    if (!knownToastIdsRef.current) {
+      knownToastIdsRef.current = new Set(
+        inboxRows.map((r) => String(r.last_message_id)),
+      );
       return;
     }
-    const clients = getAppwrite();
-    if (!clients || !session) return;
-    const unsubProfiles = subscribeProfiles(clients, (event) => {
-      if (isRealtimePollFallback(event)) {
-        if (!friendsCacheFresh(session.user.$id)) void loadFriends();
-        return;
-      }
-      const patched = patchFriendsCacheFromProfileDoc(event.payload);
-      if (patched) {
-        setFriends(mapAcceptedFriends(patched));
-        return;
-      }
-      if (!friendsCacheFresh(session.user.$id)) void loadFriends();
-    });
-    const unsubMessages =
-      view === "friends" || view === "friend-dm"
-        ? subscribeMessages(clients, (event) => {
-            if (isRealtimePollFallback(event)) {
-              // Slow poll — skip DM re-list; inbox uses its own TTL.
-              if (view === "friends") void loadInbox();
-              return;
-            }
-            if (view === "friends") void loadInbox();
-            if (view === "friend-dm" && dmPeer) {
-              const msg = messageFromRealtimePayload(event.payload);
-              if (!msg) return;
-              const peer = dmPeer.userId;
-              const me = session.user.$id;
-              const involves =
-                (msg.sender_id === me && msg.receiver_id === peer) ||
-                (msg.sender_id === peer && msg.receiver_id === me);
-              if (!involves) return;
-              appendDirectMessageCache(me, peer, msg);
-              setDmMessages((prev) => {
-                if (prev.some((m) => m.id === msg.id)) return prev;
-                const next = [...prev, msg]
-                  .sort((a, b) => {
-                    const ta = a.created_at ?? "";
-                    const tb = b.created_at ?? "";
-                    return ta.localeCompare(tb);
-                  })
-                  .slice(-12);
-                if (stickDmToBottomRef.current) {
-                  window.requestAnimationFrame(() =>
-                    scrollDmLogToBottom("auto"),
-                  );
-                }
-                return next;
-              });
-            }
-          })
-        : null;
-    return () => {
-      unsubProfiles();
-      unsubMessages?.();
-    };
-  }, [
-    view,
-    session,
-    loadFriends,
-    loadInbox,
-    dmPeer,
-    mapAcceptedFriends,
-    scrollDmLogToBottom,
-  ]);
-
-  // Ambient inbound DM toast (top-right) while Guide overlay is alive.
-  useEffect(() => {
-    if (!session) return;
-    const clients = getAppwrite();
-    if (!clients) return;
-    const userId = session.user.$id;
-    const unsub = subscribeMessages(clients, (event) => {
-      const payload = event.payload as {
-        $id?: string;
-        receiver_id?: string | null;
-        sender_id?: string | null;
-        body?: string | null;
-        session_invite_id?: string | null;
-      } | null;
-      if (
-        !payload?.$id ||
-        payload.receiver_id !== userId ||
-        !payload.sender_id ||
-        payload.sender_id === userId ||
-        payload.session_invite_id ||
-        typeof payload.body !== "string"
-      ) {
-        return;
-      }
-      const id = payload.$id;
-      const known = knownToastIdsRef.current;
-      if (!known) return; // wait for hydrate
-      if (known.has(id)) return;
-      known.add(id);
-      // Already reading that thread — skip toast.
-      if (dmPeerRef.current?.userId === payload.sender_id) return;
-      const friend = friendsRef.current.find((f) => f.userId === payload.sender_id);
+    for (const row of inboxRows) {
+      const id = String(row.last_message_id);
+      if (knownToastIdsRef.current.has(id)) continue;
+      knownToastIdsRef.current.add(id);
+      const sender = String(row.last_sender_id);
+      if (sender === userId) continue;
+      if (dmPeerRef.current?.userId === sender) continue;
+      const friend = friendsRef.current.find((f) => f.userId === sender);
       setChatToast({
         id,
-        fromUserId: payload.sender_id,
-        fromName: friend?.label || payload.sender_id.slice(0, 8),
-        body: payload.body.slice(0, 120),
+        fromUserId: sender,
+        fromName:
+          friend?.label ||
+          row.peer_display_name?.trim() ||
+          sender.slice(0, 8),
+        body: (row.last_body_preview || "").slice(0, 120),
       });
       playUiSfx("confirm");
-    });
-    // Seed known ids so we don't toast historical inbox.
-    void listInboxMessages(clients, userId, 25)
-      .then((msgs) => {
-        knownToastIdsRef.current = new Set(msgs.map((m) => m.id));
-      })
-      .catch(() => {
-        knownToastIdsRef.current = new Set();
-      });
-    return () => {
-      unsub();
-    };
-  }, [session]);
+      break;
+    }
+  }, [inboxRows, session]);
 
   useEffect(() => {
     if (!chatToast) return;
@@ -544,7 +457,13 @@ export default function GameOverlayApp() {
   const menuItems = buildMenuItems(state);
   const sortedFriends = useMemo(() => {
     const rank = (s: string) =>
-      s === "in_game" ? 0 : s === "online" ? 1 : 2;
+      s === "in_game"
+        ? 0
+        : s === "online" || s === "away"
+          ? 1
+          : s === "offline"
+            ? 3
+            : 2;
     return [...friends].sort((a, b) => {
       const d = rank(a.status) - rank(b.status);
       if (d !== 0) return d;
@@ -615,7 +534,6 @@ export default function GameOverlayApp() {
       }
       setView("friends");
       setDmPeer(null);
-      setDmMessages([]);
       setDmLogFocused(false);
       setQuickChatOpen(false);
       return;
@@ -630,8 +548,8 @@ export default function GameOverlayApp() {
       return;
     }
     playUiSfx("guideClose");
-    void window.retroConsole?.overlay?.resume?.();
-  }, [view, composeOpen, oskTarget, dmLogFocused, quickChatOpen]);
+    resumeGame();
+  }, [view, composeOpen, oskTarget, dmLogFocused, quickChatOpen, resumeGame]);
 
   const openComposeWithOsk = useCallback(() => {
     setComposeOpen(true);
@@ -648,25 +566,18 @@ export default function GameOverlayApp() {
   const sendCustomDraft = useCallback(async () => {
     const body = draft.trim();
     if (!body || !dmPeer || !session) return;
-    const clients = getAppwrite();
-    if (!clients) {
+    if (!isAuthenticated) {
       setStatus("Cloud unavailable — message from Friends after Resume.");
       playUiSfx("back");
       return;
     }
     try {
       playUiSfx("confirm");
-      const sent = await sendDirectMessage(
-        clients,
-        session.user.$id,
-        dmPeer.userId,
+      await sendDm({
+        peerUserId: dmPeer.userId as never,
         body,
-      );
-      setStatus(`Sent to ${dmPeer.label}`);
-      setDmMessages((prev) => {
-        if (prev.some((m) => m.id === sent.id)) return prev;
-        return [...prev, sent].slice(-12);
       });
+      setStatus(`Sent to ${dmPeer.label}`);
       stickDmToBottomRef.current = true;
       window.requestAnimationFrame(() => scrollDmLogToBottom("smooth"));
       setDraft("");
@@ -677,7 +588,14 @@ export default function GameOverlayApp() {
       setStatus(formatSocialError(err, "Could not send message."));
       playUiSfx("back");
     }
-  }, [draft, dmPeer, scrollDmLogToBottom, session]);
+  }, [
+    draft,
+    dmPeer,
+    scrollDmLogToBottom,
+    session,
+    isAuthenticated,
+    sendDm,
+  ]);
 
   const runSave = useCallback(
     async (idx: number) => {
@@ -779,7 +697,6 @@ export default function GameOverlayApp() {
 
       if (view === "friend-dm") {
         if (!dmPeer || !session) return;
-        const clients = getAppwrite();
         const canInvite =
           Boolean(state?.netplay && state.canInvite && state.sessionId);
         if (idx === OVERLAY_DM_QUICK_CHAT) {
@@ -792,17 +709,16 @@ export default function GameOverlayApp() {
           return;
         }
         if (canInvite && idx === OVERLAY_DM_TYPE_CUSTOM + 1) {
-          if (!clients || !state?.sessionId) {
+          if (!isAuthenticated || !state?.sessionId) {
             setStatus("Cloud unavailable — invite from Friends after Resume.");
             playUiSfx("back");
             return;
           }
           try {
             playUiSfx("confirm");
-            await sendSessionInvite(clients, {
-              hostId: session.user.$id,
-              inviteeId: dmPeer.userId,
-              sessionId: state.sessionId,
+            await sendSessionInviteMut({
+              sessionId: state.sessionId as never,
+              inviteeUserId: dmPeer.userId as never,
               body: `Join me in ${state.gameTitle || "a co-op session"}!`,
             });
             setStatus(`Invited ${dmPeer.label}`);
@@ -820,17 +736,15 @@ export default function GameOverlayApp() {
         if (idx >= sortedFriends.length) return;
         const friend = sortedFriends[idx];
         if (!friend || !state?.sessionId || !session) return;
-        const clients = getAppwrite();
-        if (!clients) {
+        if (!isAuthenticated) {
           setStatus("Cloud unavailable — invite from Friends after Resume.");
           return;
         }
         try {
           playUiSfx("confirm");
-          await sendSessionInvite(clients, {
-            hostId: session.user.$id,
-            inviteeId: friend.userId,
-            sessionId: state.sessionId,
+          await sendSessionInviteMut({
+            sessionId: state.sessionId as never,
+            inviteeUserId: friend.userId as never,
             body: `Join me in ${state.gameTitle || "a co-op session"}!`,
           });
           setStatus(`Invited ${friend.label}`);
@@ -846,7 +760,7 @@ export default function GameOverlayApp() {
       if (!item) return;
       playUiSfx("confirm");
       if (item.id === "resume") {
-        void window.retroConsole?.overlay?.resume?.();
+        resumeGame();
         return;
       }
       if (item.id === "save") {
@@ -875,7 +789,7 @@ export default function GameOverlayApp() {
           result?.message ?? "Press F9 in-game to toggle play/spectate.",
         );
         if (result?.ok) {
-          void window.retroConsole?.overlay?.resume?.();
+          resumeGame();
         }
         return;
       }
@@ -906,8 +820,9 @@ export default function GameOverlayApp() {
       openQuickChat,
       refreshSlots,
       runSave,
-      applyDmMessages,
-      scrollDmLogToBottom,
+      isAuthenticated,
+      sendSessionInviteMut,
+      resumeGame,
     ],
   );
 
@@ -957,7 +872,7 @@ export default function GameOverlayApp() {
           return;
         }
         playUiSfx("guideClose");
-        void window.retroConsole?.overlay?.resume?.();
+        resumeGame();
         return;
       }
       if (e.key === "ArrowDown") {
@@ -1008,6 +923,7 @@ export default function GameOverlayApp() {
     openComposeWithOsk,
     openQuickChat,
     moveFocus,
+    resumeGame,
   ]);
 
   useEffect(() => {
@@ -1180,7 +1096,7 @@ export default function GameOverlayApp() {
             goBack();
           } else {
             playUiSfx("guideClose");
-            void window.retroConsole?.overlay?.resume?.();
+            resumeGame();
           }
         }
         if (now > cool) {
@@ -1226,6 +1142,7 @@ export default function GameOverlayApp() {
     openComposeWithOsk,
     openQuickChat,
     moveFocus,
+    resumeGame,
   ]);
 
   useEffect(() => {
@@ -1235,9 +1152,7 @@ export default function GameOverlayApp() {
     el?.focus({ preventScroll: true });
   }, [focusIdx, view, menuItems.length, friends.length, slots.length, inbox.length]);
 
-  const onlineCount = friends.filter(
-    (f) => f.status === "online" || f.status === "in_game",
-  ).length;
+  const onlineCount = friends.filter((f) => f.status !== "offline").length;
 
   const promptBack =
     view === "menu"
@@ -1302,7 +1217,7 @@ export default function GameOverlayApp() {
         aria-label="Resume"
         onClick={() => {
           playUiSfx("guideClose");
-          void window.retroConsole?.overlay?.resume?.();
+          resumeGame();
         }}
       />
       <div
@@ -1608,25 +1523,18 @@ export default function GameOverlayApp() {
         onSend={(text) => {
           setQuickChatOpen(false);
           if (!dmPeer || !session) return;
-          const clients = getAppwrite();
-          if (!clients) {
+          if (!isAuthenticated) {
             setStatus("Cloud unavailable — message from Friends after Resume.");
             return;
           }
           void (async () => {
             try {
               playUiSfx("confirm");
-              const sent = await sendDirectMessage(
-                clients,
-                session.user.$id,
-                dmPeer.userId,
-                text,
-              );
-              setStatus(`Sent to ${dmPeer.label}`);
-              setDmMessages((prev) => {
-                if (prev.some((m) => m.id === sent.id)) return prev;
-                return [...prev, sent].slice(-12);
+              await sendDm({
+                peerUserId: dmPeer.userId as never,
+                body: text,
               });
+              setStatus(`Sent to ${dmPeer.label}`);
               stickDmToBottomRef.current = true;
               window.requestAnimationFrame(() => scrollDmLogToBottom("smooth"));
               playUiSfx("launch");
@@ -1941,7 +1849,7 @@ function renderList(args: {
     if (items.length === 0) {
       items.push(
         <div key="empty" className="game-overlay-party" role="status">
-          No friends online yet — add friends from the shell Friends tab.
+          No friends yet — add friends from the shell Friends tab.
         </div>,
       );
     }

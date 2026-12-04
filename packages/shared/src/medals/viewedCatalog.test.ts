@@ -6,6 +6,7 @@ import {
   synthesizeRaMedalStub,
   tierForRaPoints,
   unlockIdsFromMedalsAndTrophies,
+  withSystemMedalSeed,
 } from "./viewedCatalog.ts";
 import type { MedalCatalogEntry, UserTrophy } from "../types.ts";
 
@@ -72,19 +73,34 @@ describe("buildViewedUserMedalCatalog", () => {
     );
   });
 
-  it("never includes unowned game_id rows as system (All-filter dump)", () => {
+  it("keeps unowned non-ra game defs for LOCKED (normalized off system)", () => {
     const leaked: MedalCatalogEntry = {
       ...jacobRa,
       id: "ach-not-ra-prefix",
       unlock_type: "system",
       game_id: "g-leaked",
     };
-    const catalog = buildViewedUserMedalCatalog([leaked, system], new Set());
-    assert.equal(
-      catalog.some((m) => m.id === "ach-not-ra-prefix"),
-      false,
+    const catalog = buildViewedUserMedalCatalog(
+      [leaked, system],
+      new Set(),
+      [],
+      [system],
     );
+    const row = catalog.find((m) => m.id === "ach-not-ra-prefix");
+    assert.ok(row, "LOCKED needs canonical game defs");
+    assert.equal(row!.unlock_type, "game");
     assert.ok(catalog.some((m) => m.id === "sys_first_boot"));
+  });
+
+  it("never dumps unowned global ra-* into LOCKED", () => {
+    const catalog = buildViewedUserMedalCatalog(
+      [system, jacobRa, brandonRa],
+      new Set(["sys_first_boot"]),
+      [],
+      [system],
+    );
+    assert.equal(catalog.some((m) => m.id === "ra-8047"), false);
+    assert.equal(catalog.some((m) => m.id === "ra-9999"), false);
   });
 
   it("synthesizeRaMedalStub always marks unlock_type game", () => {
@@ -119,6 +135,86 @@ describe("buildViewedUserMedalCatalog", () => {
     assert.ok(row);
     assert.equal(row!.title, "From Trophy");
     assert.equal(row!.unlock_type, "game");
+  });
+
+  it("keeps system OS when remote catalog is RA-only (UNLOCKED undercount)", () => {
+    const unlocked = new Set(["sys_first_boot", "ra-8047"]);
+    const catalog = buildViewedUserMedalCatalog(
+      [jacobRa],
+      unlocked,
+      [],
+      [system],
+    );
+    const ids = catalog.map((m) => m.id).sort();
+    assert.deepEqual(ids, ["ra-8047", "sys_first_boot"]);
+    assert.equal(
+      catalog.filter((m) => unlocked.has(m.id)).length,
+      2,
+      "UNLOCKED cards must include system + RA",
+    );
+  });
+
+  it("fills unlocked sys_* from seed when remote omitted them", () => {
+    const unlocked = new Set(["sys_first_boot"]);
+    const catalog = buildViewedUserMedalCatalog([], unlocked, [], [system]);
+    assert.ok(catalog.some((m) => m.id === "sys_first_boot"));
+  });
+
+  it("LOCKED lists unearned system when Convex remote is RA-only", () => {
+    const lockedSystem: MedalCatalogEntry = {
+      ...system,
+      id: "sys_set_avatar",
+      title: "Face Forward",
+    };
+    const unlocked = new Set(["sys_first_boot", "ra-8047"]);
+    const catalog = buildViewedUserMedalCatalog(
+      [jacobRa],
+      unlocked,
+      [],
+      [system, lockedSystem],
+    );
+    const locked = catalog.filter((m) => !unlocked.has(m.id));
+    assert.ok(
+      locked.some((m) => m.id === "sys_set_avatar"),
+      "LOCKED must list unearned system OS",
+    );
+    assert.ok(catalog.some((m) => m.id === "ra-8047"));
+    assert.equal(
+      locked.some((m) => /^ra-/.test(m.id)),
+      false,
+      "unowned RA must stay out of LOCKED",
+    );
+  });
+
+  it("repairs Convex mislabeled system ids so LOCKED still sees them", () => {
+    const mislabeled = {
+      ...system,
+      unlock_type: "game" as const,
+      game_id: "oops",
+    };
+    const unlocked = new Set<string>();
+    const catalog = buildViewedUserMedalCatalog(
+      [mislabeled],
+      unlocked,
+      [],
+      [system],
+    );
+    const row = catalog.find((m) => m.id === "sys_first_boot");
+    assert.ok(row);
+    assert.equal(row!.unlock_type, "system");
+    assert.equal(row!.game_id, null);
+  });
+});
+
+describe("withSystemMedalSeed", () => {
+  it("unions seed under remote and lets remote win on collision", () => {
+    const seeded = withSystemMedalSeed(
+      [{ ...system, title: "From DB" }],
+      [system, { ...system, id: "sys_set_avatar", title: "Face Forward" }],
+    );
+    const first = seeded.find((m) => m.id === "sys_first_boot");
+    assert.equal(first?.title, "From DB");
+    assert.ok(seeded.some((m) => m.id === "sys_set_avatar"));
   });
 });
 

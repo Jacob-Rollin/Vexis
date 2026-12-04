@@ -2,6 +2,11 @@
  * Packaged Electron loads index.html / overlay.html under file:// with a meta
  * CSP. Convex HTTP (sign-in refresh) + WS (queries/mutations) must be allowed
  * or Chromium surfaces TypeError "Failed to fetch".
+ *
+ * Nested Workers hosts (name.account.workers.dev) are NOT matched by
+ * `https://*.workers.dev` — keep the packaged metadata origin + account
+ * wildcard so renderer `/api/ra-progress` is not CSP-blocked (Game Medals
+ * "Progress unavailable").
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -10,6 +15,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const repoRoot = join(root, "../..");
 
 const REQUIRED_CONNECT = [
   "https://*.convex.cloud",
@@ -24,6 +30,29 @@ function connectSrc(html: string): string {
   return m[0]!;
 }
 
+/** Packaged Worker origin from shared — keep in sync with raProgress.ts. */
+function packagedWorkerOrigin(): string {
+  const src = readFileSync(
+    join(repoRoot, "packages/shared/src/roms/raProgress.ts"),
+    "utf8",
+  );
+  const m = src.match(
+    /DEFAULT_GAME_METADATA_WORKER_ORIGIN\s*=\s*"([^"]+)"/,
+  );
+  assert.ok(m?.[1], "DEFAULT_GAME_METADATA_WORKER_ORIGIN missing");
+  return m[1]!.replace(/\/$/, "");
+}
+
+function workersAccountWildcard(origin: string): string {
+  const host = new URL(origin).hostname;
+  const parts = host.split(".");
+  assert.ok(
+    parts.length >= 3 && parts.at(-2) === "workers" && parts.at(-1) === "dev",
+    `unexpected workers origin host: ${host}`,
+  );
+  return `https://*.${parts.slice(1).join(".")}`;
+}
+
 describe("desktop packaged CSP", () => {
   for (const name of ["index.html", "overlay.html"] as const) {
     it(`${name} allows Convex HTTP + WS`, () => {
@@ -35,6 +64,21 @@ describe("desktop packaged CSP", () => {
           `${name} connect-src missing ${host}: ${connect}`,
         );
       }
+    });
+
+    it(`${name} allows nested metadata Worker host for RA progress`, () => {
+      const html = readFileSync(join(root, name), "utf8");
+      const connect = connectSrc(html);
+      const origin = packagedWorkerOrigin();
+      const accountWild = workersAccountWildcard(origin);
+      assert.ok(
+        connect.includes(origin),
+        `${name} connect-src missing exact Worker origin ${origin}: ${connect}`,
+      );
+      assert.ok(
+        connect.includes(accountWild),
+        `${name} connect-src missing ${accountWild}: ${connect}`,
+      );
     });
   }
 });

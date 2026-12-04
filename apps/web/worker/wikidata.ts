@@ -20,6 +20,9 @@ export type WikidataSearchHit = {
 export const WIKIDATA_PLATFORM_BY_SYSTEM: Record<string, string> = {
   n64: "Q184839",
   "nintendo 64": "Q184839",
+  nintendo64: "Q184839",
+  "ultra 64": "Q184839",
+  ultra64: "Q184839",
   nes: "Q172742",
   "nintendo entertainment system": "Q172742",
   snes: "Q183259",

@@ -58,35 +58,106 @@ export function synthesizeRaMedalStub(
 }
 
 /**
+ * Union system OS seed under a remote/Convex catalog.
+ * Remote wins on id collision (DB titles/tiers). Prevents RA-only Convex
+ * `medals_catalog` rows from wiping system definitions — that made Profile
+ * UNLOCKED show only owned `ra-*` cards while the header counted all unlocks.
+ */
+export function withSystemMedalSeed(
+  remote: ReadonlyArray<MedalCatalogEntry>,
+  systemSeed: ReadonlyArray<MedalCatalogEntry>,
+): MedalCatalogEntry[] {
+  if (!systemSeed.length) {
+    return remote.map((m) => m);
+  }
+  const byId = new Map<string, MedalCatalogEntry>();
+  for (const m of systemSeed) {
+    if (!m?.id) continue;
+    byId.set(String(m.id), m);
+  }
+  for (const m of remote) {
+    if (!m?.id) continue;
+    byId.set(String(m.id), m);
+  }
+  return Array.from(byId.values());
+}
+
+/**
  * Build a showcase catalog for one profile:
- * - All system medals (locked or unlocked)
- * - Game / `ra-*` rows only when the viewed user unlocked them
- * - Synthesize missing `ra-*` stubs from unlocks + trophies
+ * - All system / bounty seed rows (locked + unlocked) so LOCKED is never empty
+ *   when the player still has unearned OS medals
+ * - Non-`ra-*` game catalog rows (locked or unlocked) — canonical game defs
+ * - Owned `ra-*` only (never dump other users' RetroAchievements from global DB)
+ * - Synthesize missing owned `ra-*` stubs from unlocks + trophies
  */
 export function buildViewedUserMedalCatalog(
   remote: ReadonlyArray<MedalCatalogEntry>,
   unlockedIds: ReadonlySet<string>,
   trophies: ReadonlyArray<UserTrophy> = [],
+  systemSeed: ReadonlyArray<MedalCatalogEntry> = [],
 ): MedalCatalogEntry[] {
   const byId = new Map<string, MedalCatalogEntry>();
+  const seedById = new Map<string, MedalCatalogEntry>();
+  for (const m of systemSeed) {
+    if (!m?.id) continue;
+    seedById.set(String(m.id), m);
+  }
 
-  // System rows come from `remote` (callers pass listMedalsCatalog / progress
-  // catalog / SYSTEM_MEDALS_SEED). Avoid importing ./catalog here — node:test
-  // strip-types cannot resolve extensionless hops, and .ts imports break tsc.
+  // 1) Full system/bounty seed first — LOCKED/System OS depend on these rows
+  // even when Convex `medals_catalog` is RA-only or mis-typed.
+  for (const m of systemSeed) {
+    if (!m?.id) continue;
+    byId.set(String(m.id), m);
+  }
+
+  // 2) Remote overlay. Seed ids keep system unlock_type (DB may mislabel).
+  // Unowned global `ra-*` stay out; other game defs stay for LOCKED.
   for (const m of remote) {
     if (!m?.id) continue;
     const id = String(m.id);
-    // RA rows are never system — even if unlock_type was defaulted wrong in D1.
+    const seed = seedById.get(id);
+    if (seed) {
+      byId.set(id, {
+        ...seed,
+        // Prefer live titles/tiers from Convex when present.
+        title: m.title || seed.title,
+        description: m.description || seed.description,
+        tier: m.tier || seed.tier,
+        vx_value: m.vx_value ?? seed.vx_value,
+        icon_name: m.icon_name || seed.icon_name,
+        is_secret: m.is_secret ?? seed.is_secret,
+        unlock_type: "system",
+        game_id: null,
+      });
+      continue;
+    }
+
     const isRa = /^ra-\d+$/i.test(id);
+    const owned = unlockedIds.has(id);
+    if (isRa) {
+      if (!owned) continue;
+      byId.set(
+        id,
+        m.unlock_type === "game" ? m : { ...m, unlock_type: "game" },
+      );
+      continue;
+    }
+
     const isGame =
-      isRa ||
       m.unlock_type === "game" ||
       (typeof m.game_id === "string" && m.game_id.trim().length > 0);
-    const isSystem = !isGame && m.unlock_type === "system";
-    const owned = unlockedIds.has(id) || unlockedIds.has(m.id);
-    // System OS always; game/RA only when this viewed user unlocked them.
-    if (!isSystem && !owned) continue;
-    byId.set(m.id, isRa && m.unlock_type !== "game" ? { ...m, unlock_type: "game" } : m);
+    if (isGame) {
+      // Canonical (non-RA) game medals — include locked for LOCKED tab.
+      byId.set(
+        id,
+        m.unlock_type === "game" ? m : { ...m, unlock_type: "game" },
+      );
+      continue;
+    }
+
+    if (m.unlock_type === "system") {
+      byId.set(id, m);
+    }
   }
 
   for (const t of trophies) {
@@ -105,8 +176,13 @@ export function buildViewedUserMedalCatalog(
   }
 
   for (const id of unlockedIds) {
-    if (byId.has(id) || !/^ra-\d+$/.test(id)) continue;
-    byId.set(id, synthesizeRaMedalStub(id));
+    if (byId.has(id)) continue;
+    if (/^ra-\d+$/.test(id)) {
+      byId.set(id, synthesizeRaMedalStub(id));
+      continue;
+    }
+    const fromSeed = seedById.get(id);
+    if (fromSeed) byId.set(id, fromSeed);
   }
 
   return Array.from(byId.values());

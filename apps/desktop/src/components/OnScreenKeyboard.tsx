@@ -53,7 +53,7 @@ type KeyDef =
       wide?: boolean | "space" | "mod";
       /** CSS grid column span inside the 12-col OSK row. */
       colSpan?: number;
-      /** Prefer left (104px) or right (116px) rail. */
+      /** Prefer left (108px) or right (116px) rail. */
       side?: "left" | "right";
     }
   | {
@@ -66,7 +66,7 @@ type KeyDef =
       badge?: KeyBadge;
     };
 
-/** Empty grid cell — keeps `104px | 10fr | 116px` rails aligned. */
+/** Empty grid cell — keeps `108px | 10fr | 116px` rails aligned. */
 type OskCell = KeyDef | null;
 
 function charKeys(chars: string, prefix: string): KeyDef[] {
@@ -118,6 +118,7 @@ const CLEAR_KEY: KeyDef = {
   label: "Clear",
   action: "clear",
   wide: "mod",
+  side: "left",
 };
 
 const CAPS_KEY: KeyDef = {
@@ -140,20 +141,24 @@ const SHIFT_KEY: KeyDef = {
 
 /**
  * Steam BPM–density QWERTY + console Symbols pages (abc ↔ 123 ↔ #+=).
- * Each row is 12 cells for `104px | 10fr | 116px` rails (null = spacer).
+ * Each row is 12 cells for `108px | 10fr | 116px` rails (null = spacer).
  * Controller badges painted on the hotkeyed keys.
+ *
+ * Alpha rails: Clear/digits/Backspace · Caps/qwerty/' · Shift/asdf/;/Done ·
+ * 123/zxcv/?/Close · @_- Space !/
  */
 const ALPHA_ROWS: OskCell[][] = [
-  [null, ...charKeys("1234567890", "n"), BACKSPACE_KEY],
-  [null, ...charKeys("qwertyuiop", "a"), null],
-  [CAPS_KEY, ...charKeys("asdfghjkl", "b"), null, DONE_KEY],
+  [CLEAR_KEY, ...charKeys("1234567890", "n"), BACKSPACE_KEY],
+  [
+    CAPS_KEY,
+    ...charKeys("qwertyuiop", "a"),
+    { id: "alpha-apos", label: "'", char: "'", side: "right" },
+  ],
   [
     SHIFT_KEY,
-    ...charKeys("zxcvbnm", "c"),
-    { id: "alpha-comma", label: ",", char: "," },
-    { id: "alpha-dot", label: ".", char: "." },
-    { id: "alpha-q", label: "?", char: "?" },
-    null,
+    ...charKeys("asdfghjkl", "b"),
+    { id: "alpha-semi", label: ";", char: ";" },
+    DONE_KEY,
   ],
   [
     {
@@ -164,18 +169,26 @@ const ALPHA_ROWS: OskCell[][] = [
       side: "left",
       badge: "triggerRight",
     },
+    ...charKeys("zxcvbnm", "c"),
+    { id: "alpha-comma", label: ",", char: "," },
+    { id: "alpha-dot", label: ".", char: "." },
+    { id: "alpha-q", label: "?", char: "?" },
+    CLOSE_KEY,
+  ],
+  [
+    null,
     { id: "alpha-at", label: "@", char: "@" },
     { id: "alpha-us", label: "_", char: "_" },
     { id: "alpha-dash", label: "-", char: "-" },
     SPACE_KEY,
-    CLEAR_KEY,
-    CLOSE_KEY,
+    { id: "alpha-bang", label: "!", char: "!" },
+    { id: "alpha-slash", label: "/", char: "/" },
   ],
 ];
 
 /** Numbers + common punctuation (console 123 / !#1 page). */
 const SYMBOLS_ROWS: OskCell[][] = [
-  [null, ...charKeys("1234567890", "s1"), BACKSPACE_KEY],
+  [CLEAR_KEY, ...charKeys("1234567890", "s1"), BACKSPACE_KEY],
   [null, ...charKeys("-/:;()$&@\"", "s2"), null],
   [
     null,
@@ -187,7 +200,7 @@ const SYMBOLS_ROWS: OskCell[][] = [
     null,
     ...charKeys("[]{}<>\\|=", "s4"),
     { id: "s4-tilde", label: "~", char: "~" },
-    null,
+    CLOSE_KEY,
   ],
   [
     {
@@ -207,14 +220,14 @@ const SYMBOLS_ROWS: OskCell[][] = [
     null,
     null,
     SPACE_KEY,
-    CLEAR_KEY,
-    CLOSE_KEY,
+    { id: "s5-bang", label: "!", char: "!" },
+    { id: "s5-slash", label: "/", char: "/" },
   ],
 ];
 
 /** Extended symbols / currency (console #+= page). */
 const SYMBOLS2_ROWS: OskCell[][] = [
-  [null, ...charKeys("[]{}#%^*+=", "t1"), BACKSPACE_KEY],
+  [CLEAR_KEY, ...charKeys("[]{}#%^*+=", "t1"), BACKSPACE_KEY],
   [null, ...charKeys("_\\|~<>€£¥•", "t2"), null],
   [
     null,
@@ -227,7 +240,7 @@ const SYMBOLS2_ROWS: OskCell[][] = [
     ...charKeys("©®§¶†‡™…", "t4"),
     { id: "t4-bullet", label: "·", char: "·" },
     { id: "t4-dash", label: "–", char: "–" },
-    null,
+    CLOSE_KEY,
   ],
   [
     {
@@ -247,8 +260,8 @@ const SYMBOLS2_ROWS: OskCell[][] = [
     null,
     null,
     SPACE_KEY,
-    CLEAR_KEY,
-    CLOSE_KEY,
+    { id: "t5-bang", label: "!", char: "!" },
+    { id: "t5-slash", label: "/", char: "/" },
   ],
 ];
 
@@ -442,7 +455,11 @@ export default function OnScreenKeyboard({
         : char;
     const value = draftRef.current;
     const at = caretRef.current;
-    commit(value.slice(0, at) + nextChar + value.slice(at), at + nextChar.length);
+    const max = target.element.maxLength;
+    const room = max > 0 ? Math.max(0, max - value.length) : nextChar.length;
+    if (room <= 0) return;
+    const clipped = nextChar.slice(0, room);
+    commit(value.slice(0, at) + clipped + value.slice(at), at + clipped.length);
   }
 
   function cycleModeFromPad() {
@@ -704,7 +721,14 @@ export default function OnScreenKeyboard({
         const value = draftRef.current;
         const at = caretRef.current;
         const ch = e.key;
-        commit(value.slice(0, at) + ch + value.slice(at), at + ch.length);
+        const max = target.element.maxLength;
+        const room = max > 0 ? Math.max(0, max - value.length) : ch.length;
+        if (room <= 0) return;
+        const clipped = ch.slice(0, room);
+        commit(
+          value.slice(0, at) + clipped + value.slice(at),
+          at + clipped.length,
+        );
       }
     }
     window.addEventListener("keydown", onKey);
@@ -730,6 +754,9 @@ export default function OnScreenKeyboard({
             : "Lowercase";
   const before = draft.slice(0, caret);
   const after = draft.slice(caret);
+  const maxLength =
+    target.element.maxLength > 0 ? target.element.maxLength : null;
+  const previewEmpty = draft.length === 0;
 
   if (typeof document === "undefined") return null;
 
@@ -776,10 +803,10 @@ export default function OnScreenKeyboard({
 
         <div className="osk-preview-bar">
           <div className="osk-preview" aria-live="polite">
-            {draft.length === 0 && caret === 0 ? (
+            {previewEmpty ? (
               <>
                 <span className="osk-caret" aria-hidden="true" />
-                <span className="osk-preview-empty">…</span>
+                <span className="osk-preview-empty">Type your message...</span>
               </>
             ) : (
               <>
@@ -788,9 +815,15 @@ export default function OnScreenKeyboard({
                 <span>{after}</span>
               </>
             )}
+            {maxLength != null ? (
+              <span className="osk-char-count" aria-hidden="true">
+                {draft.length}/{maxLength}
+              </span>
+            ) : null}
           </div>
           <span className="osk-cursor-badge" aria-hidden="true">
-            [{hints.shoulders}] Move Cursor
+            <kbd className="osk-foot-kbd">{hints.shoulders}</kbd>
+            Move Cursor
           </span>
         </div>
 
@@ -881,23 +914,29 @@ export default function OnScreenKeyboard({
         </div>
 
         <div className="osk-foot" role="note">
-          <span>
-            <kbd>[{hints.confirm}]</kbd> Type
+          <span className="osk-foot-item">
+            <kbd className="osk-foot-kbd">{hints.confirm}</kbd>
+            Type
           </span>
-          <span>
-            <kbd>[{hints.faceNorth}]</kbd> Space
+          <span className="osk-foot-item">
+            <kbd className="osk-foot-kbd">{hints.faceNorth}</kbd>
+            Space
           </span>
-          <span>
-            <kbd>[{hints.faceWest}]</kbd> Backspace
+          <span className="osk-foot-item">
+            <kbd className="osk-foot-kbd">{hints.faceWest}</kbd>
+            Backspace
           </span>
-          <span>
-            <kbd>[{hints.shoulders}]</kbd> Cursor
+          <span className="osk-foot-item">
+            <kbd className="osk-foot-kbd">{hints.shoulders}</kbd>
+            Cursor
           </span>
-          <span>
-            <kbd>[{hints.start}]</kbd> Done
+          <span className="osk-foot-item">
+            <kbd className="osk-foot-kbd">{hints.start}</kbd>
+            Done
           </span>
-          <span>
-            <kbd>[{hints.back}]</kbd> Close
+          <span className="osk-foot-item">
+            <kbd className="osk-foot-kbd">{hints.back}</kbd>
+            Close
           </span>
         </div>
       </div>

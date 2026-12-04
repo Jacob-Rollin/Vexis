@@ -10,14 +10,15 @@ import {
   toConsoleFocusTargets,
 } from "../lib/consoleFocus";
 import { useUpdatePromptBlocksPad } from "../lib/updatePromptPad";
+import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
 import AvatarPicker from "./AvatarPicker";
-import type { AvatarOption } from "../lib/avatars";
 
 type Props = {
   open: boolean;
   selectedId: string | null;
   disabled?: boolean;
   onClose: () => void;
+  /** Persist the chosen pool avatar (Convex). */
   onSelect: (avatar: AvatarOption) => void;
   onUploadCustom: (file: File | undefined) => void;
 };
@@ -26,6 +27,9 @@ type Props = {
  * Controller-friendly Choose Gamerpic popup (replaces inline Profile expand).
  * Portaled to document.body with its own pad loop — ConsoleShell clears shell
  * targets + marks xbox-shell inert so Profile chrome cannot stay focused.
+ *
+ * Selection is draft until A on a tile or A·Save applies via {@link onSelect}.
+ * Focus harvest stays layout-only (no MutationObserver target re-scan).
  */
 export default function AvatarPickerModal({
   open,
@@ -37,6 +41,7 @@ export default function AvatarPickerModal({
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [targets, setTargets] = useState<GamepadFocusTarget[]>([]);
+  const [draftId, setDraftId] = useState<string | null>(selectedId);
   const [oskOpen, setOskOpen] = useState(false);
   const updateBlocksPad = useUpdatePromptBlocksPad();
   /**
@@ -47,6 +52,13 @@ export default function AvatarPickerModal({
   const confirmArmedRef = useRef(false);
   const backArmedRef = useRef(false);
   const ignoreOverlayCloseUntilRef = useRef(0);
+  const draftIdRef = useRef(draftId);
+  draftIdRef.current = draftId;
+
+  useEffect(() => {
+    if (!open) return;
+    setDraftId(selectedId);
+  }, [open, selectedId]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -67,8 +79,10 @@ export default function AvatarPickerModal({
         (el, i) => el.getAttribute("data-console-focus") || `avatar-picker-${i}`,
       ),
     );
-  }, [open, selectedId, disabled]);
+    // draftId gates Save disabled → must re-harvest so Save enters pad targets.
+  }, [open, disabled, draftId]);
 
+  // OSK presence only — do not re-harvest focus targets via MutationObserver.
   useEffect(() => {
     if (!open) return;
     const check = () =>
@@ -95,21 +109,49 @@ export default function AvatarPickerModal({
     return () => window.clearTimeout(t);
   }, [open]);
 
+  function applyAvatar(avatar: AvatarOption) {
+    if (disabled) return;
+    setDraftId(avatar.id);
+    onSelect(avatar);
+  }
+
+  function applyDraft() {
+    const id = draftIdRef.current;
+    if (!id || disabled) return;
+    const avatar = AVATAR_POOL.find((a) => a.id === id);
+    if (avatar) applyAvatar(avatar);
+  }
+
   const preferredFocus =
-    selectedId != null
-      ? `avatar-${selectedId}`
-      : "avatar-picker-close";
+    draftId != null
+      ? `avatar-${draftId}`
+      : selectedId != null
+        ? `avatar-${selectedId}`
+        : "avatar-picker-close";
 
   useGamepadNavigation({
     targets,
     enabled: open && targets.length > 0 && !updateBlocksPad && !oskOpen,
     mode: "spatial",
     wrap: true,
-    // Stable key — do not remount pad when selection updates mid-browse.
+    // Stable key — do not remount pad when draft selection updates mid-browse.
     focusResetKey: open ? "avatar-picker" : null,
     initialFocusId: preferredFocus,
-    onConfirm: () => {
+    onConfirm: (t) => {
       if (!confirmArmedRef.current) return false;
+      const focusId = t.id || "";
+      // Pad A on a pool tile applies immediately (same as A·Save).
+      if (focusId.startsWith("avatar-")) {
+        const id = focusId.slice("avatar-".length);
+        const avatar = AVATAR_POOL.find((a) => a.id === id);
+        if (avatar) applyAvatar(avatar);
+        return false;
+      }
+      if (focusId === "avatar-picker-save") {
+        applyDraft();
+        return false;
+      }
+      // Cancel / Close / Upload: allow default .click().
     },
     onBack: () => {
       if (!backArmedRef.current) return false;
@@ -145,6 +187,8 @@ export default function AvatarPickerModal({
 
   if (!open || typeof document === "undefined") return null;
 
+  const canSave = Boolean(draftId) && !disabled;
+
   return createPortal(
     <div
       className="avatar-picker-overlay"
@@ -168,7 +212,7 @@ export default function AvatarPickerModal({
           <div>
             <h2 id="avatar-picker-title">Choose gamerpic</h2>
             <p className="avatar-picker-sub">
-              Pool avatars upload to Appwrite — BYO art only.
+              Pick a pool avatar, then A · Save — or press A on a tile.
             </p>
           </div>
           <button
@@ -206,9 +250,13 @@ export default function AvatarPickerModal({
           </div>
 
           <AvatarPicker
-            selectedId={selectedId}
+            selectedId={draftId}
             disabled={disabled}
-            onSelect={onSelect}
+            onSelect={(avatar) => {
+              // Mouse: select draft (enables Save). Pad A applies via onConfirm.
+              setDraftId(avatar.id);
+              playUiSfx("confirm");
+            }}
           />
         </div>
 
@@ -224,6 +272,18 @@ export default function AvatarPickerModal({
             disabled={disabled}
           >
             B · Cancel
+          </button>
+          <button
+            type="button"
+            className="console-cta"
+            data-console-focus="avatar-picker-save"
+            onClick={() => {
+              playUiSfx("confirm");
+              applyDraft();
+            }}
+            disabled={!canSave}
+          >
+            A · Save
           </button>
         </footer>
       </div>

@@ -127,6 +127,19 @@ export const getByUsername = query({
   },
 });
 
+/** Public peer card by Auth user id (desktop Friend Profile). */
+export const getByUserId = query({
+  args: { userId: v.id("users") },
+  returns: v.union(publicProfileValidator, v.null()),
+  handler: async (ctx, { userId }) => {
+    const doc = await ctx.db
+      .query("profiles")
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .unique();
+    return doc ? mapPublicProfile(doc) : null;
+  },
+});
+
 /**
  * Navbar player search — prefix on `by_username` (no full table scan).
  * Keeps Free-tier reads tiny for companion chrome.

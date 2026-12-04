@@ -1,16 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation } from "convex/react";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   MedalBadge,
   displayConsoleSystem,
   formatDisplayTitle,
+  markAwardedThisSession,
   medalById,
   normalizeMediaUrls,
   orderGameDetailShots,
+  persistLocalUnlockedMedal,
   fetchRaProgressCached,
   invalidateRaProgressClientCache,
+  raAwardKeyForAchievement,
+  raMedalIdForAchievement,
   type RaProgressResponse,
 } from "@retro-gaming/shared";
+import { api } from "../../../../convex/_generated/api";
 import { formatBytes, formatRelative } from "../lib/format";
 import { getAppwrite } from "../lib/appwrite";
 import { isFavorite, toggleFavoriteAndSync } from "../lib/favorites";
@@ -135,13 +141,32 @@ export default function GameDetailScreen({
   const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
   const [raBusy, setRaBusy] = useState(false);
   const [focusedBadgeId, setFocusedBadgeId] = useState<number | null>(null);
+  const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
+  // Stable mutation handle — identity churn must not re-fire the progress effect.
+  const importRaBatchRef = useRef(importRaBatch);
+  importRaBatchRef.current = importRaBatch;
+  /** One Convex heal per Details open (raGameId+user); blocks import storms. */
+  const raHealKeyRef = useRef<string | null>(null);
 
   const displayTitle = formatDisplayTitle(game.title) || game.title;
   const systemLabel = displayConsoleSystem(game);
+  // Merge durable client cache so cold scrapes that landed on disk/cache still
+  // paint DETAILS / screenshots when the in-memory row is briefly thin.
+  const cachedStatic = readGameStaticCache(game.id);
+  const effectiveDeveloper =
+    game.developer || cachedStatic?.developer || null;
+  const effectivePublisher =
+    game.publisher || cachedStatic?.publisher || null;
+  const effectiveGenre = game.genre || cachedStatic?.genre || null;
+  const effectiveYear = game.year || cachedStatic?.year || null;
+  const effectiveShots =
+    game.screenshotUrls?.length
+      ? game.screenshotUrls
+      : cachedStatic?.screenshotUrls ?? undefined;
   const gallery = useMemo(() => {
     // Only pass real title-screen URLs as hints — never SGDB heroes/banners.
     const ordered = orderGameDetailShots(
-      game.screenshotUrls,
+      effectiveShots,
       [game.titleScreenUrl],
       8,
     );
@@ -161,18 +186,8 @@ export default function GameDetailScreen({
       titleUrl,
       gameplayUrl,
     };
-  }, [game.screenshotUrls, game.titleScreenUrl, failedShots]);
+  }, [effectiveShots, game.titleScreenUrl, failedShots]);
   const { shots, featureShots, railShots } = gallery;
-  // Soft cinematic wash: title asset preferred, then Named_Titles banner, then cover.
-  const heroUrl =
-    gallery.titleUrl ||
-    game.titleScreenUrl ||
-    game.bannerArtUrl ||
-    game.bannerRemoteUrl ||
-    coverUrl ||
-    null;
-  const bannerFallback =
-    game.bannerArtUrl || game.bannerRemoteUrl || coverUrl || null;
 
   /** Game-tied medals only — never system OS medals on this hub. */
   const medalIds = useMemo(() => {
@@ -217,41 +232,74 @@ export default function GameDetailScreen({
     );
   }, [raProgress]);
 
-  // RA unlock progress — short client TTL + Worker edge. After a recent play
-  // session, force fresh so new hardcore unlocks are not stuck behind cache.
+  // RA unlock progress — fresh=1 once per Details open so prior hardcore
+  // unlocks are not stuck behind client/edge cache, then import missing
+  // awards into Convex once (award_key dedupes). Do NOT depend on the
+  // mutation identity — that re-fired fetch+import storms after paint.
   useEffect(() => {
     const user = (raUsername || "").trim();
-    const raId = game.raGameId;
-    if (!user || raId == null || raId <= 0) {
+    const raIdRaw = game.raGameId;
+    const raId =
+      typeof raIdRaw === "number" ? raIdRaw : Number(raIdRaw);
+    if (!user || !Number.isFinite(raId) || raId <= 0) {
       setRaProgress(null);
       setRaBusy(false);
+      raHealKeyRef.current = null;
       return;
     }
-    const playedAtMs = game.lastPlayedAt
-      ? Date.parse(game.lastPlayedAt)
-      : NaN;
-    const playedRecently =
-      Number.isFinite(playedAtMs) && Date.now() - playedAtMs < 30 * 60 * 1000;
+    const healKey = `${user}:${raId}:${game.id}`;
     let cancelled = false;
     setRaBusy(true);
     void (async () => {
       try {
-        if (playedRecently) {
-          invalidateRaProgressClientCache({
-            username: user,
-            raGameId: raId,
-          });
-        }
+        invalidateRaProgressClientCache({
+          username: user,
+          raGameId: raId,
+        });
         const data = await fetchRaProgressCached(
           DEFAULT_GAME_METADATA_WORKER_ORIGIN,
           {
             username: user,
             raGameId: raId,
-            fresh: playedRecently || undefined,
+            fresh: true,
           },
         );
         if (cancelled) return;
         setRaProgress(data);
+
+        // Heal Convex medals from this fresh progress payload — prior hardcore
+        // unlocks import without re-play (award_key dedupes alreadyHad).
+        if (!data || !userId) return;
+        if (raHealKeyRef.current === healKey) return;
+        raHealKeyRef.current = healKey;
+        const items = (data.badges || [])
+          .filter((b) => b.earnedHardcore && Number(b.id) > 0)
+          .slice(0, 40)
+          .map((b) => ({
+            achievementId: Math.floor(Number(b.id)),
+            title: b.title || `Achievement ${b.id}`,
+            description: b.description || undefined,
+            points: b.points || 0,
+            badgeUrl: b.badgeUrl || null,
+            gameId: game.remoteGameId ?? game.id,
+            hardcore: true as const,
+          }));
+        if (!items.length) return;
+        const sync = await importRaBatchRef.current({ items }).catch(() => null);
+        if (cancelled || !sync) {
+          // Allow retry on next open if this attempt failed.
+          if (!cancelled) raHealKeyRef.current = null;
+          return;
+        }
+        for (const item of items) {
+          const medalId = raMedalIdForAchievement(item.achievementId);
+          markAwardedThisSession(
+            userId,
+            medalId,
+            raAwardKeyForAchievement(item.achievementId, true),
+          );
+          persistLocalUnlockedMedal(userId, medalId);
+        }
       } catch {
         if (!cancelled) setRaProgress(null);
       } finally {
@@ -261,7 +309,9 @@ export default function GameDetailScreen({
     return () => {
       cancelled = true;
     };
-  }, [raUsername, game.raGameId, game.id, game.lastPlayedAt]);
+    // remoteGameId / title only feed the import payload — read from render
+    // closure; do not re-fetch when scrape patches those fields.
+  }, [raUsername, game.raGameId, game.id, userId]);
 
   // Persist static details locally so Home/Library/Details reopen without scrape.
   useEffect(() => {
@@ -331,9 +381,23 @@ export default function GameDetailScreen({
       !hasMeta ||
       shotCount < 3;
     if (!needs) return;
-    void window.retroConsole?.library?.queueScrape?.(game.id);
+    void window.retroConsole?.library?.queueScrape?.({
+      id: game.id,
+      filePath: game.filePath,
+      contentSha1: game.contentSha1,
+      contentCrc32: game.contentCrc32,
+      contentMd5: game.contentMd5,
+      consoleSystem: game.consoleSystem,
+      title: game.title,
+    });
   }, [
     game.id,
+    game.filePath,
+    game.contentSha1,
+    game.contentCrc32,
+    game.contentMd5,
+    game.consoleSystem,
+    game.title,
     coverUrl,
     game.bannerArtUrl,
     game.raGameId,
@@ -399,10 +463,10 @@ export default function GameDetailScreen({
     lightboxIndex == null ? { "data-console-focus": id } : {};
 
   const detailFields = [
-    { label: "Developer", value: metaValue(game.developer) },
-    { label: "Publisher", value: metaValue(game.publisher) },
-    { label: "Genre", value: metaValue(game.genre) },
-    { label: "Year", value: metaValue(game.year) },
+    { label: "Developer", value: metaValue(effectiveDeveloper) },
+    { label: "Publisher", value: metaValue(effectivePublisher) },
+    { label: "Genre", value: metaValue(effectiveGenre) },
+    { label: "Year", value: metaValue(effectiveYear) },
   ] as const;
 
   const focusedBadge =
@@ -411,20 +475,15 @@ export default function GameDetailScreen({
       : null;
 
   return (
-    <div className="game-hero game-hero--cinematic animate-fade-up">
-      {heroUrl ? (
-        <img
-          className="game-hero-bg absolute inset-x-0 top-0 h-[440px] w-full object-cover object-center opacity-45"
-          src={heroUrl}
-          alt=""
-          aria-hidden
-        />
-      ) : (
-        <div
-          className="game-hero-bg absolute inset-x-0 top-0 h-[440px] w-full"
-          aria-hidden
-        />
-      )}
+    // Cinematic enter only — do not also apply animate-fade-up (double paint tax
+    // on every Home/Library Details open → back → next game cycle).
+    <div className="game-hero game-hero--cinematic">
+      {/* Cheap wash — never full-bleed photographic decode on each open/cycle.
+          Cover + Highlights still show real art below. */}
+      <div
+        className="game-hero-bg game-hero-bg--wash absolute inset-x-0 top-0 h-[440px] w-full"
+        aria-hidden
+      />
       <div
         className="game-hero-scrim absolute inset-x-0 top-0 h-[440px] bg-gradient-to-t from-[#09090B] via-[#09090B]/60 to-[#09090B]/25"
         aria-hidden
@@ -445,16 +504,13 @@ export default function GameDetailScreen({
           <div className="game-detail-art" aria-hidden>
             {coverUrl ? (
               <>
-                <img
-                  className="game-detail-art-blur"
-                  src={coverUrl}
-                  alt=""
-                  aria-hidden
-                />
+                {/* Cheap wash — never a second <img> + filter:blur decode. */}
+                <span className="game-detail-art-blur" aria-hidden />
                 <img
                   className="game-detail-art-contain"
                   src={coverUrl}
                   alt=""
+                  decoding="async"
                 />
               </>
             ) : (
@@ -473,9 +529,9 @@ export default function GameDetailScreen({
             <h1 className="game-detail-title">{displayTitle}</h1>
             <p className="game-detail-hero-meta">
               {[
-                game.year,
-                game.publisher || game.developer,
-                game.genre,
+                effectiveYear,
+                effectivePublisher || effectiveDeveloper,
+                effectiveGenre,
                 systemLabel,
               ]
                 .filter(Boolean)
@@ -616,6 +672,7 @@ export default function GameDetailScreen({
                         <img
                           src={url}
                           alt=""
+                          decoding="async"
                           onError={(e) => onShotError(url, e.currentTarget)}
                         />
                       </button>
@@ -640,6 +697,8 @@ export default function GameDetailScreen({
                             <img
                               src={url}
                               alt=""
+                              decoding="async"
+                              loading="lazy"
                               onError={(e) =>
                                 onShotError(url, e.currentTarget)
                               }
@@ -657,14 +716,7 @@ export default function GameDetailScreen({
                 className="game-detail-console-banner"
                 aria-label={`${systemLabel} media`}
               >
-                <div
-                  className="game-detail-console-banner-art"
-                  style={
-                    bannerFallback
-                      ? { backgroundImage: `url(${bannerFallback})` }
-                      : undefined
-                  }
-                />
+                <div className="game-detail-console-banner-art" />
                 <div className="game-detail-console-banner-scrim" aria-hidden />
                 <div className="game-detail-console-banner-copy">
                   <p className="game-detail-console-banner-kicker">Console</p>
@@ -672,12 +724,12 @@ export default function GameDetailScreen({
                     {systemLabel}
                   </p>
                   <p className="game-detail-console-banner-meta">
-                    {normalizeMediaUrls(game.screenshotUrls, 8).length > 0
+                    {normalizeMediaUrls(effectiveShots, 8).length > 0
                       ? "Screenshots could not be loaded"
-                      : game.developer ||
-                          game.publisher ||
-                          game.genre ||
-                          game.year ||
+                      : effectiveDeveloper ||
+                          effectivePublisher ||
+                          effectiveGenre ||
+                          effectiveYear ||
                           game.raGameId != null
                         ? "No screenshots available for this title"
                         : "Screenshots appear here when metadata finishes scanning"}
@@ -820,7 +872,9 @@ export default function GameDetailScreen({
                   </div>
                   {raProgress && raProgress.badges.length > 0 ? (
                     <ul className="game-detail-ra-badges" aria-label="Medal grid">
-                      {raProgress.badges.slice(0, 48).map((badge, i) => (
+                      {/* Cap focusable badge tiles — 48 imgs on open froze the
+                          Home/Library Details cycle after RA progress returned. */}
+                      {raProgress.badges.slice(0, 24).map((badge, i) => (
                         <li
                           key={badge.id}
                           className={badge.earned ? "is-earned" : "is-locked"}
@@ -839,6 +893,7 @@ export default function GameDetailScreen({
                             <img
                               src={badge.badgeUrl}
                               alt=""
+                              decoding="async"
                               loading="lazy"
                               width={40}
                               height={40}

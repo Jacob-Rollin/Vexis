@@ -25,10 +25,9 @@ import {
   readLocalUnlockedMedals,
   subscribeProgress,
   unlockIdsFromMedalsAndTrophies,
+  withSystemMedalSeed,
   canonicalPoolAvatarSrc,
   gameDisplayTitle,
-  updateProfile,
-  uploadAvatar,
   VexisAvatar,
   type AuthSession,
   type ConvexPublicProfile,
@@ -68,7 +67,7 @@ function statusPillLabel(
   return "Offline";
 }
 
-/** 3:4 contain-over-blur — letter fallback only when no usable cover. */
+/** 3:4 contain over cheap wash — never dual-decode + filter:blur. */
 function ShelfCoverArt({
   cover,
   title,
@@ -82,16 +81,12 @@ function ShelfCoverArt({
     <span className="account-games-cover-art" aria-hidden>
       {showCover ? (
         <>
-          <img
-            className="account-games-cover-blur"
-            src={cover!}
-            alt=""
-            aria-hidden
-          />
+          <span className="account-games-cover-blur" aria-hidden />
           <img
             className="account-games-cover-contain"
             src={cover!}
             alt=""
+            decoding="async"
             onError={() => setFailed(true)}
           />
         </>
@@ -134,6 +129,7 @@ export default function AccountScreen({
   void _onSwitchProfile;
   const { user, profile } = session;
   const { isAuthenticated } = useConvexAuth();
+  const updateMine = useMutation(api.profiles.updateMine);
   const convexLinkRa = useMutation(api.profiles.linkRa);
   const convexUnlinkRa = useMutation(api.profiles.unlinkRa);
   const syncRaHardcore = useAction(api.raSync.syncHardcoreOnLink);
@@ -223,13 +219,18 @@ export default function AccountScreen({
     const remote =
       snap?.userId === user.$id && snap.catalog.length
         ? snap.catalog
-        : [...SYSTEM_MEDALS_SEED];
+        : [];
     const unlocked =
       snap?.userId === user.$id
         ? new Set(snap.unlockedIds)
         : new Set<string>();
     for (const id of readLocalUnlockedMedals(user.$id)) unlocked.add(id);
-    return buildViewedUserMedalCatalog(remote, unlocked);
+    return buildViewedUserMedalCatalog(
+      remote,
+      unlocked,
+      [],
+      SYSTEM_MEDALS_SEED,
+    );
   });
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => {
     const snap = getProgressSnapshot();
@@ -259,11 +260,15 @@ export default function AccountScreen({
     };
   }, []);
 
-  // Seed system catalog once when Convex returns empty (definitions are static).
+  // Seed when Convex catalog is empty *or* missing system OS rows (RA upserts
+  // alone make length > 0 and previously skipped seed — UNLOCKED then hid sys_*).
   useEffect(() => {
     if (!isAuthenticated || catalogQuery === undefined) return;
-    if ((catalogQuery as MedalCatalogEntry[]).length > 0) return;
     if (seededCatalogRef.current) return;
+    const rows = catalogQuery as MedalCatalogEntry[];
+    const ids = new Set(rows.map((m) => m.id));
+    const missingSystem = SYSTEM_MEDALS_SEED.some((m) => !ids.has(m.id));
+    if (rows.length > 0 && !missingSystem) return;
     seededCatalogRef.current = true;
     void seedCatalog({}).catch(() => {
       seededCatalogRef.current = false;
@@ -305,21 +310,30 @@ export default function AccountScreen({
         is_hardcore: t.is_hardcore,
       }),
     );
+    // Convex listMine + trophies are the earned SoT; local/progress only fill gaps.
     const unlocked = unlockIdsFromMedalsAndTrophies(owned, peerTrophies);
     for (const id of readLocalUnlockedMedals(user.$id)) unlocked.add(id);
     const snap = getProgressSnapshot();
     if (snap?.userId === user.$id) {
       for (const id of snap.unlockedIds) unlocked.add(id);
     }
-    const base =
+    const remote =
       catRaw.length > 0
         ? catRaw
         : snap?.userId === user.$id && snap.catalog.length
           ? snap.catalog
-          : [...SYSTEM_MEDALS_SEED];
+          : [];
+    const base = withSystemMedalSeed(remote, SYSTEM_MEDALS_SEED);
     setTrophies(peerTrophies);
     setUnlockedIds(unlocked);
-    setMedalCatalog(buildViewedUserMedalCatalog(base, unlocked, peerTrophies));
+    setMedalCatalog(
+      buildViewedUserMedalCatalog(
+        base,
+        unlocked,
+        peerTrophies,
+        SYSTEM_MEDALS_SEED,
+      ),
+    );
   }, [
     isAuthenticated,
     user.$id,
@@ -345,14 +359,17 @@ export default function AccountScreen({
       const unlocked =
         snap?.userId === user.$id ? snap.unlockedIds : new Set<string>();
       const ownTrophies = trophyRaw.filter((t) => t.user_id === user.$id);
-      const base =
-        remote.length > 0
-          ? remote
-          : snap?.catalog?.length
-            ? snap.catalog
-            : [...SYSTEM_MEDALS_SEED];
+      const base = withSystemMedalSeed(
+        remote.length > 0 ? remote : snap?.catalog?.length ? snap.catalog : [],
+        SYSTEM_MEDALS_SEED,
+      );
       setMedalCatalog(
-        buildViewedUserMedalCatalog(base, unlocked, ownTrophies),
+        buildViewedUserMedalCatalog(
+          base,
+          unlocked,
+          ownTrophies,
+          SYSTEM_MEDALS_SEED,
+        ),
       );
       setUnlockedIds(new Set(unlocked));
       setTrophies(ownTrophies);
@@ -369,8 +386,13 @@ export default function AccountScreen({
               ? snap.catalog
               : catalogPrev.length
                 ? catalogPrev
-                : [...SYSTEM_MEDALS_SEED];
-          return buildViewedUserMedalCatalog(remote, next, trophies);
+                : [];
+          return buildViewedUserMedalCatalog(
+            withSystemMedalSeed(remote, SYSTEM_MEDALS_SEED),
+            next,
+            trophies,
+            SYSTEM_MEDALS_SEED,
+          );
         });
         return next;
       });
@@ -471,17 +493,17 @@ export default function AccountScreen({
   }
 
   async function handlePoolSelect(avatar: AvatarOption) {
-    const clients = getAppwrite();
-    if (!clients || !localProfile) return;
+    if (!localProfile) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      // Store the canonical static pool path — never Electron assetUrl / file://
-      // so web, friends, and desktop all resolve the same portrait.
-      const next = await updateProfile(clients, localProfile.id, {
-        avatar_url: canonicalPoolAvatarSrc(avatar.id),
+      // Canonical static pool path via Convex — never Electron assetUrl / file://
+      // and never Appwrite (hard-cut). Friends read the same avatar_url.
+      const raw = await updateMine({
+        avatarUrl: canonicalPoolAvatarSrc(avatar.id),
       });
+      const next = mapConvexProfile(raw as ConvexPublicProfile);
       saveAvatarId(avatar.id);
       setPoolId(avatar.id);
       setLocalProfile(next);
@@ -497,22 +519,12 @@ export default function AccountScreen({
   }
 
   async function handleCustomUpload(file: File | undefined) {
-    const clients = getAppwrite();
-    if (!clients || !localProfile || !file) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await uploadAvatar(clients, localProfile.id, file);
-      setLocalProfile(next);
-      onSessionChange({ user, profile: next });
-      setNotice("Custom avatar uploaded.");
-      setShowPicker(false);
-      rememberUnlock("sys_set_avatar");
-    } catch (err) {
-      setError(formatErr(err));
-    } finally {
-      setBusy(false);
-    }
+    if (!file) return;
+    // Custom Storage uploads were Appwrite-only; pool pick remains the path.
+    setError(
+      "Custom photo upload is temporarily unavailable — pick a pool avatar.",
+    );
+    setShowPicker(false);
   }
 
   async function copyTag() {
@@ -679,6 +691,9 @@ export default function AccountScreen({
       ? Math.min(100, Math.round((medalsUnlocked / medalsTotal) * 100))
       : 0;
   const favoriteConsole = useMemo(() => {
+    // Explicit Edit Profile pick wins; otherwise infer from favorites / shelf.
+    const picked = localProfile?.favorite_system?.trim();
+    if (picked) return picked;
     const favGames = games.filter((g) => favIdSet.has(g.id));
     const pool = favGames.length > 0 ? favGames : shelfGames;
     if (pool.length === 0) return "—";
@@ -700,7 +715,7 @@ export default function AccountScreen({
       }
     }
     return best;
-  }, [games, favIdSet, shelfGames]);
+  }, [localProfile?.favorite_system, games, favIdSet, shelfGames]);
 
   return (
     <div className="screen-pad animate-fade-up account-profile-screen">
@@ -980,8 +995,7 @@ export default function AccountScreen({
       )}
       {!localProfile && (
         <p className="mt-4 text-sm text-console-warn">
-          Profile document missing — finish Appwrite bootstrap / create a profile
-          on sign-up.
+          Profile document missing — finish Convex sign-up / bootstrap a profile.
         </p>
       )}
 
@@ -1004,6 +1018,7 @@ export default function AccountScreen({
         }}
         onMedalUnlock={(id) => rememberUnlock(id)}
         games={games}
+        medalCatalog={medalCatalog}
       />
 
       <LinkRaModal

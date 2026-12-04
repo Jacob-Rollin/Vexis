@@ -53,8 +53,10 @@ export function StoreCoverFallback({
 }
 
 /**
- * Landscape-safe 3:4 cover: absolute blurred copy + object-contain image.
+ * Landscape-safe 3:4 cover: cheap wash fill + single object-contain image.
  * Falls back to stylized console box-art on missing/broken art.
+ * Never dual-decode the cover (backgroundImage + img) or CSS filter:blur —
+ * that hung Store→Details after art painted (~1s black freeze).
  */
 export default function StoreCoverArt({
   title,
@@ -77,15 +79,12 @@ export default function StoreCoverArt({
     <span className={className || undefined}>
       {showImg ? (
         <>
-          <span
-            className={blurClassName}
-            style={{ backgroundImage: `url(${coverUrl})` }}
-            aria-hidden
-          />
+          <span className={blurClassName} aria-hidden />
           <img
             className={imgClassName || undefined}
             src={coverUrl!}
             alt=""
+            decoding="async"
             onError={() => setFailed(true)}
           />
         </>

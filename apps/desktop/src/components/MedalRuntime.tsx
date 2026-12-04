@@ -5,7 +5,7 @@ import {
   useState,
   type MutableRefObject,
 } from "react";
-import { useMutation } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
 import {
   MedalToast,
   collectRaHardcoreUnlocks,
@@ -23,6 +23,7 @@ import {
   synthesizeRaMedalEntry,
   synthesizeRaMedalStub,
   useMedalUnlock,
+  type AwardMedalResult,
   type AuthSession,
   type MedalCatalogEntry,
 } from "@retro-gaming/shared";
@@ -36,6 +37,41 @@ import {
   medalIdsForPlayStats,
 } from "../lib/medalProgressLocal";
 import { pushLocalNotification } from "../lib/notifications";
+
+function toAwardResult(raw: {
+  ok: boolean;
+  awarded: boolean;
+  alreadyHad: boolean;
+  medalId: string;
+  medal: MedalCatalogEntry | null;
+  vx_score: number;
+  sync_level: number;
+  pioneer: {
+    awarded: boolean;
+    alreadyHad: boolean;
+    medalId: string;
+  } | null;
+  error?: string;
+}): AwardMedalResult {
+  return {
+    ok: raw.ok,
+    awarded: raw.awarded,
+    alreadyHad: raw.alreadyHad,
+    medalId: raw.medalId,
+    medal: raw.medal,
+    vx_score: raw.vx_score,
+    sync_level: raw.sync_level,
+    pioneer: raw.pioneer
+      ? {
+          awarded: raw.pioneer.awarded,
+          alreadyHad: raw.pioneer.alreadyHad,
+          medalId: raw.pioneer.medalId,
+          medal: null,
+        }
+      : null,
+    error: raw.error,
+  };
+}
 
 export type MedalCelebrateOpts = {
   vx_score?: number;
@@ -124,9 +160,10 @@ const KONAMI = [
 /**
  * Owns Medal toast FIFO + detectable unlock triggers for the desktop shell.
  *
- * Free-tier guardrails (Dec 2026 Appwrite spike):
+ * Free-tier guardrails (Dec 2026 Appwrite spike + Convex cutover):
  * - Seed local unlocked ids before any detector fires
- * - Wait for server hydrate before ambient awardMedal calls
+ * - Ambient awards go through Convex `medals.awardMedal` (never Appwrite)
+ * - Offline/local seed never overwrites session VX/sync (server totals only)
  * - Once-guards so render/RAF storms cannot re-enter detectors
  * - Stable unlock callback (does not depend on inline onProgress identity)
  */
@@ -142,6 +179,8 @@ export default function MedalRuntime({
   activeRaTarget = null,
 }: Props) {
   const clients = getAppwrite();
+  const { isAuthenticated } = useConvexAuth();
+  const awardMedalMutation = useMutation(api.medals.awardMedal);
   const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
   const userId = session.user.$id;
   const bootFired = useRef(false);
@@ -161,10 +200,20 @@ export default function MedalRuntime({
   const progressReadyRef = useRef(isProgressServerHydrated(userId));
   const [ready, setReady] = useState(() => progressReadyRef.current);
 
+  const convexAward = useCallback(
+    async (medalId: string): Promise<AwardMedalResult> => {
+      const raw = await awardMedalMutation({ medalId });
+      return toAwardResult(raw);
+    },
+    [awardMedalMutation],
+  );
+
   const medals = useMedalUnlock({
     clients,
     userId,
-    enabled: Boolean(clients),
+    // Convex Auth is the live award path after Appwrite hard-cut.
+    enabled: Boolean(clients) || isAuthenticated,
+    awardFn: isAuthenticated ? convexAward : undefined,
     onProfileProgress: onProgress,
   });
 
@@ -420,7 +469,9 @@ export default function MedalRuntime({
         });
         persistLocalUnlockedMedal(userId, medalId);
       }
-      if (sync.awarded > 0 && onProgress) {
+      // Apply only when the batch actually awarded — alreadyHad/empty returns
+      // can include deferred placeholders; Convex getMyProfile remains SoT.
+      if (sync.awarded > 0 && onProgress && sync.vx_score > 0) {
         onProgress(sync.vx_score, sync.sync_level);
       }
     }

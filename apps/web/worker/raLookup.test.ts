@@ -11,8 +11,12 @@ describe("resolveRaConsoleId", () => {
   it("maps N64 extension and system labels", () => {
     assert.equal(resolveRaConsoleId(".z64", null), 2);
     assert.equal(resolveRaConsoleId("z64", "ignored"), 2);
+    assert.equal(resolveRaConsoleId(".n64", null), 2);
+    assert.equal(resolveRaConsoleId(".v64", null), 2);
     assert.equal(resolveRaConsoleId(null, "N64"), 2);
     assert.equal(resolveRaConsoleId(null, "Nintendo 64"), 2);
+    assert.equal(resolveRaConsoleId(null, "nintendo64"), 2);
+    assert.equal(resolveRaConsoleId(null, "Ultra 64"), 2);
   });
 
   it("maps NES / SNES / Genesis", () => {

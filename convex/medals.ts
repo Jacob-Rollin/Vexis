@@ -496,10 +496,19 @@ export const listCatalog = query({
   args: {},
   returns: v.array(catalogEntryValidator),
   handler: async (ctx) => {
-    const rows = await ctx.db.query("medals_catalog").take(500);
-    if (rows.length === 0) {
-      // Fallback so hub never blank before seed.
-      return SYSTEM_MEDALS_SEED.map((m) => ({
+    // RA award upserts grow this table; take enough that system rows are not
+    // silently truncated off the end of an unordered scan.
+    const rows = await ctx.db.query("medals_catalog").take(2000);
+    const byId = new Map<string, ReturnType<typeof mapCatalog>>();
+    for (const row of rows) {
+      const mapped = mapCatalog(row);
+      byId.set(mapped.id, mapped);
+    }
+    // Always union system seed — RA-only DB rows previously made clients treat
+    // the catalog as complete and skip seed, so Profile UNLOCKED hid sys_*.
+    for (const m of SYSTEM_MEDALS_SEED) {
+      if (byId.has(m.id)) continue;
+      byId.set(m.id, {
         id: m.id,
         unlock_type: m.unlock_type,
         game_id: m.game_id,
@@ -509,9 +518,9 @@ export const listCatalog = query({
         vx_value: m.vx_value,
         icon_name: m.icon_name,
         is_secret: m.is_secret,
-      }));
+      });
     }
-    return rows.map(mapCatalog);
+    return Array.from(byId.values());
   },
 });
 

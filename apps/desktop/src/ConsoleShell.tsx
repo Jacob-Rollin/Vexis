@@ -81,6 +81,7 @@ import {
   syncGameArtToCloud,
   syncPlayedToCloud,
 } from "./lib/userGamesSync";
+import { syncShelfGameToConvex } from "./lib/convexUserGames";
 import { avatarById, displayAvatarSrc, getSavedAvatarId } from "./lib/avatars";
 import { formatGamertag } from "./lib/identity";
 
@@ -238,6 +239,16 @@ export default function ConsoleShell({
   const [homeLeaveOffFocusId, setHomeLeaveOffFocusId] = useState<string | null>(
     null,
   );
+  /**
+   * In-session leave-off — open Game Details per Home/Library tab (Friends
+   * profileOpen class). Survives LB/RB / top-nav swap; B closes clears it.
+   */
+  const [homeLeaveOffGameId, setHomeLeaveOffGameId] = useState<string | null>(
+    null,
+  );
+  const [libraryLeaveOffGameId, setLibraryLeaveOffGameId] = useState<
+    string | null
+  >(null);
   /** Store catalog entry open in unified Game Details (pre- or post-install). */
   const [selectedStoreEntry, setSelectedStoreEntry] =
     useState<StoreCatalogEntry | null>(null);
@@ -306,6 +317,65 @@ export default function ConsoleShell({
   friendsPanelTabRef.current = friendsPanelTab;
   const friendsLeaveOffRef = useRef(friendsLeaveOff);
   friendsLeaveOffRef.current = friendsLeaveOff;
+  const gamesRef = useRef(games);
+  gamesRef.current = games;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const selectedStoreEntryRef = useRef(selectedStoreEntry);
+  selectedStoreEntryRef.current = selectedStoreEntry;
+  const navRef = useRef(nav);
+  navRef.current = nav;
+  const homeLeaveOffGameIdRef = useRef(homeLeaveOffGameId);
+  homeLeaveOffGameIdRef.current = homeLeaveOffGameId;
+  const libraryLeaveOffGameIdRef = useRef(libraryLeaveOffGameId);
+  libraryLeaveOffGameIdRef.current = libraryLeaveOffGameId;
+
+  /** Stamp open Details onto the current Home/Library tab before unmounting. */
+  const stampSelectedGameLeaveOff = useCallback(() => {
+    const cur = selectedRef.current;
+    if (!cur) return;
+    const tab = navRef.current;
+    if (tab === "home") {
+      homeLeaveOffGameIdRef.current = cur.id;
+      setHomeLeaveOffGameId(cur.id);
+    } else if (tab === "library") {
+      libraryLeaveOffGameIdRef.current = cur.id;
+      setLibraryLeaveOffGameId(cur.id);
+    }
+  }, []);
+
+  /** Restore leave-off Details for Home/Library, or clear when landing elsewhere. */
+  const restoreOrClearSelectedGame = useCallback((id: NavId): LocalGame | null => {
+    if (id === "home" || id === "library") {
+      const leaveId =
+        id === "home"
+          ? homeLeaveOffGameIdRef.current
+          : libraryLeaveOffGameIdRef.current;
+      const restored = leaveId
+        ? (gamesRef.current.find((g) => g.id === leaveId) ?? null)
+        : null;
+      // Stale id (removed ROM) — drop leave-off so the grid shows.
+      if (leaveId && !restored) {
+        if (id === "home") {
+          homeLeaveOffGameIdRef.current = null;
+          setHomeLeaveOffGameId(null);
+        } else {
+          libraryLeaveOffGameIdRef.current = null;
+          setLibraryLeaveOffGameId(null);
+        }
+      }
+      setSelected(restored);
+      setSelectedStoreEntry(null);
+      if (restored) {
+        setShotLightboxOpen(false);
+        setDetailShotLeaveOffFocusId(null);
+      }
+      return restored;
+    }
+    setSelected(null);
+    setSelectedStoreEntry(null);
+    return null;
+  }, []);
   const [friendsFocusCtx, setFriendsFocusCtx] =
     useState<FriendsFocusContext>("other");
   const [friendsOptionsKey, setFriendsOptionsKey] = useState(0);
@@ -534,7 +604,22 @@ export default function ConsoleShell({
       setGames((prev) => {
         let next: LocalGame[] | null = null;
         for (const game of batch) {
-          const idx = prev.findIndex((g) => g.id === game.id);
+          let idx = prev.findIndex((g) => g.id === game.id);
+          // Path-heal when scrape resolved a rematched row under a new id —
+          // dropping the IPC left N64 covers/DETAILS stuck as placeholders.
+          if (idx < 0 && game.filePath) {
+            const want = game.filePath
+              .replace(/\\/g, "/")
+              .replace(/\/+$/, "")
+              .toLowerCase();
+            idx = prev.findIndex(
+              (g) =>
+                (g.filePath || "")
+                  .replace(/\\/g, "/")
+                  .replace(/\/+$/, "")
+                  .toLowerCase() === want,
+            );
+          }
           if (idx < 0) continue;
           if (!next) next = prev.slice();
           next[idx] = game;
@@ -543,8 +628,22 @@ export default function ConsoleShell({
       });
       setSelected((cur) => {
         if (!cur) return cur;
-        const hit = batch.find((g) => g.id === cur.id);
-        return hit ?? cur;
+        const byId = batch.find((g) => g.id === cur.id);
+        if (byId) return byId;
+        const want = (cur.filePath || "")
+          .replace(/\\/g, "/")
+          .replace(/\/+$/, "")
+          .toLowerCase();
+        if (!want) return cur;
+        return (
+          batch.find(
+            (g) =>
+              (g.filePath || "")
+                .replace(/\\/g, "/")
+                .replace(/\/+$/, "")
+                .toLowerCase() === want,
+          ) ?? cur
+        );
       });
       for (const game of batch) {
         // Scrape often finishes after favorite/play sync — push public covers
@@ -591,6 +690,9 @@ export default function ConsoleShell({
                 isFavorite(userId, game.id)
               ) {
                 void syncFavoriteToCloud(getAppwrite(), userId, game, true);
+                void syncShelfGameToConvex(convex, game, {
+                  isFavorite: true,
+                });
               }
             }
           }
@@ -721,6 +823,12 @@ export default function ConsoleShell({
             (await window.retroConsole?.library?.list())?.find(
               (g) => g.id === game.id,
             ) ?? game;
+          const knownSystem = (() => {
+            const cur = (game.consoleSystem || "").trim();
+            if (!cur) return false;
+            if (/^(unknown|archive)$/i.test(cur)) return false;
+            return true;
+          })();
           const patched = await window.retroConsole?.library?.patchMeta(game.id, {
             remoteGameId: hit.id,
             // Never clobber a Change Cover override with catalog art.
@@ -733,7 +841,11 @@ export default function ConsoleShell({
                 (hit.cover_art_url?.startsWith("http")
                   ? hit.cover_art_url
                   : current.coverRemoteUrl),
-            consoleSystem: hit.console_system || game.consoleSystem,
+            // Keep extension-derived systems (N64/.z64) — fuzzy catalog title
+            // hits must not rewrite console_system onto NES/SNES Mario rows.
+            consoleSystem: knownSystem
+              ? game.consoleSystem
+              : hit.console_system || game.consoleSystem,
             raGameId: current.raGameId ?? hit.ra_game_id,
           });
           if (patched && !cancelled) queuePatch(patched);
@@ -753,12 +865,17 @@ export default function ConsoleShell({
   // (#242 incomplete; 0.2.58 nuclear). Input/change/focusin cover those cases
   // without watching every cover-img childList under Library cards.
   const focusBumpTrailRef = useRef(0);
+  /** Ignore soft bumps right after a harvest — pad `.focus()` fires focusin and
+   * would otherwise schedule harvest → focus → focusin → harvest forever. */
+  const harvestQuietUntilRef = useRef(0);
   const softFocusBump = useCallback(() => {
+    if (performance.now() < harvestQuietUntilRef.current) return;
     if (focusBumpTrailRef.current) {
       window.clearTimeout(focusBumpTrailRef.current);
     }
     focusBumpTrailRef.current = window.setTimeout(() => {
       focusBumpTrailRef.current = 0;
+      if (performance.now() < harvestQuietUntilRef.current) return;
       setFocusTick((n) => n + 1);
     }, 120);
   }, []);
@@ -820,17 +937,33 @@ export default function ConsoleShell({
 
     // Cheap substitutes for attr MO: typing enables Chat Send; focus moves
     // after Accept/Deny remounts. Trailing debounce — never sync layout.
+    // Skip pad-driven focusin (already `.is-focused`) — Store/Details open
+    // used to soft-bump→re-harvest immediately after the post-paint harvest.
     const onSoft = () => softFocusBump();
+    const onSoftFocusIn = (e: FocusEvent) => {
+      const t = e.target;
+      if (
+        t instanceof HTMLElement &&
+        t.classList.contains("is-focused") &&
+        t.hasAttribute("data-console-focus")
+      ) {
+        return;
+      }
+      softFocusBump();
+    };
     root?.addEventListener("input", onSoft, { passive: true, capture: true });
     root?.addEventListener("change", onSoft, { passive: true, capture: true });
-    root?.addEventListener("focusin", onSoft, { passive: true, capture: true });
+    root?.addEventListener("focusin", onSoftFocusIn, {
+      passive: true,
+      capture: true,
+    });
 
     return () => {
       mo?.disconnect();
       bodyMo.disconnect();
       root?.removeEventListener("input", onSoft, true);
       root?.removeEventListener("change", onSoft, true);
-      root?.removeEventListener("focusin", onSoft, true);
+      root?.removeEventListener("focusin", onSoftFocusIn, true);
       if (focusBumpTrailRef.current) {
         window.clearTimeout(focusBumpTrailRef.current);
         focusBumpTrailRef.current = 0;
@@ -935,6 +1068,10 @@ export default function ConsoleShell({
         setFocusTargets((prev) =>
           sameConsoleFocusTargets(prev, next) ? prev : next,
         );
+        // Pad focus() will fire capture focusin on the shell — quiet soft bumps
+        // so Store/Library detail open/back/next cannot thrash harvest (MO stays off).
+        // 320ms covers Library remount harvest after Back before the next open.
+        harvestQuietUntilRef.current = performance.now() + 320;
       });
     });
 
@@ -1001,6 +1138,8 @@ export default function ConsoleShell({
       if (wasOpen) playUiSfx("modalClose");
       return false;
     });
+    // Keep Home/Library Details leave-off; only clear the on-screen page.
+    stampSelectedGameLeaveOff();
     setSelected(null);
     const restoredProfile =
       tab !== "notifications" && leave.profileOpen && leave.peer;
@@ -1013,7 +1152,7 @@ export default function ConsoleShell({
     );
     // No page-local confirm/bed — LB/RB already plays tab SFX; shell ambient
     // stays the only bed (same as Home/Store/Library).
-  }, []);
+  }, [stampSelectedGameLeaveOff]);
 
   const runJoinSession = useCallback(
     async (sessionId: string, inviteId?: string | null) => {
@@ -1218,11 +1357,12 @@ export default function ConsoleShell({
     setFriendsPanelOpen(true);
     setNav("friends");
     setPeerProfile(null);
+    stampSelectedGameLeaveOff();
     setSelected(null);
     setSystemOpen(false);
     setGuideMenuOpen(false);
     setSettingsOpen(false);
-  }, []);
+  }, [stampSelectedGameLeaveOff]);
 
   /** Dismiss Friend Profile back to the Friends list (clears profile leave-off). */
   const closePeerProfile = useCallback(() => {
@@ -1447,6 +1587,13 @@ export default function ConsoleShell({
           trackBountySquadPlay(authUserId);
         }
       }
+      // Convex shelf — not gated on Appwrite clients (always null post hard-cut).
+      if (playing?.game) {
+        void syncShelfGameToConvex(convex, playing.game, {
+          touchPlayed: true,
+          isFavorite: isFavorite(authUserId, playing.game.id),
+        });
+      }
       if (clients && profile) {
         try {
           if (playing?.game) {
@@ -1522,15 +1669,22 @@ export default function ConsoleShell({
               items: collected.items,
             });
             const cur = sessionRef.current.profile;
-            if (cur) {
-              onSessionChangeRef.current({
-                user: sessionRef.current.user,
-                profile: {
-                  ...cur,
-                  vx_score: sync.vx_score,
-                  sync_level: sync.sync_level,
-                },
-              });
+            if (cur && typeof sync.vx_score === "number") {
+              const nextVx = Math.max(cur.vx_score ?? 0, sync.vx_score);
+              const nextSync = Math.max(
+                cur.sync_level ?? 1,
+                sync.sync_level ?? 1,
+              );
+              if (nextVx !== cur.vx_score || nextSync !== cur.sync_level) {
+                onSessionChangeRef.current({
+                  user: sessionRef.current.user,
+                  profile: {
+                    ...cur,
+                    vx_score: nextVx,
+                    sync_level: nextSync,
+                  },
+                });
+              }
             }
             const itemByMedalId = new Map(
               collected.items.map((item) => [
@@ -1654,10 +1808,14 @@ export default function ConsoleShell({
     };
   }, [openGuideMenu]);
 
-  const goNav = useCallback((id: NavId) => {
+  const goNav = useCallback((id: NavId): LocalGame | null => {
+    // Stamp open Details onto the tab we're leaving (Friends profileOpen class).
+    stampSelectedGameLeaveOff();
     setNav(id);
-    setSelected(null);
-    setSelectedStoreEntry(null);
+    // Restore per-tab Details leave-off on Home/Library; clear elsewhere.
+    const restored = restoreOrClearSelectedGame(id);
+    // Tile focus leave-offs only apply on B-back within the page; tab swap
+    // remounts the grid (or Details) so clear them — Details game ids stay.
     setLibraryLeaveOffFocusId(null);
     setHomeLeaveOffFocusId(null);
     setStoreLeaveOffFocusId(null);
@@ -1673,14 +1831,8 @@ export default function ConsoleShell({
       if (wasOpen) playUiSfx("modalClose");
       return false;
     });
-  }, []);
-
-  const selectedRef = useRef(selected);
-  selectedRef.current = selected;
-  const selectedStoreEntryRef = useRef(selectedStoreEntry);
-  selectedStoreEntryRef.current = selectedStoreEntry;
-  const navRef = useRef(nav);
-  navRef.current = nav;
+    return restored;
+  }, [stampSelectedGameLeaveOff, restoreOrClearSelectedGame]);
 
   /** Close Game Details and land pad focus on the opened Home/Library tile. */
   const closeSelectedGame = useCallback(() => {
@@ -1691,8 +1843,13 @@ export default function ConsoleShell({
         setHomeLeaveOffFocusId(
           (prev) => prev ?? `home-recent-${cur.id}`,
         );
+        // Explicit B — clear open-Details leave-off for this tab.
+        homeLeaveOffGameIdRef.current = null;
+        setHomeLeaveOffGameId(null);
       } else {
         setLibraryLeaveOffFocusId(`library-card-${cur.id}`);
+        libraryLeaveOffGameIdRef.current = null;
+        setLibraryLeaveOffGameId(null);
       }
     }
     setShotLightboxOpen(false);
@@ -1805,6 +1962,7 @@ export default function ConsoleShell({
           if (wasOpen) playUiSfx("guideClose");
           return false;
         });
+        stampSelectedGameLeaveOff();
         setSelected(null);
         openSettings("account", { fromGuide: true });
         setHint("Settings");
@@ -1814,18 +1972,19 @@ export default function ConsoleShell({
         openFriendsPanel();
         return;
       }
-      goNav(id);
+      const restored = goNav(id);
       setHint(
-        id === "home"
-          ? "Home"
-          : id === "store"
-            ? "Store"
-            : id === "library"
-              ? "Library"
-              : "Friends",
+        restored?.title ??
+          (id === "home"
+            ? "Home"
+            : id === "store"
+              ? "Store"
+              : id === "library"
+                ? "Library"
+                : "Friends"),
       );
     },
-    [goNav, openSystemMenu, openSettings, openFriendsPanel],
+    [goNav, openSystemMenu, openSettings, openFriendsPanel, stampSelectedGameLeaveOff],
   );
 
   const activeGuideMenuId = ((): GuideMenuId => {
@@ -1858,9 +2017,10 @@ export default function ConsoleShell({
         setHint("Profile");
         return;
       }
-      goNav(id);
+      const restored = goNav(id);
       setHint(
-        id === "home" ? "Home" : id === "store" ? "Store" : "Library",
+        restored?.title ??
+          (id === "home" ? "Home" : id === "store" ? "Store" : "Library"),
       );
     },
     [goNav, openFriendsPanel],
@@ -2531,8 +2691,8 @@ export default function ConsoleShell({
         // Mirror Friend Profile B: clear sticky Friends overlay ctx so the
         // next page's LB/RB aren't eaten after leaving Own Profile.
         setFriendsFocusCtx("list");
-        goNav("home");
-        setHint("Home");
+        const restored = goNav("home");
+        setHint(restored?.title ?? "Home");
         return;
       }
       // B / Circle is Back within UI only — never exit fullscreen / windowed.
@@ -2870,6 +3030,10 @@ export default function ConsoleShell({
       const clients = getAppwrite();
       const profile = session.profile;
       const playedGame = result.game ?? game;
+      void syncShelfGameToConvex(convex, playedGame, {
+        touchPlayed: true,
+        isFavorite: isFavorite(session.user.$id, playedGame.id),
+      });
       if (clients && profile) {
         try {
           void syncPlayedToCloud(clients, session.user.$id, playedGame, {
@@ -3032,6 +3196,15 @@ export default function ConsoleShell({
       const next = (await window.retroConsole?.library?.remove(game.id)) ?? [];
       setGames(next);
       setSelected(null);
+      // Drop leave-off if this was the stamped Details game.
+      if (homeLeaveOffGameIdRef.current === game.id) {
+        homeLeaveOffGameIdRef.current = null;
+        setHomeLeaveOffGameId(null);
+      }
+      if (libraryLeaveOffGameIdRef.current === game.id) {
+        libraryLeaveOffGameIdRef.current = null;
+        setLibraryLeaveOffGameId(null);
+      }
       setHint(`Removed ${game.title}`);
     } finally {
       setBusy(false);
@@ -3056,9 +3229,14 @@ export default function ConsoleShell({
         ),
       );
       setLibraryLeaveOffFocusId(null);
+      // Stamp open-Details leave-off (survives tab swap; B clears).
+      homeLeaveOffGameIdRef.current = game.id;
+      setHomeLeaveOffGameId(game.id);
     } else {
       setHomeLeaveOffFocusId(null);
       setLibraryLeaveOffFocusId(`library-card-${game.id}`);
+      libraryLeaveOffGameIdRef.current = game.id;
+      setLibraryLeaveOffGameId(game.id);
     }
     setSelected(game);
     setLaunchStatus(null);
@@ -3184,12 +3362,26 @@ export default function ConsoleShell({
           // (or other profile writes) and would wipe fields like ra_username.
           const current = sessionRef.current;
           if (!current.profile) return;
+          const curVx = current.profile.vx_score ?? 0;
+          const curSync = current.profile.sync_level ?? 1;
+          // Never regress mid-session from offline seed / placeholder 0·1
+          // award responses (Convex remains source of truth after load).
+          if (
+            !Number.isFinite(vx) ||
+            !Number.isFinite(sync) ||
+            (vx < curVx && sync <= curSync)
+          ) {
+            return;
+          }
+          const nextVx = Math.max(curVx, vx);
+          const nextSync = Math.max(curSync, sync);
+          if (nextVx === curVx && nextSync === curSync) return;
           onSessionChangeRef.current({
             user: current.user,
             profile: {
               ...current.profile,
-              vx_score: vx,
-              sync_level: sync,
+              vx_score: nextVx,
+              sync_level: nextSync,
             },
           });
         }}
@@ -3479,15 +3671,9 @@ export default function ConsoleShell({
               }
               onBack={closePeerProfile}
               onMessage={(peerUserId, label) => {
-                setPeerProfile(null);
-                setChatPeer({ id: peerUserId, label });
-                setFriendsLeaveOff({
-                  peer: { id: peerUserId, label, friendshipId: "" },
-                  chatFocused: true,
-                  focusId: "friends-chat-compose",
-                  profileOpen: false,
-                });
-                openFriendsPanel("friends");
+                // Use openChat — openFriendsPanel reads leave-off sync and would
+                // restore Friend Profile (profileOpen still true on the ref).
+                openChat(peerUserId, label);
               }}
               onInviteToSession={inviteFriendToSession}
               onJoinGame={(game) => {

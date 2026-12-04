@@ -165,7 +165,6 @@ export default function StoreGameDetailScreen({
   busy,
   status,
 }: Props) {
-  const [heroFailed, setHeroFailed] = useState(false);
   const [shotFailed, setShotFailed] = useState<Set<string>>(() => new Set());
 
   const systemLabel = consoleLabel(entry.console);
@@ -198,16 +197,7 @@ export default function StoreGameDetailScreen({
   ]);
   const { shots, featureShots } = gallery;
 
-  const heroUrl =
-    (!heroFailed &&
-      (shots[0] ||
-        installed?.bannerArtUrl ||
-        installed?.bannerRemoteUrl ||
-        coverUrl)) ||
-    null;
-
   useEffect(() => {
-    setHeroFailed(false);
     setShotFailed(new Set());
   }, [entry.id]);
 
@@ -240,21 +230,12 @@ export default function StoreGameDetailScreen({
   ] as const;
 
   return (
-    <div className="game-hero game-hero--cinematic animate-fade-up store-game-detail">
-      {heroUrl ? (
-        <img
-          className="game-hero-bg absolute inset-x-0 top-0 h-[440px] w-full object-cover object-center opacity-45"
-          src={heroUrl}
-          alt=""
-          aria-hidden
-          onError={() => setHeroFailed(true)}
-        />
-      ) : (
-        <div
-          className="game-hero-bg absolute inset-x-0 top-0 h-[440px] w-full store-game-detail-hero-fallback"
-          aria-hidden
-        />
-      )}
+    <div className="game-hero game-hero--cinematic store-game-detail">
+      {/* Match Library Game Details — CSS wash only (no full-bleed photo decode). */}
+      <div
+        className="game-hero-bg game-hero-bg--wash absolute inset-x-0 top-0 h-[440px] w-full"
+        aria-hidden
+      />
       <div
         className="game-hero-scrim absolute inset-x-0 top-0 h-[440px] bg-gradient-to-t from-[#09090B] via-[#09090B]/60 to-[#09090B]/25"
         aria-hidden
@@ -422,6 +403,8 @@ export default function StoreGameDetailScreen({
                         <img
                           src={url}
                           alt=""
+                          decoding="async"
+                          loading="lazy"
                           onError={() =>
                             setShotFailed((prev) => {
                               if (prev.has(url)) return prev;
