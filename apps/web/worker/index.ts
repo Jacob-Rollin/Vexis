@@ -1,13 +1,15 @@
 /**
  * Vexis Worker — static assets + /api/game-metadata + D1 snapshots
  * (leaderboard, medals-catalog, profile-cards, medal-unlock-counts,
- * games-library).
+ * games-library) + optional TiDB cold catalog (games / ra_achievements).
  *
  * Secrets (dashboard / `wrangler secret put`, never Build env):
  *   RA_USERNAME, RA_API_KEY, STEAMGRIDDB_API_KEY, APPWRITE_API_KEY
+ *   TIDB_HOST, TIDB_PORT, TIDB_USER, TIDB_PASSWORD, TIDB_DATABASE
  *
  * Assets binding: ASSETS (required once `main` is set).
  * Optional: METADATA_CACHE KV; D1 binding `vexis-db` for snapshots.
+ * TiDB: when TIDB_* present, catalog GETs prefer TiDB; else D1 / existing.
  */
 
 import {
@@ -47,6 +49,13 @@ import {
   buildGamesLibraryResponse,
   syncGamesLibrarySnapshot,
 } from "./gamesLibrary";
+import { buildRaAchievementsResponse } from "./raAchievementsCatalog";
+import {
+  authorizeTidbAdmin,
+  migrateTidbCatalog,
+  seedTidbCatalogFromD1,
+} from "./tidbAdmin";
+import { hasTidbConfig } from "./tidbConfig";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -61,6 +70,12 @@ export interface Env {
   APPWRITE_ENDPOINT?: string;
   APPWRITE_PROJECT_ID?: string;
   APPWRITE_DATABASE_ID?: string;
+  /** TiDB Cloud cold catalog — set all four required; PORT optional (default 4000). */
+  TIDB_HOST?: string;
+  TIDB_PORT?: string;
+  TIDB_USER?: string;
+  TIDB_PASSWORD?: string;
+  TIDB_DATABASE?: string;
 }
 
 const CACHE_TTL_SECONDS = 60 * 60 * 24; // 24h
@@ -1618,6 +1633,80 @@ async function handleGamesLibrarySync(
   });
 }
 
+async function handleRaAchievementsGet(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "GET, OPTIONS",
+    });
+  }
+  const { status, body } = await buildRaAchievementsResponse(
+    env,
+    new URL(request.url),
+  );
+  return jsonResponse(body, status, origin, {
+    "Cache-Control":
+      status === 200 ? "public, max-age=300" : "no-store",
+  });
+}
+
+async function handleTidbCatalogMigrate(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "POST, OPTIONS",
+    });
+  }
+  if (!authorizeTidbAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, origin, {
+      "Cache-Control": "no-store",
+    });
+  }
+  const result = await migrateTidbCatalog(env);
+  return jsonResponse(result, result.ok ? 200 : 503, origin, {
+    "Cache-Control": "no-store",
+  });
+}
+
+async function handleTidbCatalogSeed(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "POST, OPTIONS",
+    });
+  }
+  if (!authorizeTidbAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, origin, {
+      "Cache-Control": "no-store",
+    });
+  }
+  const result = await seedTidbCatalogFromD1(env);
+  return jsonResponse(result, result.ok ? 200 : 503, origin, {
+    "Cache-Control": "no-store",
+  });
+}
+
 function logCron(
   label: string,
   result: { ok: boolean; count: number; error?: string; syncedAt?: string },
@@ -1688,6 +1777,18 @@ export default {
       return handleGamesLibrarySync(request, env);
     }
 
+    if (apiPath === "/api/ra-achievements") {
+      return handleRaAchievementsGet(request, env);
+    }
+
+    if (apiPath === "/api/tidb-catalog/migrate") {
+      return handleTidbCatalogMigrate(request, env);
+    }
+
+    if (apiPath === "/api/tidb-catalog/seed") {
+      return handleTidbCatalogSeed(request, env);
+    }
+
     if (
       apiPath === "/api/releases/latest" ||
       apiPath === "/api/news/latest"
@@ -1708,6 +1809,7 @@ export default {
           hasSteamGridDb: Boolean(env.STEAMGRIDDB_API_KEY?.trim()),
           hasKv: Boolean(env.METADATA_CACHE),
           hasD1: hasLeaderboardD1(env),
+          hasTidb: hasTidbConfig(env),
           hasAppwriteKey: Boolean(env.APPWRITE_API_KEY?.trim()),
         },
         200,
