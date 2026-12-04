@@ -2,16 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AuthSession, GamepadFocusTarget } from "@retro-gaming/shared";
 import {
   canonicalPoolAvatarSrc,
+  ControllerTester,
   padHintLabels,
   updateProfile,
   useGamepadNavigation,
   VexisLogo,
 } from "@retro-gaming/shared";
 import AvatarPicker from "../components/AvatarPicker";
-import OnThisDayPill from "../components/OnThisDayPill";
 import {
   getSavedAvatarId,
   saveAvatarId,
+  syncLocalPoolFromAvatarUrl,
   type AvatarOption,
 } from "../lib/avatars";
 import { VEXIS_BRAND_BASE } from "../lib/assets";
@@ -20,6 +21,12 @@ import {
   isConsoleFocusCandidate,
   toConsoleFocusTargets,
 } from "../lib/consoleFocus";
+
+/** Same public controllers pack as Settings → Controllers. */
+const CONTROLLER_BASE = "./controllers";
+const CONTROLLER_PREVIEW = "./controllers/controller-standard.png";
+/** Hold B this long (ms) to leave live pad test without trapping chrome. */
+const PAD_TEST_EXIT_HOLD_MS = 650;
 
 type DesktopSettings = {
   fullscreenOnLaunch: boolean;
@@ -50,24 +57,6 @@ type Props = {
 
 const STEPS: Step[] = ["avatar", "paths", "pad"];
 
-type PadLit = {
-  up: boolean;
-  down: boolean;
-  left: boolean;
-  right: boolean;
-  a: boolean;
-  b: boolean;
-};
-
-const EMPTY_PAD: PadLit = {
-  up: false,
-  down: false,
-  left: false,
-  right: false,
-  a: false,
-  b: false,
-};
-
 export default function SetupWizard({
   open,
   session,
@@ -84,10 +73,16 @@ export default function SetupWizard({
   const [error, setError] = useState<string | null>(null);
   const [romCount, setRomCount] = useState(0);
   const [poolId, setPoolId] = useState<string | null>(getSavedAvatarId());
-  const [padLit, setPadLit] = useState<PadLit>(EMPTY_PAD);
-  const [padSeen, setPadSeen] = useState<PadLit>(EMPTY_PAD);
+  /** Live ControllerTester mode — pad chrome nav is paused so Finish stays reachable. */
+  const [padTesting, setPadTesting] = useState(false);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const rootRef = useRef<HTMLDivElement | null>(null);
+
+  function goToStep(next: Step) {
+    setNotice(null);
+    setPadTesting(false);
+    setStep(next);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -95,49 +90,83 @@ export default function SetupWizard({
     setNotice(null);
     setError(null);
     setRomCount(0);
-    setPadLit(EMPTY_PAD);
-    setPadSeen(EMPTY_PAD);
+    setPadTesting(false);
+    // Keep pool selection aligned with the avatar already chosen on the website.
+    setPoolId(
+      syncLocalPoolFromAvatarUrl(session.profile?.avatar_url) ??
+        getSavedAvatarId(),
+    );
     void window.retroConsole?.settings?.get().then(setSettings);
     void window.retroConsole?.emulator?.detect().then(setDetected);
-  }, [open]);
+  }, [open, session.profile?.avatar_url]);
 
-  // Live A/B/D-pad readout for the optional controller test step.
+  // First detected RetroArch becomes the default when nothing is set yet.
   useEffect(() => {
-    if (!open || step !== "pad") return;
+    if (!open || step !== "paths" || busy) return;
+    if (!settings || settings.emulatorPath?.trim()) return;
+    const first = detected.find((d) => d.exists)?.path;
+    if (!first) return;
+    let cancelled = false;
+    setBusy(true);
+    setError(null);
+    void (async () => {
+      try {
+        const next = await window.retroConsole?.settings?.set({
+          emulatorPath: first,
+          emulatorArgs: '"{rom}"',
+        });
+        if (cancelled || !next) return;
+        setSettings(next);
+        setNotice(`Using ${first}`);
+        try {
+          onMedalUnlock?.("sys_emulator_path");
+        } catch {
+          // optional
+        }
+      } finally {
+        if (!cancelled) setBusy(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, step, busy, settings, detected, onMedalUnlock]);
+
+  // Exit live pad test: Guide, View+B, or hold B — never trap Finish / Skip.
+  useEffect(() => {
+    if (!open || step !== "pad" || !padTesting) return;
     let raf = 0;
+    let bHeldSince: number | null = null;
     const tick = () => {
       const pads = navigator.getGamepads?.() ?? [];
-      let next = EMPTY_PAD;
+      let guide = false;
+      let b = false;
+      let view = false;
       for (const pad of pads) {
         if (!pad) continue;
-        const buttons = pad.buttons;
-        const axes = pad.axes;
-        const stickX = axes[0] ?? 0;
-        const stickY = axes[1] ?? 0;
-        next = {
-          up: Boolean(buttons[12]?.pressed) || stickY < -0.55,
-          down: Boolean(buttons[13]?.pressed) || stickY > 0.55,
-          left: Boolean(buttons[14]?.pressed) || stickX < -0.55,
-          right: Boolean(buttons[15]?.pressed) || stickX > 0.55,
-          a: Boolean(buttons[0]?.pressed),
-          b: Boolean(buttons[1]?.pressed),
-        };
+        guide = Boolean(pad.buttons[16]?.pressed);
+        b = Boolean(pad.buttons[1]?.pressed);
+        view = Boolean(pad.buttons[8]?.pressed);
         break;
       }
-      setPadLit(next);
-      setPadSeen((prev) => ({
-        up: prev.up || next.up,
-        down: prev.down || next.down,
-        left: prev.left || next.left,
-        right: prev.right || next.right,
-        a: prev.a || next.a,
-        b: prev.b || next.b,
-      }));
+      if (guide || (view && b)) {
+        setPadTesting(false);
+        return;
+      }
+      if (b) {
+        if (bHeldSince == null) bHeldSince = performance.now();
+        else if (performance.now() - bHeldSince >= PAD_TEST_EXIT_HOLD_MS) {
+          setPadTesting(false);
+          return;
+        }
+      } else {
+        bHeldSince = null;
+      }
       raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [open, step]);
+  }, [open, step, padTesting]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -146,28 +175,44 @@ export default function SetupWizard({
     }
     const root = rootRef.current;
     if (!root) return;
+    // During live test, ignore tester chrome focus ids — only Done / Finish / Skip.
     const nodes = Array.from(
       root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-    ).filter(isConsoleFocusCandidate);
+    ).filter((el) => {
+      if (!isConsoleFocusCandidate(el)) return false;
+      if (!padTesting) return true;
+      const id = el.getAttribute("data-console-focus") || "";
+      return (
+        id === "setup-pad-done" ||
+        id === "setup-pad-skip" ||
+        id === "setup-pad-finish" ||
+        id === "setup-pad-back"
+      );
+    });
     setFocusTargets(
       toConsoleFocusTargets(
         nodes,
         (el, i) => el.getAttribute("data-console-focus") || `setup-${i}`,
       ),
     );
-  }, [open, step, settings, detected, busy, poolId, romCount]);
+  }, [open, step, settings, detected, busy, poolId, romCount, padTesting]);
 
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
-    enabled: open,
+    // Pause spatial nav while live-testing so A/B/D-pad light the tester, not chrome.
+    // Hold B / Guide / Done testing re-enables Finish & Skip.
+    enabled: open && !(step === "pad" && padTesting),
     // Spatial snap across wizard steps (lists + avatar grid).
     mode: "spatial",
+    focusResetKey: open ? `${step}-${padTesting ? "test" : "chrome"}` : null,
+    initialFocusId:
+      step === "pad" && !padTesting ? "setup-pad-test" : null,
     onConfirm: () => {
       /* button click */
     },
     onBack: () => {
-      if (step === "paths") setStep("avatar");
-      else if (step === "pad") setStep("paths");
+      if (step === "paths") goToStep("avatar");
+      else if (step === "pad") goToStep("paths");
     },
   });
 
@@ -230,8 +275,9 @@ export default function SetupWizard({
     try {
       const result = await window.retroConsole?.library?.pickFolder();
       if (result && !result.cancelled) {
+        // Keep count on the paths step only — never a sticky wizard footer.
         setRomCount(result.added);
-        setNotice(`Added ${result.added} titles from ${result.folder}`);
+        setNotice(null);
         onLibraryChange();
         const next = await window.retroConsole?.settings?.get();
         if (next) setSettings(next);
@@ -244,6 +290,7 @@ export default function SetupWizard({
   async function selectAvatar(avatar: AvatarOption) {
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       saveAvatarId(avatar.id);
       setPoolId(avatar.id);
@@ -253,15 +300,14 @@ export default function SetupWizard({
           avatar_url: canonicalPoolAvatarSrc(avatar.id),
         });
         onSessionChange({ user: session.user, profile: next });
-        setNotice(`Avatar saved: ${avatar.name}`);
-      } else {
-        setNotice(`Avatar saved locally: ${avatar.name}`);
       }
       try {
         onMedalUnlock?.("sys_set_avatar");
       } catch {
         // optional
       }
+      // Selection is the confirm — advance without a separate Next press.
+      goToStep("paths");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save avatar.");
     } finally {
@@ -324,7 +370,6 @@ export default function SetupWizard({
         </header>
 
         <div className="setup-body">
-          <OnThisDayPill />
           {step === "avatar" && (
             <section className="setup-step">
               <h2>1 · Avatar</h2>
@@ -343,18 +388,9 @@ export default function SetupWizard({
                   className="console-ghost-btn console-focusable"
                   data-console-focus="setup-avatar-skip"
                   disabled={busy}
-                  onClick={() => setStep("paths")}
+                  onClick={() => goToStep("paths")}
                 >
                   Skip
-                </button>
-                <button
-                  type="button"
-                  className="console-cta console-focusable"
-                  data-console-focus="setup-avatar-next"
-                  disabled={busy}
-                  onClick={() => setStep("paths")}
-                >
-                  Next
                 </button>
               </div>
             </section>
@@ -450,7 +486,7 @@ export default function SetupWizard({
                   type="button"
                   className="console-ghost-btn console-focusable"
                   data-console-focus="setup-paths-back"
-                  onClick={() => setStep("avatar")}
+                  onClick={() => goToStep("avatar")}
                 >
                   Back
                 </button>
@@ -458,7 +494,7 @@ export default function SetupWizard({
                   type="button"
                   className="console-ghost-btn console-focusable"
                   data-console-focus="setup-paths-skip"
-                  onClick={() => setStep("pad")}
+                  onClick={() => goToStep("pad")}
                 >
                   Skip for now
                 </button>
@@ -467,7 +503,7 @@ export default function SetupWizard({
                   className="console-cta console-focusable"
                   data-console-focus="setup-paths-next"
                   disabled={!pathsReady}
-                  onClick={() => setStep("pad")}
+                  onClick={() => goToStep("pad")}
                 >
                   Next
                 </button>
@@ -479,30 +515,54 @@ export default function SetupWizard({
             <section className="setup-step">
               <h2>3 · Controller test (optional)</h2>
               <p className="mb-4 text-sm text-console-muted">
-                Press A, B, and the D-pad (or left stick) so we know the pad is
-                awake. Skip anytime — you can finish without a controller.
+                Focus the pad and press {hints.confirm} for a live input test.
+                Hold {hints.back} or Guide to leave the tester. Skip anytime —
+                you can finish without a controller.
               </p>
 
-              <div className="setup-pad-grid" aria-live="polite">
-                <PadKey label="↑" lit={padLit.up} seen={padSeen.up} />
-                <PadKey label="↓" lit={padLit.down} seen={padSeen.down} />
-                <PadKey label="←" lit={padLit.left} seen={padSeen.left} />
-                <PadKey label="→" lit={padLit.right} seen={padSeen.right} />
-                <PadKey label={hints.confirm} lit={padLit.a} seen={padSeen.a} />
-                <PadKey label={hints.back} lit={padLit.b} seen={padSeen.b} />
-              </div>
-
-              <p className="mt-3 font-mono text-xs text-console-dim">
-                {Object.values(padSeen).filter(Boolean).length}/6 inputs seen
-                {gamepad.connected ? " · pad connected" : " · no pad yet"}
-              </p>
+              {!padTesting ? (
+                <button
+                  type="button"
+                  className="setup-pad-card console-focusable"
+                  data-console-focus="setup-pad-test"
+                  onClick={() => setPadTesting(true)}
+                >
+                  <img
+                    src={CONTROLLER_PREVIEW}
+                    alt=""
+                    draggable={false}
+                  />
+                  <span className="setup-pad-card-copy">
+                    <span className="setup-pad-card-title">Test controller</span>
+                    <span className="setup-pad-card-hint">
+                      {hints.confirm} select · optional
+                      {gamepad.connected ? " · pad connected" : " · no pad yet"}
+                    </span>
+                  </span>
+                </button>
+              ) : (
+                <div className="setup-pad-live" aria-live="polite">
+                  <ControllerTester compact basePath={CONTROLLER_BASE} />
+                  <p className="mt-2 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
+                    Hold {hints.back} or Guide to exit · or Done testing
+                  </p>
+                  <button
+                    type="button"
+                    className="console-ghost-btn console-focusable mt-3"
+                    data-console-focus="setup-pad-done"
+                    onClick={() => setPadTesting(false)}
+                  >
+                    Done testing
+                  </button>
+                </div>
+              )}
 
               <div className="setup-nav mt-6">
                 <button
                   type="button"
                   className="console-ghost-btn console-focusable"
                   data-console-focus="setup-pad-back"
-                  onClick={() => setStep("paths")}
+                  onClick={() => goToStep("paths")}
                 >
                   Back
                 </button>
@@ -528,11 +588,11 @@ export default function SetupWizard({
             </section>
           )}
 
-          {notice && (
+          {notice && step !== "pad" ? (
             <p className="mt-4 text-sm text-console-brand-bright" role="status">
               {notice}
             </p>
-          )}
+          ) : null}
           {error && (
             <p className="mt-2 text-sm text-red-400" role="alert">
               {error}
@@ -544,26 +604,13 @@ export default function SetupWizard({
               {hints.confirm} select · {hints.back} back · D-pad move
             </p>
           )}
+          {step === "pad" && !padTesting ? (
+            <p className="mt-4 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
+              {hints.confirm} test pad · {hints.back} back · or finish
+            </p>
+          ) : null}
         </div>
       </div>
     </div>
-  );
-}
-
-function PadKey({
-  label,
-  lit,
-  seen,
-}: {
-  label: string;
-  lit: boolean;
-  seen: boolean;
-}) {
-  return (
-    <span
-      className={`setup-pad-key ${lit ? "is-lit" : ""} ${seen ? "is-seen" : ""}`}
-    >
-      {label}
-    </span>
   );
 }

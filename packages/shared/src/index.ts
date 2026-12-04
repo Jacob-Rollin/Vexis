@@ -280,6 +280,8 @@ export {
   normalizeAvatarFrame,
   avatarFrameUnlocked,
   avatarFrameUnlockLabel,
+  avatarFrameUnlockShortLabel,
+  resolvePersistedAvatarFrame,
 } from "./profile/avatarFrames";
 export type { AvatarFrameId, AvatarFrameDef } from "./profile/avatarFrames";
 

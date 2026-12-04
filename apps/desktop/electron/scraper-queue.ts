@@ -2,11 +2,15 @@ import { BrowserWindow } from "electron";
 import {
   enrichGameMedia,
   loadLibrary,
+  normalizeLibraryGameRef,
+  resolveLibraryGame,
+  type LibraryGameRef,
   type LocalGame,
 } from "./library";
 
 type QueueItem = {
   gameId: string;
+  ref: LibraryGameRef;
   attempts: number;
 };
 
@@ -37,6 +41,30 @@ function schedule(delayMs: number): void {
   }, delayMs);
 }
 
+function stillNeedsScrape(g: LocalGame): boolean {
+  const publicCover =
+    typeof g.coverRemoteUrl === "string" &&
+    /^https?:\/\//i.test(g.coverRemoteUrl.trim());
+  const publicBanner =
+    typeof g.bannerRemoteUrl === "string" &&
+    /^https?:\/\//i.test(g.bannerRemoteUrl.trim());
+  const needsCover = g.customCoverOverride
+    ? false
+    : !g.coverArtUrl || !publicCover;
+  const shotCount = Array.isArray(g.screenshotUrls)
+    ? g.screenshotUrls.filter((u) => typeof u === "string" && u.trim()).length
+    : 0;
+  return (
+    needsCover ||
+    !g.bannerArtUrl ||
+    !publicBanner ||
+    g.raGameId == null ||
+    !g.contentMd5 ||
+    (!g.developer && !g.publisher && !g.description) ||
+    shotCount < 1
+  );
+}
+
 async function pump(): Promise<void> {
   if (inflight) return;
   const next = queue.shift();
@@ -44,8 +72,8 @@ async function pump(): Promise<void> {
   inflight = true;
   pending.delete(next.gameId);
   try {
-    const before = loadLibrary().find((g) => g.id === next.gameId) ?? null;
-    const updated = await enrichGameMedia(next.gameId);
+    const before = resolveLibraryGame(next.ref);
+    const updated = await enrichGameMedia(next.ref);
     if (updated) {
       const changed =
         !before ||
@@ -65,14 +93,20 @@ async function pump(): Promise<void> {
         (before.screenshotUrls?.join("|") || "") !==
           (updated.screenshotUrls?.join("|") || "");
       if (changed) broadcastLibraryUpdate(updated);
+      // enrichGameMedia returns the row even on soft-fail (empty patch) — that
+      // used to count as success with no retry, leaving covers/RA stuck.
+      if (stillNeedsScrape(updated) && next.attempts + 1 < MAX_ATTEMPTS) {
+        const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;
+        enqueue(next.ref, next.attempts + 1, delay);
+      }
     } else if (next.attempts + 1 < MAX_ATTEMPTS) {
       const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;
-      enqueue(next.gameId, next.attempts + 1, delay);
+      enqueue(next.ref, next.attempts + 1, delay);
     }
   } catch {
     if (next.attempts + 1 < MAX_ATTEMPTS) {
       const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;
-      enqueue(next.gameId, next.attempts + 1, delay);
+      enqueue(next.ref, next.attempts + 1, delay);
     }
   } finally {
     inflight = false;
@@ -85,18 +119,27 @@ async function pump(): Promise<void> {
  * No modals — renderer listens for `library:game-updated`.
  */
 export function enqueueGameScrape(
-  gameId: string,
+  gameRef: string | LibraryGameRef,
   attempts = 0,
   delayMs = BASE_DELAY_MS,
 ): void {
-  enqueue(gameId, attempts, delayMs);
+  enqueue(gameRef, attempts, delayMs);
 }
 
-function enqueue(gameId: string, attempts: number, delayMs: number): void {
-  if (!gameId) return;
-  if (pending.has(gameId) && attempts === 0) return;
-  if (attempts === 0) pending.add(gameId);
-  queue.push({ gameId, attempts });
+function enqueue(
+  gameRef: string | LibraryGameRef,
+  attempts: number,
+  delayMs: number,
+): void {
+  const ref = normalizeLibraryGameRef(gameRef);
+  const key =
+    (ref.id || "").trim() ||
+    (ref.filePath || "").trim() ||
+    (ref.contentSha1 || "").trim();
+  if (!key) return;
+  if (pending.has(key) && attempts === 0) return;
+  if (attempts === 0) pending.add(key);
+  queue.push({ gameId: key, ref, attempts });
   schedule(delayMs);
 }
 
@@ -127,11 +170,19 @@ export function enqueueMissingScrapes(limit = 64): void {
       (!g.developer && !g.publisher && !g.description) ||
       shotCount < 1;
     if (!needs) continue;
-    enqueueGameScrape(g.id);
+    enqueueGameScrape({
+      id: g.id,
+      filePath: g.filePath,
+      contentSha1: g.contentSha1,
+      contentCrc32: g.contentCrc32,
+      contentMd5: g.contentMd5,
+      consoleSystem: g.consoleSystem,
+      title: g.title,
+    });
     n += 1;
   }
 }
 
-export function enqueueMany(gameIds: string[]): void {
-  for (const id of gameIds) enqueueGameScrape(id);
+export function enqueueMany(gameRefs: Array<string | LibraryGameRef>): void {
+  for (const ref of gameRefs) enqueueGameScrape(ref);
 }

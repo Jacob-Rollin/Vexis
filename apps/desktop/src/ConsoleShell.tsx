@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useMutation } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import {
   collectRaHardcoreUnlocks,
   createGameSession,
@@ -15,7 +15,6 @@ import {
   generateNetplayPassword,
   getUiSfxMuted,
   isNetplayAllowlistedSystem,
-  listFriends,
   markAwardedThisSession,
   medalById,
   persistLocalUnlockedMedal,
@@ -23,7 +22,6 @@ import {
   raAwardKeyForAchievement,
   readLocalAmbientPadPack,
   readLocalUiSfxPack,
-  respondToFriendRequest,
   sanitizeNetplayNick,
   searchGamesLibrary,
   sendSessionInvite,
@@ -211,9 +209,11 @@ export default function ConsoleShell({
   onSessionChange,
   onSwitchProfile,
 }: Props) {
+  const convex = useConvex();
   const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
   const importRaBatchRef = useRef(importRaBatch);
   importRaBatchRef.current = importRaBatch;
+  const respondFriendship = useMutation(api.friendships.respond);
   const [nav, setNav] = useState<NavId>("home");
   const [games, setGames] = useState<LocalGame[]>([]);
   const [selected, setSelected] = useState<LocalGame | null>(null);
@@ -540,7 +540,25 @@ export default function ConsoleShell({
         });
         setSelected((cur) => {
           if (!cur) return cur;
-          return next.find((g) => g.id === cur.id) ?? cur;
+          const byId = next.find((g) => g.id === cur.id);
+          if (byId) return byId;
+          // Rematch / rescan may rotate path-hash ids — recover by filePath
+          // instead of keeping a stale id that breaks Play + scrape.
+          const want = (cur.filePath || "")
+            .replace(/\\/g, "/")
+            .replace(/\/+$/, "")
+            .toLowerCase();
+          if (want) {
+            const byPath = next.find(
+              (g) =>
+                (g.filePath || "")
+                  .replace(/\\/g, "/")
+                  .replace(/\/+$/, "")
+                  .toLowerCase() === want,
+            );
+            if (byPath) return byPath;
+          }
+          return null;
         });
       },
     );
@@ -588,7 +606,15 @@ export default function ConsoleShell({
           shotCount < 1;
         if (needsScrape) {
           try {
-            await window.retroConsole?.library?.queueScrape?.(game.id);
+            await window.retroConsole?.library?.queueScrape?.({
+              id: game.id,
+              filePath: game.filePath,
+              contentSha1: game.contentSha1,
+              contentCrc32: game.contentCrc32,
+              contentMd5: game.contentMd5,
+              consoleSystem: game.consoleSystem,
+              title: game.title,
+            });
           } catch {
             // ignore
           }
@@ -1053,13 +1079,14 @@ export default function ConsoleShell({
 
   const onRespondFriendRequest = useCallback(
     async (friendshipId: string, status: "accepted" | "blocked") => {
-      const clients = getAppwrite();
-      if (!clients) throw new Error("Appwrite is not configured.");
-      await respondToFriendRequest(clients, friendshipId, status);
+      await respondFriendship({
+        friendshipId: friendshipId as never,
+        status,
+      });
       await notifications.refresh();
       if (status === "accepted") {
         try {
-          const rows = await listFriends(clients, session.user.$id);
+          const rows = await convex.query(api.friendships.listMine, {});
           const accepted = rows.filter(
             (r) => r.friendship.status === "accepted",
           ).length;
@@ -1075,7 +1102,7 @@ export default function ConsoleShell({
         status === "accepted" ? "Friend request accepted" : "Request denied",
       );
     },
-    [notifications.refresh, session.user.$id],
+    [convex, notifications.refresh, respondFriendship],
   );
 
   const openGuideMenu = useCallback(() => {
@@ -1507,6 +1534,8 @@ export default function ConsoleShell({
 
   /** Rescan watched library folders — no Explorer / file picker. */
   const refreshGames = useCallback(async () => {
+    // Keep current tiles visible; only disable Refresh while scan runs.
+    setHint("Refreshing library…");
     setBusy(true);
     try {
       const result = await window.retroConsole?.library?.rescan?.();
@@ -2415,7 +2444,15 @@ export default function ConsoleShell({
     const netplayPassword = wantHost ? generateNetplayPassword() : null;
     try {
       const result = await window.retroConsole?.library?.launch(
-        game.id,
+        {
+          id: game.id,
+          filePath: game.filePath,
+          contentSha1: game.contentSha1,
+          contentCrc32: game.contentCrc32,
+          contentMd5: game.contentMd5,
+          consoleSystem: game.consoleSystem,
+          title: game.title,
+        },
         wantHost
           ? {
               role: "host",
@@ -3296,6 +3333,7 @@ export default function ConsoleShell({
           onSessionChange={(s) => onSessionChange(s)}
           onComplete={() => {
             setWizardOpen(false);
+            // settings:set(setupComplete) auto-scans libraryFolders + broadcasts.
             void refreshLibrary();
             setHint("Setup complete — pick a game and Play");
           }}

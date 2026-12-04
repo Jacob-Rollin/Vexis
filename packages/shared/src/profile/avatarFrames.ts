@@ -92,3 +92,27 @@ export function avatarFrameUnlockLabel(frame: AvatarFrameDef): string {
   if (frame.unlockSyncLevel <= 1) return "Always unlocked";
   return `Unlocks at Sync Level ${frame.unlockSyncLevel}`;
 }
+
+/** Compact pad/card meta for locked frames (Sync N · Apex). */
+export function avatarFrameUnlockShortLabel(frame: AvatarFrameDef): string {
+  if (frame.unlockViaApexMedal) {
+    return `Sync ${frame.unlockSyncLevel} · Apex`;
+  }
+  if (frame.unlockSyncLevel <= 1) return "Unlocked";
+  return `Sync ${frame.unlockSyncLevel}`;
+}
+
+/**
+ * Persistable frame value for remote writes.
+ * Unknown / locked ids collapse to null (Default).
+ */
+export function resolvePersistedAvatarFrame(
+  value: string | null | undefined,
+  syncLevel: number,
+  opts?: { hasApexMedal?: boolean },
+): string | null {
+  const id = normalizeAvatarFrame(value);
+  if (id === "default") return null;
+  if (!avatarFrameUnlocked(id, syncLevel, opts)) return null;
+  return id;
+}

@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   padHintLabels,
   useGamepadNavigation,
@@ -322,6 +323,9 @@ function badgeLabel(
  * Y space · X backspace (hold accelerates) · LT shift · L3 caps · RT symbols ·
  * Start enter. abc ↔ 123 ↔ #+= pages. Physical keyboard also types into the
  * target field without stealing OSK pad spatial nav.
+ *
+ * Portaled to document.body at a top-band z-index so Edit Profile / Guide /
+ * Friend Options / Quick Chat never cover the keys.
  */
 export default function OnScreenKeyboard({
   target,
@@ -710,7 +714,9 @@ export default function OnScreenKeyboard({
   const before = draft.slice(0, caret);
   const after = draft.slice(caret);
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       className="osk-overlay osk-overlay-bpm"
       role="dialog"
@@ -751,19 +757,24 @@ export default function OnScreenKeyboard({
           </div>
         </header>
 
-        <div className="osk-preview" aria-live="polite">
-          {draft.length === 0 && caret === 0 ? (
-            <>
-              <span className="osk-caret" aria-hidden="true" />
-              <span className="osk-preview-empty">…</span>
-            </>
-          ) : (
-            <>
-              <span>{before}</span>
-              <span className="osk-caret" aria-hidden="true" />
-              <span>{after}</span>
-            </>
-          )}
+        <div className="osk-preview-bar">
+          <div className="osk-preview" aria-live="polite">
+            {draft.length === 0 && caret === 0 ? (
+              <>
+                <span className="osk-caret" aria-hidden="true" />
+                <span className="osk-preview-empty">…</span>
+              </>
+            ) : (
+              <>
+                <span>{before}</span>
+                <span className="osk-caret" aria-hidden="true" />
+                <span>{after}</span>
+              </>
+            )}
+          </div>
+          <span className="osk-cursor-badge" aria-hidden="true">
+            [{hints.shoulders}] Move Cursor
+          </span>
         </div>
 
         <div className="osk-rows">
@@ -834,12 +845,29 @@ export default function OnScreenKeyboard({
           ))}
         </div>
 
-        <p className="osk-foot">
-          {hints.confirm} type · hold {hints.faceWest} ⌫ · {hints.triggerRight}{" "}
-          abc/123/#+= · physical keyboard OK
-        </p>
+        <div className="osk-foot" role="note">
+          <span>
+            <kbd>[{hints.confirm}]</kbd> Type
+          </span>
+          <span>
+            <kbd>[{hints.faceNorth}]</kbd> Space
+          </span>
+          <span>
+            <kbd>[{hints.faceWest}]</kbd> Backspace
+          </span>
+          <span>
+            <kbd>[{hints.shoulders}]</kbd> Cursor
+          </span>
+          <span>
+            <kbd>[{hints.start}]</kbd> Done
+          </span>
+          <span>
+            <kbd>[{hints.back}]</kbd> Close
+          </span>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

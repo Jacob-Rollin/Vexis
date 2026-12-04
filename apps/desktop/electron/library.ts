@@ -31,10 +31,22 @@ import {
   pruneMissingGames,
   type ScannedRom,
 } from "./library-merge";
+import {
+  normalizeLibraryGameRef,
+  resolveLibraryGameFrom,
+  type LibraryGameRef,
+} from "./library-resolve";
 import { resolveGameMetadata } from "./metadata";
 import { lookupRaGameIdByMd5 } from "./ra-lookup";
 import { loadSettings, saveSettings } from "./settings";
 import { applyStoreCatalogCoversToLibrary } from "./store-catalog-load";
+
+export type { LibraryGameRef } from "./library-resolve";
+export {
+  normalizeLibraryGameRef,
+  normLibraryPath,
+  resolveLibraryGameFrom,
+} from "./library-resolve";
 
 /** Common homebrew / dump extensions — user-supplied files only. */
 export const ROM_EXTENSIONS = new Set([
@@ -219,6 +231,27 @@ function gameIdForPath(filePath: string): string {
   return crypto.createHash("sha1").update(filePath).digest("hex").slice(0, 16);
 }
 
+/**
+ * Resolve a library row for Play / scrape when UI ids diverge from disk
+ * (rematch kept old id, stale selected, accidental whole-game IPC arg).
+ * Order: id → filePath → path-hash(id) → content hash.
+ */
+export function resolveLibraryGame(
+  input: string | LibraryGameRef | null | undefined,
+): LocalGame | null {
+  const ref = normalizeLibraryGameRef(input);
+  let pathHashId: string | null = null;
+  const fp = (ref.filePath || "").trim();
+  if (fp) {
+    try {
+      pathHashId = gameIdForPath(path.resolve(fp));
+    } catch {
+      pathHashId = null;
+    }
+  }
+  return resolveLibraryGameFrom(loadLibrary(), ref, { pathHashId });
+}
+
 /** Display title only — `filePath` stays the original dump name for launch. */
 function titleFromFilename(filePath: string): string {
   return cleanRomTitle(filePath) || path.basename(filePath);
@@ -359,6 +392,19 @@ export function loadLibrary(): LocalGame[] {
     let dirty = false;
     const games = parsed.games.map((g) => {
       let game = migrateConsoleSystem(normalizeGame(g as LocalGame));
+      // Blank/missing ids break Play + scrape while tiles still render from
+      // title/extension — heal from the absolute ROM path.
+      if (
+        (!game.id || typeof game.id !== "string" || !game.id.trim()) &&
+        game.filePath
+      ) {
+        try {
+          dirty = true;
+          game = { ...game, id: gameIdForPath(path.resolve(game.filePath)) };
+        } catch {
+          /* keep row; resolveLibraryGame may still match by path/hash */
+        }
+      }
       // Re-clean dump-style titles on list so older library rows pick up the
       // shared parser without rewriting user renames or DAT titles.
       if (looksLikeDumpTitle(game.title) && !game.metadataSource) {
@@ -384,14 +430,30 @@ export function loadLibrary(): LocalGame[] {
     if (dirty) saveLibrary(healed);
     return healed;
   } catch {
+    // Corrupt / mid-write JSON must not wipe the in-memory shelf — callers
+    // treat [] as empty library (Play → "not found"). Prefer last good file.
     return [];
   }
 }
 
+/** Atomic replace so concurrent scrape/list never observes a truncated JSON. */
 function saveLibrary(games: LocalGame[]): LocalGame[] {
   const payload: LibraryFile = { version: 1, games };
-  fs.mkdirSync(path.dirname(libraryPath()), { recursive: true });
-  fs.writeFileSync(libraryPath(), JSON.stringify(payload, null, 2), "utf8");
+  const dest = libraryPath();
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const tmp = `${dest}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
+  try {
+    fs.renameSync(tmp, dest);
+  } catch {
+    // Windows cannot rename-over an existing file — copy then unlink tmp.
+    fs.copyFileSync(tmp, dest);
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      /* ignore */
+    }
+  }
   return games;
 }
 
@@ -431,6 +493,12 @@ function pathExists(filePath: string): boolean {
   }
 }
 
+/**
+ * Build a scan row without reading ROM bytes.
+ * Full-file CRC/MD5/SHA1 used to run on every Refresh and blocked first-run for
+ * minutes on multi-GB dumps. Existing rows keep hashes via merge; new rows get
+ * hashes from enrichGameMedia / the scrape queue (already gated on !contentMd5).
+ */
 function scannedRomFromPath(filePath: string): ScannedRom | null {
   const abs = path.resolve(filePath);
   const ext = path.extname(abs).toLowerCase();
@@ -443,7 +511,6 @@ function scannedRomFromPath(filePath: string): ScannedRom | null {
   }
   const id = gameIdForPath(abs);
   const title = titleFromFilename(abs);
-  const hashes = hashFields(abs);
   const coverArtUrl = applySidecarCover(id, abs);
   return {
     id,
@@ -452,15 +519,24 @@ function scannedRomFromPath(filePath: string): ScannedRom | null {
     extension: ext,
     consoleSystem: EXT_SYSTEM[ext] ?? "Unknown",
     fileSize,
-    contentCrc32: hashes.contentCrc32,
-    contentSha1: hashes.contentSha1,
-    contentMd5: hashes.contentMd5,
+    contentCrc32: null,
+    contentSha1: null,
+    contentMd5: null,
     coverArtUrl,
   };
 }
 
 function finalizeMergedGames(games: LocalGame[]): LocalGame[] {
-  return games.map((g) => applyResolvedMetadata(g));
+  return games.map((g) => {
+    // Skip sidecar/DAT pass when the row already has resolved metadata.
+    if (
+      g.metadataSource &&
+      (g.developer || g.publisher || g.genre || g.year || g.description)
+    ) {
+      return g;
+    }
+    return applyResolvedMetadata(g);
+  });
 }
 
 export type MultiScanResult = {
@@ -659,8 +735,10 @@ export function setCoverFromFile(
  * Best-effort cover fill: sidecar (already applied on scan), then Libretro
  * Named_Boxarts (GitHub raw) by title + region variants. Caches locally.
  */
-export async function enrichCoverArt(gameId: string): Promise<LocalGame | null> {
-  return enrichGameMedia(gameId, { coverOnly: true });
+export async function enrichCoverArt(
+  gameRef: string | LibraryGameRef,
+): Promise<LocalGame | null> {
+  return enrichGameMedia(gameRef, { coverOnly: true });
 }
 
 /**
@@ -669,12 +747,12 @@ export async function enrichCoverArt(gameId: string): Promise<LocalGame | null> 
  * Respects `customCoverOverride` — never replaces a Change Cover image.
  */
 export async function enrichGameMedia(
-  gameId: string,
+  gameRef: string | LibraryGameRef,
   opts?: { coverOnly?: boolean },
 ): Promise<LocalGame | null> {
-  const games = loadLibrary();
-  let game = games.find((g) => g.id === gameId) ?? null;
+  let game = resolveLibraryGame(gameRef);
   if (!game) return null;
+  const gameId = game.id;
 
   if (!game.contentCrc32 || !game.contentSha1 || !game.contentMd5) {
     const hashes = hashFields(game.filePath);
@@ -896,9 +974,10 @@ export async function enrichGameMedia(
  * index (OpenVGDB / libretro DAT–shaped JSON under userData). Stub is empty
  * offline — UI still shows slots when fields appear.
  */
-export function enrichMetadata(gameId: string): LocalGame | null {
-  const games = loadLibrary();
-  const game = games.find((g) => g.id === gameId) ?? null;
+export function enrichMetadata(
+  gameRef: string | LibraryGameRef,
+): LocalGame | null {
+  const game = resolveLibraryGame(gameRef);
   if (!game) return null;
 
   let current = game;

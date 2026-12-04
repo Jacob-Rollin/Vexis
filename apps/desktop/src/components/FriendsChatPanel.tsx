@@ -1,38 +1,27 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useMutation, useQuery } from "convex/react";
 import {
   AVATAR_SILHOUETTE_SRC,
-  cancelFriendRequest,
   formatSocialError,
-  appendDirectMessageCache,
-  listDirectMessages,
-  listFriends,
-  friendsCacheFresh,
-  isRealtimePollFallback,
-  messageFromRealtimePayload,
-  patchFriendsCacheFromProfileDoc,
-  removeFriendship,
   MedalBadge,
   medalById,
   resolvePresence,
-  respondToFriendRequest,
-  sendDirectMessage,
   trackBountyFriendInvite,
   trackBountySquadChat,
-  sendFriendRequest,
-  subscribeMessages,
-  subscribeProfiles,
   type AuthSession,
   type FriendRow,
   type Message,
 } from "@retro-gaming/shared";
-import { getAppwrite } from "../lib/appwrite";
+import { api } from "../../../../convex/_generated/api";
+import { useConvexFriends } from "../hooks/useConvexFriends";
 import { displayAvatarSrc, friendAvatarSrc } from "../lib/avatars";
 import {
   formatAbsolute,
@@ -217,7 +206,6 @@ export default function FriendsChatPanel({
   onRespondFriendRequestRef.current = onRespondFriendRequest;
   onLeaveOffChangeRef.current = onLeaveOffChange;
 
-  const [rows, setRows] = useState<FriendRow[]>([]);
   const [username, setUsername] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -228,7 +216,6 @@ export default function FriendsChatPanel({
     label: string;
     friendshipId: string;
   } | null>(() => leaveOff?.peer ?? null);
-  const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [quickChatOpen, setQuickChatOpen] = useState(false);
@@ -254,24 +241,38 @@ export default function FriendsChatPanel({
 
   const userId = session.user.$id;
 
-  async function refresh(opts?: { force?: boolean }) {
-    const clients = getAppwrite();
-    if (!clients) {
-      setError("Appwrite is not configured.");
-      return;
-    }
-    setError(null);
-    try {
-      const list = await listFriends(clients, userId, opts);
-      setRows(list);
-      const accepted = list.filter((r) => r.friendship.status === "accepted");
-      onFriendsCountRef.current?.(accepted.length);
-    } catch (err) {
-      setError(formatErr(err));
-      setRows([]);
-      onFriendsCountRef.current?.(0);
-    }
-  }
+  // Convex friends graph + presence (reactive; no Appwrite).
+  const friendsApi = useConvexFriends({ enabled: open });
+  const rows = friendsApi.friends;
+  const sendDm = useMutation(api.messages.send);
+  const markRead = useMutation(api.messages.markThreadRead);
+  const threadMessages = useQuery(
+    api.messages.listWithPeer,
+    open && selectedPeer
+      ? { peerUserId: selectedPeer.id as never, limit: 50 }
+      : "skip",
+  );
+
+  const messages: Message[] = useMemo(() => {
+    if (!selectedPeer || !threadMessages) return [];
+    return threadMessages.map(
+      (m: {
+        id: string;
+        sender_id: string;
+        receiver_id: string;
+        body: string;
+        created_at: string;
+      }) => ({
+        id: String(m.id),
+        sender_id: String(m.sender_id),
+        receiver_id: String(m.receiver_id),
+        session_id: null,
+        session_invite_id: null,
+        body: m.body,
+        created_at: m.created_at,
+      }),
+    );
+  }, [threadMessages, selectedPeer]);
 
   useEffect(() => {
     if (!open) {
@@ -286,31 +287,23 @@ export default function FriendsChatPanel({
       openedRef.current = true;
       if (tab === "notifications") onNotificationsOpenedRef.current?.();
     }
-    // Tab switch must not re-list friendships when TTL still warm.
-    if (firstOpen || !friendsCacheFresh(userId)) void refresh();
     setQuickSlots(loadQuickChatSlots(userId));
-    const clients = getAppwrite();
-    if (!clients) return;
-    // Instant In Game / Online presence — patch peers; do not re-list graph.
-    const unsubProfiles = subscribeProfiles(clients, (event) => {
-      if (isRealtimePollFallback(event)) {
-        if (!friendsCacheFresh(userId)) void refresh();
-        return;
-      }
-      const patched = patchFriendsCacheFromProfileDoc(event.payload);
-      if (patched) {
-        setRows(patched);
-        onFriendsCountRef.current?.(
-          patched.filter((r) => r.friendship.status === "accepted").length,
-        );
-        return;
-      }
-      if (!friendsCacheFresh(userId)) void refresh();
-    });
-    return () => {
-      unsubProfiles();
-    };
-  }, [open, tab, userId]); // eslint-disable-line react-hooks/exhaustive-deps
+    setError(null);
+  }, [open, tab, userId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const accepted = rows.filter((r) => r.friendship.status === "accepted");
+    onFriendsCountRef.current?.(accepted.length);
+  }, [open, rows]);
+
+  // Clear unread while a DM thread is open.
+  useEffect(() => {
+    if (!open || !selectedPeer) return;
+    void markRead({ peerUserId: selectedPeer.id as never }).catch(
+      () => undefined,
+    );
+  }, [open, selectedPeer, markRead]);
 
   useEffect(() => {
     if (!open) return;
@@ -502,70 +495,6 @@ export default function FriendsChatPanel({
     stickChatToBottomRef.current = true;
   }, [selectedPeer?.id]);
 
-  // Load DM thread for selected peer.
-  useEffect(() => {
-    if (!selectedPeer) {
-      setMessages([]);
-      return;
-    }
-    let cancelled = false;
-    let lastFullLoadAt = 0;
-    async function load(showBusy: boolean) {
-      const clients = getAppwrite();
-      if (!clients || !selectedPeer) return;
-      if (showBusy) {
-        setError(null);
-        stickChatToBottomRef.current = true;
-      }
-      try {
-        const list = await listDirectMessages(
-          clients,
-          userId,
-          selectedPeer.id,
-        );
-        lastFullLoadAt = Date.now();
-        if (!cancelled) setMessages(list);
-      } catch (err) {
-        if (!cancelled && showBusy) {
-          setError(formatErr(err));
-          setMessages([]);
-        }
-      }
-    }
-    void load(true);
-    const clients = getAppwrite();
-    const unsub = clients
-      ? subscribeMessages(clients, (event) => {
-          // Poll fallback: skip while thread TTL/cache is warm.
-          if (isRealtimePollFallback(event)) {
-            if (Date.now() - lastFullLoadAt < 120_000) return;
-            void load(false);
-            return;
-          }
-          const msg = messageFromRealtimePayload(event.payload);
-          if (!msg || !selectedPeer) return;
-          const peer = selectedPeer.id;
-          const involves =
-            (msg.sender_id === userId && msg.receiver_id === peer) ||
-            (msg.sender_id === peer && msg.receiver_id === userId);
-          if (!involves) return;
-          appendDirectMessageCache(userId, peer, msg);
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === msg.id)) return prev;
-            return [...prev, msg].sort((a, b) => {
-              const ta = a.created_at ?? "";
-              const tb = b.created_at ?? "";
-              return ta.localeCompare(tb);
-            });
-          });
-        })
-      : () => undefined;
-    return () => {
-      cancelled = true;
-      unsub();
-    };
-  }, [selectedPeer, userId]);
-
   // Default to latest when pinned (load / send / inbound while near bottom).
   useEffect(() => {
     if (!selectedPeer || !stickChatToBottomRef.current) return;
@@ -720,17 +649,15 @@ export default function FriendsChatPanel({
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
-    const clients = getAppwrite();
-    if (!clients) return;
+    if (!username.trim()) return;
     setActionBusy(true);
     setError(null);
     setNotice(null);
     try {
-      await sendFriendRequest(clients, userId, username);
+      await friendsApi.sendRequest(username.trim());
       trackBountyFriendInvite(userId);
       setUsername("");
       setNotice("Friend request sent.");
-      await refresh({ force: true });
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -753,9 +680,7 @@ export default function FriendsChatPanel({
       if (onRespondFriendRequestRef.current) {
         await onRespondFriendRequestRef.current(friendshipId, status);
       } else {
-        const clients = getAppwrite();
-        if (!clients) return;
-        await respondToFriendRequest(clients, friendshipId, status);
+        await friendsApi.respond(friendshipId, status);
         if (status === "accepted") {
           notifyFriendshipAccepted(
             userId,
@@ -766,7 +691,6 @@ export default function FriendsChatPanel({
         }
         onNotificationsRefreshRef.current?.();
       }
-      await refresh({ force: true });
       setNotice(
         status === "accepted" ? "Friend request accepted." : "Request denied.",
       );
@@ -778,15 +702,12 @@ export default function FriendsChatPanel({
   }
 
   async function onCancel(friendshipId: string) {
-    const clients = getAppwrite();
-    if (!clients) return;
     setActionBusy(true);
     setError(null);
     setNotice(null);
     try {
-      await cancelFriendRequest(clients, friendshipId, userId);
+      await friendsApi.cancel(friendshipId);
       setNotice("Friend request cancelled.");
-      await refresh({ force: true });
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -798,19 +719,14 @@ export default function FriendsChatPanel({
     if (!selectedPeer) return;
     const trimmed = text.trim();
     if (!trimmed) return;
-    const clients = getAppwrite();
-    if (!clients) return;
     setActionBusy(true);
     setError(null);
     try {
-      const msg = await sendDirectMessage(
-        clients,
-        userId,
-        selectedPeer.id,
-        trimmed,
-      );
+      await sendDm({
+        peerUserId: selectedPeer.id as never,
+        body: trimmed,
+      });
       stickChatToBottomRef.current = true;
-      setMessages((prev) => [...prev, msg]);
       setDraft("");
       trackBountySquadChat(userId);
       onMedalUnlock?.("sys_first_dm");
@@ -865,16 +781,13 @@ export default function FriendsChatPanel({
       return;
     }
     if (action === "remove") {
-      const clients = getAppwrite();
-      if (!clients) return;
       setActionBusy(true);
       setError(null);
       try {
-        await removeFriendship(clients, selectedPeer.friendshipId, userId);
+        await friendsApi.remove(selectedPeer.friendshipId);
         setNotice(`Removed ${selectedPeer.label}`);
         setSelectedPeer(null);
         setOptionsOpen(false);
-        await refresh({ force: true });
       } catch (err) {
         setError(formatErr(err));
       } finally {
@@ -1073,7 +986,14 @@ export default function FriendsChatPanel({
                 <button
                   type="button"
                   className="console-ghost-btn friends-invite-refresh console-focusable"
-                  onClick={() => void refresh()}
+                  onClick={() => {
+                    setError(null);
+                    setNotice(
+                      friendsApi.loading
+                        ? "Loading friends…"
+                        : "Friends list is live.",
+                    );
+                  }}
                   disabled={actionBusy}
                   data-console-focus="friends-panel-refresh"
                   tabIndex={0}
@@ -1166,7 +1086,7 @@ export default function FriendsChatPanel({
                   <div className="console-empty friends-chat-empty">
                     <p className="font-display text-lg">No friends yet</p>
                     <p className="mt-2 text-sm text-console-muted">
-                      Add someone by username once they have a Vexis profile.
+                      Add someone by username once they have signed up.
                     </p>
                   </div>
                 </Section>

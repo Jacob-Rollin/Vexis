@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "convex/react";
 import {
-  listFriends,
   listInboxMessages,
   listPendingSessionInvites,
   listProfilesByIds,
@@ -10,6 +10,8 @@ import {
   type FriendRow,
   type Profile,
 } from "@retro-gaming/shared";
+import { api } from "../../../../convex/_generated/api";
+import { useConvexFriends } from "./useConvexFriends";
 import { getAppwrite } from "../lib/appwrite";
 import {
   countUnread,
@@ -103,6 +105,18 @@ export function useNotifications({ session, enabled = true }: Options) {
   const chatToastRef = useRef<ChatToastPayload | null>(null);
   chatToastRef.current = chatToast;
 
+  // Friend requests come from Convex (Appwrite social graph is frozen).
+  const friendsApi = useConvexFriends({ enabled });
+  const friendsRef = useRef(friendsApi.friends);
+  friendsRef.current = friendsApi.friends;
+
+  const convexInbox = useQuery(
+    api.messages.listInbox,
+    enabled ? { limit: 25 } : "skip",
+  );
+  const convexInboxRef = useRef(convexInbox);
+  convexInboxRef.current = convexInbox;
+
   const enqueueChatToasts = useCallback((next: ShellNotification[]) => {
     const known = knownIdsRef.current;
     if (!known) {
@@ -141,35 +155,53 @@ export function useNotifications({ session, enabled = true }: Options) {
     const local = listLocalNotifications(userId);
     const clients = getAppwrite();
     const remote: ShellNotification[] = [];
-    let friends: FriendRow[] = [];
+    const friends = friendsRef.current;
+
+    for (const row of friends) {
+      if (
+        row.friendship.status === "pending" &&
+        row.friendship.addressee_id === userId
+      ) {
+        const name = peerName(row.peer, row.peerUserId);
+        remote.push({
+          id: `friend-${row.friendship.id}`,
+          kind: "friend_request",
+          title: "Friend request",
+          body: `${name} wants to be friends`,
+          createdAt: row.friendship.created_at ?? new Date().toISOString(),
+          friendshipId: row.friendship.id,
+          fromUserId: row.peerUserId,
+          fromName: name,
+          fromAvatarUrl: row.peer?.avatar_url ?? null,
+        });
+      }
+    }
+
+    // Convex DM inbox (preferred) — falls back to Appwrite when unavailable.
+    const convexRows = convexInboxRef.current;
+    if (convexRows) {
+      const senders = senderMapFromFriends(friends);
+      for (const row of convexRows) {
+        const peerId = String(row.peer_user_id);
+        const senderId = String(row.last_sender_id);
+        if (senderId === userId) continue;
+        const sender = senders.get(peerId) ?? senders.get(senderId);
+        const name =
+          sender?.name || peerId.slice(0, 8) || senderId.slice(0, 8);
+        remote.push({
+          id: `chat-${String(row.last_message_id)}`,
+          kind: "chat",
+          title: name,
+          body: row.last_body_preview.slice(0, 120),
+          createdAt: row.last_message_at,
+          fromUserId: senderId,
+          fromName: name,
+          fromAvatarUrl: sender?.avatarUrl ?? null,
+        });
+      }
+    }
 
     if (clients) {
-      try {
-        friends = await listFriends(clients, userId);
-        for (const row of friends) {
-          if (
-            row.friendship.status === "pending" &&
-            row.friendship.addressee_id === userId
-          ) {
-            const name = peerName(row.peer, row.peerUserId);
-            remote.push({
-              id: `friend-${row.friendship.id}`,
-              kind: "friend_request",
-              title: "Friend request",
-              body: `${name} wants to be friends`,
-              createdAt:
-                row.friendship.created_at ?? new Date().toISOString(),
-              friendshipId: row.friendship.id,
-              fromUserId: row.peerUserId,
-              fromName: name,
-              fromAvatarUrl: row.peer?.avatar_url ?? null,
-            });
-          }
-        }
-      } catch {
-        // Social is best-effort offline.
-      }
-
       try {
         const invites = await listPendingSessionInvites(clients, userId, 25);
         for (const invite of invites) {
@@ -187,76 +219,81 @@ export function useNotifications({ session, enabled = true }: Options) {
         // session_invites may be mid-migrate — fall back to inbox messages.
       }
 
-      try {
-        const inbox = await listInboxMessages(clients, userId, 25);
-        const seenInviteIds = new Set(
-          remote
-            .filter((r) => r.kind === "invite" && r.sessionInviteId)
-            .map((r) => r.sessionInviteId),
-        );
-        const senders = senderMapFromFriends(friends);
-        const missingSenderIds = [
-          ...new Set(
-            inbox
-              .filter((m) => !m.session_invite_id && m.sender_id)
-              .map((m) => m.sender_id)
-              .filter((id) => id && !senders.has(id)),
-          ),
-        ];
-        if (missingSenderIds.length > 0) {
-          try {
-            const profiles = await listProfilesByIds(clients, missingSenderIds);
-            // Signup uses Auth user id as profile $id — same key as FriendRow.
-            for (const profile of profiles) {
-              if (!profile.id || senders.has(profile.id)) continue;
-              senders.set(profile.id, {
-                userId: profile.id,
-                name: peerName(profile, profile.id),
-                avatarUrl: profile.avatar_url ?? null,
+      // Legacy Appwrite inbox only when Convex inbox has not loaded yet.
+      if (!convexRows) {
+        try {
+          const inbox = await listInboxMessages(clients, userId, 25);
+          const seenInviteIds = new Set(
+            remote
+              .filter((r) => r.kind === "invite" && r.sessionInviteId)
+              .map((r) => r.sessionInviteId),
+          );
+          const senders = senderMapFromFriends(friends);
+          const missingSenderIds = [
+            ...new Set(
+              inbox
+                .filter((m) => !m.session_invite_id && m.sender_id)
+                .map((m) => m.sender_id)
+                .filter((id) => id && !senders.has(id)),
+            ),
+          ];
+          if (missingSenderIds.length > 0) {
+            try {
+              const profiles = await listProfilesByIds(
+                clients,
+                missingSenderIds,
+              );
+              for (const profile of profiles) {
+                if (!profile.id || senders.has(profile.id)) continue;
+                senders.set(profile.id, {
+                  userId: profile.id,
+                  name: peerName(profile, profile.id),
+                  avatarUrl: profile.avatar_url ?? null,
+                });
+              }
+            } catch {
+              // Avatar/name enrichment is best-effort.
+            }
+          }
+
+          for (const msg of inbox) {
+            if (msg.session_invite_id) {
+              if (seenInviteIds.has(msg.session_invite_id)) continue;
+              const inviteSender = senders.get(msg.sender_id);
+              remote.push({
+                id: `invite-msg-${msg.id}`,
+                kind: "invite",
+                title: "Party invite",
+                body: msg.body.slice(0, 120) || "You're invited to play",
+                createdAt: msg.created_at ?? new Date().toISOString(),
+                sessionInviteId: msg.session_invite_id,
+                sessionId: msg.session_id ?? undefined,
+                fromUserId: msg.sender_id || undefined,
+                fromName:
+                  inviteSender?.name ||
+                  (msg.sender_id ? msg.sender_id.slice(0, 8) : undefined),
+                fromAvatarUrl: inviteSender?.avatarUrl ?? null,
+              });
+            } else {
+              const sender = senders.get(msg.sender_id);
+              const name =
+                sender?.name ||
+                (msg.sender_id ? msg.sender_id.slice(0, 8) : "Someone");
+              remote.push({
+                id: `chat-${msg.id}`,
+                kind: "chat",
+                title: name,
+                body: msg.body.slice(0, 120),
+                createdAt: msg.created_at ?? new Date().toISOString(),
+                fromUserId: msg.sender_id || undefined,
+                fromName: name,
+                fromAvatarUrl: sender?.avatarUrl ?? null,
               });
             }
-          } catch {
-            // Avatar/name enrichment is best-effort.
           }
+        } catch {
+          // Messages collection may be unavailable.
         }
-
-        for (const msg of inbox) {
-          if (msg.session_invite_id) {
-            if (seenInviteIds.has(msg.session_invite_id)) continue;
-            const inviteSender = senders.get(msg.sender_id);
-            remote.push({
-              id: `invite-msg-${msg.id}`,
-              kind: "invite",
-              title: "Party invite",
-              body: msg.body.slice(0, 120) || "You're invited to play",
-              createdAt: msg.created_at ?? new Date().toISOString(),
-              sessionInviteId: msg.session_invite_id,
-              sessionId: msg.session_id ?? undefined,
-              fromUserId: msg.sender_id || undefined,
-              fromName:
-                inviteSender?.name ||
-                (msg.sender_id ? msg.sender_id.slice(0, 8) : undefined),
-              fromAvatarUrl: inviteSender?.avatarUrl ?? null,
-            });
-          } else {
-            const sender = senders.get(msg.sender_id);
-            const name =
-              sender?.name ||
-              (msg.sender_id ? msg.sender_id.slice(0, 8) : "Someone");
-            remote.push({
-              id: `chat-${msg.id}`,
-              kind: "chat",
-              title: name,
-              body: msg.body.slice(0, 120),
-              createdAt: msg.created_at ?? new Date().toISOString(),
-              fromUserId: msg.sender_id || undefined,
-              fromName: name,
-              fromAvatarUrl: sender?.avatarUrl ?? null,
-            });
-          }
-        }
-      } catch {
-        // Messages collection may be unavailable.
       }
     }
 
@@ -270,9 +307,14 @@ export function useNotifications({ session, enabled = true }: Options) {
 
   const lastFocusRefreshAt = useRef(0);
 
+  // Convex friends / inbox updates — rebuild bell without Appwrite Realtime.
   useEffect(() => {
     if (!enabled) return;
     void refresh();
+  }, [enabled, refresh, friendsApi.friends, convexInbox]);
+
+  useEffect(() => {
+    if (!enabled) return;
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     // Default 2.5s coalesce — Free-tier DatabasesReads emergency cut.
     const scheduleRefresh = (delayMs = 2500) => {

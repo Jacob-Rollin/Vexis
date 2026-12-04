@@ -1,17 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   AVATAR_SILHOUETTE_SRC,
-  cancelFriendRequest,
   formatSocialError,
-  listFriends,
   resolvePresence,
-  respondToFriendRequest,
-  sendFriendRequest,
   trackBountyFriendInvite,
   type AuthSession,
   type FriendRow,
 } from "@retro-gaming/shared";
-import { getAppwrite } from "../lib/appwrite";
+import { useConvexFriends } from "../hooks/useConvexFriends";
 import { friendAvatarSrc } from "../lib/avatars";
 import { notifyFriendshipAccepted } from "../lib/notifications";
 
@@ -21,57 +17,40 @@ type Props = {
   onFriendsCount?: (count: number) => void;
 };
 
+/**
+ * Legacy friends page — kept for parity; shell uses FriendsChatPanel.
+ * Convex-backed (same graph as web Messages / desktop Friends & Chat).
+ */
 export default function FriendsScreen({
   session,
   onOpenChat,
   onFriendsCount,
 }: Props) {
-  const [rows, setRows] = useState<FriendRow[]>([]);
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const userId = session.user.$id;
-
-  async function refresh() {
-    const clients = getAppwrite();
-    if (!clients) {
-      setError("Appwrite is not configured.");
-      return;
-    }
-    // Quiet list refresh — never toggle busy (Invite/Accept flash on pad).
-    setError(null);
-    try {
-      const list = await listFriends(clients, userId);
-      setRows(list);
-      const accepted = list.filter((r) => r.friendship.status === "accepted");
-      onFriendsCount?.(accepted.length);
-    } catch (err) {
-      setError(formatErr(err));
-      setRows([]);
-      onFriendsCount?.(0);
-    }
-  }
+  const friendsApi = useConvexFriends({ enabled: true });
+  const rows = friendsApi.friends;
 
   useEffect(() => {
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+    const accepted = rows.filter((r) => r.friendship.status === "accepted");
+    onFriendsCount?.(accepted.length);
+  }, [rows, onFriendsCount]);
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
-    const clients = getAppwrite();
-    if (!clients) return;
+    if (!username.trim()) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      await sendFriendRequest(clients, userId, username);
+      await friendsApi.sendRequest(username.trim());
       trackBountyFriendInvite(userId);
       setUsername("");
       setNotice("Friend request sent.");
-      await refresh();
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -83,8 +62,6 @@ export default function FriendsScreen({
     friendshipId: string,
     status: "accepted" | "blocked",
   ) {
-    const clients = getAppwrite();
-    if (!clients) return;
     const peerRow = rows.find((r) => r.friendship.id === friendshipId);
     const peerName =
       peerRow?.peer?.display_name ||
@@ -92,7 +69,7 @@ export default function FriendsScreen({
       "your friend";
     setBusy(true);
     try {
-      await respondToFriendRequest(clients, friendshipId, status);
+      await friendsApi.respond(friendshipId, status);
       if (status === "accepted") {
         notifyFriendshipAccepted(
           userId,
@@ -101,7 +78,6 @@ export default function FriendsScreen({
           peerRow?.peerUserId,
         );
       }
-      await refresh();
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -110,15 +86,12 @@ export default function FriendsScreen({
   }
 
   async function onCancel(friendshipId: string) {
-    const clients = getAppwrite();
-    if (!clients) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      await cancelFriendRequest(clients, friendshipId, userId);
+      await friendsApi.cancel(friendshipId);
       setNotice("Friend request cancelled.");
-      await refresh();
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -181,7 +154,12 @@ export default function FriendsScreen({
         <button
           type="button"
           className="console-ghost-btn console-focusable"
-          onClick={() => void refresh()}
+          onClick={() => {
+            setError(null);
+            setNotice(
+              friendsApi.loading ? "Loading friends…" : "Friends list is live.",
+            );
+          }}
           disabled={busy}
           data-console-focus="friends-screen-refresh"
           tabIndex={0}
@@ -259,8 +237,7 @@ export default function FriendsScreen({
           <div className="console-empty py-10">
             <p className="font-display text-lg">No friends yet</p>
             <p className="mt-2 text-sm text-console-muted">
-              Add someone by username once they have a Vexis profile. Empty when
-              offline or if collections are unreachable.
+              Add someone by username once they have signed up.
             </p>
           </div>
         ) : (

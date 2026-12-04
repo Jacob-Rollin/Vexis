@@ -19,7 +19,7 @@ export {
 /**
  * Fetch enriched metadata from the Cloudflare Worker.
  * Soft-fails offline / when origin unset — callers keep Libretro fallback.
- * Hits userData JSON cache (24h) before the network.
+ * Hits userData JSON cache (durable useful hits only) before the network.
  */
 export async function fetchGameMetadataFromWorker(
   params: GameMetadataRequest,

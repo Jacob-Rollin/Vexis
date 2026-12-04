@@ -26,7 +26,7 @@ import {
   AVATAR_FRAMES,
   PROFILE_BANNER_THEMES,
   VexisAvatar,
-  avatarFrameUnlockLabel,
+  avatarFrameUnlockShortLabel,
   avatarFrameUnlocked,
   bumpPlayStreak,
   computeSyncLevel,
@@ -40,6 +40,7 @@ import {
   unlockIdsFromMedalsAndTrophies,
   normalizeAvatarFrame,
   normalizeBannerTheme,
+  resolvePersistedAvatarFrame,
   readLocalPlayStreak,
   canonicalPoolAvatarSrc,
   resolveAvatarSrc,
@@ -1020,7 +1021,15 @@ export default function ProfileView({
     setEditBio(profile.bio || "");
     setEditBanner(bannerTheme);
     setEditFavorite(favoriteSystem || "");
-    setEditFrame(normalizeAvatarFrame(profile.avatar_frame));
+    const nextFrame = normalizeAvatarFrame(profile.avatar_frame);
+    const level = profile.sync_level ?? 1;
+    setEditFrame(
+      avatarFrameUnlocked(nextFrame, level, {
+        hasApexMedal: unlockedIds.has(PIONEER_MEDAL_ID),
+      })
+        ? nextFrame
+        : "default",
+    );
     setEditSigTitle(profile.signature_game_title || "");
     setEditSigCover(profile.signature_game_cover || "");
     setEditAvatar(null);
@@ -1233,12 +1242,12 @@ export default function ProfileView({
       const fav = editFavorite.trim() || null;
       const theme = normalizeBannerTheme(editBanner);
 
-      const frameUnlocked = avatarFrameUnlocked(editFrame, profile.sync_level ?? 1, {
-        hasApexMedal: unlockedIds.has(PIONEER_MEDAL_ID),
-      });
-      const frameToSave = frameUnlocked ? editFrame : "default";
       const retentionPatch = {
-        avatar_frame: frameToSave === "default" ? null : frameToSave,
+        avatar_frame: resolvePersistedAvatarFrame(
+          editFrame,
+          profile.sync_level ?? 1,
+          { hasApexMedal: unlockedIds.has(PIONEER_MEDAL_ID) },
+        ),
         signature_game_title: editSigTitle.trim() || null,
         signature_game_cover: editSigCover.trim() || null,
       };
@@ -2831,7 +2840,8 @@ export default function ProfileView({
                 Avatar frame
               </legend>
               <p className="mb-1 text-xs text-[#94A3B8]">
-                Swipe to preview · tap to equip · Save applies.
+                Sync {profile.sync_level ?? 1} — locked frames stay visible,
+                not selectable. Save applies.
               </p>
               <div className="profile-edit-frame-preview-web">
                 <VexisAvatar
@@ -2850,15 +2860,24 @@ export default function ProfileView({
                     profile.sync_level ?? 1,
                     { hasApexMedal: unlockedIds.has(PIONEER_MEDAL_ID) },
                   );
-                  const selected = editFrame === frame.id;
+                  const selected = unlocked && editFrame === frame.id;
                   return (
                     <button
                       key={frame.id}
                       type="button"
                       role="option"
                       aria-selected={selected}
+                      aria-disabled={!unlocked}
+                      title={
+                        unlocked
+                          ? frame.description
+                          : avatarFrameUnlockShortLabel(frame)
+                      }
                       className={`profile-edit-frame-web${selected ? " is-selected" : ""}${!unlocked ? " is-locked" : ""}`}
-                      onClick={() => setEditFrame(frame.id)}
+                      onClick={() => {
+                        if (!unlocked) return;
+                        setEditFrame(frame.id);
+                      }}
                     >
                       <span className="profile-edit-frame-swatch" aria-hidden>
                         <VexisAvatar
@@ -2868,9 +2887,27 @@ export default function ProfileView({
                               : avatarSrc
                           }
                           fallbackSrc={DEFAULT_POOL_AVATAR}
-                          size={40}
+                          size={44}
                           frameId={frame.id}
                         />
+                        {!unlocked ? (
+                          <span className="profile-edit-frame-lock-web">
+                            <svg
+                              viewBox="0 0 16 16"
+                              width="12"
+                              height="12"
+                              fill="currentColor"
+                              aria-hidden
+                            >
+                              <path d="M8 1.5A2.75 2.75 0 0 0 5.25 4.25V6H4.5A1.5 1.5 0 0 0 3 7.5v5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5v-5A1.5 1.5 0 0 0 11.5 6h-.75V4.25A2.75 2.75 0 0 0 8 1.5Zm1.25 4.5h-2.5V4.25a1.25 1.25 0 1 1 2.5 0V6Z" />
+                            </svg>
+                          </span>
+                        ) : null}
+                        {selected ? (
+                          <span className="profile-edit-frame-check-web">
+                            Equipped
+                          </span>
+                        ) : null}
                       </span>
                       <strong>{frame.label}</strong>
                       <span>
@@ -2878,7 +2915,7 @@ export default function ProfileView({
                           ? selected
                             ? "Equipped"
                             : frame.description
-                          : avatarFrameUnlockLabel(frame)}
+                          : avatarFrameUnlockShortLabel(frame)}
                       </span>
                     </button>
                   );

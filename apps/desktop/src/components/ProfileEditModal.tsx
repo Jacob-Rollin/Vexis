@@ -1,28 +1,32 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useMutation } from "convex/react";
 import {
   AVATAR_FRAMES,
   MedalBadge,
   PIONEER_MEDAL_ID,
   SYSTEM_MEDALS_SEED,
   VexisAvatar,
-  avatarFrameUnlockLabel,
+  avatarFrameUnlockShortLabel,
   avatarFrameUnlocked,
   httpsArtUrl,
+  mapConvexProfile,
   normalizeAvatarFrame,
   playUiSfx,
-  updateProfile,
+  resolvePersistedAvatarFrame,
   useGamepadNavigation,
   type AuthSession,
   type AvatarFrameId,
+  type ConvexPublicProfile,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
-import { getAppwrite } from "../lib/appwrite";
+import { api } from "../../../../convex/_generated/api";
 import { displayAvatarSrc } from "../lib/avatars";
 import {
   isConsoleFocusCandidate,
   toConsoleFocusTargets,
 } from "../lib/consoleFocus";
+import { listFavorites } from "../lib/favorites";
 import { isOskField } from "./OnScreenKeyboard";
 import { useUpdatePromptBlocksPad } from "../lib/updatePromptPad";
 
@@ -46,12 +50,28 @@ type Props = {
 };
 
 const MAX_PINNED = 3;
+const SYSTEM_MEDAL_IDS = new Set(SYSTEM_MEDALS_SEED.map((m) => m.id));
+
+/** Keep only known system Medal ids so the header matches highlighted pins. */
+function sanitizePinned(ids: string[] | null | undefined): string[] {
+  if (!ids?.length) return [];
+  const out: string[] = [];
+  for (const raw of ids) {
+    const id = typeof raw === "string" ? raw.trim() : "";
+    if (!id || !SYSTEM_MEDAL_IDS.has(id) || out.includes(id)) continue;
+    out.push(id);
+    if (out.length >= MAX_PINNED) break;
+  }
+  return out;
+}
+
 
 export const OPEN_OSK_EVENT = "vexis:open-osk";
 
 /**
  * Controller-friendly edit modal: bio, pinned Medals, avatar frames,
- * signature game. Locked frames stay focusable for unlock preview.
+ * signature game. Locked frames stay focusable so pad can read Sync gates,
+ * but A / click never equips them.
  *
  * Portaled to document.body with its own pad loop (shell cannot see portal
  * nodes). Marks `.xbox-shell` inert so Edit Profile cannot keep a focus ring.
@@ -65,6 +85,7 @@ export default function ProfileEditModal({
   games = [],
 }: Props) {
   const profile = session.profile;
+  const updateMine = useMutation(api.profiles.updateMine);
   const panelRef = useRef<HTMLDivElement>(null);
   const [targets, setTargets] = useState<GamepadFocusTarget[]>([]);
   const [oskOpen, setOskOpen] = useState(false);
@@ -81,12 +102,12 @@ export default function ProfileEditModal({
     profile?.display_name || profile?.username || "",
   );
   const [bio, setBio] = useState(profile?.bio || "");
-  const [pinned, setPinned] = useState<string[]>(
-    profile?.pinned_medals?.slice(0, MAX_PINNED) ?? [],
+  const [pinned, setPinned] = useState<string[]>(() =>
+    sanitizePinned(profile?.pinned_medals),
   );
-  const [frameId, setFrameId] = useState<AvatarFrameId>(
-    normalizeAvatarFrame(profile?.avatar_frame),
-  );
+  /** When pins are full, the pinned Medal selected to swap out. */
+  const [replaceTarget, setReplaceTarget] = useState<string | null>(null);
+  const [frameId, setFrameId] = useState<AvatarFrameId>("default");
   const [sigTitle, setSigTitle] = useState(
     profile?.signature_game_title || "",
   );
@@ -117,12 +138,19 @@ export default function ProfileEditModal({
     if (!open || !profile) return;
     setDisplayName(profile.display_name || profile.username || "");
     setBio(profile.bio || "");
-    setPinned(profile.pinned_medals?.slice(0, MAX_PINNED) ?? []);
-    setFrameId(normalizeAvatarFrame(profile.avatar_frame));
+    setPinned(sanitizePinned(profile.pinned_medals));
+    setReplaceTarget(null);
+    const nextFrame = normalizeAvatarFrame(profile.avatar_frame);
+    const level = profile.sync_level ?? 1;
+    setFrameId(
+      avatarFrameUnlocked(nextFrame, level, { hasApexMedal: hasApex })
+        ? nextFrame
+        : "default",
+    );
     setSigTitle(profile.signature_game_title || "");
     setSigCover(profile.signature_game_cover || "");
     setError(null);
-  }, [open, profile]);
+  }, [open, profile, hasApex]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -143,7 +171,7 @@ export default function ProfileEditModal({
         (el, i) => el.getAttribute("data-console-focus") || `profile-edit-${i}`,
       ),
     );
-  }, [open, busy, pinned, frameId, sigTitle, games.length]);
+  }, [open, busy, pinned, replaceTarget, frameId, sigTitle, games.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -221,20 +249,54 @@ export default function ProfileEditModal({
     };
   }, [open]);
 
+  /**
+   * Open slot → add. Full → select a pinned Medal, then pick its replacement.
+   * Clicking the replace target again unpins it (opens a slot).
+   */
   function togglePin(medalId: string) {
-    setPinned((prev) => {
-      if (prev.includes(medalId)) return prev.filter((id) => id !== medalId);
-      if (prev.length >= MAX_PINNED) return prev;
-      return [...prev, medalId];
-    });
+    const isPinned = pinned.includes(medalId);
+    const full = pinned.length >= MAX_PINNED;
+
+    if (isPinned) {
+      if (full && replaceTarget !== medalId) {
+        setReplaceTarget(medalId);
+        playUiSfx("confirm");
+        return;
+      }
+      setPinned(pinned.filter((id) => id !== medalId));
+      setReplaceTarget(null);
+      playUiSfx("back");
+      return;
+    }
+
+    if (!full) {
+      setPinned([...pinned, medalId]);
+      setReplaceTarget(null);
+      playUiSfx("confirm");
+      return;
+    }
+
+    if (replaceTarget && pinned.includes(replaceTarget)) {
+      setPinned(pinned.map((id) => (id === replaceTarget ? medalId : id)));
+      setReplaceTarget(null);
+      playUiSfx("confirm");
+      return;
+    }
+
+    // Full with no replace target yet — need select-then-replace.
+    playUiSfx("back");
   }
 
   function selectFrame(id: AvatarFrameId) {
     const unlocked = avatarFrameUnlocked(id, syncLevel, {
       hasApexMedal: hasApex,
     });
+    if (!unlocked) {
+      playUiSfx("back");
+      return;
+    }
     setFrameId(id);
-    playUiSfx(unlocked ? "confirm" : "back");
+    playUiSfx("confirm");
   }
 
   function selectSignature(game: LocalGame | null) {
@@ -255,23 +317,23 @@ export default function ProfileEditModal({
   }
 
   async function handleSave() {
-    const clients = getAppwrite();
-    if (!clients || !profile) return;
-    const equippedUnlocked = avatarFrameUnlocked(frameId, syncLevel, {
+    if (!profile) return;
+    const frameToSave = resolvePersistedAvatarFrame(frameId, syncLevel, {
       hasApexMedal: hasApex,
     });
-    const frameToSave = equippedUnlocked ? frameId : "default";
+    const pinsToSave = sanitizePinned(pinned);
     setBusy(true);
     setError(null);
     try {
-      const next = await updateProfile(clients, profile.id, {
-        display_name: displayName.trim() || null,
+      const raw = await updateMine({
+        displayName: displayName.trim() || null,
         bio: bio.trim() || null,
-        pinned_medals: pinned,
-        avatar_frame: frameToSave === "default" ? null : frameToSave,
-        signature_game_title: sigTitle.trim() || null,
-        signature_game_cover: sigCover.trim() || null,
+        pinnedMedals: pinsToSave,
+        avatarFrame: frameToSave,
+        signatureGameTitle: sigTitle.trim() || null,
+        signatureGameCover: sigCover.trim() || null,
       });
+      const next = mapConvexProfile(raw as ConvexPublicProfile);
       onSessionChange({ user: session.user, profile: next });
       const customName =
         Boolean(next.display_name?.trim()) &&
@@ -282,28 +344,6 @@ export default function ProfileEditModal({
       playUiSfx("confirm");
       onClose();
     } catch (err) {
-      // Partial save if new attrs missing on Cloud.
-      try {
-        const next = await updateProfile(clients, profile.id, {
-          display_name: displayName.trim() || null,
-          bio: bio.trim() || null,
-          pinned_medals: pinned,
-        });
-        onSessionChange({
-          user: session.user,
-          profile: {
-            ...next,
-            avatar_frame: frameToSave === "default" ? null : frameToSave,
-            signature_game_title: sigTitle.trim() || null,
-            signature_game_cover: sigCover.trim() || null,
-          },
-        });
-        playUiSfx("confirm");
-        onClose();
-        return;
-      } catch {
-        /* fall through */
-      }
       setError(
         err && typeof err === "object" && "message" in err
           ? String((err as { message: string }).message)
@@ -319,7 +359,31 @@ export default function ProfileEditModal({
     (m) => unlockedIds.has(m.id) || pinned.includes(m.id),
   );
 
-  const sigGames = games.filter((g) => g.coverArtUrl).slice(0, 24);
+  const sigGames = useMemo(() => {
+    const favIds = new Set(listFavorites(session.user.$id));
+    // Favorites always list (title fallback when cover missing); others need cover.
+    const eligible = games.filter(
+      (g) => Boolean(g.coverArtUrl || g.coverRemoteUrl) || favIds.has(g.id),
+    );
+    const favs = eligible.filter((g) => favIds.has(g.id));
+    const rest = eligible.filter((g) => !favIds.has(g.id));
+    return [...favs, ...rest].slice(0, 24);
+  }, [games, session.user.$id]);
+
+  const pinHint = (() => {
+    if (pinCandidates.length === 0) return null;
+    if (pinned.length < MAX_PINNED) {
+      return "Open slot — scroll the list and A to add.";
+    }
+    if (replaceTarget) {
+      const label =
+        SYSTEM_MEDALS_SEED.find((m) => m.id === replaceTarget)?.title ??
+        "pinned Medal";
+      return `Replacing ${label} — pick a new Medal.`;
+    }
+    return "Full — select a pinned Medal, then pick its replacement.";
+  })();
+
 
   if (!open || !profile || typeof document === "undefined") return null;
 
@@ -387,38 +451,84 @@ export default function ProfileEditModal({
             <p className="mb-2 font-mono text-xs uppercase tracking-[0.18em] text-console-muted">
               Avatar frame
             </p>
+            <p className="profile-edit-frames-hint">
+              Sync Level {syncLevel}
+              {hasApex ? " · Apex Medal" : ""} — locked frames stay browsable,
+              not equippable.
+            </p>
             <div className="profile-edit-frame-preview">
               <VexisAvatar
                 src={avatarSrc}
                 name={displayName || "Player"}
-                size={64}
+                size={72}
                 frameId={frameId}
               />
+              <div className="profile-edit-frame-preview-meta">
+                <strong>
+                  {AVATAR_FRAMES.find((f) => f.id === frameId)?.label ??
+                    "Default"}
+                </strong>
+                <span>Equipped</span>
+              </div>
             </div>
-            <ul className="profile-edit-frames">
+            <ul className="profile-edit-frames" role="listbox" aria-label="Avatar frames">
               {AVATAR_FRAMES.map((frame) => {
                 const unlocked = avatarFrameUnlocked(frame.id, syncLevel, {
                   hasApexMedal: hasApex,
                 });
-                const active = frameId === frame.id;
+                const active = unlocked && frameId === frame.id;
                 return (
                   <li key={frame.id}>
                     <button
                       type="button"
+                      role="option"
+                      aria-selected={active}
+                      aria-disabled={!unlocked}
+                      title={
+                        unlocked
+                          ? frame.description
+                          : avatarFrameUnlockShortLabel(frame)
+                      }
                       className={`profile-edit-frame${active ? " is-active" : ""}${!unlocked ? " is-locked" : ""}`}
                       data-console-focus={`profile-edit-frame-${frame.id}`}
                       disabled={busy}
                       onClick={() => selectFrame(frame.id)}
                     >
-                      <span className="profile-edit-frame-label">
-                        {frame.label}
+                      <span className="profile-edit-frame-swatch" aria-hidden>
+                        <VexisAvatar // pragma: allowlist secret
+                          src={avatarSrc}
+                          name={displayName || "Player"}
+                          size={48}
+                          frameId={frame.id}
+                        />
+                        {!unlocked ? (
+                          <span className="profile-edit-frame-lock">
+                            <svg
+                              viewBox="0 0 16 16"
+                              width="14"
+                              height="14"
+                              fill="currentColor"
+                              aria-hidden
+                            >
+                              <path d="M8 1.5A2.75 2.75 0 0 0 5.25 4.25V6H4.5A1.5 1.5 0 0 0 3 7.5v5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5v-5A1.5 1.5 0 0 0 11.5 6h-.75V4.25A2.75 2.75 0 0 0 8 1.5Zm1.25 4.5h-2.5V4.25a1.25 1.25 0 1 1 2.5 0V6Z" />
+                            </svg>
+                          </span>
+                        ) : null}
+                        {active ? (
+                          <span className="profile-edit-frame-check">Equipped</span>
+                        ) : null}
                       </span>
-                      <span className="profile-edit-frame-meta">
-                        {unlocked
-                          ? active
-                            ? "Equipped"
-                            : "A · Equip"
-                          : avatarFrameUnlockLabel(frame)}
+                      <span className="profile-edit-frame-copy">
+                        <span className="profile-edit-frame-label">
+                          {frame.label}
+                        </span>
+                        <span className="profile-edit-frame-meta">
+                          {unlocked
+                            ? active
+                              ? "Equipped"
+                              : "A · Equip"
+                            : avatarFrameUnlockShortLabel(frame)}
+                        </span>
                       </span>
                     </button>
                   </li>
@@ -442,25 +552,30 @@ export default function ProfileEditModal({
             </button>
             {sigGames.length === 0 ? (
               <p className="mt-2 text-sm text-console-muted">
-                Add games with cover art to pin a signature backdrop.
+                Favorite a game (or add cover art) to pin a signature backdrop.
               </p>
             ) : (
               <ul className="profile-edit-sig-list">
                 {sigGames.map((g) => {
                   const active = sigTitle === g.title;
+                  const cover = g.coverArtUrl || g.coverRemoteUrl;
                   return (
                     <li key={g.id}>
                       <button
                         type="button"
-                        className={`profile-edit-sig${active ? " is-active" : ""}`}
+                        className={`profile-edit-sig${active ? " is-active" : ""}${!cover ? " is-title-only" : ""}`}
                         data-console-focus={`profile-edit-sig-${g.id}`}
                         disabled={busy}
                         onClick={() => selectSignature(g)}
                       >
-                        {g.coverArtUrl ? (
+                        {cover ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={g.coverArtUrl} alt="" />
-                        ) : null}
+                          <img src={cover} alt="" />
+                        ) : (
+                          <span className="profile-edit-sig-fallback" aria-hidden>
+                            {g.title.slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
                         <span>{g.title}</span>
                       </button>
                     </li>
@@ -474,6 +589,9 @@ export default function ProfileEditModal({
             <p className="mb-2 font-mono text-xs uppercase tracking-[0.18em] text-console-muted">
               Pinned Medals ({pinned.length}/{MAX_PINNED})
             </p>
+            {pinHint ? (
+              <p className="profile-edit-pins-hint">{pinHint}</p>
+            ) : null}
             {pinCandidates.length === 0 ? (
               <p className="text-sm text-console-muted">
                 Unlock Medals to pin them on your card.
@@ -482,15 +600,14 @@ export default function ProfileEditModal({
               <ul className="profile-edit-pins">
                 {pinCandidates.map((medal) => {
                   const active = pinned.includes(medal.id);
+                  const replacing = replaceTarget === medal.id;
                   return (
                     <li key={medal.id}>
                       <button
                         type="button"
-                        className={`profile-edit-pin ${active ? "is-active" : ""}`}
+                        className={`profile-edit-pin${active ? " is-active" : ""}${replacing ? " is-replace-target" : ""}`}
                         data-console-focus={`profile-edit-pin-${medal.id}`}
-                        disabled={
-                          busy || (!active && pinned.length >= MAX_PINNED)
-                        }
+                        disabled={busy}
                         onClick={() => togglePin(medal.id)}
                       >
                         <MedalBadge
@@ -500,6 +617,9 @@ export default function ProfileEditModal({
                           size={18}
                         />
                         <span>{medal.title}</span>
+                        {replacing ? (
+                          <span className="profile-edit-pin-replace">Replace</span>
+                        ) : null}
                       </button>
                     </li>
                   );

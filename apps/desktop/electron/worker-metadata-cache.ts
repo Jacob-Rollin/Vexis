@@ -5,14 +5,20 @@ import type {
   GameMetadataRequest,
   GameMetadataResponse,
 } from "@retro-gaming/shared/roms/gameMetadata";
+import { isUsefulWorkerMetadata } from "./worker-metadata-useful";
+
+export { isUsefulWorkerMetadata } from "./worker-metadata-useful";
 
 /**
  * Static game metadata (title, cover, genre, screenshots, raGameId, …) does not
  * change once scraped. Keep durable on disk; RA unlock progress is cached
  * separately with a short client TTL + Worker 15m edge cache.
+ *
+ * Never persist thin/empty Worker payloads — a 365d empty hit left covers and
+ * “Matching RA game…” stuck after a soft network miss.
  */
 const TTL_MS = 365 * 24 * 60 * 60 * 1000;
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 
 type CacheEntry = {
   expiresAt: number;
@@ -84,6 +90,7 @@ export function readWorkerMetadataCache(
   const file = readFile();
   const hit = file.entries[key];
   if (!hit || hit.expiresAt <= Date.now()) return null;
+  if (!isUsefulWorkerMetadata(hit.data)) return null;
   return hit.data;
 }
 
@@ -92,6 +99,8 @@ export function writeWorkerMetadataCache(
   data: GameMetadataResponse,
 ): void {
   if (!data || typeof data !== "object") return;
+  // Skip empty soft-fail bodies so the next scrape can hit the network again.
+  if (!isUsefulWorkerMetadata(data)) return;
   const key = workerMetadataCacheKey(params);
   const file = readFile();
   file.entries[key] = {

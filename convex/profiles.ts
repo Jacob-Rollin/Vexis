@@ -3,6 +3,8 @@ import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
+import { resolvePersistedAvatarFrame } from "./avatarFrames";
+import { PIONEER_MEDAL_ID } from "./medalsSeed";
 
 /** Owner-only RA credentials (never returned from public profile queries). */
 export const getMyRaCredentials = query({
@@ -236,7 +238,24 @@ export const updateMine = mutation({
       patch.favorite_system = args.favoriteSystem;
     }
     if (args.avatarFrame !== undefined) {
-      patch.avatar_frame = args.avatarFrame;
+      let hasApexMedal = false;
+      if (args.avatarFrame) {
+        const apex = await ctx.db
+          .query("user_medals")
+          .withIndex("by_user_medal", (q) =>
+            q
+              .eq("userId", userId as Id<"users">)
+              .eq("medal_id", PIONEER_MEDAL_ID),
+          )
+          .unique();
+        hasApexMedal = Boolean(apex);
+      }
+      // Sync / Apex gate — never persist a locked decorative frame.
+      patch.avatar_frame = resolvePersistedAvatarFrame(
+        args.avatarFrame,
+        doc.sync_level ?? 1,
+        { hasApexMedal },
+      );
     }
     if (args.pinnedMedals !== undefined) {
       patch.pinned_medals = args.pinnedMedals

@@ -98,6 +98,17 @@ type LocalGame = {
   screenshotUrls?: string[];
 };
 
+/** Play / scrape lookup when UI id drifts from disk (path + hash fallbacks). */
+type LibraryGameRef = {
+  id?: string | null;
+  filePath?: string | null;
+  contentSha1?: string | null;
+  contentCrc32?: string | null;
+  contentMd5?: string | null;
+  consoleSystem?: string | null;
+  title?: string | null;
+};
+
 type LaunchResult = {
   ok: boolean;
   mode: "emulator" | "associate" | "error";
@@ -409,14 +420,16 @@ type LibraryApi = {
     >,
   ) => Promise<LocalGame | null>;
   launch: (
-    gameId: string,
+    gameRef: string | LibraryGameRef,
     netplay?: LaunchNetplayOptions | null,
   ) => Promise<LaunchResult>;
   joinNetplay?: (input: JoinNetplaySessionInput) => Promise<LaunchResult>;
-  enrichCover: (gameId: string) => Promise<LocalGame | null>;
-  enrichMedia: (gameId: string) => Promise<LocalGame | null>;
-  enrichMetadata: (gameId: string) => Promise<LocalGame | null>;
-  queueScrape: (gameId: string) => Promise<boolean>;
+  enrichCover: (gameRef: string | LibraryGameRef) => Promise<LocalGame | null>;
+  enrichMedia: (gameRef: string | LibraryGameRef) => Promise<LocalGame | null>;
+  enrichMetadata: (
+    gameRef: string | LibraryGameRef,
+  ) => Promise<LocalGame | null>;
+  queueScrape: (gameRef: string | LibraryGameRef) => Promise<boolean>;
   pickCover: (gameId: string) => Promise<
     | { cancelled: true }
     | {

@@ -16,11 +16,29 @@ const watchers = new Map<string, Watcher>();
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 const dirtyFolders = new Set<string>();
 
-function broadcastLibrary(): void {
+export type RescanResult = {
+  games: ReturnType<typeof loadLibrary>;
+  added: number;
+  pruned: number;
+  rematched: number;
+  foldersScanned: number;
+};
+
+export function broadcastLibrary(): void {
   const games = loadLibrary();
   for (const win of BrowserWindow.getAllWindows()) {
     try {
       win.webContents.send("library:changed", games);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function broadcastRescanComplete(result: RescanResult): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    try {
+      win.webContents.send("library:rescan-complete", result);
     } catch {
       // ignore
     }
@@ -108,18 +126,11 @@ function watchOne(folder: string): void {
   }
 }
 
-export type RescanResult = {
-  games: ReturnType<typeof loadLibrary>;
-  added: number;
-  pruned: number;
-  rematched: number;
-  foldersScanned: number;
-};
-
 /**
  * Manually rescan all Settings → library folders (Downloads / RetroArch / watched).
  * No native file picker — same merge path as folder-watch flush.
  * Prunes missing ROM paths and rematches Archive → extracted ROMs.
+ * Fast: scan skips full-file hashing (scrape fills MD5 later).
  */
 export function rescanLibraryFolders(): RescanResult {
   const folders = loadSettings().libraryFolders;
@@ -151,14 +162,72 @@ export function rescanLibraryFolders(): RescanResult {
   } else {
     enqueueMissingScrapes(24);
   }
-  broadcastLibrary();
-  return {
+  const result: RescanResult = {
     games,
     added: addedIds.length,
     pruned,
     rematched,
     foldersScanned,
   };
+  broadcastLibrary();
+  broadcastRescanComplete(result);
+  return result;
+}
+
+/**
+ * Scan newly added library folders (first-run / Settings) and push shelf updates.
+ * No-op when `folders` is empty.
+ */
+export function scanAndBroadcastFolders(folders: string[]): RescanResult {
+  const unique = [
+    ...new Set(
+      folders
+        .map((f) => {
+          try {
+            return path.resolve(f);
+          } catch {
+            return "";
+          }
+        })
+        .filter(Boolean),
+    ),
+  ];
+  if (unique.length === 0) {
+    return {
+      games: loadLibrary(),
+      added: 0,
+      pruned: 0,
+      rematched: 0,
+      foldersScanned: 0,
+    };
+  }
+  const before = new Set(loadLibrary().map((g) => g.id));
+  let foldersScanned = 0;
+  let pruned = 0;
+  let rematched = 0;
+  try {
+    const result = scanRomFolders(unique);
+    foldersScanned = result.foldersScanned;
+    pruned = result.pruned;
+    rematched = result.rematched;
+  } catch {
+    // soft-fail
+  }
+  syncLibraryFolderWatches();
+  const games = loadLibrary();
+  const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
+  if (addedIds.length > 0) enqueueMany(addedIds);
+  else enqueueMissingScrapes(32);
+  const result: RescanResult = {
+    games,
+    added: addedIds.length,
+    pruned,
+    rematched,
+    foldersScanned,
+  };
+  broadcastLibrary();
+  broadcastRescanComplete(result);
+  return result;
 }
 
 /** Start / refresh fs watches for Settings → library folders. */
