@@ -2485,7 +2485,7 @@ html.pad-active * {
 .friend-options-overlay {
   position: fixed;
   inset: 0;
-  /* Above OSK (80) / Settings (80); below Quick Chat (95) */
+  /* Above Settings (80); below Quick Chat (95). OSK portals above (200). */
   z-index: 90;
   display: grid;
   place-items: center;
@@ -7317,8 +7317,9 @@ html.pad-active * {
 .osk-overlay {
   position: fixed;
   inset: 0;
-  /* Above Settings (80); below Friend Options (90) / Quick Chat (95) */
-  z-index: 85;
+  /* Body portal: above Edit Profile / Guide / Friend Options / Quick Chat /
+     Medal toast so keys stay usable from any shell or overlay field. */
+  z-index: 200;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -9306,7 +9307,7 @@ html.pad-active * {
 .avatar-picker-overlay {
   position: fixed;
   inset: 0;
-  /* Match OSK band; Friend Options (90) still wins if both ever stack */
+  /* Below OSK portal (200); Friend Options (90) still wins if both stack */
   z-index: 85;
   display: grid;
   place-items: center;

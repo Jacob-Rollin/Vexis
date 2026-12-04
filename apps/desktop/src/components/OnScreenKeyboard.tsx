@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   padHintLabels,
   useGamepadNavigation,
@@ -322,6 +323,9 @@ function badgeLabel(
  * Y space · X backspace (hold accelerates) · LT shift · L3 caps · RT symbols ·
  * Start enter. abc ↔ 123 ↔ #+= pages. Physical keyboard also types into the
  * target field without stealing OSK pad spatial nav.
+ *
+ * Portaled to document.body at a top-band z-index so Edit Profile / Guide /
+ * Friend Options / Quick Chat never cover the keys.
  */
 export default function OnScreenKeyboard({
   target,
@@ -710,7 +714,9 @@ export default function OnScreenKeyboard({
   const before = draft.slice(0, caret);
   const after = draft.slice(caret);
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       className="osk-overlay osk-overlay-bpm"
       role="dialog"
@@ -839,7 +845,8 @@ export default function OnScreenKeyboard({
           abc/123/#+= · physical keyboard OK
         </p>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
