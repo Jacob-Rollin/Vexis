@@ -48,6 +48,7 @@ export default function ConvexProfileView({
   );
   const updateMine = useMutation(api.profiles.updateMine);
   const linkRa = useMutation(api.profiles.linkRa);
+  const unlinkRaMut = useMutation(api.profiles.unlinkRa);
   const syncRa = useAction(api.raSync.syncHardcoreOnLink);
   const seedCatalog = useMutation(api.medals.seedCatalog);
   const friendsApi = useConvexFriends({ enabled: isAuthenticated });
@@ -150,12 +151,24 @@ export default function ConvexProfileView({
   async function onLinkRa(e: FormEvent) {
     e.preventDefault();
     if (!isOwn) return;
+    const name = raUsername.trim() || profile?.ra_username || "";
+    const existing = (profile?.ra_username || "").trim();
+    if (
+      existing &&
+      name &&
+      existing.toLowerCase() !== name.toLowerCase()
+    ) {
+      setHint(
+        "Unlink your current RetroAchievements account before linking a different one.",
+      );
+      return;
+    }
     setBusy(true);
     setHint(null);
     try {
       await seedCatalog({});
       await linkRa({
-        raUsername: raUsername.trim() || profile?.ra_username || "",
+        raUsername: name,
         raApiKey: raApiKey.trim() || undefined,
       });
       const sync = await syncRa({});
@@ -170,6 +183,22 @@ export default function ConvexProfileView({
       setRaApiKey("");
     } catch (err) {
       setHint(formatSocialError(err, "Could not link RetroAchievements"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onUnlinkRa() {
+    if (!isOwn) return;
+    setBusy(true);
+    setHint(null);
+    try {
+      await unlinkRaMut({});
+      setRaUsername("");
+      setRaApiKey("");
+      setHint("RetroAchievements unlinked.");
+    } catch (err) {
+      setHint(formatSocialError(err, "Could not unlink RetroAchievements"));
     } finally {
       setBusy(false);
     }
@@ -337,13 +366,24 @@ export default function ConvexProfileView({
               <section className="hub-section">
                 <h2>RetroAchievements</h2>
                 <p className="hub-lede">
-                  Link your RA username (and API key) to import every prior
-                  hardcore unlock onto this profile with award_key{" "}
-                  <code>ra:&#123;id&#125;:hc</code> → VX.
+                  Link your RA username (optional API key) to import hardcore
+                  unlocks into VX. Same cloud link as the desktop app — desktop
+                  also needs your RA password once for RetroArch hardcore.
                   {profile.ra_username
-                    ? ` Currently linked as @${profile.ra_username}.`
+                    ? ` Currently linked as @${profile.ra_username}. Unlink before linking a different account.`
                     : ""}
                 </p>
+                {profile.ra_username ? (
+                  <button
+                    type="button"
+                    className="vx-ghost"
+                    disabled={busy}
+                    onClick={() => void onUnlinkRa()}
+                    style={{ marginBottom: "0.5rem" }}
+                  >
+                    Unlink RA
+                  </button>
+                ) : null}
                 <form
                   onSubmit={onLinkRa}
                   style={{ display: "grid", gap: "0.5rem", maxWidth: 420 }}
@@ -351,9 +391,9 @@ export default function ConvexProfileView({
                   <input
                     type="text"
                     placeholder="RA username"
-                    value={raUsername}
+                    value={raUsername || profile.ra_username || ""}
                     onChange={(e) => setRaUsername(e.target.value)}
-                    disabled={busy}
+                    disabled={busy || Boolean(profile.ra_username)}
                     autoComplete="username"
                   />
                   <input
@@ -365,7 +405,9 @@ export default function ConvexProfileView({
                     autoComplete="off"
                   />
                   <button type="submit" className="vx-cta" disabled={busy}>
-                    Link RA &amp; import hardcore
+                    {profile.ra_username
+                      ? "Re-import hardcore / update API key"
+                      : "Link RA & import hardcore"}
                   </button>
                 </form>
               </section>

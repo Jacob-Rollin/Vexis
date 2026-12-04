@@ -5,7 +5,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { useMutation } from "convex/react";
 import {
+  collectRaHardcoreUnlocks,
   createGameSession,
   declineSessionInvite,
   endGameSession,
@@ -14,7 +16,11 @@ import {
   getUiSfxMuted,
   isNetplayAllowlistedSystem,
   listFriends,
+  markAwardedThisSession,
+  medalById,
+  persistLocalUnlockedMedal,
   playUiSfx,
+  raAwardKeyForAchievement,
   readLocalAmbientPadPack,
   readLocalUiSfxPack,
   respondToFriendRequest,
@@ -37,10 +43,10 @@ import {
   padHintLabels,
   dedupeBinWhenCueExists,
   getProgressSnapshot,
-  syncRaHardcoreUnlocks,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
+import { api } from "../../../convex/_generated/api";
 import { getAppwrite } from "./lib/appwrite";
 import {
   isConsoleFocusCandidate,
@@ -205,6 +211,9 @@ export default function ConsoleShell({
   onSessionChange,
   onSwitchProfile,
 }: Props) {
+  const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
+  const importRaBatchRef = useRef(importRaBatch);
+  importRaBatchRef.current = importRaBatch;
   const [nav, setNav] = useState<NavId>("home");
   const [games, setGames] = useState<LocalGame[]>([]);
   const [selected, setSelected] = useState<LocalGame | null>(null);
@@ -1283,55 +1292,69 @@ export default function ConsoleShell({
             });
           }
 
-          // Post-session: pull hardcore RA unlocks → awardMedal (Function only).
-          const raUser = profile.ra_username?.trim();
-          const raGameId = playing?.game?.raGameId;
-          if (
-            raUser &&
-            typeof raGameId === "number" &&
-            Number.isFinite(raGameId) &&
-            raGameId > 0
-          ) {
-            const sync = await syncRaHardcoreUnlocks(clients, {
-              username: raUser,
-              userId: sessionRef.current.user.$id,
-              knownUnlockedIds: getProgressSnapshot()?.unlockedIds,
-              targets: [
-                {
-                  raGameId,
-                  gameId: playing?.game?.remoteGameId ?? playing?.game?.id,
-                  title: playing?.game?.title,
+        } catch {
+          // ignore
+        }
+      }
+
+      // Post-session: hardcore RA → Convex medals (independent of Appwrite).
+      const raUser = profile?.ra_username?.trim();
+      const raGameId = playing?.game?.raGameId;
+      if (
+        raUser &&
+        typeof raGameId === "number" &&
+        Number.isFinite(raGameId) &&
+        raGameId > 0
+      ) {
+        try {
+          const collected = await collectRaHardcoreUnlocks({
+            username: raUser,
+            knownUnlockedIds: getProgressSnapshot()?.unlockedIds,
+            targets: [
+              {
+                raGameId,
+                gameId: playing?.game?.remoteGameId ?? playing?.game?.id,
+                title: playing?.game?.title,
+              },
+            ],
+            limit: 24,
+          });
+          if (collected.items.length) {
+            const sync = await importRaBatchRef.current({
+              items: collected.items,
+            });
+            const cur = sessionRef.current.profile;
+            if (cur) {
+              onSessionChangeRef.current({
+                user: sessionRef.current.user,
+                profile: {
+                  ...cur,
+                  vx_score: sync.vx_score,
+                  sync_level: sync.sync_level,
                 },
-              ],
-              limit: 24,
-            }).catch(() => null);
-            if (sync && typeof sync.lastVx === "number") {
-              const cur = sessionRef.current.profile;
-              if (cur) {
-                onSessionChangeRef.current({
-                  user: sessionRef.current.user,
-                  profile: {
-                    ...cur,
-                    vx_score: sync.lastVx,
-                    sync_level: sync.lastSync ?? cur.sync_level,
-                  },
-                });
-              }
-              for (const award of sync.awards) {
-                if (award.awarded && award.medalId) {
-                  // Already wrote via Function — toast only (no second award).
-                  medalCelebrateRef.current?.(award.medalId, {
-                    vx_score: award.vx_score,
-                    sync_level: award.sync_level,
-                    medal: award.medal,
-                  });
-                }
-              }
-              if (sync.awarded > 0) {
-                setHint(
-                  `${sync.awarded} RA hardcore unlock${sync.awarded === 1 ? "" : "s"} synced`,
+              });
+            }
+            for (const medalId of sync.awardedMedalIds ?? []) {
+              const achMatch = /^ra-(\d+)$/.exec(medalId);
+              const achId = achMatch ? Number(achMatch[1]) : 0;
+              if (achId > 0) {
+                markAwardedThisSession(
+                  authUserId,
+                  medalId,
+                  raAwardKeyForAchievement(achId, true),
                 );
               }
+              persistLocalUnlockedMedal(authUserId, medalId);
+              medalCelebrateRef.current?.(medalId, {
+                vx_score: sync.vx_score,
+                sync_level: sync.sync_level,
+                medal: medalById(medalId),
+              });
+            }
+            if (sync.awarded > 0) {
+              setHint(
+                `${sync.awarded} RA hardcore unlock${sync.awarded === 1 ? "" : "s"} synced`,
+              );
             }
           }
         } catch {

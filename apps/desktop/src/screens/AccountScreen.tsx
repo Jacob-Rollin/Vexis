@@ -5,6 +5,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { useAction, useMutation } from "convex/react";
 import {
   MedalBadge,
   MedalsShowcase,
@@ -19,6 +20,7 @@ import {
   listMedalsCatalog,
   listUserTrophies,
   medalById,
+  mapConvexProfile,
   subscribeProgress,
   canonicalPoolAvatarSrc,
   gameDisplayTitle,
@@ -26,11 +28,13 @@ import {
   uploadAvatar,
   VexisAvatar,
   type AuthSession,
+  type ConvexPublicProfile,
   type MedalCatalogEntry,
   type MedalTier,
   type ProfileStatus,
   type UserTrophy,
 } from "@retro-gaming/shared";
+import { api } from "../../../../convex/_generated/api";
 import AvatarPickerModal from "../components/AvatarPickerModal";
 import ProfileEditModal from "../components/ProfileEditModal";
 import {
@@ -125,6 +129,10 @@ export default function AccountScreen({
 }: Props) {
   void _onSwitchProfile;
   const { user, profile } = session;
+  const convexLinkRa = useMutation(api.profiles.linkRa);
+  const convexUnlinkRa = useMutation(api.profiles.unlinkRa);
+  const syncRaHardcore = useAction(api.raSync.syncHardcoreOnLink);
+  const seedCatalog = useMutation(api.medals.seedCatalog);
   const [localProfile, setLocalProfile] = useState(profile);
   const [poolId, setPoolId] = useState<string | null>(() =>
     syncLocalPoolFromAvatarUrl(profile?.avatar_url) ?? getSavedAvatarId(),
@@ -431,8 +439,7 @@ export default function AccountScreen({
   }
 
   async function linkRa() {
-    const clients = getAppwrite();
-    if (!clients || !localProfile) return;
+    if (!localProfile) return;
     const nextName = raDraft.trim().slice(0, 64);
     if (!nextName) {
       setError("Enter your RetroAchievements username.");
@@ -445,39 +452,67 @@ export default function AccountScreen({
     setRaInlineError(null);
     setRaInlineNotice(null);
     try {
-      // Local token first (password never leaves the machine after login).
-      const secret = readRaPasswordField();
-      const local = await window.retroConsole?.ra?.link?.({
-        username: nextName,
-        password: secret || null,
-      });
-      if (local && !local.ok) {
-        setError(local.message);
-        setRaInlineError(local.message);
-        setBusy(false);
-        return;
-      }
-      if (local) {
-        setRaStatusLabel(local.status.statusLabel);
-        setRaReadyForInGame(local.status.readyForInGame);
-      }
-
-      const next = await updateProfile(clients, localProfile.id, {
-        ra_username: nextName,
-      });
-      // Keep Linked UI even if a medal onProgress patch races with a stale session.
+      // Cloud link first (Convex) — same fields as web Profile.
+      await seedCatalog({}).catch(() => undefined);
+      const linkedRaw = (await convexLinkRa({
+        raUsername: nextName,
+      })) as ConvexPublicProfile;
       const linked = {
-        ...next,
-        ra_username: next.ra_username?.trim() || nextName,
+        ...mapConvexProfile(linkedRaw),
+        ra_username: linkedRaw.ra_username?.trim() || nextName,
       };
       setLocalProfile(linked);
       setRaDraft(linked.ra_username ?? nextName);
+      onSessionChange({ user, profile: linked });
+
+      // Import prior hardcore → medals/VX (idempotent via award_key).
+      const sync = await syncRaHardcore({}).catch(() => null);
+      if (sync && typeof sync.vx_score === "number") {
+        const withVx = {
+          ...linked,
+          vx_score: sync.vx_score,
+          sync_level: sync.sync_level ?? linked.sync_level,
+        };
+        setLocalProfile(withVx);
+        onSessionChange({ user, profile: withVx });
+      }
+
+      // Local RetroArch token (password stays on-device). Never gated on Appwrite.
+      const secret = readRaPasswordField();
+      let localMsg: string | null = null;
+      if (secret && window.retroConsole?.ra?.link) {
+        const local = await window.retroConsole.ra.link({
+          username: nextName,
+          password: secret,
+        });
+        if (!local.ok) {
+          // Cloud link succeeded — surface password issue without rolling back.
+          setRaInlineError(local.message);
+          setError(local.message);
+        } else {
+          setRaStatusLabel(local.status.statusLabel);
+          setRaReadyForInGame(local.status.readyForInGame);
+          localMsg = local.message;
+        }
+      } else {
+        setRaReadyForInGame(false);
+        setRaStatusLabel(
+          "Username linked — enter your RA password once to enable in-game hardcore.",
+        );
+      }
+
       setRaPassword("");
       if (raPasswordRef.current) raPasswordRef.current.value = "";
-      onSessionChange({ user, profile: linked });
+
+      const importNote =
+        sync?.ok && typeof sync.awarded === "number"
+          ? ` Imported ${sync.scanned} hardcore (${sync.awarded} new).`
+          : sync && !sync.ok
+            ? ` ${sync.error || "Hardcore import pending."}`
+            : "";
       const msg =
-        local?.message ||
-        `Linked RetroAchievements as ${linked.ra_username}.`;
+        localMsg ||
+        `Linked RetroAchievements as ${linked.ra_username}.${importNote}`;
       setNotice(msg);
       setRaInlineNotice(msg);
       rememberUnlock("sys_ra_linked");
@@ -559,25 +594,31 @@ export default function AccountScreen({
   }
 
   async function unlinkRa() {
-    const clients = getAppwrite();
-    if (!clients || !localProfile) return;
+    if (!localProfile) return;
     setBusy(true);
     setError(null);
     setNotice(null);
+    setRaInlineError(null);
+    setRaInlineNotice(null);
     try {
+      // Clear local RetroArch token first (does not need cloud).
       await window.retroConsole?.ra?.unlink?.();
-      const next = await updateProfile(clients, localProfile.id, {
-        ra_username: null,
-      });
+      const clearedRaw = (await convexUnlinkRa(
+        {},
+      )) as ConvexPublicProfile;
+      const next = mapConvexProfile(clearedRaw);
       setLocalProfile(next);
       setRaDraft("");
       setRaPassword("");
+      if (raPasswordRef.current) raPasswordRef.current.value = "";
       setRaReadyForInGame(false);
       setRaStatusLabel("Not linked — add your RA username on Profile.");
       onSessionChange({ user, profile: next });
       setNotice("RetroAchievements unlinked.");
+      setRaInlineNotice("RetroAchievements unlinked.");
     } catch (err) {
       setError(formatErr(err));
+      setRaInlineError(formatErr(err));
     } finally {
       setBusy(false);
     }
@@ -864,11 +905,11 @@ export default function AccountScreen({
                 <p className="account-ra-status text-xs text-console-muted">
                   {raReadyForInGame
                     ? raStatusLabel ||
-                      "Ready — hardcore cheevos inject into RetroArch on Play."
+                      "Cloud link + local token ready — hardcore cheevos inject on Play; unlocks sync to Vexis medals."
                     : raStatusLabel &&
                         !/not linked/i.test(raStatusLabel)
                       ? raStatusLabel
-                      : "Username linked — enter your RA password once to enable in-game hardcore."}
+                      : "Cloud username linked (same as web) — enter your RA password once for RetroArch hardcore. Unlink before linking a different account."}
                 </p>
                 {raInlineNotice ? (
                   <p className="mt-1 text-xs text-console-brand-bright" role="status">
@@ -922,6 +963,10 @@ export default function AccountScreen({
               </div>
             ) : (
               <div className="account-ra-link-form">
+                <p className="mb-2 text-xs text-console-muted">
+                  Links the same cloud RA username as the website (imports
+                  hardcore → medals/VX). Password stays on this PC for RetroArch.
+                </p>
                 <label className="console-field account-ra-field">
                   <span className="mb-1 block text-xs text-console-muted">
                     RA username

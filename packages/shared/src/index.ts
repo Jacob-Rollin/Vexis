@@ -571,11 +571,14 @@ export type {
   RaProgressResponse,
 } from "./roms/raProgress";
 export {
+  collectRaHardcoreUnlocks,
   raAwardKeyForAchievement,
   raMedalIdForAchievement,
   syncRaHardcoreUnlocks,
 } from "./roms/raUnlockSync";
 export type {
+  RaHardcoreBatchItem,
+  RaUnlockCollectResult,
   RaUnlockSyncResult,
   RaUnlockSyncTarget,
 } from "./roms/raUnlockSync";

@@ -345,7 +345,9 @@ export default function ProfileView({
   const updateMine = useMutation(api.profiles.updateMine);
   const setStatus = useMutation(api.profiles.setStatus);
   const linkRa = useMutation(api.profiles.linkRa);
+  const unlinkRa = useMutation(api.profiles.unlinkRa);
   const syncRa = useAction(api.raSync.syncHardcoreOnLink);
+  const syncRecentRa = useAction(api.raSync.syncRecentHardcore);
   const sendFriendReq = useMutation(api.friendships.sendRequest);
   const respondFriend = useMutation(api.friendships.respond);
   const cancelFriend = useMutation(api.friendships.cancel);
@@ -960,6 +962,16 @@ export default function ProfileView({
       setRaHint("Enter a RetroAchievements username.");
       return;
     }
+    const existing = (profile.ra_username || "").trim();
+    if (
+      existing &&
+      existing.toLowerCase() !== name.toLowerCase()
+    ) {
+      setRaHint(
+        "Unlink your current RetroAchievements account before linking a different one.",
+      );
+      return;
+    }
     setBusy(true);
     setRaHint(null);
     setError(null);
@@ -1014,6 +1026,28 @@ export default function ProfileView({
     }
   }
 
+  async function onUnlinkRa() {
+    if (!profile || !isOwn) return;
+    setBusy(true);
+    setRaHint(null);
+    setError(null);
+    try {
+      const clearedRaw = await unlinkRa({});
+      const cleared = profileFromConvex(clearedRaw as ConvexPublicProfile);
+      if (cleared) {
+        setProfile(cleared);
+        setSession((s) => (s ? { ...s, profile: cleared } : s));
+      }
+      setRaUsername("");
+      setRaApiKey("");
+      setRaHint("RetroAchievements unlinked.");
+    } catch (err) {
+      setRaHint(formatSocialError(err, "Could not unlink RetroAchievements"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // Own profile: bump local streak on visit; sync ≤1/day when cloud is stale.
   useEffect(() => {
     if (!isOwn || !session?.user?.$id || !profile) return;
@@ -1047,6 +1081,58 @@ export default function ProfileView({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per own profile load
   }, [isOwn, session?.user?.$id, profile?.user_id]);
+
+  // Light hardcore re-sync so web-only linkers pick up new unlocks without re-Link.
+  useEffect(() => {
+    if (!isOwn || !profile?.ra_username?.trim() || !session?.user?.$id) return;
+    const storageKey = `vexis:ra-recent-sync:${session.user.$id}`;
+    const minGapMs = 6 * 60 * 60 * 1000;
+    try {
+      const last = Number(localStorage.getItem(storageKey) || "0");
+      if (Number.isFinite(last) && Date.now() - last < minGapMs) return;
+    } catch {
+      /* ignore quota / private mode */
+    }
+    let cancelled = false;
+    void syncRecentRa({ recentDays: 14 })
+      .then((sync) => {
+        if (cancelled || !sync.ok) return;
+        try {
+          localStorage.setItem(storageKey, String(Date.now()));
+        } catch {
+          /* ignore */
+        }
+        if (sync.awarded > 0) {
+          setProfile((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              vx_score: sync.vx_score,
+              sync_level: sync.sync_level,
+            };
+          });
+          setSession((s) => {
+            if (!s?.profile) return s;
+            return {
+              user: s.user,
+              profile: {
+                ...s.profile,
+                vx_score: sync.vx_score,
+                sync_level: sync.sync_level,
+              },
+            };
+          });
+          void refreshMedals(profile.user_id, { isViewer: true });
+        }
+      })
+      .catch(() => {
+        /* ignore — soft catch-up */
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- throttle per own profile visit
+  }, [isOwn, profile?.ra_username, session?.user?.$id]);
 
   // Lock page scroll while Edit Profile modal is open (drawer owns the only scroll).
   useEffect(() => {
@@ -2865,12 +2951,25 @@ export default function ProfileView({
                 RetroAchievements
               </legend>
               <p className="mb-2 text-xs text-[#94A3B8]">
-                Link your RA username (and API key) to import prior hardcore
-                unlocks into VX — same as desktop Profile.
+                Link your RA username (optional API key) to import hardcore
+                unlocks into VX. Same cloud link as the desktop app — desktop
+                also needs your RA password once for RetroArch hardcore.
                 {profile.ra_username
-                  ? ` Currently linked as @${profile.ra_username}.`
+                  ? ` Currently linked as @${profile.ra_username}. Unlink before linking a different account.`
                   : ""}
               </p>
+              {profile.ra_username ? (
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="vx-ghost"
+                    disabled={busy}
+                    onClick={() => void onUnlinkRa()}
+                  >
+                    {busy ? "Working…" : "Unlink RA"}
+                  </button>
+                </div>
+              ) : null}
               <form
                 onSubmit={(e) => void onLinkRa(e)}
                 className="flex flex-col gap-3"
@@ -2882,7 +2981,7 @@ export default function ProfileView({
                     value={raUsername}
                     onChange={(e) => setRaUsername(e.target.value)}
                     maxLength={64}
-                    disabled={busy}
+                    disabled={busy || Boolean(profile.ra_username)}
                     placeholder="Your RA username"
                     autoComplete="username"
                     spellCheck={false}
@@ -2904,9 +3003,16 @@ export default function ProfileView({
                 <button
                   type="submit"
                   className="vx-cta w-full"
-                  disabled={busy || !raUsername.trim()}
+                  disabled={
+                    busy ||
+                    (!profile.ra_username && !raUsername.trim())
+                  }
                 >
-                  {busy ? "Linking…" : "Link RA & import hardcore"}
+                  {busy
+                    ? "Working…"
+                    : profile.ra_username
+                      ? "Re-import hardcore / update API key"
+                      : "Link RA & import hardcore"}
                 </button>
               </form>
               {raHint ? (
