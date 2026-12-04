@@ -69,6 +69,8 @@ export default function SetupWizard({
   const [settings, setSettings] = useState<DesktopSettings | null>(null);
   const [detected, setDetected] = useState<DetectedEmulator[]>([]);
   const [busy, setBusy] = useState(false);
+  /** Only true while writing setupComplete — never tied to path/avatar busy. */
+  const [finishing, setFinishing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [romCount, setRomCount] = useState(0);
@@ -81,6 +83,9 @@ export default function SetupWizard({
   function goToStep(next: Step) {
     setNotice(null);
     setPadTesting(false);
+    // Drop path/avatar busy when leaving a step so Finish/Skip never stay stuck
+    // disabled after a cancelled RetroArch auto-apply (cleanup used to skip clear).
+    setBusy(false);
     setStep(next);
   }
 
@@ -90,6 +95,8 @@ export default function SetupWizard({
     setNotice(null);
     setError(null);
     setRomCount(0);
+    setBusy(false);
+    setFinishing(false);
     setPadTesting(false);
     // Keep pool selection aligned with the avatar already chosen on the website.
     setPoolId(
@@ -124,7 +131,9 @@ export default function SetupWizard({
           // optional
         }
       } finally {
-        if (!cancelled) setBusy(false);
+        // Always clear — gating on !cancelled left busy stuck when Next/Skip
+        // unmounted this effect mid-flight, which disabled pad Finish buttons.
+        setBusy(false);
       }
     })();
     return () => {
@@ -195,7 +204,7 @@ export default function SetupWizard({
         (el, i) => el.getAttribute("data-console-focus") || `setup-${i}`,
       ),
     );
-  }, [open, step, settings, detected, busy, poolId, romCount, padTesting]);
+  }, [open, step, settings, detected, busy, finishing, poolId, romCount, padTesting]);
 
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
@@ -316,13 +325,14 @@ export default function SetupWizard({
   }
 
   async function finish() {
-    setBusy(true);
+    if (finishing) return;
+    setFinishing(true);
     setError(null);
     try {
       const next = await patch({ setupComplete: true });
       if (next) onComplete(next);
     } finally {
-      setBusy(false);
+      setFinishing(false);
     }
   }
 
@@ -562,6 +572,7 @@ export default function SetupWizard({
                   type="button"
                   className="console-ghost-btn console-focusable"
                   data-console-focus="setup-pad-back"
+                  disabled={finishing}
                   onClick={() => goToStep("paths")}
                 >
                   Back
@@ -570,7 +581,9 @@ export default function SetupWizard({
                   type="button"
                   className="console-ghost-btn console-focusable"
                   data-console-focus="setup-pad-skip"
-                  disabled={busy}
+                  // Never gate on path/avatar `busy` — optional pad test must
+                  // not block finish (mouse + pad) when auto-detect was cancelled.
+                  disabled={finishing}
                   onClick={() => void finish()}
                 >
                   Skip &amp; finish
@@ -579,7 +592,7 @@ export default function SetupWizard({
                   type="button"
                   className="console-cta console-focusable"
                   data-console-focus="setup-pad-finish"
-                  disabled={busy}
+                  disabled={finishing}
                   onClick={() => void finish()}
                 >
                   Finish setup
