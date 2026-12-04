@@ -5,7 +5,9 @@ import {
   invalidateRaProgressClientCache,
   raProgressClientCacheKey,
   readRaProgressClientCache,
+  readRaProgressClientNegative,
   writeRaProgressClientCache,
+  writeRaProgressClientNegative,
 } from "./raProgressClientCache.ts";
 
 describe("raProgressClientCache", () => {
@@ -97,5 +99,36 @@ describe("raProgressClientCache", () => {
       readRaProgressClientCache({ username: "b", raGameId: 1 }),
       null,
     );
+  });
+
+  it("negative cache blocks re-fetch after Worker/RA failure", () => {
+    const params = { username: "Rollin21", raGameId: 279 };
+    assert.equal(readRaProgressClientNegative(params), false);
+    writeRaProgressClientNegative(params, 60_000);
+    assert.equal(readRaProgressClientNegative(params), true);
+    // Positive write clears the storm brake.
+    writeRaProgressClientCache(params, {
+      raGameId: 279,
+      username: "Rollin21",
+      title: null,
+      consoleName: null,
+      numAchievements: 1,
+      numAwarded: 0,
+      numAwardedHardcore: 0,
+      completionPercent: 0,
+      userCompletion: null,
+      userCompletionHardcore: null,
+      badges: [],
+      cached: false,
+      enriched: true,
+    });
+    assert.equal(readRaProgressClientNegative(params), false);
+  });
+
+  it("invalidate clears negative entries too", () => {
+    const params = { username: "Jacob", raGameId: 12 };
+    writeRaProgressClientNegative(params, 60_000);
+    invalidateRaProgressClientCache(params);
+    assert.equal(readRaProgressClientNegative(params), false);
   });
 });

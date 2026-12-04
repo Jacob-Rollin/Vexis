@@ -590,13 +590,16 @@ export {
 } from "./roms/raVirtualGameId";
 export type { RaHashCompatibility } from "./roms/raVirtualGameId";
 export {
+  RA_PROGRESS_CLIENT_NEG_TTL_MS,
   RA_PROGRESS_CLIENT_TTL_MS,
   clearRaProgressClientCache,
   fetchRaProgressCached,
   invalidateRaProgressClientCache,
   raProgressClientCacheKey,
   readRaProgressClientCache,
+  readRaProgressClientNegative,
   writeRaProgressClientCache,
+  writeRaProgressClientNegative,
 } from "./roms/raProgressClientCache";
 export {
   clearTtlJson,

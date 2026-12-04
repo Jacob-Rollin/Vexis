@@ -1663,6 +1663,8 @@ export default function ConsoleShell({
               },
             ],
             limit: 24,
+            // Post-session must see unlocks earned during the just-finished play.
+            fresh: true,
           });
           if (collected.items.length) {
             const sync = await importRaBatchRef.current({

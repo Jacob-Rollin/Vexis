@@ -57,6 +57,13 @@ import {
   seedTidbCatalogFromD1,
 } from "./tidbAdmin";
 import { hasTidbConfig } from "./tidbConfig";
+import {
+  RA_PROGRESS_NEG_TTL_SECONDS,
+  RA_PROGRESS_USER_RATE_WINDOW_SECONDS,
+  raProgressMustHonorNegativeCache,
+  raProgressRateExceeded,
+  raProgressSoftFailPayload,
+} from "./raProgressGuard";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -1072,6 +1079,30 @@ async function handleRaProgress(
   }
 
   const cacheKey = `${RA_PROGRESS_CACHE_VERSION}:${username.toLowerCase()}:${raGameId}`;
+  const negKey = `${cacheKey}:neg`;
+  const rateKey = `rap-rl:v1:${username.toLowerCase()}`;
+
+  // Per-username soft ceiling — Free Workers die when clients retry 502s.
+  const rateHits =
+    (await readEdgeJson<{ n: number }>("rap-rl", rateKey))?.n ?? 0;
+  if (raProgressRateExceeded(rateHits)) {
+    return jsonResponse(
+      raProgressSoftFailPayload(
+        username,
+        raGameId,
+        "Rate limited — retry later",
+        true,
+      ),
+      429,
+      origin,
+      {
+        "Cache-Control": `public, max-age=${RA_PROGRESS_NEG_TTL_SECONDS}`,
+        "Retry-After": String(RA_PROGRESS_USER_RATE_WINDOW_SECONDS),
+        "X-Vexis-Cache": "RATE", // pragma: allowlist secret
+      },
+    );
+  }
+
   if (!bypassCache) {
     const cached = await readEdgeJson<RaProgressPayload>("rap", cacheKey);
     if (cached) {
@@ -1087,13 +1118,55 @@ async function handleRaProgress(
     }
   }
 
+  // fresh=1 may skip positive cache, but never skip negative — 2026-12-04
+  // dogfood burned ~69k Worker req/hr on /api/ra-progress → 502 retry storms.
+  if (raProgressMustHonorNegativeCache(bypassCache)) {
+    const neg = await readEdgeJson<{ error: string }>("rap-neg", negKey);
+    if (neg) {
+      return jsonResponse(
+        raProgressSoftFailPayload(
+          username,
+          raGameId,
+          neg.error || "Could not load RA progress",
+          true,
+        ),
+        200,
+        origin,
+        {
+          "Cache-Control": `public, max-age=${RA_PROGRESS_NEG_TTL_SECONDS}`,
+          "X-Vexis-Cache": "NEG", // pragma: allowlist secret
+        },
+      );
+    }
+  }
+
+  await writeEdgeJson(
+    "rap-rl",
+    rateKey,
+    { n: rateHits + 1 },
+    RA_PROGRESS_USER_RATE_WINDOW_SECONDS,
+  );
+
   const raw = await fetchRaUserProgress(env, username, raGameId);
   if (!raw) {
+    const error = "Could not load RA progress";
+    await writeEdgeJson(
+      "rap-neg",
+      negKey,
+      { error },
+      RA_PROGRESS_NEG_TTL_SECONDS,
+    );
+    // Soft 200 (not 502) so clients that ignore status still see enriched:false
+    // and our edge negative cache can absorb the retry wave.
     return jsonResponse(
-      { error: "Could not load RA progress" },
-      502,
+      raProgressSoftFailPayload(username, raGameId, error),
+      200,
       origin,
-      { "Cache-Control": "no-store" },
+      {
+        "Cache-Control": `public, max-age=${RA_PROGRESS_NEG_TTL_SECONDS}`,
+        "Retry-After": String(RA_PROGRESS_NEG_TTL_SECONDS),
+        "X-Vexis-Cache": "NEG-STORE", // pragma: allowlist secret
+      },
     );
   }
 

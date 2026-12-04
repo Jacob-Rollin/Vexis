@@ -56,12 +56,23 @@ export type RaProgressResponse = {
 /** ~2 minutes — enough to skip reopen/navigate dupes; still picks up new unlocks. */
 export const RA_PROGRESS_CLIENT_TTL_MS = 2 * 60 * 1000;
 
+/**
+ * After Worker/RA failure (502/429/network), hold off re-hitting for a bit.
+ * Matches Worker negative-cache window so Free-tier storms die quickly.
+ */
+export const RA_PROGRESS_CLIENT_NEG_TTL_MS = 45 * 1000;
+
 type MemoryEntry = {
   expiresAt: number;
   data: RaProgressResponse;
 };
 
+type NegEntry = {
+  expiresAt: number;
+};
+
 const memory = new Map<string, MemoryEntry>();
+const negative = new Map<string, NegEntry>();
 
 function emptyRaProgress(
   partial?: Partial<RaProgressResponse>,
@@ -126,6 +137,7 @@ export function writeRaProgressClientCache(
 ): void {
   if (!data || typeof data !== "object") return;
   const key = raProgressClientCacheKey(params);
+  negative.delete(key);
   memory.set(key, {
     expiresAt: Date.now() + RA_PROGRESS_CLIENT_TTL_MS,
     data: {
@@ -137,21 +149,47 @@ export function writeRaProgressClientCache(
   });
 }
 
+/** Record a failed fetch so callers do not hammer the Worker. */
+export function writeRaProgressClientNegative(
+  params: RaProgressRequest,
+  ttlMs = RA_PROGRESS_CLIENT_NEG_TTL_MS,
+): void {
+  const key = raProgressClientCacheKey(params);
+  negative.set(key, { expiresAt: Date.now() + Math.max(1_000, ttlMs) });
+}
+
+export function readRaProgressClientNegative(
+  params: RaProgressRequest,
+): boolean {
+  const key = raProgressClientCacheKey(params);
+  const hit = negative.get(key);
+  if (!hit) return false;
+  if (hit.expiresAt <= Date.now()) {
+    negative.delete(key);
+    return false;
+  }
+  return true;
+}
+
 export function clearRaProgressClientCache(): void {
   memory.clear();
+  negative.clear();
 }
 
 /** Drop one user+game entry (e.g. after a play session ends). */
 export function invalidateRaProgressClientCache(
   params: RaProgressRequest,
 ): void {
-  memory.delete(raProgressClientCacheKey(params));
+  const key = raProgressClientCacheKey(params);
+  memory.delete(key);
+  negative.delete(key);
 }
 
 /**
  * Fetch RA progress with in-memory short TTL. Always network after TTL;
  * Convex medal awards remain the unlock source of truth for VX.
  * Pass `fresh: true` (or opts.fresh) to bypass client + Worker edge cache.
+ * Negative cache still applies on fresh — storm breaker for Worker 502/429.
  */
 export async function fetchRaProgressCached(
   workerOrigin: string,
@@ -172,7 +210,13 @@ export async function fetchRaProgressCached(
     const cached = readRaProgressClientCache(params);
     if (cached) return cached;
   } else {
-    invalidateRaProgressClientCache(params);
+    // Drop positive hit so UI can refresh — keep negative storm brake.
+    const key = raProgressClientCacheKey(params);
+    memory.delete(key);
+  }
+
+  if (readRaProgressClientNegative(params)) {
+    return null;
   }
 
   const url = buildRaProgressUrl(workerOrigin, {
@@ -192,10 +236,19 @@ export async function fetchRaProgressCached(
         ...(fetchInit.headers || {}),
       },
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      writeRaProgressClientNegative(params);
+      return null;
+    }
     const data = (await res.json()) as RaProgressResponse & { error?: string };
-    if (!data || typeof data !== "object") return null;
-    if (!data.enriched && data.error) return null;
+    if (!data || typeof data !== "object") {
+      writeRaProgressClientNegative(params);
+      return null;
+    }
+    if (!data.enriched && data.error) {
+      writeRaProgressClientNegative(params);
+      return null;
+    }
     const normalized: RaProgressResponse = {
       ...emptyRaProgress(),
       ...data,
@@ -204,6 +257,7 @@ export async function fetchRaProgressCached(
     writeRaProgressClientCache(params, normalized);
     return normalized;
   } catch {
+    writeRaProgressClientNegative(params);
     return null;
   }
 }

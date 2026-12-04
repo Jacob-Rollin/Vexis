@@ -15,11 +15,10 @@ import { synthesizeRaMedalEntry } from "../medals/viewedCatalog";
 import type { MedalCatalogEntry } from "../types";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
-  raProgressUrl,
   type RaProgressBadge,
   type RaProgressResponse,
 } from "./raProgress";
-import { writeRaProgressClientCache } from "./raProgressClientCache";
+import { fetchRaProgressCached } from "./raProgressClientCache";
 
 export function raMedalIdForAchievement(achievementId: number): string {
   return `ra-${Math.floor(Number(achievementId))}`;
@@ -86,32 +85,15 @@ async function fetchProgress(
   workerOrigin: string,
   username: string,
   raGameId: number,
+  fresh: boolean,
 ): Promise<RaProgressResponse | null> {
-  // Always bypass Worker edge cache — mid-play polls / post-session sync must
-  // see unlocks earned after the first cached progress hit (was 15m stale).
-  const url = raProgressUrl(workerOrigin, {
+  // Mid-play / post-session: fresh=true. Idle library catch-up: reuse client +
+  // Worker edge cache (and honor negative cache after upstream failures).
+  return fetchRaProgressCached(workerOrigin, {
     username,
     raGameId,
-    fresh: true,
+    fresh: fresh || undefined,
   });
-  try {
-    const res = await fetch(url, {
-      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as RaProgressResponse;
-    if (data && typeof data === "object") {
-      // Seed display cache so Game Details / Home see the same fresh unlocks.
-      writeRaProgressClientCache(
-        { username, raGameId },
-        data,
-      );
-    }
-    return data;
-  } catch {
-    return null;
-  }
 }
 
 function hardcoreBadges(progress: RaProgressResponse): RaProgressBadge[] {
@@ -130,6 +112,11 @@ export async function collectRaHardcoreUnlocks(opts: {
   workerOrigin?: string;
   limit?: number;
   knownUnlockedIds?: Iterable<string>;
+  /**
+   * Bypass client + Worker positive cache (mid-play / post-session).
+   * Idle catch-up should leave this false so Free-tier Workers stay calm.
+   */
+  fresh?: boolean;
 }): Promise<RaUnlockCollectResult> {
   const username = opts.username.trim();
   const result: RaUnlockCollectResult = {
@@ -145,6 +132,7 @@ export async function collectRaHardcoreUnlocks(opts: {
   const origin =
     (opts.workerOrigin || "").trim() || DEFAULT_GAME_METADATA_WORKER_ORIGIN;
   const limit = Math.max(1, opts.limit ?? 40);
+  const fresh = Boolean(opts.fresh);
   const known = new Set(
     [...(opts.knownUnlockedIds ?? [])].map((id) => String(id || "").trim()),
   );
@@ -157,7 +145,7 @@ export async function collectRaHardcoreUnlocks(opts: {
       result.skipped += 1;
       continue;
     }
-    const progress = await fetchProgress(origin, username, raGameId);
+    const progress = await fetchProgress(origin, username, raGameId, fresh);
     if (!progress) {
       result.errors.push(`No progress for raGameId ${raGameId}`);
       continue;

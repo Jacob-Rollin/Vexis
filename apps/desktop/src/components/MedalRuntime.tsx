@@ -379,6 +379,22 @@ export default function MedalRuntime({
 
   // Periodic hardcore RA → Convex medals (Worker progress + importRaHardcoreBatch).
   // While playing: poll the active game often so Vexis toasts replace RA placards.
+  //
+  // Free-tier guard (2026-12-04): ConsoleShell passes an inline onProgress, and
+  // scrape patches re-render the shell constantly. Depending on onProgress /
+  // importRaBatch / celebrateFn restarted this effect → immediate fresh=1
+  // Worker storm (~69k /api/ra-progress in one hour). Keep those on refs.
+  const onProgressRef = useRef(onProgress);
+  onProgressRef.current = onProgress;
+  const importRaBatchRef = useRef(importRaBatch);
+  importRaBatchRef.current = importRaBatch;
+  const celebrateFnRef = useRef(celebrateFn);
+  celebrateFnRef.current = celebrateFn;
+  const libraryGamesRef = useRef(libraryGames);
+  libraryGamesRef.current = libraryGames;
+  const activeRaTargetRef = useRef(activeRaTarget);
+  activeRaTargetRef.current = activeRaTarget;
+
   const raGameKey = libraryGames
     .map((g) => g.raGameId)
     .filter((id): id is number => typeof id === "number" && id > 0)
@@ -392,50 +408,56 @@ export default function MedalRuntime({
     const raUser = session.profile?.ra_username?.trim();
     if (!raUser) return;
 
-    const libraryTargets = libraryGames
-      .filter(
-        (g) =>
-          typeof g.raGameId === "number" &&
-          Number.isFinite(g.raGameId) &&
-          (g.raGameId as number) > 0,
-      )
-      .slice(0, 12)
-      .map((g) => ({
-        raGameId: g.raGameId as number,
-        gameId: g.remoteGameId ?? g.id ?? null,
-        title: g.title ?? null,
-      }));
+    let cancelled = false;
+    const playingNow = () => {
+      const active = activeRaTargetRef.current;
+      return (
+        emulatorRunning &&
+        active &&
+        Number.isFinite(active.raGameId) &&
+        active.raGameId > 0
+      );
+    };
 
-    const playing =
-      emulatorRunning &&
-      activeRaTarget &&
-      Number.isFinite(activeRaTarget.raGameId) &&
-      activeRaTarget.raGameId > 0
+    async function run() {
+      const playing = playingNow();
+      const active = activeRaTargetRef.current;
+      const targets = playing && active
         ? [
             {
-              raGameId: activeRaTarget.raGameId,
-              gameId: activeRaTarget.gameId ?? null,
-              title: activeRaTarget.title ?? null,
+              raGameId: active.raGameId,
+              gameId: active.gameId ?? null,
+              title: active.title ?? null,
             },
           ]
-        : null;
+        : libraryGamesRef.current
+            .filter(
+              (g) =>
+                typeof g.raGameId === "number" &&
+                Number.isFinite(g.raGameId) &&
+                (g.raGameId as number) > 0,
+            )
+            .slice(0, 12)
+            .map((g) => ({
+              raGameId: g.raGameId as number,
+              gameId: g.remoteGameId ?? g.id ?? null,
+              title: g.title ?? null,
+            }));
+      if (!targets.length) return;
 
-    const targets = playing ?? libraryTargets;
-    if (!targets.length) return;
-
-    let cancelled = false;
-    async function run() {
       const known = new Set(getProgressSnapshot()?.unlockedIds ?? []);
       const collected = await collectRaHardcoreUnlocks({
         username: raUser!,
         targets,
         limit: playing ? 24 : 16,
         knownUnlockedIds: known,
+        // Idle catch-up must not bypass Worker/client cache (Free-tier storm).
+        fresh: playing,
       }).catch(() => null);
       if (cancelled || !collected?.items.length) return;
-      const sync = await importRaBatch({ items: collected.items }).catch(
-        () => null,
-      );
+      const sync = await importRaBatchRef
+        .current({ items: collected.items })
+        .catch(() => null);
       if (cancelled || !sync) return;
       const itemByMedalId = new Map(
         collected.items.map((item) => [
@@ -457,7 +479,7 @@ export default function MedalRuntime({
         const medal = batchItem
           ? medalEntryFromRaHardcoreItem(batchItem)
           : synthesizeRaMedalEntry(medalId);
-        celebrateFn(medalId, {
+        celebrateFnRef.current(medalId, {
           vx_score: sync.vx_score,
           sync_level: sync.sync_level,
           medal,
@@ -465,37 +487,40 @@ export default function MedalRuntime({
         notifyMedal(userId, medalId, medal, {
           vx_score: sync.vx_score,
           sync_level: sync.sync_level,
-          inGame: Boolean(playing),
+          inGame: playing,
         });
         persistLocalUnlockedMedal(userId, medalId);
       }
       // Apply only when the batch actually awarded — alreadyHad/empty returns
       // can include deferred placeholders; Convex getMyProfile remains SoT.
-      if (sync.awarded > 0 && onProgress && sync.vx_score > 0) {
-        onProgress(sync.vx_score, sync.sync_level);
+      if (sync.awarded > 0 && onProgressRef.current && sync.vx_score > 0) {
+        onProgressRef.current(sync.vx_score, sync.sync_level);
       }
     }
-    void run();
+
+    // Debounce idle kickoff while scrape assigns raGameIds (key churn).
+    const playing = playingNow();
+    const kickoffMs = playing ? 0 : 2_000;
+    const kickoff = window.setTimeout(() => void run(), kickoffMs);
     // Mid-play: ~45s so unlocks surface as Vexis toasts without RA placards.
     // Idle: 15 min background catch-up across recent library games.
     const intervalMs = playing ? 45_000 : 15 * 60 * 1000;
     const timer = window.setInterval(() => void run(), intervalMs);
     return () => {
       cancelled = true;
+      window.clearTimeout(kickoff);
       window.clearInterval(timer);
     };
     // libraryGames identity changes often — key off raGameKey / activeRaKey.
+    // Do NOT depend on onProgress / importRaBatch / celebrateFn identities.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional
   }, [
     ready,
-    importRaBatch,
     session.profile?.ra_username,
     raGameKey,
     activeRaKey,
     emulatorRunning,
-    celebrateFn,
     userId,
-    onProgress,
   ]);
 
   // Library depth + covers — fire once per library signature.
