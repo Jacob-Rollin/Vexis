@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useMutation } from "convex/react";
 import {
   AVATAR_FRAMES,
+  FAVORITE_SYSTEM_OPTIONS,
   MedalBadge,
   PIONEER_MEDAL_ID,
   SYSTEM_MEDALS_SEED,
@@ -69,9 +70,9 @@ function sanitizePinned(ids: string[] | null | undefined): string[] {
 export const OPEN_OSK_EVENT = "vexis:open-osk";
 
 /**
- * Controller-friendly edit modal: bio, pinned Medals, avatar frames,
- * signature game. Locked frames stay focusable so pad can read Sync gates,
- * but A / click never equips them.
+ * Controller-friendly edit modal: bio, favorite console, pinned Medals,
+ * avatar frames, signature game. Locked frames stay focusable so pad can
+ * read Sync gates, but A / click never equips them.
  *
  * Portaled to document.body with its own pad loop (shell cannot see portal
  * nodes). Marks `.xbox-shell` inert so Edit Profile cannot keep a focus ring.
@@ -102,6 +103,9 @@ export default function ProfileEditModal({
     profile?.display_name || profile?.username || "",
   );
   const [bio, setBio] = useState(profile?.bio || "");
+  const [favoriteSystem, setFavoriteSystem] = useState(
+    profile?.favorite_system?.trim() || "",
+  );
   const [pinned, setPinned] = useState<string[]>(() =>
     sanitizePinned(profile?.pinned_medals),
   );
@@ -138,6 +142,7 @@ export default function ProfileEditModal({
     if (!open || !profile) return;
     setDisplayName(profile.display_name || profile.username || "");
     setBio(profile.bio || "");
+    setFavoriteSystem(profile.favorite_system?.trim() || "");
     setPinned(sanitizePinned(profile.pinned_medals));
     setReplaceTarget(null);
     const nextFrame = normalizeAvatarFrame(profile.avatar_frame);
@@ -171,7 +176,17 @@ export default function ProfileEditModal({
         (el, i) => el.getAttribute("data-console-focus") || `profile-edit-${i}`,
       ),
     );
-  }, [open, busy, pinned, replaceTarget, frameId, sigTitle, games.length]);
+    // Layout harvest only — do not re-enable MutationObserver target scan.
+  }, [
+    open,
+    busy,
+    pinned,
+    replaceTarget,
+    frameId,
+    sigTitle,
+    favoriteSystem,
+    games.length,
+  ]);
 
   useEffect(() => {
     if (!open) return;
@@ -328,6 +343,7 @@ export default function ProfileEditModal({
       const raw = await updateMine({
         displayName: displayName.trim() || null,
         bio: bio.trim() || null,
+        favoriteSystem: favoriteSystem.trim() || null,
         pinnedMedals: pinsToSave,
         avatarFrame: frameToSave,
         signatureGameTitle: sigTitle.trim() || null,
@@ -447,6 +463,58 @@ export default function ProfileEditModal({
               className="w-full resize-y rounded-[var(--console-radius-md)] border border-[var(--console-border)] bg-[rgba(11,13,16,0.65)] px-3 py-2 text-sm"
             />
           </label>
+
+          <div className="mt-4">
+            <p className="mb-2 font-mono text-xs uppercase tracking-[0.18em] text-console-muted">
+              Favorite console
+            </p>
+            <p className="profile-edit-fav-hint">
+              Shown on your Profile card — A to select, A · Save to keep.
+            </p>
+            <ul
+              className="profile-edit-fav-list"
+              role="listbox"
+              aria-label="Favorite console"
+            >
+              <li>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={!favoriteSystem}
+                  className={`profile-edit-fav${!favoriteSystem ? " is-active" : ""}`}
+                  data-console-focus="profile-edit-fav-none"
+                  disabled={busy}
+                  onClick={() => {
+                    setFavoriteSystem("");
+                    playUiSfx("back");
+                  }}
+                >
+                  None
+                </button>
+              </li>
+              {FAVORITE_SYSTEM_OPTIONS.map((sys) => {
+                const active = favoriteSystem === sys;
+                return (
+                  <li key={sys}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      className={`profile-edit-fav${active ? " is-active" : ""}`}
+                      data-console-focus={`profile-edit-fav-${sys}`}
+                      disabled={busy}
+                      onClick={() => {
+                        setFavoriteSystem(sys);
+                        playUiSfx("confirm");
+                      }}
+                    >
+                      {sys}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
 
           <div className="mt-4">
             <p className="mb-2 font-mono text-xs uppercase tracking-[0.18em] text-console-muted">

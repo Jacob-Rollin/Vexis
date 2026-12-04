@@ -695,6 +695,9 @@ export default function AccountScreen({
       ? Math.min(100, Math.round((medalsUnlocked / medalsTotal) * 100))
       : 0;
   const favoriteConsole = useMemo(() => {
+    // Explicit Edit Profile pick wins; otherwise infer from favorites / shelf.
+    const picked = localProfile?.favorite_system?.trim();
+    if (picked) return picked;
     const favGames = games.filter((g) => favIdSet.has(g.id));
     const pool = favGames.length > 0 ? favGames : shelfGames;
     if (pool.length === 0) return "—";
@@ -716,7 +719,7 @@ export default function AccountScreen({
       }
     }
     return best;
-  }, [games, favIdSet, shelfGames]);
+  }, [localProfile?.favorite_system, games, favIdSet, shelfGames]);
 
   return (
     <div className="screen-pad animate-fade-up account-profile-screen">

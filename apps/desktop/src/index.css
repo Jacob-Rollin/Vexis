@@ -9739,6 +9739,37 @@ html.pad-active * {
   padding: 0.7rem 1.1rem 1.25rem;
 }
 
+.profile-edit-fav-hint {
+  margin: 0 0 0.55rem;
+  font-size: 0.78rem;
+  color: var(--console-text-muted);
+}
+
+.profile-edit-fav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.profile-edit-fav {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid var(--console-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--console-text);
+  font-family: var(--console-font-body);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.profile-edit-fav.is-active {
+  border-color: color-mix(in srgb, var(--console-brand) 55%, transparent);
+  background: color-mix(in srgb, var(--console-brand) 16%, transparent);
+}
+
 .profile-edit-pins {
   list-style: none;
   margin: 0;
