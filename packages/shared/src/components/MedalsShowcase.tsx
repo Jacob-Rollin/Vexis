@@ -126,7 +126,11 @@ export function MedalsShowcase({
     return n;
   }, [mountedRows, filter, unlockedIds]);
 
-  const unlockedCount = catalog.filter((m) => unlockedIds.has(m.id)).length;
+  // Prefer unlock-set size (same SoT as Profile header) so a partial catalog
+  // cannot under-report "X / Y unlocked" as only the cards currently painted.
+  const unlockedInCatalog = catalog.filter((m) => unlockedIds.has(m.id)).length;
+  const unlockedCount = Math.max(unlockedIds.size, unlockedInCatalog);
+  const catalogTotal = Math.max(catalog.length, unlockedCount);
 
   return (
     <section
@@ -137,7 +141,7 @@ export function MedalsShowcase({
       <header className="medals-showcase-head">
         <h2 className="medals-showcase-title">Medals</h2>
         <p className="medals-showcase-sub">
-          {unlockedCount} / {catalog.length} unlocked
+          {unlockedCount} / {catalogTotal} unlocked
         </p>
       </header>
 

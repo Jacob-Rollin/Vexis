@@ -25,6 +25,7 @@ import {
   readLocalUnlockedMedals,
   subscribeProgress,
   unlockIdsFromMedalsAndTrophies,
+  withSystemMedalSeed,
   canonicalPoolAvatarSrc,
   gameDisplayTitle,
   VexisAvatar,
@@ -222,13 +223,18 @@ export default function AccountScreen({
     const remote =
       snap?.userId === user.$id && snap.catalog.length
         ? snap.catalog
-        : [...SYSTEM_MEDALS_SEED];
+        : [];
     const unlocked =
       snap?.userId === user.$id
         ? new Set(snap.unlockedIds)
         : new Set<string>();
     for (const id of readLocalUnlockedMedals(user.$id)) unlocked.add(id);
-    return buildViewedUserMedalCatalog(remote, unlocked);
+    return buildViewedUserMedalCatalog(
+      remote,
+      unlocked,
+      [],
+      SYSTEM_MEDALS_SEED,
+    );
   });
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => {
     const snap = getProgressSnapshot();
@@ -258,11 +264,15 @@ export default function AccountScreen({
     };
   }, []);
 
-  // Seed system catalog once when Convex returns empty (definitions are static).
+  // Seed when Convex catalog is empty *or* missing system OS rows (RA upserts
+  // alone make length > 0 and previously skipped seed — UNLOCKED then hid sys_*).
   useEffect(() => {
     if (!isAuthenticated || catalogQuery === undefined) return;
-    if ((catalogQuery as MedalCatalogEntry[]).length > 0) return;
     if (seededCatalogRef.current) return;
+    const rows = catalogQuery as MedalCatalogEntry[];
+    const ids = new Set(rows.map((m) => m.id));
+    const missingSystem = SYSTEM_MEDALS_SEED.some((m) => !ids.has(m.id));
+    if (rows.length > 0 && !missingSystem) return;
     seededCatalogRef.current = true;
     void seedCatalog({}).catch(() => {
       seededCatalogRef.current = false;
@@ -304,21 +314,30 @@ export default function AccountScreen({
         is_hardcore: t.is_hardcore,
       }),
     );
+    // Convex listMine + trophies are the earned SoT; local/progress only fill gaps.
     const unlocked = unlockIdsFromMedalsAndTrophies(owned, peerTrophies);
     for (const id of readLocalUnlockedMedals(user.$id)) unlocked.add(id);
     const snap = getProgressSnapshot();
     if (snap?.userId === user.$id) {
       for (const id of snap.unlockedIds) unlocked.add(id);
     }
-    const base =
+    const remote =
       catRaw.length > 0
         ? catRaw
         : snap?.userId === user.$id && snap.catalog.length
           ? snap.catalog
-          : [...SYSTEM_MEDALS_SEED];
+          : [];
+    const base = withSystemMedalSeed(remote, SYSTEM_MEDALS_SEED);
     setTrophies(peerTrophies);
     setUnlockedIds(unlocked);
-    setMedalCatalog(buildViewedUserMedalCatalog(base, unlocked, peerTrophies));
+    setMedalCatalog(
+      buildViewedUserMedalCatalog(
+        base,
+        unlocked,
+        peerTrophies,
+        SYSTEM_MEDALS_SEED,
+      ),
+    );
   }, [
     isAuthenticated,
     user.$id,
@@ -344,14 +363,17 @@ export default function AccountScreen({
       const unlocked =
         snap?.userId === user.$id ? snap.unlockedIds : new Set<string>();
       const ownTrophies = trophyRaw.filter((t) => t.user_id === user.$id);
-      const base =
-        remote.length > 0
-          ? remote
-          : snap?.catalog?.length
-            ? snap.catalog
-            : [...SYSTEM_MEDALS_SEED];
+      const base = withSystemMedalSeed(
+        remote.length > 0 ? remote : snap?.catalog?.length ? snap.catalog : [],
+        SYSTEM_MEDALS_SEED,
+      );
       setMedalCatalog(
-        buildViewedUserMedalCatalog(base, unlocked, ownTrophies),
+        buildViewedUserMedalCatalog(
+          base,
+          unlocked,
+          ownTrophies,
+          SYSTEM_MEDALS_SEED,
+        ),
       );
       setUnlockedIds(new Set(unlocked));
       setTrophies(ownTrophies);
@@ -368,8 +390,13 @@ export default function AccountScreen({
               ? snap.catalog
               : catalogPrev.length
                 ? catalogPrev
-                : [...SYSTEM_MEDALS_SEED];
-          return buildViewedUserMedalCatalog(remote, next, trophies);
+                : [];
+          return buildViewedUserMedalCatalog(
+            withSystemMedalSeed(remote, SYSTEM_MEDALS_SEED),
+            next,
+            trophies,
+            SYSTEM_MEDALS_SEED,
+          );
         });
         return next;
       });

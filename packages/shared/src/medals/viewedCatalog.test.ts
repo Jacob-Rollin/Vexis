@@ -6,6 +6,7 @@ import {
   synthesizeRaMedalStub,
   tierForRaPoints,
   unlockIdsFromMedalsAndTrophies,
+  withSystemMedalSeed,
 } from "./viewedCatalog.ts";
 import type { MedalCatalogEntry, UserTrophy } from "../types.ts";
 
@@ -119,6 +120,41 @@ describe("buildViewedUserMedalCatalog", () => {
     assert.ok(row);
     assert.equal(row!.title, "From Trophy");
     assert.equal(row!.unlock_type, "game");
+  });
+
+  it("keeps system OS when remote catalog is RA-only (UNLOCKED undercount)", () => {
+    const unlocked = new Set(["sys_first_boot", "ra-8047"]);
+    const catalog = buildViewedUserMedalCatalog(
+      [jacobRa],
+      unlocked,
+      [],
+      [system],
+    );
+    const ids = catalog.map((m) => m.id).sort();
+    assert.deepEqual(ids, ["ra-8047", "sys_first_boot"]);
+    assert.equal(
+      catalog.filter((m) => unlocked.has(m.id)).length,
+      2,
+      "UNLOCKED cards must include system + RA",
+    );
+  });
+
+  it("fills unlocked sys_* from seed when remote omitted them", () => {
+    const unlocked = new Set(["sys_first_boot"]);
+    const catalog = buildViewedUserMedalCatalog([], unlocked, [], [system]);
+    assert.ok(catalog.some((m) => m.id === "sys_first_boot"));
+  });
+});
+
+describe("withSystemMedalSeed", () => {
+  it("unions seed under remote and lets remote win on collision", () => {
+    const seeded = withSystemMedalSeed(
+      [{ ...system, title: "From DB" }],
+      [system, { ...system, id: "sys_set_avatar", title: "Face Forward" }],
+    );
+    const first = seeded.find((m) => m.id === "sys_first_boot");
+    assert.equal(first?.title, "From DB");
+    assert.ok(seeded.some((m) => m.id === "sys_set_avatar"));
   });
 });
 

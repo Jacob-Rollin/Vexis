@@ -58,22 +58,58 @@ export function synthesizeRaMedalStub(
 }
 
 /**
+ * Union system OS seed under a remote/Convex catalog.
+ * Remote wins on id collision (DB titles/tiers). Prevents RA-only Convex
+ * `medals_catalog` rows from wiping system definitions — that made Profile
+ * UNLOCKED show only owned `ra-*` cards while the header counted all unlocks.
+ */
+export function withSystemMedalSeed(
+  remote: ReadonlyArray<MedalCatalogEntry>,
+  systemSeed: ReadonlyArray<MedalCatalogEntry>,
+): MedalCatalogEntry[] {
+  if (!systemSeed.length) {
+    return remote.map((m) => m);
+  }
+  const byId = new Map<string, MedalCatalogEntry>();
+  for (const m of systemSeed) {
+    if (!m?.id) continue;
+    byId.set(String(m.id), m);
+  }
+  for (const m of remote) {
+    if (!m?.id) continue;
+    byId.set(String(m.id), m);
+  }
+  return Array.from(byId.values());
+}
+
+/**
  * Build a showcase catalog for one profile:
  * - All system medals (locked or unlocked)
  * - Game / `ra-*` rows only when the viewed user unlocked them
  * - Synthesize missing `ra-*` stubs from unlocks + trophies
+ * - Fill missing system rows for unlocked `sys_*` ids from `systemSeed`
  */
 export function buildViewedUserMedalCatalog(
   remote: ReadonlyArray<MedalCatalogEntry>,
   unlockedIds: ReadonlySet<string>,
   trophies: ReadonlyArray<UserTrophy> = [],
+  systemSeed: ReadonlyArray<MedalCatalogEntry> = [],
 ): MedalCatalogEntry[] {
   const byId = new Map<string, MedalCatalogEntry>();
+  const seedById = new Map<string, MedalCatalogEntry>();
+  for (const m of systemSeed) {
+    if (!m?.id) continue;
+    seedById.set(String(m.id), m);
+  }
 
-  // System rows come from `remote` (callers pass listMedalsCatalog / progress
-  // catalog / SYSTEM_MEDALS_SEED). Avoid importing ./catalog here — node:test
-  // strip-types cannot resolve extensionless hops, and .ts imports break tsc.
-  for (const m of remote) {
+  // Prefer an already-merged remote; if callers forgot withSystemMedalSeed,
+  // still paint system OS from the optional seed argument.
+  const source =
+    systemSeed.length > 0 ? withSystemMedalSeed(remote, systemSeed) : remote;
+
+  // System rows come from `remote` (+ optional seed). Avoid importing
+  // ./catalog here — node:test strip-types cannot resolve extensionless hops.
+  for (const m of source) {
     if (!m?.id) continue;
     const id = String(m.id);
     // RA rows are never system — even if unlock_type was defaulted wrong in D1.
@@ -105,8 +141,14 @@ export function buildViewedUserMedalCatalog(
   }
 
   for (const id of unlockedIds) {
-    if (byId.has(id) || !/^ra-\d+$/.test(id)) continue;
-    byId.set(id, synthesizeRaMedalStub(id));
+    if (byId.has(id)) continue;
+    if (/^ra-\d+$/.test(id)) {
+      byId.set(id, synthesizeRaMedalStub(id));
+      continue;
+    }
+    // Unlocked system / bounty ids missing from a partial Convex catalog.
+    const fromSeed = seedById.get(id);
+    if (fromSeed) byId.set(id, fromSeed);
   }
 
   return Array.from(byId.values());
