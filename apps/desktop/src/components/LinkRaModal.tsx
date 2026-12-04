@@ -32,15 +32,16 @@ type Props = {
   passwordRef?: Ref<HTMLInputElement>;
   onDraftUsernameChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
+  /** Cloud + local link from the unlinked form (Enable in-game). */
   onLink: () => void;
-  onEnableInGame: () => void;
   onUnlink: () => void;
   onClose: () => void;
 };
 
 /**
- * Focused RetroAchievements link / enable popup — keeps username+password off
- * the Profile chrome (no big NEEDS PASSWORD block).
+ * Focused RetroAchievements link popup — two states only:
+ * - Not linked: Username + Password + Enable in-game + Cancel
+ * - Signed into RA: Unlink + Cancel (no password / Enable)
  */
 export default function LinkRaModal({
   open,
@@ -56,7 +57,6 @@ export default function LinkRaModal({
   onDraftUsernameChange,
   onPasswordChange,
   onLink,
-  onEnableInGame,
   onUnlink,
   onClose,
 }: Props) {
@@ -129,18 +129,14 @@ export default function LinkRaModal({
     };
   }, [open]);
 
-  const initialFocusId = !linked
-    ? "link-ra-username"
-    : readyForInGame
-      ? "link-ra-unlink"
-      : "link-ra-password";
+  const initialFocusId = linked ? "link-ra-unlink" : "link-ra-username";
 
   useGamepadNavigation({
     targets,
     enabled: open && targets.length > 0 && !updateBlocksPad && !oskOpen,
     mode: "spatial",
     wrap: true,
-    focusResetKey: open ? `link-ra-${linked}-${readyForInGame}` : null,
+    focusResetKey: open ? `link-ra-${linked}` : null,
     initialFocusId,
     onConfirm: () => {
       if (!confirmArmedRef.current) return false;
@@ -190,17 +186,13 @@ export default function LinkRaModal({
         <header className="link-ra-top">
           <div>
             <h2 id="link-ra-title">
-              {linked
-                ? readyForInGame
-                  ? "RetroAchievements"
-                  : "Enable in-game hardcore"
-                : "Link RetroAchievements"}
+              {linked ? "RetroAchievements" : "Link RetroAchievements"}
             </h2>
             <p className="link-ra-sub">
               {linked
                 ? readyForInGame
                   ? `Linked as ${raUsername} — hardcore ready on this PC.`
-                  : `Cloud linked as ${raUsername}. Enter your RA password once for RetroArch.`
+                  : `Linked as ${raUsername}.`
                 : "Same cloud username as the website. Password stays on this PC for RetroArch."}
             </p>
           </div>
@@ -219,7 +211,7 @@ export default function LinkRaModal({
         </header>
 
         <div className="link-ra-body">
-          {statusLabel ? (
+          {!linked && statusLabel ? (
             <p className="link-ra-status" role="status">
               {statusLabel}
             </p>
@@ -245,7 +237,7 @@ export default function LinkRaModal({
               </label>
               <label className="console-field mt-3">
                 <span className="mb-1 block text-xs text-console-muted">
-                  RA password (optional now — needed for hardcore)
+                  RA password
                 </span>
                 <input
                   ref={passwordRef}
@@ -263,32 +255,16 @@ export default function LinkRaModal({
                 />
               </label>
             </>
-          ) : !readyForInGame ? (
-            <label className="console-field">
-              <span className="mb-1 block text-xs text-console-muted">
-                RA password (once — enables in-game hardcore)
-              </span>
-              <input
-                ref={passwordRef}
-                type="password"
-                value={password}
-                onChange={(e) => onPasswordChange(e.target.value)}
-                onInput={(e) =>
-                  onPasswordChange((e.target as HTMLInputElement).value)
-                }
-                disabled={busy}
-                placeholder="RA password"
-                autoComplete="off"
-                data-console-focus="link-ra-password"
-                data-osk="link-ra-password"
-              />
-            </label>
           ) : (
             <p className="link-ra-linked-line">
               Linked
-              <span aria-hidden> • </span>
-              Hardcore Active
-              <span className="account-ra-pill is-ready">Ready</span>
+              {readyForInGame ? (
+                <>
+                  <span aria-hidden> • </span>
+                  Hardcore Active
+                  <span className="account-ra-pill is-ready">Ready</span>
+                </>
+              ) : null}
               {raUsername ? (
                 <span className="account-ra-linked-user">
                   {" "}
@@ -315,24 +291,13 @@ export default function LinkRaModal({
             <button
               type="button"
               className="console-cta"
-              data-console-focus="link-ra-submit"
-              disabled={busy || !draftUsername.trim()}
-              onClick={onLink}
-            >
-              {busy ? "Linking…" : "Link RA"}
-            </button>
-          ) : !readyForInGame ? (
-            <button
-              type="button"
-              className="console-cta"
               data-console-focus="link-ra-enable"
-              disabled={busy || !password.trim()}
-              onClick={onEnableInGame}
+              disabled={busy || !draftUsername.trim() || !password.trim()}
+              onClick={onLink}
             >
               {busy ? "Enabling…" : "Enable in-game"}
             </button>
-          ) : null}
-          {linked ? (
+          ) : (
             <button
               type="button"
               className="console-ghost-btn"
@@ -342,7 +307,7 @@ export default function LinkRaModal({
             >
               Unlink
             </button>
-          ) : null}
+          )}
           <button
             type="button"
             className="console-ghost-btn"
@@ -353,7 +318,7 @@ export default function LinkRaModal({
               onClose();
             }}
           >
-            {readyForInGame && linked ? "Done" : "Cancel"}
+            Cancel
           </button>
         </div>
       </div>

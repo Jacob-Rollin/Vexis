@@ -57,7 +57,7 @@ function RaLinkStatusCard({
       if (!status) {
         setReady(false);
         setLabel(
-          "Cloud username linked — open Profile/Account to enable RetroArch hardcore.",
+          "Cloud username linked — open Profile/Account to manage RetroAchievements.",
         );
         return;
       }
@@ -66,7 +66,7 @@ function RaLinkStatusCard({
         status.readyForInGame
           ? status.statusLabel
           : /not linked/i.test(status.statusLabel)
-            ? "Username linked — enter your RA password once on Profile/Account for in-game hardcore."
+            ? "Username linked — manage RetroAchievements on Profile/Account."
             : status.statusLabel,
       );
     })();
@@ -104,7 +104,7 @@ function RaLinkStatusCard({
           onClick={onOpenProfile}
         >
           {linked
-            ? "Complete RA link on Profile/Account"
+            ? "Manage on Profile/Account"
             : "Link on Profile/Account"}
         </button>
       ) : null}

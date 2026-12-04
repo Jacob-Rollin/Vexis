@@ -82,7 +82,7 @@ function statusLabelFor(s: {
     return "Not linked — add your RA username on Profile.";
   }
   if (!s.hasToken) {
-    return "Username linked — enter your RA password once to enable in-game hardcore.";
+    return "Username linked — local RetroArch hardcore credentials not on this PC yet.";
   }
   return "Ready — hardcore cheevos inject into RetroArch on Play.";
 }

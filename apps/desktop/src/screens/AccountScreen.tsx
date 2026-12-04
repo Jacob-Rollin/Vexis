@@ -176,7 +176,7 @@ export default function AccountScreen({
         if (!cancelled && imported) {
           setRaStatusLabel(
             imported.statusLabel.includes("Not linked") && cloudUser
-              ? "Username linked — enter your RA password once to enable in-game hardcore."
+              ? "Username linked — local RetroArch hardcore credentials not on this PC yet."
               : imported.statusLabel,
           );
           setRaReadyForInGame(imported.readyForInGame);
@@ -440,12 +440,33 @@ export default function AccountScreen({
     }
   }
 
+  function readRaPasswordField(): string {
+    const fromState = raPassword.trim();
+    if (fromState) return fromState;
+    // OSK may have updated the DOM before React state caught up.
+    return (raPasswordRef.current?.value || "").trim();
+  }
+
+  /** Unlinked popup: cloud link + local RetroArch token in one Enable in-game step. */
   async function linkRa() {
     if (!localProfile) return;
     const nextName = raDraft.trim().slice(0, 64);
+    const secret = readRaPasswordField();
     if (!nextName) {
       setError("Enter your RetroAchievements username.");
       setRaInlineError("Enter your RetroAchievements username.");
+      return;
+    }
+    if (!secret) {
+      setError("Enter your RA password to enable in-game hardcore.");
+      setRaInlineError("Enter your RA password to enable in-game hardcore.");
+      return;
+    }
+    if (!window.retroConsole?.ra?.link) {
+      setRaInlineError(
+        "RA credentials API unavailable — restart the desktop app.",
+      );
+      setError("RA credentials API unavailable — restart the desktop app.");
       return;
     }
     setBusy(true);
@@ -479,117 +500,46 @@ export default function AccountScreen({
         onSessionChange({ user, profile: withVx });
       }
 
-      // Local RetroArch token (password stays on-device). Never gated on Appwrite.
-      const secret = readRaPasswordField();
-      let localMsg: string | null = null;
-      if (secret && window.retroConsole?.ra?.link) {
-        const local = await window.retroConsole.ra.link({
+      // Local RetroArch token (password stays on-device).
+      let local = await window.retroConsole.ra.link({
+        username: nextName,
+        password: secret,
+      });
+      if (!local.ok && secret.length >= 16 && !/\s/.test(secret)) {
+        local = await window.retroConsole.ra.link({
           username: nextName,
-          password: secret,
+          token: secret,
         });
-        if (!local.ok) {
-          // Cloud link succeeded — surface password issue without rolling back.
-          setRaInlineError(local.message);
-          setError(local.message);
-        } else {
-          setRaStatusLabel(local.status.statusLabel);
-          setRaReadyForInGame(local.status.readyForInGame);
-          localMsg = local.message;
-        }
-      } else {
+      }
+      if (!local.ok) {
+        // Cloud link succeeded — surface password issue without rolling back.
+        setRaInlineError(local.message);
+        setError(local.message);
         setRaReadyForInGame(false);
         setRaStatusLabel(
-          "Username linked — enter your RA password once to enable in-game hardcore.",
+          local.status?.statusLabel ||
+            "Linked — local RetroArch credentials still needed.",
         );
+      } else {
+        setRaStatusLabel(local.status.statusLabel);
+        setRaReadyForInGame(local.status.readyForInGame);
+        setRaPassword("");
+        if (raPasswordRef.current) raPasswordRef.current.value = "";
+        const importNote =
+          sync?.ok && typeof sync.awarded === "number"
+            ? ` Imported ${sync.scanned} hardcore (${sync.awarded} new).`
+            : sync && !sync.ok
+              ? ` ${sync.error || "Hardcore import pending."}`
+              : "";
+        const msg = `${local.message}${importNote}`;
+        setNotice(msg);
+        setRaInlineNotice(msg);
       }
-
-      setRaPassword("");
-      if (raPasswordRef.current) raPasswordRef.current.value = "";
-
-      const importNote =
-        sync?.ok && typeof sync.awarded === "number"
-          ? ` Imported ${sync.scanned} hardcore (${sync.awarded} new).`
-          : sync && !sync.ok
-            ? ` ${sync.error || "Hardcore import pending."}`
-            : "";
-      const msg =
-        localMsg ||
-        `Linked RetroAchievements as ${linked.ra_username}.${importNote}`;
-      setNotice(msg);
-      setRaInlineNotice(msg);
       rememberUnlock("sys_ra_linked");
     } catch (err) {
       const msg = formatErr(err);
       setError(msg);
       setRaInlineError(msg);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function readRaPasswordField(): string {
-    const fromState = raPassword.trim();
-    if (fromState) return fromState;
-    // OSK may have updated the DOM before React state caught up.
-    return (raPasswordRef.current?.value || "").trim();
-  }
-
-  async function completeRaToken() {
-    const name =
-      (localProfile?.ra_username || raDraft).trim().slice(0, 64) || "";
-    const secret = readRaPasswordField();
-    if (!name) {
-      setRaInlineError("Link an RA username first.");
-      setError("Link an RA username first.");
-      return;
-    }
-    if (!secret) {
-      setRaInlineError("Enter your RA password (or paste a login token).");
-      setError("Enter your RA password (or paste a login token).");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    setRaInlineError(null);
-    setRaInlineNotice(null);
-    try {
-      if (!window.retroConsole?.ra?.link) {
-        setRaInlineError(
-          "RA credentials API unavailable — restart the desktop app.",
-        );
-        setError("RA credentials API unavailable — restart the desktop app.");
-        return;
-      }
-      // Prefer password login; if it looks like a pasted Connect token, also
-      // try token storage when login rejects (users often paste the web token).
-      let local = await window.retroConsole.ra.link({
-        username: name,
-        password: secret,
-      });
-      if (!local.ok && secret.length >= 16 && !/\s/.test(secret)) {
-        local = await window.retroConsole.ra.link({
-          username: name,
-          token: secret,
-        });
-      }
-      if (!local.ok) {
-        setRaInlineError(local.message || "Could not store RA credentials.");
-        setError(local.message || "Could not store RA credentials.");
-        return;
-      }
-      setRaPassword("");
-      if (raPasswordRef.current) raPasswordRef.current.value = "";
-      const refreshed =
-        (await window.retroConsole.ra.getStatus?.(name)) ?? local.status;
-      setRaStatusLabel(refreshed.statusLabel);
-      setRaReadyForInGame(refreshed.readyForInGame);
-      setRaInlineNotice(local.message);
-      setNotice(local.message);
-    } catch (err) {
-      const msg = formatErr(err);
-      setRaInlineError(msg);
-      setError(msg);
     } finally {
       setBusy(false);
     }
@@ -991,7 +941,6 @@ export default function AccountScreen({
           setRaInlineError(null);
         }}
         onLink={() => void linkRa()}
-        onEnableInGame={() => void completeRaToken()}
         onUnlink={() => void unlinkRa()}
         onClose={() => setLinkRaOpen(false)}
       />
