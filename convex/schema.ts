@@ -116,6 +116,12 @@ export default defineSchema({
     lastSenderId: v.id("users"),
     /** When the user last opened this thread (unread = lastMessageAt > lastReadAt && lastSender ≠ me). */
     lastReadAt: v.number(),
+    /**
+     * Denormalized peer chrome for shell toasts — avoids joining `profiles`
+     * (which would re-run listInbox on every peer heartbeat).
+     */
+    peerDisplayName: v.optional(v.union(v.string(), v.null())),
+    peerAvatarUrl: v.optional(v.union(v.string(), v.null())),
   })
     .index("by_user", ["userId"])
     .index("by_user_peer", ["userId", "peerId"])

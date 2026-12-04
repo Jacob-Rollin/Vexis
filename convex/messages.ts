@@ -18,6 +18,9 @@ const inboxRowValidator = v.object({
   last_body_preview: v.string(),
   last_sender_id: v.id("users"),
   unread: v.boolean(),
+  /** Lite peer display for shell toasts — avoids a shell-wide friends listMine. */
+  peer_display_name: v.union(v.string(), v.null()),
+  peer_avatar_url: v.union(v.string(), v.null()),
 });
 
 async function requireAcceptedFriendship(
@@ -53,6 +56,8 @@ async function upsertInboxRow(
     senderId: Id<"users">;
     /** Receiver gets unread; sender marks read up to this message. */
     markRead: boolean;
+    peerDisplayName?: string | null;
+    peerAvatarUrl?: string | null;
   },
 ) {
   const existing = await ctx.db
@@ -62,6 +67,10 @@ async function upsertInboxRow(
     )
     .unique();
   const preview = opts.bodyPreview.slice(0, 120);
+  const peerPatch = {
+    peerDisplayName: opts.peerDisplayName ?? null,
+    peerAvatarUrl: opts.peerAvatarUrl ?? null,
+  };
   if (existing) {
     await ctx.db.patch(existing._id, {
       lastMessageId: opts.messageId,
@@ -69,6 +78,7 @@ async function upsertInboxRow(
       lastBodyPreview: preview,
       lastSenderId: opts.senderId,
       lastReadAt: opts.markRead ? opts.at : existing.lastReadAt,
+      ...peerPatch,
     });
     return;
   }
@@ -80,7 +90,22 @@ async function upsertInboxRow(
     lastBodyPreview: preview,
     lastSenderId: opts.senderId,
     lastReadAt: opts.markRead ? opts.at : 0,
+    ...peerPatch,
   });
+}
+
+async function profileChromeByUserId(
+  ctx: { db: any },
+  userId: Id<"users">,
+): Promise<{ displayName: string | null; avatarUrl: string | null }> {
+  const peer = await ctx.db
+    .query("profiles")
+    .withIndex("by_userId", (q: any) => q.eq("userId", userId))
+    .unique();
+  if (!peer) return { displayName: null, avatarUrl: null };
+  const displayName =
+    peer.display_name?.trim() || peer.username?.trim() || null;
+  return { displayName, avatarUrl: peer.avatar_url ?? null };
 }
 
 /**
@@ -131,7 +156,8 @@ export const listWithPeer = query({
 /**
  * Tiny inbox for chrome / notifications — one row per peer, no message bodies
  * beyond a short preview. Safe for site-wide reactive sub while signed in.
- * Group channels later: same query shape with peerId → channelId.
+ * Peer name/avatar are denormalized on the inbox row (no profiles join) so
+ * peer heartbeats do not re-run this query. Group channels later: same shape.
  */
 export const listInbox = query({
   args: { limit: v.optional(v.number()) },
@@ -153,6 +179,8 @@ export const listInbox = query({
       last_sender_id: r.lastSenderId,
       unread:
         r.lastSenderId !== userId && r.lastMessageAt > (r.lastReadAt || 0),
+      peer_display_name: r.peerDisplayName ?? null,
+      peer_avatar_url: r.peerAvatarUrl ?? null,
     }));
   },
 });
@@ -234,6 +262,12 @@ export const send = mutation({
     });
     const at = Date.now();
 
+    // Chrome fields for the other party's row (who they see as peer).
+    const [meChrome, peerChrome] = await Promise.all([
+      profileChromeByUserId(ctx, userId as Id<"users">),
+      profileChromeByUserId(ctx, args.peerUserId),
+    ]);
+
     // Both parties get an inbox row; sender is already "read".
     await upsertInboxRow(ctx, {
       userId: userId as Id<"users">,
@@ -243,6 +277,8 @@ export const send = mutation({
       bodyPreview: body,
       senderId: userId as Id<"users">,
       markRead: true,
+      peerDisplayName: peerChrome.displayName,
+      peerAvatarUrl: peerChrome.avatarUrl,
     });
     await upsertInboxRow(ctx, {
       userId: args.peerUserId,
@@ -252,6 +288,8 @@ export const send = mutation({
       bodyPreview: body,
       senderId: userId as Id<"users">,
       markRead: false,
+      peerDisplayName: meChrome.displayName,
+      peerAvatarUrl: meChrome.avatarUrl,
     });
 
     return messageId;

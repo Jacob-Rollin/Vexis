@@ -40,6 +40,7 @@ export default function FriendsRail({
     userId,
   );
 
+  // Mount-scoped: FriendsRail only renders while Guide friends tab is open.
   const friendsApi = useConvexFriends({ enabled: true });
   const rows = friendsApi.friends;
 

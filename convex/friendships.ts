@@ -112,6 +112,7 @@ async function profileByUserId(ctx: { db: any }, userId: Id<"users">) {
 /**
  * Accepted + pending friendships for the signed-in user, with peer profiles.
  * Reactive: peer `profiles.status` patches re-run this query (narrow subscribe).
+ * Desktop: mount-scope only (Friends / Chat) — never hang this on shell chrome.
  */
 export const listMine = query({
   args: {},
@@ -160,6 +161,75 @@ export const listMine = query({
       });
     }
     return out;
+  },
+});
+
+/**
+ * Shell chrome only: inbound pending requests with peer profiles.
+ * Does not join accepted friends — peer presence patches on the accepted
+ * graph will not re-run this (unlike listMine).
+ */
+export const listPendingIncoming = query({
+  args: {},
+  returns: v.array(friendRowValidator),
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+    const me = userId as Id<"users">;
+
+    const asAddressee = await ctx.db
+      .query("friendships")
+      .withIndex("by_addressee", (q) => q.eq("addresseeId", me))
+      .take(50);
+
+    const pending = asAddressee.filter((f) => f.status === "pending");
+    const out = [];
+    for (const friendship of pending) {
+      const peerDoc = await profileByUserId(ctx, friendship.requesterId);
+      out.push({
+        friendship: {
+          id: friendship._id,
+          requester_id: friendship.requesterId,
+          addressee_id: friendship.addresseeId,
+          status: friendship.status,
+        },
+        peerUserId: friendship.requesterId,
+        peer: peerDoc ? mapPublicProfile(peerDoc) : null,
+      });
+    }
+    return out;
+  },
+});
+
+/** Count-only accepted friends — no peer profile joins (medal / chrome). */
+export const acceptedCount = query({
+  args: {},
+  returns: v.number(),
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return 0;
+    const me = userId as Id<"users">;
+
+    const [asRequester, asAddressee] = await Promise.all([
+      ctx.db
+        .query("friendships")
+        .withIndex("by_requester", (q) => q.eq("requesterId", me))
+        .take(100),
+      ctx.db
+        .query("friendships")
+        .withIndex("by_addressee", (q) => q.eq("addresseeId", me))
+        .take(100),
+    ]);
+
+    const byId = new Map<string, Doc<"friendships">>();
+    for (const row of [...asRequester, ...asAddressee]) {
+      byId.set(row._id, row);
+    }
+    let n = 0;
+    for (const row of byId.values()) {
+      if (row.status === "accepted") n += 1;
+    }
+    return n;
   },
 });
 
