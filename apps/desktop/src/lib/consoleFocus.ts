@@ -45,36 +45,68 @@ export function sameConsoleFocusTargets(
 }
 
 /**
- * Dense grid tiles — layout visibility is enough; skip getComputedStyle.
- * (Filter-hidden medals already exit via `.is-filter-hidden` / `hidden`.)
+ * v0.2.58 nuclear gate — shell must NOT re-harvest from MutationObserver.
+ * Cover fills / React commits / attr noise were still able to schedule
+ * sync layout work that locked the main thread (~1 min in-app black screen
+ * after #238/#240/#242). Portal/compare watchers stay; focusTick MO is off.
  */
-const TRUST_LAYOUT_FOCUS_ID =
-  /^(library-card-|home-recent-|home-feat-|home-resume|home-host-|home-open-|store-card-|medal-)/;
+export const FOCUS_HARVEST_MO_ENABLED = false;
 
-/** Visible + enabled filter shared by shell / overlays / wizard / OSK. */
+/**
+ * Soft budget for a full shell harvest. Used by tests to prove the path
+ * cannot main-thread-lock under a dense Library (hundreds of tiles).
+ * Production harvest is deferred past paint; this is the sync body only.
+ */
+export const FOCUS_HARVEST_BUDGET_MS = 8;
+
+/**
+ * Visible + enabled filter shared by shell / overlays / wizard / OSK.
+ *
+ * ALWAYS rect + attr only — never `getComputedStyle`. Style reads across
+ * hundreds of Library/Medal tiles in useLayoutEffect were the black-screen
+ * thrash (#242 cheapened dense ids; 0.2.58 removes style for every candidate).
+ */
 export function isConsoleFocusCandidate(el: HTMLElement): boolean {
   if (el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true") {
     return false;
   }
   if ((el as HTMLButtonElement).disabled) return false;
-  // Cheap exits before getComputedStyle — Medals filter-hide + [hidden] are common.
+  // Cheap exits — Medals filter-hide + [hidden] are common.
   if (el.hidden || el.classList.contains("is-filter-hidden")) return false;
   if (el.getAttribute("aria-hidden") === "true") return false;
 
-  const focusId = el.getAttribute("data-console-focus") || "";
-  if (TRUST_LAYOUT_FOCUS_ID.test(focusId)) {
-    // Library/Home/Store/Medals tiles: rect only. getComputedStyle × hundreds of
-    // cards on every LB/RB harvest was the page-cycle lag → black-screen thrash.
-    const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
-  }
-
-  const style = window.getComputedStyle(el);
-  if (style.display === "none" || style.visibility === "hidden") return false;
-  if (style.pointerEvents === "none") return false;
   const rect = el.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return false;
-  return true;
+  return rect.width > 0 && rect.height > 0;
+}
+
+/**
+ * Collect harvest candidates under `root` without style thrash.
+ * Returns nodes only — callers apply shell trap filters.
+ */
+export function queryConsoleFocusNodes(root: ParentNode): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>("[data-console-focus]"));
+}
+
+/**
+ * Timed harvest body for proofs / diagnostics. Does not mutate React state.
+ * Returns elapsed ms and candidate count after rect-only filtering.
+ */
+export function measureConsoleFocusHarvest(
+  root: ParentNode,
+  now: () => number = () =>
+    typeof performance !== "undefined" ? performance.now() : Date.now(),
+): { elapsedMs: number; total: number; candidates: number } {
+  const t0 = now();
+  const nodes = queryConsoleFocusNodes(root);
+  let candidates = 0;
+  for (const el of nodes) {
+    if (isConsoleFocusCandidate(el)) candidates += 1;
+  }
+  return {
+    elapsedMs: now() - t0,
+    total: nodes.length,
+    candidates,
+  };
 }
 
 function nodeTouchesConsoleFocus(node: Node): boolean {
@@ -98,6 +130,9 @@ function nodesTouchConsoleFocus(nodes: NodeList | ReadonlyArray<Node>): boolean 
  * Attribute MO records that should re-run focus harvest.
  * tabindex stamps from ensureConsoleFocusTabIndex are ignored — they are
  * harvest feedback, not real focus-set changes.
+ *
+ * Kept for unit tests + any non-shell callers. Shell harvest MO is disabled
+ * via `FOCUS_HARVEST_MO_ENABLED`.
  */
 export function attributeMutationAffectsConsoleFocus(
   rec: MutationRecord,
@@ -120,7 +155,9 @@ export function attributeMutationAffectsConsoleFocus(
  *
  * Cover scrape fills mount/unmount `<img>` inside already-harvested cards.
  * Those childList records must be ignored — otherwise every art patch
- * re-queries getComputedStyle across the whole Library/Home grid and freezes.
+ * re-queries across the whole Library/Home grid and freezes.
+ *
+ * Shell no longer consults this for focusTick (`FOCUS_HARVEST_MO_ENABLED`).
  */
 export function mutationsAffectConsoleFocus(
   records: ReadonlyArray<MutationRecord>,

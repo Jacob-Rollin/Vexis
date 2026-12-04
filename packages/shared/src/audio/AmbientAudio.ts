@@ -477,7 +477,9 @@ function startFilterLfo(ctx: AudioContext, recipe: PresetRecipe): void {
     filter.frequency.setTargetAtTime(hz, t, 0.3);
   };
   tick();
-  filterLfoTimer = setInterval(tick, 90);
+  // 250ms — was 90ms; continuous main-thread wakeups compounded shell thrash
+  // during dogfood black-screen window. Audio still smooth via setTargetAtTime.
+  filterLfoTimer = setInterval(tick, 250);
 }
 
 /** Equal-power A↔B morph for glass-pad — seamless, no chops. */
@@ -496,7 +498,8 @@ function startLaneMorph(ctx: AudioContext): void {
     b.gain.setTargetAtTime(Math.max(0.0001, gb), t, 0.2);
   };
   tick();
-  morphTimer = setInterval(tick, 80);
+  // 250ms — was 80ms; see filter LFO note (main-thread budget for shell harvest).
+  morphTimer = setInterval(tick, 250);
 }
 
 function buildGraph(): void {
