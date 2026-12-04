@@ -50,6 +50,11 @@ import {
   syncGamesLibrarySnapshot,
 } from "./gamesLibrary";
 import { buildRaAchievementsResponse } from "./raAchievementsCatalog";
+import {
+  authorizeTidbAdmin,
+  migrateTidbCatalog,
+  seedTidbCatalogFromD1,
+} from "./tidbAdmin";
 import { hasTidbConfig } from "./tidbConfig";
 
 export interface Env {
@@ -1652,6 +1657,56 @@ async function handleRaAchievementsGet(
   });
 }
 
+async function handleTidbCatalogMigrate(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "POST, OPTIONS",
+    });
+  }
+  if (!authorizeTidbAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, origin, {
+      "Cache-Control": "no-store",
+    });
+  }
+  const result = await migrateTidbCatalog(env);
+  return jsonResponse(result, result.ok ? 200 : 503, origin, {
+    "Cache-Control": "no-store",
+  });
+}
+
+async function handleTidbCatalogSeed(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, origin, {
+      "Cache-Control": "no-store",
+      Allow: "POST, OPTIONS",
+    });
+  }
+  if (!authorizeTidbAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, origin, {
+      "Cache-Control": "no-store",
+    });
+  }
+  const result = await seedTidbCatalogFromD1(env);
+  return jsonResponse(result, result.ok ? 200 : 503, origin, {
+    "Cache-Control": "no-store",
+  });
+}
+
 function logCron(
   label: string,
   result: { ok: boolean; count: number; error?: string; syncedAt?: string },
@@ -1724,6 +1779,14 @@ export default {
 
     if (apiPath === "/api/ra-achievements") {
       return handleRaAchievementsGet(request, env);
+    }
+
+    if (apiPath === "/api/tidb-catalog/migrate") {
+      return handleTidbCatalogMigrate(request, env);
+    }
+
+    if (apiPath === "/api/tidb-catalog/seed") {
+      return handleTidbCatalogSeed(request, env);
     }
 
     if (

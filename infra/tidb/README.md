@@ -48,8 +48,17 @@ Migrate/seed scripts **refuse** `Sys` / `mysql` / `INFORMATION_SCHEMA` / etc. an
 
 ## Migrate (apply schema)
 
+**Preferred (uses Worker `TIDB_*`, no agent shell secrets):**
+
 ```bash
-# From repo root — creates DB if missing (when name is allowed), then applies 0001_catalog.sql
+curl -X POST "https://vexis.vexisos.workers.dev/api/tidb-catalog/migrate" \
+  -H "Authorization: Bearer $APPWRITE_API_KEY"
+```
+
+Local (needs `TIDB_*` in shell):
+
+```bash
+# Creates DB if missing (when name is allowed), then applies 0001_catalog.sql
 node infra/tidb/migrate-catalog.mjs
 ```
 
@@ -64,7 +73,14 @@ mysql -h "$TIDB_HOST" -P "${TIDB_PORT:-4000}" -u "$TIDB_USER" -p"$TIDB_PASSWORD"
 
 ## Seed (one-shot)
 
-After secrets + schema:
+**Preferred (Worker path — D1 games, else store-catalog.json metadata):**
+
+```bash
+curl -X POST "https://vexis.vexisos.workers.dev/api/tidb-catalog/seed" \
+  -H "Authorization: Bearer $APPWRITE_API_KEY"
+```
+
+Local (needs `TIDB_*` in shell):
 
 ```bash
 # Copies Worker/D1 games-library into TiDB `games`.
