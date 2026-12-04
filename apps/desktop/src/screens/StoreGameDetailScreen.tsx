@@ -247,6 +247,7 @@ export default function StoreGameDetailScreen({
           src={heroUrl}
           alt=""
           aria-hidden
+          decoding="async"
           onError={() => setHeroFailed(true)}
         />
       ) : (
@@ -422,6 +423,8 @@ export default function StoreGameDetailScreen({
                         <img
                           src={url}
                           alt=""
+                          decoding="async"
+                          loading="lazy"
                           onError={() =>
                             setShotFailed((prev) => {
                               if (prev.has(url)) return prev;
