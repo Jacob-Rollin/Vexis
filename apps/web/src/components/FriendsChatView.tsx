@@ -16,6 +16,7 @@ import {
   appendDirectMessageCache,
   listDirectMessages,
   listFriends,
+  listInboxMessages,
   friendsCacheFresh,
   isRealtimePollFallback,
   messageFromRealtimePayload,
@@ -33,6 +34,7 @@ import {
   type ProfileStatus,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import { markWebInboxSeen } from "../lib/webInboxSeen";
 import SiteChrome from "./SiteChrome";
 
 const STATUS_LABEL: Record<ProfileStatus, string> = {
@@ -91,6 +93,7 @@ export default function FriendsChatView() {
         setSession(auth);
         if (!auth) {
           setLoadState("ready");
+          router.replace("/login");
           return;
         }
         const loadFriends = async (opts?: { force?: boolean }) => {
@@ -101,6 +104,18 @@ export default function FriendsChatView() {
         await loadFriends();
         if (cancelled) return;
         setLoadState("ready");
+        // Clear Profile-menu unread badge after opening Messages.
+        void listInboxMessages(clients, auth.user.$id, 25)
+          .then((inbox) => {
+            if (cancelled) return;
+            markWebInboxSeen(
+              auth.user.$id,
+              inbox.filter((m) => !m.session_invite_id).map((m) => m.id),
+            );
+          })
+          .catch(() => {
+            /* best-effort */
+          });
         unsubProfiles = subscribeProfiles(clients, (event) => {
           if (isRealtimePollFallback(event)) {
             if (!friendsCacheFresh(auth.user.$id)) void loadFriends();
@@ -323,16 +338,7 @@ export default function FriendsChatView() {
           </div>
         ) : !session ? (
           <div className="hub-empty">
-            <p className="hub-empty-title">Sign in to message friends</p>
-            <p>Use the same Vexis account as desktop so threads stay in sync.</p>
-            <div className="hub-cta-row">
-              <Link href="/login" className="vx-cta">
-                Sign in
-              </Link>
-              <Link href="/signup" className="vx-ghost">
-                Create account
-              </Link>
-            </div>
+            <p>Redirecting to sign in…</p>
           </div>
         ) : (
           <div
