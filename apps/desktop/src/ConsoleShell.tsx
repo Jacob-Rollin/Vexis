@@ -1091,6 +1091,9 @@ export default function ConsoleShell({
     // leaves detached detail-shot-close/prev/next → pad dead until leave/reopen.
     shotLightboxOpen,
     systemOpen,
+    // System → About / Check for updates swaps focus nodes with MO off — nonce
+    // from onPreferredFocus must re-harvest or pad stays on detached rows.
+    systemPreferredFocus?.nonce,
     guideMenuOpen,
     friendsPanelOpen,
     friendsPanelTab,
@@ -2552,6 +2555,15 @@ export default function ConsoleShell({
       if (wizardOpen || oskTarget || !oskBackArmedRef.current) return false;
       // B already plays "back" in useGamepadNavigation — don't stack close cues.
       if (systemOpen) {
+        // About (Check for updates): B = Back to System list, not close overlay.
+        // Escape already does this; pad B used to dismiss the whole modal.
+        const aboutBack = document.querySelector<HTMLElement>(
+          '[data-system-about="true"] [data-console-focus="system-about-back"]',
+        );
+        if (aboutBack) {
+          aboutBack.click();
+          return;
+        }
         closeSystemMenu();
         return;
       }
