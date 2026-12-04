@@ -6,8 +6,13 @@ import type {
   GameMetadataResponse,
 } from "@retro-gaming/shared/roms/gameMetadata";
 
-const TTL_MS = 24 * 60 * 60 * 1000;
-const CACHE_VERSION = 1;
+/**
+ * Static game metadata (title, cover, genre, screenshots, raGameId, …) does not
+ * change once scraped. Keep durable on disk; RA unlock progress is cached
+ * separately with a short client TTL + Worker 15m edge cache.
+ */
+const TTL_MS = 365 * 24 * 60 * 60 * 1000;
+const CACHE_VERSION = 2;
 
 type CacheEntry = {
   expiresAt: number;

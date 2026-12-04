@@ -290,15 +290,19 @@ async function awardOne(
         pioneer: null as null,
       };
     }
-    const scores = await writeVx(ctx, userId, await listOwned(ctx, userId));
+    // Already owned — return current profile scores without catalog rescan.
+    const profile = await ctx.db
+      .query("profiles")
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .unique();
     return {
       ok: true,
       awarded: false,
       alreadyHad: true,
       medalId,
       medal: cat ? mapCatalog(cat) : null,
-      vx_score: scores.vx_score,
-      sync_level: scores.sync_level,
+      vx_score: profile?.vx_score ?? 0,
+      sync_level: profile?.sync_level ?? 1,
       pioneer: null as null,
     };
   }
@@ -341,15 +345,18 @@ async function awardOne(
           pioneer: null,
         };
       }
-      const scores = await writeVx(ctx, userId, await listOwned(ctx, userId));
+      const profile = await ctx.db
+        .query("profiles")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .unique();
       return {
         ok: true,
         awarded: false,
         alreadyHad: true,
         medalId,
         medal: mapCatalog(catalog),
-        vx_score: scores.vx_score,
-        sync_level: scores.sync_level,
+        vx_score: profile?.vx_score ?? 0,
+        sync_level: profile?.sync_level ?? 1,
         pioneer: null,
       };
     }

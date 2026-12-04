@@ -8,6 +8,8 @@ import {
 } from "../lib/presencePreference";
 
 const HEARTBEAT_MS = 60_000;
+/** Client skip window — server also short-circuits writes within 30s. */
+const ONLINE_WRITE_SKIP_MS = 25_000;
 
 const ACTIVITY_EVENTS: (keyof WindowEventMap)[] = [
   "pointerdown",
@@ -32,6 +34,7 @@ type Options = {
  * - Idle / minimized / manual Away → pause beats → Away after ~5 min
  * - Appear Offline preference → write offline, no beats
  * - Disable / quit → Offline
+ * - Skip redundant setStatus({online}) within ~25s after a successful online write
  */
 export function useConvexPresenceHeartbeat({
   enabled,
@@ -42,6 +45,7 @@ export function useConvexPresenceHeartbeat({
   const setStatus = useMutation(api.profiles.setStatus);
   const lastBeatRef = useRef(0);
   const lastActivityRef = useRef(Date.now());
+  const lastOnlineWriteRef = useRef(0);
   const setStatusRef = useRef(setStatus);
   setStatusRef.current = setStatus;
   const heartbeatRef = useRef(heartbeat);
@@ -55,9 +59,15 @@ export function useConvexPresenceHeartbeat({
   userIdRef.current = userId;
 
   const markOnline = () => {
-    void setStatusRef.current({ status: "online" }).catch(() => undefined);
+    const now = Date.now();
+    if (now - lastOnlineWriteRef.current < ONLINE_WRITE_SKIP_MS) return;
+    lastOnlineWriteRef.current = now;
+    void setStatusRef.current({ status: "online" }).catch(() => {
+      lastOnlineWriteRef.current = 0;
+    });
   };
   const markOffline = () => {
+    lastOnlineWriteRef.current = 0;
     void setStatusRef.current({ status: "offline" }).catch(() => undefined);
   };
 

@@ -1,0 +1,116 @@
+/**
+ * Short-lived client cache for Worker `/api/ra-progress`.
+ * Unlocked achievements can change — keep TTL short; Worker edge is 15m.
+ * Static game metadata belongs in durable library / Store caches instead.
+ */
+
+import {
+  emptyRaProgress,
+  raProgressUrl,
+  type RaProgressRequest,
+  type RaProgressResponse,
+} from "./raProgress.ts";
+
+/** ~2 minutes — enough to skip reopen/navigate dupes; still picks up new unlocks. */
+export const RA_PROGRESS_CLIENT_TTL_MS = 2 * 60 * 1000;
+
+type MemoryEntry = {
+  expiresAt: number;
+  data: RaProgressResponse;
+};
+
+const memory = new Map<string, MemoryEntry>();
+
+export function raProgressClientCacheKey(params: RaProgressRequest): string {
+  const user = params.username.trim().toLowerCase();
+  const id =
+    typeof params.raGameId === "number" &&
+    Number.isFinite(params.raGameId) &&
+    params.raGameId > 0
+      ? Math.floor(params.raGameId)
+      : 0;
+  return `${user}|${id}`;
+}
+
+export function readRaProgressClientCache(
+  params: RaProgressRequest,
+): RaProgressResponse | null {
+  const key = raProgressClientCacheKey(params);
+  const hit = memory.get(key);
+  if (!hit) return null;
+  if (hit.expiresAt <= Date.now()) {
+    memory.delete(key);
+    return null;
+  }
+  return hit.data;
+}
+
+export function writeRaProgressClientCache(
+  params: RaProgressRequest,
+  data: RaProgressResponse,
+): void {
+  if (!data || typeof data !== "object") return;
+  const key = raProgressClientCacheKey(params);
+  memory.set(key, {
+    expiresAt: Date.now() + RA_PROGRESS_CLIENT_TTL_MS,
+    data: {
+      ...emptyRaProgress(),
+      ...data,
+      badges: Array.isArray(data.badges) ? data.badges : [],
+      cached: true,
+    },
+  });
+}
+
+export function clearRaProgressClientCache(): void {
+  memory.clear();
+}
+
+/**
+ * Fetch RA progress with in-memory short TTL. Always network after TTL;
+ * Convex medal awards remain the unlock source of truth for VX.
+ */
+export async function fetchRaProgressCached(
+  workerOrigin: string,
+  params: RaProgressRequest,
+  init?: RequestInit,
+): Promise<RaProgressResponse | null> {
+  const user = params.username.trim();
+  if (
+    !user ||
+    typeof params.raGameId !== "number" ||
+    !Number.isFinite(params.raGameId) ||
+    params.raGameId <= 0
+  ) {
+    return null;
+  }
+  const cached = readRaProgressClientCache(params);
+  if (cached) return cached;
+
+  const url = raProgressUrl(workerOrigin, {
+    username: user,
+    raGameId: params.raGameId,
+  });
+  try {
+    const res = await fetch(url, {
+      ...init,
+      headers: {
+        Accept: "application/json",
+        ...(init?.headers || {}),
+      },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as RaProgressResponse & { error?: string };
+    if (!data || typeof data !== "object") return null;
+    if (!data.enriched && data.error) return null;
+    const normalized: RaProgressResponse = {
+      ...emptyRaProgress(),
+      ...data,
+      badges: Array.isArray(data.badges) ? data.badges : [],
+    };
+    writeRaProgressClientCache(params, normalized);
+    return normalized;
+  } catch {
+    return null;
+  }
+}

@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type FormEvent,
@@ -11,7 +12,6 @@ import {
 import Link from "next/link";
 import {
   useAction,
-  useConvex,
   useConvexAuth,
   useMutation,
   useQuery,
@@ -50,6 +50,12 @@ import {
   shouldSyncPlayStreak,
   writeLocalPlayStreak,
   authSessionFromConvexProfile,
+  readDurableJson,
+  writeDurableJson,
+  readOwnMedalsSwr,
+  writeOwnMedalsSwr,
+  readOwnProfileSwr,
+  writeOwnProfileSwr,
   type AuthSession,
   type AvatarFrameId,
   type ConvexPublicProfile,
@@ -340,7 +346,6 @@ export default function ProfileView({
   resolveFromPath = false,
   isOwnProfile: isOwnProfileHint = false,
 }: Props) {
-  const convex = useConvex();
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const updateMine = useMutation(api.profiles.updateMine);
   const setStatus = useMutation(api.profiles.setStatus);
@@ -353,6 +358,7 @@ export default function ProfileView({
   const cancelFriend = useMutation(api.friendships.cancel);
   const awardMedal = useMutation(api.medals.awardMedal);
   const seedCatalog = useMutation(api.medals.seedCatalog);
+  const seededCatalogRef = useRef(false);
 
   const liveMe = useQuery(
     api.profiles.getMyProfile,
@@ -375,6 +381,75 @@ export default function ProfileView({
     api.profiles.getByUsername,
     isAuthenticated && livePeerHandle
       ? { username: livePeerHandle }
+      : "skip",
+  );
+
+  const ownUserId = liveMe?.user_id ? String(liveMe.user_id) : null;
+  const peerUserId = livePeer?.user_id ? String(livePeer.user_id) : null;
+  /** Own card when no public handle; peer card once getByUsername resolves. */
+  const viewingOwnData = Boolean(
+    isAuthenticated &&
+      ((!livePeerHandle && (isOwnProfileHint || ownUserId)) ||
+        (ownUserId && peerUserId && ownUserId === peerUserId)),
+  );
+  const targetUserId = viewingOwnData
+    ? ownUserId
+    : livePeerHandle
+      ? peerUserId
+      : ownUserId;
+  const profileQueriesReady = Boolean(
+    isAuthenticated &&
+      (viewingOwnData
+        ? ownUserId
+        : livePeerHandle
+          ? livePeer !== undefined
+          : ownUserId),
+  );
+
+  // Mount-scoped Convex subscriptions (live friends/requests/medals/shelf).
+  // Friends stay reactive — never durable-cached (Jacob: keep social live).
+  const catalogQuery = useQuery(
+    api.medals.listCatalog,
+    isAuthenticated ? {} : "skip",
+  );
+  const myMedalsQuery = useQuery(
+    api.medals.listMine,
+    isAuthenticated && (viewingOwnData || compareOpen) ? {} : "skip",
+  );
+  const peerMedalsQuery = useQuery(
+    api.medals.listForUser,
+    isAuthenticated && !viewingOwnData && targetUserId
+      ? { userId: targetUserId as never }
+      : "skip",
+  );
+  const myTrophiesQuery = useQuery(
+    api.medals.listMyTrophies,
+    isAuthenticated && viewingOwnData ? {} : "skip",
+  );
+  const peerTrophiesQuery = useQuery(
+    api.medals.listTrophiesForUser,
+    isAuthenticated && !viewingOwnData && targetUserId
+      ? { userId: targetUserId as never }
+      : "skip",
+  );
+  const friendsMineQuery = useQuery(
+    api.friendships.listMine,
+    isAuthenticated ? {} : "skip",
+  );
+  const friendsPeerQuery = useQuery(
+    api.friendships.listForUser,
+    isAuthenticated && !viewingOwnData && targetUserId
+      ? { userId: targetUserId as never }
+      : "skip",
+  );
+  const shelfMineQuery = useQuery(
+    api.userGames.listMine,
+    isAuthenticated && viewingOwnData ? { limit: 24 } : "skip",
+  );
+  const shelfPeerQuery = useQuery(
+    api.userGames.listForUser,
+    isAuthenticated && !viewingOwnData && targetUserId
+      ? { userId: targetUserId as never, limit: 24 }
       : "skip",
   );
   /** Public routes wait one tick for window.location (CF Workers SPA). */
@@ -463,99 +538,22 @@ export default function ProfileView({
     setPathReady(true);
   }, [resolveFromPath, usernameProp]);
 
-  // Head-to-head needs the signed-in player's medal count while viewing a friend.
-  useEffect(() => {
-    if (!compareOpen || !session?.user.$id || isOwn) {
-      if (isOwn) setMyMedalCount(unlockedIds.size);
-      return;
-    }
-    let cancelled = false;
-    void convex
-      .query(api.medals.listMine, {})
-      .then((owned) => {
-        if (!cancelled) setMyMedalCount((owned as UserMedal[]).length);
-      })
-      .catch(() => {
-        if (!cancelled) setMyMedalCount(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [compareOpen, convex, session?.user?.$id, isOwn, unlockedIds.size]);
-
-  const refreshMedals = useCallback(
-    async (userId: string, opts?: { isViewer: boolean }) => {
-      try {
-        let catRaw = (await convex.query(
-          api.medals.listCatalog,
-          {},
-        )) as MedalCatalogEntry[];
-        // Seed only when catalog is empty — avoid a mutation (+ N lookups) on
-        // every Profile open once SYSTEM_MEDALS_SEED is already in Convex.
-        if (!catRaw?.length) {
-          await seedCatalog({}).catch(() => undefined);
-          catRaw = (await convex.query(
-            api.medals.listCatalog,
-            {},
-          )) as MedalCatalogEntry[];
-        }
-        const cat = catRaw ?? [];
-        const ownedRaw = opts?.isViewer
-          ? await convex.query(api.medals.listMine, {})
-          : await convex.query(api.medals.listForUser, {
-              userId: userId as never,
-            });
-        const trophyRaw = opts?.isViewer
-          ? await convex.query(api.medals.listMyTrophies, {}).catch(() => [])
-          : await convex
-              .query(api.medals.listTrophiesForUser, {
-                userId: userId as never,
-              })
-              .catch(() => []);
-        const owned = (ownedRaw as Array<Parameters<typeof mapConvexUserMedal>[0]>).map(
-          mapConvexUserMedal,
-        );
-        const peerTrophies = (
-          trophyRaw as Array<Parameters<typeof mapConvexTrophy>[0]>
-        ).map(mapConvexTrophy);
-        const unlocked = unlockIdsFromMedalsAndTrophies(
-          owned.map((m) => m.medal_id),
-          peerTrophies,
-        );
-        setCatalog(
-          buildViewedUserMedalCatalog(
-            cat.length ? cat : [...SYSTEM_MEDALS_SEED],
-            unlocked,
-            peerTrophies,
-          ),
-        );
-        setUserMedals(owned);
-        setTrophies(peerTrophies);
-        setUnlockedIds(unlocked);
-      } catch {
-        setCatalog([...SYSTEM_MEDALS_SEED]);
-        setTrophies([]);
-      }
-    },
-    [convex, seedCatalog],
-  );
-
   const applyFriendRows = useCallback(
-    (rows: FriendRow[], ownUserId: string | null, viewingOwn: boolean) => {
+    (rows: FriendRow[], ownId: string | null, viewingOwn: boolean) => {
       setFriends(rows.filter((f) => f.friendship.status === "accepted"));
-      if (viewingOwn && ownUserId) {
+      if (viewingOwn && ownId) {
         setIncomingRequests(
           rows.filter(
             (f) =>
               f.friendship.status === "pending" &&
-              f.friendship.addressee_id === ownUserId,
+              f.friendship.addressee_id === ownId,
           ),
         );
         setOutgoingPending(
           rows.filter(
             (f) =>
               f.friendship.status === "pending" &&
-              f.friendship.requester_id === ownUserId,
+              f.friendship.requester_id === ownId,
           ),
         );
         setViewerFriends(rows);
@@ -567,182 +565,263 @@ export default function ProfileView({
     [],
   );
 
+  // Seed catalog once if Convex returns empty (definitions are durable/static).
   useEffect(() => {
-    if (!pathReady || authLoading) return;
+    if (!isAuthenticated || catalogQuery === undefined) return;
+    if (catalogQuery.length > 0) {
+      writeDurableJson("medalCatalog", catalogQuery as MedalCatalogEntry[]);
+      return;
+    }
+    if (seededCatalogRef.current) return;
+    seededCatalogRef.current = true;
+    void seedCatalog({}).catch(() => {
+      seededCatalogRef.current = false;
+    });
+  }, [isAuthenticated, catalogQuery, seedCatalog]);
+
+  // Own-profile SWR first paint (keyed by userId — never cross-user).
+  useEffect(() => {
+    if (!ownUserId || !viewingOwnData) return;
+    if (profile) return;
+    const cached = readOwnProfileSwr<Profile>(ownUserId);
+    if (!cached || cached.user_id !== ownUserId) return;
+    setProfile(cached);
+    setPinned(resolvePinnedSlots(cached));
+    setBannerTheme(
+      normalizeBannerTheme(
+        cached.banner_theme || readLocalBanner(cached.user_id),
+      ),
+    );
+    setFavoriteSystem(
+      cached.favorite_system || readLocalFavorite(cached.user_id),
+    );
+    const medalsCached = readOwnMedalsSwr<{
+      catalog: MedalCatalogEntry[];
+      unlocked: string[];
+      medals: UserMedal[];
+      trophies: UserTrophy[];
+    }>(ownUserId);
+    if (medalsCached?.catalog?.length) {
+      const unlocked = new Set(medalsCached.unlocked ?? []);
+      setCatalog(medalsCached.catalog);
+      setUnlockedIds(unlocked);
+      setUserMedals(medalsCached.medals ?? []);
+      setTrophies(medalsCached.trophies ?? []);
+    } else {
+      const durableCat = readDurableJson<MedalCatalogEntry[]>("medalCatalog");
+      if (durableCat?.length) setCatalog(durableCat);
+    }
+  }, [ownUserId, viewingOwnData, profile]);
+
+  // Live medals/catalog from mount-scoped useQuery (overwrites SWR).
+  useEffect(() => {
+    if (!isAuthenticated || !profileQueriesReady) return;
+    const catRaw =
+      (catalogQuery as MedalCatalogEntry[] | undefined) ??
+      readDurableJson<MedalCatalogEntry[]>("medalCatalog") ??
+      [];
+    const ownedRaw = viewingOwnData ? myMedalsQuery : peerMedalsQuery;
+    const trophyRaw = viewingOwnData ? myTrophiesQuery : peerTrophiesQuery;
+    if (ownedRaw === undefined || trophyRaw === undefined) return;
+    const owned = (
+      ownedRaw as Array<Parameters<typeof mapConvexUserMedal>[0]>
+    ).map(mapConvexUserMedal);
+    const peerTrophies = (
+      trophyRaw as Array<Parameters<typeof mapConvexTrophy>[0]>
+    ).map(mapConvexTrophy);
+    const unlocked = unlockIdsFromMedalsAndTrophies(
+      owned.map((m) => m.medal_id),
+      peerTrophies,
+    );
+    const nextCatalog = buildViewedUserMedalCatalog(
+      catRaw.length ? catRaw : [...SYSTEM_MEDALS_SEED],
+      unlocked,
+      peerTrophies,
+    );
+    setCatalog(nextCatalog);
+    setUserMedals(owned);
+    setTrophies(peerTrophies);
+    setUnlockedIds(unlocked);
+    if (viewingOwnData && ownUserId) {
+      writeOwnMedalsSwr(ownUserId, {
+        catalog: nextCatalog,
+        unlocked: [...unlocked],
+        medals: owned,
+        trophies: peerTrophies,
+      });
+    }
+  }, [
+    isAuthenticated,
+    profileQueriesReady,
+    viewingOwnData,
+    ownUserId,
+    catalogQuery,
+    myMedalsQuery,
+    peerMedalsQuery,
+    myTrophiesQuery,
+    peerTrophiesQuery,
+  ]);
+
+  // Live friends / requests — Convex subscription only (no local durable cache).
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setFriends([]);
+      setIncomingRequests([]);
+      setOutgoingPending([]);
+      setViewerFriends([]);
+      return;
+    }
+    if (friendsMineQuery === undefined) return;
+    const viewerRows = (
+      friendsMineQuery as Array<Parameters<typeof mapConvexFriendRow>[0]>
+    ).map(mapConvexFriendRow);
+    if (viewingOwnData) {
+      applyFriendRows(viewerRows, ownUserId, true);
+      return;
+    }
+    setViewerFriends(viewerRows);
+    if (friendsPeerQuery === undefined) return;
+    const peerRows = (
+      friendsPeerQuery as Array<Parameters<typeof mapConvexFriendRow>[0]>
+    ).map(mapConvexFriendRow);
+    applyFriendRows(peerRows, ownUserId, false);
+  }, [
+    isAuthenticated,
+    viewingOwnData,
+    ownUserId,
+    friendsMineQuery,
+    friendsPeerQuery,
+    applyFriendRows,
+  ]);
+
+  // Shelf — mount-scoped useQuery (covers enriched locally, not re-fetched from Convex).
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setShelfGames([]);
+      return;
+    }
+    const shelfRaw = viewingOwnData ? shelfMineQuery : shelfPeerQuery;
+    if (shelfRaw === undefined) return;
     let cancelled = false;
-    setLoad("loading");
-
-    (async () => {
-      // Free-tier auth gate: no profile / medals / friends / shelf Convex reads
-      // while logged out (own card and /profile/{username} alike).
-      if (!isAuthenticated) {
-        if (cancelled) return;
-        setSession(null);
-        setProfile(null);
-        setFriends([]);
-        setIncomingRequests([]);
-        setOutgoingPending([]);
-        setViewerFriends([]);
-        setShelfGames([]);
-        setCatalog([]);
-        setUserMedals([]);
-        setTrophies([]);
-        setUnlockedIds(new Set());
-        setLoad("ready");
-        return;
-      }
-
-      // Reuse chrome/Profile `useQuery(getMyProfile)` — do not imperative-query
-      // the same function (Health was counting getMyProfile ×8 on one open).
-      if (liveMe === undefined) return;
-      let sess: AuthSession | null = null;
-      const me = profileFromConvex(liveMe as ConvexPublicProfile | null);
-      if (me) sess = authSessionFromConvexProfile(me);
-      if (cancelled) return;
-      setSession(sess);
-
-      const handle =
-        (resolveFromPath ? usernameFromBrowserPath() : "") ||
-        routeUsername.trim() ||
-        (usernameProp ?? "").trim();
-
-      try {
-        if (handle) {
-          const foundRaw = await convex.query(api.profiles.getByUsername, {
-            username: handle,
-          });
-          if (cancelled) return;
-          const found = profileFromConvex(
-            foundRaw as ConvexPublicProfile | null,
-          );
-          if (!found) {
-            setLoad("missing");
-            return;
-          }
-          setProfile(found);
-          setPinned(resolvePinnedSlots(found));
-          setBannerTheme(
-            normalizeBannerTheme(
-              found.banner_theme || readLocalBanner(found.user_id),
-            ),
-          );
-          setFavoriteSystem(
-            found.favorite_system || readLocalFavorite(found.user_id),
-          );
-          setLoad("ready");
-          const ownId = sess?.user.$id ?? null;
-          const viewingOwn = Boolean(ownId && found.user_id === ownId);
-          void refreshMedals(found.user_id, { isViewer: viewingOwn });
-          try {
-            const [frRaw, shelfRaw] = await Promise.all([
-              viewingOwn
-                ? convex.query(api.friendships.listMine, {})
-                : convex.query(api.friendships.listForUser, {
-                    userId: found.user_id as never,
-                  }),
-              viewingOwn
-                ? convex.query(api.userGames.listMine, { limit: 24 })
-                : convex.query(api.userGames.listForUser, {
-                    userId: found.user_id as never,
-                    limit: 24,
-                  }),
-            ]);
-            if (cancelled) return;
-            const fr = (
-              frRaw as Array<Parameters<typeof mapConvexFriendRow>[0]>
-            ).map(mapConvexFriendRow);
-            applyFriendRows(fr, ownId, viewingOwn);
-            if (!viewingOwn && ownId) {
-              const viewerRaw = await convex.query(api.friendships.listMine, {});
-              if (!cancelled) {
-                setViewerFriends(
-                  (
-                    viewerRaw as Array<Parameters<typeof mapConvexFriendRow>[0]>
-                  ).map(mapConvexFriendRow),
-                );
-              }
-            }
-            const shelf = (
-              shelfRaw as Array<Parameters<typeof mapConvexShelfRow>[0]>
-            ).map(mapConvexShelfRow);
-            setShelfGames(shelf);
-            void enrichShelfCovers(shelf, {
-              clients: null,
-              userId: viewingOwn ? ownId : null,
-              persist: false,
-            }).then((filled) => {
-              if (!cancelled) setShelfGames(filled);
-            });
-          } catch {
-            /* empty ok */
-          }
-          return;
-        }
-
-        if (!sess?.profile) {
-          setProfile(null);
-          setLoad("ready");
-          return;
-        }
-
-        setProfile(sess.profile);
-        setPinned(resolvePinnedSlots(sess.profile));
-        setBannerTheme(
-          normalizeBannerTheme(
-            sess.profile.banner_theme ||
-              readLocalBanner(sess.profile.user_id),
-          ),
-        );
-        setFavoriteSystem(
-          sess.profile.favorite_system ||
-            readLocalFavorite(sess.profile.user_id),
-        );
-        setLoad("ready");
-        const ownUserId = sess.user.$id;
-        void refreshMedals(ownUserId, { isViewer: true });
-        try {
-          const [frRaw, shelfRaw] = await Promise.all([
-            convex.query(api.friendships.listMine, {}),
-            convex.query(api.userGames.listMine, { limit: 24 }),
-          ]);
-          if (cancelled) return;
-          const fr = (
-            frRaw as Array<Parameters<typeof mapConvexFriendRow>[0]>
-          ).map(mapConvexFriendRow);
-          applyFriendRows(fr, ownUserId, true);
-          const shelf = (
-            shelfRaw as Array<Parameters<typeof mapConvexShelfRow>[0]>
-          ).map(mapConvexShelfRow);
-          setShelfGames(shelf);
-          void enrichShelfCovers(shelf, {
-            clients: null,
-            userId: ownUserId,
-            persist: false,
-          }).then((filled) => {
-            if (!cancelled) setShelfGames(filled);
-          });
-        } catch {
-          /* empty ok */
-        }
-      } catch {
-        if (!cancelled) setLoad(handle ? "missing" : "ready");
-      }
-    })();
-
+    const shelf = (
+      shelfRaw as Array<Parameters<typeof mapConvexShelfRow>[0]>
+    ).map(mapConvexShelfRow);
+    setShelfGames(shelf);
+    void enrichShelfCovers(shelf, {
+      clients: null,
+      userId: viewingOwnData ? ownUserId : null,
+      persist: false,
+    }).then((filled) => {
+      if (!cancelled) setShelfGames(filled);
+    });
     return () => {
       cancelled = true;
     };
+  }, [
+    isAuthenticated,
+    viewingOwnData,
+    ownUserId,
+    shelfMineQuery,
+    shelfPeerQuery,
+  ]);
+
+  // Head-to-head: reuse live mine count (no imperative listMine).
+  useEffect(() => {
+    if (!compareOpen || !session?.user.$id || isOwn) {
+      if (isOwn) setMyMedalCount(unlockedIds.size);
+      return;
+    }
+    if (myMedalsQuery === undefined) {
+      // Temporarily subscribe via unlocked size from SWR / leave null until open own.
+      setMyMedalCount(null);
+      return;
+    }
+    setMyMedalCount(
+      (myMedalsQuery as Array<{ medal_id: string }>).length,
+    );
+  }, [compareOpen, session?.user?.$id, isOwn, unlockedIds.size, myMedalsQuery]);
+
+  // Profile card from liveMe / livePeer — no imperative getMyProfile / getByUsername.
+  useEffect(() => {
+    if (!pathReady || authLoading) return;
+
+    if (!isAuthenticated) {
+      setSession(null);
+      setProfile(null);
+      setFriends([]);
+      setIncomingRequests([]);
+      setOutgoingPending([]);
+      setViewerFriends([]);
+      setShelfGames([]);
+      setCatalog([]);
+      setUserMedals([]);
+      setTrophies([]);
+      setUnlockedIds(new Set());
+      setLoad("ready");
+      return;
+    }
+
+    if (liveMe === undefined) return;
+    const me = profileFromConvex(liveMe as ConvexPublicProfile | null);
+    const sess = me ? authSessionFromConvexProfile(me) : null;
+    setSession(sess);
+
+    const handle =
+      (resolveFromPath ? usernameFromBrowserPath() : "") ||
+      routeUsername.trim() ||
+      (usernameProp ?? "").trim();
+
+    if (handle) {
+      if (livePeer === undefined) return;
+      const found = profileFromConvex(livePeer as ConvexPublicProfile | null);
+      if (!found) {
+        setLoad("missing");
+        return;
+      }
+      setProfile(found);
+      setPinned(resolvePinnedSlots(found));
+      setBannerTheme(
+        normalizeBannerTheme(
+          found.banner_theme || readLocalBanner(found.user_id),
+        ),
+      );
+      setFavoriteSystem(
+        found.favorite_system || readLocalFavorite(found.user_id),
+      );
+      if (sess?.user.$id && found.user_id === sess.user.$id) {
+        writeOwnProfileSwr(found.user_id, found);
+      }
+      setLoad("ready");
+      return;
+    }
+
+    if (!sess?.profile) {
+      setProfile(null);
+      setLoad("ready");
+      return;
+    }
+
+    setProfile(sess.profile);
+    setPinned(resolvePinnedSlots(sess.profile));
+    setBannerTheme(
+      normalizeBannerTheme(
+        sess.profile.banner_theme || readLocalBanner(sess.profile.user_id),
+      ),
+    );
+    setFavoriteSystem(
+      sess.profile.favorite_system || readLocalFavorite(sess.profile.user_id),
+    );
+    writeOwnProfileSwr(sess.profile.user_id, sess.profile);
+    setLoad("ready");
   }, [
     pathReady,
     authLoading,
     isAuthenticated,
     liveMe,
-    convex,
+    livePeer,
     routeUsername,
     resolveFromPath,
     usernameProp,
-    refreshMedals,
-    applyFriendRows,
   ]);
 
   // Unlock rarity counts optional (D1 snapshot may be empty post-cutover).
@@ -1016,7 +1095,7 @@ export default function ProfileView({
               : s,
           );
         }
-        void refreshMedals(profile.user_id, { isViewer: true });
+        // Medals/trophies refresh via mount-scoped useQuery invalidation.
       }
       setRaApiKey("");
     } catch (err) {
@@ -1122,7 +1201,7 @@ export default function ProfileView({
               },
             };
           });
-          void refreshMedals(profile.user_id, { isViewer: true });
+          // Medals refresh via useQuery invalidation after syncRecent.
         }
       })
       .catch(() => {
@@ -1227,7 +1306,7 @@ export default function ProfileView({
           signature_game_cover: retentionPatch.signature_game_cover,
         },
       });
-      await refreshMedals(session.user.$id, { isViewer: true });
+      // Medals refresh via mount-scoped useQuery.
       setEditOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save profile");
@@ -1265,15 +1344,6 @@ export default function ProfileView({
     window.setTimeout(() => setFriendTagHint(null), 2400);
   }
 
-  async function refreshOwnFriendLists(_userId: string) {
-    const rows = (
-      (await convex.query(api.friendships.listMine, {})) as Array<
-        Parameters<typeof mapConvexFriendRow>[0]
-      >
-    ).map(mapConvexFriendRow);
-    applyFriendRows(rows, session?.user.$id ?? null, true);
-  }
-
   async function handleAddFriend() {
     if (!session?.user.$id || !profile?.username) return;
     setBusy(true);
@@ -1281,12 +1351,7 @@ export default function ProfileView({
     try {
       await sendFriendReq({ addresseeUsername: profile.username });
       setFriendAction("Request sent");
-      const rows = (
-        (await convex.query(api.friendships.listMine, {})) as Array<
-          Parameters<typeof mapConvexFriendRow>[0]
-        >
-      ).map(mapConvexFriendRow);
-      setViewerFriends(rows);
+      // Friends/requests stay live via friendships.listMine useQuery.
       try {
         await awardMedal({ medalId: "sys_first_friend" });
       } catch {
@@ -1314,7 +1379,6 @@ export default function ProfileView({
       setFriendAction(
         status === "accepted" ? "Friend request accepted" : "Request declined",
       );
-      await refreshOwnFriendLists(session.user.$id);
       if (status === "accepted") {
         try {
           await awardMedal({ medalId: "sys_first_friend" });
@@ -1338,7 +1402,6 @@ export default function ProfileView({
     try {
       await cancelFriend({ friendshipId: friendshipId as never });
       setFriendAction("Friend request cancelled");
-      await refreshOwnFriendLists(session.user.$id);
     } catch (err) {
       setFriendAction(
         formatSocialError(err, "Could not cancel friend request"),
@@ -1359,7 +1422,6 @@ export default function ProfileView({
       await sendFriendReq({ addresseeUsername: name });
       setInviteUsername("");
       setFriendAction("Friend request sent");
-      await refreshOwnFriendLists(session.user.$id);
       try {
         await awardMedal({ medalId: "sys_first_friend" });
       } catch {

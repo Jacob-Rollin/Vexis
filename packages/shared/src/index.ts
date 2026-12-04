@@ -571,6 +571,35 @@ export type {
   RaProgressResponse,
 } from "./roms/raProgress";
 export {
+  RA_PROGRESS_CLIENT_TTL_MS,
+  clearRaProgressClientCache,
+  fetchRaProgressCached,
+  raProgressClientCacheKey,
+  readRaProgressClientCache,
+  writeRaProgressClientCache,
+} from "./roms/raProgressClientCache";
+export {
+  clearTtlJson,
+  readTtlJson,
+  writeTtlJson,
+} from "./cache/ttlStorage";
+export type { TtlEnvelope } from "./cache/ttlStorage";
+export {
+  DURABLE_BLOB_TTL_MS,
+  OWN_PROFILE_SWR_TTL_MS,
+  STATIC_BLOB_APP_VERSION,
+  clearDurableJson,
+  durableCacheKey,
+  ownMedalsSwrKey,
+  ownProfileSwrKey,
+  readDurableJson,
+  readOwnMedalsSwr,
+  readOwnProfileSwr,
+  writeDurableJson,
+  writeOwnMedalsSwr,
+  writeOwnProfileSwr,
+} from "./cache/staticBlobCache";
+export {
   collectRaHardcoreUnlocks,
   raAwardKeyForAchievement,
   raMedalIdForAchievement,

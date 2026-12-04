@@ -2,9 +2,18 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { VexisLogo } from "@retro-gaming/shared";
+import {
+  VexisLogo,
+  readTtlJson,
+  writeTtlJson,
+} from "@retro-gaming/shared";
 import { DESKTOP_DOWNLOAD_URL, DESKTOP_VERSION } from "../lib/downloads";
 import SiteChrome from "./SiteChrome";
+
+/** Matches Worker releases edge cache (~5m) — soft static, not live social. */
+const RELEASES_TTL_MS = 5 * 60 * 1000;
+const RELEASES_CACHE_KEY = "vexis.releases.latest";
+const RELEASES_CACHE_VER = "releases-v1";
 
 type HighlightGroup = {
   label: string;
@@ -209,6 +218,18 @@ export default function UpdatesView() {
 
   useEffect(() => {
     let cancelled = false;
+    type CachedRelease = {
+      featured: ReleaseNote;
+      html_url: string | null;
+    };
+    const cached = readTtlJson<CachedRelease>(
+      RELEASES_CACHE_KEY,
+      RELEASES_CACHE_VER,
+    );
+    if (cached?.featured) {
+      setFeatured(cached.featured);
+      if (cached.html_url) setReleaseUrl(cached.html_url);
+    }
     void (async () => {
       try {
         const res = await fetch("/api/releases/latest", {
@@ -219,8 +240,17 @@ export default function UpdatesView() {
         if (cancelled) return;
         const next = featuredFromApi(data);
         if (next) setFeatured(next);
-        if (typeof data.html_url === "string" && data.html_url) {
-          setReleaseUrl(data.html_url);
+        const html =
+          typeof data.html_url === "string" && data.html_url
+            ? data.html_url
+            : null;
+        if (html) setReleaseUrl(html);
+        if (next) {
+          writeTtlJson(
+            RELEASES_CACHE_KEY,
+            { featured: next, html_url: html } satisfies CachedRelease,
+            { appVersion: RELEASES_CACHE_VER, ttlMs: RELEASES_TTL_MS },
+          );
         }
       } catch {
         /* keep FEATURED_FALLBACK — still matches DESKTOP_VERSION download CTA */

@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
+  fetchRaProgressCached,
   isNetplayAllowlistedSystem,
-  raProgressUrl,
   type RaProgressResponse,
 } from "@retro-gaming/shared";
 import { formatRelative } from "../lib/format";
@@ -12,6 +12,7 @@ import {
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
 import { displayCoverUrl } from "../lib/gameCover";
+import { writeGameStaticCache } from "../lib/gameStaticCache";
 
 type LocalGame = {
   id: string;
@@ -142,7 +143,19 @@ export default function HomeScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- crossfade only on art URL / mode
   }, [heroArt, heroMode]);
 
-  // Game-specific RA progress for focused/continue hero — never OS medal totals.
+  // Durable static snapshot for reopen/scroll — covers + banner, not RA unlocks.
+  useEffect(() => {
+    if (!highlighted) return;
+    writeGameStaticCache({
+      gameId: highlighted.id,
+      title: highlighted.title,
+      coverUrl: displayCoverUrl(highlighted),
+      bannerUrl: highlighted.bannerArtUrl || highlighted.bannerRemoteUrl || null,
+      raGameId: highlighted.raGameId,
+    });
+  }, [highlighted]);
+
+  // Game-specific RA unlock progress — short client TTL; static metadata is durable.
   useEffect(() => {
     const user = (raUsername || "").trim();
     const raId = highlighted?.raGameId;
@@ -151,18 +164,12 @@ export default function HomeScreen({
       return;
     }
     let cancelled = false;
-    const url = raProgressUrl(DEFAULT_GAME_METADATA_WORKER_ORIGIN, {
-      username: user,
-      raGameId: raId,
-    });
     void (async () => {
       try {
-        const res = await fetch(url, { headers: { Accept: "application/json" } });
-        if (!res.ok) {
-          if (!cancelled) setRaProgress(null);
-          return;
-        }
-        const data = (await res.json()) as RaProgressResponse;
+        const data = await fetchRaProgressCached(
+          DEFAULT_GAME_METADATA_WORKER_ORIGIN,
+          { username: user, raGameId: raId },
+        );
         if (!cancelled) setRaProgress(data);
       } catch {
         if (!cancelled) setRaProgress(null);

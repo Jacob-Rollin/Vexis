@@ -6,6 +6,8 @@ import { AWAY_AFTER_MS } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 
 const HEARTBEAT_MS = 60_000;
+/** Client skip window — server also short-circuits writes within 30s. */
+const ONLINE_WRITE_SKIP_MS = 25_000;
 
 const ACTIVITY_EVENTS: (keyof WindowEventMap)[] = [
   "pointerdown",
@@ -23,14 +25,16 @@ const ACTIVITY_EVENTS: (keyof WindowEventMap)[] = [
  * - Tab hidden / idle → stay Online briefly; after ~5 min no beat → Away
  * - Does **not** write Offline on visibilitychange/hide (Safari minimize was
  *   too aggressive in the prior companion heartbeat)
- * - Sign-out / auth lost → Offline (session gone); pagehide best-effort Offline
+ * - Sign-out / auth lost → Offline (session gone); pagehide best-effort offline
  * - Free-tier: no extra subscriptions; heartbeat only while signed in + active
+ * - Skip redundant setStatus({online}) within ~25s after a successful online write
  */
 export function useConvexPresenceHeartbeat(enabled: boolean) {
   const heartbeat = useMutation(api.profiles.heartbeat);
   const setStatus = useMutation(api.profiles.setStatus);
   const lastBeatRef = useRef(0);
   const lastActivityRef = useRef(Date.now());
+  const lastOnlineWriteRef = useRef(0);
   const setStatusRef = useRef(setStatus);
   setStatusRef.current = setStatus;
   const heartbeatRef = useRef(heartbeat);
@@ -40,9 +44,15 @@ export function useConvexPresenceHeartbeat(enabled: boolean) {
   const wasEnabledRef = useRef(false);
 
   const markOnline = () => {
-    void setStatusRef.current({ status: "online" }).catch(() => undefined);
+    const now = Date.now();
+    if (now - lastOnlineWriteRef.current < ONLINE_WRITE_SKIP_MS) return;
+    lastOnlineWriteRef.current = now;
+    void setStatusRef.current({ status: "online" }).catch(() => {
+      lastOnlineWriteRef.current = 0;
+    });
   };
   const markOffline = () => {
+    lastOnlineWriteRef.current = 0;
     void setStatusRef.current({ status: "offline" }).catch(() => undefined);
   };
 

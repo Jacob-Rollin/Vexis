@@ -8,6 +8,8 @@ import {
   MEDAL_TIER_COLORS,
   MEDAL_TIER_VX,
   SYSTEM_MEDALS_SEED,
+  readDurableJson,
+  writeDurableJson,
   type MedalCatalogEntry,
   type MedalTier,
 } from "@retro-gaming/shared";
@@ -62,7 +64,7 @@ export default function ConvexMedalsHubView() {
 
   const catalog: MedalCatalogEntry[] = useMemo(() => {
     if (catalogQuery && catalogQuery.length) {
-      return (catalogQuery as MedalCatalogEntry[]).map((m) => ({
+      const rows = (catalogQuery as MedalCatalogEntry[]).map((m) => ({
         id: m.id,
         unlock_type: m.unlock_type,
         game_id: m.game_id,
@@ -73,7 +75,12 @@ export default function ConvexMedalsHubView() {
         icon_name: m.icon_name,
         is_secret: m.is_secret,
       }));
+      // Medal definitions are static — durable so hub reopen skips cold paint.
+      writeDurableJson("medalCatalog", rows);
+      return rows;
     }
+    const cached = readDurableJson<MedalCatalogEntry[]>("medalCatalog");
+    if (cached?.length) return cached;
     return [...SYSTEM_MEDALS_SEED];
   }, [catalogQuery]);
 

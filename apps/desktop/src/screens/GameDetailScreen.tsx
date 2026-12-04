@@ -3,18 +3,21 @@ import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   MedalBadge,
   displayConsoleSystem,
-  emptyRaProgress,
   formatDisplayTitle,
   medalById,
   normalizeMediaUrls,
   orderGameDetailShots,
-  raProgressUrl,
+  fetchRaProgressCached,
   type RaProgressResponse,
 } from "@retro-gaming/shared";
 import { formatBytes, formatRelative } from "../lib/format";
 import { getAppwrite } from "../lib/appwrite";
 import { isFavorite, toggleFavoriteAndSync } from "../lib/favorites";
 import { displayCoverUrl, isStoreLibraryGame } from "../lib/gameCover";
+import {
+  readGameStaticCache,
+  writeGameStaticCache,
+} from "../lib/gameStaticCache";
 
 type LocalGame = {
   id: string;
@@ -207,8 +210,8 @@ export default function GameDetailScreen({
     );
   }, [raProgress]);
 
-  // RA user progress — only when linked + raGameId (never into medals_catalog).
-  // Failures stay quiet: no error box on the hub.
+  // RA unlock progress — short client TTL + Worker 15m edge. Static game
+  // metadata lives in the durable library / worker-metadata-cache instead.
   useEffect(() => {
     const user = (raUsername || "").trim();
     const raId = game.raGameId;
@@ -219,32 +222,14 @@ export default function GameDetailScreen({
     }
     let cancelled = false;
     setRaBusy(true);
-    const url = raProgressUrl(DEFAULT_GAME_METADATA_WORKER_ORIGIN, {
-      username: user,
-      raGameId: raId,
-    });
     void (async () => {
       try {
-        const res = await fetch(url, {
-          headers: { Accept: "application/json" },
-        });
-        if (!res.ok) {
-          if (!cancelled) setRaProgress(null);
-          return;
-        }
-        const data = (await res.json()) as RaProgressResponse & {
-          error?: string;
-        };
+        const data = await fetchRaProgressCached(
+          DEFAULT_GAME_METADATA_WORKER_ORIGIN,
+          { username: user, raGameId: raId },
+        );
         if (cancelled) return;
-        if (!data?.enriched && data?.error) {
-          setRaProgress(null);
-          return;
-        }
-        setRaProgress({
-          ...emptyRaProgress(),
-          ...data,
-          badges: Array.isArray(data.badges) ? data.badges : [],
-        });
+        setRaProgress(data);
       } catch {
         if (!cancelled) setRaProgress(null);
       } finally {
@@ -256,19 +241,72 @@ export default function GameDetailScreen({
     };
   }, [raUsername, game.raGameId, game.id]);
 
-  // Quiet background: cover / banner / RA / Worker metadata.
+  // Persist static details locally so Home/Library/Details reopen without scrape.
   useEffect(() => {
-    const needsCover = game.customCoverOverride ? false : !coverUrl;
-    const shotCount = normalizeMediaUrls(game.screenshotUrls, 8).length;
+    writeGameStaticCache({
+      gameId: game.id,
+      title: game.title,
+      coverUrl,
+      bannerUrl: game.bannerArtUrl || game.bannerRemoteUrl || null,
+      developer: game.developer,
+      publisher: game.publisher,
+      genre: game.genre,
+      year: game.year,
+      description: game.description,
+      raGameId: game.raGameId,
+      screenshotUrls: game.screenshotUrls ?? null,
+    });
+  }, [
+    game.id,
+    game.title,
+    coverUrl,
+    game.bannerArtUrl,
+    game.bannerRemoteUrl,
+    game.developer,
+    game.publisher,
+    game.genre,
+    game.year,
+    game.description,
+    game.raGameId,
+    game.screenshotUrls,
+  ]);
+
+  // Quiet background scrape only when static fields are still missing after
+  // durable client cache — never re-eat Worker for known games.
+  useEffect(() => {
+    const cached = readGameStaticCache(game.id);
+    const effectiveCover =
+      coverUrl || cached?.coverUrl || null;
+    const effectiveBanner =
+      game.bannerArtUrl || cached?.bannerUrl || null;
+    const effectiveRa =
+      game.raGameId != null && game.raGameId > 0
+        ? game.raGameId
+        : cached?.raGameId ?? null;
+    const hasMeta = Boolean(
+      game.developer ||
+        game.publisher ||
+        game.genre ||
+        game.year ||
+        game.description ||
+        cached?.developer ||
+        cached?.publisher ||
+        cached?.genre ||
+        cached?.year ||
+        cached?.description,
+    );
+    const shotCount = normalizeMediaUrls(
+      game.screenshotUrls?.length
+        ? game.screenshotUrls
+        : cached?.screenshotUrls,
+      8,
+    ).length;
+    const needsCover = game.customCoverOverride ? false : !effectiveCover;
     const needs =
       needsCover ||
-      !game.bannerArtUrl ||
-      game.raGameId == null ||
-      (!game.developer &&
-        !game.publisher &&
-        !game.genre &&
-        !game.year &&
-        !game.description) ||
+      !effectiveBanner ||
+      effectiveRa == null ||
+      !hasMeta ||
       shotCount < 3;
     if (!needs) return;
     void window.retroConsole?.library?.queueScrape?.(game.id);
