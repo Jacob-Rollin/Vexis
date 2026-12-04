@@ -12,11 +12,20 @@ type QueueItem = {
   gameId: string;
   ref: LibraryGameRef;
   attempts: number;
+  /** Cold-only retries (screenshots/md5/synopsis) use a longer ladder. */
+  cold?: boolean;
 };
 
 const MAX_ATTEMPTS = 3;
 const BASE_DELAY_MS = 400;
+/** Hot path: cover / banner / RA — keep responsive. */
 const RETRY_MS = [2_000, 8_000, 30_000];
+/**
+ * Cold path: screenshots / md5 / studio copy after shelf art looks done.
+ * Prior 2s/8s/30s ladder re-hit enrich around ~1 min and broadcast UI patches
+ * that remounted Library/Home blur covers (0.2.57 black-screen window).
+ */
+const COLD_RETRY_MS = [60_000, 120_000, 180_000];
 
 let queue: QueueItem[] = [];
 let inflight = false;
@@ -41,27 +50,61 @@ function schedule(delayMs: number): void {
   }, delayMs);
 }
 
-function stillNeedsScrape(g: LocalGame): boolean {
+function shotCount(g: LocalGame): number {
+  return Array.isArray(g.screenshotUrls)
+    ? g.screenshotUrls.filter((u) => typeof u === "string" && u.trim()).length
+    : 0;
+}
+
+function needsPublicCover(g: LocalGame): boolean {
   const publicCover =
     typeof g.coverRemoteUrl === "string" &&
     /^https?:\/\//i.test(g.coverRemoteUrl.trim());
+  if (g.customCoverOverride) return false;
+  return !g.coverArtUrl || !publicCover;
+}
+
+function needsPublicBanner(g: LocalGame): boolean {
   const publicBanner =
     typeof g.bannerRemoteUrl === "string" &&
     /^https?:\/\//i.test(g.bannerRemoteUrl.trim());
-  const needsCover = g.customCoverOverride
-    ? false
-    : !g.coverArtUrl || !publicCover;
-  const shotCount = Array.isArray(g.screenshotUrls)
-    ? g.screenshotUrls.filter((u) => typeof u === "string" && u.trim()).length
-    : 0;
+  return !g.bannerArtUrl || !publicBanner;
+}
+
+/** Shelf-visible / play-critical gaps — retry on the hot ladder. */
+function stillNeedsHotScrape(g: LocalGame): boolean {
+  return needsPublicCover(g) || needsPublicBanner(g) || g.raGameId == null;
+}
+
+/** Details-only gaps — demoted retries; do not pace the ~1 min UI wave. */
+function stillNeedsColdScrape(g: LocalGame): boolean {
   return (
-    needsCover ||
-    !g.bannerArtUrl ||
-    !publicBanner ||
-    g.raGameId == null ||
     !g.contentMd5 ||
     (!g.developer && !g.publisher && !g.description) ||
-    shotCount < 1
+    shotCount(g) < 1
+  );
+}
+
+function stillNeedsScrape(g: LocalGame): boolean {
+  return stillNeedsHotScrape(g) || stillNeedsColdScrape(g);
+}
+
+/**
+ * Only fields that change Library/Home tile paint. Screenshots / synopsis land
+ * on disk via enrichGameMedia; Game Details re-reads on open / next list.
+ * Screenshot-only IPC was remounting blur+img covers around the 30s retry wave.
+ */
+function shelfUiChanged(before: LocalGame | null, updated: LocalGame): boolean {
+  if (!before) return true;
+  return (
+    before.coverArtUrl !== updated.coverArtUrl ||
+    before.coverRemoteUrl !== updated.coverRemoteUrl ||
+    before.bannerArtUrl !== updated.bannerArtUrl ||
+    before.bannerRemoteUrl !== updated.bannerRemoteUrl ||
+    before.titleScreenUrl !== updated.titleScreenUrl ||
+    before.raGameId !== updated.raGameId ||
+    before.title !== updated.title ||
+    before.customCoverOverride !== updated.customCoverOverride
   );
 }
 
@@ -75,36 +118,31 @@ async function pump(): Promise<void> {
     const before = resolveLibraryGame(next.ref);
     const updated = await enrichGameMedia(next.ref);
     if (updated) {
-      // Only IPC when UI-visible fields change. md5 / synopsis / studio-only
-      // patches used to setGames for every soft-retry while covers already
-      // looked done — Library grid thrash during page cycling.
-      const uiChanged =
-        !before ||
-        before.coverArtUrl !== updated.coverArtUrl ||
-        before.coverRemoteUrl !== updated.coverRemoteUrl ||
-        before.bannerArtUrl !== updated.bannerArtUrl ||
-        before.bannerRemoteUrl !== updated.bannerRemoteUrl ||
-        before.titleScreenUrl !== updated.titleScreenUrl ||
-        before.raGameId !== updated.raGameId ||
-        before.title !== updated.title ||
-        before.customCoverOverride !== updated.customCoverOverride ||
-        (before.screenshotUrls?.join("|") || "") !==
-          (updated.screenshotUrls?.join("|") || "");
-      if (uiChanged) broadcastLibraryUpdate(updated);
-      // enrichGameMedia returns the row even on soft-fail (empty patch) — that
-      // used to count as success with no retry, leaving covers/RA stuck.
-      if (stillNeedsScrape(updated) && next.attempts + 1 < MAX_ATTEMPTS) {
+      if (shelfUiChanged(before, updated)) broadcastLibraryUpdate(updated);
+
+      if (stillNeedsHotScrape(updated) && next.attempts + 1 < MAX_ATTEMPTS) {
         const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;
-        enqueue(next.ref, next.attempts + 1, delay);
+        enqueue(next.ref, next.attempts + 1, delay, false);
+      } else if (
+        stillNeedsColdScrape(updated) &&
+        next.attempts + 1 < MAX_ATTEMPTS
+      ) {
+        const delay =
+          COLD_RETRY_MS[Math.min(next.attempts, COLD_RETRY_MS.length - 1)]!;
+        enqueue(next.ref, next.attempts + 1, delay, true);
       }
     } else if (next.attempts + 1 < MAX_ATTEMPTS) {
-      const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;
-      enqueue(next.ref, next.attempts + 1, delay);
+      const delay = (next.cold ? COLD_RETRY_MS : RETRY_MS)[
+        Math.min(next.attempts, (next.cold ? COLD_RETRY_MS : RETRY_MS).length - 1)
+      ]!;
+      enqueue(next.ref, next.attempts + 1, delay, next.cold);
     }
   } catch {
     if (next.attempts + 1 < MAX_ATTEMPTS) {
-      const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;
-      enqueue(next.ref, next.attempts + 1, delay);
+      const delay = (next.cold ? COLD_RETRY_MS : RETRY_MS)[
+        Math.min(next.attempts, (next.cold ? COLD_RETRY_MS : RETRY_MS).length - 1)
+      ]!;
+      enqueue(next.ref, next.attempts + 1, delay, next.cold);
     }
   } finally {
     inflight = false;
@@ -121,13 +159,14 @@ export function enqueueGameScrape(
   attempts = 0,
   delayMs = BASE_DELAY_MS,
 ): void {
-  enqueue(gameRef, attempts, delayMs);
+  enqueue(gameRef, attempts, delayMs, false);
 }
 
 function enqueue(
   gameRef: string | LibraryGameRef,
   attempts: number,
   delayMs: number,
+  cold = false,
 ): void {
   const ref = normalizeLibraryGameRef(gameRef);
   const key =
@@ -137,7 +176,7 @@ function enqueue(
   if (!key) return;
   if (pending.has(key) && attempts === 0) return;
   if (attempts === 0) pending.add(key);
-  queue.push({ gameId: key, ref, attempts });
+  queue.push({ gameId: key, ref, attempts, cold });
   schedule(delayMs);
 }
 
@@ -147,27 +186,7 @@ export function enqueueMissingScrapes(limit = 64): void {
   let n = 0;
   for (const g of games) {
     if (n >= limit) break;
-    const publicCover =
-      typeof g.coverRemoteUrl === "string" &&
-      /^https?:\/\//i.test(g.coverRemoteUrl.trim());
-    const publicBanner =
-      typeof g.bannerRemoteUrl === "string" &&
-      /^https?:\/\//i.test(g.bannerRemoteUrl.trim());
-    const needsCover = g.customCoverOverride
-      ? false
-      : !g.coverArtUrl || !publicCover;
-    const shotCount = Array.isArray(g.screenshotUrls)
-      ? g.screenshotUrls.filter((u) => typeof u === "string" && u.trim()).length
-      : 0;
-    const needs =
-      needsCover ||
-      !g.bannerArtUrl ||
-      !publicBanner ||
-      g.raGameId == null ||
-      !g.contentMd5 ||
-      (!g.developer && !g.publisher && !g.description) ||
-      shotCount < 1;
-    if (!needs) continue;
+    if (!stillNeedsScrape(g)) continue;
     enqueueGameScrape({
       id: g.id,
       filePath: g.filePath,

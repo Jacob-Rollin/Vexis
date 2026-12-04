@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import {
   listInboxMessages,
@@ -109,6 +109,18 @@ export function useNotifications({ session, enabled = true }: Options) {
   const friendsApi = useConvexFriends({ enabled });
   const friendsRef = useRef(friendsApi.friends);
   friendsRef.current = friendsApi.friends;
+  // Signature only — never depend on remapped array identity (peer heartbeat
+  // ~60s + parent re-renders used to re-fire refresh → full shell commit tax).
+  const friendsSig = useMemo(
+    () =>
+      friendsApi.friends
+        .map(
+          (r) =>
+            `${r.friendship.id}:${r.friendship.status}:${r.peerUserId}:${r.peer?.status ?? ""}:${r.peer?.avatar_url ?? ""}`,
+        )
+        .join("|"),
+    [friendsApi.friends],
+  );
 
   const convexInbox = useQuery(
     api.messages.listInbox,
@@ -116,6 +128,15 @@ export function useNotifications({ session, enabled = true }: Options) {
   );
   const convexInboxRef = useRef(convexInbox);
   convexInboxRef.current = convexInbox;
+  const inboxSig = useMemo(() => {
+    if (!convexInbox) return convexInbox === null ? "null" : "undef";
+    return convexInbox
+      .map(
+        (m) =>
+          `${m.peer_user_id}:${m.last_message_id}:${m.unread ? 1 : 0}:${m.last_message_at}`,
+      )
+      .join("|");
+  }, [convexInbox]);
 
   const enqueueChatToasts = useCallback((next: ShellNotification[]) => {
     const known = knownIdsRef.current;
@@ -311,7 +332,7 @@ export function useNotifications({ session, enabled = true }: Options) {
   useEffect(() => {
     if (!enabled) return;
     void refresh();
-  }, [enabled, refresh, friendsApi.friends, convexInbox]);
+  }, [enabled, refresh, friendsSig, inboxSig]);
 
   useEffect(() => {
     if (!enabled) return;

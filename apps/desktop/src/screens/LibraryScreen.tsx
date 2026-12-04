@@ -540,12 +540,10 @@ const LibraryCard = memo(
         <span className="library-card-art" aria-hidden>
           {showCover ? (
             <>
-              <span
-                className="library-card-art-blur"
-                style={{
-                  backgroundImage: `url(${cover})`,
-                }}
-              />
+              {/* Blur backdrop only while focused/hovered — decoding + filter:blur
+                  on every card during scrape cover-fill was a GPU amplifier for
+                  the ~1 min in-app black screen (0.2.57). */}
+              <span className="library-card-art-blur" aria-hidden />
               <img
                 src={cover!}
                 alt=""

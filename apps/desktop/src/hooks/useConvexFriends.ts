@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useMutation, useQuery } from "convex/react";
 import {
   mapConvexProfile,
@@ -48,8 +49,11 @@ export function useConvexFriends(opts?: { enabled?: boolean }) {
   const remove = useMutation(api.friendships.remove);
   const setStatus = useMutation(api.profiles.setStatus);
 
-  const friends: FriendRow[] = ((rows ?? []) as ConvexFriendRow[]).map(
-    (r) => mapRow(r),
+  // Stabilize identity — remapping every parent render made
+  // useNotifications([friendsApi.friends]) refresh-loop the shell.
+  const friends: FriendRow[] = useMemo(
+    () => ((rows ?? []) as ConvexFriendRow[]).map((r) => mapRow(r)),
+    [rows],
   );
 
   return {

@@ -486,10 +486,8 @@ const GameTile = memo(
           <span className="home-tile-art" aria-hidden>
             {showCover ? (
               <>
-                <span
-                  className="home-tile-art-blur"
-                  style={{ backgroundImage: `url(${cover})` }}
-                />
+                {/* Cheap wash — no per-tile cover blur decode (see Library). */}
+                <span className="home-tile-art-blur" aria-hidden />
                 <img
                   src={cover!}
                   alt=""
