@@ -11,17 +11,12 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ensureProgressLoaded,
-  getSession,
-  isConvexConfigured,
   resolveAvatarSrc,
-  signOut,
   VexisAvatar,
   VexisFooter,
   VexisLogo,
   type AuthSession,
 } from "@retro-gaming/shared";
-import { getAppwrite } from "../lib/appwrite";
 import { DESKTOP_DOWNLOAD_URL, DESKTOP_VERSION } from "../lib/downloads";
 import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AccountPill from "./AccountPill";
@@ -29,8 +24,6 @@ import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ConvexChromeAuth from "./ConvexChromeAuth";
 import ConvexMedalRuntime from "./ConvexMedalRuntime";
 import ConvexProfileSearch from "./ConvexProfileSearch";
-import ProfileSearch from "./ProfileSearch";
-import WebMedalRuntime from "./WebMedalRuntime";
 
 type NavKey =
   | "home"
@@ -82,7 +75,6 @@ export default function SiteChrome({
   const dialogTitleId = useId();
   const drawerTitleId = useId();
   const convexSignOutRef = useRef<(() => Promise<void>) | null>(null);
-  const convexOn = isConvexConfigured();
 
   const onConvexSession = useCallback(
     (next: AuthSession | null, ready: boolean) => {
@@ -91,34 +83,6 @@ export default function SiteChrome({
     },
     [],
   );
-
-  useEffect(() => {
-    if (convexOn) return;
-    let cancelled = false;
-    (async () => {
-      const clients = getAppwrite();
-      if (!clients) {
-        if (!cancelled) setLoad("ready");
-        return;
-      }
-      try {
-        const s = await getSession(clients);
-        if (!cancelled) {
-          setSession(s);
-          if (s?.user?.$id) {
-            void ensureProgressLoaded(clients, s.user.$id);
-          }
-        }
-      } catch {
-        if (!cancelled) setSession(null);
-      } finally {
-        if (!cancelled) setLoad("ready");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [convexOn]);
 
   useEffect(() => {
     if (!authOpen && !drawerOpen) return;
@@ -161,12 +125,7 @@ export default function SiteChrome({
   async function onDrawerSignOut() {
     setDrawerOpen(false);
     try {
-      if (convexOn && convexSignOutRef.current) {
-        await convexSignOutRef.current();
-      } else {
-        const clients = getAppwrite();
-        if (clients) await signOut(clients);
-      }
+      await convexSignOutRef.current?.();
     } catch {
       /* still clear local session */
     }
@@ -181,12 +140,10 @@ export default function SiteChrome({
     <div
       className={`site-chrome site-chrome--obsidian flex min-h-screen flex-col ${className}`.trim()}
     >
-      {convexOn ? (
-        <ConvexChromeAuth
-          onSession={onConvexSession}
-          signOutRef={convexSignOutRef}
-        />
-      ) : null}
+      <ConvexChromeAuth
+        onSession={onConvexSession}
+        signOutRef={convexSignOutRef}
+      />
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(9,9,11,0.92)] backdrop-blur-md text-[#F8FAFC]">
         <div className="mx-auto grid h-14 max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
           <div className="flex min-w-0 items-center gap-2 md:gap-4">
@@ -211,11 +168,7 @@ export default function SiteChrome({
               </span>
             </Link>
             <div className="hidden min-w-0 max-w-md flex-1 sm:block">
-              {convexOn ? (
-                <ConvexProfileSearch tone="console" />
-              ) : (
-                <ProfileSearch tone="console" />
-              )}
+              <ConvexProfileSearch tone="console" />
             </div>
           </div>
 
@@ -243,13 +196,9 @@ export default function SiteChrome({
               <AccountPill
                 session={session}
                 onSessionChange={setSession}
-                onSignOut={
-                  convexOn
-                    ? async () => {
-                        await convexSignOutRef.current?.();
-                      }
-                    : undefined
-                }
+                onSignOut={async () => {
+                  await convexSignOutRef.current?.();
+                }}
                 active={active === "profile"}
                 tone="console"
                 avatarFallbackSrc={DEFAULT_POOL_AVATAR}
@@ -276,13 +225,7 @@ export default function SiteChrome({
 
       <div className="site-chrome-body flex-1">{children}</div>
 
-      {/* Single backend: Convex XOR Appwrite — never both. */}
-      {load === "ready" && session && !convexOn ? (
-        <WebMedalRuntime session={session} />
-      ) : null}
-      {load === "ready" && session && convexOn ? (
-        <ConvexMedalRuntime enabled />
-      ) : null}
+      {load === "ready" && session ? <ConvexMedalRuntime enabled /> : null}
 
       <VexisFooter
         variant="dark"
@@ -320,19 +263,11 @@ export default function SiteChrome({
                 Close
               </button>
             </div>
-            {convexOn ? (
-              <ConvexProfileSearch
-                tone="console"
-                compact
-                onNavigate={() => setDrawerOpen(false)}
-              />
-            ) : (
-              <ProfileSearch
-                tone="console"
-                compact
-                onNavigate={() => setDrawerOpen(false)}
-              />
-            )}
+            <ConvexProfileSearch
+              tone="console"
+              compact
+              onNavigate={() => setDrawerOpen(false)}
+            />
             <nav className="site-drawer-nav" aria-label="Mobile">
               {PRIMARY_LINKS.map((link) => (
                 <Link
@@ -478,37 +413,11 @@ export default function SiteChrome({
   );
 }
 
-/** Hook-friendly session helper for pages that need the signed-in user. */
+/**
+ * Legacy helper — Appwrite session restore removed (hard-cut).
+ * Prefer ConvexChromeAuth / useConvexAuth for live session state.
+ */
 export function useCompanionSession() {
-  const [load, setLoad] = useState<LoadState>("loading");
   const [session, setSession] = useState<AuthSession | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const clients = getAppwrite();
-      if (!clients) {
-        if (!cancelled) setLoad("ready");
-        return;
-      }
-      try {
-        const s = await getSession(clients);
-        if (!cancelled) {
-          setSession(s);
-          if (s?.user?.$id) {
-            void ensureProgressLoaded(clients, s.user.$id);
-          }
-        }
-      } catch {
-        if (!cancelled) setSession(null);
-      } finally {
-        if (!cancelled) setLoad("ready");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  return { load, session, setSession };
+  return { load: "ready" as LoadState, session, setSession };
 }

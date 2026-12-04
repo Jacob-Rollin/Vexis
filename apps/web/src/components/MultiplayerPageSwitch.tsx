@@ -1,10 +1,8 @@
 "use client";
 
-import { isConvexConfigured } from "@retro-gaming/shared";
 import ConvexMultiplayerHubView from "./ConvexMultiplayerHubView";
-import MultiplayerHubView from "./MultiplayerHubView";
 
+/** `/multiplayer` — Convex only (Appwrite hard-cut). */
 export default function MultiplayerPageSwitch() {
-  if (isConvexConfigured()) return <ConvexMultiplayerHubView />;
-  return <MultiplayerHubView />;
+  return <ConvexMultiplayerHubView />;
 }

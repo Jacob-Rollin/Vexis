@@ -1,15 +1,10 @@
 "use client";
 
 import { Suspense } from "react";
-import { isConvexConfigured } from "@retro-gaming/shared";
 import ConvexFriendsChatView from "./ConvexFriendsChatView";
-import FriendsChatView from "./FriendsChatView";
 
-/** `/messages` — Convex vs Appwrite. */
+/** `/messages` — Convex only (Appwrite hard-cut). */
 export default function MessagesPageSwitch() {
-  const View = isConvexConfigured()
-    ? ConvexFriendsChatView
-    : FriendsChatView;
   return (
     <Suspense
       fallback={
@@ -18,7 +13,7 @@ export default function MessagesPageSwitch() {
         </div>
       }
     >
-      <View />
+      <ConvexFriendsChatView />
     </Suspense>
   );
 }
