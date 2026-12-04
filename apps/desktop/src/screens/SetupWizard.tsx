@@ -106,6 +106,38 @@ export default function SetupWizard({
     void window.retroConsole?.emulator?.detect().then(setDetected);
   }, [open, session.profile?.avatar_url]);
 
+  // First detected RetroArch becomes the default when nothing is set yet.
+  useEffect(() => {
+    if (!open || step !== "paths" || busy) return;
+    if (!settings || settings.emulatorPath?.trim()) return;
+    const first = detected.find((d) => d.exists)?.path;
+    if (!first) return;
+    let cancelled = false;
+    setBusy(true);
+    setError(null);
+    void (async () => {
+      try {
+        const next = await window.retroConsole?.settings?.set({
+          emulatorPath: first,
+          emulatorArgs: '"{rom}"',
+        });
+        if (cancelled || !next) return;
+        setSettings(next);
+        setNotice(`Using ${first}`);
+        try {
+          onMedalUnlock?.("sys_emulator_path");
+        } catch {
+          // optional
+        }
+      } finally {
+        if (!cancelled) setBusy(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, step, busy, settings, detected, onMedalUnlock]);
+
   // Live A/B/D-pad readout for the optional controller test step.
   useEffect(() => {
     if (!open || step !== "pad") return;
@@ -347,7 +379,10 @@ export default function SetupWizard({
                   className="console-ghost-btn console-focusable"
                   data-console-focus="setup-avatar-skip"
                   disabled={busy}
-                  onClick={() => setStep("paths")}
+                  onClick={() => {
+                    setNotice(null);
+                    setStep("paths");
+                  }}
                 >
                   Skip
                 </button>
