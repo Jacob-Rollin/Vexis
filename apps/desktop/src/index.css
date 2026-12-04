@@ -4982,12 +4982,16 @@ html.pad-active * {
 }
 
 .game-hero--cinematic {
-  animation: game-hero-enter 420ms ease-out both;
+  /* `forwards` only — never `both` + opacity 0. Store/Library Game Details
+     remount this root; a sync main-thread stall (harvest / scrape re-render)
+     while fill-mode held opacity 0 painted BrowserWindow #09090b as a
+     "black screen" after the first brief paint (dogfood Store→detail). */
+  animation: game-hero-enter 420ms ease-out forwards;
 }
 
 @keyframes game-hero-enter {
   from {
-    opacity: 0;
+    opacity: 0.96;
     transform: translateY(10px);
   }
   to {
@@ -5130,15 +5134,18 @@ html.pad-active * {
   object-fit: cover;
 }
 
-/* Horizontal / odd-ratio box art: contain over blurred fill (no side crop). */
+/* Horizontal / odd-ratio box art: contain over cheap wash (no second decode +
+   filter:blur — Store→Details cover load was hanging Chromium ~1s after paint). */
 .game-detail-art-blur {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  filter: blur(18px) brightness(0.45) saturate(1.1);
-  transform: scale(1.18);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(80, 90, 120, 0.38),
+    rgba(10, 12, 16, 0.9)
+  );
   pointer-events: none;
 }
 
@@ -5392,11 +5399,14 @@ html.pad-active * {
 .game-detail-console-banner-art {
   position: absolute;
   inset: 0;
-  background-size: cover;
-  background-position: center;
-  filter: blur(22px) brightness(0.42) saturate(1.15);
-  transform: scale(1.12);
+  /* Cheap wash — no backgroundImage filter:blur on Details banner fill. */
+  background: radial-gradient(
+    ellipse at 60% 40%,
+    rgba(80, 90, 120, 0.4),
+    rgba(10, 12, 16, 0.92)
+  );
   opacity: 0.9;
+  pointer-events: none;
 }
 
 .game-detail-console-banner-scrim {
@@ -11288,12 +11298,23 @@ html:has(.game-overlay-body),
   right: -4%;
   left: 28%;
   bottom: -12%;
-  background-size: cover;
-  background-position: center 22%;
-  filter: blur(28px) saturate(1.35) brightness(0.62);
-  transform: scale(1.06);
+  /* Cheap atmospheric wash — never backgroundImage + filter:blur (Store open
+     decoded featured art twice; Details open then paid another cover blur). */
+  background:
+    radial-gradient(
+      ellipse 55% 65% at 68% 38%,
+      rgba(90, 100, 140, 0.42),
+      transparent 62%
+    ),
+    radial-gradient(
+      ellipse 50% 55% at 40% 70%,
+      rgba(40, 50, 80, 0.35),
+      transparent 65%
+    ),
+    linear-gradient(135deg, #161822, #0c0e14);
   opacity: 0;
   transition: opacity 480ms var(--console-ease);
+  pointer-events: none;
 }
 
 .store-hero-art-wash.is-active {
@@ -11304,8 +11325,6 @@ html:has(.game-overlay-body),
   background:
     radial-gradient(ellipse 60% 70% at 70% 40%, rgba(99, 102, 241, 0.35), transparent 60%),
     linear-gradient(135deg, #161822, #0c0e14);
-  filter: none;
-  transform: none;
 }
 
 .store-hero-scrim {
@@ -11457,11 +11476,14 @@ html:has(.game-overlay-body),
 .store-hero-art-blur {
   position: absolute;
   inset: -16%;
-  background-size: cover;
-  background-position: center;
-  filter: blur(18px) saturate(1.15);
-  transform: scale(1.08);
+  /* Cheap wash — same class as Library; no CSS filter:blur on featured art. */
+  background: radial-gradient(
+    ellipse at center,
+    rgba(80, 90, 120, 0.36),
+    rgba(10, 12, 16, 0.88)
+  );
   opacity: 0.9;
+  pointer-events: none;
 }
 
 .store-hero-art img {
@@ -11675,11 +11697,14 @@ html:has(.game-overlay-body),
 .store-card-art-blur {
   position: absolute;
   inset: -14%;
-  background-size: cover;
-  background-position: center;
-  filter: blur(16px) saturate(1.15);
-  transform: scale(1.08);
+  /* Cheap wash — filter:blur × every Store tile remounted art on catalog paint. */
+  background: radial-gradient(
+    ellipse at center,
+    rgba(80, 90, 120, 0.35),
+    rgba(10, 12, 16, 0.85)
+  );
   opacity: 0.9;
+  pointer-events: none;
 }
 
 .store-card-art img {

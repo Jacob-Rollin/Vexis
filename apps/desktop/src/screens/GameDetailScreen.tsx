@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
@@ -142,6 +142,11 @@ export default function GameDetailScreen({
   const [raBusy, setRaBusy] = useState(false);
   const [focusedBadgeId, setFocusedBadgeId] = useState<number | null>(null);
   const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
+  // Stable mutation handle — identity churn must not re-fire the progress effect.
+  const importRaBatchRef = useRef(importRaBatch);
+  importRaBatchRef.current = importRaBatch;
+  /** One Convex heal per Details open (raGameId+user); blocks import storms. */
+  const raHealKeyRef = useRef<string | null>(null);
 
   const displayTitle = formatDisplayTitle(game.title) || game.title;
   const systemLabel = displayConsoleSystem(game);
@@ -224,21 +229,22 @@ export default function GameDetailScreen({
     );
   }, [raProgress]);
 
-  // RA unlock progress — always fresh=1 on Game Details so prior hardcore
-  // unlocks are not stuck behind client/edge cache, then import any missing
-  // awards into Convex (no re-completion required).
+  // RA unlock progress — fresh=1 once per Details open so prior hardcore
+  // unlocks are not stuck behind client/edge cache, then import missing
+  // awards into Convex once (award_key dedupes). Do NOT depend on the
+  // mutation identity — that re-fired fetch+import storms after paint.
   useEffect(() => {
     const user = (raUsername || "").trim();
     const raIdRaw = game.raGameId;
     const raId =
-      typeof raIdRaw === "number"
-        ? raIdRaw
-        : Number(raIdRaw);
+      typeof raIdRaw === "number" ? raIdRaw : Number(raIdRaw);
     if (!user || !Number.isFinite(raId) || raId <= 0) {
       setRaProgress(null);
       setRaBusy(false);
+      raHealKeyRef.current = null;
       return;
     }
+    const healKey = `${user}:${raId}:${game.id}`;
     let cancelled = false;
     setRaBusy(true);
     void (async () => {
@@ -261,6 +267,8 @@ export default function GameDetailScreen({
         // Heal Convex medals from this fresh progress payload — prior hardcore
         // unlocks import without re-play (award_key dedupes alreadyHad).
         if (!data || !userId) return;
+        if (raHealKeyRef.current === healKey) return;
+        raHealKeyRef.current = healKey;
         const items = (data.badges || [])
           .filter((b) => b.earnedHardcore && Number(b.id) > 0)
           .slice(0, 40)
@@ -274,8 +282,12 @@ export default function GameDetailScreen({
             hardcore: true as const,
           }));
         if (!items.length) return;
-        const sync = await importRaBatch({ items }).catch(() => null);
-        if (cancelled || !sync) return;
+        const sync = await importRaBatchRef.current({ items }).catch(() => null);
+        if (cancelled || !sync) {
+          // Allow retry on next open if this attempt failed.
+          if (!cancelled) raHealKeyRef.current = null;
+          return;
+        }
         for (const item of items) {
           const medalId = raMedalIdForAchievement(item.achievementId);
           markAwardedThisSession(
@@ -294,15 +306,9 @@ export default function GameDetailScreen({
     return () => {
       cancelled = true;
     };
-  }, [
-    raUsername,
-    game.raGameId,
-    game.id,
-    game.remoteGameId,
-    game.title,
-    userId,
-    importRaBatch,
-  ]);
+    // remoteGameId / title only feed the import payload — read from render
+    // closure; do not re-fetch when scrape patches those fields.
+  }, [raUsername, game.raGameId, game.id, userId]);
 
   // Persist static details locally so Home/Library/Details reopen without scrape.
   useEffect(() => {
@@ -486,16 +492,13 @@ export default function GameDetailScreen({
           <div className="game-detail-art" aria-hidden>
             {coverUrl ? (
               <>
-                <img
-                  className="game-detail-art-blur"
-                  src={coverUrl}
-                  alt=""
-                  aria-hidden
-                />
+                {/* Cheap wash — never a second <img> + filter:blur decode. */}
+                <span className="game-detail-art-blur" aria-hidden />
                 <img
                   className="game-detail-art-contain"
                   src={coverUrl}
                   alt=""
+                  decoding="async"
                 />
               </>
             ) : (
@@ -698,14 +701,7 @@ export default function GameDetailScreen({
                 className="game-detail-console-banner"
                 aria-label={`${systemLabel} media`}
               >
-                <div
-                  className="game-detail-console-banner-art"
-                  style={
-                    bannerFallback
-                      ? { backgroundImage: `url(${bannerFallback})` }
-                      : undefined
-                  }
-                />
+                <div className="game-detail-console-banner-art" />
                 <div className="game-detail-console-banner-scrim" aria-hidden />
                 <div className="game-detail-console-banner-copy">
                   <p className="game-detail-console-banner-kicker">Console</p>

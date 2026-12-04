@@ -826,12 +826,17 @@ export default function ConsoleShell({
   // (#242 incomplete; 0.2.58 nuclear). Input/change/focusin cover those cases
   // without watching every cover-img childList under Library cards.
   const focusBumpTrailRef = useRef(0);
+  /** Ignore soft bumps right after a harvest — pad `.focus()` fires focusin and
+   * would otherwise schedule harvest → focus → focusin → harvest forever. */
+  const harvestQuietUntilRef = useRef(0);
   const softFocusBump = useCallback(() => {
+    if (performance.now() < harvestQuietUntilRef.current) return;
     if (focusBumpTrailRef.current) {
       window.clearTimeout(focusBumpTrailRef.current);
     }
     focusBumpTrailRef.current = window.setTimeout(() => {
       focusBumpTrailRef.current = 0;
+      if (performance.now() < harvestQuietUntilRef.current) return;
       setFocusTick((n) => n + 1);
     }, 120);
   }, []);
@@ -893,17 +898,33 @@ export default function ConsoleShell({
 
     // Cheap substitutes for attr MO: typing enables Chat Send; focus moves
     // after Accept/Deny remounts. Trailing debounce — never sync layout.
+    // Skip pad-driven focusin (already `.is-focused`) — Store/Details open
+    // used to soft-bump→re-harvest immediately after the post-paint harvest.
     const onSoft = () => softFocusBump();
+    const onSoftFocusIn = (e: FocusEvent) => {
+      const t = e.target;
+      if (
+        t instanceof HTMLElement &&
+        t.classList.contains("is-focused") &&
+        t.hasAttribute("data-console-focus")
+      ) {
+        return;
+      }
+      softFocusBump();
+    };
     root?.addEventListener("input", onSoft, { passive: true, capture: true });
     root?.addEventListener("change", onSoft, { passive: true, capture: true });
-    root?.addEventListener("focusin", onSoft, { passive: true, capture: true });
+    root?.addEventListener("focusin", onSoftFocusIn, {
+      passive: true,
+      capture: true,
+    });
 
     return () => {
       mo?.disconnect();
       bodyMo.disconnect();
       root?.removeEventListener("input", onSoft, true);
       root?.removeEventListener("change", onSoft, true);
-      root?.removeEventListener("focusin", onSoft, true);
+      root?.removeEventListener("focusin", onSoftFocusIn, true);
       if (focusBumpTrailRef.current) {
         window.clearTimeout(focusBumpTrailRef.current);
         focusBumpTrailRef.current = 0;
@@ -1008,6 +1029,9 @@ export default function ConsoleShell({
         setFocusTargets((prev) =>
           sameConsoleFocusTargets(prev, next) ? prev : next,
         );
+        // Pad focus() will fire capture focusin on the shell — quiet soft bumps
+        // so Store/Library detail open cannot thrash harvest (MO stays off).
+        harvestQuietUntilRef.current = performance.now() + 220;
       });
     });
 
