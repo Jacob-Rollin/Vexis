@@ -216,8 +216,6 @@ export default function LibraryScreen({
   const highlighted =
     filtered.find((g) => g.id === focusedId) ?? filtered[0] ?? null;
 
-  const ambientCover = highlighted ? displayCoverUrl(highlighted) : null;
-
   // Durable static snapshot for scroll/reopen — covers, not RA unlocks.
   useEffect(() => {
     if (!highlighted) return;
@@ -261,15 +259,8 @@ export default function LibraryScreen({
 
   return (
     <div className="library-bpm screen-pad animate-fade-up">
-      <div
-        className="library-bpm-ambient"
-        aria-hidden
-        style={
-          ambientCover
-            ? { backgroundImage: `url(${ambientCover})` }
-            : undefined
-        }
-      />
+      {/* Gradient wash only — never url()+filter:blur on remount after Details. */}
+      <div className="library-bpm-ambient" aria-hidden />
       <div className="library-bpm-scrim" aria-hidden />
 
       <div className="library-bpm-content">

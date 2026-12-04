@@ -1073,17 +1073,29 @@ html.pad-active * {
   opacity: 1;
 }
 
-/* No SGDB hero: saturated cover wash — never stretch 240p title screens. */
+/* No SGDB hero: cheap atmospheric wash — never backgroundImage + filter:blur
+   (Back from Game Details remounted this and froze the Home cycle). */
 .home-console-art--cover-glow {
   left: -8%;
   right: -8%;
   top: -10%;
   width: auto;
   height: 85%;
-  background-size: cover;
-  background-position: center;
-  filter: blur(42px) saturate(1.55) brightness(0.55);
-  transform: scale(1.08);
+  background-image: none !important;
+  background:
+    radial-gradient(
+      ellipse 55% 60% at 58% 35%,
+      rgba(90, 105, 150, 0.45),
+      transparent 62%
+    ),
+    radial-gradient(
+      ellipse 50% 55% at 30% 70%,
+      rgba(40, 50, 80, 0.4),
+      transparent 65%
+    ),
+    linear-gradient(135deg, #161822, #0c0e14);
+  filter: none;
+  transform: none;
 }
 
 .home-console-art--cover-glow.is-active {
@@ -4549,11 +4561,23 @@ html.pad-active * {
   position: absolute;
   inset: -8% -4%;
   z-index: 0;
-  background-size: cover;
-  background-position: center;
-  filter: blur(42px) saturate(1.15);
-  opacity: 0.38;
-  transform: scale(1.08);
+  /* Cheap wash — Back from Game Details remounted url()+blur(42px) and froze. */
+  background-image: none !important;
+  background:
+    radial-gradient(
+      ellipse 60% 50% at 50% 20%,
+      rgba(80, 90, 130, 0.32),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 50% 55% at 70% 80%,
+      rgba(40, 48, 72, 0.28),
+      transparent 65%
+    ),
+    #0c0e14;
+  filter: none;
+  opacity: 0.55;
+  transform: none;
   pointer-events: none;
   transition: opacity 320ms var(--console-ease);
 }
@@ -5006,7 +5030,9 @@ html.pad-active * {
   }
 }
 
-/* Full-bleed cinematic hero wash — title stays sharp above overlays. */
+/* Full-bleed cinematic hero wash — title stays sharp above overlays.
+   Prefer CSS wash over photographic <img>: cycling Home/Library Details was
+   re-decoding full-bleed banners every open while a scale drift ran. */
 .game-hero-bg {
   position: absolute;
   inset-inline: 0;
@@ -5019,22 +5045,24 @@ html.pad-active * {
   opacity: 0.45;
   pointer-events: none;
   z-index: 0;
-  animation: game-hero-bg-drift 28s ease-in-out infinite alternate;
+  /* No continuous transform — compositing thrash during decode/open cycle. */
+  animation: none;
 }
 
-@keyframes game-hero-bg-drift {
-  from {
-    transform: scale(1.02) translate3d(-0.4%, 0, 0);
-  }
-  to {
-    transform: scale(1.05) translate3d(0.5%, -0.4%, 0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .game-hero-bg {
-    animation: none;
-  }
+.game-hero-bg--wash {
+  opacity: 0.9;
+  background:
+    radial-gradient(
+      ellipse 55% 60% at 62% 32%,
+      rgba(90, 100, 140, 0.42),
+      transparent 62%
+    ),
+    radial-gradient(
+      ellipse 50% 55% at 28% 70%,
+      rgba(40, 50, 80, 0.35),
+      transparent 65%
+    ),
+    linear-gradient(180deg, #12141c 0%, #09090b 100%);
 }
 
 .game-hero-scrim {

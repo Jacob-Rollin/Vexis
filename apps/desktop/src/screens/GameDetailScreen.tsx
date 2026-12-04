@@ -188,14 +188,6 @@ export default function GameDetailScreen({
     };
   }, [effectiveShots, game.titleScreenUrl, failedShots]);
   const { shots, featureShots, railShots } = gallery;
-  // Soft cinematic wash: title asset preferred, then Named_Titles banner, then cover.
-  const heroUrl =
-    gallery.titleUrl ||
-    game.titleScreenUrl ||
-    game.bannerArtUrl ||
-    game.bannerRemoteUrl ||
-    coverUrl ||
-    null;
 
   /** Game-tied medals only — never system OS medals on this hub. */
   const medalIds = useMemo(() => {
@@ -483,20 +475,15 @@ export default function GameDetailScreen({
       : null;
 
   return (
-    <div className="game-hero game-hero--cinematic animate-fade-up">
-      {heroUrl ? (
-        <img
-          className="game-hero-bg absolute inset-x-0 top-0 h-[440px] w-full object-cover object-center opacity-45"
-          src={heroUrl}
-          alt=""
-          aria-hidden
-        />
-      ) : (
-        <div
-          className="game-hero-bg absolute inset-x-0 top-0 h-[440px] w-full"
-          aria-hidden
-        />
-      )}
+    // Cinematic enter only — do not also apply animate-fade-up (double paint tax
+    // on every Home/Library Details open → back → next game cycle).
+    <div className="game-hero game-hero--cinematic">
+      {/* Cheap wash — never full-bleed photographic decode on each open/cycle.
+          Cover + Highlights still show real art below. */}
+      <div
+        className="game-hero-bg game-hero-bg--wash absolute inset-x-0 top-0 h-[440px] w-full"
+        aria-hidden
+      />
       <div
         className="game-hero-scrim absolute inset-x-0 top-0 h-[440px] bg-gradient-to-t from-[#09090B] via-[#09090B]/60 to-[#09090B]/25"
         aria-hidden
@@ -685,6 +672,7 @@ export default function GameDetailScreen({
                         <img
                           src={url}
                           alt=""
+                          decoding="async"
                           onError={(e) => onShotError(url, e.currentTarget)}
                         />
                       </button>
@@ -709,6 +697,8 @@ export default function GameDetailScreen({
                             <img
                               src={url}
                               alt=""
+                              decoding="async"
+                              loading="lazy"
                               onError={(e) =>
                                 onShotError(url, e.currentTarget)
                               }
@@ -882,7 +872,9 @@ export default function GameDetailScreen({
                   </div>
                   {raProgress && raProgress.badges.length > 0 ? (
                     <ul className="game-detail-ra-badges" aria-label="Medal grid">
-                      {raProgress.badges.slice(0, 48).map((badge, i) => (
+                      {/* Cap focusable badge tiles — 48 imgs on open froze the
+                          Home/Library Details cycle after RA progress returned. */}
+                      {raProgress.badges.slice(0, 24).map((badge, i) => (
                         <li
                           key={badge.id}
                           className={badge.earned ? "is-earned" : "is-locked"}
@@ -901,6 +893,7 @@ export default function GameDetailScreen({
                             <img
                               src={badge.badgeUrl}
                               alt=""
+                              decoding="async"
                               loading="lazy"
                               width={40}
                               height={40}

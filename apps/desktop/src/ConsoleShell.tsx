@@ -1069,8 +1069,9 @@ export default function ConsoleShell({
           sameConsoleFocusTargets(prev, next) ? prev : next,
         );
         // Pad focus() will fire capture focusin on the shell — quiet soft bumps
-        // so Store/Library detail open cannot thrash harvest (MO stays off).
-        harvestQuietUntilRef.current = performance.now() + 220;
+        // so Store/Library detail open/back/next cannot thrash harvest (MO stays off).
+        // 320ms covers Library remount harvest after Back before the next open.
+        harvestQuietUntilRef.current = performance.now() + 320;
       });
     });
 

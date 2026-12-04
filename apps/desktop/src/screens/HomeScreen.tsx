@@ -201,11 +201,19 @@ export default function HomeScreen({
       <div className="home-console-bg" aria-hidden>
         <div
           className={`home-console-art${modeA === "cover-glow" ? " home-console-art--cover-glow" : ""} ${showA ? "is-active" : ""}`}
-          style={bgA ? { backgroundImage: `url(${bgA})` } : undefined}
+          style={
+            modeA === "cover-glow" || !bgA
+              ? undefined
+              : { backgroundImage: `url(${bgA})` }
+          }
         />
         <div
           className={`home-console-art${modeB === "cover-glow" ? " home-console-art--cover-glow" : ""} ${!showA ? "is-active" : ""}`}
-          style={bgB ? { backgroundImage: `url(${bgB})` } : undefined}
+          style={
+            modeB === "cover-glow" || !bgB
+              ? undefined
+              : { backgroundImage: `url(${bgB})` }
+          }
         />
       </div>
       <div className="home-console-scrim" aria-hidden />
