@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
+import { useMutation } from "convex/react";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   MedalBadge,
   displayConsoleSystem,
   formatDisplayTitle,
+  markAwardedThisSession,
   medalById,
   normalizeMediaUrls,
   orderGameDetailShots,
+  persistLocalUnlockedMedal,
   fetchRaProgressCached,
   invalidateRaProgressClientCache,
+  raAwardKeyForAchievement,
+  raMedalIdForAchievement,
   type RaProgressResponse,
 } from "@retro-gaming/shared";
+import { api } from "../../../../convex/_generated/api";
 import { formatBytes, formatRelative } from "../lib/format";
 import { getAppwrite } from "../lib/appwrite";
 import { isFavorite, toggleFavoriteAndSync } from "../lib/favorites";
@@ -135,6 +141,7 @@ export default function GameDetailScreen({
   const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
   const [raBusy, setRaBusy] = useState(false);
   const [focusedBadgeId, setFocusedBadgeId] = useState<number | null>(null);
+  const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
 
   const displayTitle = formatDisplayTitle(game.title) || game.title;
   const systemLabel = displayConsoleSystem(game);
@@ -217,41 +224,67 @@ export default function GameDetailScreen({
     );
   }, [raProgress]);
 
-  // RA unlock progress — short client TTL + Worker edge. After a recent play
-  // session, force fresh so new hardcore unlocks are not stuck behind cache.
+  // RA unlock progress — always fresh=1 on Game Details so prior hardcore
+  // unlocks are not stuck behind client/edge cache, then import any missing
+  // awards into Convex (no re-completion required).
   useEffect(() => {
     const user = (raUsername || "").trim();
-    const raId = game.raGameId;
-    if (!user || raId == null || raId <= 0) {
+    const raIdRaw = game.raGameId;
+    const raId =
+      typeof raIdRaw === "number"
+        ? raIdRaw
+        : Number(raIdRaw);
+    if (!user || !Number.isFinite(raId) || raId <= 0) {
       setRaProgress(null);
       setRaBusy(false);
       return;
     }
-    const playedAtMs = game.lastPlayedAt
-      ? Date.parse(game.lastPlayedAt)
-      : NaN;
-    const playedRecently =
-      Number.isFinite(playedAtMs) && Date.now() - playedAtMs < 30 * 60 * 1000;
     let cancelled = false;
     setRaBusy(true);
     void (async () => {
       try {
-        if (playedRecently) {
-          invalidateRaProgressClientCache({
-            username: user,
-            raGameId: raId,
-          });
-        }
+        invalidateRaProgressClientCache({
+          username: user,
+          raGameId: raId,
+        });
         const data = await fetchRaProgressCached(
           DEFAULT_GAME_METADATA_WORKER_ORIGIN,
           {
             username: user,
             raGameId: raId,
-            fresh: playedRecently || undefined,
+            fresh: true,
           },
         );
         if (cancelled) return;
         setRaProgress(data);
+
+        // Heal Convex medals from this fresh progress payload — prior hardcore
+        // unlocks import without re-play (award_key dedupes alreadyHad).
+        if (!data || !userId) return;
+        const items = (data.badges || [])
+          .filter((b) => b.earnedHardcore && Number(b.id) > 0)
+          .slice(0, 40)
+          .map((b) => ({
+            achievementId: Math.floor(Number(b.id)),
+            title: b.title || `Achievement ${b.id}`,
+            description: b.description || undefined,
+            points: b.points || 0,
+            badgeUrl: b.badgeUrl || null,
+            gameId: game.remoteGameId ?? game.id,
+            hardcore: true as const,
+          }));
+        if (!items.length) return;
+        const sync = await importRaBatch({ items }).catch(() => null);
+        if (cancelled || !sync) return;
+        for (const item of items) {
+          const medalId = raMedalIdForAchievement(item.achievementId);
+          markAwardedThisSession(
+            userId,
+            medalId,
+            raAwardKeyForAchievement(item.achievementId, true),
+          );
+          persistLocalUnlockedMedal(userId, medalId);
+        }
       } catch {
         if (!cancelled) setRaProgress(null);
       } finally {
@@ -261,7 +294,15 @@ export default function GameDetailScreen({
     return () => {
       cancelled = true;
     };
-  }, [raUsername, game.raGameId, game.id, game.lastPlayedAt]);
+  }, [
+    raUsername,
+    game.raGameId,
+    game.id,
+    game.remoteGameId,
+    game.title,
+    userId,
+    importRaBatch,
+  ]);
 
   // Persist static details locally so Home/Library/Details reopen without scrape.
   useEffect(() => {
