@@ -9467,6 +9467,44 @@ html.pad-active * {
   background: color-mix(in srgb, var(--console-brand) 16%, transparent);
 }
 
+.profile-edit-pins-hint {
+  margin: 0 0 0.55rem;
+  font-size: 0.78rem;
+  color: var(--console-text-muted);
+}
+
+.profile-edit-pin.is-replace-target {
+  border-color: color-mix(in srgb, var(--console-warn, #e8b84a) 70%, transparent);
+  background: color-mix(in srgb, var(--console-warn, #e8b84a) 14%, transparent);
+}
+
+.profile-edit-pin-replace {
+  margin-left: auto;
+  font-family: var(--console-font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--console-warn, #e8b84a);
+}
+
+.profile-edit-sig.is-title-only {
+  gap: 0.55rem;
+}
+
+.profile-edit-sig-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.06);
+  font-family: var(--console-font-mono);
+  font-size: 0.85rem;
+  color: var(--console-text-muted);
+}
+
+
 .profile-edit-frames-hint {
   margin: 0 0 0.75rem;
   font-family: var(--console-font-mono);
