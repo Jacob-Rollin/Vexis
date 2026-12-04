@@ -1215,7 +1215,8 @@ html.pad-active * {
 .home-continue {
   position: relative;
   z-index: 1;
-  max-width: 36rem;
+  /* Wide enough for long one-line titles (e.g. Mighty Morphin Power Rangers). */
+  max-width: min(52rem, 78vw);
   margin-bottom: auto;
   padding-top: 2.75rem;
   /* Reserved for 1-line title + pills + CTAs — focus swap must not reflow. */
@@ -1255,16 +1256,16 @@ html.pad-active * {
 
 .home-continue-title {
   margin: 0;
-  max-width: 100%;
+  max-width: none;
+  width: max-content;
   font-family: var(--console-font-display);
-  font-size: clamp(2.2rem, 4.5vw, 3.4rem);
+  font-size: clamp(2rem, 3.6vw, 3.1rem);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.1;
-  /* One line + ellipsis — long titles must not grow the hero on focus swap. */
+  /* Full title, one line — no ellipsis; fixed line box so focus swap does not reflow. */
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
   min-height: 1.1em;
 }
 
