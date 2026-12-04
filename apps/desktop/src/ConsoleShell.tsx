@@ -1251,10 +1251,11 @@ export default function ConsoleShell({
       await notifications.refresh();
       if (status === "accepted") {
         try {
-          const rows = await convex.query(api.friendships.listMine, {});
-          const accepted = rows.filter(
-            (r) => r.friendship.status === "accepted",
-          ).length;
+          // Count-only — no peer profile joins (avoids fat listMine one-shot).
+          const accepted = await convex.query(
+            api.friendships.acceptedCount,
+            {},
+          );
           setFriendsCount(accepted);
           if (accepted >= 5) medalUnlockRef.current?.("sys_friends_5");
         } catch {

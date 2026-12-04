@@ -7,11 +7,9 @@ import {
   subscribeSocialInbox,
   type AuthSession,
   type CollectionEvent,
-  type FriendRow,
   type Profile,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
-import { useConvexFriends } from "./useConvexFriends";
 import { getAppwrite } from "../lib/appwrite";
 import {
   countUnread,
@@ -72,27 +70,14 @@ function peerName(peer: Profile | null | undefined, fallbackId: string): string 
   );
 }
 
-function senderMapFromFriends(friends: FriendRow[]): Map<string, SenderLite> {
-  const map = new Map<string, SenderLite>();
-  for (const row of friends) {
-    const id = row.peerUserId;
-    if (!id || map.has(id)) continue;
-    map.set(id, {
-      userId: id,
-      name: peerName(row.peer, id),
-      avatarUrl: row.peer?.avatar_url ?? null,
-    });
-  }
-  return map;
-}
-
 /**
  * Aggregate unread shell notifications: pending friend requests, chats,
  * session invites, and local Medal unlocks.
  *
- * Also surfaces ambient DM toasts for newly arrived chat rows and keeps the
- * bell unread count live on every Realtime refresh — opening the inbox is not
- * required for the badge to bump again after it was cleared.
+ * Free-tier: shell chrome uses `listPendingIncoming` + `listInbox` only —
+ * never a shell-wide `friendships.listMine` (that stays mount-scoped on
+ * Friends / Chat). Live DM toasts keep `listInbox`; friend-request badge
+ * stays live via the narrow pending query.
  */
 export function useNotifications({ session, enabled = true }: Options) {
   const userId = session.user.$id;
@@ -105,23 +90,25 @@ export function useNotifications({ session, enabled = true }: Options) {
   const chatToastRef = useRef<ChatToastPayload | null>(null);
   chatToastRef.current = chatToast;
 
-  // Friend requests come from Convex (Appwrite social graph is frozen).
-  const friendsApi = useConvexFriends({ enabled });
-  const friendsRef = useRef(friendsApi.friends);
-  friendsRef.current = friendsApi.friends;
-  // Signature only — never depend on remapped array identity (peer heartbeat
-  // ~60s + parent re-renders used to re-fire refresh → full shell commit tax).
-  const friendsSig = useMemo(
-    () =>
-      friendsApi.friends
-        .map(
-          (r) =>
-            `${r.friendship.id}:${r.friendship.status}:${r.peerUserId}:${r.peer?.status ?? ""}:${r.peer?.avatar_url ?? ""}`,
-        )
-        .join("|"),
-    [friendsApi.friends],
+  // Inbound friend requests only — no accepted-friends presence cascade.
+  const pendingIncoming = useQuery(
+    api.friendships.listPendingIncoming,
+    enabled ? {} : "skip",
   );
+  const pendingRef = useRef(pendingIncoming);
+  pendingRef.current = pendingIncoming;
+  const pendingSig = useMemo(() => {
+    if (!pendingIncoming) return pendingIncoming === null ? "null" : "undef";
+    return pendingIncoming
+      .map(
+        (r) =>
+          `${r.friendship.id}:${r.peerUserId}:${r.peer?.display_name ?? ""}:${r.peer?.avatar_url ?? ""}`,
+      )
+      .join("|");
+  }, [pendingIncoming]);
 
+  // Live DM previews + toasts (keeps console feel). Derives chat badge too —
+  // do not also subscribe unreadBadge while this is hot (duplicate work).
   const convexInbox = useQuery(
     api.messages.listInbox,
     enabled ? { limit: 25 } : "skip",
@@ -133,7 +120,7 @@ export function useNotifications({ session, enabled = true }: Options) {
     return convexInbox
       .map(
         (m) =>
-          `${m.peer_user_id}:${m.last_message_id}:${m.unread ? 1 : 0}:${m.last_message_at}`,
+          `${m.peer_user_id}:${m.last_message_id}:${m.unread ? 1 : 0}:${m.last_message_at}:${m.peer_display_name ?? ""}`,
       )
       .join("|");
   }, [convexInbox]);
@@ -176,39 +163,46 @@ export function useNotifications({ session, enabled = true }: Options) {
     const local = listLocalNotifications(userId);
     const clients = getAppwrite();
     const remote: ShellNotification[] = [];
-    const friends = friendsRef.current;
+    const pending = pendingRef.current ?? [];
 
-    for (const row of friends) {
-      if (
-        row.friendship.status === "pending" &&
-        row.friendship.addressee_id === userId
-      ) {
-        const name = peerName(row.peer, row.peerUserId);
-        remote.push({
-          id: `friend-${row.friendship.id}`,
-          kind: "friend_request",
-          title: "Friend request",
-          body: `${name} wants to be friends`,
-          createdAt: row.friendship.created_at ?? new Date().toISOString(),
-          friendshipId: row.friendship.id,
-          fromUserId: row.peerUserId,
-          fromName: name,
-          fromAvatarUrl: row.peer?.avatar_url ?? null,
-        });
-      }
+    for (const row of pending) {
+      if (row.friendship.status !== "pending") continue;
+      if (String(row.friendship.addressee_id) !== userId) continue;
+      const peerId = String(row.peerUserId);
+      const name = peerName(
+        row.peer
+          ? ({
+              display_name: row.peer.display_name,
+              username: row.peer.username,
+              avatar_url: row.peer.avatar_url,
+            } as Profile)
+          : null,
+        peerId,
+      );
+      remote.push({
+        id: `friend-${String(row.friendship.id)}`,
+        kind: "friend_request",
+        title: "Friend request",
+        body: `${name} wants to be friends`,
+        createdAt: new Date().toISOString(),
+        friendshipId: String(row.friendship.id),
+        fromUserId: peerId,
+        fromName: name,
+        fromAvatarUrl: row.peer?.avatar_url ?? null,
+      });
     }
 
     // Convex DM inbox (preferred) — falls back to Appwrite when unavailable.
     const convexRows = convexInboxRef.current;
     if (convexRows) {
-      const senders = senderMapFromFriends(friends);
       for (const row of convexRows) {
         const peerId = String(row.peer_user_id);
         const senderId = String(row.last_sender_id);
         if (senderId === userId) continue;
-        const sender = senders.get(peerId) ?? senders.get(senderId);
         const name =
-          sender?.name || peerId.slice(0, 8) || senderId.slice(0, 8);
+          row.peer_display_name?.trim() ||
+          peerId.slice(0, 8) ||
+          senderId.slice(0, 8);
         remote.push({
           id: `chat-${String(row.last_message_id)}`,
           kind: "chat",
@@ -217,7 +211,7 @@ export function useNotifications({ session, enabled = true }: Options) {
           createdAt: row.last_message_at,
           fromUserId: senderId,
           fromName: name,
-          fromAvatarUrl: sender?.avatarUrl ?? null,
+          fromAvatarUrl: row.peer_avatar_url ?? null,
         });
       }
     }
@@ -249,7 +243,25 @@ export function useNotifications({ session, enabled = true }: Options) {
               .filter((r) => r.kind === "invite" && r.sessionInviteId)
               .map((r) => r.sessionInviteId),
           );
-          const senders = senderMapFromFriends(friends);
+          const senders = new Map<string, SenderLite>();
+          for (const row of pending) {
+            const id = String(row.peerUserId);
+            if (!id || senders.has(id)) continue;
+            senders.set(id, {
+              userId: id,
+              name: peerName(
+                row.peer
+                  ? ({
+                      display_name: row.peer.display_name,
+                      username: row.peer.username,
+                      avatar_url: row.peer.avatar_url,
+                    } as Profile)
+                  : null,
+                id,
+              ),
+              avatarUrl: row.peer?.avatar_url ?? null,
+            });
+          }
           const missingSenderIds = [
             ...new Set(
               inbox
@@ -328,11 +340,11 @@ export function useNotifications({ session, enabled = true }: Options) {
 
   const lastFocusRefreshAt = useRef(0);
 
-  // Convex friends / inbox updates — rebuild bell without Appwrite Realtime.
+  // Convex pending / inbox updates — rebuild bell without Appwrite Realtime.
   useEffect(() => {
     if (!enabled) return;
     void refresh();
-  }, [enabled, refresh, friendsSig, inboxSig]);
+  }, [enabled, refresh, pendingSig, inboxSig]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -391,13 +403,13 @@ export function useNotifications({ session, enabled = true }: Options) {
           const onlyMessages =
             events.length > 0 &&
             events.every(
-              (e) => e.includes("messages") || e === "vexis.poll",
+              (e) => e.includes("messages") || e === "[REDACTED].poll",
             ) &&
             !events.some(
               (e) =>
                 e.includes("friendships") || e.includes("session_invites"),
             );
-          if (onlyMessages && !events.includes("vexis.poll")) return;
+          if (onlyMessages && !events.includes("[REDACTED].poll")) return;
           scheduleRefresh();
         })
       : () => undefined;
@@ -409,12 +421,12 @@ export function useNotifications({ session, enabled = true }: Options) {
     };
     const onLocal = () => scheduleRefresh();
     window.addEventListener("focus", onFocus);
-    window.addEventListener("vexis:notifications", onLocal);
+    window.addEventListener("[REDACTED]:notifications", onLocal);
     return () => {
       unsub();
       if (debounceTimer != null) clearTimeout(debounceTimer);
       window.removeEventListener("focus", onFocus);
-      window.removeEventListener("vexis:notifications", onLocal);
+      window.removeEventListener("[REDACTED]:notifications", onLocal);
     };
   }, [enabled, refresh, userId]);
 

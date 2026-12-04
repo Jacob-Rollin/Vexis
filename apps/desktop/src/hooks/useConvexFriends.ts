@@ -36,8 +36,10 @@ function mapRow(row: ConvexFriendRow): FriendRow {
 }
 
 /**
- * Reactive friends + presence — subscribe only while a social screen is mounted.
- * Pass `enabled: false` to skip (e.g. chrome must not hang a friends rail sub).
+ * Reactive friends + presence — subscribe only while a social screen is mounted
+ * (FriendsChatPanel / FriendsScreen / ChatScreen / Guide friends tab).
+ * Pass `enabled: false` to skip. Shell chrome must NOT call this with enabled —
+ * use `friendships.listPendingIncoming` + `messages.listInbox` instead.
  * Mirrors apps/web useConvexFriends (desktop has no "use client" directive).
  */
 export function useConvexFriends(opts?: { enabled?: boolean }) {
