@@ -8,11 +8,13 @@ import {
   ownMedalsSwrKey,
   ownProfileSwrKey,
 } from "./staticBlobCache.ts";
-import { clearTtlJson } from "./ttlStorage.ts";
 
 describe("staticBlobCache", () => {
   before(() => {
-    if (typeof (globalThis as { localStorage?: Storage }).localStorage !== "undefined") {
+    if (
+      typeof (globalThis as { localStorage?: Storage }).localStorage !==
+      "undefined"
+    ) {
       return;
     }
     const map = new Map<string, string>();
@@ -44,8 +46,7 @@ describe("staticBlobCache", () => {
 
   afterEach(() => {
     clearDurableJson("medalCatalog");
-    clearTtlJson(ownProfileSwrKey("u1"));
-    clearTtlJson(ownMedalsSwrKey("u1"));
+    clearDurableJson("storeCatalog");
   });
 
   it("keys namespaces without cross-bleed", () => {

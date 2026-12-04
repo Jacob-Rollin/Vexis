@@ -6,7 +6,6 @@ import {
   readRaProgressClientCache,
   writeRaProgressClientCache,
 } from "./raProgressClientCache.ts";
-import { emptyRaProgress } from "./raProgress.ts";
 
 describe("raProgressClientCache", () => {
   beforeEach(() => {
@@ -22,14 +21,21 @@ describe("raProgressClientCache", () => {
 
   it("round-trips within TTL", () => {
     const params = { username: "Jacob", raGameId: 99 };
-    const data = emptyRaProgress({
-      username: "Jacob",
+    writeRaProgressClientCache(params, {
       raGameId: 99,
-      numAwarded: 3,
+      username: "Jacob",
+      title: null,
+      consoleName: null,
       numAchievements: 10,
+      numAwarded: 3,
+      numAwardedHardcore: 2,
+      completionPercent: 30,
+      userCompletion: null,
+      userCompletionHardcore: null,
+      badges: [],
+      cached: false,
       enriched: true,
     });
-    writeRaProgressClientCache(params, data);
     const hit = readRaProgressClientCache(params);
     assert.ok(hit);
     assert.equal(hit.numAwarded, 3);
@@ -39,7 +45,21 @@ describe("raProgressClientCache", () => {
   it("misses for a different user (no cross-user bleed)", () => {
     writeRaProgressClientCache(
       { username: "a", raGameId: 1 },
-      emptyRaProgress({ username: "a", raGameId: 1, enriched: true }),
+      {
+        raGameId: 1,
+        username: "a",
+        title: null,
+        consoleName: null,
+        numAchievements: 1,
+        numAwarded: 0,
+        numAwardedHardcore: 0,
+        completionPercent: 0,
+        userCompletion: null,
+        userCompletionHardcore: null,
+        badges: [],
+        cached: false,
+        enriched: true,
+      },
     );
     assert.equal(
       readRaProgressClientCache({ username: "b", raGameId: 1 }),

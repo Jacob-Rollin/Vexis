@@ -2,14 +2,41 @@
  * Short-lived client cache for Worker `/api/ra-progress`.
  * Unlocked achievements can change — keep TTL short; Worker edge is 15m.
  * Static game metadata belongs in durable library / Store caches instead.
+ *
+ * Kept free of relative TS imports so Node strip-types tests and `tsc` both work.
  */
 
-import {
-  emptyRaProgress,
-  raProgressUrl,
-  type RaProgressRequest,
-  type RaProgressResponse,
-} from "./raProgress.ts";
+export type RaProgressRequest = {
+  username: string;
+  raGameId: number;
+};
+
+export type RaProgressBadge = {
+  id: number;
+  title: string;
+  description: string;
+  points: number;
+  badgeUrl: string;
+  earned: boolean;
+  earnedHardcore: boolean;
+  displayOrder: number;
+};
+
+export type RaProgressResponse = {
+  raGameId: number;
+  username: string;
+  title: string | null;
+  consoleName: string | null;
+  numAchievements: number;
+  numAwarded: number;
+  numAwardedHardcore: number;
+  completionPercent: number;
+  userCompletion: string | null;
+  userCompletionHardcore: string | null;
+  badges: RaProgressBadge[];
+  cached: boolean;
+  enriched: boolean;
+};
 
 /** ~2 minutes — enough to skip reopen/navigate dupes; still picks up new unlocks. */
 export const RA_PROGRESS_CLIENT_TTL_MS = 2 * 60 * 1000;
@@ -20,6 +47,46 @@ type MemoryEntry = {
 };
 
 const memory = new Map<string, MemoryEntry>();
+
+function emptyRaProgress(
+  partial?: Partial<RaProgressResponse>,
+): RaProgressResponse {
+  return {
+    raGameId: 0,
+    username: "",
+    title: null,
+    consoleName: null,
+    numAchievements: 0,
+    numAwarded: 0,
+    numAwardedHardcore: 0,
+    completionPercent: 0,
+    userCompletion: null,
+    userCompletionHardcore: null,
+    badges: [],
+    cached: false,
+    enriched: false,
+    ...partial,
+  };
+}
+
+function buildRaProgressUrl(
+  workerOrigin: string,
+  params: RaProgressRequest,
+): string {
+  const base = workerOrigin.replace(/\/$/, "");
+  const q = new URLSearchParams();
+  const user = params.username.trim();
+  if (user) q.set("u", user);
+  if (
+    typeof params.raGameId === "number" &&
+    Number.isFinite(params.raGameId) &&
+    params.raGameId > 0
+  ) {
+    q.set("raGameId", String(Math.floor(params.raGameId)));
+  }
+  const query = q.toString();
+  return `${base}/api/ra-progress${query ? `?${query}` : ""}`;
+}
 
 export function raProgressClientCacheKey(params: RaProgressRequest): string {
   const user = params.username.trim().toLowerCase();
@@ -87,7 +154,7 @@ export async function fetchRaProgressCached(
   const cached = readRaProgressClientCache(params);
   if (cached) return cached;
 
-  const url = raProgressUrl(workerOrigin, {
+  const url = buildRaProgressUrl(workerOrigin, {
     username: user,
     raGameId: params.raGameId,
   });
