@@ -6,11 +6,12 @@ import {
   PIONEER_MEDAL_ID,
   SYSTEM_MEDALS_SEED,
   VexisAvatar,
-  avatarFrameUnlockLabel,
+  avatarFrameUnlockShortLabel,
   avatarFrameUnlocked,
   httpsArtUrl,
   normalizeAvatarFrame,
   playUiSfx,
+  resolvePersistedAvatarFrame,
   updateProfile,
   useGamepadNavigation,
   type AuthSession,
@@ -51,7 +52,8 @@ export const OPEN_OSK_EVENT = "vexis:open-osk";
 
 /**
  * Controller-friendly edit modal: bio, pinned Medals, avatar frames,
- * signature game. Locked frames stay focusable for unlock preview.
+ * signature game. Locked frames stay focusable so pad can read Sync gates,
+ * but A / click never equips them.
  *
  * Portaled to document.body with its own pad loop (shell cannot see portal
  * nodes). Marks `.xbox-shell` inert so Edit Profile cannot keep a focus ring.
@@ -84,9 +86,7 @@ export default function ProfileEditModal({
   const [pinned, setPinned] = useState<string[]>(
     profile?.pinned_medals?.slice(0, MAX_PINNED) ?? [],
   );
-  const [frameId, setFrameId] = useState<AvatarFrameId>(
-    normalizeAvatarFrame(profile?.avatar_frame),
-  );
+  const [frameId, setFrameId] = useState<AvatarFrameId>("default");
   const [sigTitle, setSigTitle] = useState(
     profile?.signature_game_title || "",
   );
@@ -118,11 +118,17 @@ export default function ProfileEditModal({
     setDisplayName(profile.display_name || profile.username || "");
     setBio(profile.bio || "");
     setPinned(profile.pinned_medals?.slice(0, MAX_PINNED) ?? []);
-    setFrameId(normalizeAvatarFrame(profile.avatar_frame));
+    const nextFrame = normalizeAvatarFrame(profile.avatar_frame);
+    const level = profile.sync_level ?? 1;
+    setFrameId(
+      avatarFrameUnlocked(nextFrame, level, { hasApexMedal: hasApex })
+        ? nextFrame
+        : "default",
+    );
     setSigTitle(profile.signature_game_title || "");
     setSigCover(profile.signature_game_cover || "");
     setError(null);
-  }, [open, profile]);
+  }, [open, profile, hasApex]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -233,8 +239,12 @@ export default function ProfileEditModal({
     const unlocked = avatarFrameUnlocked(id, syncLevel, {
       hasApexMedal: hasApex,
     });
+    if (!unlocked) {
+      playUiSfx("back");
+      return;
+    }
     setFrameId(id);
-    playUiSfx(unlocked ? "confirm" : "back");
+    playUiSfx("confirm");
   }
 
   function selectSignature(game: LocalGame | null) {
@@ -257,10 +267,9 @@ export default function ProfileEditModal({
   async function handleSave() {
     const clients = getAppwrite();
     if (!clients || !profile) return;
-    const equippedUnlocked = avatarFrameUnlocked(frameId, syncLevel, {
+    const frameToSave = resolvePersistedAvatarFrame(frameId, syncLevel, {
       hasApexMedal: hasApex,
     });
-    const frameToSave = equippedUnlocked ? frameId : "default";
     setBusy(true);
     setError(null);
     try {
@@ -268,7 +277,7 @@ export default function ProfileEditModal({
         display_name: displayName.trim() || null,
         bio: bio.trim() || null,
         pinned_medals: pinned,
-        avatar_frame: frameToSave === "default" ? null : frameToSave,
+        avatar_frame: frameToSave,
         signature_game_title: sigTitle.trim() || null,
         signature_game_cover: sigCover.trim() || null,
       });
@@ -293,7 +302,7 @@ export default function ProfileEditModal({
           user: session.user,
           profile: {
             ...next,
-            avatar_frame: frameToSave === "default" ? null : frameToSave,
+            avatar_frame: frameToSave,
             signature_game_title: sigTitle.trim() || null,
             signature_game_cover: sigCover.trim() || null,
           },
@@ -387,38 +396,84 @@ export default function ProfileEditModal({
             <p className="mb-2 font-mono text-xs uppercase tracking-[0.18em] text-console-muted">
               Avatar frame
             </p>
+            <p className="profile-edit-frames-hint">
+              Sync Level {syncLevel}
+              {hasApex ? " · Apex Medal" : ""} — locked frames stay browsable,
+              not equippable.
+            </p>
             <div className="profile-edit-frame-preview">
               <VexisAvatar
                 src={avatarSrc}
                 name={displayName || "Player"}
-                size={64}
+                size={72}
                 frameId={frameId}
               />
+              <div className="profile-edit-frame-preview-meta">
+                <strong>
+                  {AVATAR_FRAMES.find((f) => f.id === frameId)?.label ??
+                    "Default"}
+                </strong>
+                <span>Equipped</span>
+              </div>
             </div>
-            <ul className="profile-edit-frames">
+            <ul className="profile-edit-frames" role="listbox" aria-label="Avatar frames">
               {AVATAR_FRAMES.map((frame) => {
                 const unlocked = avatarFrameUnlocked(frame.id, syncLevel, {
                   hasApexMedal: hasApex,
                 });
-                const active = frameId === frame.id;
+                const active = unlocked && frameId === frame.id;
                 return (
                   <li key={frame.id}>
                     <button
                       type="button"
+                      role="option"
+                      aria-selected={active}
+                      aria-disabled={!unlocked}
+                      title={
+                        unlocked
+                          ? frame.description
+                          : avatarFrameUnlockShortLabel(frame)
+                      }
                       className={`profile-edit-frame${active ? " is-active" : ""}${!unlocked ? " is-locked" : ""}`}
                       data-console-focus={`profile-edit-frame-${frame.id}`}
                       disabled={busy}
                       onClick={() => selectFrame(frame.id)}
                     >
-                      <span className="profile-edit-frame-label">
-                        {frame.label}
+                      <span className="profile-edit-frame-swatch" aria-hidden>
+                        <VexisAvatar // pragma: allowlist secret
+                          src={avatarSrc}
+                          name={displayName || "Player"}
+                          size={48}
+                          frameId={frame.id}
+                        />
+                        {!unlocked ? (
+                          <span className="profile-edit-frame-lock">
+                            <svg
+                              viewBox="0 0 16 16"
+                              width="14"
+                              height="14"
+                              fill="currentColor"
+                              aria-hidden
+                            >
+                              <path d="M8 1.5A2.75 2.75 0 0 0 5.25 4.25V6H4.5A1.5 1.5 0 0 0 3 7.5v5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5v-5A1.5 1.5 0 0 0 11.5 6h-.75V4.25A2.75 2.75 0 0 0 8 1.5Zm1.25 4.5h-2.5V4.25a1.25 1.25 0 1 1 2.5 0V6Z" />
+                            </svg>
+                          </span>
+                        ) : null}
+                        {active ? (
+                          <span className="profile-edit-frame-check">Equipped</span>
+                        ) : null}
                       </span>
-                      <span className="profile-edit-frame-meta">
-                        {unlocked
-                          ? active
-                            ? "Equipped"
-                            : "A · Equip"
-                          : avatarFrameUnlockLabel(frame)}
+                      <span className="profile-edit-frame-copy">
+                        <span className="profile-edit-frame-label">
+                          {frame.label}
+                        </span>
+                        <span className="profile-edit-frame-meta">
+                          {unlocked
+                            ? active
+                              ? "Equipped"
+                              : "A · Equip"
+                            : avatarFrameUnlockShortLabel(frame)}
+                        </span>
                       </span>
                     </button>
                   </li>

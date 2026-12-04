@@ -9466,8 +9466,48 @@ html.pad-active * {
   background: color-mix(in srgb, var(--console-brand) 16%, transparent);
 }
 
+.profile-edit-frames-hint {
+  margin: 0 0 0.75rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--console-text-muted);
+}
+
 .profile-edit-frame-preview {
-  margin-bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 0.95rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--console-radius-md, 10px);
+  border: 1px solid color-mix(in srgb, var(--medal-indigo) 35%, var(--console-border));
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--medal-indigo) 14%, transparent),
+      rgba(11, 13, 16, 0.55)
+    );
+}
+
+.profile-edit-frame-preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.profile-edit-frame-preview-meta strong {
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.profile-edit-frame-preview-meta span {
+  font-family: var(--console-font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--medal-indigo) 85%, white);
 }
 
 .profile-edit-frames,
@@ -9477,7 +9517,7 @@ html.pad-active * {
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.65rem;
 }
 
 .profile-edit-frame,
@@ -9497,6 +9537,69 @@ html.pad-active * {
   cursor: pointer;
 }
 
+.profile-edit-frame {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 11.5rem;
+  max-width: 14.5rem;
+  padding: 0.7rem 0.8rem;
+  background:
+    linear-gradient(180deg, rgba(22, 25, 31, 0.92), rgba(11, 13, 16, 0.78));
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    opacity 120ms ease,
+    background 120ms ease;
+}
+
+.profile-edit-frame-swatch {
+  position: relative;
+  flex-shrink: 0;
+  width: 3rem;
+  height: 3rem;
+  display: grid;
+  place-items: center;
+}
+
+.profile-edit-frame-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.profile-edit-frame-lock {
+  position: absolute;
+  inset: auto 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  background: rgba(9, 9, 11, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #e2e8f0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.profile-edit-frame-check {
+  position: absolute;
+  left: 50%;
+  bottom: -0.35rem;
+  transform: translateX(-50%);
+  padding: 0.1rem 0.35rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--medal-indigo) 88%, #09090b);
+  color: #f8fafc;
+  font-family: var(--console-font-mono);
+  font-size: 0.52rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
 .profile-edit-frame.is-active,
 .profile-edit-sig.is-active,
 .profile-edit-sig-clear.is-active {
@@ -9504,19 +9607,45 @@ html.pad-active * {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--medal-indigo) 45%, transparent);
 }
 
+.profile-edit-frame.is-active {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--medal-indigo) 22%, rgba(22, 25, 31, 0.95)),
+      rgba(11, 13, 16, 0.85)
+    );
+}
+
 .profile-edit-frame.is-locked {
-  opacity: 0.72;
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: saturate(0.72);
+}
+
+.profile-edit-frame.is-locked.is-focused,
+.profile-edit-frame.is-locked:focus-visible {
+  opacity: 0.78;
 }
 
 .profile-edit-frame-label {
-  font-size: 0.85rem;
-  font-weight: 600;
+  font-size: 0.88rem;
+  font-weight: 650;
+  line-height: 1.2;
 }
 
 .profile-edit-frame-meta {
   font-family: var(--console-font-mono);
   font-size: 0.62rem;
+  letter-spacing: 0.04em;
   color: var(--console-text-muted);
+}
+
+.profile-edit-frame.is-active .profile-edit-frame-meta {
+  color: color-mix(in srgb, var(--medal-indigo) 80%, white);
+}
+
+.profile-edit-frame.is-locked .profile-edit-frame-meta {
+  color: #94a3b8;
 }
 
 .profile-edit-sig img {
