@@ -150,10 +150,23 @@ export default function GameDetailScreen({
 
   const displayTitle = formatDisplayTitle(game.title) || game.title;
   const systemLabel = displayConsoleSystem(game);
+  // Merge durable client cache so cold scrapes that landed on disk/cache still
+  // paint DETAILS / screenshots when the in-memory row is briefly thin.
+  const cachedStatic = readGameStaticCache(game.id);
+  const effectiveDeveloper =
+    game.developer || cachedStatic?.developer || null;
+  const effectivePublisher =
+    game.publisher || cachedStatic?.publisher || null;
+  const effectiveGenre = game.genre || cachedStatic?.genre || null;
+  const effectiveYear = game.year || cachedStatic?.year || null;
+  const effectiveShots =
+    game.screenshotUrls?.length
+      ? game.screenshotUrls
+      : cachedStatic?.screenshotUrls ?? undefined;
   const gallery = useMemo(() => {
     // Only pass real title-screen URLs as hints — never SGDB heroes/banners.
     const ordered = orderGameDetailShots(
-      game.screenshotUrls,
+      effectiveShots,
       [game.titleScreenUrl],
       8,
     );
@@ -173,7 +186,7 @@ export default function GameDetailScreen({
       titleUrl,
       gameplayUrl,
     };
-  }, [game.screenshotUrls, game.titleScreenUrl, failedShots]);
+  }, [effectiveShots, game.titleScreenUrl, failedShots]);
   const { shots, featureShots, railShots } = gallery;
   // Soft cinematic wash: title asset preferred, then Named_Titles banner, then cover.
   const heroUrl =
@@ -376,9 +389,23 @@ export default function GameDetailScreen({
       !hasMeta ||
       shotCount < 3;
     if (!needs) return;
-    void window.retroConsole?.library?.queueScrape?.(game.id);
+    void window.retroConsole?.library?.queueScrape?.({
+      id: game.id,
+      filePath: game.filePath,
+      contentSha1: game.contentSha1,
+      contentCrc32: game.contentCrc32,
+      contentMd5: game.contentMd5,
+      consoleSystem: game.consoleSystem,
+      title: game.title,
+    });
   }, [
     game.id,
+    game.filePath,
+    game.contentSha1,
+    game.contentCrc32,
+    game.contentMd5,
+    game.consoleSystem,
+    game.title,
     coverUrl,
     game.bannerArtUrl,
     game.raGameId,
@@ -444,10 +471,10 @@ export default function GameDetailScreen({
     lightboxIndex == null ? { "data-console-focus": id } : {};
 
   const detailFields = [
-    { label: "Developer", value: metaValue(game.developer) },
-    { label: "Publisher", value: metaValue(game.publisher) },
-    { label: "Genre", value: metaValue(game.genre) },
-    { label: "Year", value: metaValue(game.year) },
+    { label: "Developer", value: metaValue(effectiveDeveloper) },
+    { label: "Publisher", value: metaValue(effectivePublisher) },
+    { label: "Genre", value: metaValue(effectiveGenre) },
+    { label: "Year", value: metaValue(effectiveYear) },
   ] as const;
 
   const focusedBadge =
@@ -515,9 +542,9 @@ export default function GameDetailScreen({
             <h1 className="game-detail-title">{displayTitle}</h1>
             <p className="game-detail-hero-meta">
               {[
-                game.year,
-                game.publisher || game.developer,
-                game.genre,
+                effectiveYear,
+                effectivePublisher || effectiveDeveloper,
+                effectiveGenre,
                 systemLabel,
               ]
                 .filter(Boolean)
@@ -707,12 +734,12 @@ export default function GameDetailScreen({
                     {systemLabel}
                   </p>
                   <p className="game-detail-console-banner-meta">
-                    {normalizeMediaUrls(game.screenshotUrls, 8).length > 0
+                    {normalizeMediaUrls(effectiveShots, 8).length > 0
                       ? "Screenshots could not be loaded"
-                      : game.developer ||
-                          game.publisher ||
-                          game.genre ||
-                          game.year ||
+                      : effectiveDeveloper ||
+                          effectivePublisher ||
+                          effectiveGenre ||
+                          effectiveYear ||
                           game.raGameId != null
                         ? "No screenshots available for this title"
                         : "Screenshots appear here when metadata finishes scanning"}

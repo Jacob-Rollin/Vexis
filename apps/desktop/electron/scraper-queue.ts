@@ -8,6 +8,7 @@ import {
   type LibraryGameRef,
   type LocalGame,
 } from "./library";
+import { libraryUiChanged } from "./scraper-ui-changed";
 
 type QueueItem = {
   gameId: string;
@@ -88,31 +89,13 @@ function stillNeedsColdScrape(g: LocalGame): boolean {
   return (
     !g.contentMd5 ||
     (!g.developer && !g.publisher && !g.description) ||
-    shotCount(g) < 1
+    // Game Details aims for ≥3 shots; one RA frame is still "pending".
+    shotCount(g) < 3
   );
 }
 
 function stillNeedsScrape(g: LocalGame): boolean {
   return stillNeedsHotScrape(g) || stillNeedsColdScrape(g);
-}
-
-/**
- * Only fields that change Library/Home tile paint. Screenshots / synopsis land
- * on disk via enrichGameMedia; Game Details re-reads on open / next list.
- * Screenshot-only IPC was remounting blur+img covers around the 30s retry wave.
- */
-function shelfUiChanged(before: LocalGame | null, updated: LocalGame): boolean {
-  if (!before) return true;
-  return (
-    before.coverArtUrl !== updated.coverArtUrl ||
-    before.coverRemoteUrl !== updated.coverRemoteUrl ||
-    before.bannerArtUrl !== updated.bannerArtUrl ||
-    before.bannerRemoteUrl !== updated.bannerRemoteUrl ||
-    before.titleScreenUrl !== updated.titleScreenUrl ||
-    before.raGameId !== updated.raGameId ||
-    before.title !== updated.title ||
-    before.customCoverOverride !== updated.customCoverOverride
-  );
 }
 
 async function pump(): Promise<void> {
@@ -125,7 +108,7 @@ async function pump(): Promise<void> {
     const before = resolveLibraryGame(next.ref);
     const updated = await enrichGameMedia(next.ref);
     if (updated) {
-      if (shelfUiChanged(before, updated)) broadcastLibraryUpdate(updated);
+      if (libraryUiChanged(before, updated)) broadcastLibraryUpdate(updated);
 
       if (stillNeedsHotScrape(updated) && next.attempts + 1 < MAX_ATTEMPTS) {
         const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;

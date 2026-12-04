@@ -10,6 +10,8 @@ describe("resolveWikidataPlatformId", () => {
   it("maps N64", () => {
     assert.equal(resolveWikidataPlatformId(".z64", null), "Q184839");
     assert.equal(resolveWikidataPlatformId(null, "N64"), "Q184839");
+    assert.equal(resolveWikidataPlatformId(null, "Ultra 64"), "Q184839");
+    assert.equal(resolveWikidataPlatformId(null, "nintendo64"), "Q184839");
   });
 });
 

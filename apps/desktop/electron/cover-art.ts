@@ -227,11 +227,28 @@ function libretroRawUrl(
   return `https://raw.githubusercontent.com/libretro-thumbnails/${repo}/master/${folder}/${encoded}`;
 }
 
+/** Soft deadline so one hung CDN cannot stall the serial scrape queue. */
+const ART_FETCH_TIMEOUT_MS = 8_000;
+
+function artFetchSignal(timeoutMs = ART_FETCH_TIMEOUT_MS): AbortSignal {
+  // Electron/Node 20+: AbortSignal.timeout is available; fall back for older.
+  const AbortSignalAny = AbortSignal as typeof AbortSignal & {
+    timeout?: (ms: number) => AbortSignal;
+  };
+  if (typeof AbortSignalAny.timeout === "function") {
+    return AbortSignalAny.timeout(timeoutMs);
+  }
+  const ctrl = new AbortController();
+  setTimeout(() => ctrl.abort(), timeoutMs);
+  return ctrl.signal;
+}
+
 async function headOk(url: string): Promise<boolean> {
   try {
     const res = await net.fetch(url, {
       method: "HEAD",
       headers: { "User-Agent": "Vexis/1.0 (desktop; personal-library)" },
+      signal: artFetchSignal(4_000),
     });
     if (res.ok) return true;
     // Some CDNs reject HEAD — try a ranged GET.
@@ -242,11 +259,12 @@ async function headOk(url: string): Promise<boolean> {
           "User-Agent": "Vexis/1.0 (desktop; personal-library)",
           Range: "bytes=0-0",
         },
+        signal: artFetchSignal(4_000),
       });
       return get.ok || get.status === 206;
     }
   } catch {
-    // offline / blocked
+    // offline / blocked / timeout
   }
   return false;
 }
@@ -307,6 +325,7 @@ async function cacheRemoteArt(
   try {
     const res = await net.fetch(url, {
       headers: { "User-Agent": "Vexis/1.0 (desktop; personal-library)" },
+      signal: artFetchSignal(ART_FETCH_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());
@@ -316,6 +335,7 @@ async function cacheRemoteArt(
     fs.writeFileSync(dest, buf);
     return `vexis-art://${schemeHost}/${gameId}`;
   } catch {
+    // timeout / offline / disk — caller keeps the public https URL
     return null;
   }
 }

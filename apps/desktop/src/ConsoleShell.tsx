@@ -604,7 +604,22 @@ export default function ConsoleShell({
       setGames((prev) => {
         let next: LocalGame[] | null = null;
         for (const game of batch) {
-          const idx = prev.findIndex((g) => g.id === game.id);
+          let idx = prev.findIndex((g) => g.id === game.id);
+          // Path-heal when scrape resolved a rematched row under a new id —
+          // dropping the IPC left N64 covers/DETAILS stuck as placeholders.
+          if (idx < 0 && game.filePath) {
+            const want = game.filePath
+              .replace(/\\/g, "/")
+              .replace(/\/+$/, "")
+              .toLowerCase();
+            idx = prev.findIndex(
+              (g) =>
+                (g.filePath || "")
+                  .replace(/\\/g, "/")
+                  .replace(/\/+$/, "")
+                  .toLowerCase() === want,
+            );
+          }
           if (idx < 0) continue;
           if (!next) next = prev.slice();
           next[idx] = game;
@@ -613,8 +628,22 @@ export default function ConsoleShell({
       });
       setSelected((cur) => {
         if (!cur) return cur;
-        const hit = batch.find((g) => g.id === cur.id);
-        return hit ?? cur;
+        const byId = batch.find((g) => g.id === cur.id);
+        if (byId) return byId;
+        const want = (cur.filePath || "")
+          .replace(/\\/g, "/")
+          .replace(/\/+$/, "")
+          .toLowerCase();
+        if (!want) return cur;
+        return (
+          batch.find(
+            (g) =>
+              (g.filePath || "")
+                .replace(/\\/g, "/")
+                .replace(/\/+$/, "")
+                .toLowerCase() === want,
+          ) ?? cur
+        );
       });
       for (const game of batch) {
         // Scrape often finishes after favorite/play sync — push public covers
@@ -794,6 +823,12 @@ export default function ConsoleShell({
             (await window.retroConsole?.library?.list())?.find(
               (g) => g.id === game.id,
             ) ?? game;
+          const knownSystem = (() => {
+            const cur = (game.consoleSystem || "").trim();
+            if (!cur) return false;
+            if (/^(unknown|archive)$/i.test(cur)) return false;
+            return true;
+          })();
           const patched = await window.retroConsole?.library?.patchMeta(game.id, {
             remoteGameId: hit.id,
             // Never clobber a Change Cover override with catalog art.
@@ -806,7 +841,11 @@ export default function ConsoleShell({
                 (hit.cover_art_url?.startsWith("http")
                   ? hit.cover_art_url
                   : current.coverRemoteUrl),
-            consoleSystem: hit.console_system || game.consoleSystem,
+            // Keep extension-derived systems (N64/.z64) — fuzzy catalog title
+            // hits must not rewrite console_system onto NES/SNES Mario rows.
+            consoleSystem: knownSystem
+              ? game.consoleSystem
+              : hit.console_system || game.consoleSystem,
             raGameId: current.raGameId ?? hit.ra_game_id,
           });
           if (patched && !cancelled) queuePatch(patched);

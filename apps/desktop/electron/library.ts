@@ -1020,9 +1020,12 @@ export async function enrichGameMedia(
         const workerCover = httpsArtUrl(workerMeta.coverUrl);
         if (workerCover && !isPublicHttpsUrl(game.coverRemoteUrl)) {
           patch.coverRemoteUrl = workerCover;
+          // Prefer public https immediately so a hung CDN cache cannot leave
+          // N64/other shelves on extension placeholders while the queue waits.
           if (!game.coverArtUrl) {
+            patch.coverArtUrl = workerCover;
             const local = await cacheRemoteCover(game.id, workerCover);
-            patch.coverArtUrl = local || workerCover;
+            if (local) patch.coverArtUrl = local;
           }
         }
       }
@@ -1030,8 +1033,9 @@ export async function enrichGameMedia(
       if (workerBanner && !isPublicHttpsUrl(game.bannerRemoteUrl)) {
         patch.bannerRemoteUrl = workerBanner;
         if (!game.bannerArtUrl) {
+          patch.bannerArtUrl = workerBanner;
           const local = await cacheRemoteBanner(game.id, workerBanner);
-          patch.bannerArtUrl = local || workerBanner;
+          if (local) patch.bannerArtUrl = local;
         }
       }
       const workerTitleScreen = httpsArtUrl(workerMeta.titleScreenUrl);
@@ -1066,8 +1070,9 @@ export async function enrichGameMedia(
       if (remote) {
         patch.coverRemoteUrl = remote;
         if (!coverArt) {
+          patch.coverArtUrl = remote;
           const local = await cacheRemoteCover(game.id, remote);
-          patch.coverArtUrl = local || remote;
+          if (local) patch.coverArtUrl = local;
         }
       }
     }
@@ -1092,8 +1097,9 @@ export async function enrichGameMedia(
         if (remoteBanner) {
           patch.bannerRemoteUrl = remoteBanner;
           if (!bannerArt) {
+            patch.bannerArtUrl = remoteBanner;
             const local = await cacheRemoteBanner(game.id, remoteBanner);
-            patch.bannerArtUrl = local || remoteBanner;
+            if (local) patch.bannerArtUrl = local;
           }
           // Libretro banner slot is Named_Titles — usable as Highlights TITLE.
           if (

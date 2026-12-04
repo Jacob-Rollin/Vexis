@@ -43,11 +43,19 @@ export async function fetchGameMetadataFromWorker(
   if (!origin) return null;
   const url = gameMetadataUrl(origin, params);
   try {
+    const AbortSignalAny = AbortSignal as typeof AbortSignal & {
+      timeout?: (ms: number) => AbortSignal;
+    };
+    const signal =
+      typeof AbortSignalAny.timeout === "function"
+        ? AbortSignalAny.timeout(20_000)
+        : undefined;
     const res = await net.fetch(url, {
       headers: {
         Accept: "application/json",
         "User-Agent": "Vexis/1.0 (desktop; personal-library)",
       },
+      ...(signal ? { signal } : {}),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as GameMetadataResponse;
