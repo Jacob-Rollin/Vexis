@@ -3,6 +3,7 @@ import path from "node:path";
 import { BrowserWindow } from "electron";
 import {
   ROM_EXTENSIONS,
+  healLibraryFoldersFromGames,
   loadLibrary,
   pruneMissingLibraryGames,
   scanRomFolders,
@@ -133,8 +134,10 @@ function watchOne(folder: string): void {
  * Fast: scan skips full-file hashing (scrape fills MD5 later).
  */
 export function rescanLibraryFolders(): RescanResult {
-  const folders = loadSettings().libraryFolders;
-  const before = new Set(loadLibrary().map((g) => g.id));
+  const beforeGames = loadLibrary();
+  const before = new Set(beforeGames.map((g) => g.id));
+  // Heal missing/stale watched folders from existing game parents (Refresh ≈ Add Games).
+  const folders = healLibraryFoldersFromGames(beforeGames);
 
   let foldersScanned = 0;
   let pruned = 0;
@@ -145,17 +148,24 @@ export function rescanLibraryFolders(): RescanResult {
     pruned = result.pruned;
     rematched = result.rematched;
   } catch {
-    // soft-fail
+    // soft-fail — keep prior shelf
   }
 
-  // If watched folders are empty / offline, still drop orphans whose files are gone.
-  if (foldersScanned === 0) {
+  // Never prune the whole shelf when no folders walked / empty scan.
+  // (False pathExists on OneDrive / offline drives wiped Home+Library.)
+  if (foldersScanned === 0 && beforeGames.length > 0) {
+    /* keep prior games — do not pruneMissingLibraryGames */
+  } else if (foldersScanned === 0) {
     const orphan = pruneMissingLibraryGames();
     pruned += orphan.pruned;
   }
 
   syncLibraryFolderWatches(folders);
-  const games = loadLibrary();
+  let games = loadLibrary();
+  // If disk/load still empty but we had a shelf, keep prior games in the result.
+  if (games.length === 0 && beforeGames.length > 0) {
+    games = beforeGames;
+  }
   const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
   if (addedIds.length > 0) {
     enqueueMany(addedIds);

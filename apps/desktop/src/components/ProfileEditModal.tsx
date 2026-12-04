@@ -402,6 +402,7 @@ export default function ProfileEditModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-edit-title"
+        data-console-scroll-y
         ref={panelRef}
         onClick={(e) => e.stopPropagation()}
       >

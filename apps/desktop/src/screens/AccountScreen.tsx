@@ -36,6 +36,7 @@ import {
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import AvatarPickerModal from "../components/AvatarPickerModal";
+import LinkRaModal from "../components/LinkRaModal";
 import ProfileEditModal from "../components/ProfileEditModal";
 import {
   avatarById,
@@ -146,6 +147,7 @@ export default function AccountScreen({
     if (synced) setPoolId(synced);
   }, [profile]);
   const [editOpen, setEditOpen] = useState(false);
+  const [linkRaOpen, setLinkRaOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -783,6 +785,18 @@ export default function AccountScreen({
             >
               Edit Profile
             </button>
+            {!localProfile?.ra_username ? (
+              <button
+                type="button"
+                className="account-profile-action"
+                data-console-focus="account-link-ra"
+                onClick={() => setLinkRaOpen(true)}
+                disabled={busy || !localProfile}
+                title="Link RetroAchievements"
+              >
+                Link RA
+              </button>
+            ) : null}
             <button
               type="button"
               className="account-profile-action"
@@ -802,6 +816,53 @@ export default function AccountScreen({
               Copy ID
             </button>
           </div>
+
+          {localProfile?.ra_username ? (
+            <div
+              className="account-ra-link account-ra-link--compact"
+              aria-label="RetroAchievements status"
+            >
+              <div className="account-ra-linked-row">
+                <p className="account-ra-linked-name">
+                  Linked
+                  <span aria-hidden> • </span>
+                  {raReadyForInGame ? (
+                    <>
+                      Hardcore Active
+                      <span className="account-ra-pill is-ready">Ready</span>
+                    </>
+                  ) : (
+                    <>
+                      Needs password
+                      <span className="account-ra-pill is-warn">Enable</span>
+                    </>
+                  )}
+                  <span className="account-ra-linked-user">
+                    {" "}
+                    · @{localProfile.ra_username}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  className="console-ghost-btn"
+                  data-console-focus="account-link-ra"
+                  onClick={() => setLinkRaOpen(true)}
+                  disabled={busy}
+                >
+                  Manage
+                </button>
+                <button
+                  type="button"
+                  className="console-ghost-btn"
+                  data-console-focus="account-unlink-ra"
+                  onClick={() => void unlinkRa()}
+                  disabled={busy}
+                >
+                  Unlink
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           <div
             className="account-profile-summary-strip"
@@ -868,146 +929,6 @@ export default function AccountScreen({
                   ) : null,
                 )}
               </ul>
-            )}
-          </section>
-
-          <section
-            className="account-ra-link account-ra-link--compact"
-            aria-label="RetroAchievements"
-          >
-            <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-              RetroAchievements
-            </h2>
-            {localProfile?.ra_username ? (
-              <div className="account-ra-linked-stack">
-                <div className="account-ra-linked-row">
-                  <p className="account-ra-linked-name">
-                    Linked as{" "}
-                    <span className="text-console-brand-bright">
-                      {localProfile.ra_username}
-                    </span>
-                    {raReadyForInGame ? (
-                      <span className="account-ra-pill is-ready">Hardcore ready</span>
-                    ) : (
-                      <span className="account-ra-pill is-warn">Needs password</span>
-                    )}
-                  </p>
-                  <button
-                    type="button"
-                    className="console-ghost-btn"
-                    data-console-focus="account-ra-unlink"
-                    disabled={busy || !localProfile}
-                    onClick={() => void unlinkRa()}
-                  >
-                    Unlink
-                  </button>
-                </div>
-                <p className="account-ra-status text-xs text-console-muted">
-                  {raReadyForInGame
-                    ? raStatusLabel ||
-                      "Cloud link + local token ready — hardcore cheevos inject on Play; unlocks sync to Vexis medals."
-                    : raStatusLabel &&
-                        !/not linked/i.test(raStatusLabel)
-                      ? raStatusLabel
-                      : "Cloud username linked (same as web) — enter your RA password once for RetroArch hardcore. Unlink before linking a different account."}
-                </p>
-                {raInlineNotice ? (
-                  <p className="mt-1 text-xs text-console-brand-bright" role="status">
-                    {raInlineNotice}
-                  </p>
-                ) : null}
-                {raInlineError ? (
-                  <p className="mt-1 text-xs text-console-danger" role="alert">
-                    {raInlineError}
-                  </p>
-                ) : null}
-                {!raReadyForInGame ? (
-                  <div className="account-ra-link-form mt-2">
-                    <label className="console-field account-ra-field">
-                      <span className="mb-1 block text-xs text-console-muted">
-                        RA password (once — enables in-game hardcore)
-                      </span>
-                      <input
-                        ref={raPasswordRef}
-                        type="password"
-                        value={raPassword}
-                        onChange={(e) => {
-                          setRaPassword(e.target.value);
-                          setRaInlineError(null);
-                        }}
-                        onInput={(e) => {
-                          // OSK writes via native setter — keep React state in sync.
-                          setRaPassword(
-                            (e.target as HTMLInputElement).value,
-                          );
-                          setRaInlineError(null);
-                        }}
-                        disabled={busy || !localProfile}
-                        placeholder="RA password"
-                        autoComplete="off"
-                        data-console-focus="account-ra-password"
-                        data-osk="account-ra-password"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="console-cta"
-                      data-console-focus="account-ra-complete"
-                      disabled={busy || !localProfile || !raPassword.trim()}
-                      onClick={() => void completeRaToken()}
-                    >
-                      {busy ? "Enabling…" : "Enable in-game"}
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <div className="account-ra-link-form">
-                <p className="mb-2 text-xs text-console-muted">
-                  Links the same cloud RA username as the website (imports
-                  hardcore → medals/VX). Password stays on this PC for RetroArch.
-                </p>
-                <label className="console-field account-ra-field">
-                  <span className="mb-1 block text-xs text-console-muted">
-                    RA username
-                  </span>
-                  <input
-                    value={raDraft}
-                    onChange={(e) => setRaDraft(e.target.value)}
-                    maxLength={64}
-                    disabled={busy || !localProfile}
-                    placeholder="Your RA username"
-                    autoComplete="off"
-                    spellCheck={false}
-                    data-console-focus="account-ra-username"
-                    data-osk="account-ra-username"
-                  />
-                </label>
-                <label className="console-field account-ra-field">
-                  <span className="mb-1 block text-xs text-console-muted">
-                    RA password (optional now — needed for hardcore in RetroArch)
-                  </span>
-                  <input
-                    type="password"
-                    value={raPassword}
-                    onChange={(e) => setRaPassword(e.target.value)}
-                    disabled={busy || !localProfile}
-                    placeholder="RA password"
-                    autoComplete="off"
-                    data-console-focus="account-ra-password"
-                    data-osk="account-ra-password"
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="console-cta"
-                  data-console-focus="account-ra-link"
-                  disabled={busy || !localProfile || !raDraft.trim()}
-                  onClick={() => void linkRa()}
-                >
-                  Link
-                </button>
-              </div>
             )}
           </section>
 
@@ -1093,6 +1014,31 @@ export default function AccountScreen({
         }}
         onMedalUnlock={(id) => rememberUnlock(id)}
         games={games}
+      />
+
+      <LinkRaModal
+        open={linkRaOpen}
+        busy={busy}
+        raUsername={localProfile?.ra_username ?? null}
+        readyForInGame={raReadyForInGame}
+        statusLabel={raStatusLabel}
+        draftUsername={raDraft}
+        password={raPassword}
+        inlineError={raInlineError}
+        inlineNotice={raInlineNotice}
+        passwordRef={raPasswordRef}
+        onDraftUsernameChange={(v) => {
+          setRaDraft(v);
+          setRaInlineError(null);
+        }}
+        onPasswordChange={(v) => {
+          setRaPassword(v);
+          setRaInlineError(null);
+        }}
+        onLink={() => void linkRa()}
+        onEnableInGame={() => void completeRaToken()}
+        onUnlink={() => void unlinkRa()}
+        onClose={() => setLinkRaOpen(false)}
       />
     </div>
   );

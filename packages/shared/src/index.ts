@@ -482,7 +482,10 @@ export type { MedalBadgeProps } from "./components/MedalBadge";
 export { VxProfileHeader } from "./components/VxProfileHeader";
 export type { VxProfileHeaderProps } from "./components/VxProfileHeader";
 
-export { MedalsShowcase } from "./components/MedalsShowcase";
+export {
+  MedalsShowcase,
+  MEDALS_FILTER_ORDER,
+} from "./components/MedalsShowcase";
 export type {
   MedalsShowcaseProps,
   MedalsFilter,

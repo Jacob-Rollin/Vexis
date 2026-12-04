@@ -12,7 +12,7 @@ import {
   type SpatialDirection,
 } from "./spatialNav";
 import { isLiveGamepad, resolveGamepadSlot } from "./gamepadSlot";
-import { markPadDrivingUi } from "./padCursor";
+import { markPadDrivingUi, PAD_ACTIVE_CLASS } from "./padCursor";
 
 export { isLiveGamepad, resolveGamepadSlot } from "./gamepadSlot";
 export { markPadDrivingUi, PAD_ACTIVE_CLASS } from "./padCursor";
@@ -92,16 +92,34 @@ export function scrollFocusIntoNearestPort(
       if (heroTopDy < 0) dy = Math.min(dy, heroTopDy);
     }
   }
+  // Content-space top of the focused control — used to snap menus/popups home
+  // when pad-navigating back to the first fields (Edit Profile Display name).
+  const elTopInContent = elRect.top - portRect.top + port.scrollTop;
   if (dy !== 0) {
     const maxTop = Math.max(0, port.scrollHeight - port.clientHeight);
     const next = Math.max(0, Math.min(maxTop, port.scrollTop + dy));
+    // Navigating up into the top band — snap to 0 so modal headers / first
+    // fields aren't left clipped by smooth residual scroll.
+    if (dy < 0 && elTopInContent <= padTop + 140) {
+      port.scrollTo({ top: 0, behavior: "auto" });
+      return;
+    }
     // Snap hard to 0 — smooth residual scroll left Store unable to reveal top.
-    if (next <= 1) {
+    if (next <= 1 || (dy < 0 && next <= 48)) {
       port.scrollTo({ top: 0, behavior: "auto" });
     } else {
-      port.scrollTo({ top: next, behavior });
+      port.scrollTo({ top: next, behavior: dy < 0 ? "auto" : behavior });
     }
   } else if (port.scrollTop > 0 && port.scrollTop < 2) {
+    port.scrollTo({ top: 0, behavior: "auto" });
+  } else if (
+    dy === 0 &&
+    port.scrollTop > 0 &&
+    elTopInContent <= padTop + 140 &&
+    elRect.top >= portRect.top - 2
+  ) {
+    // Already "nearest"-visible but still scrolled — pad-up to a top-band
+    // control should still reveal the modal/header above it.
     port.scrollTo({ top: 0, behavior: "auto" });
   }
 }
@@ -618,6 +636,28 @@ export function useGamepadNavigation(
       target.element?.classList.remove("is-focused");
     };
   }, [activeIndex, targets]);
+
+  // Mouse / pen: adopt the hovered console target so pad rings don't stick on a
+  // tile (e.g. Home Crash) while the cursor is on Play / another control.
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined") return;
+
+    const onPointerOver = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" && e.pointerType !== "pen") return;
+      if (document.documentElement.classList.contains(PAD_ACTIVE_CLASS)) return;
+      const hit = (e.target as Element | null)?.closest?.("[data-console-focus]");
+      if (!(hit instanceof HTMLElement)) return;
+      const list = targetsRef.current;
+      const idx = list.findIndex(
+        (t) => t.element === hit || (t.element != null && t.element.contains(hit)),
+      );
+      if (idx < 0 || idx === activeIndexRef.current) return;
+      setActiveIndex(idx);
+    };
+
+    window.addEventListener("pointerover", onPointerOver, { passive: true });
+    return () => window.removeEventListener("pointerover", onPointerOver);
+  }, [enabled, padEpoch, focusSetKey]);
 
   // Lifetime connect/disconnect listeners — bump padEpoch so the poll loop remounts.
   // Also re-wake after OS focus steal (Guide → Game Bar flash): Chromium stops

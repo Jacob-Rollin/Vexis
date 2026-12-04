@@ -609,10 +609,22 @@ body {
 .medals-showcase-tab.is-active { border-color: #a5b4fc; background: #eef2ff; color: #312e81; }
 .medals-showcase-grid {
   list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.65rem;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem;
+}
+@media (min-width: 1024px) {
+  .medals-showcase-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 820px) {
+  .medals-showcase-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .medals-showcase-card {
-  display: flex; gap: 0.75rem; padding: 0.75rem; border-radius: 10px;
+  display: flex; align-items: flex-start; gap: 0.85rem;
+  min-height: 108px; height: auto; overflow: visible;
+  padding: 1rem; border-radius: 1rem;
   background: #fff; border: 1px solid var(--line);
 }
 .medals-showcase-card.is-unlocked { border-color: #a5b4fc; }
