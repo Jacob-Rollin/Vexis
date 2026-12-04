@@ -14,6 +14,10 @@ import {
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
+import OnScreenKeyboard, {
+  isOskField,
+  type OskTarget,
+} from "./components/OnScreenKeyboard";
 import { useConvexAuthActions } from "./lib/convex-auth";
 import { VEXIS_BRAND_BASE as BRAND_ASSET_BASE } from "./lib/assets"; // pragma: allowlist secret
 import {
@@ -38,6 +42,7 @@ type Props = {
 /**
  * Convex username+password auth — same console shell/panel as AuthScreen.
  * Fresh accounts only (no Appwrite migration).
+ * Pad: A on text fields opens the shared OnScreenKeyboard (friends-chat pattern).
  */
 export default function ConvexAuthScreen({
   onAuthed,
@@ -54,10 +59,11 @@ export default function ConvexAuthScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
+  const [oskTarget, setOskTarget] = useState<OskTarget | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   /**
    * Ignore residual A from Who's Playing “Add new” / profile Sign in.
-   * Without this, confirm lands on ← Profiles and immediately bounces back.
+   * Without this, confirm can bounce ← Profiles or auto-open OSK on mount.
    */
   const confirmArmedRef = useRef(false);
   const backArmedRef = useRef(false);
@@ -90,16 +96,39 @@ export default function ConvexAuthScreen({
         (el, i) => el.getAttribute("data-console-focus") || `auth-${i}`,
       ),
     );
-  }, [mode, busy, error]);
+  }, [mode, busy, error, oskTarget]);
+
+  const openOskFor = useCallback((el: HTMLInputElement | HTMLTextAreaElement) => {
+    const id =
+      el.getAttribute("data-console-focus") ||
+      el.getAttribute("data-osk") ||
+      el.id ||
+      "auth-osk-field";
+    setOskTarget({ id, element: el });
+  }, []);
+
+  const initialFocusId =
+    mode === "sign-up" ? "auth-invite" : "auth-username";
 
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
-    enabled: !updateBlocksPad,
+    enabled: !oskTarget && !updateBlocksPad,
     mode: "spatial",
     focusResetKey: `convex-auth-${mode}`,
-    initialFocusId: onBack ? "auth-back" : "auth-username",
-    onConfirm: () => {
+    initialFocusId,
+    onConfirm: (t) => {
       if (!confirmArmedRef.current) return false;
+      if (isOskField(t.element)) {
+        const el = t.element;
+        if (
+          el instanceof HTMLInputElement ||
+          el instanceof HTMLTextAreaElement
+        ) {
+          openOskFor(el);
+          // false = skip default .click() (friends-chat OSK pattern)
+          return false;
+        }
+      }
     },
     onBack: () => {
       if (!backArmedRef.current) return false;
@@ -176,7 +205,7 @@ export default function ConvexAuthScreen({
         </div>
         <p className="auth-panel-kicker">{BRAND_KICKER}</p>
         <h1 className="auth-panel-title">
-          {mode === "sign-up" ? "Add new" : "Sign in"}
+          {mode === "sign-up" ? "Add New" : "Sign in"}
         </h1>
         <p className="auth-panel-sub">
           {mode === "sign-up"
@@ -221,6 +250,7 @@ export default function ConvexAuthScreen({
                 <input
                   required
                   autoComplete="one-time-code"
+                  data-osk
                   data-console-focus="auth-invite"
                   tabIndex={0}
                   value={inviteCode}
@@ -236,6 +266,7 @@ export default function ConvexAuthScreen({
                 <span>Display name</span>
                 <input
                   autoComplete="nickname"
+                  data-osk
                   data-console-focus="auth-display-name"
                   tabIndex={0}
                   value={displayName}
@@ -252,6 +283,7 @@ export default function ConvexAuthScreen({
             <input
               required
               autoComplete="username"
+              data-osk
               data-console-focus="auth-username"
               tabIndex={0}
               value={username}
@@ -268,6 +300,7 @@ export default function ConvexAuthScreen({
               autoComplete={
                 mode === "sign-up" ? "new-password" : "current-password"
               }
+              data-osk
               data-console-focus="auth-password"
               tabIndex={0}
               value={password}
@@ -306,7 +339,7 @@ export default function ConvexAuthScreen({
         <div className="console-hint-row">
           <span className="inline-flex items-center gap-1.5">
             <kbd className="console-hint-key">{hints.confirm}</kbd>
-            <span>Select</span>
+            <span>{oskTarget ? "Type" : "Select"}</span>
           </span>
           {onBack ? (
             <span className="inline-flex items-center gap-1.5">
@@ -316,6 +349,24 @@ export default function ConvexAuthScreen({
           ) : null}
         </div>
       </footer>
+
+      {oskTarget ? (
+        <OnScreenKeyboard
+          target={oskTarget}
+          padFamily={gamepad.padFamily}
+          onClose={() => {
+            const el = oskTarget.element;
+            setOskTarget(null);
+            window.requestAnimationFrame(() => {
+              try {
+                el.focus({ preventScroll: true });
+              } catch {
+                /* ignore */
+              }
+            });
+          }}
+        />
+      ) : null}
     </div>
   );
 }

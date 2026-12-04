@@ -24,6 +24,7 @@ export default function ConvexProviders({
         signOut: api.auth.signOut,
         isAuthenticated: api.auth.isAuthenticated,
       }}
+      ambientSignIns={[]}
     >
       {children}
     </ConvexAuthProvider>

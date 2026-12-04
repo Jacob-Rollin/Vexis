@@ -212,7 +212,8 @@ export default function App() {
 
   function openAddNewAccount() {
     setPickerFocusId("picker-add");
-    setAuthView({ mode: "sign-up" });
+    // Add new opens auth with Sign in active; user can switch to Sign up.
+    setAuthView({ mode: "sign-in" });
   }
 
   const onConvexSessionReady = useCallback((s: AuthSession | null) => {

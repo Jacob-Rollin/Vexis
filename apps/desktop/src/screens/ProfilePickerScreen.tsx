@@ -251,8 +251,8 @@ export default function ProfilePickerScreen({
             <span className="profile-picker-avatar is-bpm is-add" aria-hidden>
               +
             </span>
-            <span className="profile-picker-name">Add new</span>
-            <span className="profile-picker-tag">Sign up</span>
+            <span className="profile-picker-name">Add New</span>
+            <span className="profile-picker-tag">Sign in</span>
           </button>
         </div>
       </div>
