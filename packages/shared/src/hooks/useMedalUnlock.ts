@@ -41,6 +41,11 @@ export type UseMedalUnlockOptions = {
   userId: string | null;
   /** When false, still queues locally but skips Function call (offline demo). */
   enabled?: boolean;
+  /**
+   * Preferred award path (e.g. Convex `medals.awardMedal`). When set, used
+   * instead of the legacy Appwrite Function — keeps VX/sync server-trusted.
+   */
+  awardFn?: (medalId: string) => Promise<AwardMedalResult>;
   onProfileProgress?: (vx: number, sync: number) => void;
 };
 
@@ -84,7 +89,15 @@ function nextQueueId(): string {
 export function useMedalUnlock(
   options: UseMedalUnlockOptions,
 ): UseMedalUnlockResult {
-  const { clients, userId, enabled = true, onProfileProgress } = options;
+  const {
+    clients,
+    userId,
+    enabled = true,
+    awardFn,
+    onProfileProgress,
+  } = options;
+  const awardFnRef = useRef(awardFn);
+  awardFnRef.current = awardFn;
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>(() => {
     const boot =
       userId != null
@@ -251,6 +264,7 @@ export function useMedalUnlock(
         medal: MedalCatalogEntry,
         vx: number,
         sync: number,
+        opts?: { applyProfileProgress?: boolean },
       ) => {
         unlockedRef.current.add(medal.id);
         setUnlockedIds(new Set(unlockedRef.current));
@@ -261,10 +275,16 @@ export function useMedalUnlock(
           markAwardedThisSession(userId, medal.id);
           upsertCatalogEntries(userId, [medal]);
           optimisticUnlockMedal(userId, medal.id);
-          applyAwardedProgress(userId, [medal.id], {
-            vx_score: vx,
-            sync_level: sync,
-          });
+          // Never patch profile VX/sync from a single-medal seed total —
+          // only server award responses may update the live session.
+          if (opts?.applyProfileProgress !== false) {
+            applyAwardedProgress(userId, [medal.id], {
+              vx_score: vx,
+              sync_level: sync,
+            });
+          } else {
+            applyAwardedProgress(userId, [medal.id]);
+          }
         }
         enqueue({
           queueId: nextQueueId(),
@@ -272,14 +292,26 @@ export function useMedalUnlock(
           vx_score: vx,
           sync_level: sync,
         });
-        onProfileProgressRef.current?.(vx, sync);
+        if (opts?.applyProfileProgress !== false) {
+          onProfileProgressRef.current?.(vx, sync);
+        }
       };
 
       try {
-        if (!clients || !userId || !enabled) {
+        const remoteAward = awardFnRef.current;
+        const canRemote =
+          Boolean(userId) &&
+          enabled &&
+          (Boolean(remoteAward) || Boolean(clients));
+
+        // Offline / disabled: toast + local unlock only — never stomp session
+        // VX/sync with a single medal's vx_value (was resetting Level 6 → 1).
+        if (!canRemote) {
           const medal = medalById(medalId);
           if (medal) {
-            pushAwarded(medal, medal.vx_value, 1);
+            pushAwarded(medal, medal.vx_value, 1, {
+              applyProfileProgress: false,
+            });
           }
           return {
             ok: true,
@@ -290,28 +322,31 @@ export function useMedalUnlock(
             vx_score: medal?.vx_value ?? 0,
             sync_level: 1,
             pioneer: null,
-            error: clients ? undefined : "offline-local",
+            error: remoteAward || clients ? undefined : "offline-local",
           };
         }
 
-        // Optimistic local unlock before Function round-trip.
-        markAwardedThisSession(userId, medalId);
-        optimisticUnlockMedal(userId, medalId);
+        // Optimistic local unlock before server round-trip.
+        markAwardedThisSession(userId!, medalId);
+        optimisticUnlockMedal(userId!, medalId);
         unlockedRef.current.add(medalId);
         setUnlockedIds(new Set(unlockedRef.current));
 
-        const result = await requestMedalAward(clients, medalId, { userId });
+        const result = remoteAward
+          ? await remoteAward(medalId)
+          : await requestMedalAward(clients!, medalId, { userId: userId! });
         if (result.awarded && result.medal) {
           pushAwarded(result.medal, result.vx_score, result.sync_level);
         } else if (result.alreadyHad) {
           unlockedRef.current.add(medalId);
           setUnlockedIds(new Set(unlockedRef.current));
-          optimisticUnlockMedal(userId, medalId);
+          optimisticUnlockMedal(userId!, medalId);
+          // alreadyHad may return placeholder 0/1 (defer paths) — never apply.
         } else if (!result.ok) {
           // Roll back optimistic id on hard failure so a later retry can run.
           unlockedRef.current.delete(medalId);
           setUnlockedIds(new Set(unlockedRef.current));
-          unmarkAwardedThisSession(userId, medalId);
+          unmarkAwardedThisSession(userId!, medalId);
         }
 
         if (result.pioneer?.awarded && result.pioneer.medal) {
@@ -322,8 +357,8 @@ export function useMedalUnlock(
           );
         } else if (result.pioneer?.alreadyHad && result.pioneer.medalId) {
           unlockedRef.current.add(result.pioneer.medalId);
-          optimisticUnlockMedal(userId, result.pioneer.medalId);
-          markAwardedThisSession(userId, result.pioneer.medalId);
+          optimisticUnlockMedal(userId!, result.pioneer.medalId);
+          markAwardedThisSession(userId!, result.pioneer.medalId);
         }
 
         return result;
@@ -347,6 +382,7 @@ export function useMedalUnlock(
       }
     },
     [clients, enabled, enqueue, userId],
+    // awardFn read via awardFnRef — stable unlock identity across Convex rebinds.
   );
 
   return {

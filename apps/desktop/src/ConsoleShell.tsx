@@ -1605,15 +1605,22 @@ export default function ConsoleShell({
               items: collected.items,
             });
             const cur = sessionRef.current.profile;
-            if (cur) {
-              onSessionChangeRef.current({
-                user: sessionRef.current.user,
-                profile: {
-                  ...cur,
-                  vx_score: sync.vx_score,
-                  sync_level: sync.sync_level,
-                },
-              });
+            if (cur && typeof sync.vx_score === "number") {
+              const nextVx = Math.max(cur.vx_score ?? 0, sync.vx_score);
+              const nextSync = Math.max(
+                cur.sync_level ?? 1,
+                sync.sync_level ?? 1,
+              );
+              if (nextVx !== cur.vx_score || nextSync !== cur.sync_level) {
+                onSessionChangeRef.current({
+                  user: sessionRef.current.user,
+                  profile: {
+                    ...cur,
+                    vx_score: nextVx,
+                    sync_level: nextSync,
+                  },
+                });
+              }
             }
             const itemByMedalId = new Map(
               collected.items.map((item) => [
@@ -3291,12 +3298,26 @@ export default function ConsoleShell({
           // (or other profile writes) and would wipe fields like ra_username.
           const current = sessionRef.current;
           if (!current.profile) return;
+          const curVx = current.profile.vx_score ?? 0;
+          const curSync = current.profile.sync_level ?? 1;
+          // Never regress mid-session from offline seed / placeholder 0·1
+          // award responses (Convex remains source of truth after load).
+          if (
+            !Number.isFinite(vx) ||
+            !Number.isFinite(sync) ||
+            (vx < curVx && sync <= curSync)
+          ) {
+            return;
+          }
+          const nextVx = Math.max(curVx, vx);
+          const nextSync = Math.max(curSync, sync);
+          if (nextVx === curVx && nextSync === curSync) return;
           onSessionChangeRef.current({
             user: current.user,
             profile: {
               ...current.profile,
-              vx_score: vx,
-              sync_level: sync,
+              vx_score: nextVx,
+              sync_level: nextSync,
             },
           });
         }}
