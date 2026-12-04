@@ -27,8 +27,6 @@ import {
   unlockIdsFromMedalsAndTrophies,
   canonicalPoolAvatarSrc,
   gameDisplayTitle,
-  updateProfile,
-  uploadAvatar,
   VexisAvatar,
   type AuthSession,
   type ConvexPublicProfile,
@@ -134,6 +132,7 @@ export default function AccountScreen({
   void _onSwitchProfile;
   const { user, profile } = session;
   const { isAuthenticated } = useConvexAuth();
+  const updateMine = useMutation(api.profiles.updateMine);
   const convexLinkRa = useMutation(api.profiles.linkRa);
   const convexUnlinkRa = useMutation(api.profiles.unlinkRa);
   const syncRaHardcore = useAction(api.raSync.syncHardcoreOnLink);
@@ -471,17 +470,17 @@ export default function AccountScreen({
   }
 
   async function handlePoolSelect(avatar: AvatarOption) {
-    const clients = getAppwrite();
-    if (!clients || !localProfile) return;
+    if (!localProfile) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      // Store the canonical static pool path — never Electron assetUrl / file://
-      // so web, friends, and desktop all resolve the same portrait.
-      const next = await updateProfile(clients, localProfile.id, {
-        avatar_url: canonicalPoolAvatarSrc(avatar.id),
+      // Canonical static pool path via Convex — never Electron assetUrl / file://
+      // and never Appwrite (hard-cut). Friends read the same avatar_url.
+      const raw = await updateMine({
+        avatarUrl: canonicalPoolAvatarSrc(avatar.id),
       });
+      const next = mapConvexProfile(raw as ConvexPublicProfile);
       saveAvatarId(avatar.id);
       setPoolId(avatar.id);
       setLocalProfile(next);
@@ -497,22 +496,12 @@ export default function AccountScreen({
   }
 
   async function handleCustomUpload(file: File | undefined) {
-    const clients = getAppwrite();
-    if (!clients || !localProfile || !file) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await uploadAvatar(clients, localProfile.id, file);
-      setLocalProfile(next);
-      onSessionChange({ user, profile: next });
-      setNotice("Custom avatar uploaded.");
-      setShowPicker(false);
-      rememberUnlock("sys_set_avatar");
-    } catch (err) {
-      setError(formatErr(err));
-    } finally {
-      setBusy(false);
-    }
+    if (!file) return;
+    // Custom Storage uploads were Appwrite-only; pool pick remains the path.
+    setError(
+      "Custom photo upload is temporarily unavailable — pick a pool avatar.",
+    );
+    setShowPicker(false);
   }
 
   async function copyTag() {
@@ -980,8 +969,7 @@ export default function AccountScreen({
       )}
       {!localProfile && (
         <p className="mt-4 text-sm text-console-warn">
-          Profile document missing — finish Appwrite bootstrap / create a profile
-          on sign-up.
+          Profile document missing — finish Convex sign-up / bootstrap a profile.
         </p>
       )}
 

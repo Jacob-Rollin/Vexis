@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useConvexAuth, useQuery } from "convex/react";
 import {
   MedalBadge,
   MedalsShowcase,
@@ -12,17 +13,15 @@ import {
   gameDisplayTitle,
   getProgressSnapshot,
   httpsArtUrl,
-  listMedalsCatalog,
-  listProfilesByIds,
-  listUserGameShelf,
   SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
-  listUserMedals,
-  listUserTrophies,
+  AVATAR_SILHOUETTE_SRC,
+  mapConvexProfile,
   medalById,
   resolvePresence,
   resolveSignatureGameCover,
+  type ConvexPublicProfile,
   type MedalCatalogEntry,
   type MedalTier,
   type Profile,
@@ -30,7 +29,8 @@ import {
   type UserGameShelfItem,
   type UserTrophy,
 } from "@retro-gaming/shared";
-import { getAppwrite } from "../lib/appwrite";
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { friendAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
 
@@ -157,6 +157,7 @@ function findLocalGameByTitle(
 /**
  * Read-only in-app profile for a friend (Options → View Profile).
  * 2-col gamer-card hub aligned with AccountScreen Profile polish.
+ * Peer card + medals + shelf are Convex-only (Appwrite hard-cut).
  */
 export default function FriendProfileScreen({
   peerUserId,
@@ -169,133 +170,162 @@ export default function FriendProfileScreen({
   onInviteToSession,
   onJoinGame,
 }: Props) {
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [viewerProfile, setViewerProfile] = useState<Profile | null>(null);
-  const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
-  const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
+  const { isAuthenticated } = useConvexAuth();
+  const peerId = peerUserId as Id<"users">;
+  const viewerId = viewerUserId as Id<"users">;
+  const canQuery = Boolean(isAuthenticated && peerUserId && viewerUserId);
+
+  const peerRaw = useQuery(
+    api.profiles.getByUserId,
+    canQuery ? { userId: peerId } : "skip",
+  );
+  const viewerRaw = useQuery(
+    api.profiles.getByUserId,
+    canQuery ? { userId: viewerId } : "skip",
+  );
+  const catalogQuery = useQuery(
+    api.medals.listCatalog,
+    canQuery ? {} : "skip",
+  );
+  const peerMedalsQuery = useQuery(
+    api.medals.listForUser,
+    canQuery ? { userId: peerId } : "skip",
+  );
+  const peerTrophiesQuery = useQuery(
+    api.medals.listTrophiesForUser,
+    canQuery ? { userId: peerId } : "skip",
+  );
+  const viewerMedalsQuery = useQuery(
+    api.medals.listMine,
+    canQuery ? {} : "skip",
+  );
+  const shelfQuery = useQuery(
+    api.userGames.listForUser,
+    canQuery ? { userId: peerId, limit: 24 } : "skip",
+  );
+
+  const profile: Profile | null = useMemo(() => {
+    if (peerRaw === undefined || peerRaw === null) return null;
+    return mapConvexProfile(peerRaw as ConvexPublicProfile);
+  }, [peerRaw]);
+
+  const viewerProfile: Profile | null = useMemo(() => {
+    if (viewerRaw === undefined || viewerRaw === null) return null;
+    return mapConvexProfile(viewerRaw as ConvexPublicProfile);
+  }, [viewerRaw]);
+
+  const trophies: UserTrophy[] = useMemo(() => {
+    if (!peerTrophiesQuery) return [];
+    return (
+      peerTrophiesQuery as Array<{
+        id: string;
+        user_id: string;
+        game_id: string | null;
+        ra_achievement_id: number;
+        title: string;
+        description: string | null;
+        badge_url: string | null;
+        points: number;
+        unlocked_at: string;
+        is_hardcore: boolean;
+      }>
+    ).map((t) => ({
+      id: String(t.id),
+      user_id: String(t.user_id),
+      game_id: t.game_id,
+      ra_achievement_id: t.ra_achievement_id,
+      title: t.title,
+      description: t.description,
+      badge_url: t.badge_url,
+      points: t.points,
+      unlocked_at: t.unlocked_at,
+      is_hardcore: t.is_hardcore,
+    }));
+  }, [peerTrophiesQuery]);
+
+  const unlockedIds = useMemo(() => {
+    const owned = ((peerMedalsQuery as Array<{ medal_id: string }> | undefined) ??
+      []).map((m) => m.medal_id);
+    return unlockIdsFromMedalsAndTrophies(owned, trophies);
+  }, [peerMedalsQuery, trophies]);
+
+  const catalog: MedalCatalogEntry[] = useMemo(() => {
+    const catRaw = (catalogQuery as MedalCatalogEntry[] | undefined) ?? [];
+    return buildViewedUserMedalCatalog(
+      catRaw.length ? catRaw : [...SYSTEM_MEDALS_SEED],
+      unlockedIds,
+      trophies,
+    );
+  }, [catalogQuery, unlockedIds, trophies]);
+
+  const viewerUnlockedIds = useMemo(() => {
+    const progress = getProgressSnapshot();
+    if (progress?.userId === viewerUserId) return progress.unlockedIds;
+    const owned = ((viewerMedalsQuery as Array<{ medal_id: string }> | undefined) ??
+      []).map((m) => m.medal_id);
+    return new Set(owned);
+  }, [viewerMedalsQuery, viewerUserId]);
+
+  const shelfGames: UserGameShelfItem[] = useMemo(() => {
+    if (!shelfQuery) return [];
+    return (
+      shelfQuery as Array<{
+        id: string;
+        user_id: string;
+        game_id: string;
+        title: string;
+        console_system: string | null;
+        cover_art_url: string | null;
+        is_favorite: boolean;
+        last_played_at: string | null;
+        play_count: number;
+      }>
+    ).map(
+      (g): UserGameShelfItem => ({
+        // Shelf id is the library/ROM game_id (matches trophy.game_id joins).
+        id: g.game_id,
+        title: g.title,
+        console_system: g.console_system ?? "",
+        cover_art_url: g.cover_art_url,
+        ra_game_id: null,
+        favorite: g.is_favorite,
+        last_played_at: g.last_played_at,
+        play_seconds: null,
+      }),
+    );
+  }, [shelfQuery]);
+
   const [unlockCounts, setUnlockCounts] = useState<Map<string, number>>(
     () => new Map(),
   );
-  const [viewerUnlockedIds, setViewerUnlockedIds] = useState<Set<string>>(
-    () => new Set(),
-  );
-  const [shelfGames, setShelfGames] = useState<UserGameShelfItem[]>([]);
-  const [trophies, setTrophies] = useState<UserTrophy[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      // Free-tier: no peer profile / medal reads without a signed-in viewer.
-      if (!viewerUserId || !peerUserId) {
-        setError("Sign in to view profiles.");
-        setLoading(false);
-        return;
-      }
-      const clients = getAppwrite();
-      if (!clients) {
-        // Appwrite hard-cut — desktop peer cards move to Convex in a follow-up.
-        // Do not attempt medal/profile reads without a live client.
-        setError(null);
-        setProfile(null);
-        setCatalog([]);
-        setUnlockedIds(new Set());
-        setLoading(false);
-        return;
-      }
-      setLoading(true);
-      setError(null);
-      try {
-        // Card select includes pinned_medals / bio / signature (friends rail omits them).
-        const list = await listProfilesByIds(
-          clients,
-          [peerUserId, viewerUserId],
-          { select: "card" },
-        );
-        const found =
-          list.find(
-            (p) => p.id === peerUserId || p.user_id === peerUserId,
-          ) ??
-          list[0] ??
-          null;
-        const viewerFound =
-          list.find(
-            (p) => p.id === viewerUserId || p.user_id === viewerUserId,
-          ) ?? null;
-        if (!cancelled) {
-          setProfile(found);
-          setViewerProfile(viewerFound);
-          if (!found) setError("Profile not found.");
-        }
-        if (!found) return;
+  const loading =
+    canQuery &&
+    (peerRaw === undefined ||
+      peerMedalsQuery === undefined ||
+      peerTrophiesQuery === undefined ||
+      catalogQuery === undefined ||
+      shelfQuery === undefined);
 
-        // Viewer medals: prefer shared progress store (already loaded at boot).
-        // Never use the signed-in progress store for the peer's unlock set.
-        const progress = getProgressSnapshot();
-        const viewerFromStore =
-          progress?.userId === viewerUserId
-            ? progress.unlockedIds
-            : null;
-        const [cat, ownedRaw, viewerOwned, shelf, trophyRaw] =
-          await Promise.all([
-            listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
-            listUserMedals(clients, peerUserId).catch(() => []),
-            viewerFromStore
-              ? Promise.resolve(null)
-              : listUserMedals(clients, viewerUserId).catch(() => []),
-            listUserGameShelf(clients, peerUserId, 24).catch(
-              () => [] as UserGameShelfItem[],
-            ),
-            listUserTrophies(clients, peerUserId).catch(
-              () => [] as UserTrophy[],
-            ),
-          ]);
-        if (cancelled) return;
-        const owned = ownedRaw.filter((m) => m.user_id === peerUserId);
-        const peerTrophies = trophyRaw.filter((t) => t.user_id === peerUserId);
-        // user_medals + user_trophies both count as peer unlocks. Legacy RA
-        // rows may exist in only one collection; never seed from viewer store.
-        const unlocked = unlockIdsFromMedalsAndTrophies(
-          owned.map((m) => m.medal_id),
-          peerTrophies,
-        );
-        // System + viewed-user game/RA only — never Jacob's global ra-* rows.
-        setCatalog(
-          buildViewedUserMedalCatalog(
-            cat.length ? cat : [...SYSTEM_MEDALS_SEED],
-            unlocked,
-            peerTrophies,
-          ),
-        );
-        setUnlockedIds(unlocked);
-        setViewerUnlockedIds(
-          viewerFromStore ??
-            new Set(
-              (viewerOwned ?? [])
-                .filter((m) => m.user_id === viewerUserId)
-                .map((m) => m.medal_id),
-            ),
-        );
-        setShelfGames(shelf);
-        setTrophies(peerTrophies);
-      } catch (err) {
-        if (!cancelled) {
-          setError(formatSocialError(err));
-          setProfile(null);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+  useEffect(() => {
+    if (!viewerUserId || !peerUserId) {
+      setError("Sign in to view profiles.");
+      return;
     }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [peerUserId, viewerUserId]);
+    if (!isAuthenticated) {
+      setError("Sign in to view profiles.");
+      return;
+    }
+    if (peerRaw === null) {
+      setError("Profile not found.");
+      return;
+    }
+    setError(null);
+  }, [viewerUserId, peerUserId, isAuthenticated, peerRaw]);
 
   useEffect(() => {
     let cancelled = false;
@@ -320,7 +350,13 @@ export default function FriendProfileScreen({
   const handle = profile?.username
     ? `@${profile.username}`
     : `@${tag.split("#")[0] || "player"}`;
-  const avatarSrc = friendAvatarSrc(profile?.avatar_url);
+  // Never flash avatar-01 while Convex peer card is still loading — that looked
+  // like the wrong pick vs Friends list. Silhouette until avatar_url arrives.
+  const avatarSrc = profile?.avatar_url
+    ? friendAvatarSrc(profile.avatar_url)
+    : loading
+      ? AVATAR_SILHOUETTE_SRC
+      : friendAvatarSrc(null);
   const presence = profile
     ? resolvePresence(profile)
     : {
