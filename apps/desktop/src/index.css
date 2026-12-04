@@ -949,6 +949,37 @@ html.pad-active * {
   cursor: pointer;
 }
 
+/* Settings Audio — UI volume as one pad/hover target (like Guide volume). */
+.settings-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: var(--console-radius-md);
+  background: rgba(255, 255, 255, 0.03);
+  outline: none;
+}
+
+.settings-volume-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.settings-volume.is-focused,
+.settings-volume:focus-visible,
+.settings-modal .settings-volume.is-focused,
+.settings-modal .settings-volume:focus-visible {
+  border-color: rgba(184, 77, 255, 0.55);
+  background: rgba(184, 77, 255, 0.1);
+  box-shadow: 0 0 0 2px rgba(184, 77, 255, 0.22);
+  transform: none;
+}
+
 .guide-volume-mute {
   display: inline-flex;
   align-items: center;

@@ -63,6 +63,7 @@ import {
   librarySearchPadNav,
   readLibrarySearchPadContext,
 } from "./lib/librarySearchPadNav";
+import { nudgeRangeInput } from "./lib/nudgeRangeInput";
 import { useUpdatePromptBlocksPad } from "./lib/updatePromptPad";
 import {
   medalIdsForPlayStats,
@@ -2240,28 +2241,20 @@ export default function ConsoleShell({
           from.id !== "settings-close";
 
         // Range sliders: Left/Right nudge value; Up/Down stay in pane order.
+        // Prototype setter so React controlled volume/zoom actually update.
         if (
           inContentPane &&
           (direction === "left" || direction === "right") &&
           (from.id === "settings-ui-volume" || from.id === "settings-zoom")
         ) {
-          const el = from.element;
-          if (el instanceof HTMLInputElement && el.type === "range" && !el.disabled) {
-            const step = Number(el.step) || 1;
-            const min = Number(el.min) || 0;
-            const max = Number(el.max) || 100;
-            const cur = Number(el.value) || 0;
-            const next =
-              direction === "right"
-                ? Math.min(max, cur + step)
-                : Math.max(min, cur - step);
-            if (next !== cur) {
-              el.value = String(next);
-              el.dispatchEvent(new Event("input", { bubbles: true }));
-              el.dispatchEvent(new Event("change", { bubbles: true }));
-            }
-            return false;
+          const result = nudgeRangeInput(from.element, direction);
+          if (result.ok) return false;
+          // At floor, Left leaves to the sidebar (same as other pane rows).
+          if (result.reason === "at-min" && direction === "left") {
+            return activeCatId() || false;
           }
+          // at-max / at-min(Right) / disabled / missing — stay put.
+          return false;
         }
 
         // Left from open pane → sidebar only (never spatial into Emulator/etc.).
