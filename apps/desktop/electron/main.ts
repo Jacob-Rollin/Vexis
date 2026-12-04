@@ -148,6 +148,22 @@ function prewarmGuideOverlay(): void {
   gameOverlay?.prewarm({ gameWindowBounds: bounds });
 }
 
+/**
+ * Brand userData as `%APPDATA%\<productName>` (Windows) / equivalent appData path.
+ * Scoped package.json `name` (`@retro-gaming/desktop`) otherwise lands chips,
+ * Chromium session, library JSON, and cores under `%APPDATA%\@retro-gaming`.
+ * Must run before any `app.getPath("userData")` and before ready.
+ * Does not migrate the old folder — wipe `@retro-gaming` for a clean Convex start.
+ * productName already set in electron-builder.yml; setName + setPath force Windows.
+ */
+app.setName("Vexis"); // pragma: allowlist secret
+{
+  const brandUserData = path.join(app.getPath("appData"), app.getName());
+  if (path.resolve(app.getPath("userData")) !== path.resolve(brandUserData)) {
+    app.setPath("userData", brandUserData);
+  }
+}
+
 // Custom cover protocol must be registered before ready.
 registerCoverArtScheme();
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ensureProgressLoaded,
   getSession,
@@ -19,7 +19,9 @@ import ConvexSessionBootstrap from "./ConvexSessionBootstrap";
 import { getAppwrite } from "./lib/appwrite";
 import { VEXIS_BRAND_BASE } from "./lib/assets";
 import { getSavedAvatarId, syncLocalPoolFromAvatarUrl } from "./lib/avatars";
+import ConvexSignOutCapture from "./lib/ConvexSignOutCapture";
 import {
+  pruneLegacyAppwriteProfiles,
   saveLocalProfile,
   touchLocalProfile,
   type LocalProfile,
@@ -30,6 +32,7 @@ type LoadState = "loading" | "ready";
 type AuthView = {
   mode: "sign-in" | "sign-up";
   email?: string;
+  username?: string;
 };
 
 function rememberFromSession(session: AuthSession): void {
@@ -49,6 +52,7 @@ function rememberFromSession(session: AuthSession): void {
     email: session.user.email || "",
     avatarUrl: session.profile?.avatar_url || null,
     avatarPoolId: poolId,
+    backend: "convex",
   });
 }
 
@@ -67,6 +71,7 @@ export default function App() {
   const [bootDone, setBootDone] = useState(false);
   /** null until settings resolve so Sound A respects mute from first play. */
   const [muteBoot, setMuteBoot] = useState<boolean | null>(null);
+  const convexSignOutRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     // Unlock shared Web Audio graph early (boot + UI SFX + ambient).
@@ -103,6 +108,8 @@ export default function App() {
     });
     // Convex session restore runs in ConvexSessionBootstrap (Auth cookie / local).
     if (isConvexConfigured()) {
+      // Discard Appwrite-era Who's Playing chips so they are not selectable.
+      pruneLegacyAppwriteProfiles();
       if (!cancelled) setLoad("ready");
       return () => {
         cancelled = true;
@@ -187,18 +194,47 @@ export default function App() {
       return;
     }
     setPickerFocusId(`picker-profile-${profile.userId}`);
-    setAuthView({ mode: "sign-in", email: profile.email });
+    setAuthView({
+      mode: "sign-in",
+      email: profile.email,
+      username: profile.username || "",
+    });
   }
 
   function onSignInExisting(profile: LocalProfile) {
     setPickerFocusId(`picker-profile-${profile.userId}`);
-    setAuthView({ mode: "sign-in", email: profile.email });
+    setAuthView({
+      mode: "sign-in",
+      email: profile.email,
+      username: profile.username || "",
+    });
   }
 
   function openAddNewAccount() {
     setPickerFocusId("picker-add");
     setAuthView({ mode: "sign-up" });
   }
+
+  const onConvexSessionReady = useCallback((s: AuthSession | null) => {
+    setSession(s);
+    if (s) rememberFromSession(s);
+  }, []);
+
+  /** Options → Delete profile: clear warm Convex cookie so the chip cannot return. */
+  const onProfileRemoved = useCallback(
+    (profile: LocalProfile) => {
+      if (session?.user.$id !== profile.userId) return;
+      void convexSignOutRef.current?.().catch(() => {
+        // Best-effort — local chip already removed.
+      });
+      setSession(null);
+      void window.retroConsole?.session?.setVexisUser?.(null); // pragma: allowlist secret
+      setConsoleActive(false);
+      setAuthView(null);
+      setPickerFocusId(null);
+    },
+    [session?.user.$id],
+  );
 
   // Cold open: Obsidian hold until mute pref known, then full CRT settle.
   if (!bootDone) {
@@ -219,12 +255,10 @@ export default function App() {
   return (
     <main className="console-shell flex h-full flex-col">
       {convexOn ? (
-        <ConvexSessionBootstrap
-          onReady={(s) => {
-            setSession(s);
-            if (s) rememberFromSession(s);
-          }}
-        />
+        <>
+          <ConvexSessionBootstrap onReady={onConvexSessionReady} />
+          <ConvexSignOutCapture signOutRef={convexSignOutRef} />
+        </>
       ) : null}
       {load === "loading" ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 bg-[#09090b]">
@@ -248,8 +282,9 @@ export default function App() {
       ) : authView ? (
         convexOn ? (
           <ConvexAuthScreen
-            key={authView.mode}
+            key={`${authView.mode}-${authView.username || ""}`}
             initialMode={authView.mode}
+            initialUsername={authView.username || ""}
             onAuthed={enterConsole}
             onBack={() => setAuthView(null)}
           />
@@ -268,6 +303,7 @@ export default function App() {
           onSelectProfile={onSelectProfile}
           onAddNew={openAddNewAccount}
           onSignInExisting={onSignInExisting}
+          onProfileRemoved={onProfileRemoved}
           initialFocusId={pickerFocusId}
         />
       )}
