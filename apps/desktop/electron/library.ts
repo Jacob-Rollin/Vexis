@@ -43,6 +43,7 @@ import {
 import {
   coalesceSiblingConsoleFolders,
   expandLibraryScanRoots,
+  preferParentOverRedundantChildren,
   walkRomFiles,
 } from "./library-scan-roots";
 import {
@@ -269,8 +270,7 @@ function readLibraryBackup(): LocalGame[] | null {
 /**
  * Heal Settings.libraryFolders from existing game parent dirs when configured
  * folders are missing/empty so Refresh rescans like a fresh Add Games pick.
- * Coalesces per-console sibling shelves (NES/SNES/N64) into their shared parent
- * so nested console folders stay discoverable on Refresh.
+ * Does not promote console shelves to a shared ROM root (RGU-352).
  */
 export function healLibraryFoldersFromGames(
   games: LocalGame[] = lastGoodLibrary,
@@ -720,18 +720,53 @@ export type MultiScanResult = {
   foldersScanned: number;
 };
 
+export type ScanRomFoldersOptions = {
+  /**
+   * When true (default), Refresh may climb 2+ watched console shelves to their
+   * shared parent. Add Games passes false so an explicit `Roms/N64` pick stays
+   * scoped to that tree (nested titles still found via walkRomFiles).
+   */
+  expandSiblings?: boolean;
+};
+
 /**
  * Walk many library folders (parent + nested console shelves), then merge once
  * so Archive→ROM rematch works even when the zip lived in folder A and the
- * extract landed in folder B. Expands per-console siblings to their parent.
+ * extract landed in folder B. Optionally expands multi-shelf watches to parent.
  */
-export function scanRomFolders(folders: string[]): MultiScanResult {
+export function scanRomFolders(
+  folders: string[],
+  options?: ScanRomFoldersOptions,
+): MultiScanResult {
   const existing = loadLibrary();
   const now = new Date().toISOString();
   const scanned: ScannedRom[] = [];
   const seenPath = new Set<string>();
   let foldersScanned = 0;
-  const roots = expandLibraryScanRoots(folders);
+  const roots =
+    options?.expandSiblings === false
+      ? preferParentOverRedundantChildren(
+          [
+            ...new Set(
+              folders
+                .map((f) => {
+                  try {
+                    return path.resolve(f);
+                  } catch {
+                    return "";
+                  }
+                })
+                .filter(Boolean),
+            ),
+          ].filter((f) => {
+            try {
+              return fs.existsSync(f);
+            } catch {
+              return false;
+            }
+          }),
+        )
+      : expandLibraryScanRoots(folders);
 
   for (const folder of roots) {
     const abs = path.resolve(folder);
@@ -782,7 +817,10 @@ export function scanRomFolders(folders: string[]): MultiScanResult {
   };
 }
 
-/** Scan a folder (recursive, including nested console shelves) and merge. */
+/**
+ * Add Games / explicit folder pick: scan only the selected tree (nested OK).
+ * Does not climb a console shelf to its ROM-root parent (Roms/N64 stays N64).
+ */
 export function scanRomFolder(folder: string): ScanResult {
   const abs = path.resolve(folder);
   // Re-pick should undo prior Remove exclusions for files under this folder.
@@ -792,11 +830,14 @@ export function scanRomFolder(folder: string): ScanResult {
   } catch {
     /* ignore */
   }
-  const result = scanRomFolders([abs]);
+  const result = scanRomFolders([abs], { expandSiblings: false });
 
   const settings = loadSettings();
-  // Prefer the picked folder; coalesce away redundant console-child watches.
-  const nextFolders = coalesceSiblingConsoleFolders([
+  // Persist the exact pick. Do NOT coalesceSiblingConsoleFolders here — that
+  // promoted N64→Roms whenever SNES (or another shelf) was already watched,
+  // so the next Refresh/watch imported the entire ROM tree (RGU-352).
+  // preferParent only drops a child when its parent is already watched.
+  const nextFolders = preferParentOverRedundantChildren([
     ...settings.libraryFolders,
     abs,
   ]);
@@ -809,7 +850,15 @@ export function scanRomFolder(folder: string): ScanResult {
       }
     })
     .join("|");
-  const nextKey = nextFolders.join("|");
+  const nextKey = nextFolders
+    .map((f) => {
+      try {
+        return path.resolve(f);
+      } catch {
+        return f;
+      }
+    })
+    .join("|");
   if (prevKey !== nextKey) {
     saveSettings({ libraryFolders: nextFolders });
   }
