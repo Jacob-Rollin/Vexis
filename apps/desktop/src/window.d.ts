@@ -222,6 +222,11 @@ type ShellApi = {
   ) => () => void;
   /** Soft Guide reclaim — re-wake Chromium Gamepad without a mouse click. */
   onFocusRestored?: (cb: () => void) => () => void;
+  /**
+   * Soft OS/webContents focus after boot → Who's Playing so Gamepad works
+   * without clicking the window first.
+   */
+  claimFocus?: () => Promise<boolean>;
 };
 
 type GuideApi = {

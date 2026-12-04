@@ -49,6 +49,9 @@ export function sameConsoleFocusTargets(
  * Cover fills / React commits / attr noise were still able to schedule
  * sync layout work that locked the main thread (~1 min in-app black screen
  * after #238/#240/#242). Portal/compare watchers stay; focusTick MO is off.
+ *
+ * Pad-on-launch recovery must NOT flip this back on. Use post-paint harvest
+ * + Electron soft claimFocus / useGamepad wakePad instead (click-to-focus class).
  */
 export const FOCUS_HARVEST_MO_ENABLED = false;
 

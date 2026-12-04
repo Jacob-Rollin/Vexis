@@ -1136,6 +1136,8 @@ export default function ConsoleShell({
   }, [runJoinSession]);
 
   // Soft Guide reclaim → wake Chromium Gamepad without a mouse click.
+  // App.tsx also bridges this for Who's Playing (shell unmounted); duplicate
+  // dispatch is fine — useGamepad wakePad is trailing-throttled.
   useEffect(() => {
     const off = window.retroConsole?.shell?.onFocusRestored?.(() => {
       window.dispatchEvent(new Event("vexis:shell-focus-restored"));
@@ -1144,6 +1146,12 @@ export default function ConsoleShell({
       off?.();
     };
   }, []);
+
+  // Entering shell from Who's Playing: one soft re-harvest after paint so
+  // Home tiles are pad-reachable without MO or a mouse click into the window.
+  useEffect(() => {
+    softFocusBump();
+  }, [softFocusBump]);
 
   const closeFriendsPanel = useCallback(() => {
     setFriendsPanelOpen(false);

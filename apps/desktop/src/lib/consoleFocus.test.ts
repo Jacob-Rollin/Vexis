@@ -77,6 +77,12 @@ describe("FOCUS_HARVEST_MO_ENABLED", () => {
   it("stays disabled — shell must not MO→focusTick (0.2.58 nuclear)", () => {
     assert.equal(FOCUS_HARVEST_MO_ENABLED, false);
   });
+
+  it("stays disabled after pad-on-launch fix — no MO thrash regression", () => {
+    // Launch/Who's Playing pad recovery must use claimFocus + wakePad +
+    // post-paint harvest, never re-enable the shell MutationObserver.
+    assert.equal(FOCUS_HARVEST_MO_ENABLED, false);
+  });
 });
 
 describe("isConsoleFocusCandidate (rect-only, no getComputedStyle)", () => {

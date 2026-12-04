@@ -319,6 +319,12 @@ contextBridge.exposeInMainWorld("retroConsole", {
       return () =>
         ipcRenderer.removeListener("shell:focus-restored", listener);
     },
+    /**
+     * Cold boot / Who's Playing — ask main to soft-focus the window so pad
+     * works without a mouse click (fullscreen settle can leave Chromium cold).
+     */
+    claimFocus: () =>
+      ipcRenderer.invoke("shell:claim-focus") as Promise<boolean>,
   },
   /** Steam-style always-on-top Guide overlay over borderless RetroArch. */
   overlay: {

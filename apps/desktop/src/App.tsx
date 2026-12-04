@@ -156,6 +156,22 @@ export default function App() {
     setBootDone(true);
   }, []);
 
+  // Bridge main→renderer focus reclaim for Who's Playing / auth (ConsoleShell
+  // is not mounted yet). Soft claim after boot so pad works without a click.
+  useEffect(() => {
+    const off = window.retroConsole?.shell?.onFocusRestored?.(() => {
+      window.dispatchEvent(new Event("vexis:shell-focus-restored")); // pragma: allowlist secret
+    });
+    return () => {
+      off?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!bootDone) return;
+    void window.retroConsole?.shell?.claimFocus?.();
+  }, [bootDone]);
+
   function enterConsole(next: AuthSession) {
     rememberFromSession(next);
     setSession(next);
