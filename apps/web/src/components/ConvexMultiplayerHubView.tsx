@@ -14,7 +14,11 @@ import SiteChrome from "./SiteChrome";
  */
 export default function ConvexMultiplayerHubView() {
   const { isAuthenticated, isLoading } = useConvexAuth();
-  const sessions = useQuery(api.sessions.listActive, { limit: 40 });
+  // Free-tier: skip public lobby sub for guests (invites already gated).
+  const sessions = useQuery(
+    api.sessions.listActive,
+    isAuthenticated ? { limit: 40 } : "skip",
+  );
   const invites = useQuery(
     api.sessions.listMyInvites,
     isAuthenticated ? {} : "skip",

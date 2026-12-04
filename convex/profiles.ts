@@ -262,8 +262,29 @@ export const updateMine = mutation({
       patch.last_active_date = args.lastActiveDate;
     }
 
-    if (Object.keys(patch).length > 0) {
-      await ctx.db.patch(doc._id, patch);
+    // Skip no-op patches — avoids billing a mutation write + invalidating
+    // every getMyProfile / friends join that reads this doc.
+    const next: Partial<Doc<"profiles">> = {};
+    for (const [key, value] of Object.entries(patch) as Array<
+      [keyof Doc<"profiles">, Doc<"profiles">[keyof Doc<"profiles">]]
+    >) {
+      const cur = doc[key];
+      if (Array.isArray(cur) && Array.isArray(value)) {
+        if (
+          cur.length === value.length &&
+          cur.every((v, i) => v === (value as unknown[])[i])
+        ) {
+          continue;
+        }
+        next[key] = value as never;
+        continue;
+      }
+      if (cur === value) continue;
+      next[key] = value as never;
+    }
+
+    if (Object.keys(next).length > 0) {
+      await ctx.db.patch(doc._id, next);
     }
     const fresh = await ctx.db.get(doc._id);
     if (!fresh) throw new Error("Profile missing");

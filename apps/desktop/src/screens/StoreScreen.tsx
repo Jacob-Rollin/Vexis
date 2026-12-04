@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_GAME_METADATA_WORKER_ORIGIN } from "@retro-gaming/shared";
+import {
+  DEFAULT_GAME_METADATA_WORKER_ORIGIN,
+  readDurableJson,
+  writeDurableJson,
+} from "@retro-gaming/shared";
 import StoreCoverArt from "../components/StoreCoverArt";
 import {
   storeSummary,
@@ -159,7 +163,27 @@ function progressWidth(p: InstallProgress | null): number {
   return 12;
 }
 
-async function loadCatalog(): Promise<StoreCatalog> {
+const STORE_CATALOG_NS = "storeCatalog";
+
+function normalizeCatalog(data: StoreCatalog): StoreCatalog {
+  return {
+    ...data,
+    games: data.games.map((g) => ({
+      ...g,
+      downloadKind: (g.downloadKind || "direct_rom") as StoreDownloadKind,
+    })),
+  };
+}
+
+function readCachedCatalog(): StoreCatalog | null {
+  const cached = readDurableJson<StoreCatalog>(STORE_CATALOG_NS);
+  if (cached && Array.isArray(cached.games) && cached.games.length) {
+    return normalizeCatalog(cached);
+  }
+  return null;
+}
+
+async function fetchCatalogNetwork(): Promise<StoreCatalog> {
   const origins = [
     DEFAULT_GAME_METADATA_WORKER_ORIGIN,
     "", // bundled desktop public/
@@ -173,13 +197,7 @@ async function loadCatalog(): Promise<StoreCatalog> {
       if (!res.ok) continue;
       const data = (await res.json()) as StoreCatalog;
       if (data && Array.isArray(data.games)) {
-        return {
-          ...data,
-          games: data.games.map((g) => ({
-            ...g,
-            downloadKind: (g.downloadKind || "direct_rom") as StoreDownloadKind,
-          })),
-        };
+        return normalizeCatalog(data);
       }
     } catch {
       /* try next */
@@ -230,21 +248,32 @@ export default function StoreScreen({
 
   useEffect(() => {
     let cancelled = false;
+    const focusFirst = (data: StoreCatalog) => {
+      const first =
+        data.games.find((g) => g.featured && canOneClick(g)) ??
+        data.games.find((g) => canOneClick(g)) ??
+        data.games[0] ??
+        null;
+      if (first) setFocusedId((prev) => prev ?? first.id);
+    };
+    // Durable first paint — Store entries are static legal catalog blobs.
+    const cached = readCachedCatalog();
+    if (cached) {
+      setCatalog(cached);
+      setError(null);
+      focusFirst(cached);
+    }
     void (async () => {
       try {
-        const data = await loadCatalog();
+        const data = await fetchCatalogNetwork();
+        writeDurableJson(STORE_CATALOG_NS, data);
         if (!cancelled) {
           setCatalog(data);
           setError(null);
-          const first =
-            data.games.find((g) => g.featured && canOneClick(g)) ??
-            data.games.find((g) => canOneClick(g)) ??
-            data.games[0] ??
-            null;
-          if (first) setFocusedId(first.id);
+          focusFirst(data);
         }
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && !cached) {
           setError(
             err instanceof Error ? err.message : "Store catalog unavailable.",
           );
