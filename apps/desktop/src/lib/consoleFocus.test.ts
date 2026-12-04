@@ -8,6 +8,7 @@ import {
   measureConsoleFocusHarvest,
   mutationsAffectConsoleFocus,
   queryConsoleFocusNodes,
+  resolveHomeGameLeaveOffFocusId,
 } from "./consoleFocus.ts";
 
 type FakeRecord = {
@@ -212,5 +213,45 @@ describe("mutationsAffectConsoleFocus", () => {
   it("ignores empty childList noise", () => {
     const records = [record({ type: "childList" })];
     assert.equal(mutationsAffectConsoleFocus(records), false);
+  });
+});
+
+describe("resolveHomeGameLeaveOffFocusId", () => {
+  it("keeps the focused Jump Back In / Library tile", () => {
+    assert.equal(
+      resolveHomeGameLeaveOffFocusId("g1", "home-recent-g1"),
+      "home-recent-g1",
+    );
+    assert.equal(
+      resolveHomeGameLeaveOffFocusId("g1", "home-feat-g1"),
+      "home-feat-g1",
+    );
+  });
+
+  it("maps hero Resume / Details to the game tile — not home-resume", () => {
+    const has = (id: string) => id === "home-recent-g2" || id === "home-feat-g2";
+    assert.equal(
+      resolveHomeGameLeaveOffFocusId("g2", "home-resume", has),
+      "home-recent-g2",
+    );
+    assert.equal(
+      resolveHomeGameLeaveOffFocusId("g2", "home-open-detail", has),
+      "home-recent-g2",
+    );
+    assert.notEqual(
+      resolveHomeGameLeaveOffFocusId("g2", "home-resume", has),
+      "home-resume",
+    );
+  });
+
+  it("falls back to featured when recent tile is absent", () => {
+    assert.equal(
+      resolveHomeGameLeaveOffFocusId(
+        "g3",
+        "home-open-detail",
+        (id) => id === "home-feat-g3",
+      ),
+      "home-feat-g3",
+    );
   });
 });

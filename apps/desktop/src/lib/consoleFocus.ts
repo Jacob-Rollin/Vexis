@@ -154,6 +154,26 @@ export function attributeMutationAffectsConsoleFocus(
 }
 
 /**
+ * Home Game Details B leave-off — land on the opened Jump Back In / Library
+ * tile (`home-recent-*` / `home-feat-*`), never hero Resume (`home-resume`).
+ *
+ * Call while Home tiles are still mounted (before Details replaces the page).
+ * `focusedId` is the pad ring id at A/click; `hasFocusId` probes the live DOM.
+ */
+export function resolveHomeGameLeaveOffFocusId(
+  gameId: string,
+  focusedId: string | null | undefined,
+  hasFocusId: (id: string) => boolean = () => false,
+): string {
+  const recent = `home-recent-${gameId}`;
+  const feat = `home-feat-${gameId}`;
+  if (focusedId === recent || focusedId === feat) return focusedId;
+  if (hasFocusId(recent)) return recent;
+  if (hasFocusId(feat)) return feat;
+  return recent;
+}
+
+/**
  * Whether a MutationObserver batch should re-run shell focus harvest.
  *
  * Cover scrape fills mount/unmount `<img>` inside already-harvested cards.

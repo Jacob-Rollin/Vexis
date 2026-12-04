@@ -49,6 +49,7 @@ import {
   FOCUS_HARVEST_MO_ENABLED,
   isConsoleFocusCandidate,
   mutationsAffectConsoleFocus,
+  resolveHomeGameLeaveOffFocusId,
   sameConsoleFocusTargets,
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
@@ -223,6 +224,10 @@ export default function ConsoleShell({
   const [libraryLeaveOffFocusId, setLibraryLeaveOffFocusId] = useState<
     string | null
   >(null);
+  /** After Home → Details B — restore pad focus to that game tile (not Resume). */
+  const [homeLeaveOffFocusId, setHomeLeaveOffFocusId] = useState<string | null>(
+    null,
+  );
   /** Store catalog entry open in unified Game Details (pre- or post-install). */
   const [selectedStoreEntry, setSelectedStoreEntry] =
     useState<StoreCatalogEntry | null>(null);
@@ -1616,6 +1621,7 @@ export default function ConsoleShell({
     setSelected(null);
     setSelectedStoreEntry(null);
     setLibraryLeaveOffFocusId(null);
+    setHomeLeaveOffFocusId(null);
     setStoreLeaveOffFocusId(null);
     setSystemOpen(false);
     setMenuOpen(false);
@@ -1635,11 +1641,22 @@ export default function ConsoleShell({
   selectedRef.current = selected;
   const selectedStoreEntryRef = useRef(selectedStoreEntry);
   selectedStoreEntryRef.current = selectedStoreEntry;
+  const navRef = useRef(nav);
+  navRef.current = nav;
 
-  /** Close Library Game Details and land pad focus on the opened tile. */
+  /** Close Game Details and land pad focus on the opened Home/Library tile. */
   const closeSelectedGame = useCallback(() => {
     const cur = selectedRef.current;
-    if (cur) setLibraryLeaveOffFocusId(`library-card-${cur.id}`);
+    if (cur) {
+      if (navRef.current === "home") {
+        // Prefer leave-off stamped at open (Home unmounts under Details).
+        setHomeLeaveOffFocusId(
+          (prev) => prev ?? `home-recent-${cur.id}`,
+        );
+      } else {
+        setLibraryLeaveOffFocusId(`library-card-${cur.id}`);
+      }
+    }
     setSelected(null);
   }, []);
 
@@ -1878,6 +1895,15 @@ export default function ConsoleShell({
     !guideMenuOpen &&
     !menuOpen;
 
+  const homeActive =
+    nav === "home" &&
+    !selected &&
+    !selectedStoreEntry &&
+    !systemOpen &&
+    !settingsOpen &&
+    !guideMenuOpen &&
+    !menuOpen;
+
   const libraryActive =
     nav === "library" &&
     !selected &&
@@ -2074,11 +2100,13 @@ export default function ConsoleShell({
                   ? "detail-play"
                   : selectedStoreEntry
                     ? "store-detail-primary"
-                    : libraryLeaveOffFocusId && libraryActive
-                      ? libraryLeaveOffFocusId
-                      : storeLeaveOffFocusId && storeActive
-                        ? storeLeaveOffFocusId
-                        : null,
+                    : homeLeaveOffFocusId && homeActive
+                      ? homeLeaveOffFocusId
+                      : libraryLeaveOffFocusId && libraryActive
+                        ? libraryLeaveOffFocusId
+                        : storeLeaveOffFocusId && storeActive
+                          ? storeLeaveOffFocusId
+                          : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // Home/Library → Details: block residual A from clicking Play.
@@ -2951,7 +2979,23 @@ export default function ConsoleShell({
   function openGame(game: LocalGame) {
     setSelectedStoreEntry(null);
     setStoreLeaveOffFocusId(null);
-    setLibraryLeaveOffFocusId(`library-card-${game.id}`);
+    if (nav === "home") {
+      const focusedId =
+        document
+          .querySelector<HTMLElement>(".is-focused[data-console-focus]")
+          ?.getAttribute("data-console-focus") ?? null;
+      setHomeLeaveOffFocusId(
+        resolveHomeGameLeaveOffFocusId(game.id, focusedId, (id) =>
+          Boolean(
+            document.querySelector(`[data-console-focus="${id}"]`),
+          ),
+        ),
+      );
+      setLibraryLeaveOffFocusId(null);
+    } else {
+      setHomeLeaveOffFocusId(null);
+      setLibraryLeaveOffFocusId(`library-card-${game.id}`);
+    }
     setSelected(game);
     setLaunchStatus(null);
   }
@@ -2959,6 +3003,7 @@ export default function ConsoleShell({
   function openStoreDetails(entry: StoreCatalogEntry) {
     setSelected(null);
     setLibraryLeaveOffFocusId(null);
+    setHomeLeaveOffFocusId(null);
     setStoreLeaveOffFocusId(`store-card-${entry.id}`);
     setSelectedStoreEntry(entry);
     setLaunchStatus(null);
