@@ -757,19 +757,24 @@ export default function OnScreenKeyboard({
           </div>
         </header>
 
-        <div className="osk-preview" aria-live="polite">
-          {draft.length === 0 && caret === 0 ? (
-            <>
-              <span className="osk-caret" aria-hidden="true" />
-              <span className="osk-preview-empty">…</span>
-            </>
-          ) : (
-            <>
-              <span>{before}</span>
-              <span className="osk-caret" aria-hidden="true" />
-              <span>{after}</span>
-            </>
-          )}
+        <div className="osk-preview-bar">
+          <div className="osk-preview" aria-live="polite">
+            {draft.length === 0 && caret === 0 ? (
+              <>
+                <span className="osk-caret" aria-hidden="true" />
+                <span className="osk-preview-empty">…</span>
+              </>
+            ) : (
+              <>
+                <span>{before}</span>
+                <span className="osk-caret" aria-hidden="true" />
+                <span>{after}</span>
+              </>
+            )}
+          </div>
+          <span className="osk-cursor-badge" aria-hidden="true">
+            [{hints.shoulders}] Move Cursor
+          </span>
         </div>
 
         <div className="osk-rows">
@@ -840,10 +845,26 @@ export default function OnScreenKeyboard({
           ))}
         </div>
 
-        <p className="osk-foot">
-          {hints.confirm} type · hold {hints.faceWest} ⌫ · {hints.triggerRight}{" "}
-          abc/123/#+= · physical keyboard OK
-        </p>
+        <div className="osk-foot" role="note">
+          <span>
+            <kbd>[{hints.confirm}]</kbd> Type
+          </span>
+          <span>
+            <kbd>[{hints.faceNorth}]</kbd> Space
+          </span>
+          <span>
+            <kbd>[{hints.faceWest}]</kbd> Backspace
+          </span>
+          <span>
+            <kbd>[{hints.shoulders}]</kbd> Cursor
+          </span>
+          <span>
+            <kbd>[{hints.start}]</kbd> Done
+          </span>
+          <span>
+            <kbd>[{hints.back}]</kbd> Close
+          </span>
+        </div>
       </div>
     </div>,
     document.body,
