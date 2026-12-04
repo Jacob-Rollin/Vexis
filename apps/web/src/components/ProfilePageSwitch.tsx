@@ -1,8 +1,8 @@
 "use client";
 
-import ConvexProfileView from "./ConvexProfileView";
+import ProfileView from "./ProfileView";
 
-/** Own `/profile` — Convex only (Appwrite hard-cut). */
+/** Own `/profile` — Appwrite-era chrome on Convex data (hard-cut). */
 export default function ProfilePageSwitch() {
-  return <ConvexProfileView isOwnProfile />;
+  return <ProfileView isOwnProfile />;
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import ConvexProfileView from "./ConvexProfileView";
+import ProfileView from "./ProfileView";
 
 type Props = {
   /** Build-time param (often `_` shell for static export). */
@@ -10,8 +10,8 @@ type Props = {
 };
 
 /**
- * Public `/profile/{username}` — Convex only (Appwrite hard-cut).
- * Never falls back to Appwrite ProfileView or D1 profile-cards.
+ * `/profile/{username}` — same Appwrite-era ProfileView chrome as own card.
+ * Auth-gated: guests see sign-in; no Convex profile/medal reads while logged out.
  */
 export default function ProfileUsernameClient({ initialUsername }: Props) {
   const pathname = usePathname();
@@ -24,8 +24,9 @@ export default function ProfileUsernameClient({ initialUsername }: Props) {
   }, [pathname, initialUsername]);
 
   return (
-    <ConvexProfileView
+    <ProfileView
       username={username || undefined}
+      resolveFromPath
       isOwnProfile={false}
     />
   );

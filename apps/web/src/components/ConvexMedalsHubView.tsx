@@ -42,7 +42,11 @@ const TIERS: { id: MedalTier; label: string; blurb: string }[] = [
 export default function ConvexMedalsHubView() {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const seedCatalog = useMutation(api.medals.seedCatalog);
-  const catalogQuery = useQuery(api.medals.listCatalog, {});
+  // Free-tier: no catalog / unlock Convex reads for guests.
+  const catalogQuery = useQuery(
+    api.medals.listCatalog,
+    isAuthenticated ? {} : "skip",
+  );
   const mine = useQuery(
     api.medals.listMine,
     isAuthenticated ? {} : "skip",
@@ -112,52 +116,57 @@ export default function ConvexMedalsHubView() {
   return (
     <SiteChrome active="medals">
       <main className="hub-page">
-        <header className="hub-hero">
-          <p className="hub-eyebrow">Medals &amp; VX</p>
-          <h1>Unlock the board</h1>
-          <p className="hub-lede">
-            Convex-backed catalog and unlocks. Link RetroAchievements on your
-            profile to import prior hardcore achievements into VX.
-          </p>
-          {me ? (
-            <p className="hub-lede">
-              Your score: <strong>{me.vx_score} VX</strong> · Sync{" "}
-              {me.sync_level} · {unlockedIds.size} unlocked
-            </p>
-          ) : null}
-        </header>
-
         {isLoading ? (
           <div className="hub-empty">
             <p>Loading medals…</p>
           </div>
+        ) : !isAuthenticated ? (
+          <div className="hub-empty">
+            <p className="hub-empty-title">Sign in to browse Medals &amp; VX</p>
+            <p className="hub-lede">
+              Catalog, unlocks, and compare are for signed-in players.
+            </p>
+            <div className="hub-cta-row">
+              <Link
+                href={`/login?next=${encodeURIComponent("/medals")}`}
+                className="vx-cta"
+              >
+                Sign in
+              </Link>
+              <Link href="/signup" className="vx-ghost">
+                Create account
+              </Link>
+            </div>
+          </div>
         ) : (
           <>
+            <header className="hub-hero">
+              <p className="hub-eyebrow">Medals &amp; VX</p>
+              <h1>Unlock the board</h1>
+              <p className="hub-lede">
+                Convex-backed catalog and unlocks. Link RetroAchievements on
+                your profile to import prior hardcore achievements into VX.
+              </p>
+              {me ? (
+                <p className="hub-lede">
+                  Your score: <strong>{me.vx_score} VX</strong> · Sync{" "}
+                  {me.sync_level} · {unlockedIds.size} unlocked
+                </p>
+              ) : null}
+            </header>
+
             <div className="hub-cta-row" style={{ marginBottom: "1rem" }}>
-              {!isAuthenticated ? (
-                <>
-                  <Link href="/login" className="vx-cta">
-                    Sign in
-                  </Link>
-                  <Link href="/signup" className="vx-ghost">
-                    Create account
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <Link href="/profile" className="vx-cta">
-                    Profile / RA link
-                  </Link>
-                  <button
-                    type="button"
-                    className="vx-ghost"
-                    disabled={seedBusy}
-                    onClick={() => void onSeed()}
-                  >
-                    Refresh catalog seed
-                  </button>
-                </>
-              )}
+              <Link href="/profile" className="vx-cta">
+                Profile / RA link
+              </Link>
+              <button
+                type="button"
+                className="vx-ghost"
+                disabled={seedBusy}
+                onClick={() => void onSeed()}
+              >
+                Refresh catalog seed
+              </button>
             </div>
             {seedHint ? <p role="status">{seedHint}</p> : null}
 

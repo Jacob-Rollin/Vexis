@@ -188,7 +188,7 @@ export const bootstrapProfile = mutation({
   },
 });
 
-/** Owner edit for gamer card fields (Phase 2). */
+/** Owner edit for gamer card fields (Phase 2 + profile chrome restore). */
 export const updateMine = mutation({
   args: {
     displayName: v.optional(v.union(v.string(), v.null())),
@@ -197,6 +197,11 @@ export const updateMine = mutation({
     bannerTheme: v.optional(v.string()),
     favoriteSystem: v.optional(v.union(v.string(), v.null())),
     avatarFrame: v.optional(v.union(v.string(), v.null())),
+    pinnedMedals: v.optional(v.array(v.string())),
+    signatureGameTitle: v.optional(v.union(v.string(), v.null())),
+    signatureGameCover: v.optional(v.union(v.string(), v.null())),
+    playStreakDays: v.optional(v.number()),
+    lastActiveDate: v.optional(v.union(v.string(), v.null())),
   },
   returns: publicProfileValidator,
   handler: async (ctx, args) => {
@@ -229,6 +234,29 @@ export const updateMine = mutation({
     }
     if (args.avatarFrame !== undefined) {
       patch.avatar_frame = args.avatarFrame;
+    }
+    if (args.pinnedMedals !== undefined) {
+      patch.pinned_medals = args.pinnedMedals
+        .map((id) => id.trim())
+        .filter(Boolean)
+        .slice(0, 3);
+    }
+    if (args.signatureGameTitle !== undefined) {
+      const title = args.signatureGameTitle?.trim() || null;
+      patch.signature_game_title = title ? title.slice(0, 128) : null;
+    }
+    if (args.signatureGameCover !== undefined) {
+      const cover = args.signatureGameCover?.trim() || null;
+      patch.signature_game_cover = cover ? cover.slice(0, 512) : null;
+    }
+    if (args.playStreakDays !== undefined) {
+      patch.play_streak_days = Math.max(
+        0,
+        Math.min(3650, Math.floor(args.playStreakDays)),
+      );
+    }
+    if (args.lastActiveDate !== undefined) {
+      patch.last_active_date = args.lastActiveDate;
     }
 
     if (Object.keys(patch).length > 0) {

@@ -1,0 +1,106 @@
+/**
+ * Map Convex profile/social/shelf rows into the Appwrite-era ProfileView shapes
+ * so chrome/JSX stays unchanged.
+ */
+import {
+  mapConvexProfile,
+  type ConvexPublicProfile,
+  type FriendRow,
+  type Friendship,
+  type Profile,
+  type UserGameShelfItem,
+  type UserMedal,
+  type UserTrophy,
+} from "@retro-gaming/shared";
+
+export function profileFromConvex(raw: ConvexPublicProfile | null | undefined): Profile | null {
+  return raw ? mapConvexProfile(raw) : null;
+}
+
+export function mapConvexFriendRow(row: {
+  friendship: {
+    id: string;
+    requester_id: string;
+    addressee_id: string;
+    status: Friendship["status"];
+  };
+  peerUserId: string;
+  peer: ConvexPublicProfile | null;
+}): FriendRow {
+  return {
+    friendship: {
+      id: String(row.friendship.id),
+      requester_id: String(row.friendship.requester_id),
+      addressee_id: String(row.friendship.addressee_id),
+      status: row.friendship.status,
+    },
+    peerUserId: String(row.peerUserId),
+    peer: row.peer ? mapConvexProfile(row.peer) : null,
+  };
+}
+
+export function mapConvexShelfRow(row: {
+  id: string;
+  user_id: string;
+  game_id: string;
+  title: string;
+  console_system: string | null;
+  cover_art_url: string | null;
+  is_favorite: boolean;
+  last_played_at: string | null;
+  play_count: number;
+}): UserGameShelfItem {
+  return {
+    id: String(row.game_id || row.id),
+    title: row.title || "Untitled",
+    console_system: row.console_system || "ARCHIVE",
+    cover_art_url: row.cover_art_url,
+    ra_game_id: null,
+    favorite: Boolean(row.is_favorite),
+    last_played_at: row.last_played_at,
+    // Convex stores play_count (sessions); ProfileView shows hours via play_seconds.
+    play_seconds: Math.max(0, Math.floor(row.play_count || 0)) * 60,
+    banner_art_url: null,
+  };
+}
+
+export function mapConvexUserMedal(row: {
+  id: string;
+  user_id: string;
+  medal_id: string;
+  unlocked_at: string;
+  award_key?: string | null;
+}): UserMedal {
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    medal_id: row.medal_id,
+    unlocked_at: row.unlocked_at,
+  };
+}
+
+export function mapConvexTrophy(row: {
+  id: string;
+  user_id: string;
+  game_id: string | null;
+  ra_achievement_id: number;
+  title: string;
+  description: string | null;
+  badge_url: string | null;
+  points: number;
+  unlocked_at: string;
+  is_hardcore: boolean;
+}): UserTrophy {
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    game_id: row.game_id,
+    ra_achievement_id: row.ra_achievement_id,
+    title: row.title,
+    description: row.description,
+    badge_url: row.badge_url,
+    points: row.points,
+    unlocked_at: row.unlocked_at,
+    is_hardcore: row.is_hardcore,
+  };
+}

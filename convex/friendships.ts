@@ -160,6 +160,53 @@ export const listMine = query({
   },
 });
 
+/**
+ * Accepted friendships for a public profile card (Friends tab).
+ * Pending requests stay private to the signed-in owner via listMine.
+ */
+export const listForUser = query({
+  args: { userId: v.id("users") },
+  returns: v.array(friendRowValidator),
+  handler: async (ctx, args) => {
+    const target = args.userId;
+    const [asRequester, asAddressee] = await Promise.all([
+      ctx.db
+        .query("friendships")
+        .withIndex("by_requester", (q) => q.eq("requesterId", target))
+        .take(100),
+      ctx.db
+        .query("friendships")
+        .withIndex("by_addressee", (q) => q.eq("addresseeId", target))
+        .take(100),
+    ]);
+
+    const byId = new Map<string, Doc<"friendships">>();
+    for (const row of [...asRequester, ...asAddressee]) {
+      if (row.status === "accepted") byId.set(row._id, row);
+    }
+
+    const out = [];
+    for (const friendship of byId.values()) {
+      const peerUserId =
+        friendship.requesterId === target
+          ? friendship.addresseeId
+          : friendship.requesterId;
+      const peerDoc = await profileByUserId(ctx, peerUserId);
+      out.push({
+        friendship: {
+          id: friendship._id,
+          requester_id: friendship.requesterId,
+          addressee_id: friendship.addresseeId,
+          status: friendship.status,
+        },
+        peerUserId,
+        peer: peerDoc ? mapPublicProfile(peerDoc) : null,
+      });
+    }
+    return out;
+  },
+});
+
 export const sendRequest = mutation({
   args: { addresseeUsername: v.string() },
   returns: v.object({
