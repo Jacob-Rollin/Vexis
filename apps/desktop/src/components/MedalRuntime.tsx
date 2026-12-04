@@ -5,20 +5,24 @@ import {
   useState,
   type MutableRefObject,
 } from "react";
+import { useMutation } from "convex/react";
 import {
   MedalToast,
+  collectRaHardcoreUnlocks,
   getProgressSnapshot,
   isNightOwlLocalHour,
   isProgressServerHydrated,
+  markAwardedThisSession,
   medalById,
   persistLocalUnlockedMedal,
+  raAwardKeyForAchievement,
   seedProgressFromLocalCache,
   subscribeProgress,
-  syncRaHardcoreUnlocks,
   useMedalUnlock,
   type AuthSession,
   type MedalCatalogEntry,
 } from "@retro-gaming/shared";
+import { api } from "../../../../convex/_generated/api";
 import { getAppwrite } from "../lib/appwrite";
 import { listFavorites } from "../lib/favorites";
 import {
@@ -118,6 +122,7 @@ export default function MedalRuntime({
   activeRaTarget = null,
 }: Props) {
   const clients = getAppwrite();
+  const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
   const userId = session.user.$id;
   const bootFired = useRef(false);
   const padNavFired = useRef(false);
@@ -303,7 +308,7 @@ export default function MedalRuntime({
     }
   }, [ready, session.profile?.ra_username, unlock]);
 
-  // Periodic hardcore RA → medal sync (Worker progress + awardMedal Function).
+  // Periodic hardcore RA → Convex medals (Worker progress + importRaHardcoreBatch).
   // While playing: poll the active game often so Vexis toasts replace RA placards.
   const raGameKey = libraryGames
     .map((g) => g.raGameId)
@@ -316,7 +321,7 @@ export default function MedalRuntime({
   useEffect(() => {
     if (!ready) return;
     const raUser = session.profile?.ra_username?.trim();
-    if (!clients || !raUser) return;
+    if (!raUser) return;
 
     const libraryTargets = libraryGames
       .filter(
@@ -352,31 +357,37 @@ export default function MedalRuntime({
     let cancelled = false;
     async function run() {
       const known = new Set(getProgressSnapshot()?.unlockedIds ?? []);
-      const sync = await syncRaHardcoreUnlocks(clients!, {
+      const collected = await collectRaHardcoreUnlocks({
         username: raUser!,
         targets,
         limit: playing ? 24 : 16,
         knownUnlockedIds: known,
-        userId,
       }).catch(() => null);
+      if (cancelled || !collected?.items.length) return;
+      const sync = await importRaBatch({ items: collected.items }).catch(
+        () => null,
+      );
       if (cancelled || !sync) return;
-      for (const award of sync.awards) {
-        if (award.awarded && award.medalId) {
-          celebrateFn(award.medalId, {
-            vx_score: award.vx_score,
-            sync_level: award.sync_level,
-            medal: award.medal,
-          });
-          notifyMedal(userId, award.medalId, award.medal);
-          persistLocalUnlockedMedal(userId, award.medalId);
+      for (const medalId of sync.awardedMedalIds ?? []) {
+        const achMatch = /^ra-(\d+)$/.exec(medalId);
+        const achId = achMatch ? Number(achMatch[1]) : 0;
+        if (achId > 0) {
+          markAwardedThisSession(
+            userId,
+            medalId,
+            raAwardKeyForAchievement(achId, true),
+          );
         }
+        celebrateFn(medalId, {
+          vx_score: sync.vx_score,
+          sync_level: sync.sync_level,
+          medal: medalById(medalId),
+        });
+        notifyMedal(userId, medalId, medalById(medalId));
+        persistLocalUnlockedMedal(userId, medalId);
       }
-      if (
-        sync.awarded > 0 &&
-        typeof sync.lastVx === "number" &&
-        onProgress
-      ) {
-        onProgress(sync.lastVx, sync.lastSync ?? 1);
+      if (sync.awarded > 0 && onProgress) {
+        onProgress(sync.vx_score, sync.sync_level);
       }
     }
     void run();
@@ -392,7 +403,7 @@ export default function MedalRuntime({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional
   }, [
     ready,
-    clients,
+    importRaBatch,
     session.profile?.ra_username,
     raGameKey,
     activeRaKey,

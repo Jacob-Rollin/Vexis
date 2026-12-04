@@ -1157,6 +1157,16 @@ async function handleRaHardcoreBatch(
   )
     .trim()
     .slice(0, 64);
+  const light =
+    url.searchParams.get("light") === "1" ||
+    url.searchParams.get("mode") === "recent";
+  const recentDaysRaw = Number(url.searchParams.get("recentDays") || "0");
+  const recentDays =
+    Number.isFinite(recentDaysRaw) && recentDaysRaw > 0
+      ? Math.min(90, Math.floor(recentDaysRaw))
+      : light
+        ? 14
+        : 0;
 
   if (!username) {
     return jsonResponse({ error: "Provide u (RA username)" }, 400, origin);
@@ -1200,10 +1210,11 @@ async function handleRaHardcoreBatch(
     });
   };
 
-  // 1) Full date-range earned list (hardcore only).
+  // 1) Earned-between (full history, or recent window when light=1).
   try {
-    const from = 946684800;
     const to = Math.floor(Date.now() / 1000) + 86400;
+    const from =
+      recentDays > 0 ? to - recentDays * 86400 : 946684800;
     const betweenUrl =
       `https://retroachievements.org/API/API_GetAchievementsEarnedBetween.php?${auth}` +
       `&f=${from}&t=${to}`;
@@ -1244,77 +1255,80 @@ async function handleRaHardcoreBatch(
     /* continue */
   }
 
-  // 2) Completed games → per-game progress (fills gaps / older API shapes).
-  try {
-    const completedUrl =
-      `https://retroachievements.org/API/API_GetUserCompletedGames.php?${auth}`;
-    const res = await fetch(completedUrl, {
-      headers: { "User-Agent": UA, Accept: "application/json" },
-    });
-    if (res.ok) {
-      const games = (await res.json()) as Array<{
-        GameID?: number;
-        NumAwardedHardcore?: number | string;
-      }>;
-      const targets = Array.isArray(games)
-        ? games
-            .map((g) => ({
-              id: Math.floor(Number(g.GameID)),
-              hc: Number(g.NumAwardedHardcore ?? 0) || 0,
-            }))
-            .filter((g) => g.id > 0 && g.hc > 0)
-        : [];
-      // Cap to stay under Workers CPU — Convex action + user RA key walks the rest.
-      const MAX_GAMES = 40;
-      if (targets.length > MAX_GAMES) truncated = true;
-      for (const game of targets.slice(0, MAX_GAMES)) {
-        try {
-          const progressUrl =
-            `https://retroachievements.org/API/API_GetGameInfoAndUserProgress.php?${auth}` +
-            `&g=${game.id}`;
-          const pr = await fetch(progressUrl, {
-            headers: { "User-Agent": UA, Accept: "application/json" },
-          });
-          if (!pr.ok) continue;
-          const raw = (await pr.json()) as {
-            Achievements?: Record<
-              string,
-              {
-                ID?: number;
-                Title?: string;
-                Description?: string;
-                Points?: number;
-                BadgeName?: string;
-                DateEarnedHardcore?: string;
-              }
-            >;
-          };
-          const map = raw.Achievements;
-          if (!map || Array.isArray(map)) continue;
-          for (const entry of Object.values(map)) {
-            if (!entry?.DateEarnedHardcore) continue;
-            pushBadge({
-              id: Number(entry.ID),
-              title: entry.Title,
-              description: entry.Description,
-              points: entry.Points,
-              badgeName: entry.BadgeName,
-              gameId: game.id,
+  // 2) Completed games → per-game progress (full import only; skip on light).
+  if (!light) {
+    try {
+      const completedUrl =
+        `https://retroachievements.org/API/API_GetUserCompletedGames.php?${auth}`;
+      const res = await fetch(completedUrl, {
+        headers: { "User-Agent": UA, Accept: "application/json" },
+      });
+      if (res.ok) {
+        const games = (await res.json()) as Array<{
+          GameID?: number;
+          NumAwardedHardcore?: number | string;
+        }>;
+        const targets = Array.isArray(games)
+          ? games
+              .map((g) => ({
+                id: Math.floor(Number(g.GameID)),
+                hc: Number(g.NumAwardedHardcore ?? 0) || 0,
+              }))
+              .filter((g) => g.id > 0 && g.hc > 0)
+          : [];
+        // Cap to stay under Workers CPU — Convex action + user RA key walks the rest.
+        const MAX_GAMES = 40;
+        if (targets.length > MAX_GAMES) truncated = true;
+        for (const game of targets.slice(0, MAX_GAMES)) {
+          try {
+            const progressUrl =
+              `https://retroachievements.org/API/API_GetGameInfoAndUserProgress.php?${auth}` +
+              `&g=${game.id}`;
+            const pr = await fetch(progressUrl, {
+              headers: { "User-Agent": UA, Accept: "application/json" },
             });
+            if (!pr.ok) continue;
+            const raw = (await pr.json()) as {
+              Achievements?: Record<
+                string,
+                {
+                  ID?: number;
+                  Title?: string;
+                  Description?: string;
+                  Points?: number;
+                  BadgeName?: string;
+                  DateEarnedHardcore?: string;
+                }
+              >;
+            };
+            const map = raw.Achievements;
+            if (!map || Array.isArray(map)) continue;
+            for (const entry of Object.values(map)) {
+              if (!entry?.DateEarnedHardcore) continue;
+              pushBadge({
+                id: Number(entry.ID),
+                title: entry.Title,
+                description: entry.Description,
+                points: entry.Points,
+                badgeName: entry.BadgeName,
+                gameId: game.id,
+              });
+            }
+          } catch {
+            /* next game */
           }
-        } catch {
-          /* next game */
         }
       }
+    } catch {
+      /* continue */
     }
-  } catch {
-    /* continue */
   }
 
-  // 3) Recent safety net.
+  // 3) Recent safety net (always — cheap catch-up for new unlocks).
   try {
+    const recentCount = light ? 100 : 500;
     const recentUrl =
-      `https://retroachievements.org/API/API_GetUserRecentAchievements.php?${auth}&c=500`;
+      `https://retroachievements.org/API/API_GetUserRecentAchievements.php?${auth}&c=${recentCount}`;
     const res = await fetch(recentUrl, {
       headers: { "User-Agent": UA, Accept: "application/json" },
     });

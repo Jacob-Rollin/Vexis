@@ -656,18 +656,21 @@ const raBatchItem = v.object({
  * Efficiency: deferVxRecalc on each row → one catalog map + one profile patch.
  * Recalc-safe on re-import (award_key unique → alreadyHad, 0 VX writes mid-loop).
  */
+const raHardcoreBatchResult = v.object({
+  scanned: v.number(),
+  awarded: v.number(),
+  alreadyHad: v.number(),
+  skipped: v.number(),
+  vx_score: v.number(),
+  sync_level: v.number(),
+  awardedMedalIds: v.array(v.string()),
+});
+
 export const importRaHardcoreBatch = mutation({
   args: {
     items: v.array(raBatchItem),
   },
-  returns: v.object({
-    scanned: v.number(),
-    awarded: v.number(),
-    alreadyHad: v.number(),
-    skipped: v.number(),
-    vx_score: v.number(),
-    sync_level: v.number(),
-  }),
+  returns: raHardcoreBatchResult,
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
@@ -691,6 +694,7 @@ async function runRaHardcoreBatch(
   let awarded = 0;
   let alreadyHad = 0;
   let skipped = 0;
+  const awardedMedalIds: string[] = [];
 
   for (const item of items) {
     const achId = Math.floor(Number(item.achievementId));
@@ -712,8 +716,10 @@ async function runRaHardcoreBatch(
       skipPioneerCheck: true,
       deferVxRecalc: true,
     });
-    if (result.awarded) awarded += 1;
-    else if (result.alreadyHad) alreadyHad += 1;
+    if (result.awarded) {
+      awarded += 1;
+      awardedMedalIds.push(medalId);
+    } else if (result.alreadyHad) alreadyHad += 1;
     else skipped += 1;
   }
 
@@ -738,6 +744,7 @@ async function runRaHardcoreBatch(
     skipped,
     vx_score: scores.vx_score,
     sync_level: scores.sync_level,
+    awardedMedalIds,
   };
 }
 
@@ -747,14 +754,7 @@ export const importRaHardcoreBatchInternal = internalMutation({
     userId: v.id("users"),
     items: v.array(raBatchItem),
   },
-  returns: v.object({
-    scanned: v.number(),
-    awarded: v.number(),
-    alreadyHad: v.number(),
-    skipped: v.number(),
-    vx_score: v.number(),
-    sync_level: v.number(),
-  }),
+  returns: raHardcoreBatchResult,
   handler: async (ctx, args) => {
     return await runRaHardcoreBatch(ctx, args.userId, args.items);
   },

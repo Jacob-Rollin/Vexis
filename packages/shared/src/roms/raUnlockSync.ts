@@ -1,7 +1,7 @@
 /**
  * Post-session / periodic RetroAchievements → Vexis medal sync.
  * Fetches Worker /api/ra-progress (platform secrets) and awards hardcore
- * unlocks via awardMedal Function only (never client-writes vx_score).
+ * unlocks via Convex `importRaHardcoreBatch` (or legacy Appwrite awardMedal).
  */
 
 import type { AppwriteClients } from "../appwrite/client";
@@ -37,6 +37,23 @@ export type RaUnlockSyncTarget = {
   title?: string | null;
 };
 
+export type RaHardcoreBatchItem = {
+  achievementId: number;
+  title: string;
+  description?: string;
+  points: number;
+  badgeUrl?: string | null;
+  gameId?: string | null;
+  hardcore?: boolean;
+};
+
+export type RaUnlockCollectResult = {
+  items: RaHardcoreBatchItem[];
+  scanned: number;
+  skipped: number;
+  errors: string[];
+};
+
 export type RaUnlockSyncResult = {
   ok: boolean;
   scanned: number;
@@ -47,6 +64,7 @@ export type RaUnlockSyncResult = {
   lastVx?: number;
   lastSync?: number;
   awards: AwardMedalResult[];
+  awardedMedalIds?: string[];
 };
 
 async function fetchProgress(
@@ -73,7 +91,77 @@ function hardcoreBadges(progress: RaProgressResponse): RaProgressBadge[] {
 }
 
 /**
- * Sync hardcore RA unlocks for one or more games into Vexis medals + VX.
+ * Collect hardcore unlocks from Worker progress for Convex
+ * `medals.importRaHardcoreBatch` (award_key `ra:{id}:hc`).
+ */
+export async function collectRaHardcoreUnlocks(opts: {
+  username: string;
+  targets: RaUnlockSyncTarget[];
+  workerOrigin?: string;
+  limit?: number;
+  knownUnlockedIds?: Iterable<string>;
+}): Promise<RaUnlockCollectResult> {
+  const username = opts.username.trim();
+  const result: RaUnlockCollectResult = {
+    items: [],
+    scanned: 0,
+    skipped: 0,
+    errors: [],
+  };
+  if (!username || opts.targets.length === 0) {
+    return result;
+  }
+
+  const origin =
+    (opts.workerOrigin || "").trim() || DEFAULT_GAME_METADATA_WORKER_ORIGIN;
+  const limit = Math.max(1, opts.limit ?? 40);
+  const known = new Set(
+    [...(opts.knownUnlockedIds ?? [])].map((id) => String(id || "").trim()),
+  );
+  const byId = new Map<number, RaHardcoreBatchItem>();
+
+  for (const target of opts.targets) {
+    if (byId.size >= limit) break;
+    const raGameId = Math.floor(Number(target.raGameId));
+    if (!Number.isFinite(raGameId) || raGameId <= 0) {
+      result.skipped += 1;
+      continue;
+    }
+    const progress = await fetchProgress(origin, username, raGameId);
+    if (!progress) {
+      result.errors.push(`No progress for raGameId ${raGameId}`);
+      continue;
+    }
+    const badges = hardcoreBadges(progress);
+    result.scanned += badges.length;
+
+    for (const badge of badges) {
+      if (byId.size >= limit) break;
+      const medalId = raMedalIdForAchievement(badge.id);
+      if (known.has(medalId)) {
+        result.skipped += 1;
+        continue;
+      }
+      const achId = Math.floor(Number(badge.id));
+      byId.set(achId, {
+        achievementId: achId,
+        title: badge.title || `Achievement ${achId}`,
+        description: badge.description || undefined,
+        points: badge.points || 0,
+        badgeUrl: badge.badgeUrl || null,
+        gameId: target.gameId ?? null,
+        hardcore: true,
+      });
+    }
+  }
+
+  result.items = [...byId.values()];
+  return result;
+}
+
+/**
+ * Legacy Appwrite Function path — prefer Convex `importRaHardcoreBatch`
+ * via `collectRaHardcoreUnlocks` on Convex-era clients.
  */
 export async function syncRaHardcoreUnlocks(
   clients: AppwriteClients,
@@ -98,83 +186,68 @@ export async function syncRaHardcoreUnlocks(
     skipped: 0,
     errors: [],
     awards: [],
+    awardedMedalIds: [],
   };
   if (!username || opts.targets.length === 0) {
     return result;
   }
 
-  const origin =
-    (opts.workerOrigin || "").trim() || DEFAULT_GAME_METADATA_WORKER_ORIGIN;
-  const limit = Math.max(1, opts.limit ?? 40);
-  let awardedBudget = limit;
-  const known = new Set(
-    [...(opts.knownUnlockedIds ?? [])].map((id) => String(id || "").trim()),
-  );
+  const collected = await collectRaHardcoreUnlocks({
+    username,
+    targets: opts.targets,
+    workerOrigin: opts.workerOrigin,
+    limit: opts.limit,
+    knownUnlockedIds: opts.knownUnlockedIds,
+  });
+  result.scanned = collected.scanned;
+  result.skipped = collected.skipped;
+  result.errors.push(...collected.errors);
+
   const userId = typeof opts.userId === "string" ? opts.userId.trim() : "";
 
-  for (const target of opts.targets) {
-    if (awardedBudget <= 0) break;
-    const raGameId = Math.floor(Number(target.raGameId));
-    if (!Number.isFinite(raGameId) || raGameId <= 0) {
+  for (const item of collected.items) {
+    const medalId = raMedalIdForAchievement(item.achievementId);
+    const awardKey = raAwardKeyForAchievement(item.achievementId, true);
+    if (userId && wasAwardedThisSession(userId, medalId, awardKey)) {
+      result.alreadyHad += 1;
       result.skipped += 1;
       continue;
     }
-    const progress = await fetchProgress(origin, username, raGameId);
-    if (!progress) {
-      result.errors.push(`No progress for raGameId ${raGameId}`);
-      continue;
-    }
-    const badges = hardcoreBadges(progress);
-    result.scanned += badges.length;
-
-    for (const badge of badges) {
-      if (awardedBudget <= 0) break;
-      const medalId = raMedalIdForAchievement(badge.id);
-      const awardKey = raAwardKeyForAchievement(badge.id, true);
-      if (
-        known.has(medalId) ||
-        (userId && wasAwardedThisSession(userId, medalId, awardKey))
-      ) {
-        result.alreadyHad += 1;
-        result.skipped += 1;
-        if (userId) markAwardedThisSession(userId, medalId, awardKey);
+    try {
+      const award = await requestMedalAward(clients, medalId, {
+        awardKey,
+        userId: userId || undefined,
+        raTrophy: {
+          title: item.title,
+          description: item.description || "",
+          points: item.points || 0,
+          badgeUrl: item.badgeUrl ?? undefined,
+          hardcore: true,
+          gameId: item.gameId ?? null,
+        },
+      });
+      result.awards.push(award);
+      if (!award.ok) {
+        result.errors.push(award.error || `Award failed ${medalId}`);
         continue;
       }
-      try {
-        const award = await requestMedalAward(clients, medalId, {
-          awardKey,
-          userId: userId || undefined,
-          raTrophy: {
-            title: badge.title || `Achievement ${badge.id}`,
-            description: badge.description || "",
-            points: badge.points || 0,
-            badgeUrl: badge.badgeUrl,
-            hardcore: true,
-            gameId: target.gameId ?? null,
-          },
-        });
-        result.awards.push(award);
-        if (!award.ok) {
-          result.errors.push(award.error || `Award failed ${medalId}`);
-          continue;
-        }
-        if (award.awarded) {
-          result.awarded += 1;
-          awardedBudget -= 1;
-          known.add(medalId);
-        } else if (award.alreadyHad) {
-          result.alreadyHad += 1;
-          known.add(medalId);
-        }
-        if (typeof award.vx_score === "number") result.lastVx = award.vx_score;
-        if (typeof award.sync_level === "number") {
-          result.lastSync = award.sync_level;
-        }
-      } catch (err) {
-        result.errors.push(
-          err instanceof Error ? err.message : `Award error ${medalId}`,
-        );
+      if (award.awarded) {
+        result.awarded += 1;
+        result.awardedMedalIds?.push(medalId);
+      } else if (award.alreadyHad) {
+        result.alreadyHad += 1;
       }
+      if (typeof award.vx_score === "number") result.lastVx = award.vx_score;
+      if (typeof award.sync_level === "number") {
+        result.lastSync = award.sync_level;
+      }
+      if (userId && (award.awarded || award.alreadyHad)) {
+        markAwardedThisSession(userId, medalId, awardKey);
+      }
+    } catch (err) {
+      result.errors.push(
+        err instanceof Error ? err.message : `Award error ${medalId}`,
+      );
     }
   }
 

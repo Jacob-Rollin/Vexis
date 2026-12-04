@@ -342,6 +342,7 @@ export const heartbeat = mutation({
 /**
  * Link RetroAchievements username (+ optional API key). Caller should run
  * `raSync.syncHardcoreOnLink` after this so prior hardcore unlocks → VX.
+ * Relinking a *different* RA account requires `unlinkRa` first.
  */
 export const linkRa = mutation({
   args: {
@@ -361,6 +362,16 @@ export const linkRa = mutation({
     const raUsername = args.raUsername.trim().slice(0, 64);
     if (!raUsername) throw new Error("Enter a RetroAchievements username");
 
+    const existing = (doc.ra_username || "").trim();
+    if (
+      existing &&
+      existing.toLowerCase() !== raUsername.toLowerCase()
+    ) {
+      throw new Error(
+        "Unlink your current RetroAchievements account before linking a different one",
+      );
+    }
+
     const patch: Partial<Doc<"profiles">> = {
       ra_username: raUsername,
     };
@@ -370,6 +381,32 @@ export const linkRa = mutation({
     }
 
     await ctx.db.patch(doc._id, patch);
+    const fresh = await ctx.db.get(doc._id);
+    if (!fresh) throw new Error("Profile missing");
+    return mapPublicProfile(fresh);
+  },
+});
+
+/**
+ * Clear cloud RA link (username + API key). Desktop still clears local
+ * RetroArch token separately via Electron `ra.unlink`.
+ */
+export const unlinkRa = mutation({
+  args: {},
+  returns: publicProfileValidator,
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    const doc = await ctx.db
+      .query("profiles")
+      .withIndex("by_userId", (q) => q.eq("userId", userId as Id<"users">))
+      .unique();
+    if (!doc) throw new Error("Profile missing");
+
+    await ctx.db.patch(doc._id, {
+      ra_username: null,
+      ra_api_key: null,
+    });
     const fresh = await ctx.db.get(doc._id);
     if (!fresh) throw new Error("Profile missing");
     return mapPublicProfile(fresh);
