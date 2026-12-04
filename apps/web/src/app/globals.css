@@ -773,6 +773,24 @@ body {
   border: 2px solid var(--medal-tier, #94a3b8);
   background: color-mix(in srgb, var(--medal-tier, #94a3b8) 18%, #121216);
   box-sizing: border-box;
+  overflow: hidden;
+}
+
+.medal-badge.has-image {
+  padding: 0;
+}
+
+.medal-badge-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+
+.medal-badge-img--cover {
+  transform: scale(0.72);
+  border-radius: 4px;
 }
 
 .medal-badge.is-apex {
