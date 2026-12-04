@@ -61,7 +61,23 @@ export type {
   SignUpInput,
   SignInInput,
   AuthSession,
+  AuthSessionUser,
 } from "./appwrite/auth";
+
+export {
+  getDataBackend,
+  isConvexBackend,
+  isConvexConfigured,
+  getConvexUrl,
+} from "./backend";
+export type { DataBackend } from "./backend";
+
+export {
+  mapConvexProfile,
+  authSessionFromConvexProfile,
+  convexAuthUser,
+} from "./convex/authSession";
+export type { ConvexPublicProfile } from "./convex/authSession";
 
 export {
   updateProfile,

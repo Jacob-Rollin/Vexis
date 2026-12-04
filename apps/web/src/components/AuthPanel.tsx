@@ -3,11 +3,13 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
+  isConvexConfigured,
   requestPasswordRecovery,
   signIn,
   type AuthSession,
 } from "@retro-gaming/shared";
 import { getAppwrite } from "../lib/appwrite";
+import ConvexAuthPanel from "./ConvexAuthPanel";
 
 export type AuthMode = "sign-in" | "sign-up" | "forgot";
 
@@ -28,6 +30,18 @@ function formatError(err: unknown): string {
  * so starter avatar + First Light medals stay in parity with AuthPages.
  */
 export default function AuthPanel({ onAuthed, initialMode = "sign-in" }: Props) {
+  if (isConvexConfigured()) {
+    return <ConvexAuthPanel onAuthed={onAuthed} />;
+  }
+  return (
+    <AppwriteAuthPanel onAuthed={onAuthed} initialMode={initialMode} />
+  );
+}
+
+function AppwriteAuthPanel({
+  onAuthed,
+  initialMode = "sign-in",
+}: Props) {
   const [mode, setMode] = useState<AuthMode>(
     initialMode === "sign-up" ? "sign-up" : initialMode,
   );

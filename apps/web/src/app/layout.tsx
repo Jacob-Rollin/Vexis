@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Outfit, Sora, IBM_Plex_Mono } from "next/font/google";
 import "@retro-gaming/shared/theme/vexis-avatar.css";
+import ConvexProviders from "../components/ConvexProviders";
 import "./globals.css";
 
 const display = Outfit({
@@ -67,7 +68,9 @@ export default function RootLayout({
       lang="en"
       className={`${display.variable} ${body.variable} ${mono.variable}`}
     >
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="min-h-screen antialiased">
+        <ConvexProviders>{children}</ConvexProviders>
+      </body>
     </html>
   );
 }

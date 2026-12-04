@@ -16,7 +16,9 @@
     "dist:desktop": "pnpm --filter @retro-gaming/desktop dist",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm --filter @retro-gaming/shared test && pnpm --filter @retro-gaming/desktop test",
-    "lint": "pnpm -r lint --if-present"
+    "lint": "pnpm -r lint --if-present",
+    "convex:dev": "convex dev",
+    "convex:codegen": "convex codegen"
   },
   "engines": {
     "node": ">=20"
@@ -28,7 +30,11 @@
     ]
   },
   "devDependencies": {
+    "convex": "^1.51.1",
     "png-to-ico": "^3.0.2",
     "sharp": "^0.35.6"
+  },
+  "dependencies": {
+    "@convex-dev/auth": "^2.1.0"
   }
 }

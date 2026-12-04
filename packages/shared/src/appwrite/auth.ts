@@ -115,8 +115,15 @@ export type SignInInput = {
   password: string;
 };
 
+/** Minimal identity for AuthSession — Appwrite User or Convex stub. */
+export type AuthSessionUser = {
+  $id: string;
+  email?: string | null;
+  name?: string | null;
+};
+
 export type AuthSession = {
-  user: Models.User<Models.Preferences>;
+  user: AuthSessionUser;
   profile: Profile | null;
 };
 
