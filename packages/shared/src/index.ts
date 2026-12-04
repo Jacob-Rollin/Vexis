@@ -580,6 +580,7 @@ export {
   RA_PROGRESS_CLIENT_TTL_MS,
   clearRaProgressClientCache,
   fetchRaProgressCached,
+  invalidateRaProgressClientCache,
   raProgressClientCacheKey,
   readRaProgressClientCache,
   writeRaProgressClientCache,

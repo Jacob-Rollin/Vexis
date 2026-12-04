@@ -9,6 +9,11 @@ export type RaProgressRequest = {
   /** Linked RetroAchievements username (profiles.ra_username). */
   username: string;
   raGameId: number;
+  /**
+   * Bypass Worker edge cache — required for mid-play / post-session award sync
+   * so new hardcore unlocks are not stuck behind the progress TTL.
+   */
+  fresh?: boolean;
 };
 
 export type RaProgressBadge = {
@@ -55,6 +60,7 @@ export function raProgressQuery(params: RaProgressRequest): string {
   ) {
     q.set("raGameId", String(Math.floor(params.raGameId)));
   }
+  if (params.fresh) q.set("fresh", "1");
   return q.toString();
 }
 

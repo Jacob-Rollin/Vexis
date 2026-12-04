@@ -13,6 +13,7 @@ import {
   formatSocialError,
   generateNetplayPassword,
   getUiSfxMuted,
+  invalidateRaProgressClientCache,
   isNetplayAllowlistedSystem,
   markAwardedThisSession,
   medalById,
@@ -1468,6 +1469,7 @@ export default function ConsoleShell({
       }
 
       // Post-session: hardcore RA → Convex medals (independent of Appwrite).
+      // Bust client progress cache so Game Details shows live unlocks next open.
       const raUser = profile?.ra_username?.trim();
       const raGameId = playing?.game?.raGameId;
       if (
@@ -1476,6 +1478,10 @@ export default function ConsoleShell({
         Number.isFinite(raGameId) &&
         raGameId > 0
       ) {
+        invalidateRaProgressClientCache({
+          username: raUser,
+          raGameId,
+        });
         try {
           const collected = await collectRaHardcoreUnlocks({
             username: raUser,

@@ -8,6 +8,7 @@ import {
   normalizeMediaUrls,
   orderGameDetailShots,
   fetchRaProgressCached,
+  invalidateRaProgressClientCache,
   type RaProgressResponse,
 } from "@retro-gaming/shared";
 import { formatBytes, formatRelative } from "../lib/format";
@@ -210,8 +211,8 @@ export default function GameDetailScreen({
     );
   }, [raProgress]);
 
-  // RA unlock progress — short client TTL + Worker 15m edge. Static game
-  // metadata lives in the durable library / worker-metadata-cache instead.
+  // RA unlock progress — short client TTL + Worker edge. After a recent play
+  // session, force fresh so new hardcore unlocks are not stuck behind cache.
   useEffect(() => {
     const user = (raUsername || "").trim();
     const raId = game.raGameId;
@@ -220,13 +221,28 @@ export default function GameDetailScreen({
       setRaBusy(false);
       return;
     }
+    const playedAtMs = game.lastPlayedAt
+      ? Date.parse(game.lastPlayedAt)
+      : NaN;
+    const playedRecently =
+      Number.isFinite(playedAtMs) && Date.now() - playedAtMs < 30 * 60 * 1000;
     let cancelled = false;
     setRaBusy(true);
     void (async () => {
       try {
+        if (playedRecently) {
+          invalidateRaProgressClientCache({
+            username: user,
+            raGameId: raId,
+          });
+        }
         const data = await fetchRaProgressCached(
           DEFAULT_GAME_METADATA_WORKER_ORIGIN,
-          { username: user, raGameId: raId },
+          {
+            username: user,
+            raGameId: raId,
+            fresh: playedRecently || undefined,
+          },
         );
         if (cancelled) return;
         setRaProgress(data);
@@ -239,7 +255,7 @@ export default function GameDetailScreen({
     return () => {
       cancelled = true;
     };
-  }, [raUsername, game.raGameId, game.id]);
+  }, [raUsername, game.raGameId, game.id, game.lastPlayedAt]);
 
   // Persist static details locally so Home/Library/Details reopen without scrape.
   useEffect(() => {

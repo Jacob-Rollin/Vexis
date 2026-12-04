@@ -1,6 +1,7 @@
 /**
  * Short-lived client cache for Worker `/api/ra-progress`.
- * Unlocked achievements can change — keep TTL short; Worker edge is 15m.
+ * Unlocked achievements can change — keep TTL short; Worker edge is ~2m
+ * (award/post-session paths pass `fresh=1` to bypass entirely).
  * Static game metadata belongs in durable library / Store caches instead.
  *
  * Kept free of relative TS imports so Node strip-types tests and `tsc` both work.
@@ -9,6 +10,8 @@
 export type RaProgressRequest = {
   username: string;
   raGameId: number;
+  /** Bypass client + Worker edge cache (post-session / award sync). */
+  fresh?: boolean;
 };
 
 export type RaProgressBadge = {
@@ -84,6 +87,7 @@ function buildRaProgressUrl(
   ) {
     q.set("raGameId", String(Math.floor(params.raGameId)));
   }
+  if (params.fresh) q.set("fresh", "1");
   const query = q.toString();
   return `${base}/api/ra-progress${query ? `?${query}` : ""}`;
 }
@@ -133,14 +137,22 @@ export function clearRaProgressClientCache(): void {
   memory.clear();
 }
 
+/** Drop one user+game entry (e.g. after a play session ends). */
+export function invalidateRaProgressClientCache(
+  params: RaProgressRequest,
+): void {
+  memory.delete(raProgressClientCacheKey(params));
+}
+
 /**
  * Fetch RA progress with in-memory short TTL. Always network after TTL;
  * Convex medal awards remain the unlock source of truth for VX.
+ * Pass `fresh: true` (or opts.fresh) to bypass client + Worker edge cache.
  */
 export async function fetchRaProgressCached(
   workerOrigin: string,
   params: RaProgressRequest,
-  init?: RequestInit,
+  init?: RequestInit & { fresh?: boolean },
 ): Promise<RaProgressResponse | null> {
   const user = params.username.trim();
   if (
@@ -151,19 +163,29 @@ export async function fetchRaProgressCached(
   ) {
     return null;
   }
-  const cached = readRaProgressClientCache(params);
-  if (cached) return cached;
+  const fresh = Boolean(params.fresh || init?.fresh);
+  if (!fresh) {
+    const cached = readRaProgressClientCache(params);
+    if (cached) return cached;
+  } else {
+    invalidateRaProgressClientCache(params);
+  }
 
   const url = buildRaProgressUrl(workerOrigin, {
     username: user,
     raGameId: params.raGameId,
+    fresh: fresh || undefined,
   });
   try {
+    const { fresh: _freshOpt, ...fetchInit } = init || {};
+    void _freshOpt;
     const res = await fetch(url, {
-      ...init,
+      ...fetchInit,
+      cache: fresh ? "no-store" : fetchInit.cache,
       headers: {
         Accept: "application/json",
-        ...(init?.headers || {}),
+        ...(fresh ? { "Cache-Control": "no-cache" } : {}),
+        ...(fetchInit.headers || {}),
       },
     });
     if (!res.ok) return null;

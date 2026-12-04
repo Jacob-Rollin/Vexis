@@ -17,6 +17,7 @@ import {
   type RaProgressBadge,
   type RaProgressResponse,
 } from "./raProgress";
+import { writeRaProgressClientCache } from "./raProgressClientCache";
 
 export function raMedalIdForAchievement(achievementId: number): string {
   return `ra-${Math.floor(Number(achievementId))}`;
@@ -72,13 +73,28 @@ async function fetchProgress(
   username: string,
   raGameId: number,
 ): Promise<RaProgressResponse | null> {
-  const url = raProgressUrl(workerOrigin, { username, raGameId });
+  // Always bypass Worker edge cache — mid-play polls / post-session sync must
+  // see unlocks earned after the first cached progress hit (was 15m stale).
+  const url = raProgressUrl(workerOrigin, {
+    username,
+    raGameId,
+    fresh: true,
+  });
   try {
     const res = await fetch(url, {
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
+      cache: "no-store",
     });
     if (!res.ok) return null;
-    return (await res.json()) as RaProgressResponse;
+    const data = (await res.json()) as RaProgressResponse;
+    if (data && typeof data === "object") {
+      // Seed display cache so Game Details / Home see the same fresh unlocks.
+      writeRaProgressClientCache(
+        { username, raGameId },
+        data,
+      );
+    }
+    return data;
   } catch {
     return null;
   }
