@@ -341,6 +341,51 @@ export function resolveLibraryGame(
   return resolveLibraryGameFrom(loadLibrary(), ref, { pathHashId });
 }
 
+
+/**
+ * Play / scrape self-heal: resolve, then re-add by filePath if the ROM still
+ * exists on disk but drifted out of library JSON, then rescan folders once.
+ */
+export function resolveLibraryGameOrHeal(
+  input: string | LibraryGameRef | null | undefined,
+): LocalGame | null {
+  const hit = resolveLibraryGame(input);
+  if (hit) return hit;
+  const ref = normalizeLibraryGameRef(input);
+  const fp = (ref.filePath || "").trim();
+  if (fp) {
+    try {
+      const abs = path.resolve(fp);
+      if (fs.existsSync(abs)) {
+        clearExcludedPaths([abs]);
+        addRomFiles([abs]);
+        const again = resolveLibraryGame({ ...ref, filePath: abs });
+        if (again) return again;
+      }
+    } catch {
+      /* continue */
+    }
+  }
+  try {
+    const folders = healLibraryFoldersFromGames();
+    if (folders.length > 0) {
+      scanRomFolders(folders);
+      return resolveLibraryGame(input);
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/** Force-persist a non-empty shelf (Refresh restore after empty disk wipe). */
+export function writeLibraryGames(games: LocalGame[]): LocalGame[] {
+  if (!Array.isArray(games) || games.length === 0) {
+    return loadLibrary();
+  }
+  return saveLibrary(games);
+}
+
 /** Display title only — `filePath` stays the original dump name for launch. */
 function titleFromFilename(filePath: string): string {
   return cleanRomTitle(filePath) || path.basename(filePath);
@@ -742,6 +787,14 @@ export function scanRomFolders(folders: string[]): MultiScanResult {
 /** Scan a folder (recursive) and merge into the persisted local library. */
 export function scanRomFolder(folder: string): ScanResult {
   const abs = path.resolve(folder);
+  // Re-pick should undo prior Remove exclusions for files under this folder.
+  try {
+    const found: string[] = [];
+    walkDir(abs, found);
+    if (found.length > 0) clearExcludedPaths(found);
+  } catch {
+    /* ignore */
+  }
   const result = scanRomFolders([abs]);
 
   const settings = loadSettings();
@@ -893,7 +946,7 @@ export async function enrichGameMedia(
   gameRef: string | LibraryGameRef,
   opts?: { coverOnly?: boolean },
 ): Promise<LocalGame | null> {
-  let game = resolveLibraryGame(gameRef);
+  let game = resolveLibraryGameOrHeal(gameRef);
   if (!game) return null;
   const gameId = game.id;
 

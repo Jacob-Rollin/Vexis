@@ -99,6 +99,31 @@ describe("resolveLibraryGameFrom", () => {
     );
   });
 
+  it("falls back to basename when folder moved", () => {
+    const hit = resolveLibraryGameFrom(library, {
+      id: "stale",
+      filePath: "D:/Other/GoldenEye 007.z64",
+    });
+    assert.equal(hit?.id, "old-archive-id");
+  });
+
+  it("falls back to loose title + system (GoldenEye)", () => {
+    const hit = resolveLibraryGameFrom(library, {
+      id: "stale",
+      title: "goldeneye_007",
+      consoleSystem: "N64",
+    });
+    assert.equal(hit?.id, "old-archive-id");
+  });
+
+  it("strips Windows long-path prefix when matching paths", () => {
+    const hit = resolveLibraryGameFrom(library, {
+      id: "stale",
+      filePath: "\\\\?\\C:\\Roms\\GoldenEye 007.z64",
+    });
+    assert.equal(hit?.id, "old-archive-id");
+  });
+
   it("returns null when nothing matches", () => {
     assert.equal(
       resolveLibraryGameFrom(library, { id: "missing", filePath: "x.z64" }),

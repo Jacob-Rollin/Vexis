@@ -7,6 +7,7 @@ import {
   loadLibrary,
   pruneMissingLibraryGames,
   scanRomFolders,
+  writeLibraryGames,
 } from "./library";
 import { enqueueMany, enqueueMissingScrapes } from "./scraper-queue";
 import { loadSettings } from "./settings";
@@ -25,8 +26,11 @@ export type RescanResult = {
   foldersScanned: number;
 };
 
-export function broadcastLibrary(): void {
-  const games = loadLibrary();
+export function broadcastLibrary(gamesOverride?: ReturnType<typeof loadLibrary>): void {
+  const games =
+    gamesOverride && gamesOverride.length > 0
+      ? gamesOverride
+      : loadLibrary();
   for (const win of BrowserWindow.getAllWindows()) {
     try {
       win.webContents.send("library:changed", games);
@@ -162,15 +166,15 @@ export function rescanLibraryFolders(): RescanResult {
 
   syncLibraryFolderWatches(folders);
   let games = loadLibrary();
-  // If disk/load still empty but we had a shelf, keep prior games in the result.
+  // If disk/load still empty but we had a shelf, re-persist and keep prior games.
   if (games.length === 0 && beforeGames.length > 0) {
-    games = beforeGames;
+    games = writeLibraryGames(beforeGames);
   }
   const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
   if (addedIds.length > 0) {
     enqueueMany(addedIds);
   } else {
-    enqueueMissingScrapes(24);
+    enqueueMissingScrapes(48);
   }
   const result: RescanResult = {
     games,
@@ -179,7 +183,7 @@ export function rescanLibraryFolders(): RescanResult {
     rematched,
     foldersScanned,
   };
-  broadcastLibrary();
+  broadcastLibrary(games);
   broadcastRescanComplete(result);
   return result;
 }
