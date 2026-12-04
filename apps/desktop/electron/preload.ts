@@ -389,6 +389,44 @@ contextBridge.exposeInMainWorld("retroConsole", {
       return () =>
         ipcRenderer.removeListener("overlay:focus-capture", listener);
     },
+    /** Shell → main → overlay MedalToast / OS notification during play. */
+    notifyMedal: (payload: {
+      medalId: string;
+      title: string;
+      description?: string;
+      vxValue: number;
+      tier?: string;
+      vxScore?: number;
+      syncLevel?: number;
+    }) =>
+      ipcRenderer.invoke("overlay:notify-medal", payload) as Promise<boolean>,
+    onMedalToast: (
+      cb: (payload: {
+        medalId: string;
+        title: string;
+        description?: string;
+        vxValue: number;
+        tier?: string;
+        vxScore?: number;
+        syncLevel?: number;
+      }) => void,
+    ) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        payload: {
+          medalId: string;
+          title: string;
+          description?: string;
+          vxValue: number;
+          tier?: string;
+          vxScore?: number;
+          syncLevel?: number;
+        },
+      ) => cb(payload);
+      ipcRenderer.on("overlay:medal-toast", listener);
+      return () =>
+        ipcRenderer.removeListener("overlay:medal-toast", listener);
+    },
   },
   session: {
     /** Push signed-in Appwrite user id so Play scopes save/state dirs. */

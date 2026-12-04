@@ -95,6 +95,11 @@ import {
   type GameOverlayState,
 } from "./game-overlay";
 import {
+  forwardOverlayMedalToast,
+  showOsMedalNotification,
+  type OverlayMedalToastPayload,
+} from "./medal-notify";
+import {
   focusProcessWindows,
   forceForegroundWindow,
   getProcessWindowBounds,
@@ -920,6 +925,25 @@ function registerIpc() {
   ipcMain.handle("overlay:get-state", () => {
     return gameOverlay?.getState() ?? overlaySession;
   });
+
+  ipcMain.handle(
+    "overlay:notify-medal",
+    (_e, payload: OverlayMedalToastPayload) => {
+      if (!payload || typeof payload !== "object") return false;
+      const overlayVisible = gameOverlay?.isVisible() ?? false;
+      const forwarded = forwardOverlayMedalToast(
+        gameOverlay?.getWindow(),
+        payload,
+      );
+      // Guide closed → OS toast over RetroArch (placards hidden in seamless cfg).
+      // Guide open → overlay MedalToast hosts the banner; skip OS duplicate.
+      if (!overlayVisible) {
+        showOsMedalNotification(payload);
+      }
+      return forwarded || !overlayVisible;
+    },
+  );
+
 
   ipcMain.handle("overlay:show", async () => {
     if (!isEmulatorRunning()) {

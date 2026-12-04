@@ -273,6 +273,28 @@ type OverlayApi = {
   onSync?: (cb: (state: GameOverlayStatePayload) => void) => () => void;
   /** Fired when main steals OS focus onto the overlay window. */
   onFocusCapture?: (cb: () => void) => () => void;
+  /** Forward RA/medal unlock toast to Guide overlay + OS notification. */
+  notifyMedal?: (payload: {
+    medalId: string;
+    title: string;
+    description?: string;
+    vxValue: number;
+    tier?: string;
+    vxScore?: number;
+    syncLevel?: number;
+  }) => Promise<boolean>;
+  /** Overlay window receives medal toast while Guide is open. */
+  onMedalToast?: (
+    cb: (payload: {
+      medalId: string;
+      title: string;
+      description?: string;
+      vxValue: number;
+      tier?: string;
+      vxScore?: number;
+      syncLevel?: number;
+    }) => void,
+  ) => () => void;
 };
 
 type SessionApi = {

@@ -4,7 +4,45 @@
  * into All / Games / Locked — that leaked Jacob's RA onto Brandon's Profile.
  */
 
-import type { MedalCatalogEntry, UserTrophy } from "../types";
+import type { MedalCatalogEntry, MedalTier, UserTrophy } from "../types";
+
+/** Match Convex `tierForRaPoints` so toast chrome matches awarded catalog rows. */
+export function tierForRaPoints(points: number): MedalTier {
+  const n = Number(points) || 0;
+  if (n >= 50) return "elite";
+  if (n >= 25) return "enhanced";
+  return "standard";
+}
+
+/**
+ * Build a toast/showcase catalog row for `ra-{id}` when SYSTEM_MEDALS_SEED
+ * and the progress store do not yet have the Convex upsert.
+ * Without this, `useMedalUnlock.celebrate` no-ops (medal lookup null).
+ */
+export function synthesizeRaMedalEntry(
+  id: string,
+  opts?: {
+    title?: string;
+    description?: string;
+    vx_value?: number;
+    game_id?: string | null;
+  },
+): MedalCatalogEntry {
+  const ach = id.replace(/^ra-/, "");
+  const vx = Math.max(0, Math.floor(Number(opts?.vx_value ?? 0) || 0));
+  return {
+    id,
+    unlock_type: "game",
+    game_id: opts?.game_id ?? null,
+    title: opts?.title || `Achievement ${ach}`,
+    description:
+      opts?.description || "RetroAchievements hardcore unlock",
+    tier: tierForRaPoints(vx),
+    vx_value: vx,
+    icon_name: "ra",
+    is_secret: false,
+  };
+}
 
 /** Build a Games-tab catalog row for an awarded `ra-*` medal id. */
 export function synthesizeRaMedalStub(
@@ -16,19 +54,7 @@ export function synthesizeRaMedalStub(
     game_id?: string | null;
   },
 ): MedalCatalogEntry {
-  const ach = id.replace(/^ra-/, "");
-  return {
-    id,
-    unlock_type: "game",
-    game_id: opts?.game_id ?? null,
-    title: opts?.title || `Achievement ${ach}`,
-    description:
-      opts?.description || "RetroAchievements hardcore unlock",
-    tier: "standard",
-    vx_value: Math.max(0, Math.floor(Number(opts?.vx_value ?? 0) || 0)),
-    icon_name: "ra",
-    is_secret: false,
-  };
+  return synthesizeRaMedalEntry(id, opts);
 }
 
 /**

@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildViewedUserMedalCatalog,
+  synthesizeRaMedalEntry,
   synthesizeRaMedalStub,
+  tierForRaPoints,
   unlockIdsFromMedalsAndTrophies,
 } from "./viewedCatalog.ts";
 import type { MedalCatalogEntry, UserTrophy } from "../types.ts";
@@ -117,5 +119,31 @@ describe("buildViewedUserMedalCatalog", () => {
     assert.ok(row);
     assert.equal(row!.title, "From Trophy");
     assert.equal(row!.unlock_type, "game");
+  });
+});
+
+
+describe("synthesizeRaMedalEntry", () => {
+  it("builds a game medal stub so celebrate can toast ra-* unlocks", () => {
+    const medal = synthesizeRaMedalEntry("ra-8047", {
+      title: "Mastodon",
+      description: "Beat Stage Clear as Zach",
+      vx_value: 10,
+      game_id: "mmpr",
+    });
+    assert.equal(medal.id, "ra-8047");
+    assert.equal(medal.unlock_type, "game");
+    assert.equal(medal.title, "Mastodon");
+    assert.equal(medal.vx_value, 10);
+    assert.equal(medal.tier, "standard");
+    assert.equal(medal.icon_name, "ra");
+    assert.equal(medal.game_id, "mmpr");
+  });
+
+  it("maps points to tier like Convex award path", () => {
+    assert.equal(tierForRaPoints(10), "standard");
+    assert.equal(tierForRaPoints(25), "enhanced");
+    assert.equal(tierForRaPoints(50), "elite");
+    assert.equal(synthesizeRaMedalEntry("ra-1", { vx_value: 50 }).tier, "elite");
   });
 });

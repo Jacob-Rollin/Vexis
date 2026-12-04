@@ -10874,6 +10874,42 @@ html:has(.game-overlay-body),
   overflow: hidden;
 }
 
+
+.game-overlay-medal-toast {
+  border-color: color-mix(in srgb, #6366f1 50%, transparent);
+  top: 1.25rem;
+  right: 1.25rem;
+}
+
+/* Stack under chat toast when both fire. */
+.game-overlay-root:has(.game-overlay-chat-toast) .game-overlay-medal-toast {
+  top: 8.75rem;
+}
+
+.game-overlay-medal-toast .game-overlay-chat-toast-kicker {
+  color: #a5b4fc;
+}
+
+.game-overlay-medal-toast-meta {
+  margin: 0.45rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+  font-size: 0.78rem;
+  color: var(--console-text-muted, #94a3b8);
+}
+
+.game-overlay-medal-toast-vx {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, #6366f1 28%, transparent);
+  color: #e0e7ff;
+  font-weight: 650;
+}
+
 .game-overlay-chat-toast-dismiss {
   position: absolute;
   top: 0.35rem;

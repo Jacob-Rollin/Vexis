@@ -240,6 +240,8 @@ export type {
 
 export {
   buildViewedUserMedalCatalog,
+  synthesizeRaMedalEntry,
+  tierForRaPoints,
   unlockIdsFromMedalsAndTrophies,
   synthesizeRaMedalStub,
 } from "./medals/viewedCatalog";
@@ -609,6 +611,7 @@ export {
 } from "./cache/staticBlobCache";
 export {
   collectRaHardcoreUnlocks,
+  medalEntryFromRaHardcoreItem,
   raAwardKeyForAchievement,
   raMedalIdForAchievement,
   syncRaHardcoreUnlocks,

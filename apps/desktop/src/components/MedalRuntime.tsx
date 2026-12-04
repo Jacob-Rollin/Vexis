@@ -14,11 +14,13 @@ import {
   isProgressServerHydrated,
   markAwardedThisSession,
   medalById,
+  medalEntryFromRaHardcoreItem,
   persistLocalUnlockedMedal,
   raAwardKeyForAchievement,
   raMedalIdForAchievement,
   seedProgressFromLocalCache,
   subscribeProgress,
+  synthesizeRaMedalEntry,
   synthesizeRaMedalStub,
   useMedalUnlock,
   type AuthSession,
@@ -27,6 +29,7 @@ import {
 import { api } from "../../../../convex/_generated/api";
 import { getAppwrite } from "../lib/appwrite";
 import { listFavorites } from "../lib/favorites";
+import { notifyInGameMedalUnlock } from "../lib/inGameMedalNotify";
 import {
   getPlayStats,
   medalIdsForLibrary,
@@ -44,8 +47,12 @@ function notifyMedal(
   userId: string,
   medalId: string,
   medal?: MedalCatalogEntry | null,
+  opts?: { vx_score?: number; sync_level?: number; inGame?: boolean },
 ) {
-  const resolved = medal ?? medalById(medalId);
+  const resolved =
+    medal ??
+    medalById(medalId) ??
+    (/^ra-\d+$/i.test(medalId) ? synthesizeRaMedalEntry(medalId) : null);
   pushLocalNotification(userId, {
     id: `medal-${medalId}-${Date.now()}`,
     kind: "medal",
@@ -55,6 +62,17 @@ function notifyMedal(
     medalId,
   });
   window.dispatchEvent(new Event("vexis:notifications"));
+  if (opts?.inGame && resolved) {
+    notifyInGameMedalUnlock({
+      medalId: resolved.id,
+      title: resolved.title,
+      description: resolved.description,
+      vxValue: resolved.vx_value,
+      tier: resolved.tier,
+      vxScore: opts.vx_score,
+      syncLevel: opts.sync_level,
+    });
+  }
 }
 
 type Props = {
@@ -370,6 +388,12 @@ export default function MedalRuntime({
         () => null,
       );
       if (cancelled || !sync) return;
+      const itemByMedalId = new Map(
+        collected.items.map((item) => [
+          raMedalIdForAchievement(item.achievementId),
+          item,
+        ]),
+      );
       for (const medalId of sync.awardedMedalIds ?? []) {
         const achMatch = /^ra-(\d+)$/.exec(medalId);
         const achId = achMatch ? Number(achMatch[1]) : 0;
@@ -380,27 +404,20 @@ export default function MedalRuntime({
             raAwardKeyForAchievement(achId, true),
           );
         }
-        const batchItem = collected.items.find(
-          (item) => raMedalIdForAchievement(item.achievementId) === medalId,
-        );
-        const medal =
-          medalById(medalId) ??
-          (batchItem
-            ? synthesizeRaMedalStub(medalId, {
-                title: batchItem.title,
-                description: batchItem.description,
-                vx_value: batchItem.points,
-                game_id: batchItem.gameId ?? null,
-              })
-            : /^ra-\d+$/.test(medalId)
-              ? synthesizeRaMedalStub(medalId)
-              : null);
+        const batchItem = itemByMedalId.get(medalId);
+        const medal = batchItem
+          ? medalEntryFromRaHardcoreItem(batchItem)
+          : synthesizeRaMedalEntry(medalId);
         celebrateFn(medalId, {
           vx_score: sync.vx_score,
           sync_level: sync.sync_level,
           medal,
         });
-        notifyMedal(userId, medalId, medal);
+        notifyMedal(userId, medalId, medal, {
+          vx_score: sync.vx_score,
+          sync_level: sync.sync_level,
+          inGame: Boolean(playing),
+        });
         persistLocalUnlockedMedal(userId, medalId);
       }
       if (sync.awarded > 0 && onProgress) {
@@ -552,6 +569,8 @@ export default function MedalRuntime({
             syncLevel={medals.currentToast.sync_level}
             onDismiss={medals.dismissToast}
             durationMs={10000}
+            /* In-game: overlay / OS owns the chime — shell toast sits behind RA. */
+            muted={emulatorRunning}
           />
         </div>
       ) : null}

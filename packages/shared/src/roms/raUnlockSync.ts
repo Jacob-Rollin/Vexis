@@ -11,6 +11,8 @@ import {
   wasAwardedThisSession,
   type AwardMedalResult,
 } from "../medals/api";
+import { synthesizeRaMedalEntry } from "../medals/viewedCatalog";
+import type { MedalCatalogEntry } from "../types";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   raProgressUrl,
@@ -47,6 +49,18 @@ export type RaHardcoreBatchItem = {
   gameId?: string | null;
   hardcore?: boolean;
 };
+
+/** Catalog row for FIFO MedalToast after hardcore import (not in SYSTEM seed). */
+export function medalEntryFromRaHardcoreItem(
+  item: RaHardcoreBatchItem,
+): MedalCatalogEntry {
+  return synthesizeRaMedalEntry(raMedalIdForAchievement(item.achievementId), {
+    title: item.title,
+    description: item.description,
+    vx_value: item.points,
+    game_id: item.gameId ?? null,
+  });
+}
 
 export type RaUnlockCollectResult = {
   items: RaHardcoreBatchItem[];

@@ -16,10 +16,12 @@ import {
   invalidateRaProgressClientCache,
   isNetplayAllowlistedSystem,
   markAwardedThisSession,
-  medalById,
+  medalEntryFromRaHardcoreItem,
   persistLocalUnlockedMedal,
   playUiSfx,
   raAwardKeyForAchievement,
+  raMedalIdForAchievement,
+  synthesizeRaMedalEntry,
   readLocalAmbientPadPack,
   readLocalUiSfxPack,
   sanitizeNetplayNick,
@@ -1514,6 +1516,12 @@ export default function ConsoleShell({
                 },
               });
             }
+            const itemByMedalId = new Map(
+              collected.items.map((item) => [
+                raMedalIdForAchievement(item.achievementId),
+                item,
+              ]),
+            );
             for (const medalId of sync.awardedMedalIds ?? []) {
               const achMatch = /^ra-(\d+)$/.exec(medalId);
               const achId = achMatch ? Number(achMatch[1]) : 0;
@@ -1524,11 +1532,15 @@ export default function ConsoleShell({
                   raAwardKeyForAchievement(achId, true),
                 );
               }
+              const batchItem = itemByMedalId.get(medalId);
+              const medal = batchItem
+                ? medalEntryFromRaHardcoreItem(batchItem)
+                : synthesizeRaMedalEntry(medalId);
               persistLocalUnlockedMedal(authUserId, medalId);
               medalCelebrateRef.current?.(medalId, {
                 vx_score: sync.vx_score,
                 sync_level: sync.sync_level,
-                medal: medalById(medalId),
+                medal,
               });
             }
             if (sync.awarded > 0) {
