@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useMutation } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import {
   VxProfileHeader,
   getProfileForCurrentUser,
   invalidateOwnProfileCache,
   isConvexConfigured,
+  mapConvexProfile,
   setProgressProfile,
   updateProfileStatus,
   type AuthSession,
   type AwardMedalResult,
+  type ConvexPublicProfile,
   type ProfileStatus,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
@@ -91,6 +93,7 @@ export default function AccountMenu({
   /** Tracks prior statusOpen so we only snap back to the toggle on close. */
   const wasStatusOpenRef = useRef(false);
   const profile = session.profile;
+  const convex = useConvex();
   const convexSetStatus = useMutation(api.profiles.setStatus);
   const display =
     profile?.display_name ||
@@ -273,7 +276,7 @@ export default function AccountMenu({
     onStatusSelectorChange,
   ]);
 
-  /** Instant VX/Sync after bounty claim — apply Function payload, then force refetch. */
+  /** Instant VX/Sync after bounty claim — apply award payload, then Convex refetch. */
   // Hooks must stay above the `!open` return — otherwise opening the menu
   // changes hook order and React black-screens the shell.
   const refreshAfterBountyClaim = useCallback(
@@ -289,6 +292,20 @@ export default function AccountMenu({
         onSessionChange({ user, profile: next });
       }
       invalidateOwnProfileCache(user.$id);
+      if (isConvexConfigured()) {
+        try {
+          const raw = (await convex.query(api.profiles.getMyProfile, {})) as
+            | ConvexPublicProfile
+            | null;
+          if (!raw) return;
+          const fresh = mapConvexProfile(raw);
+          setProgressProfile(fresh);
+          onSessionChange({ user, profile: fresh });
+        } catch {
+          // Best-effort — optimistic VX from awardMedal already applied.
+        }
+        return;
+      }
       const clients = getAppwrite();
       if (!clients) return;
       try {
@@ -300,7 +317,7 @@ export default function AccountMenu({
         // Best-effort — optimistic VX from the Function response already applied.
       }
     },
-    [onSessionChange, profile, session],
+    [convex, onSessionChange, profile, session],
   );
 
   if (!open) return null;
