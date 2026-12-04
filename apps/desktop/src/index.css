@@ -9949,6 +9949,33 @@ html.pad-active * {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--medal-indigo) 45%, transparent);
 }
 
+/* Hover / pad focus must beat .is-active chrome — indigo selected ≠ #B84DFF focus ring.
+   Equipped frame / signature looked unfocused because selected box-shadow overrode focus. */
+.profile-edit-frame:hover,
+.profile-edit-sig:hover,
+.profile-edit-sig-clear:hover,
+.profile-edit-frame.is-focused,
+.profile-edit-frame:focus-visible,
+.profile-edit-sig.is-focused,
+.profile-edit-sig:focus-visible,
+.profile-edit-sig-clear.is-focused,
+.profile-edit-sig-clear:focus-visible,
+.profile-edit-frame.is-active:hover,
+.profile-edit-frame.is-active.is-focused,
+.profile-edit-frame.is-active:focus-visible,
+.profile-edit-sig.is-active:hover,
+.profile-edit-sig.is-active.is-focused,
+.profile-edit-sig.is-active:focus-visible,
+.profile-edit-sig-clear.is-active:hover,
+.profile-edit-sig-clear.is-active.is-focused,
+.profile-edit-sig-clear.is-active:focus-visible {
+  outline: none;
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 2;
+}
+
 .profile-edit-frame.is-active {
   background:
     linear-gradient(
