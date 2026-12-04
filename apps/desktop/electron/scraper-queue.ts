@@ -75,7 +75,10 @@ async function pump(): Promise<void> {
     const before = resolveLibraryGame(next.ref);
     const updated = await enrichGameMedia(next.ref);
     if (updated) {
-      const changed =
+      // Only IPC when UI-visible fields change. md5 / synopsis / studio-only
+      // patches used to setGames for every soft-retry while covers already
+      // looked done — Library grid thrash during page cycling.
+      const uiChanged =
         !before ||
         before.coverArtUrl !== updated.coverArtUrl ||
         before.coverRemoteUrl !== updated.coverRemoteUrl ||
@@ -84,15 +87,10 @@ async function pump(): Promise<void> {
         before.titleScreenUrl !== updated.titleScreenUrl ||
         before.raGameId !== updated.raGameId ||
         before.title !== updated.title ||
-        before.developer !== updated.developer ||
-        before.publisher !== updated.publisher ||
-        before.genre !== updated.genre ||
-        before.year !== updated.year ||
-        before.description !== updated.description ||
         before.customCoverOverride !== updated.customCoverOverride ||
         (before.screenshotUrls?.join("|") || "") !==
           (updated.screenshotUrls?.join("|") || "");
-      if (changed) broadcastLibraryUpdate(updated);
+      if (uiChanged) broadcastLibraryUpdate(updated);
       // enrichGameMedia returns the row even on soft-fail (empty patch) — that
       // used to count as success with no retry, leaving covers/RA stuck.
       if (stillNeedsScrape(updated) && next.attempts + 1 < MAX_ATTEMPTS) {

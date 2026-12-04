@@ -44,6 +44,13 @@ export function sameConsoleFocusTargets(
   return true;
 }
 
+/**
+ * Dense grid tiles — layout visibility is enough; skip getComputedStyle.
+ * (Filter-hidden medals already exit via `.is-filter-hidden` / `hidden`.)
+ */
+const TRUST_LAYOUT_FOCUS_ID =
+  /^(library-card-|home-recent-|home-feat-|home-resume|home-host-|home-open-|store-card-|medal-)/;
+
 /** Visible + enabled filter shared by shell / overlays / wizard / OSK. */
 export function isConsoleFocusCandidate(el: HTMLElement): boolean {
   if (el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true") {
@@ -53,6 +60,15 @@ export function isConsoleFocusCandidate(el: HTMLElement): boolean {
   // Cheap exits before getComputedStyle — Medals filter-hide + [hidden] are common.
   if (el.hidden || el.classList.contains("is-filter-hidden")) return false;
   if (el.getAttribute("aria-hidden") === "true") return false;
+
+  const focusId = el.getAttribute("data-console-focus") || "";
+  if (TRUST_LAYOUT_FOCUS_ID.test(focusId)) {
+    // Library/Home/Store/Medals tiles: rect only. getComputedStyle × hundreds of
+    // cards on every LB/RB harvest was the page-cycle lag → black-screen thrash.
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
   const style = window.getComputedStyle(el);
   if (style.display === "none" || style.visibility === "hidden") return false;
   if (style.pointerEvents === "none") return false;
@@ -79,6 +95,27 @@ function nodesTouchConsoleFocus(nodes: NodeList | ReadonlyArray<Node>): boolean 
 }
 
 /**
+ * Attribute MO records that should re-run focus harvest.
+ * tabindex stamps from ensureConsoleFocusTabIndex are ignored — they are
+ * harvest feedback, not real focus-set changes.
+ */
+export function attributeMutationAffectsConsoleFocus(
+  rec: MutationRecord,
+): boolean {
+  if (rec.type !== "attributes") return false;
+  const name = rec.attributeName;
+  if (!name || name === "tabindex" || name === "tabIndex") return false;
+  const target = rec.target;
+  // Duck-type Element (Node strip-types tests have no DOM globals).
+  if (!target || target.nodeType !== 1) return false;
+  const el = target as Element;
+  if (name === "data-console-focus") return true;
+  if (el.hasAttribute("data-console-focus")) return true;
+  // hidden / disabled on a wrapper around a focusable (rare).
+  return Boolean(el.querySelector?.("[data-console-focus]"));
+}
+
+/**
  * Whether a MutationObserver batch should re-run shell focus harvest.
  *
  * Cover scrape fills mount/unmount `<img>` inside already-harvested cards.
@@ -89,7 +126,10 @@ export function mutationsAffectConsoleFocus(
   records: ReadonlyArray<MutationRecord>,
 ): boolean {
   for (const rec of records) {
-    if (rec.type === "attributes") return true;
+    if (rec.type === "attributes") {
+      if (attributeMutationAffectsConsoleFocus(rec)) return true;
+      continue;
+    }
     if (rec.type === "childList") {
       if (
         nodesTouchConsoleFocus(rec.addedNodes) ||

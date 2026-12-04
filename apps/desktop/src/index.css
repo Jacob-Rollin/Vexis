@@ -34,8 +34,11 @@ html.pad-active * {
 
 @keyframes console-fade-up {
   from {
-    opacity: 0;
-    transform: translateY(10px);
+    /* Never start at opacity 0 — page-cycle harvest can block the main thread
+       before the first animation frame, which painted BrowserWindow #09090b
+       as a "black screen" while nav felt laggy. */
+    opacity: 0.96;
+    transform: translateY(6px);
   }
   to {
     /* `none` — not translateY(0) — so fill-mode does not leave a transform
@@ -46,11 +49,13 @@ html.pad-active * {
 }
 
 .animate-fade-up {
-  animation: console-fade-up 560ms var(--console-ease) both;
+  /* `forwards` only — do not apply `from` before the animation runs (`both`
+     left remounted screens invisible while useLayoutEffect harvest stalled). */
+  animation: console-fade-up 280ms var(--console-ease) forwards;
 }
 
 .animate-fade-up-delay {
-  animation: console-fade-up 640ms var(--console-ease) 100ms both;
+  animation: console-fade-up 320ms var(--console-ease) 60ms forwards;
 }
 
 .screen-pad {

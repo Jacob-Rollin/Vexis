@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   fetchRaProgressCached,
@@ -454,58 +454,71 @@ function Row({
   );
 }
 
-function GameTile({
-  game,
-  onOpen,
-  onHighlight,
-  meta,
-  size,
-  focusId,
-}: {
-  game: LocalGame;
-  onOpen: (g: LocalGame) => void;
-  onHighlight: (id: string) => void;
-  meta: string;
-  size: "lg" | "md";
-  focusId: string;
-}) {
-  const cover = displayCoverUrl(game);
-  const [coverBroken, setCoverBroken] = useState(false);
-  const showCover = Boolean(cover) && !coverBroken;
-  return (
-    <div className="home-tile-cell">
-      <button
-        type="button"
-        className={`home-tile home-tile-${size} console-focusable`}
-        data-console-focus={focusId}
-        onFocus={() => onHighlight(game.id)}
-        onMouseEnter={() => onHighlight(game.id)}
-        onClick={() => onOpen(game)}
-      >
-        <span className="home-tile-art" aria-hidden>
-          {showCover ? (
-            <>
-              <span
-                className="home-tile-art-blur"
-                style={{ backgroundImage: `url(${cover})` }}
-              />
-              <img
-                src={cover!}
-                alt=""
-                onError={() => setCoverBroken(true)}
-              />
-            </>
-          ) : (
-            <span className="home-tile-fallback">{game.extension}</span>
-          )}
-        </span>
-        <span className="home-tile-caption">
-          <span className="home-tile-title">
-            {gameDisplayTitle(game.title)}
+const GameTile = memo(
+  function GameTile({
+    game,
+    onOpen,
+    onHighlight,
+    meta,
+    size,
+    focusId,
+  }: {
+    game: LocalGame;
+    onOpen: (g: LocalGame) => void;
+    onHighlight: (id: string) => void;
+    meta: string;
+    size: "lg" | "md";
+    focusId: string;
+  }) {
+    const cover = displayCoverUrl(game);
+    const [coverBroken, setCoverBroken] = useState(false);
+    const showCover = Boolean(cover) && !coverBroken;
+    return (
+      <div className="home-tile-cell">
+        <button
+          type="button"
+          className={`home-tile home-tile-${size} console-focusable`}
+          data-console-focus={focusId}
+          onFocus={() => onHighlight(game.id)}
+          onMouseEnter={() => onHighlight(game.id)}
+          onClick={() => onOpen(game)}
+        >
+          <span className="home-tile-art" aria-hidden>
+            {showCover ? (
+              <>
+                <span
+                  className="home-tile-art-blur"
+                  style={{ backgroundImage: `url(${cover})` }}
+                />
+                <img
+                  src={cover!}
+                  alt=""
+                  onError={() => setCoverBroken(true)}
+                />
+              </>
+            ) : (
+              <span className="home-tile-fallback">{game.extension}</span>
+            )}
           </span>
-          <span className="home-tile-meta">{meta}</span>
-        </span>
-      </button>
-    </div>
-  );
-}
+          <span className="home-tile-caption">
+            <span className="home-tile-title">
+              {gameDisplayTitle(game.title)}
+            </span>
+            <span className="home-tile-meta">{meta}</span>
+          </span>
+        </button>
+      </div>
+    );
+  },
+  (prev, next) =>
+    prev.meta === next.meta &&
+    prev.size === next.size &&
+    prev.focusId === next.focusId &&
+    prev.onOpen === next.onOpen &&
+    prev.onHighlight === next.onHighlight &&
+    prev.game.id === next.game.id &&
+    prev.game.title === next.game.title &&
+    prev.game.extension === next.game.extension &&
+    prev.game.coverArtUrl === next.game.coverArtUrl &&
+    prev.game.coverRemoteUrl === next.game.coverRemoteUrl,
+);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   fetchRaProgressCached,
@@ -511,65 +511,80 @@ function RefreshIcon() {
   );
 }
 
-function LibraryCard({
-  game,
-  favorited,
-  onOpenGame,
-  onFocusGame,
-}: {
-  game: LocalGame;
-  favorited: boolean;
-  onOpenGame: (game: LocalGame) => void;
-  onFocusGame: (id: string) => void;
-}) {
-  const [coverBroken, setCoverBroken] = useState(false);
-  const cover = displayCoverUrl(game);
-  const showCover = Boolean(cover) && !coverBroken;
-  const title = gameDisplayTitle(game.title);
-  const consoleLabel = displayConsoleSystem(game);
-  return (
-    <button
-      type="button"
-      className="library-card console-focusable is-cover-first"
-      data-console-focus={`library-card-${game.id}`}
-      onFocus={() => onFocusGame(game.id)}
-      onMouseEnter={() => onFocusGame(game.id)}
-      onClick={() => onOpenGame(game)}
-    >
-      <span className="library-card-art" aria-hidden>
-        {showCover ? (
-          <>
-            <span
-              className="library-card-art-blur"
-              style={{
-                backgroundImage: `url(${cover})`,
-              }}
-            />
-            <img
-              src={cover!}
-              alt=""
-              onError={() => setCoverBroken(true)}
-            />
-          </>
-        ) : (
-          <StoreCoverFallback title={title} consoleLabel={consoleLabel} />
-        )}
-        {favorited ? (
-          <span className="library-card-favorite" title="Favorite">
-            ★
-          </span>
-        ) : null}
-      </span>
-      <span className="library-card-body is-compact">
-        <span className="library-card-title">{title}</span>
-        <span className="library-card-meta">
-          {consoleLabel}
-          {game.lastPlayedAt
-            ? ` · ${formatRelative(game.lastPlayedAt)}`
-            : ""}
-          {` · ${formatBytes(game.fileSize)}`}
+const LibraryCard = memo(
+  function LibraryCard({
+    game,
+    favorited,
+    onOpenGame,
+    onFocusGame,
+  }: {
+    game: LocalGame;
+    favorited: boolean;
+    onOpenGame: (game: LocalGame) => void;
+    onFocusGame: (id: string) => void;
+  }) {
+    const [coverBroken, setCoverBroken] = useState(false);
+    const cover = displayCoverUrl(game);
+    const showCover = Boolean(cover) && !coverBroken;
+    const title = gameDisplayTitle(game.title);
+    const consoleLabel = displayConsoleSystem(game);
+    return (
+      <button
+        type="button"
+        className="library-card console-focusable is-cover-first"
+        data-console-focus={`library-card-${game.id}`}
+        onFocus={() => onFocusGame(game.id)}
+        onMouseEnter={() => onFocusGame(game.id)}
+        onClick={() => onOpenGame(game)}
+      >
+        <span className="library-card-art" aria-hidden>
+          {showCover ? (
+            <>
+              <span
+                className="library-card-art-blur"
+                style={{
+                  backgroundImage: `url(${cover})`,
+                }}
+              />
+              <img
+                src={cover!}
+                alt=""
+                onError={() => setCoverBroken(true)}
+              />
+            </>
+          ) : (
+            <StoreCoverFallback title={title} consoleLabel={consoleLabel} />
+          )}
+          {favorited ? (
+            <span className="library-card-favorite" title="Favorite">
+              ★
+            </span>
+          ) : null}
         </span>
-      </span>
-    </button>
-  );
-}
+        <span className="library-card-body is-compact">
+          <span className="library-card-title">{title}</span>
+          <span className="library-card-meta">
+            {consoleLabel}
+            {game.lastPlayedAt
+              ? ` · ${formatRelative(game.lastPlayedAt)}`
+              : ""}
+            {` · ${formatBytes(game.fileSize)}`}
+          </span>
+        </span>
+      </button>
+    );
+  },
+  (prev, next) =>
+    prev.favorited === next.favorited &&
+    prev.onOpenGame === next.onOpenGame &&
+    prev.onFocusGame === next.onFocusGame &&
+    prev.game.id === next.game.id &&
+    prev.game.title === next.game.title &&
+    prev.game.coverArtUrl === next.game.coverArtUrl &&
+    prev.game.coverRemoteUrl === next.game.coverRemoteUrl &&
+    prev.game.consoleSystem === next.game.consoleSystem &&
+    prev.game.extension === next.game.extension &&
+    prev.game.fileSize === next.game.fileSize &&
+    prev.game.lastPlayedAt === next.game.lastPlayedAt &&
+    prev.game.metadataSource === next.game.metadataSource,
+);
