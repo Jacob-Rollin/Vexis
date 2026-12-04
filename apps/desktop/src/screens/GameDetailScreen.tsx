@@ -183,8 +183,6 @@ export default function GameDetailScreen({
     game.bannerRemoteUrl ||
     coverUrl ||
     null;
-  const bannerFallback =
-    game.bannerArtUrl || game.bannerRemoteUrl || coverUrl || null;
 
   /** Game-tied medals only — never system OS medals on this hub. */
   const medalIds = useMemo(() => {
