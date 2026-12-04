@@ -41,6 +41,30 @@ function schedule(delayMs: number): void {
   }, delayMs);
 }
 
+function stillNeedsScrape(g: LocalGame): boolean {
+  const publicCover =
+    typeof g.coverRemoteUrl === "string" &&
+    /^https?:\/\//i.test(g.coverRemoteUrl.trim());
+  const publicBanner =
+    typeof g.bannerRemoteUrl === "string" &&
+    /^https?:\/\//i.test(g.bannerRemoteUrl.trim());
+  const needsCover = g.customCoverOverride
+    ? false
+    : !g.coverArtUrl || !publicCover;
+  const shotCount = Array.isArray(g.screenshotUrls)
+    ? g.screenshotUrls.filter((u) => typeof u === "string" && u.trim()).length
+    : 0;
+  return (
+    needsCover ||
+    !g.bannerArtUrl ||
+    !publicBanner ||
+    g.raGameId == null ||
+    !g.contentMd5 ||
+    (!g.developer && !g.publisher && !g.description) ||
+    shotCount < 1
+  );
+}
+
 async function pump(): Promise<void> {
   if (inflight) return;
   const next = queue.shift();
@@ -69,6 +93,12 @@ async function pump(): Promise<void> {
         (before.screenshotUrls?.join("|") || "") !==
           (updated.screenshotUrls?.join("|") || "");
       if (changed) broadcastLibraryUpdate(updated);
+      // enrichGameMedia returns the row even on soft-fail (empty patch) — that
+      // used to count as success with no retry, leaving covers/RA stuck.
+      if (stillNeedsScrape(updated) && next.attempts + 1 < MAX_ATTEMPTS) {
+        const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;
+        enqueue(next.ref, next.attempts + 1, delay);
+      }
     } else if (next.attempts + 1 < MAX_ATTEMPTS) {
       const delay = RETRY_MS[Math.min(next.attempts, RETRY_MS.length - 1)]!;
       enqueue(next.ref, next.attempts + 1, delay);
