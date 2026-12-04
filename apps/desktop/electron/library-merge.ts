@@ -254,7 +254,26 @@ export function mergeLibraryScan<T extends MergeableGame>(
   for (const rom of activeScanned) {
     const np = normPath(rom.filePath);
     const existingId = pathToId.get(np);
-    if (existingId && byId.has(existingId)) continue;
+    if (existingId && byId.has(existingId)) {
+      // Refresh may re-infer console (PS2 shelf → PS2) without rematching path.
+      const prev = byId.get(existingId)!;
+      if (
+        rom.consoleSystem &&
+        rom.consoleSystem !== prev.consoleSystem &&
+        (rom.consoleSystem === "PS2" ||
+          rom.consoleSystem === "PSP" ||
+          rom.consoleSystem === "Dreamcast" ||
+          rom.consoleSystem === "GameCube")
+      ) {
+        byId.set(existingId, {
+          ...prev,
+          consoleSystem: rom.consoleSystem,
+          fileSize: rom.fileSize || prev.fileSize,
+          extension: rom.extension || prev.extension,
+        });
+      }
+      continue;
+    }
     if (byId.has(rom.id)) continue;
 
     const match = pickDisplacedMatch(rom, displaced);

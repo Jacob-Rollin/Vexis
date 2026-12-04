@@ -50,6 +50,33 @@ describe("libraryDisplay", () => {
     );
   });
 
+  it("heals PS2 shelf dumps mistagged as PS1", () => {
+    assert.equal(
+      displayConsoleSystem({
+        extension: ".iso",
+        consoleSystem: "PS1",
+        filePath: "C:/Roms/PS2/Shadow of the Colossus.iso",
+      }),
+      "PS2",
+    );
+    assert.equal(
+      displayConsoleSystem({
+        extension: ".chd",
+        consoleSystem: "Disc image",
+        filePath: "/roms/playstation-2/Ico.chd",
+      }),
+      "PS2",
+    );
+    assert.equal(
+      displayConsoleSystem({
+        extension: ".cue",
+        consoleSystem: "PS1",
+        filePath: "C:/Roms/PS1/Crash.cue",
+      }),
+      "PS1",
+    );
+  });
+
   it("hides .bin when matching .cue exists", () => {
     const games = [
       {

@@ -647,3 +647,11 @@ export {
   gameDisplayTitle,
   romBasename,
 } from "./roms/libraryDisplay";
+export {
+  AMBIGUOUS_DISC_EXTENSIONS,
+  inferConsoleSystemFromFilename,
+  inferConsoleSystemFromPath,
+  isGenericPs1DiscLabel,
+  resolveConsoleSystem,
+  romPathFolderKeys,
+} from "./roms/consoleFromPath";

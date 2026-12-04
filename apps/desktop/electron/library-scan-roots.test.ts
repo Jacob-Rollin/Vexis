@@ -36,6 +36,9 @@ describe("isConsoleShelfFolderName", () => {
     assert.equal(isConsoleShelfFolderName("Nintendo_64"), true);
     assert.equal(isConsoleShelfFolderName("NES"), true);
     assert.equal(isConsoleShelfFolderName("SNES"), true);
+    assert.equal(isConsoleShelfFolderName("PS2"), true);
+    assert.equal(isConsoleShelfFolderName("PlayStation 2"), true);
+    assert.equal(isConsoleShelfFolderName("playstation-2"), true);
     assert.equal(isConsoleShelfFolderName("Roms"), false);
     assert.equal(isConsoleShelfFolderName("Downloads"), false);
   });

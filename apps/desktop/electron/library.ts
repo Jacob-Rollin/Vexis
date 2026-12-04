@@ -7,6 +7,10 @@ import {
   looksLikeDumpTitle,
 } from "@retro-gaming/shared/roms/cleanTitle";
 import {
+  isGenericPs1DiscLabel,
+  resolveConsoleSystem,
+} from "@retro-gaming/shared/roms/consoleFromPath";
+import {
   httpsArtUrl,
   isPublicHttpsUrl,
   normalizeMediaUrls,
@@ -181,14 +185,39 @@ const LEGACY_DISC_SYSTEMS = new Set([
   "disc image",
 ]);
 
+function consoleSystemForRom(filePath: string, extension: string): string {
+  const ext = (extension || "").toLowerCase();
+  const fromExt = EXT_SYSTEM[ext] ?? "Unknown";
+  return resolveConsoleSystem({
+    extension: ext,
+    filePath,
+    extensionSystem: fromExt,
+  });
+}
+
 function migrateConsoleSystem(game: LocalGame): LocalGame {
   const label = (game.consoleSystem || "").trim();
-  if (!LEGACY_DISC_SYSTEMS.has(label.toLowerCase())) return game;
   const ext = (game.extension || "").toLowerCase();
+  const pathResolved = consoleSystemForRom(game.filePath || "", ext);
+
+  // Heal PS2 (etc.) shelf dumps that were stamped PS1 from extension alone.
+  if (
+    isGenericPs1DiscLabel(label) &&
+    pathResolved &&
+    pathResolved !== label &&
+    pathResolved !== "PS1"
+  ) {
+    return { ...game, consoleSystem: pathResolved };
+  }
+
+  if (!LEGACY_DISC_SYSTEMS.has(label.toLowerCase())) return game;
   const next =
-    EXT_SYSTEM[ext] && !LEGACY_DISC_SYSTEMS.has(EXT_SYSTEM[ext]!.toLowerCase())
-      ? EXT_SYSTEM[ext]!
-      : "PS1";
+    pathResolved && pathResolved !== "Unknown"
+      ? pathResolved
+      : EXT_SYSTEM[ext] &&
+          !LEGACY_DISC_SYSTEMS.has(EXT_SYSTEM[ext]!.toLowerCase())
+        ? EXT_SYSTEM[ext]!
+        : "PS1";
   if (next === game.consoleSystem) return game;
   return { ...game, consoleSystem: next };
 }
@@ -763,7 +792,7 @@ function scannedRomFromPath(filePath: string): ScannedRom | null {
     title,
     filePath: abs,
     extension: ext,
-    consoleSystem: EXT_SYSTEM[ext] ?? "Unknown",
+    consoleSystem: consoleSystemForRom(abs, ext),
     fileSize,
     contentCrc32: null,
     contentSha1: null,
