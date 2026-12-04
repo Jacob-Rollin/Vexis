@@ -5,7 +5,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { useAction, useMutation } from "convex/react";
+import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
   MedalBadge,
   MedalsShowcase,
@@ -17,11 +17,14 @@ import {
   ensureProgressLoaded,
   fetchMedalUnlockCounts,
   getProgressSnapshot,
+  httpsArtUrl,
   listMedalsCatalog,
   listUserTrophies,
   medalById,
   mapConvexProfile,
+  readLocalUnlockedMedals,
   subscribeProgress,
+  unlockIdsFromMedalsAndTrophies,
   canonicalPoolAvatarSrc,
   gameDisplayTitle,
   updateProfile,
@@ -130,10 +133,24 @@ export default function AccountScreen({
 }: Props) {
   void _onSwitchProfile;
   const { user, profile } = session;
+  const { isAuthenticated } = useConvexAuth();
   const convexLinkRa = useMutation(api.profiles.linkRa);
   const convexUnlinkRa = useMutation(api.profiles.unlinkRa);
   const syncRaHardcore = useAction(api.raSync.syncHardcoreOnLink);
   const seedCatalog = useMutation(api.medals.seedCatalog);
+  const catalogQuery = useQuery(
+    api.medals.listCatalog,
+    isAuthenticated ? {} : "skip",
+  );
+  const myMedalsQuery = useQuery(
+    api.medals.listMine,
+    isAuthenticated ? {} : "skip",
+  );
+  const myTrophiesQuery = useQuery(
+    api.medals.listMyTrophies,
+    isAuthenticated ? {} : "skip",
+  );
+  const seededCatalogRef = useRef(false);
   const [localProfile, setLocalProfile] = useState(profile);
   const [poolId, setPoolId] = useState<string | null>(() =>
     syncLocalPoolFromAvatarUrl(profile?.avatar_url) ?? getSavedAvatarId(),
@@ -208,12 +225,25 @@ export default function AccountScreen({
         ? snap.catalog
         : [...SYSTEM_MEDALS_SEED];
     const unlocked =
-      snap?.userId === user.$id ? snap.unlockedIds : new Set<string>();
+      snap?.userId === user.$id
+        ? new Set(snap.unlockedIds)
+        : new Set<string>();
+    for (const id of readLocalUnlockedMedals(user.$id)) unlocked.add(id);
     return buildViewedUserMedalCatalog(remote, unlocked);
+  });
+  const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => {
+    const snap = getProgressSnapshot();
+    const ids =
+      snap?.userId === user.$id
+        ? new Set(snap.unlockedIds)
+        : new Set<string>();
+    for (const id of readLocalUnlockedMedals(user.$id)) ids.add(id);
+    return ids;
   });
   const [unlockCounts, setUnlockCounts] = useState<Map<string, number>>(
     () => new Map(),
   );
+  const [trophies, setTrophies] = useState<UserTrophy[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -229,79 +259,134 @@ export default function AccountScreen({
     };
   }, []);
 
-  const unlockedIds = useMemo(() => {
-    const fromStore = (() => {
-      const snap = getProgressSnapshot();
-      if (snap?.userId === user.$id && snap.unlockedIds.size) {
-        return new Set(snap.unlockedIds);
-      }
-      return null;
-    })();
-    try {
-      const raw = window.localStorage.getItem(`vexis.medals.unlocked.${user.$id}`);
-      if (!raw) return fromStore ?? new Set<string>();
-      const parsed = JSON.parse(raw) as string[];
-      const local = new Set(Array.isArray(parsed) ? parsed : []);
-      if (!fromStore) return local;
-      for (const id of fromStore) local.add(id);
-      return local;
-    } catch {
-      return fromStore ?? new Set<string>();
+  // Seed system catalog once when Convex returns empty (definitions are static).
+  useEffect(() => {
+    if (!isAuthenticated || catalogQuery === undefined) return;
+    if ((catalogQuery as MedalCatalogEntry[]).length > 0) return;
+    if (seededCatalogRef.current) return;
+    seededCatalogRef.current = true;
+    void seedCatalog({}).catch(() => {
+      seededCatalogRef.current = false;
+    });
+  }, [isAuthenticated, catalogQuery, seedCatalog]);
+
+  // Convex is source of truth for Profile Medals (Appwrite hard-cut).
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (myMedalsQuery === undefined || myTrophiesQuery === undefined) return;
+    const catRaw = (catalogQuery as MedalCatalogEntry[] | undefined) ?? [];
+    const owned = (
+      myMedalsQuery as Array<{ medal_id: string }>
+    ).map((m) => m.medal_id);
+    const peerTrophies = (
+      myTrophiesQuery as Array<{
+        id: string;
+        user_id: string;
+        game_id: string | null;
+        ra_achievement_id: number;
+        title: string;
+        description: string | null;
+        badge_url: string | null;
+        points: number;
+        unlocked_at: string;
+        is_hardcore: boolean;
+      }>
+    ).map(
+      (t): UserTrophy => ({
+        id: String(t.id),
+        user_id: String(t.user_id),
+        game_id: t.game_id,
+        ra_achievement_id: t.ra_achievement_id,
+        title: t.title,
+        description: t.description,
+        badge_url: t.badge_url,
+        points: t.points,
+        unlocked_at: t.unlocked_at,
+        is_hardcore: t.is_hardcore,
+      }),
+    );
+    const unlocked = unlockIdsFromMedalsAndTrophies(owned, peerTrophies);
+    for (const id of readLocalUnlockedMedals(user.$id)) unlocked.add(id);
+    const snap = getProgressSnapshot();
+    if (snap?.userId === user.$id) {
+      for (const id of snap.unlockedIds) unlocked.add(id);
     }
-  }, [user.$id, localProfile?.vx_score, medalCatalog]);
+    const base =
+      catRaw.length > 0
+        ? catRaw
+        : snap?.userId === user.$id && snap.catalog.length
+          ? snap.catalog
+          : [...SYSTEM_MEDALS_SEED];
+    setTrophies(peerTrophies);
+    setUnlockedIds(unlocked);
+    setMedalCatalog(buildViewedUserMedalCatalog(base, unlocked, peerTrophies));
+  }, [
+    isAuthenticated,
+    user.$id,
+    catalogQuery,
+    myMedalsQuery,
+    myTrophiesQuery,
+  ]);
 
-  const [trophies, setTrophies] = useState<UserTrophy[]>([]);
-
+  // Live RA awards while Profile is open — merge progress-store unlocks into Games.
+  // Appwrite path kept only when Convex auth is off (legacy).
   useEffect(() => {
     const clients = getAppwrite();
     let cancelled = false;
     void (async () => {
-      if (clients) {
-        await ensureProgressLoaded(clients, user.$id).catch(() => null);
-        const [remote, trophyRaw] = await Promise.all([
-          listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
-          listUserTrophies(clients, user.$id).catch(() => [] as UserTrophy[]),
-        ]);
-        if (cancelled) return;
-        const snap = getProgressSnapshot();
-        const unlocked =
-          snap?.userId === user.$id
-            ? snap.unlockedIds
-            : new Set<string>();
-        const ownTrophies = trophyRaw.filter((t) => t.user_id === user.$id);
-        const base =
-          remote.length > 0
-            ? remote
-            : snap?.catalog?.length
-              ? snap.catalog
-              : [...SYSTEM_MEDALS_SEED];
-        setMedalCatalog(
-          buildViewedUserMedalCatalog(base, unlocked, ownTrophies),
-        );
-        setTrophies(ownTrophies);
-      }
+      if (!clients || isAuthenticated) return;
+      await ensureProgressLoaded(clients, user.$id).catch(() => null);
+      const [remote, trophyRaw] = await Promise.all([
+        listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
+        listUserTrophies(clients, user.$id).catch(() => [] as UserTrophy[]),
+      ]);
+      if (cancelled) return;
+      const snap = getProgressSnapshot();
+      const unlocked =
+        snap?.userId === user.$id ? snap.unlockedIds : new Set<string>();
+      const ownTrophies = trophyRaw.filter((t) => t.user_id === user.$id);
+      const base =
+        remote.length > 0
+          ? remote
+          : snap?.catalog?.length
+            ? snap.catalog
+            : [...SYSTEM_MEDALS_SEED];
+      setMedalCatalog(
+        buildViewedUserMedalCatalog(base, unlocked, ownTrophies),
+      );
+      setUnlockedIds(new Set(unlocked));
+      setTrophies(ownTrophies);
     })();
     const unsub = subscribeProgress((snap) => {
       if (!snap || snap.userId !== user.$id) return;
-      // Trophies already applied on load; unlockedIds synthesize any new ra-*.
-      setMedalCatalog(
-        buildViewedUserMedalCatalog(
-          snap.catalog.length ? snap.catalog : [...SYSTEM_MEDALS_SEED],
-          snap.unlockedIds,
-        ),
-      );
+      setUnlockedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of snap.unlockedIds) next.add(id);
+        for (const id of readLocalUnlockedMedals(user.$id)) next.add(id);
+        setMedalCatalog((catalogPrev) => {
+          const remote =
+            snap.catalog.length > 0
+              ? snap.catalog
+              : catalogPrev.length
+                ? catalogPrev
+                : [...SYSTEM_MEDALS_SEED];
+          return buildViewedUserMedalCatalog(remote, next, trophies);
+        });
+        return next;
+      });
     });
     return () => {
       cancelled = true;
       unsub();
     };
-  }, [user.$id]);
+  }, [user.$id, isAuthenticated, trophies]);
 
   const medalImageById = useMemo(() => {
     const map: Record<string, string> = {};
     for (const t of trophies) {
       if (t.ra_achievement_id == null || !t.badge_url) continue;
-      map[`ra-${t.ra_achievement_id}`] = t.badge_url;
+      const healed = httpsArtUrl(t.badge_url) || t.badge_url.trim();
+      if (healed) map[`ra-${t.ra_achievement_id}`] = healed;
     }
     return map;
   }, [trophies]);

@@ -1,10 +1,15 @@
 import { net } from "electron";
+import { canonicalizeRaGameId } from "@retro-gaming/shared/roms/raVirtualGameId";
 
 /**
  * Best-effort RetroAchievements game id from ROM MD5.
  * Uses the unauthenticated `dorequest.php?r=gameid&m=` endpoint.
  * Note: RA hashes are system-specific for some cores (NES header strip, etc.) —
  * whole-file MD5 is a soft match; failures stay quiet.
+ *
+ * Connect may return a virtual id (realId + 1e9/1.1e9/1.2e9) for known but
+ * untested/incompatible hashes — canonicalize to the real set id so Game
+ * Medals load (e.g. Killer Instinct USA → 279, not 1100000279).
  */
 export async function lookupRaGameIdByMd5(
   md5: string | null | undefined,
@@ -26,9 +31,7 @@ export async function lookupRaGameIdByMd5(
       GameID?: number | string;
     };
     if (!data?.Success) return null;
-    const id = Number(data.GameID);
-    if (!Number.isFinite(id) || id <= 0) return null;
-    return Math.floor(id);
+    return canonicalizeRaGameId(Number(data.GameID));
   } catch {
     return null;
   }

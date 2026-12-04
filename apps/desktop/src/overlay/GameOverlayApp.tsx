@@ -90,6 +90,17 @@ type OverlayChatToast = {
   body: string;
 };
 
+type OverlayMedalToast = {
+  id: string;
+  medalId: string;
+  title: string;
+  description?: string;
+  vxValue: number;
+  tier?: string;
+  vxScore?: number;
+  syncLevel?: number;
+};
+
 /** Vertical-only friend-DM focus (no chip grid). */
 function moveFriendDmFocus(
   current: number,
@@ -131,6 +142,7 @@ export default function GameOverlayApp() {
   const [quickChatOpen, setQuickChatOpen] = useState(false);
   const [quickSlots, setQuickSlots] = useState<string[]>([]);
   const [chatToast, setChatToast] = useState<OverlayChatToast | null>(null);
+  const [medalToast, setMedalToast] = useState<OverlayMedalToast | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const dmLogRef = useRef<HTMLUListElement>(null);
   const draftInputRef = useRef<HTMLInputElement>(null);
@@ -501,6 +513,33 @@ export default function GameOverlayApp() {
     const id = window.setTimeout(() => setChatToast(null), 6000);
     return () => window.clearTimeout(id);
   }, [chatToast]);
+
+  // RA / medal unlocks from shell MedalRuntime while Guide overlay is open.
+  useEffect(() => {
+    const unsub = window.retroConsole?.overlay?.onMedalToast?.((payload) => {
+      if (!payload?.medalId || !payload.title) return;
+      setMedalToast({
+        id: `${payload.medalId}-${Date.now()}`,
+        medalId: payload.medalId,
+        title: payload.title,
+        description: payload.description,
+        vxValue: payload.vxValue ?? 0,
+        tier: payload.tier,
+        vxScore: payload.vxScore,
+        syncLevel: payload.syncLevel,
+      });
+      playUiSfx("medalUnlock");
+    });
+    return () => {
+      unsub?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!medalToast) return;
+    const id = window.setTimeout(() => setMedalToast(null), 10000);
+    return () => window.clearTimeout(id);
+  }, [medalToast]);
 
   const menuItems = buildMenuItems(state);
   const sortedFriends = useMemo(() => {
@@ -1511,6 +1550,37 @@ export default function GameOverlayApp() {
             type="button"
             className="game-overlay-chat-toast-dismiss"
             onClick={() => setChatToast(null)}
+            aria-label="Dismiss"
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+
+      {medalToast ? (
+        <div
+          className="game-overlay-chat-toast game-overlay-medal-toast"
+          role="status"
+          aria-live="polite"
+          data-tier={medalToast.tier || "standard"}
+        >
+          <p className="game-overlay-chat-toast-kicker">Recently Earned</p>
+          <p className="game-overlay-chat-toast-title">{medalToast.title}</p>
+          {medalToast.description ? (
+            <p className="game-overlay-chat-toast-body">{medalToast.description}</p>
+          ) : null}
+          <p className="game-overlay-medal-toast-meta">
+            <span className="game-overlay-medal-toast-vx">
+              +{medalToast.vxValue} VX
+            </span>
+            {typeof medalToast.vxScore === "number" ? (
+              <span>{medalToast.vxScore} VX total</span>
+            ) : null}
+          </p>
+          <button
+            type="button"
+            className="game-overlay-chat-toast-dismiss"
+            onClick={() => setMedalToast(null)}
             aria-label="Dismiss"
           >
             ×

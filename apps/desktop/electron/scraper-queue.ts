@@ -1,4 +1,5 @@
 import { BrowserWindow } from "electron";
+import { isRaVirtualGameId } from "@retro-gaming/shared/roms/raVirtualGameId";
 import {
   enrichGameMedia,
   loadLibrary,
@@ -73,7 +74,13 @@ function needsPublicBanner(g: LocalGame): boolean {
 
 /** Shelf-visible / play-critical gaps — retry on the hot ladder. */
 function stillNeedsHotScrape(g: LocalGame): boolean {
-  return needsPublicCover(g) || needsPublicBanner(g) || g.raGameId == null;
+  return (
+    needsPublicCover(g) ||
+    needsPublicBanner(g) ||
+    g.raGameId == null ||
+    // Connect virtual ids (untested/incompatible hash) → empty medal set.
+    (typeof g.raGameId === "number" && isRaVirtualGameId(g.raGameId))
+  );
 }
 
 /** Details-only gaps — demoted retries; do not pace the ~1 min UI wave. */

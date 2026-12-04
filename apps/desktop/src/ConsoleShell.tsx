@@ -13,12 +13,15 @@ import {
   formatSocialError,
   generateNetplayPassword,
   getUiSfxMuted,
+  invalidateRaProgressClientCache,
   isNetplayAllowlistedSystem,
   markAwardedThisSession,
-  medalById,
+  medalEntryFromRaHardcoreItem,
   persistLocalUnlockedMedal,
   playUiSfx,
   raAwardKeyForAchievement,
+  raMedalIdForAchievement,
+  synthesizeRaMedalEntry,
   readLocalAmbientPadPack,
   readLocalUiSfxPack,
   sanitizeNetplayNick,
@@ -49,10 +52,18 @@ import {
   FOCUS_HARVEST_MO_ENABLED,
   isConsoleFocusCandidate,
   mutationsAffectConsoleFocus,
+  resolveDetailShotLeaveOffFocusId,
+  resolveHomeGameLeaveOffFocusId,
+  resolveStoreGameLeaveOffFocusId,
   sameConsoleFocusTargets,
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
 import { accountMenuColumnJump } from "./lib/accountMenuFocus";
+import {
+  librarySearchPadNav,
+  readLibrarySearchPadContext,
+} from "./lib/librarySearchPadNav";
+import { nudgeRangeInput } from "./lib/nudgeRangeInput";
 import { useUpdatePromptBlocksPad } from "./lib/updatePromptPad";
 import {
   medalIdsForPlayStats,
@@ -223,11 +234,21 @@ export default function ConsoleShell({
   const [libraryLeaveOffFocusId, setLibraryLeaveOffFocusId] = useState<
     string | null
   >(null);
+  /** After Home → Details B — restore pad focus to that game tile (not Resume). */
+  const [homeLeaveOffFocusId, setHomeLeaveOffFocusId] = useState<string | null>(
+    null,
+  );
   /** Store catalog entry open in unified Game Details (pre- or post-install). */
   const [selectedStoreEntry, setSelectedStoreEntry] =
     useState<StoreCatalogEntry | null>(null);
   /** After Store Details B — restore pad focus to this Store card. */
   const [storeLeaveOffFocusId, setStoreLeaveOffFocusId] = useState<
+    string | null
+  >(null);
+  /** Game Details Highlights lightbox open — harvest dep (MO off). */
+  const [shotLightboxOpen, setShotLightboxOpen] = useState(false);
+  /** After lightbox B — restore pad focus to that Highlights thumb. */
+  const [detailShotLeaveOffFocusId, setDetailShotLeaveOffFocusId] = useState<
     string | null
   >(null);
   const [storeFilterId, setStoreFilterId] =
@@ -926,6 +947,12 @@ export default function ConsoleShell({
     nav,
     // Id only — scrape patches replace the selected object every cover fill.
     selected?.id,
+    // Store Details open/close must re-harvest (MO off). Without this, B leaves
+    // detached store-detail targets → D-pad dead until LB/RB remounts nav.
+    selectedStoreEntry?.id,
+    // Highlights lightbox open/close must re-harvest (MO off). Without this, B
+    // leaves detached detail-shot-close/prev/next → pad dead until leave/reopen.
+    shotLightboxOpen,
     systemOpen,
     guideMenuOpen,
     friendsPanelOpen,
@@ -1136,6 +1163,8 @@ export default function ConsoleShell({
   }, [runJoinSession]);
 
   // Soft Guide reclaim → wake Chromium Gamepad without a mouse click.
+  // App.tsx also bridges this for Who's Playing (shell unmounted); duplicate
+  // dispatch is fine — useGamepad wakePad is trailing-throttled.
   useEffect(() => {
     const off = window.retroConsole?.shell?.onFocusRestored?.(() => {
       window.dispatchEvent(new Event("vexis:shell-focus-restored"));
@@ -1144,6 +1173,12 @@ export default function ConsoleShell({
       off?.();
     };
   }, []);
+
+  // Entering shell from Who's Playing: one soft re-harvest after paint so
+  // Home tiles are pad-reachable without MO or a mouse click into the window.
+  useEffect(() => {
+    softFocusBump();
+  }, [softFocusBump]);
 
   const closeFriendsPanel = useCallback(() => {
     setFriendsPanelOpen(false);
@@ -1455,6 +1490,7 @@ export default function ConsoleShell({
       }
 
       // Post-session: hardcore RA → Convex medals (independent of Appwrite).
+      // Bust client progress cache so Game Details shows live unlocks next open.
       const raUser = profile?.ra_username?.trim();
       const raGameId = playing?.game?.raGameId;
       if (
@@ -1463,6 +1499,10 @@ export default function ConsoleShell({
         Number.isFinite(raGameId) &&
         raGameId > 0
       ) {
+        invalidateRaProgressClientCache({
+          username: raUser,
+          raGameId,
+        });
         try {
           const collected = await collectRaHardcoreUnlocks({
             username: raUser,
@@ -1491,6 +1531,12 @@ export default function ConsoleShell({
                 },
               });
             }
+            const itemByMedalId = new Map(
+              collected.items.map((item) => [
+                raMedalIdForAchievement(item.achievementId),
+                item,
+              ]),
+            );
             for (const medalId of sync.awardedMedalIds ?? []) {
               const achMatch = /^ra-(\d+)$/.exec(medalId);
               const achId = achMatch ? Number(achMatch[1]) : 0;
@@ -1501,11 +1547,15 @@ export default function ConsoleShell({
                   raAwardKeyForAchievement(achId, true),
                 );
               }
+              const batchItem = itemByMedalId.get(medalId);
+              const medal = batchItem
+                ? medalEntryFromRaHardcoreItem(batchItem)
+                : synthesizeRaMedalEntry(medalId);
               persistLocalUnlockedMedal(authUserId, medalId);
               medalCelebrateRef.current?.(medalId, {
                 vx_score: sync.vx_score,
                 sync_level: sync.sync_level,
-                medal: medalById(medalId),
+                medal,
               });
             }
             if (sync.awarded > 0) {
@@ -1608,6 +1658,7 @@ export default function ConsoleShell({
     setSelected(null);
     setSelectedStoreEntry(null);
     setLibraryLeaveOffFocusId(null);
+    setHomeLeaveOffFocusId(null);
     setStoreLeaveOffFocusId(null);
     setSystemOpen(false);
     setMenuOpen(false);
@@ -1627,18 +1678,48 @@ export default function ConsoleShell({
   selectedRef.current = selected;
   const selectedStoreEntryRef = useRef(selectedStoreEntry);
   selectedStoreEntryRef.current = selectedStoreEntry;
+  const navRef = useRef(nav);
+  navRef.current = nav;
 
-  /** Close Library Game Details and land pad focus on the opened tile. */
+  /** Close Game Details and land pad focus on the opened Home/Library tile. */
   const closeSelectedGame = useCallback(() => {
     const cur = selectedRef.current;
-    if (cur) setLibraryLeaveOffFocusId(`library-card-${cur.id}`);
+    if (cur) {
+      if (navRef.current === "home") {
+        // Prefer leave-off stamped at open (Home unmounts under Details).
+        setHomeLeaveOffFocusId(
+          (prev) => prev ?? `home-recent-${cur.id}`,
+        );
+      } else {
+        setLibraryLeaveOffFocusId(`library-card-${cur.id}`);
+      }
+    }
+    setShotLightboxOpen(false);
+    setDetailShotLeaveOffFocusId(null);
     setSelected(null);
   }, []);
+
+  /** Highlights lightbox — re-harvest + stamp shot leave-off (Store/Home class). */
+  const onShotLightboxChange = useCallback(
+    (open: boolean, shotFocusId: string | null) => {
+      setShotLightboxOpen(open);
+      if (open) {
+        const leaveOff = resolveDetailShotLeaveOffFocusId(shotFocusId);
+        if (leaveOff) setDetailShotLeaveOffFocusId(leaveOff);
+      }
+    },
+    [],
+  );
 
   /** Close Store Game Details and land pad focus on the opened card. */
   const closeSelectedStoreEntry = useCallback(() => {
     const cur = selectedStoreEntryRef.current;
-    if (cur) setStoreLeaveOffFocusId(`store-card-${cur.id}`);
+    if (cur) {
+      // Prefer leave-off stamped at open (Store unmounts under Details).
+      setStoreLeaveOffFocusId(
+        (prev) => prev ?? `store-card-${cur.id}`,
+      );
+    }
     setSelectedStoreEntry(null);
   }, []);
 
@@ -1870,6 +1951,15 @@ export default function ConsoleShell({
     !guideMenuOpen &&
     !menuOpen;
 
+  const homeActive =
+    nav === "home" &&
+    !selected &&
+    !selectedStoreEntry &&
+    !systemOpen &&
+    !settingsOpen &&
+    !guideMenuOpen &&
+    !menuOpen;
+
   const libraryActive =
     nav === "library" &&
     !selected &&
@@ -2034,11 +2124,13 @@ export default function ConsoleShell({
                   ? // Keep key stable across LT/RT so leave-off focusId can restore
                     // on return; tab swaps focus via FriendsChatPanel itself.
                     "friends"
-                  : selected
-                    ? `detail:${selected.id}`
-                    : selectedStoreEntry
-                      ? `store-detail:${selectedStoreEntry.id}`
-                      : `shell-${activePrimaryTab}`,
+                  : selected && shotLightboxOpen
+                    ? `detail-lightbox:${selected.id}`
+                    : selected
+                      ? `detail:${selected.id}`
+                      : selectedStoreEntry
+                        ? `store-detail:${selectedStoreEntry.id}`
+                        : `shell-${activePrimaryTab}`,
     // When Guide flyout opens, land on a menu item — never keep detail-play
     // (which is filtered out of targets and left the pad with nowhere to go).
     // Profile Edit / Avatar picker keep shell focusResetKey stable so
@@ -2049,6 +2141,8 @@ export default function ConsoleShell({
     // activeIndex → account-status-toggle (Online) while AccountMenu's
     // DOM focus still rings My profile (:focus-visible) — dual rings.
     // Compare popup: land on Close only — never the full modal box.
+    // Highlights lightbox: Close is always harvestable (prev/next may be
+    // disabled). After B, prefer the stamped shot thumb over detail-play.
     initialFocusId:
       systemOpen && systemPreferredFocus
         ? systemPreferredFocus.id
@@ -2062,15 +2156,19 @@ export default function ConsoleShell({
               ? "friend-profile-compare-close"
               : friendsPageActive && friendsLeaveOff.focusId
                 ? friendsLeaveOff.focusId
-                : selected
-                  ? "detail-play"
-                  : selectedStoreEntry
-                    ? "store-detail-primary"
-                    : libraryLeaveOffFocusId && libraryActive
-                      ? libraryLeaveOffFocusId
-                      : storeLeaveOffFocusId && storeActive
-                        ? storeLeaveOffFocusId
-                        : null,
+                : selected && shotLightboxOpen
+                  ? "detail-shot-close"
+                  : selected
+                    ? detailShotLeaveOffFocusId ?? "detail-play"
+                    : selectedStoreEntry
+                      ? "store-detail-primary"
+                      : homeLeaveOffFocusId && homeActive
+                        ? homeLeaveOffFocusId
+                        : libraryLeaveOffFocusId && libraryActive
+                          ? libraryLeaveOffFocusId
+                          : storeLeaveOffFocusId && storeActive
+                            ? storeLeaveOffFocusId
+                            : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // Home/Library → Details: block residual A from clicking Play.
@@ -2143,28 +2241,20 @@ export default function ConsoleShell({
           from.id !== "settings-close";
 
         // Range sliders: Left/Right nudge value; Up/Down stay in pane order.
+        // Prototype setter so React controlled volume/zoom actually update.
         if (
           inContentPane &&
           (direction === "left" || direction === "right") &&
           (from.id === "settings-ui-volume" || from.id === "settings-zoom")
         ) {
-          const el = from.element;
-          if (el instanceof HTMLInputElement && el.type === "range" && !el.disabled) {
-            const step = Number(el.step) || 1;
-            const min = Number(el.min) || 0;
-            const max = Number(el.max) || 100;
-            const cur = Number(el.value) || 0;
-            const next =
-              direction === "right"
-                ? Math.min(max, cur + step)
-                : Math.max(min, cur - step);
-            if (next !== cur) {
-              el.value = String(next);
-              el.dispatchEvent(new Event("input", { bubbles: true }));
-              el.dispatchEvent(new Event("change", { bubbles: true }));
-            }
-            return false;
+          const result = nudgeRangeInput(from.element, direction);
+          if (result.ok) return false;
+          // At floor, Left leaves to the sidebar (same as other pane rows).
+          if (result.reason === "at-min" && direction === "left") {
+            return activeCatId() || false;
           }
+          // at-max / at-min(Right) / disabled / missing — stay put.
+          return false;
         }
 
         // Left from open pane → sidebar only (never spatial into Emulator/etc.).
@@ -2222,6 +2312,13 @@ export default function ConsoleShell({
             ),
           },
         );
+        if (jump !== undefined) return jump;
+      }
+      // Library Search: Left → Sort; Down → cover under / near far-right upper row
+      // (spatial otherwise sends Down → Sort and Left has no same-row neighbor).
+      if (libraryActive && from.id === "library-filter") {
+        const ctx = readLibrarySearchPadContext();
+        const jump = librarySearchPadNav(direction, from.id, ctx);
         if (jump !== undefined) return jump;
       }
       if (
@@ -2943,7 +3040,25 @@ export default function ConsoleShell({
   function openGame(game: LocalGame) {
     setSelectedStoreEntry(null);
     setStoreLeaveOffFocusId(null);
-    setLibraryLeaveOffFocusId(`library-card-${game.id}`);
+    setShotLightboxOpen(false);
+    setDetailShotLeaveOffFocusId(null);
+    if (nav === "home") {
+      const focusedId =
+        document
+          .querySelector<HTMLElement>(".is-focused[data-console-focus]")
+          ?.getAttribute("data-console-focus") ?? null;
+      setHomeLeaveOffFocusId(
+        resolveHomeGameLeaveOffFocusId(game.id, focusedId, (id) =>
+          Boolean(
+            document.querySelector(`[data-console-focus="${id}"]`),
+          ),
+        ),
+      );
+      setLibraryLeaveOffFocusId(null);
+    } else {
+      setHomeLeaveOffFocusId(null);
+      setLibraryLeaveOffFocusId(`library-card-${game.id}`);
+    }
     setSelected(game);
     setLaunchStatus(null);
   }
@@ -2951,7 +3066,18 @@ export default function ConsoleShell({
   function openStoreDetails(entry: StoreCatalogEntry) {
     setSelected(null);
     setLibraryLeaveOffFocusId(null);
-    setStoreLeaveOffFocusId(`store-card-${entry.id}`);
+    setHomeLeaveOffFocusId(null);
+    setShotLightboxOpen(false);
+    setDetailShotLeaveOffFocusId(null);
+    const focusedId =
+      document
+        .querySelector<HTMLElement>(".is-focused[data-console-focus]")
+        ?.getAttribute("data-console-focus") ?? null;
+    setStoreLeaveOffFocusId(
+      resolveStoreGameLeaveOffFocusId(entry.id, focusedId, (id) =>
+        Boolean(document.querySelector(`[data-console-focus="${id}"]`)),
+      ),
+    );
     setSelectedStoreEntry(entry);
     setLaunchStatus(null);
     setHint(entry.title);
@@ -3243,6 +3369,7 @@ export default function ConsoleShell({
                 if (g.customCoverOverride) awardMedal("sys_cover_curator");
               }}
               onMedalUnlock={awardMedal}
+              onShotLightboxChange={onShotLightboxChange}
               unlockedMedalIds={(() => {
                 try {
                   const raw = window.localStorage.getItem(

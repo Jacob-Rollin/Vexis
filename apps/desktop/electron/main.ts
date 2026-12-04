@@ -95,6 +95,11 @@ import {
   type GameOverlayState,
 } from "./game-overlay";
 import {
+  forwardOverlayMedalToast,
+  showOsMedalNotification,
+  type OverlayMedalToastPayload,
+} from "./medal-notify";
+import {
   focusProcessWindows,
   forceForegroundWindow,
   getProcessWindowBounds,
@@ -339,12 +344,13 @@ function applyFullscreenOnLaunch(win: BrowserWindow, want: boolean) {
 }
 
 /**
- * Soft shell reclaim for Guide-from-Home / Menu flyout.
- * Win32 SetForeground + webContents focus, no always-on-top thrash — AOT
- * clear was flashing the Windows taskbar and leaving Chromium Gamepad dead
- * until a mouse click (#180 follow-up). Keeps exclusive fullscreen.
+ * Soft OS + webContents focus so Chromium Gamepad works without a mouse click.
+ * Used on cold launch (fullscreen settle steals focus) and boot → Who's Playing.
+ * No always-on-top — AOT clear flashed the taskbar and left pad dead (#180).
  */
-function restoreVexisShellSoft(): void {
+function claimShellFocusForPad(
+  reason: "launch" | "boot" | "guide" = "guide",
+): void {
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
 
@@ -374,7 +380,8 @@ function restoreVexisShellSoft(): void {
     });
     try {
       if (!win.webContents.isDestroyed()) {
-        win.webContents.send("shell:focus-restored");
+        win.webContents.focus();
+        win.webContents.send("shell:focus-restored", { reason });
       }
     } catch {
       /* ignore */
@@ -382,10 +389,24 @@ function restoreVexisShellSoft(): void {
   };
 
   assertForeground();
-  // Game Bar / nexus often paints a beat after Guide — soft re-hold.
-  for (const ms of [40, 120, 280, 600, 1100] as const) {
+  // Launch / boot: short settle after fullscreen. Guide: Game Bar paints late.
+  const retries =
+    reason === "guide"
+      ? ([40, 120, 280, 600, 1100] as const)
+      : ([50, 180, 400] as const);
+  for (const ms of retries) {
     setTimeout(assertForeground, ms);
   }
+}
+
+/**
+ * Soft shell reclaim for Guide-from-Home / Menu flyout.
+ * Win32 SetForeground + webContents focus, no always-on-top thrash — AOT
+ * clear was flashing the Windows taskbar and leaving Chromium Gamepad dead
+ * until a mouse click (#180 follow-up). Keeps exclusive fullscreen.
+ */
+function restoreVexisShellSoft(): void { // pragma: allowlist secret
+  claimShellFocusForPad("guide");
 }
 
 /**
@@ -753,6 +774,9 @@ function createWindow() {
     // Show first, then force fullscreen — Windows needs a visible BrowserWindow.
     mainWindow.show();
     applyFullscreenOnLaunch(mainWindow, wantFullscreen);
+    // Fullscreen settle can leave Chromium unfocused → Gamepad dead until a
+    // mouse click (Jacob 0.2.58). Soft reclaim without always-on-top thrash.
+    claimShellFocusForPad("launch");
   });
 
   mainWindow.on("enter-full-screen", () => {
@@ -902,6 +926,25 @@ function registerIpc() {
     return gameOverlay?.getState() ?? overlaySession;
   });
 
+  ipcMain.handle(
+    "overlay:notify-medal",
+    (_e, payload: OverlayMedalToastPayload) => {
+      if (!payload || typeof payload !== "object") return false;
+      const overlayVisible = gameOverlay?.isVisible() ?? false;
+      const forwarded = forwardOverlayMedalToast(
+        gameOverlay?.getWindow(),
+        payload,
+      );
+      // Guide closed → OS toast over RetroArch (placards hidden in seamless cfg).
+      // Guide open → overlay MedalToast hosts the banner; skip OS duplicate.
+      if (!overlayVisible) {
+        showOsMedalNotification(payload);
+      }
+      return forwarded || !overlayVisible;
+    },
+  );
+
+
   ipcMain.handle("overlay:show", async () => {
     if (!isEmulatorRunning()) {
       requestOpenGuide();
@@ -1012,6 +1055,15 @@ function registerIpc() {
   });
 
   ipcMain.handle("shell:get-version", () => app.getVersion());
+
+  /**
+   * Renderer asks for OS/webContents focus after boot → Who's Playing (or auth).
+   * Without this, Chromium Gamepad stays dead until a mouse click into the window.
+   */
+  ipcMain.handle("shell:claim-focus", () => {
+    claimShellFocusForPad("boot");
+    return true;
+  });
 
   ipcMain.handle("shell:open-external", async (_e, url: string) => {
     if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {

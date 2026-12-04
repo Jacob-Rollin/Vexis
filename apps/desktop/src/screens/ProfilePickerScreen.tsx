@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AVATAR_SILHOUETTE_SRC,
   VxProfileHeader,
@@ -20,6 +20,7 @@ import { VEXIS_BRAND_BASE as BRAND_ASSET_BASE } from "../lib/assets"; // pragma:
 import { avatarById, displayAvatarSrc } from "../lib/avatars";
 import {
   isConsoleFocusCandidate,
+  sameConsoleFocusTargets,
   toConsoleFocusTargets,
 } from "../lib/consoleFocus";
 import {
@@ -87,22 +88,47 @@ export default function ProfilePickerScreen({
     return () => window.clearTimeout(t);
   }, []);
 
-  useLayoutEffect(() => {
+  // Harvest AFTER paint (same posture as ConsoleShell 0.2.58) — never
+  // useLayoutEffect + never MutationObserver. Options/System overlays own
+  // their loops; re-harvest when they close so tiles are pad-reachable again.
+  useEffect(() => {
     const root = rootRef.current;
-    if (!root) {
+    if (!root || optionsOpen || systemOpen) {
+      if (optionsOpen || systemOpen) return;
       setFocusTargets([]);
       return;
     }
-    const nodes = Array.from(
-      root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-    ).filter(isConsoleFocusCandidate);
-    setFocusTargets(
-      toConsoleFocusTargets(
+
+    let cancelled = false;
+    let innerRaf = 0;
+    const harvest = () => {
+      if (cancelled || !rootRef.current) return;
+      const nodes = Array.from(
+        rootRef.current.querySelectorAll<HTMLElement>("[data-console-focus]"),
+      ).filter(isConsoleFocusCandidate);
+      const next = toConsoleFocusTargets(
         nodes,
         (el, i) => el.getAttribute("data-console-focus") || `picker-${i}`,
-      ),
-    );
-  }, [profiles]);
+      );
+      setFocusTargets((prev) =>
+        sameConsoleFocusTargets(prev, next) ? prev : next,
+      );
+    };
+
+    const outerRaf = window.requestAnimationFrame(() => {
+      innerRaf = window.requestAnimationFrame(harvest);
+    });
+    // One trailing pass after boot claim-focus / CRT settle — covers tiles
+    // that were zero-size on the first paint without an MO thrash loop.
+    const trail = window.setTimeout(harvest, 160);
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(outerRaf);
+      if (innerRaf) window.cancelAnimationFrame(innerRaf);
+      window.clearTimeout(trail);
+    };
+  }, [profiles, optionsOpen, systemOpen, initialFocusId]);
 
   const profilesRef = useRef(profiles);
   profilesRef.current = profiles;

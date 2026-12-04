@@ -27,6 +27,7 @@ import {
   subscribeProgress,
   upsertCatalogEntries,
 } from "../medals/progressStore";
+import { synthesizeRaMedalEntry } from "../medals/viewedCatalog";
 
 export type MedalToastItem = {
   queueId: string;
@@ -145,11 +146,15 @@ export function useMedalUnlock(
         medal?: MedalCatalogEntry | null;
       },
     ) => {
+      // RA rows live in Convex medals_catalog, not SYSTEM_MEDALS_SEED —
+      // synthesize a stub so FIFO toast still fires after importRaHardcoreBatch.
       const medal =
         opts?.medal ??
         medalById(medalId) ??
         catalog.find((m) => m.id === medalId) ??
-        null;
+        (/^ra-\d+$/i.test(medalId)
+          ? synthesizeRaMedalEntry(medalId)
+          : null);
       if (!medal) return;
       if (userId) {
         upsertCatalogEntries(userId, [medal]);

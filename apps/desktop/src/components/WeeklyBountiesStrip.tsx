@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useConvexAuth, useMutation } from "convex/react";
 import {
   bountyAwardKey,
   bountyComplete,
@@ -9,15 +10,16 @@ import {
   getWeeklyBounties,
   invalidateOwnProfileCache,
   invalidateUserMedalsCache,
+  markAwardedThisSession,
   markBountyClaimed,
   playUiSfx,
   readBountyProgress,
-  requestMedalAward,
   type AwardMedalResult,
+  type MedalCatalogEntry,
   type WeeklyBountyDef,
   type WeeklyBountyProgress,
 } from "@retro-gaming/shared";
-import { getAppwrite } from "../lib/appwrite";
+import { api } from "../../../../convex/_generated/api";
 
 type Props = {
   userId: string;
@@ -37,9 +39,45 @@ type Props = {
   focusPrefix?: string;
 };
 
+function toAwardResult(raw: {
+  ok: boolean;
+  awarded: boolean;
+  alreadyHad: boolean;
+  medalId: string;
+  medal: MedalCatalogEntry | null;
+  vx_score: number;
+  sync_level: number;
+  pioneer: {
+    awarded: boolean;
+    alreadyHad: boolean;
+    medalId: string;
+  } | null;
+  error?: string;
+}): AwardMedalResult {
+  return {
+    ok: raw.ok,
+    awarded: raw.awarded,
+    alreadyHad: raw.alreadyHad,
+    medalId: raw.medalId,
+    medal: raw.medal,
+    vx_score: raw.vx_score,
+    sync_level: raw.sync_level,
+    pioneer: raw.pioneer
+      ? {
+          awarded: raw.pioneer.awarded,
+          alreadyHad: raw.pioneer.alreadyHad,
+          medalId: raw.pioneer.medalId,
+          medal: null,
+        }
+      : null,
+    error: raw.error,
+  };
+}
+
 /**
  * Focusable weekly bounty list — claim with A when complete.
  * Panel layout lives in the account dropdown; Home no longer hosts this strip.
+ * Awards go through Convex `medals.awardMedal` (Appwrite Function hard-cut).
  */
 export default function WeeklyBountiesStrip({
   userId,
@@ -48,6 +86,8 @@ export default function WeeklyBountiesStrip({
   layout = "panel",
   focusPrefix,
 }: Props) {
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
+  const awardMedal = useMutation(api.medals.awardMedal);
   const [weekId, setWeekId] = useState(() => getWeekId());
   const bounties = getWeeklyBounties(weekId);
   const [progress, setProgress] = useState<WeeklyBountyProgress>(() =>
@@ -108,20 +148,27 @@ export default function WeeklyBountiesStrip({
         playUiSfx("back");
         return;
       }
-      const clients = getAppwrite();
-      if (!clients) {
+      if (authLoading) {
+        setHint("Checking sign-in…");
+        playUiSfx("back");
+        return;
+      }
+      if (!isAuthenticated) {
         setHint("Sign in required to claim");
         playUiSfx("back");
         return;
       }
       setBusyId(def.medalId);
       setHint(null);
+      const awardKey = bountyAwardKey(def.medalId, weekId);
       try {
-        const result = await requestMedalAward(clients, def.medalId, {
-          awardKey: bountyAwardKey(def.medalId, weekId),
-          userId,
+        const raw = await awardMedal({
+          medalId: def.medalId,
+          awardKey,
         });
+        const result = toAwardResult(raw);
         if (result.ok && (result.awarded || result.alreadyHad)) {
+          markAwardedThisSession(userId, def.medalId, awardKey);
           markBountyClaimed(userId, def.medalId, weekId);
           setProgress(readBountyProgress(userId, weekId));
           // Drop own-profile / medals TTL so VX shows before restart.
@@ -148,7 +195,16 @@ export default function WeeklyBountiesStrip({
         setBusyId(null);
       }
     },
-    [busyId, onCelebrateMedal, onClaimed, userId, weekId],
+    [
+      awardMedal,
+      authLoading,
+      busyId,
+      isAuthenticated,
+      onCelebrateMedal,
+      onClaimed,
+      userId,
+      weekId,
+    ],
   );
 
   const rootClass =

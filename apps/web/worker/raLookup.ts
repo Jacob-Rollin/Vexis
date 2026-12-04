@@ -1,7 +1,15 @@
 /**
  * RetroAchievements console + title matching helpers for Worker enrichment.
  * Pure functions — unit-tested without RA network calls.
+ *
+ * Virtual game-id bases mirror RetroAchievements/RAWeb VirtualGameIdService
+ * (kept local so the Worker stays free of shared-package bundling).
  */
+
+/** Connect virtual id bases for non-compatible hashes. */
+export const RA_VIRTUAL_INCOMPATIBLE_BASE = 1_000_000_000;
+export const RA_VIRTUAL_UNTESTED_BASE = 1_100_000_000;
+export const RA_VIRTUAL_PATCH_REQUIRED_BASE = 1_200_000_000;
 
 /** Extension (with dot) → RA ConsoleID. */
 export const RA_CONSOLE_BY_EXT: Record<string, number> = {
@@ -97,6 +105,23 @@ export function resolveRaConsoleId(
     if (bySys) return bySys;
   }
   return null;
+}
+
+/**
+ * Map Connect `gameid` (real or virtual) → real RA game id.
+ * Untested/incompatible hashes return realId+1.1e9 / +1e9 / +1.2e9; progress
+ * against those virtual ids is an empty set (0/0 medals).
+ */
+export function canonicalizeRaGameId(
+  id: number | null | undefined,
+): number | null {
+  if (id == null) return null;
+  let n = Math.floor(Number(id));
+  if (!Number.isFinite(n) || n <= 0) return null;
+  if (n > RA_VIRTUAL_PATCH_REQUIRED_BASE) n -= RA_VIRTUAL_PATCH_REQUIRED_BASE;
+  else if (n > RA_VIRTUAL_UNTESTED_BASE) n -= RA_VIRTUAL_UNTESTED_BASE;
+  else if (n > RA_VIRTUAL_INCOMPATIBLE_BASE) n -= RA_VIRTUAL_INCOMPATIBLE_BASE;
+  return n > 0 ? n : null;
 }
 
 /**

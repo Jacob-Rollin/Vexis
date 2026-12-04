@@ -8,6 +8,9 @@ import {
   measureConsoleFocusHarvest,
   mutationsAffectConsoleFocus,
   queryConsoleFocusNodes,
+  resolveDetailShotLeaveOffFocusId,
+  resolveHomeGameLeaveOffFocusId,
+  resolveStoreGameLeaveOffFocusId,
 } from "./consoleFocus.ts";
 
 type FakeRecord = {
@@ -75,6 +78,12 @@ function record(partial: Partial<FakeRecord> & { type: MutationRecordType }): Mu
 
 describe("FOCUS_HARVEST_MO_ENABLED", () => {
   it("stays disabled — shell must not MO→focusTick (0.2.58 nuclear)", () => {
+    assert.equal(FOCUS_HARVEST_MO_ENABLED, false);
+  });
+
+  it("stays disabled after pad-on-launch fix — no MO thrash regression", () => {
+    // Launch/Who's Playing pad recovery must use claimFocus + wakePad +
+    // post-paint harvest, never re-enable the shell MutationObserver.
     assert.equal(FOCUS_HARVEST_MO_ENABLED, false);
   });
 });
@@ -206,5 +215,97 @@ describe("mutationsAffectConsoleFocus", () => {
   it("ignores empty childList noise", () => {
     const records = [record({ type: "childList" })];
     assert.equal(mutationsAffectConsoleFocus(records), false);
+  });
+});
+
+describe("resolveHomeGameLeaveOffFocusId", () => {
+  it("keeps the focused Jump Back In / Library tile", () => {
+    assert.equal(
+      resolveHomeGameLeaveOffFocusId("g1", "home-recent-g1"),
+      "home-recent-g1",
+    );
+    assert.equal(
+      resolveHomeGameLeaveOffFocusId("g1", "home-feat-g1"),
+      "home-feat-g1",
+    );
+  });
+
+  it("maps hero Resume / Details to the game tile — not home-resume", () => {
+    const has = (id: string) => id === "home-recent-g2" || id === "home-feat-g2";
+    assert.equal(
+      resolveHomeGameLeaveOffFocusId("g2", "home-resume", has),
+      "home-recent-g2",
+    );
+    assert.equal(
+      resolveHomeGameLeaveOffFocusId("g2", "home-open-detail", has),
+      "home-recent-g2",
+    );
+    assert.notEqual(
+      resolveHomeGameLeaveOffFocusId("g2", "home-resume", has),
+      "home-resume",
+    );
+  });
+
+  it("falls back to featured when recent tile is absent", () => {
+    assert.equal(
+      resolveHomeGameLeaveOffFocusId(
+        "g3",
+        "home-open-detail",
+        (id) => id === "home-feat-g3",
+      ),
+      "home-feat-g3",
+    );
+  });
+});
+
+describe("resolveStoreGameLeaveOffFocusId", () => {
+  it("keeps the focused Store grid tile", () => {
+    assert.equal(
+      resolveStoreGameLeaveOffFocusId("e1", "store-card-e1"),
+      "store-card-e1",
+    );
+  });
+
+  it("maps hero Install / Details to the grid tile — not store-hero-primary", () => {
+    const has = (id: string) => id === "store-card-e2";
+    assert.equal(
+      resolveStoreGameLeaveOffFocusId("e2", "store-hero-primary", has),
+      "store-card-e2",
+    );
+    assert.equal(
+      resolveStoreGameLeaveOffFocusId("e2", "store-hero-details", has),
+      "store-card-e2",
+    );
+    assert.notEqual(
+      resolveStoreGameLeaveOffFocusId("e2", "store-hero-primary", has),
+      "store-hero-primary",
+    );
+  });
+
+  it("falls back to store-card when the tile is not yet in the DOM", () => {
+    assert.equal(
+      resolveStoreGameLeaveOffFocusId("e3", "store-hero-details", () => false),
+      "store-card-e3",
+    );
+  });
+});
+
+describe("resolveDetailShotLeaveOffFocusId", () => {
+  it("keeps feature / rail Highlights thumbs", () => {
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-shot-0"), "detail-shot-0");
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-shot-1"), "detail-shot-1");
+    assert.equal(
+      resolveDetailShotLeaveOffFocusId("detail-shot-rail-3"),
+      "detail-shot-rail-3",
+    );
+  });
+
+  it("rejects lightbox chrome and Play — never leave-off there", () => {
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-shot-close"), null);
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-shot-prev"), null);
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-shot-next"), null);
+    assert.equal(resolveDetailShotLeaveOffFocusId("detail-play"), null);
+    assert.equal(resolveDetailShotLeaveOffFocusId(null), null);
+    assert.equal(resolveDetailShotLeaveOffFocusId("library-card-1"), null);
   });
 });

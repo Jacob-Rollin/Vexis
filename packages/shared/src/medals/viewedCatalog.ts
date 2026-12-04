@@ -4,9 +4,22 @@
  * into All / Games / Locked — that leaked Jacob's RA onto Brandon's Profile.
  */
 
-import type { MedalCatalogEntry, UserTrophy } from "../types";
+import type { MedalCatalogEntry, MedalTier, UserTrophy } from "../types";
 
-function synthesizeRaStub(
+/** Match Convex `tierForRaPoints` so toast chrome matches awarded catalog rows. */
+export function tierForRaPoints(points: number): MedalTier {
+  const n = Number(points) || 0;
+  if (n >= 50) return "elite";
+  if (n >= 25) return "enhanced";
+  return "standard";
+}
+
+/**
+ * Build a toast/showcase catalog row for `ra-{id}` when SYSTEM_MEDALS_SEED
+ * and the progress store do not yet have the Convex upsert.
+ * Without this, `useMedalUnlock.celebrate` no-ops (medal lookup null).
+ */
+export function synthesizeRaMedalEntry(
   id: string,
   opts?: {
     title?: string;
@@ -16,6 +29,7 @@ function synthesizeRaStub(
   },
 ): MedalCatalogEntry {
   const ach = id.replace(/^ra-/, "");
+  const vx = Math.max(0, Math.floor(Number(opts?.vx_value ?? 0) || 0));
   return {
     id,
     unlock_type: "game",
@@ -23,11 +37,24 @@ function synthesizeRaStub(
     title: opts?.title || `Achievement ${ach}`,
     description:
       opts?.description || "RetroAchievements hardcore unlock",
-    tier: "standard",
-    vx_value: Math.max(0, Math.floor(Number(opts?.vx_value ?? 0) || 0)),
+    tier: tierForRaPoints(vx),
+    vx_value: vx,
     icon_name: "ra",
     is_secret: false,
   };
+}
+
+/** Build a Games-tab catalog row for an awarded `ra-*` medal id. */
+export function synthesizeRaMedalStub(
+  id: string,
+  opts?: {
+    title?: string;
+    description?: string;
+    vx_value?: number;
+    game_id?: string | null;
+  },
+): MedalCatalogEntry {
+  return synthesizeRaMedalEntry(id, opts);
 }
 
 /**
@@ -68,7 +95,7 @@ export function buildViewedUserMedalCatalog(
     if (byId.has(id)) continue;
     byId.set(
       id,
-      synthesizeRaStub(id, {
+      synthesizeRaMedalStub(id, {
         title: t.title || undefined,
         description: t.description || undefined,
         vx_value: t.points,
@@ -79,7 +106,7 @@ export function buildViewedUserMedalCatalog(
 
   for (const id of unlockedIds) {
     if (byId.has(id) || !/^ra-\d+$/.test(id)) continue;
-    byId.set(id, synthesizeRaStub(id));
+    byId.set(id, synthesizeRaMedalStub(id));
   }
 
   return Array.from(byId.values());

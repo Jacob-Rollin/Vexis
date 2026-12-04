@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it, beforeEach } from "node:test";
 import {
   clearRaProgressClientCache,
+  invalidateRaProgressClientCache,
   raProgressClientCacheKey,
   readRaProgressClientCache,
   writeRaProgressClientCache,
@@ -16,6 +17,16 @@ describe("raProgressClientCache", () => {
     assert.equal(
       raProgressClientCacheKey({ username: "Jacob", raGameId: 12 }),
       "jacob|12",
+    );
+  });
+
+  it("canonicalizes virtual game ids in the cache key", () => {
+    assert.equal(
+      raProgressClientCacheKey({
+        username: "Rollin21",
+        raGameId: 1_100_000_279,
+      }),
+      "rollin21|279",
     );
   });
 
@@ -40,6 +51,27 @@ describe("raProgressClientCache", () => {
     assert.ok(hit);
     assert.equal(hit.numAwarded, 3);
     assert.equal(hit.cached, true);
+  });
+
+  it("invalidate drops a single user+game entry", () => {
+    const params = { username: "Rollin21", raGameId: 14402 };
+    writeRaProgressClientCache(params, {
+      raGameId: 14402,
+      username: "Rollin21",
+      title: null,
+      consoleName: null,
+      numAchievements: 21,
+      numAwarded: 2,
+      numAwardedHardcore: 2,
+      completionPercent: 10,
+      userCompletion: null,
+      userCompletionHardcore: null,
+      badges: [],
+      cached: false,
+      enriched: true,
+    });
+    invalidateRaProgressClientCache(params);
+    assert.equal(readRaProgressClientCache(params), null);
   });
 
   it("misses for a different user (no cross-user bleed)", () => {

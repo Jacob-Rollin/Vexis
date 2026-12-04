@@ -240,7 +240,10 @@ export type {
 
 export {
   buildViewedUserMedalCatalog,
+  synthesizeRaMedalEntry,
+  tierForRaPoints,
   unlockIdsFromMedalsAndTrophies,
+  synthesizeRaMedalStub,
 } from "./medals/viewedCatalog";
 export {
   SYSTEM_MEDALS_SEED,
@@ -577,9 +580,19 @@ export type {
   RaProgressResponse,
 } from "./roms/raProgress";
 export {
+  RA_VIRTUAL_INCOMPATIBLE_BASE,
+  RA_VIRTUAL_PATCH_REQUIRED_BASE,
+  RA_VIRTUAL_UNTESTED_BASE,
+  canonicalizeRaGameId,
+  decodeRaVirtualGameId,
+  isRaVirtualGameId,
+} from "./roms/raVirtualGameId";
+export type { RaHashCompatibility } from "./roms/raVirtualGameId";
+export {
   RA_PROGRESS_CLIENT_TTL_MS,
   clearRaProgressClientCache,
   fetchRaProgressCached,
+  invalidateRaProgressClientCache,
   raProgressClientCacheKey,
   readRaProgressClientCache,
   writeRaProgressClientCache,
@@ -607,6 +620,7 @@ export {
 } from "./cache/staticBlobCache";
 export {
   collectRaHardcoreUnlocks,
+  medalEntryFromRaHardcoreItem,
   raAwardKeyForAchievement,
   raMedalIdForAchievement,
   syncRaHardcoreUnlocks,

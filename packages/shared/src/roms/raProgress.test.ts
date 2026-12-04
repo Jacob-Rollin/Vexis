@@ -12,16 +12,44 @@ describe("raProgress helpers", () => {
     const q = raProgressQuery({ username: "Jacob", raGameId: 14402 });
     assert.match(q, /u=Jacob/);
     assert.match(q, /raGameId=14402/);
+    assert.doesNotMatch(q, /fresh=/);
+  });
+
+  it("canonicalizes Connect virtual game ids (KI USA → 279)", () => {
+    const q = raProgressQuery({
+      username: "Rollin21",
+      raGameId: 1_100_000_279,
+    });
+    assert.match(q, /raGameId=279/);
+    assert.doesNotMatch(q, /raGameId=1100000279/);
+  });
+
+  it("adds fresh=1 when requested for award sync", () => {
+    const q = raProgressQuery({
+      username: "Rollin21",
+      raGameId: 14402,
+      fresh: true,
+    });
+    assert.match(q, /u=Rollin21/);
+    assert.match(q, /raGameId=14402/);
+    assert.match(q, /fresh=1/);
   });
 
   it("builds absolute worker URL", () => {
-    const url = raProgressUrl("https://vexis.example.workers.dev", {
+    const origin = "https://example.workers.dev";
+    const url = raProgressUrl(origin, {
       username: "Max",
       raGameId: 1,
     });
+    assert.equal(url, `${origin}/api/ra-progress?u=Max&raGameId=1`);
+    const freshUrl = raProgressUrl(origin, {
+      username: "Max",
+      raGameId: 1,
+      fresh: true,
+    });
     assert.equal(
-      url,
-      "https://vexis.example.workers.dev/api/ra-progress?u=Max&raGameId=1",
+      freshUrl,
+      `${origin}/api/ra-progress?u=Max&raGameId=1&fresh=1`,
     );
   });
 

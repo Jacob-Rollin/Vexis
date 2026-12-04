@@ -712,6 +712,11 @@ export function useGamepadNavigation(
       "vexis:shell-focus-restored",
       onShellFocusRestored,
     );
+    // Boot → Who's Playing: gamepadconnected often fired during BootSplash
+    // before this hook mounted, and window may already be "focused" so no
+    // focus event arrives. One immediate wake adopts the live pad without a
+    // mouse click (0.2.58 MO nuke removed incidental re-focus recovery).
+    wakePad();
     return () => {
       window.removeEventListener("gamepadconnected", onConnect);
       window.removeEventListener("gamepaddisconnected", onDisconnect);

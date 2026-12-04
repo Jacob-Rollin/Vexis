@@ -49,6 +49,9 @@ export function sameConsoleFocusTargets(
  * Cover fills / React commits / attr noise were still able to schedule
  * sync layout work that locked the main thread (~1 min in-app black screen
  * after #238/#240/#242). Portal/compare watchers stay; focusTick MO is off.
+ *
+ * Pad-on-launch recovery must NOT flip this back on. Use post-paint harvest
+ * + Electron soft claimFocus / useGamepad wakePad instead (click-to-focus class).
  */
 export const FOCUS_HARVEST_MO_ENABLED = false;
 
@@ -148,6 +151,77 @@ export function attributeMutationAffectsConsoleFocus(
   if (el.hasAttribute("data-console-focus")) return true;
   // hidden / disabled on a wrapper around a focusable (rare).
   return Boolean(el.querySelector?.("[data-console-focus]"));
+}
+
+/**
+ * Home Game Details B leave-off — land on the opened Jump Back In / Library
+ * tile (`home-recent-*` / `home-feat-*`), never hero Resume (`home-resume`).
+ *
+ * Call while Home tiles are still mounted (before Details replaces the page).
+ * `focusedId` is the pad ring id at A/click; `hasFocusId` probes the live DOM.
+ */
+export function resolveHomeGameLeaveOffFocusId(
+  gameId: string,
+  focusedId: string | null | undefined,
+  hasFocusId: (id: string) => boolean = () => false,
+): string {
+  const recent = `home-recent-${gameId}`;
+  const feat = `home-feat-${gameId}`;
+  if (focusedId === recent || focusedId === feat) return focusedId;
+  if (hasFocusId(recent)) return recent;
+  if (hasFocusId(feat)) return feat;
+  return recent;
+}
+
+/**
+ * Store Game Details B leave-off — land on the opened catalog tile
+ * (`store-card-*`), never hero Install (`store-hero-primary`, upper-left).
+ *
+ * Call while Store tiles are still mounted (before Details replaces the page).
+ * `focusedId` is the pad ring id at A/click; hero Details/Install map to the
+ * matching grid card when present.
+ */
+export function resolveStoreGameLeaveOffFocusId(
+  entryId: string,
+  focusedId: string | null | undefined,
+  // Kept for Home-parity call sites (probe live DOM while Store is mounted).
+  _hasFocusId: (id: string) => boolean = () => false,
+): string {
+  const card = `store-card-${entryId}`;
+  // Prefer the focused grid tile; hero Install/Details map to the same card
+  // so B never snaps to store-hero-primary (upper-left).
+  if (focusedId === card) return focusedId;
+  return card;
+}
+
+/**
+ * Game Details Highlights lightbox B leave-off — land on the opened feature /
+ * rail shot thumb (`detail-shot-*` / `detail-shot-rail-*`), never lightbox
+ * chrome (`detail-shot-close|prev|next`) or hero Play (`detail-play`).
+ *
+ * Call when opening a shot (while the thumb still owns the pad ring). Closing
+ * the lightbox with MO off must re-harvest + prefer this id, or pad stays on
+ * detached lightbox targets until leave/reopen (Store/Home leave-off class).
+ */
+export function resolveDetailShotLeaveOffFocusId(
+  focusedId: string | null | undefined,
+): string | null {
+  if (!focusedId) return null;
+  if (
+    focusedId === "detail-shot-close" ||
+    focusedId === "detail-shot-prev" ||
+    focusedId === "detail-shot-next" ||
+    focusedId === "detail-play"
+  ) {
+    return null;
+  }
+  if (
+    focusedId.startsWith("detail-shot-rail-") ||
+    /^detail-shot-\d+$/.test(focusedId)
+  ) {
+    return focusedId;
+  }
+  return null;
 }
 
 /**

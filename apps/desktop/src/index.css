@@ -949,6 +949,37 @@ html.pad-active * {
   cursor: pointer;
 }
 
+/* Settings Audio — UI volume as one pad/hover target (like Guide volume). */
+.settings-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: var(--console-radius-md);
+  background: rgba(255, 255, 255, 0.03);
+  outline: none;
+}
+
+.settings-volume-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.settings-volume.is-focused,
+.settings-volume:focus-visible,
+.settings-modal .settings-volume.is-focused,
+.settings-modal .settings-volume:focus-visible {
+  border-color: rgba(184, 77, 255, 0.55);
+  background: rgba(184, 77, 255, 0.1);
+  box-shadow: 0 0 0 2px rgba(184, 77, 255, 0.22);
+  transform: none;
+}
+
 .guide-volume-mute {
   display: inline-flex;
   align-items: center;
@@ -9918,6 +9949,33 @@ html.pad-active * {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--medal-indigo) 45%, transparent);
 }
 
+/* Hover / pad focus must beat .is-active chrome — indigo selected ≠ #B84DFF focus ring.
+   Equipped frame / signature looked unfocused because selected box-shadow overrode focus. */
+.profile-edit-frame:hover,
+.profile-edit-sig:hover,
+.profile-edit-sig-clear:hover,
+.profile-edit-frame.is-focused,
+.profile-edit-frame:focus-visible,
+.profile-edit-sig.is-focused,
+.profile-edit-sig:focus-visible,
+.profile-edit-sig-clear.is-focused,
+.profile-edit-sig-clear:focus-visible,
+.profile-edit-frame.is-active:hover,
+.profile-edit-frame.is-active.is-focused,
+.profile-edit-frame.is-active:focus-visible,
+.profile-edit-sig.is-active:hover,
+.profile-edit-sig.is-active.is-focused,
+.profile-edit-sig.is-active:focus-visible,
+.profile-edit-sig-clear.is-active:hover,
+.profile-edit-sig-clear.is-active.is-focused,
+.profile-edit-sig-clear.is-active:focus-visible {
+  outline: none;
+  border-color: #b84dff;
+  box-shadow: var(--console-focus-ring);
+  transform: none;
+  z-index: 2;
+}
+
 .profile-edit-frame.is-active {
   background:
     linear-gradient(
@@ -10872,6 +10930,42 @@ html:has(.game-overlay-body),
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+
+.game-overlay-medal-toast {
+  border-color: color-mix(in srgb, #6366f1 50%, transparent);
+  top: 1.25rem;
+  right: 1.25rem;
+}
+
+/* Stack under chat toast when both fire. */
+.game-overlay-root:has(.game-overlay-chat-toast) .game-overlay-medal-toast {
+  top: 8.75rem;
+}
+
+.game-overlay-medal-toast .game-overlay-chat-toast-kicker {
+  color: #a5b4fc;
+}
+
+.game-overlay-medal-toast-meta {
+  margin: 0.45rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+  font-size: 0.78rem;
+  color: var(--console-text-muted, #94a3b8);
+}
+
+.game-overlay-medal-toast-vx {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, #6366f1 28%, transparent);
+  color: #e0e7ff;
+  font-weight: 650;
 }
 
 .game-overlay-chat-toast-dismiss {

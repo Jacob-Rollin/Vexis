@@ -3,12 +3,32 @@
  * Clients call GET /api/ra-progress — never hold RA platform keys.
  * Display on Game Details / Home / Library; hardcore unlocks are also synced
  * into medals via `collectRaHardcoreUnlocks` → Convex `importRaHardcoreBatch`.
+ *
+ * Note: canonicalize is inlined (not imported) so Node `--experimental-strip-types`
+ * tests resolve without `.ts` import extensions. Keep in sync with
+ * `raVirtualGameId.ts` / Worker `raLookup.ts`.
  */
+
+/** Mirror of canonicalizeRaGameId — Connect virtual id → real set id. */
+function canonicalizeRaGameId(id: number | null | undefined): number | null {
+  if (id == null) return null;
+  let n = Math.floor(Number(id));
+  if (!Number.isFinite(n) || n <= 0) return null;
+  if (n > 1_200_000_000) n -= 1_200_000_000;
+  else if (n > 1_100_000_000) n -= 1_100_000_000;
+  else if (n > 1_000_000_000) n -= 1_000_000_000;
+  return n > 0 ? n : null;
+}
 
 export type RaProgressRequest = {
   /** Linked RetroAchievements username (profiles.ra_username). */
   username: string;
   raGameId: number;
+  /**
+   * Bypass Worker edge cache — required for mid-play / post-session award sync
+   * so new hardcore unlocks are not stuck behind the progress TTL.
+   */
+  fresh?: boolean;
 };
 
 export type RaProgressBadge = {
@@ -48,13 +68,13 @@ export function raProgressQuery(params: RaProgressRequest): string {
   const q = new URLSearchParams();
   const user = params.username.trim();
   if (user) q.set("u", user);
-  if (
-    typeof params.raGameId === "number" &&
-    Number.isFinite(params.raGameId) &&
-    params.raGameId > 0
-  ) {
-    q.set("raGameId", String(Math.floor(params.raGameId)));
+  // Decode Connect virtual ids (untested / incompatible hashes) so progress
+  // hits the real achievement set — e.g. KI USA → 1100000279 → 279.
+  const raGameId = canonicalizeRaGameId(params.raGameId);
+  if (raGameId != null) {
+    q.set("raGameId", String(raGameId));
   }
+  if (params.fresh) q.set("fresh", "1");
   return q.toString();
 }
 

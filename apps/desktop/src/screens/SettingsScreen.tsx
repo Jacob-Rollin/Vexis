@@ -493,10 +493,21 @@ export default function SettingsScreen({
                   />
                   <span>Mute UI sounds</span>
                 </label>
-                <label className="mt-4 block">
-                  <span className="mb-1 block font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
-                    UI volume · {Math.round((settings.uiVolume ?? 1) * 100)}%
-                  </span>
+                <div
+                  className="settings-volume mt-4"
+                  data-console-focus="settings-ui-volume"
+                  tabIndex={busy || settings.muteBootSound ? -1 : 0}
+                  aria-disabled={busy || settings.muteBootSound ? true : undefined}
+                  aria-label={`UI volume ${Math.round((settings.uiVolume ?? 1) * 100)}%`}
+                >
+                  <div className="settings-volume-head">
+                    <span className="font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
+                      UI volume
+                    </span>
+                    <span className="font-mono text-xs text-console-dim">
+                      {Math.round((settings.uiVolume ?? 1) * 100)}%
+                    </span>
+                  </div>
                   <input
                     type="range"
                     className="guide-volume-slider w-full"
@@ -506,31 +517,19 @@ export default function SettingsScreen({
                     disabled={busy || settings.muteBootSound}
                     value={Math.round((settings.uiVolume ?? 1) * 100)}
                     aria-label="UI volume"
-                    data-console-focus="settings-ui-volume"
+                    tabIndex={-1}
                     onChange={(e) => {
                       const v = Number(e.target.value) / 100;
                       setUiVolume(v);
                       setSettings((prev) =>
                         prev ? { ...prev, uiVolume: v } : prev,
                       );
-                    }}
-                    onPointerUp={(e) => {
-                      const v = Number(e.currentTarget.value) / 100;
+                      // Persist on every change so pad Left/Right sticks
+                      // (pointer drag + key + prototype-setter nudge).
                       void patch({ uiVolume: v });
                     }}
-                    onKeyUp={(e) => {
-                      if (
-                        e.key === "ArrowLeft" ||
-                        e.key === "ArrowRight" ||
-                        e.key === "Home" ||
-                        e.key === "End"
-                      ) {
-                        const v = Number(e.currentTarget.value) / 100;
-                        void patch({ uiVolume: v });
-                      }
-                    }}
                   />
-                </label>
+                </div>
                 <p className="mt-2 text-xs text-console-dim">
                   UI sounds cover boot hum/chime, navigation cues (D-pad, LB/RB,
                   A/B, Guide/modals), and the ambient menu pad. Also in Guide.
