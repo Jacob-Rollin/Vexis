@@ -48,6 +48,8 @@ import { api } from "../../../convex/_generated/api";
 import { getAppwrite } from "./lib/appwrite";
 import {
   isConsoleFocusCandidate,
+  mutationsAffectConsoleFocus,
+  sameConsoleFocusTargets,
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
 import { accountMenuColumnJump } from "./lib/accountMenuFocus";
@@ -609,6 +611,31 @@ export default function ConsoleShell({
     const userId = session?.user?.$id ?? null;
     if (games.length === 0) return;
     let cancelled = false;
+    // Same rAF batch as onGameUpdated — catalog patchMeta used to setGames
+    // per title and remount covers serially (MO→harvest storm on large shelves).
+    const pending = new Map<string, LocalGame>();
+    let flushRaf = 0;
+    const flushPatches = () => {
+      flushRaf = 0;
+      if (pending.size === 0) return;
+      const batch = Array.from(pending.values());
+      pending.clear();
+      setGames((prev) => {
+        let next: LocalGame[] | null = null;
+        for (const game of batch) {
+          const idx = prev.findIndex((g) => g.id === game.id);
+          if (idx < 0) continue;
+          if (!next) next = prev.slice();
+          next[idx] = game;
+        }
+        return next ?? prev;
+      });
+    };
+    const queuePatch = (game: LocalGame) => {
+      pending.set(game.id, game);
+      if (flushRaf) return;
+      flushRaf = window.requestAnimationFrame(flushPatches);
+    };
     (async () => {
       for (const game of games.slice(0, 48)) {
         if (cancelled) continue;
@@ -688,11 +715,7 @@ export default function ConsoleShell({
             consoleSystem: hit.console_system || game.consoleSystem,
             raGameId: current.raGameId ?? hit.ra_game_id,
           });
-          if (patched && !cancelled) {
-            setGames((prev) =>
-              prev.map((g) => (g.id === patched.id ? patched : g)),
-            );
-          }
+          if (patched && !cancelled) queuePatch(patched);
         } catch {
           // Offline / empty catalog — ignore.
         }
@@ -700,6 +723,7 @@ export default function ConsoleShell({
     })();
     return () => {
       cancelled = true;
+      if (flushRaf) window.cancelAnimationFrame(flushRaf);
     };
   }, [games.length, session?.user?.$id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -721,23 +745,30 @@ export default function ConsoleShell({
       });
     };
     const syncPortalLock = () => {
-      if (document.querySelector("[data-profile-edit]")) {
-        setPortalPadLock("profile-edit");
-      } else if (document.querySelector("[data-avatar-picker]")) {
-        setPortalPadLock("avatar-picker");
-      } else if (document.querySelector("[data-link-ra]")) {
-        setPortalPadLock("link-ra");
-      } else {
-        setPortalPadLock(null);
-      }
-      bump();
+      const next = document.querySelector("[data-profile-edit]")
+        ? "profile-edit"
+        : document.querySelector("[data-avatar-picker]")
+          ? "avatar-picker"
+          : document.querySelector("[data-link-ra]")
+            ? "link-ra"
+            : null;
+      // portalPadLock is a harvest dep — skip setState when unchanged so
+      // unrelated body childList noise does not re-scan the whole shell.
+      setPortalPadLock((prev) => (prev === next ? prev : next));
     };
     const syncCompareOpen = () => {
-      setCompareOpen(Boolean(document.querySelector("[data-friend-profile-compare]")));
-      bump();
+      const open = Boolean(
+        document.querySelector("[data-friend-profile-compare]"),
+      );
+      // compareOpen is a harvest dep — setState alone is enough.
+      setCompareOpen((prev) => (prev === open ? prev : open));
     };
-    const mo = new MutationObserver(() => {
+    const mo = new MutationObserver((records) => {
+      // #238 batched scrape setGames, but cover img/blur mounts still fired
+      // childList → focusTick → getComputedStyle × every Library/Home tile.
+      // Only re-harvest when focusable controls are added/removed/toggled.
       syncCompareOpen();
+      if (mutationsAffectConsoleFocus(records)) bump();
     });
     // Attribute changes matter: Chat Send enables after typing, Accept/Deny
     // busy toggles, etc. Without this, D-pad never re-harvests those controls.
@@ -847,12 +878,15 @@ export default function ConsoleShell({
     });
 
     try {
-      setFocusTargets(
-        toConsoleFocusTargets(
-          nodes,
-          (el, i) =>
-            el.getAttribute("data-console-focus") || el.id || `focus-${i}`,
-        ),
+      const next = toConsoleFocusTargets(
+        nodes,
+        (el, i) =>
+          el.getAttribute("data-console-focus") || el.id || `focus-${i}`,
+      );
+      // Avoid churning useGamepad when scrape/re-render re-harvests the same
+      // tile set (new array identity used to re-run scroll/align work).
+      setFocusTargets((prev) =>
+        sameConsoleFocusTargets(prev, next) ? prev : next,
       );
     } finally {
       // tabindex stamps from ensureConsoleFocusTabIndex land as MO records —
@@ -863,7 +897,8 @@ export default function ConsoleShell({
     }
   }, [
     nav,
-    selected,
+    // Id only — scrape patches replace the selected object every cover fill.
+    selected?.id,
     systemOpen,
     guideMenuOpen,
     friendsPanelOpen,
@@ -880,7 +915,8 @@ export default function ConsoleShell({
     oskTarget,
     // Length only — full `games` identity changes on every cover scrape and
     // re-harvested the whole shell (getComputedStyle × all tiles) until hang.
-    // Structural add/remove still bumps via MutationObserver → focusTick.
+    // Focusable add/remove still bumps via MutationObserver → focusTick;
+    // cover <img> mounts inside cards are ignored (mutationsAffectConsoleFocus).
     games.length,
     busy,
     focusTick,
