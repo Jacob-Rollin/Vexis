@@ -174,6 +174,27 @@ export function resolveHomeGameLeaveOffFocusId(
 }
 
 /**
+ * Store Game Details B leave-off — land on the opened catalog tile
+ * (`store-card-*`), never hero Install (`store-hero-primary`, upper-left).
+ *
+ * Call while Store tiles are still mounted (before Details replaces the page).
+ * `focusedId` is the pad ring id at A/click; hero Details/Install map to the
+ * matching grid card when present.
+ */
+export function resolveStoreGameLeaveOffFocusId(
+  entryId: string,
+  focusedId: string | null | undefined,
+  // Kept for Home-parity call sites (probe live DOM while Store is mounted).
+  _hasFocusId: (id: string) => boolean = () => false,
+): string {
+  const card = `store-card-${entryId}`;
+  // Prefer the focused grid tile; hero Install/Details map to the same card
+  // so B never snaps to store-hero-primary (upper-left).
+  if (focusedId === card) return focusedId;
+  return card;
+}
+
+/**
  * Whether a MutationObserver batch should re-run shell focus harvest.
  *
  * Cover scrape fills mount/unmount `<img>` inside already-harvested cards.

@@ -9,6 +9,7 @@ import {
   mutationsAffectConsoleFocus,
   queryConsoleFocusNodes,
   resolveHomeGameLeaveOffFocusId,
+  resolveStoreGameLeaveOffFocusId,
 } from "./consoleFocus.ts";
 
 type FakeRecord = {
@@ -252,6 +253,38 @@ describe("resolveHomeGameLeaveOffFocusId", () => {
         (id) => id === "home-feat-g3",
       ),
       "home-feat-g3",
+    );
+  });
+});
+
+describe("resolveStoreGameLeaveOffFocusId", () => {
+  it("keeps the focused Store grid tile", () => {
+    assert.equal(
+      resolveStoreGameLeaveOffFocusId("e1", "store-card-e1"),
+      "store-card-e1",
+    );
+  });
+
+  it("maps hero Install / Details to the grid tile — not store-hero-primary", () => {
+    const has = (id: string) => id === "store-card-e2";
+    assert.equal(
+      resolveStoreGameLeaveOffFocusId("e2", "store-hero-primary", has),
+      "store-card-e2",
+    );
+    assert.equal(
+      resolveStoreGameLeaveOffFocusId("e2", "store-hero-details", has),
+      "store-card-e2",
+    );
+    assert.notEqual(
+      resolveStoreGameLeaveOffFocusId("e2", "store-hero-primary", has),
+      "store-hero-primary",
+    );
+  });
+
+  it("falls back to store-card when the tile is not yet in the DOM", () => {
+    assert.equal(
+      resolveStoreGameLeaveOffFocusId("e3", "store-hero-details", () => false),
+      "store-card-e3",
     );
   });
 });

@@ -51,6 +51,7 @@ import {
   isConsoleFocusCandidate,
   mutationsAffectConsoleFocus,
   resolveHomeGameLeaveOffFocusId,
+  resolveStoreGameLeaveOffFocusId,
   sameConsoleFocusTargets,
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
@@ -932,6 +933,9 @@ export default function ConsoleShell({
     nav,
     // Id only — scrape patches replace the selected object every cover fill.
     selected?.id,
+    // Store Details open/close must re-harvest (MO off). Without this, B leaves
+    // detached store-detail targets → D-pad dead until LB/RB remounts nav.
+    selectedStoreEntry?.id,
     systemOpen,
     guideMenuOpen,
     friendsPanelOpen,
@@ -1669,7 +1673,12 @@ export default function ConsoleShell({
   /** Close Store Game Details and land pad focus on the opened card. */
   const closeSelectedStoreEntry = useCallback(() => {
     const cur = selectedStoreEntryRef.current;
-    if (cur) setStoreLeaveOffFocusId(`store-card-${cur.id}`);
+    if (cur) {
+      // Prefer leave-off stamped at open (Store unmounts under Details).
+      setStoreLeaveOffFocusId(
+        (prev) => prev ?? `store-card-${cur.id}`,
+      );
+    }
     setSelectedStoreEntry(null);
   }, []);
 
@@ -3010,7 +3019,15 @@ export default function ConsoleShell({
     setSelected(null);
     setLibraryLeaveOffFocusId(null);
     setHomeLeaveOffFocusId(null);
-    setStoreLeaveOffFocusId(`store-card-${entry.id}`);
+    const focusedId =
+      document
+        .querySelector<HTMLElement>(".is-focused[data-console-focus]")
+        ?.getAttribute("data-console-focus") ?? null;
+    setStoreLeaveOffFocusId(
+      resolveStoreGameLeaveOffFocusId(entry.id, focusedId, (id) =>
+        Boolean(document.querySelector(`[data-console-focus="${id}"]`)),
+      ),
+    );
     setSelectedStoreEntry(entry);
     setLaunchStatus(null);
     setHint(entry.title);
