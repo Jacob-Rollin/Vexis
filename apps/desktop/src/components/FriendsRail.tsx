@@ -2,20 +2,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   AVATAR_SILHOUETTE_SRC,
   VxProfileHeader,
-  cancelFriendRequest,
   formatSocialError,
-  isRealtimePollFallback,
-  friendsCacheFresh,
-  listFriends,
-  patchFriendsCacheFromProfileDoc,
-  respondToFriendRequest,
-  sendFriendRequest,
-  subscribeProfiles,
   trackBountyFriendInvite,
   type AuthSession,
   type FriendRow,
 } from "@retro-gaming/shared";
-import { getAppwrite } from "../lib/appwrite";
+import { useConvexFriends } from "../hooks/useConvexFriends";
 import { friendAvatarSrc } from "../lib/avatars";
 import { copyText, formatGamertag } from "../lib/identity";
 import { notifyFriendshipAccepted } from "../lib/notifications";
@@ -36,7 +28,6 @@ export default function FriendsRail({
   onMedalUnlock,
   overlay = false,
 }: Props) {
-  const [rows, setRows] = useState<FriendRow[]>([]);
   const [username, setUsername] = useState("");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -49,65 +40,23 @@ export default function FriendsRail({
     userId,
   );
 
-  async function refresh(opts?: { force?: boolean }) {
-    const clients = getAppwrite();
-    if (!clients) {
-      setError("Appwrite offline");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const list = await listFriends(clients, userId, opts);
-      setRows(list);
-      const accepted = list.filter((r) => r.friendship.status === "accepted");
-      onFriendsCount?.(accepted.length);
-    } catch (err) {
-      setError(formatErr(err));
-      setRows([]);
-      onFriendsCount?.(0);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const friendsApi = useConvexFriends({ enabled: true });
+  const rows = friendsApi.friends;
 
   useEffect(() => {
-    void refresh();
-    const clients = getAppwrite();
-    if (!clients) return;
-    // Presence patches peer rows in-memory — do not re-list friendships.
-    const unsub = subscribeProfiles(clients, (event) => {
-      if (isRealtimePollFallback(event)) {
-        // Poll only when TTL expired — never force a graph re-list.
-        if (!friendsCacheFresh(userId)) void refresh();
-        return;
-      }
-      const patched = patchFriendsCacheFromProfileDoc(event.payload);
-      if (patched) {
-        setRows(patched);
-        onFriendsCount?.(
-          patched.filter((r) => r.friendship.status === "accepted").length,
-        );
-        return;
-      }
-      // Non-peer profile events: ignore while cache is warm.
-      if (!friendsCacheFresh(userId)) void refresh();
-    });
-    return () => unsub();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+    const accepted = rows.filter((r) => r.friendship.status === "accepted");
+    onFriendsCount?.(accepted.length);
+  }, [rows, onFriendsCount]);
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
-    const clients = getAppwrite();
-    if (!clients) return;
+    if (!username.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      await sendFriendRequest(clients, userId, username);
+      await friendsApi.sendRequest(username.trim());
       trackBountyFriendInvite(userId);
       setUsername("");
-      await refresh({ force: true });
       onMedalUnlock?.("sys_first_friend");
     } catch (err) {
       setError(formatErr(err));
@@ -120,8 +69,6 @@ export default function FriendsRail({
     friendshipId: string,
     status: "accepted" | "blocked",
   ) {
-    const clients = getAppwrite();
-    if (!clients) return;
     const peerRow = rows.find((r) => r.friendship.id === friendshipId);
     const peerName =
       peerRow?.peer?.display_name ||
@@ -129,7 +76,7 @@ export default function FriendsRail({
       "your friend";
     setBusy(true);
     try {
-      await respondToFriendRequest(clients, friendshipId, status);
+      await friendsApi.respond(friendshipId, status);
       if (status === "accepted") {
         notifyFriendshipAccepted(
           userId,
@@ -139,20 +86,18 @@ export default function FriendsRail({
         );
         onMedalUnlock?.("sys_first_friend");
       }
-      await refresh({ force: true });
+    } catch (err) {
+      setError(formatErr(err));
     } finally {
       setBusy(false);
     }
   }
 
   async function onCancel(friendshipId: string) {
-    const clients = getAppwrite();
-    if (!clients) return;
     setBusy(true);
     setError(null);
     try {
-      await cancelFriendRequest(clients, friendshipId, userId);
-      await refresh({ force: true });
+      await friendsApi.cancel(friendshipId);
     } catch (err) {
       setError(formatErr(err));
     } finally {

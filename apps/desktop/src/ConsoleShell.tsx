@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useMutation } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import {
   collectRaHardcoreUnlocks,
   createGameSession,
@@ -15,7 +15,6 @@ import {
   generateNetplayPassword,
   getUiSfxMuted,
   isNetplayAllowlistedSystem,
-  listFriends,
   markAwardedThisSession,
   medalById,
   persistLocalUnlockedMedal,
@@ -23,7 +22,6 @@ import {
   raAwardKeyForAchievement,
   readLocalAmbientPadPack,
   readLocalUiSfxPack,
-  respondToFriendRequest,
   sanitizeNetplayNick,
   searchGamesLibrary,
   sendSessionInvite,
@@ -211,9 +209,11 @@ export default function ConsoleShell({
   onSessionChange,
   onSwitchProfile,
 }: Props) {
+  const convex = useConvex();
   const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
   const importRaBatchRef = useRef(importRaBatch);
   importRaBatchRef.current = importRaBatch;
+  const respondFriendship = useMutation(api.friendships.respond);
   const [nav, setNav] = useState<NavId>("home");
   const [games, setGames] = useState<LocalGame[]>([]);
   const [selected, setSelected] = useState<LocalGame | null>(null);
@@ -1053,13 +1053,14 @@ export default function ConsoleShell({
 
   const onRespondFriendRequest = useCallback(
     async (friendshipId: string, status: "accepted" | "blocked") => {
-      const clients = getAppwrite();
-      if (!clients) throw new Error("Appwrite is not configured.");
-      await respondToFriendRequest(clients, friendshipId, status);
+      await respondFriendship({
+        friendshipId: friendshipId as never,
+        status,
+      });
       await notifications.refresh();
       if (status === "accepted") {
         try {
-          const rows = await listFriends(clients, session.user.$id);
+          const rows = await convex.query(api.friendships.listMine, {});
           const accepted = rows.filter(
             (r) => r.friendship.status === "accepted",
           ).length;
@@ -1075,7 +1076,7 @@ export default function ConsoleShell({
         status === "accepted" ? "Friend request accepted" : "Request denied",
       );
     },
-    [notifications.refresh, session.user.$id],
+    [convex, notifications.refresh, respondFriendship],
   );
 
   const openGuideMenu = useCallback(() => {

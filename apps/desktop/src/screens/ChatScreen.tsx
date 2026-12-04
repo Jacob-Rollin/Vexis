@@ -1,20 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMutation, useQuery } from "convex/react";
 import {
   AVATAR_SILHOUETTE_SRC,
-  appendDirectMessageCache,
   formatSocialError,
-  isRealtimePollFallback,
-  listDirectMessages,
-  listFriends,
-  messageFromRealtimePayload,
-  sendDirectMessage,
-  subscribeMessages,
   trackBountySquadChat,
   type AuthSession,
-  type FriendRow,
   type Message,
 } from "@retro-gaming/shared";
-import { getAppwrite } from "../lib/appwrite";
+import { api } from "../../../../convex/_generated/api";
+import { useConvexFriends } from "../hooks/useConvexFriends";
 import { friendAvatarSrc } from "../lib/avatars";
 
 type Props = {
@@ -24,6 +18,9 @@ type Props = {
   onMedalUnlock?: (medalId: string) => void;
 };
 
+/**
+ * Legacy Chat nav fallback — same Convex friends + DMs as FriendsChatPanel.
+ */
 export default function ChatScreen({
   session,
   initialPeerId = null,
@@ -31,13 +28,43 @@ export default function ChatScreen({
   onMedalUnlock,
 }: Props) {
   const userId = session.user.$id;
-  const [friends, setFriends] = useState<FriendRow[]>([]);
+  const friendsApi = useConvexFriends({ enabled: true });
+  const friends = friendsApi.friends.filter(
+    (r) => r.friendship.status === "accepted",
+  );
   const [peerId, setPeerId] = useState<string | null>(initialPeerId);
   const [peerLabel, setPeerLabel] = useState<string>(initialPeerLabel ?? "");
-  const [messages, setMessages] = useState<Message[]>([]);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const sendDm = useMutation(api.messages.send);
+  const markRead = useMutation(api.messages.markThreadRead);
+  const threadMessages = useQuery(
+    api.messages.listWithPeer,
+    peerId ? { peerUserId: peerId as never, limit: 50 } : "skip",
+  );
+
+  const messages: Message[] = useMemo(() => {
+    if (!peerId || !threadMessages) return [];
+    return threadMessages.map(
+      (m: {
+        id: string;
+        sender_id: string;
+        receiver_id: string;
+        body: string;
+        created_at: string;
+      }) => ({
+        id: String(m.id),
+        sender_id: String(m.sender_id),
+        receiver_id: String(m.receiver_id),
+        session_id: null,
+        session_invite_id: null,
+        body: m.body,
+        created_at: m.created_at,
+      }),
+    );
+  }, [threadMessages, peerId]);
 
   useEffect(() => {
     if (initialPeerId) {
@@ -47,92 +74,9 @@ export default function ChatScreen({
   }, [initialPeerId, initialPeerLabel]);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const clients = getAppwrite();
-      if (!clients) {
-        setError("Appwrite is not configured.");
-        return;
-      }
-      try {
-        const rows = await listFriends(clients, userId);
-        if (!cancelled) {
-          setFriends(rows.filter((r) => r.friendship.status === "accepted"));
-        }
-      } catch (err) {
-        if (!cancelled) setError(formatErr(err));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [userId]);
-
-  useEffect(() => {
-    if (!peerId) {
-      setMessages([]);
-      return;
-    }
-    let cancelled = false;
-
-    async function loadThread(showBusy: boolean) {
-      const clients = getAppwrite();
-      if (!clients) return;
-      if (showBusy) {
-        setBusy(true);
-        setError(null);
-      }
-      try {
-        const list = await listDirectMessages(clients, userId, peerId!);
-        if (!cancelled) setMessages(list);
-      } catch (err) {
-        if (!cancelled && showBusy) {
-          setError(formatErr(err));
-          setMessages([]);
-        }
-      } finally {
-        if (!cancelled && showBusy) setBusy(false);
-      }
-    }
-
-    let lastFullLoadAt = 0;
-    const loadTracked = async (showBusy: boolean) => {
-      await loadThread(showBusy);
-      lastFullLoadAt = Date.now();
-    };
-    void loadTracked(true);
-    const clients = getAppwrite();
-    const unsub = clients
-      ? subscribeMessages(clients, (event) => {
-          if (isRealtimePollFallback(event)) {
-            if (Date.now() - lastFullLoadAt < 120_000) return;
-            void loadTracked(false);
-            return;
-          }
-          const msg = messageFromRealtimePayload(event.payload);
-          if (!msg || !peerId) return;
-          const involves =
-            (msg.sender_id === userId && msg.receiver_id === peerId) ||
-            (msg.sender_id === peerId && msg.receiver_id === userId);
-          if (!involves) return;
-          appendDirectMessageCache(userId, peerId, msg);
-          if (!cancelled) {
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === msg.id)) return prev;
-              return [...prev, msg].sort((a, b) => {
-                const ta = a.created_at ?? "";
-                const tb = b.created_at ?? "";
-                return ta.localeCompare(tb);
-              });
-            });
-          }
-        })
-      : () => undefined;
-    return () => {
-      cancelled = true;
-      unsub();
-    };
-  }, [peerId, userId]);
+    if (!peerId) return;
+    void markRead({ peerUserId: peerId as never }).catch(() => undefined);
+  }, [peerId, markRead]);
 
   async function onSend(e: FormEvent) {
     e.preventDefault();
@@ -142,13 +86,10 @@ export default function ChatScreen({
       setError("Type a message before sending.");
       return;
     }
-    const clients = getAppwrite();
-    if (!clients) return;
     setBusy(true);
     setError(null);
     try {
-      const msg = await sendDirectMessage(clients, userId, peerId, text);
-      setMessages((prev) => [...prev, msg]);
+      await sendDm({ peerUserId: peerId as never, body: text });
       setBody("");
       trackBountySquadChat(userId);
       onMedalUnlock?.("sys_first_dm");
@@ -170,7 +111,9 @@ export default function ChatScreen({
 
       <div className="chat-layout min-h-0 flex-1">
         <aside className="chat-peers">
-          {friends.length === 0 ? (
+          {friendsApi.loading ? (
+            <p className="p-4 text-sm text-console-muted">Loading friends…</p>
+          ) : friends.length === 0 ? (
             <p className="p-4 text-sm text-console-muted">
               No accepted friends yet. Add someone from Friends, then message
               them here.
@@ -187,27 +130,26 @@ export default function ChatScreen({
                 <button
                   key={row.friendship.id}
                   type="button"
-                  className={`chat-peer console-focusable ${active ? "is-active" : ""}`}
-                  data-console-focus={`chat-peer-${row.peerUserId}`}
+                  className={`chat-peer console-focusable${active ? " is-active" : ""}`}
+                  data-console-focus={`chat-peer-${row.friendship.id}`}
                   tabIndex={0}
                   onClick={() => {
                     setPeerId(row.peerUserId);
                     setPeerLabel(label);
+                    setError(null);
                   }}
                 >
-                  <span className="console-avatar !h-9 !w-9 !text-sm">
-                    <img
-                      src={src}
-                      alt=""
-                      onError={(e) => {
-                        const el = e.currentTarget;
-                        if (el.dataset.avatarFallback === "1") return;
-                        el.dataset.avatarFallback = "1";
-                        el.src = AVATAR_SILHOUETTE_SRC;
-                      }}
-                    />
-                  </span>
-                  <span className="truncate text-sm font-medium">{label}</span>
+                  <img
+                    src={src}
+                    alt=""
+                    onError={(e) => {
+                      const el = e.currentTarget;
+                      if (el.dataset.avatarFallback === "1") return;
+                      el.dataset.avatarFallback = "1";
+                      el.src = AVATAR_SILHOUETTE_SRC;
+                    }}
+                  />
+                  <span>{label}</span>
                 </button>
               );
             })
@@ -216,21 +158,23 @@ export default function ChatScreen({
 
         <section className="chat-thread">
           {!peerId ? (
-            <div className="console-empty flex-1">
-              <p className="font-display text-lg">Select a conversation</p>
+            <div className="console-empty py-16">
+              <p className="font-display text-lg">Pick a friend</p>
               <p className="mt-2 text-sm text-console-muted">
-                DMs sync through Appwrite `messages` when you are signed in.
+                Select someone from the list to open the thread.
               </p>
             </div>
           ) : (
             <>
-              <header className="border-b border-white/5 px-4 py-3 font-display font-semibold">
-                {peerLabel}
+              <header className="chat-thread-head">
+                <h2 className="font-display text-xl font-semibold">
+                  {peerLabel}
+                </h2>
               </header>
               <div className="chat-bubbles">
-                {messages.length === 0 && !busy ? (
-                  <p className="text-sm text-console-muted">
-                    No messages yet — say hello.
+                {messages.length === 0 ? (
+                  <p className="p-4 text-sm text-console-muted">
+                    No messages yet — say hi.
                   </p>
                 ) : (
                   messages.map((m) => {
@@ -238,9 +182,9 @@ export default function ChatScreen({
                     return (
                       <div
                         key={m.id}
-                        className={`chat-bubble ${mine ? "is-mine" : ""}`}
+                        className={`chat-bubble${mine ? " is-mine" : ""}`}
                       >
-                        {m.body}
+                        <p>{m.body}</p>
                       </div>
                     );
                   })
@@ -250,19 +194,14 @@ export default function ChatScreen({
                 <input
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
-                  placeholder="Write a message…"
-                  maxLength={4096}
+                  placeholder="Message…"
                   disabled={busy}
                   className="console-focusable"
                   data-console-focus="chat-compose"
                   data-osk="chat-compose"
                   tabIndex={0}
+                  aria-label="Message"
                 />
-                {/*
-                  Keep Send in the spatial graph even when the draft is empty.
-                  `disabled={!body.trim()}` used to drop it from pad harvest so
-                  D-pad could never reach it (mouse-only). Validate in onSend.
-                */}
                 <button
                   type="submit"
                   className="console-cta console-focusable"
@@ -275,19 +214,15 @@ export default function ChatScreen({
               </form>
             </>
           )}
+          {error && (
+            <p className="mt-2 px-4 text-sm text-console-danger">{error}</p>
+          )}
         </section>
       </div>
-
-      {error && (
-        <p className="mt-3 shrink-0 text-sm text-console-danger">{error}</p>
-      )}
     </div>
   );
 }
 
 function formatErr(err: unknown): string {
-  return formatSocialError(
-    err,
-    "Chat unavailable. Check your connection and try again.",
-  );
+  return formatSocialError(err, "Could not send message.");
 }
