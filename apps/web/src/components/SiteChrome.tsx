@@ -168,9 +168,11 @@ export default function SiteChrome({
                 Vexis
               </span>
             </Link>
-            <div className="hidden min-w-0 max-w-md flex-1 sm:block">
-              <ConvexProfileSearch tone="console" />
-            </div>
+            {load === "ready" && session ? (
+              <div className="hidden min-w-0 max-w-md flex-1 sm:block">
+                <ConvexProfileSearch tone="console" />
+              </div>
+            ) : null}
           </div>
 
           <div className="flex items-center justify-end gap-2 sm:gap-3">
@@ -264,11 +266,13 @@ export default function SiteChrome({
                 Close
               </button>
             </div>
-            <ConvexProfileSearch
-              tone="console"
-              compact
-              onNavigate={() => setDrawerOpen(false)}
-            />
+            {load === "ready" && session ? (
+              <ConvexProfileSearch
+                tone="console"
+                compact
+                onNavigate={() => setDrawerOpen(false)}
+              />
+            ) : null}
             <nav className="site-drawer-nav" aria-label="Mobile">
               {PRIMARY_LINKS.map((link) => (
                 <Link

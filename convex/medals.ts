@@ -546,22 +546,37 @@ export const listForUser = query({
   },
 });
 
+const trophyRowValidator = v.object({
+  id: v.id("user_trophies"),
+  user_id: v.id("users"),
+  game_id: v.union(v.string(), v.null()),
+  ra_achievement_id: v.number(),
+  title: v.string(),
+  description: v.union(v.string(), v.null()),
+  badge_url: v.union(v.string(), v.null()),
+  points: v.number(),
+  unlocked_at: v.string(),
+  is_hardcore: v.boolean(),
+});
+
+function mapTrophyRow(r: Doc<"user_trophies">) {
+  return {
+    id: r._id,
+    user_id: r.userId,
+    game_id: r.game_id,
+    ra_achievement_id: r.ra_achievement_id,
+    title: r.title,
+    description: r.description,
+    badge_url: r.badge_url,
+    points: r.points,
+    unlocked_at: new Date(r.unlocked_at).toISOString(),
+    is_hardcore: r.is_hardcore,
+  };
+}
+
 export const listMyTrophies = query({
   args: {},
-  returns: v.array(
-    v.object({
-      id: v.id("user_trophies"),
-      user_id: v.id("users"),
-      game_id: v.union(v.string(), v.null()),
-      ra_achievement_id: v.number(),
-      title: v.string(),
-      description: v.union(v.string(), v.null()),
-      badge_url: v.union(v.string(), v.null()),
-      points: v.number(),
-      unlocked_at: v.string(),
-      is_hardcore: v.boolean(),
-    }),
-  ),
+  returns: v.array(trophyRowValidator),
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
@@ -569,18 +584,20 @@ export const listMyTrophies = query({
       .query("user_trophies")
       .withIndex("by_user", (q) => q.eq("userId", userId as Id<"users">))
       .take(1000);
-    return rows.map((r) => ({
-      id: r._id,
-      user_id: r.userId,
-      game_id: r.game_id,
-      ra_achievement_id: r.ra_achievement_id,
-      title: r.title,
-      description: r.description,
-      badge_url: r.badge_url,
-      points: r.points,
-      unlocked_at: new Date(r.unlocked_at).toISOString(),
-      is_hardcore: r.is_hardcore,
-    }));
+    return rows.map(mapTrophyRow);
+  },
+});
+
+/** Public peer RA trophies (for profile medals chrome). */
+export const listTrophiesForUser = query({
+  args: { userId: v.id("users") },
+  returns: v.array(trophyRowValidator),
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query("user_trophies")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .take(1000);
+    return rows.map(mapTrophyRow);
   },
 });
 

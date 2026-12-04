@@ -9,6 +9,7 @@ import {
   type FormEvent,
 } from "react";
 import Link from "next/link";
+import { useAction, useConvex, useConvexAuth, useMutation } from "convex/react";
 import {
   MedalBadge,
   MedalToast,
@@ -26,42 +27,26 @@ import {
   computeVxFromMedals,
   copyText,
   FAVORITE_SYSTEM_OPTIONS,
-  ensureProgressLoaded,
-  fetchMedalUnlockCounts,
-  findProfileByUsername,
   formatFriendTag,
-  getProgressSnapshot,
-  getSession,
   isVexisFounder,
-  listFriends,
-  listFriendsForProfile,
-  listMedalsCatalog,
-  listUserGameShelf,
-  listUserMedals,
-  listUserTrophies,
   SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
   normalizeAvatarFrame,
   normalizeBannerTheme,
   readLocalPlayStreak,
-  requestMedalAward,
   canonicalPoolAvatarSrc,
   resolveAvatarSrc,
   httpsArtUrl,
   resolvePresence,
   resolveSignatureGameCover,
-  cancelFriendRequest,
-  respondToFriendRequest,
   formatSocialError,
-  sendFriendRequest,
   shouldSyncPlayStreak,
-  updateProfile,
-  uploadAvatar,
-  useMedalUnlock,
   writeLocalPlayStreak,
+  authSessionFromConvexProfile,
   type AuthSession,
   type AvatarFrameId,
+  type ConvexPublicProfile,
   type FriendRow,
   type MedalCatalogEntry,
   type MedalTier,
@@ -73,9 +58,16 @@ import {
   type UserTrophy,
 } from "@retro-gaming/shared";
 import { Gamepad2, Gem, Share2, Users } from "lucide-react";
-import { getAppwrite } from "../lib/appwrite";
+import { api } from "../../../../convex/_generated/api";
 import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
 import { enrichShelfCovers } from "../lib/shelf-covers";
+import {
+  mapConvexFriendRow,
+  mapConvexShelfRow,
+  mapConvexTrophy,
+  mapConvexUserMedal,
+  profileFromConvex,
+} from "../lib/convex-profile-data";
 import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AvatarCropUpload from "./AvatarCropUpload";
 import SiteChrome from "./SiteChrome";
@@ -187,7 +179,7 @@ function resolvePinnedSlots(profile: Profile): PinnedSlot[] {
   if (profile.pinned_medals?.length) {
     return slotsFromPinned(profile.pinned_medals);
   }
-  return readLocalPinned(profile.id);
+  return readLocalPinned(profile.user_id || profile.id);
 }
 
 function readLocalBanner(userId: string): ProfileBannerThemeId | null {
@@ -329,11 +321,25 @@ function usernameFromBrowserPath(): string {
   return trimmed;
 }
 
+/**
+ * Appwrite-era profile chrome (banner, stat strip, tabs, pinned showcase).
+ * Data layer is Convex after the Appwrite hard-cut — JSX/layout unchanged.
+ */
 export default function ProfileView({
   username: usernameProp,
   resolveFromPath = false,
   isOwnProfile: isOwnProfileHint = false,
 }: Props) {
+  const convex = useConvex();
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
+  const updateMine = useMutation(api.profiles.updateMine);
+  const setStatus = useMutation(api.profiles.setStatus);
+  const sendFriendReq = useMutation(api.friendships.sendRequest);
+  const respondFriend = useMutation(api.friendships.respond);
+  const cancelFriend = useMutation(api.friendships.cancel);
+  const awardMedal = useMutation(api.medals.awardMedal);
+  const seedCatalog = useMutation(api.medals.seedCatalog);
+
   const [load, setLoad] = useState<"loading" | "ready" | "missing">("loading");
   const [session, setSession] = useState<AuthSession | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -387,12 +393,31 @@ export default function ProfileView({
   const [bannerTheme, setBannerTheme] =
     useState<ProfileBannerThemeId>("indigo-horizon");
   const [favoriteSystem, setFavoriteSystem] = useState<string | null>(null);
+  const [viewerFriends, setViewerFriends] = useState<FriendRow[]>([]);
 
-  const clients = getAppwrite();
   const username = routeUsername.trim() || undefined;
   const isOwn = Boolean(
     (isOwnProfileHint && !username) ||
-      (session?.profile && profile && session.profile.id === profile.id),
+      (session?.profile &&
+        profile &&
+        (session.profile.user_id === profile.user_id ||
+          session.profile.id === profile.id)),
+  );
+
+  /** Stub for Appwrite useMedalUnlock toast chrome (Convex awards are fire-and-forget). */
+  const medals = useMemo(
+    () => ({
+      catalog,
+      unlockedIds,
+      currentToast: null as null | {
+        medal: MedalCatalogEntry;
+        vx_score: number;
+        sync_level: number;
+      },
+      refresh: async () => undefined,
+      dismissToast: () => undefined,
+    }),
+    [catalog, unlockedIds],
   );
 
   // Keep CF Workers SPA handle in sync (pathname prop can be /profile-shell).
@@ -409,19 +434,15 @@ export default function ProfileView({
 
   // Head-to-head needs the signed-in player's medal count while viewing a friend.
   useEffect(() => {
-    if (!compareOpen || !clients || !session?.user.$id || isOwn) {
+    if (!compareOpen || !session?.user.$id || isOwn) {
       if (isOwn) setMyMedalCount(unlockedIds.size);
       return;
     }
-    const progress = getProgressSnapshot();
-    if (progress?.userId === session.user.$id) {
-      setMyMedalCount(progress.unlockedIds.size);
-      return;
-    }
     let cancelled = false;
-    void listUserMedals(clients, session.user.$id)
+    void convex
+      .query(api.medals.listMine, {})
       .then((owned) => {
-        if (!cancelled) setMyMedalCount(owned.length);
+        if (!cancelled) setMyMedalCount((owned as UserMedal[]).length);
       })
       .catch(() => {
         if (!cancelled) setMyMedalCount(null);
@@ -429,57 +450,36 @@ export default function ProfileView({
     return () => {
       cancelled = true;
     };
-  }, [compareOpen, clients, session?.user?.$id, isOwn, unlockedIds.size]);
-
-  const medals = useMedalUnlock({
-    clients,
-    userId: isOwn ? session?.user.$id ?? null : null,
-    enabled: Boolean(clients && isOwn),
-    onProfileProgress: (vx, sync) => {
-      setProfile((p) => (p ? { ...p, vx_score: vx, sync_level: sync } : p));
-      setSession((s) =>
-        s?.profile
-          ? { ...s, profile: { ...s.profile, vx_score: vx, sync_level: sync } }
-          : s,
-      );
-    },
-  });
+  }, [compareOpen, convex, session?.user?.$id, isOwn, unlockedIds.size]);
 
   const refreshMedals = useCallback(
-    async (userId: string) => {
-      if (!clients) return;
+    async (userId: string, opts?: { isViewer: boolean }) => {
       try {
-        const ownId = session?.user.$id;
-        if (ownId && userId === ownId) {
-          const progress = await ensureProgressLoaded(clients, userId);
-          if (progress) {
-            const unlocked = new Set(progress.unlockedIds);
-            // Scope out other users' global ra-* catalog rows.
-            setCatalog(
-              buildViewedUserMedalCatalog(
-                progress.catalog.length
-                  ? progress.catalog
-                  : [...SYSTEM_MEDALS_SEED],
-                unlocked,
-              ),
-            );
-            setUserMedals(progress.userMedals);
-            setUnlockedIds(unlocked);
-            return;
-          }
-        }
-        const [ownedRaw, trophyRaw, cat] = await Promise.all([
-          listUserMedals(clients, userId),
-          listUserTrophies(clients, userId).catch(() => [] as UserTrophy[]),
-          listMedalsCatalog(clients).catch(() => [] as MedalCatalogEntry[]),
-        ]);
-        const owned = ownedRaw.filter((m) => m.user_id === userId);
-        const peerTrophies = trophyRaw.filter((t) => t.user_id === userId);
+        await seedCatalog({}).catch(() => undefined);
+        const catRaw = await convex.query(api.medals.listCatalog, {});
+        const cat = (catRaw as MedalCatalogEntry[]) ?? [];
+        const ownedRaw = opts?.isViewer
+          ? await convex.query(api.medals.listMine, {})
+          : await convex.query(api.medals.listForUser, {
+              userId: userId as never,
+            });
+        const trophyRaw = opts?.isViewer
+          ? await convex.query(api.medals.listMyTrophies, {}).catch(() => [])
+          : await convex
+              .query(api.medals.listTrophiesForUser, {
+                userId: userId as never,
+              })
+              .catch(() => []);
+        const owned = (ownedRaw as Array<Parameters<typeof mapConvexUserMedal>[0]>).map(
+          mapConvexUserMedal,
+        );
+        const peerTrophies = (
+          trophyRaw as Array<Parameters<typeof mapConvexTrophy>[0]>
+        ).map(mapConvexTrophy);
         const unlocked = unlockIdsFromMedalsAndTrophies(
           owned.map((m) => m.medal_id),
           peerTrophies,
         );
-        // Never reuse the signed-in progress catalog — that leaks viewer RA.
         setCatalog(
           buildViewedUserMedalCatalog(
             cat.length ? cat : [...SYSTEM_MEDALS_SEED],
@@ -490,104 +490,146 @@ export default function ProfileView({
         setUserMedals(owned);
         setUnlockedIds(unlocked);
       } catch {
-        setCatalog([]);
+        setCatalog([...SYSTEM_MEDALS_SEED]);
       }
     },
-    [clients, session?.user?.$id],
+    [convex, seedCatalog],
+  );
+
+  const applyFriendRows = useCallback(
+    (rows: FriendRow[], ownUserId: string | null, viewingOwn: boolean) => {
+      setFriends(rows.filter((f) => f.friendship.status === "accepted"));
+      if (viewingOwn && ownUserId) {
+        setIncomingRequests(
+          rows.filter(
+            (f) =>
+              f.friendship.status === "pending" &&
+              f.friendship.addressee_id === ownUserId,
+          ),
+        );
+        setOutgoingPending(
+          rows.filter(
+            (f) =>
+              f.friendship.status === "pending" &&
+              f.friendship.requester_id === ownUserId,
+          ),
+        );
+        setViewerFriends(rows);
+      } else {
+        setIncomingRequests([]);
+        setOutgoingPending([]);
+      }
+    },
+    [],
   );
 
   useEffect(() => {
-    if (!pathReady) return;
+    if (!pathReady || authLoading) return;
     let cancelled = false;
-    let settled: "ready" | "missing" | null = null;
     setLoad("loading");
 
     (async () => {
-      const aw = getAppwrite();
+      // Free-tier auth gate: no profile / medals / friends / shelf Convex reads
+      // while logged out (own card and /profile/{username} alike).
+      if (!isAuthenticated) {
+        if (cancelled) return;
+        setSession(null);
+        setProfile(null);
+        setFriends([]);
+        setIncomingRequests([]);
+        setOutgoingPending([]);
+        setViewerFriends([]);
+        setShelfGames([]);
+        setCatalog([]);
+        setUserMedals([]);
+        setUnlockedIds(new Set());
+        setLoad("ready");
+        return;
+      }
+
       let sess: AuthSession | null = null;
       try {
-        if (aw) {
-          try {
-            sess = await getSession(aw);
-          } catch {
-            sess = null;
-          }
-        }
-        if (cancelled) return;
-        setSession(sess);
+        const meRaw = await convex.query(api.profiles.getMyProfile, {});
+        const me = profileFromConvex(meRaw as ConvexPublicProfile | null);
+        if (me) sess = authSessionFromConvexProfile(me);
+      } catch {
+        sess = null;
+      }
+      if (cancelled) return;
+      setSession(sess);
 
-        // Prefer live browser path on public routes (CF Workers SPA).
-        const handle =
-          (resolveFromPath ? usernameFromBrowserPath() : "") ||
-          routeUsername.trim() ||
-          (usernameProp ?? "").trim();
+      const handle =
+        (resolveFromPath ? usernameFromBrowserPath() : "") ||
+        routeUsername.trim() ||
+        (usernameProp ?? "").trim();
 
+      try {
         if (handle) {
-          if (!aw) {
-            settled = "missing";
-            return;
-          }
-          // Case-insensitive public username lookup (logged-out OK).
-          const found = await findProfileByUsername(aw, handle);
+          const foundRaw = await convex.query(api.profiles.getByUsername, {
+            username: handle,
+          });
           if (cancelled) return;
+          const found = profileFromConvex(
+            foundRaw as ConvexPublicProfile | null,
+          );
           if (!found) {
-            settled = "missing";
+            setLoad("missing");
             return;
           }
           setProfile(found);
           setPinned(resolvePinnedSlots(found));
           setBannerTheme(
             normalizeBannerTheme(
-              found.banner_theme || readLocalBanner(found.id),
+              found.banner_theme || readLocalBanner(found.user_id),
             ),
           );
           setFavoriteSystem(
-            found.favorite_system || readLocalFavorite(found.id),
+            found.favorite_system || readLocalFavorite(found.user_id),
           );
-          // Paint the card immediately; medals/friends/shelf hydrate after.
-          settled = "ready";
           setLoad("ready");
-          void refreshMedals(found.id);
+          const ownId = sess?.user.$id ?? null;
+          const viewingOwn = Boolean(ownId && found.user_id === ownId);
+          void refreshMedals(found.user_id, { isViewer: viewingOwn });
           try {
-            const [fr, shelf] = await Promise.all([
-              // Peer graph uses per-userId cache — never thrash the viewer's slot.
-              listFriendsForProfile(aw, found.id).catch(() => [] as FriendRow[]),
-              listUserGameShelf(aw, found.id, 24).catch(
-                () => [] as UserGameShelfItem[],
-              ),
+            const [frRaw, shelfRaw] = await Promise.all([
+              viewingOwn
+                ? convex.query(api.friendships.listMine, {})
+                : convex.query(api.friendships.listForUser, {
+                    userId: found.user_id as never,
+                  }),
+              viewingOwn
+                ? convex.query(api.userGames.listMine, { limit: 24 })
+                : convex.query(api.userGames.listForUser, {
+                    userId: found.user_id as never,
+                    limit: 24,
+                  }),
             ]);
-            if (!cancelled) {
-              const ownId = sess?.user.$id;
-              const viewingOwn = Boolean(ownId && found.id === ownId);
-              setFriends(fr.filter((f) => f.friendship.status === "accepted"));
-              if (viewingOwn && ownId) {
-                setIncomingRequests(
-                  fr.filter(
-                    (f) =>
-                      f.friendship.status === "pending" &&
-                      f.friendship.addressee_id === ownId,
-                  ),
+            if (cancelled) return;
+            const fr = (
+              frRaw as Array<Parameters<typeof mapConvexFriendRow>[0]>
+            ).map(mapConvexFriendRow);
+            applyFriendRows(fr, ownId, viewingOwn);
+            if (!viewingOwn && ownId) {
+              const viewerRaw = await convex.query(api.friendships.listMine, {});
+              if (!cancelled) {
+                setViewerFriends(
+                  (
+                    viewerRaw as Array<Parameters<typeof mapConvexFriendRow>[0]>
+                  ).map(mapConvexFriendRow),
                 );
-                setOutgoingPending(
-                  fr.filter(
-                    (f) =>
-                      f.friendship.status === "pending" &&
-                      f.friendship.requester_id === ownId,
-                  ),
-                );
-              } else {
-                setIncomingRequests([]);
-                setOutgoingPending([]);
               }
-              setShelfGames(shelf);
-              void enrichShelfCovers(shelf, {
-                clients: aw,
-                userId: viewingOwn ? ownId : null,
-                persist: viewingOwn,
-              }).then((filled) => {
-                if (!cancelled) setShelfGames(filled);
-              });
             }
+            const shelf = (
+              shelfRaw as Array<Parameters<typeof mapConvexShelfRow>[0]>
+            ).map(mapConvexShelfRow);
+            setShelfGames(shelf);
+            void enrichShelfCovers(shelf, {
+              clients: null,
+              userId: viewingOwn ? ownId : null,
+              persist: false,
+            }).then((filled) => {
+              if (!cancelled) setShelfGames(filled);
+            });
           } catch {
             /* empty ok */
           }
@@ -595,8 +637,8 @@ export default function ProfileView({
         }
 
         if (!sess?.profile) {
-          settled = "ready";
           setProfile(null);
+          setLoad("ready");
           return;
         }
 
@@ -604,92 +646,72 @@ export default function ProfileView({
         setPinned(resolvePinnedSlots(sess.profile));
         setBannerTheme(
           normalizeBannerTheme(
-            sess.profile.banner_theme || readLocalBanner(sess.profile.id),
+            sess.profile.banner_theme ||
+              readLocalBanner(sess.profile.user_id),
           ),
         );
         setFavoriteSystem(
-          sess.profile.favorite_system || readLocalFavorite(sess.profile.id),
+          sess.profile.favorite_system ||
+            readLocalFavorite(sess.profile.user_id),
         );
-        settled = "ready";
         setLoad("ready");
         const ownUserId = sess.user.$id;
-        void refreshMedals(ownUserId);
+        void refreshMedals(ownUserId, { isViewer: true });
         try {
-          const [fr, shelf] = await Promise.all([
-            listFriends(aw!, ownUserId).catch(() => [] as FriendRow[]),
-            listUserGameShelf(aw!, ownUserId, 24).catch(
-              () => [] as UserGameShelfItem[],
-            ),
+          const [frRaw, shelfRaw] = await Promise.all([
+            convex.query(api.friendships.listMine, {}),
+            convex.query(api.userGames.listMine, { limit: 24 }),
           ]);
-          if (!cancelled) {
-            setFriends(fr.filter((f) => f.friendship.status === "accepted"));
-            setIncomingRequests(
-              fr.filter(
-                (f) =>
-                  f.friendship.status === "pending" &&
-                  f.friendship.addressee_id === ownUserId,
-              ),
-            );
-            setOutgoingPending(
-              fr.filter(
-                (f) =>
-                  f.friendship.status === "pending" &&
-                  f.friendship.requester_id === ownUserId,
-              ),
-            );
-            setShelfGames(shelf);
-            void enrichShelfCovers(shelf, {
-              clients: aw,
-              userId: ownUserId,
-              persist: true,
-            }).then((filled) => {
-              if (!cancelled) setShelfGames(filled);
-            });
-          }
+          if (cancelled) return;
+          const fr = (
+            frRaw as Array<Parameters<typeof mapConvexFriendRow>[0]>
+          ).map(mapConvexFriendRow);
+          applyFriendRows(fr, ownUserId, true);
+          const shelf = (
+            shelfRaw as Array<Parameters<typeof mapConvexShelfRow>[0]>
+          ).map(mapConvexShelfRow);
+          setShelfGames(shelf);
+          void enrichShelfCovers(shelf, {
+            clients: null,
+            userId: ownUserId,
+            persist: false,
+          }).then((filled) => {
+            if (!cancelled) setShelfGames(filled);
+          });
         } catch {
           /* empty ok */
         }
       } catch {
-        settled = "missing";
-      } finally {
-        // Never leave the UI stuck on "Loading profile…"
-        if (!cancelled) {
-          setLoad(settled ?? "missing");
-        }
+        if (!cancelled) setLoad(handle ? "missing" : "ready");
       }
     })();
+
     return () => {
       cancelled = true;
     };
-  }, [pathReady, routeUsername, usernameProp, resolveFromPath, refreshMedals]);
+  }, [
+    pathReady,
+    authLoading,
+    isAuthenticated,
+    convex,
+    routeUsername,
+    resolveFromPath,
+    usernameProp,
+    refreshMedals,
+    applyFriendRows,
+  ]);
 
+  // Unlock rarity counts optional (D1 snapshot may be empty post-cutover).
   useEffect(() => {
-    if (isOwn && medals.catalog.length) {
-      setCatalog(medals.catalog);
-      setUnlockedIds(medals.unlockedIds);
-    }
-  }, [isOwn, medals.catalog, medals.unlockedIds]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetchMedalUnlockCounts()
-      .then((map) => {
-        if (!cancelled) setUnlockCounts(map);
-      })
-      .catch(() => {
-        /* cold D1 — omit rarity chrome */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    setUnlockCounts(new Map());
+  }, [profile?.user_id]);
 
   const display =
     profile?.display_name || profile?.username || session?.user.name || "Player";
   const handle = profile?.username ? `@${profile.username}` : null;
 
   // Prefer sum of unlocked medal VX so TOTAL VX + Sync match Recent Activity
-  // even when profiles.vx_score is stale (awardMedal now also recalculates).
+  // even when profiles.vx_score is stale.
   const vxFromMedals = useMemo(() => {
     if (!catalog.length) return null;
     return computeVxFromMedals(catalog, unlockedIds);
@@ -697,6 +719,7 @@ export default function ProfileView({
   const vx = vxFromMedals ?? profile?.vx_score ?? 0;
   const sync = computeSyncLevel(vx);
   const progress = syncProgress(vx);
+
   const tiers = useMemo(
     () => tierCounts(catalog, unlockedIds),
     [catalog, unlockedIds],
@@ -717,24 +740,38 @@ export default function ProfileView({
 
   // Own profile: clear sticky in_game when display considers it stale.
   useEffect(() => {
-    if (!clients || !profile || !isOwn || !presence.stale) return;
+    if (!profile || !isOwn || !presence.stale) return;
     let cancelled = false;
     (async () => {
       try {
-        const next = await updateProfile(
-          clients,
-          profile.id,
-          {
-            status: "online",
-            current_game_title: null,
-            current_console: null,
-          },
-          { current: profile },
-        );
+        await setStatus({
+          status: "online",
+          currentGameTitle: null,
+          currentConsole: null,
+        });
         if (cancelled) return;
-        setProfile(next);
+        setProfile((p) =>
+          p
+            ? {
+                ...p,
+                status: "online",
+                current_game_title: null,
+                current_console: null,
+              }
+            : p,
+        );
         setSession((s) =>
-          s?.profile ? { ...s, profile: { ...s.profile, ...next } } : s,
+          s?.profile
+            ? {
+                ...s,
+                profile: {
+                  ...s.profile,
+                  status: "online",
+                  current_game_title: null,
+                  current_console: null,
+                },
+              }
+            : s,
         );
       } catch {
         /* best-effort */
@@ -743,7 +780,7 @@ export default function ProfileView({
     return () => {
       cancelled = true;
     };
-  }, [clients, profile, isOwn, presence.stale]);
+  }, [profile, isOwn, presence.stale, setStatus]);
 
   const recentActivity = useMemo(() => {
     const rows = [...userMedals]
@@ -761,31 +798,14 @@ export default function ProfileView({
     return rows;
   }, [userMedals, catalog]);
 
-  // Friendship relative to the signed-in viewer (for Add Friend / Friends ✓).
-  const [viewerFriends, setViewerFriends] = useState<FriendRow[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      if (!clients || !session?.user.$id || isOwn) return;
-      try {
-        const rows = await listFriends(clients, session.user.$id);
-        if (!cancelled) setViewerFriends(rows);
-      } catch {
-        if (!cancelled) setViewerFriends([]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [clients, session, isOwn]);
-
   const relation = useMemo(() => {
     if (!profile || !session) return null;
+    const uid = profile.user_id;
     return viewerFriends.find(
       (f) =>
-        f.peerUserId === profile.id ||
-        f.friendship.addressee_id === profile.id ||
-        f.friendship.requester_id === profile.id,
+        f.peerUserId === uid ||
+        f.friendship.addressee_id === uid ||
+        f.friendship.requester_id === uid,
     );
   }, [viewerFriends, profile, session]);
 
@@ -807,7 +827,7 @@ export default function ProfileView({
 
   // Own profile: bump local streak on visit; sync ≤1/day when cloud is stale.
   useEffect(() => {
-    if (!isOwn || !session?.user?.$id || !profile || !clients) return;
+    if (!isOwn || !session?.user?.$id || !profile) return;
     const local = bumpPlayStreak(
       readLocalPlayStreak(session.user.$id) ?? {
         play_streak_days: profile.play_streak_days ?? 0,
@@ -819,23 +839,25 @@ export default function ProfileView({
       return;
     }
     let cancelled = false;
-    void updateProfile(clients, profile.id, {
-      play_streak_days: local.play_streak_days,
-      last_active_date: local.last_active_date,
+    void updateMine({
+      playStreakDays: local.play_streak_days,
+      lastActiveDate: local.last_active_date,
     })
-      .then((next) => {
+      .then((raw) => {
         if (cancelled) return;
+        const next = profileFromConvex(raw as ConvexPublicProfile);
+        if (!next) return;
         setProfile(next);
         setSession((s) => (s ? { ...s, profile: next } : s));
       })
       .catch(() => {
-        /* attrs may be missing until migrate */
+        /* ignore */
       });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per own profile load
-  }, [isOwn, session?.user?.$id, profile?.id]);
+  }, [isOwn, session?.user?.$id, profile?.user_id]);
 
   // Lock page scroll while Edit Profile modal is open (drawer owns the only scroll).
   useEffect(() => {
@@ -848,11 +870,10 @@ export default function ProfileView({
   }, [editOpen]);
 
   async function saveEdit() {
-    if (!clients || !profile || !session) return;
+    if (!profile || !session) return;
     setBusy(true);
     setError(null);
     try {
-      let next = profile;
       const name = editName.trim();
       const bio = editBio.trim().slice(0, 280);
       const fav = editFavorite.trim() || null;
@@ -867,76 +888,46 @@ export default function ProfileView({
         signature_game_title: editSigTitle.trim() || null,
         signature_game_cover: editSigCover.trim() || null,
       };
-      try {
-        next = await updateProfile(clients, profile.id, {
-          display_name: name || profile.display_name,
-          bio: bio || null,
-          banner_theme: theme,
-          favorite_system: fav,
-          ...retentionPatch,
-        });
-      } catch {
-        // Save core fields, then retry flair alone so banner_theme still persists
-        // once Cloud attrs exist (partial Unknown attribute failures).
-        next = await updateProfile(clients, profile.id, {
-          display_name: name || profile.display_name,
-          bio: bio || null,
-        });
-        try {
-          next = await updateProfile(clients, profile.id, {
-            banner_theme: theme,
-            favorite_system: fav,
-            ...retentionPatch,
-          });
-        } catch {
-          try {
-            next = await updateProfile(clients, profile.id, {
-              banner_theme: theme,
-              favorite_system: fav,
-            });
-          } catch {
-            /* ignore */
-          }
-          next = {
-            ...next,
-            banner_theme: theme,
-            favorite_system: fav,
-            ...retentionPatch,
-          };
-        }
+
+      if (customAvatarFile) {
+        throw new Error(
+          "Custom photo upload is temporarily unavailable — pick a pool avatar.",
+        );
       }
-      writeLocalBanner(profile.id, theme);
-      writeLocalFavorite(profile.id, fav);
+
+      let avatarUrl: string | undefined;
+      if (editAvatar) {
+        avatarUrl = canonicalPoolAvatarSrc(editAvatar.id);
+      }
+
+      const raw = await updateMine({
+        displayName: name || profile.display_name,
+        bio: bio || null,
+        bannerTheme: theme,
+        favoriteSystem: fav,
+        avatarFrame: retentionPatch.avatar_frame,
+        signatureGameTitle: retentionPatch.signature_game_title,
+        signatureGameCover: retentionPatch.signature_game_cover,
+        ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+      });
+      const next = profileFromConvex(raw as ConvexPublicProfile);
+      if (!next) throw new Error("Could not save profile");
+
+      writeLocalBanner(profile.user_id, theme);
+      writeLocalFavorite(profile.user_id, fav);
       setBannerTheme(theme);
       setFavoriteSystem(fav);
 
-      let avatarChanged = false;
-      if (customAvatarFile) {
-        // Custom photos → Appwrite Storage with public read (see uploadAvatar).
-        next = await uploadAvatar(clients, profile.id, customAvatarFile);
-        avatarChanged = true;
-      } else if (editAvatar) {
-        // Pool picks stay on the canonical `/avatars/avatar-NN.png` path — do
-        // not re-upload to Storage. Uploaded pool files used to 401 on mobile
-        // <img> (no Appwrite cookies) and VexisAvatar fell back to avatar-01.
-        next = await updateProfile(clients, profile.id, {
-          avatar_url: canonicalPoolAvatarSrc(editAvatar.id),
-        });
-        avatarChanged = true;
-      }
-
-      if (avatarChanged) {
-        // Catalog has Face Forward (`sys_set_avatar`); no `sys_new_identity` yet.
+      if (avatarUrl) {
         try {
-          await requestMedalAward(clients, "sys_set_avatar");
+          await awardMedal({ medalId: "sys_set_avatar" });
         } catch {
           /* non-blocking */
         }
       }
-
       if (name || bio) {
         try {
-          await requestMedalAward(clients, "sys_profile_bio");
+          await awardMedal({ medalId: "sys_profile_bio" });
         } catch {
           /* non-blocking */
         }
@@ -961,8 +952,7 @@ export default function ProfileView({
           signature_game_cover: retentionPatch.signature_game_cover,
         },
       });
-      await medals.refresh();
-      await refreshMedals(session.user.$id);
+      await refreshMedals(session.user.$id, { isViewer: true });
       setEditOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save profile");
@@ -990,7 +980,7 @@ export default function ProfileView({
 
   async function copyFriendTag() {
     if (!profile) return;
-    const tag = formatFriendTag(profile.username, profile.id);
+    const tag = formatFriendTag(profile.username, profile.user_id);
     try {
       await copyText(tag);
       setFriendTagHint("Friend Tag copied");
@@ -1000,38 +990,30 @@ export default function ProfileView({
     window.setTimeout(() => setFriendTagHint(null), 2400);
   }
 
-  async function refreshOwnFriendLists(userId: string) {
-    if (!clients) return;
-    const rows = await listFriends(clients, userId);
-    setFriends(rows.filter((f) => f.friendship.status === "accepted"));
-    setIncomingRequests(
-      rows.filter(
-        (f) =>
-          f.friendship.status === "pending" &&
-          f.friendship.addressee_id === userId,
-      ),
-    );
-    setOutgoingPending(
-      rows.filter(
-        (f) =>
-          f.friendship.status === "pending" &&
-          f.friendship.requester_id === userId,
-      ),
-    );
-    setViewerFriends(rows);
+  async function refreshOwnFriendLists(_userId: string) {
+    const rows = (
+      (await convex.query(api.friendships.listMine, {})) as Array<
+        Parameters<typeof mapConvexFriendRow>[0]
+      >
+    ).map(mapConvexFriendRow);
+    applyFriendRows(rows, session?.user.$id ?? null, true);
   }
 
   async function handleAddFriend() {
-    if (!clients || !session?.user.$id || !profile?.username) return;
+    if (!session?.user.$id || !profile?.username) return;
     setBusy(true);
     setFriendAction(null);
     try {
-      await sendFriendRequest(clients, session.user.$id, profile.username);
+      await sendFriendReq({ addresseeUsername: profile.username });
       setFriendAction("Request sent");
-      const rows = await listFriends(clients, session.user.$id);
+      const rows = (
+        (await convex.query(api.friendships.listMine, {})) as Array<
+          Parameters<typeof mapConvexFriendRow>[0]
+        >
+      ).map(mapConvexFriendRow);
       setViewerFriends(rows);
       try {
-        await requestMedalAward(clients, "sys_first_friend");
+        await awardMedal({ medalId: "sys_first_friend" });
       } catch {
         /* non-blocking */
       }
@@ -1046,18 +1028,21 @@ export default function ProfileView({
     friendshipId: string,
     status: "accepted" | "blocked",
   ) {
-    if (!clients || !session?.user.$id) return;
+    if (!session?.user.$id) return;
     setBusy(true);
     setFriendAction(null);
     try {
-      await respondToFriendRequest(clients, friendshipId, status);
+      await respondFriend({
+        friendshipId: friendshipId as never,
+        status,
+      });
       setFriendAction(
         status === "accepted" ? "Friend request accepted" : "Request declined",
       );
       await refreshOwnFriendLists(session.user.$id);
       if (status === "accepted") {
         try {
-          await requestMedalAward(clients, "sys_first_friend");
+          await awardMedal({ medalId: "sys_first_friend" });
         } catch {
           /* non-blocking */
         }
@@ -1072,11 +1057,11 @@ export default function ProfileView({
   }
 
   async function handleCancelFriend(friendshipId: string) {
-    if (!clients || !session?.user.$id) return;
+    if (!session?.user.$id) return;
     setBusy(true);
     setFriendAction(null);
     try {
-      await cancelFriendRequest(clients, friendshipId, session.user.$id);
+      await cancelFriend({ friendshipId: friendshipId as never });
       setFriendAction("Friend request cancelled");
       await refreshOwnFriendLists(session.user.$id);
     } catch (err) {
@@ -1090,18 +1075,18 @@ export default function ProfileView({
 
   async function handleInviteByUsername(e: FormEvent) {
     e.preventDefault();
-    if (!clients || !session?.user.$id || !isOwn) return;
+    if (!session?.user.$id || !isOwn) return;
     const name = inviteUsername.trim();
     if (name.length < 3) return;
     setBusy(true);
     setFriendAction(null);
     try {
-      await sendFriendRequest(clients, session.user.$id, name);
+      await sendFriendReq({ addresseeUsername: name });
       setInviteUsername("");
       setFriendAction("Friend request sent");
       await refreshOwnFriendLists(session.user.$id);
       try {
-        await requestMedalAward(clients, "sys_first_friend");
+        await awardMedal({ medalId: "sys_first_friend" });
       } catch {
         /* non-blocking */
       }
@@ -1118,7 +1103,7 @@ export default function ProfileView({
     relation.friendship.addressee_id === session.user.$id;
 
   async function setPinnedSlot(index: number, medalId: string | null) {
-    if (!profile || !isOwn || !clients || !session) return;
+    if (!profile || !isOwn || !session) return;
     const next = [...pinned] as PinnedSlot[];
     next[index] = medalId;
     // Avoid duplicates across slots
@@ -1129,16 +1114,15 @@ export default function ProfileView({
     const ids = next.filter((id): id is string => Boolean(id)).slice(0, 3);
     setPinBusy(true);
     try {
-      const updated = await updateProfile(clients, profile.id, {
-        pinned_medals: ids,
-      });
-      setProfile(updated);
-      setSession({ user: session.user, profile: updated });
-      writeLocalPinned(profile.id, next);
+      const raw = await updateMine({ pinnedMedals: ids });
+      const updated = profileFromConvex(raw as ConvexPublicProfile);
+      if (updated) {
+        setProfile(updated);
+        setSession({ user: session.user, profile: updated });
+      }
+      writeLocalPinned(profile.user_id, next);
     } catch {
-      // Cloud may not have `pinned_medals` yet — keep optimistic UI + localStorage.
-      // Never surface Appwrite "Unknown attribute" as a red banner.
-      writeLocalPinned(profile.id, next);
+      writeLocalPinned(profile.user_id, next);
     } finally {
       setPinBusy(false);
     }
@@ -1175,7 +1159,7 @@ export default function ProfileView({
   );
 
   const friendTag = profile
-    ? formatFriendTag(profile.username, profile.id)
+    ? formatFriendTag(profile.username, profile.user_id)
     : "";
   const showFounder = profile ? isVexisFounder(profile) : false;
   const avatarSrc = profile?.avatar_url
@@ -1226,7 +1210,12 @@ export default function ProfileView({
     );
   }
 
-  if (!username && !session) {
+  if (!session) {
+    const returnPath =
+      username
+        ? `/profile/${encodeURIComponent(username)}`
+        : "/profile";
+    const loginHref = `/login?next=${encodeURIComponent(returnPath)}`;
     return (
       <SiteChrome active="profile">
         <div className="profile-page mx-auto max-w-lg px-5 py-24 text-center">
@@ -1234,14 +1223,23 @@ export default function ProfileView({
             className="text-2xl font-bold text-[#F8FAFC]"
             style={{ fontFamily: "var(--font-display)" }}
           >
-            Sign in to view your profile
+            {username
+              ? "Sign in to view this profile"
+              : "Sign in to view your profile"}
           </h1>
           <p className="mt-3 text-sm text-[#94A3B8]">
-            Your gamer card, Medals, and Sync Level live here.
+            {username
+              ? "Profiles, Medals, and presence are for signed-in players."
+              : "Your gamer card, Medals, and Sync Level live here."}
           </p>
-          <Link href="/login" className="vx-cta mt-8 inline-flex">
-            Sign in
-          </Link>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <Link href={loginHref} className="vx-cta inline-flex">
+              Sign in
+            </Link>
+            <Link href="/signup" className="vx-ghost inline-flex">
+              Create account
+            </Link>
+          </div>
         </div>
       </SiteChrome>
     );
@@ -1434,7 +1432,7 @@ export default function ProfileView({
                         </button>
                       )}
                       <Link
-                        href={`/messages?peer=${encodeURIComponent(profile.id)}`}
+                        href={`/messages?peer=${encodeURIComponent(profile.user_id)}`}
                         className="profile-ghost-btn"
                       >
                         Message

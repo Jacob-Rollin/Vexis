@@ -24,19 +24,29 @@ const TAGLINE = "Every classic console. One living-room OS.";
 
 type FooterLink = { label: string; href: string; external?: boolean };
 
-function platformLinks(downloadHref: string): FooterLink[] {
-  return [
+function platformLinks(
+  downloadHref: string,
+  signedIn: boolean,
+): FooterLink[] {
+  const links: FooterLink[] = [
     { label: "Features", href: "/#features" },
-    { label: "Medals & VX", href: "/medals" },
+  ];
+  // Medals hub is signed-in only (Free-tier auth gate).
+  if (signedIn) {
+    links.push({ label: "Medals & VX", href: "/medals" });
+  }
+  links.push(
     { label: "Multiplayer", href: "/multiplayer" },
     { label: "Setup Guide", href: "/setup" },
     { label: "Updates", href: "/updates" },
     { label: "Download", href: downloadHref, external: true },
-  ];
+  );
+  return links;
 }
 
 function accountLinks(signedIn: boolean): FooterLink[] {
   // Download / Get Vexis lives under Platform only — avoid duplicate CTAs.
+  // Profile / My Medals are signed-in only (Free-tier auth gate).
   if (signedIn) {
     return [
       { label: "Profile", href: "/profile" },
@@ -44,7 +54,6 @@ function accountLinks(signedIn: boolean): FooterLink[] {
     ];
   }
   return [
-    { label: "Profile", href: "/profile" },
     { label: "Sign in", href: "/login" },
     { label: "Sign up", href: "/signup" },
   ];
@@ -72,7 +81,7 @@ export function VexisFooter({
 }: VexisFooterProps) {
   const dark = variant === "dark";
   const logoVariant: VexisLogoVariant = dark ? "dark" : "light";
-  const platform = platformLinks(downloadHref);
+  const platform = platformLinks(downloadHref, signedIn);
   const account = accountLinks(signedIn);
 
   return (

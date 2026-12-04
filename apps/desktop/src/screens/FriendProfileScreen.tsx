@@ -190,9 +190,20 @@ export default function FriendProfileScreen({
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      // Free-tier: no peer profile / medal reads without a signed-in viewer.
+      if (!viewerUserId || !peerUserId) {
+        setError("Sign in to view profiles.");
+        setLoading(false);
+        return;
+      }
       const clients = getAppwrite();
       if (!clients) {
-        setError("Appwrite is not configured.");
+        // Appwrite hard-cut — desktop peer cards move to Convex in a follow-up.
+        // Do not attempt medal/profile reads without a live client.
+        setError(null);
+        setProfile(null);
+        setCatalog([]);
+        setUnlockedIds(new Set());
         setLoading(false);
         return;
       }

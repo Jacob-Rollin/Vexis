@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AVATAR_POOL_SIZE,
   DEFAULT_AVATAR_SRC,
@@ -13,6 +13,13 @@ import {
 import { AVATAR_POOL } from "../lib/avatars";
 import { useConvexAuthActions } from "../lib/convex-auth";
 import SiteChrome from "./SiteChrome";
+
+/** Safe same-origin return path after login (`?next=/profile/...`). */
+function safeNextPath(raw: string | null): string | null {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return null;
+  if (raw.startsWith("/login") || raw.startsWith("/signup")) return null;
+  return raw;
+}
 
 function formatError(err: unknown): string {
   if (err && typeof err === "object" && "message" in err) {
@@ -28,6 +35,7 @@ type Mode = "login" | "signup";
  */
 export default function ConvexAuthPages({ mode }: { mode: Mode }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { signUp, signIn } = useConvexAuthActions();
   const isSignup = mode === "signup";
   const [username, setUsername] = useState("");
@@ -38,6 +46,8 @@ export default function ConvexAuthPages({ mode }: { mode: Mode }) {
   const [avatarId, setAvatarId] = useState(AVATAR_POOL[0]?.id ?? "01");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const afterAuthPath =
+    safeNextPath(searchParams.get("next")) ?? "/profile";
 
   const passwordsMatch =
     !isSignup ||
@@ -75,7 +85,7 @@ export default function ConvexAuthPages({ mode }: { mode: Mode }) {
       } else {
         await signIn({ username, password });
       }
-      router.push("/profile");
+      router.push(afterAuthPath);
     } catch (err) {
       setError(formatError(err));
     } finally {

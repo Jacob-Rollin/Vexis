@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useConvexAuth } from "convex/react";
 import {
   MedalBadge,
   medalById,
@@ -13,7 +14,7 @@ import {
 import ControllerGraphic from "./landing/ControllerGraphic";
 import SquadOnline from "./landing/SquadOnline";
 import TvDashboardMock from "./landing/TvDashboardMock";
-import SiteChrome, { useCompanionSession } from "./SiteChrome";
+import SiteChrome from "./SiteChrome";
 
 /** Landing strip samples — catalog medals with short gamer labels. */
 const LANDING_MEDAL_STRIP = [
@@ -23,7 +24,7 @@ const LANDING_MEDAL_STRIP = [
 ] as const;
 
 export default function CompanionApp() {
-  const { session } = useCompanionSession();
+  const { isAuthenticated } = useConvexAuth();
 
   return (
     <SiteChrome active="home">
@@ -133,7 +134,7 @@ export default function CompanionApp() {
                 <Link href="/multiplayer" className="vx-cta">
                   Multiplayer hub
                 </Link>
-                {!session ? (
+                {!isAuthenticated ? (
                   <Link href="/signup" className="vx-ghost">
                     Create account
                   </Link>
@@ -190,9 +191,15 @@ export default function CompanionApp() {
                   );
                 })}
               </div>
-              <Link href="/medals" className="vx-cta">
-                Open Medals hub
-              </Link>
+              {isAuthenticated ? (
+                <Link href="/medals" className="vx-cta">
+                  Open Medals hub
+                </Link>
+              ) : (
+                <Link href="/signup" className="vx-cta">
+                  Create account
+                </Link>
+              )}
             </div>
           </div>
         </section>
