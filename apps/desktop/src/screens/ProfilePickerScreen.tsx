@@ -3,12 +3,16 @@ import {
   AVATAR_SILHOUETTE_SRC,
   VxProfileHeader,
   padHintLabels,
+  playUiSfx,
   useGamepadNavigation,
   VexisLogo as BrandLogo, // pragma: allowlist secret
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import ConsoleAtmosphere from "../components/ConsoleAtmosphere";
+import PickerSystemMenu, {
+  type PickerSystemAction,
+} from "../components/PickerSystemMenu";
 import ProfileOptionsMenu, {
   type ProfileOptionsAction,
 } from "../components/ProfileOptionsMenu";
@@ -64,6 +68,7 @@ export default function ProfilePickerScreen({
   const [optionsProfile, setOptionsProfile] = useState<LocalProfile | null>(
     null,
   );
+  const [systemOpen, setSystemOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   /** Ignore residual A from Switch profile / Guide so we stay on Who's Playing. */
   const confirmArmedRef = useRef(false);
@@ -116,10 +121,41 @@ export default function ProfilePickerScreen({
     if (profile) setOptionsProfile(profile);
   }, []);
 
+  const openSystemMenu = useCallback(() => {
+    setOptionsProfile(null);
+    setSystemOpen((was) => {
+      if (was) {
+        playUiSfx("guideClose");
+        return false;
+      }
+      playUiSfx("guideOpen");
+      return true;
+    });
+  }, []);
+
+  const closeSystemMenu = useCallback(() => {
+    setSystemOpen((was) => {
+      if (was) playUiSfx("guideClose");
+      return false;
+    });
+  }, []);
+
+  // Ctrl+Shift+G / Start+Select reclaim while Who's Playing (no ConsoleShell).
+  useEffect(() => {
+    const unsub = window.retroConsole?.emulator?.onSession?.((payload) => {
+      if (payload.type === "open-guide") {
+        openSystemMenu();
+      }
+    });
+    return () => {
+      unsub?.();
+    };
+  }, [openSystemMenu]);
+
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
-    // Options overlay owns pad; update toast also blocks.
-    enabled: !updateBlocksPad && !optionsOpen,
+    // Options / System overlays own pad; update toast also blocks.
+    enabled: !updateBlocksPad && !optionsOpen && !systemOpen,
     mode: "spatial",
     focusResetKey: initialFocusId || "picker",
     initialFocusId,
@@ -131,6 +167,11 @@ export default function ProfilePickerScreen({
       // X / □ — same as Friends: Options for the focused profile tile.
       if (!confirmArmedRef.current) return;
       openOptionsForFocus();
+    },
+    // Guide button; Y / △ is Guide fallback when onFaceNorth is unset.
+    onGuide: () => {
+      if (!confirmArmedRef.current) return;
+      openSystemMenu();
     },
   });
 
@@ -151,6 +192,14 @@ export default function ProfilePickerScreen({
     const next = removeLocalProfile(profile.userId);
     setProfiles(next);
     onProfileRemoved?.(profile);
+  }
+
+  function handleSystemSelect(action: PickerSystemAction) {
+    if (action === "quit") {
+      void window.retroConsole?.shell?.quitApp();
+      return;
+    }
+    closeSystemMenu();
   }
 
   return (
@@ -270,8 +319,8 @@ export default function ProfilePickerScreen({
             </span>
           ) : null}
           <span className="inline-flex items-center gap-1.5">
-            <kbd className="console-hint-key">{hints.back}</kbd>
-            <span>Back</span>
+            <kbd className="console-hint-key">{hints.guide}</kbd>
+            <span>System</span>
           </span>
         </div>
       </footer>
@@ -281,6 +330,11 @@ export default function ProfilePickerScreen({
         profileName={optionsProfile?.displayName || "Profile"}
         onSelect={handleOptionsSelect}
         onClose={() => setOptionsProfile(null)}
+      />
+      <PickerSystemMenu
+        open={systemOpen}
+        onSelect={handleSystemSelect}
+        onClose={closeSystemMenu}
       />
     </div>
   );

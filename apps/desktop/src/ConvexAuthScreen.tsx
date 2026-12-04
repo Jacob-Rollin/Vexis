@@ -209,8 +209,8 @@ export default function ConvexAuthScreen({
         </h1>
         <p className="auth-panel-sub">
           {mode === "sign-up"
-            ? "Invite-only · username + password (Convex)"
-            : "Username + password · Convex"}
+            ? "Invite-only — enter your code, then pick a username."
+            : "Enter your username and password to continue."}
         </p>
 
         <div className="mb-5 flex gap-2">

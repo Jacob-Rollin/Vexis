@@ -11,10 +11,11 @@ import SiteChrome from "./SiteChrome";
 /**
  * Phase 4 Convex parties — active lobbies + pending invites.
  * Hosting still starts from desktop; web accepts/declines invites.
+ * Signed-in only (nav + hub) — guests get a Medals-style sign-in gate.
  */
 export default function ConvexMultiplayerHubView() {
   const { isAuthenticated, isLoading } = useConvexAuth();
-  // Free-tier: skip public lobby sub for guests (invites already gated).
+  // Free-tier: no lobby / invite Convex reads for guests.
   const sessions = useQuery(
     api.sessions.listActive,
     isAuthenticated ? { limit: 40 } : "skip",
@@ -46,36 +47,40 @@ export default function ConvexMultiplayerHubView() {
   return (
     <SiteChrome active="multiplayer">
       <main className="hub-page">
-        <header className="hub-hero">
-          <p className="hub-eyebrow">Multiplayer</p>
-          <h1>Parties on Convex</h1>
-          <p className="hub-lede">
-            Host from the Windows console; see open lobbies and party invites
-            here. Same friends graph as Messages.
-          </p>
-        </header>
-
         {isLoading ? (
           <div className="hub-empty">
             <p>Loading parties…</p>
           </div>
+        ) : !isAuthenticated ? (
+          <div className="hub-empty">
+            <p className="hub-empty-title">Sign in to open Multiplayer</p>
+            <p className="hub-lede">
+              Parties, lobbies, and invites are for signed-in players.
+            </p>
+            <div className="hub-cta-row">
+              <Link
+                href={`/login?next=${encodeURIComponent("/multiplayer")}`}
+                className="vx-cta"
+              >
+                Sign in
+              </Link>
+              <Link href="/signup" className="vx-ghost">
+                Create account
+              </Link>
+            </div>
+          </div>
         ) : (
           <>
-            {!isAuthenticated ? (
-              <div className="hub-empty">
-                <p className="hub-empty-title">Sign in to see invites</p>
-                <div className="hub-cta-row">
-                  <Link href="/login" className="vx-cta">
-                    Sign in
-                  </Link>
-                  <a href={DESKTOP_DOWNLOAD_URL} className="vx-ghost">
-                    Get desktop
-                  </a>
-                </div>
-              </div>
-            ) : null}
+            <header className="hub-hero">
+              <p className="hub-eyebrow">Multiplayer</p>
+              <h1>Parties</h1>
+              <p className="hub-lede">
+                Host from the Windows console; see open lobbies and party invites
+                here. Same friends graph as Messages.
+              </p>
+            </header>
 
-            {isAuthenticated && invites && invites.length > 0 ? (
+            {invites && invites.length > 0 ? (
               <section className="hub-section">
                 <h2>Pending invites</h2>
                 <ul>

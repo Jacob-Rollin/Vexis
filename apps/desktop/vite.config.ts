@@ -3,10 +3,21 @@ import react from "@vitejs/plugin-react";
 import electron from "vite-plugin-electron/simple";
 import path from "node:path";
 
+const CONVEX_URL =
+  process.env.VITE_CONVEX_URL?.trim() ||
+  "https://uncommon-fly-691.convex.cloud";
+const DATA_BACKEND = process.env.VITE_DATA_BACKEND?.trim() || "convex";
+
 export default defineConfig({
   // Relative base so public/ assets resolve under file:// packaged Electron
   // (absolute `/avatars/…` / `/brand/…` otherwise hit FS root).
   base: "./",
+  // Bake Convex defaults into packaged builds even when `.env*` is absent
+  // (repo gitignores `.env.*`; shared DEFAULT_CONVEX_URL is the other fallback).
+  define: {
+    "import.meta.env.VITE_CONVEX_URL": JSON.stringify(CONVEX_URL),
+    "import.meta.env.VITE_DATA_BACKEND": JSON.stringify(DATA_BACKEND),
+  },
   plugins: [
     react(),
     electron({

@@ -85,6 +85,25 @@ async function withTimeout<T>(
   }
 }
 
+/** Map Chromium/Electron network failures (CSP, offline, DNS) to console copy. */
+function mapNetworkError(err: unknown, label: string): Error {
+  if (err instanceof Error) {
+    const msg = err.message || "";
+    if (
+      err.name === "TypeError" ||
+      /failed to fetch|networkerror|load failed|csp|content security policy/i.test(
+        msg,
+      )
+    ) {
+      return new Error(
+        `${label} could not reach Vexis servers. Check your connection and try again.`, // pragma: allowlist secret
+      );
+    }
+    return err;
+  }
+  return new Error(`${label} failed. Try again.`);
+}
+
 /**
  * Hooks for Phase 1 Convex username+password auth on desktop.
  * Signup requires a one-use invite code (same gate as web).
@@ -137,29 +156,33 @@ export function useConvexAuthActions() {
     if (!code) {
       throw new Error("Invite code is required.");
     }
-    const result = (await withTimeout(
-      signUpWithInvite({
-        username: input.username.trim(),
-        password: input.password,
-        inviteCode: code,
-      }),
-      20_000,
-      "Sign up",
-    )) as AuthResult;
-    if (result.status !== "complete" || !result.tokens) {
-      throw new Error("Could not create account.");
+    try {
+      const result = (await withTimeout(
+        signUpWithInvite({
+          username: input.username.trim(),
+          password: input.password,
+          inviteCode: code,
+        }),
+        20_000,
+        "Sign up",
+      )) as AuthResult;
+      if (result.status !== "complete" || !result.tokens) {
+        throw new Error("Could not create account.");
+      }
+      await setSession(result.tokens);
+      await waitForAuth();
+      await withTimeout(
+        bootstrap({
+          displayName: input.displayName ?? input.username.trim(),
+          avatarUrl: input.avatarUrl ?? "/avatars/avatar-01.png",
+        }),
+        20_000,
+        "Profile setup",
+      );
+      return await withTimeout(loadSession(), 20_000, "Loading profile");
+    } catch (err) {
+      throw mapNetworkError(err, "Sign up");
     }
-    await setSession(result.tokens);
-    await waitForAuth();
-    await withTimeout(
-      bootstrap({
-        displayName: input.displayName ?? input.username.trim(),
-        avatarUrl: input.avatarUrl ?? "/avatars/avatar-01.png",
-      }),
-      20_000,
-      "Profile setup",
-    );
-    return withTimeout(loadSession(), 20_000, "Loading profile");
   }
 
   async function signIn(input: {
@@ -168,40 +191,44 @@ export function useConvexAuthActions() {
   }): Promise<AuthSession> {
     // HTTP avoids the websocket auth-pause deadlock that left desktop stuck on
     // "Working…". Refresh/signOut already use HTTP for the same reason.
-    const http = new ConvexHttpClient(convex.url);
-    const result = (await withTimeout(
-      http.mutation(api.auth.signInWithUsernamePassword, {
-        username: input.username.trim(),
-        password: input.password,
-      }),
-      20_000,
-      "Sign in",
-    )) as AuthResult;
-
-    if (result.status !== "complete" || !result.tokens) {
-      throw new Error(formatConvexAuthError(result));
-    }
-    if (!result.tokens.refreshToken) {
-      throw new Error(
-        "Sign-in did not return a refresh token. Try again or update the app.",
-      );
-    }
-
-    await setSession({
-      accessToken: result.tokens.accessToken,
-      refreshToken: result.tokens.refreshToken,
-      refreshTokenExpiresAt: result.tokens.refreshTokenExpiresAt ?? 0,
-      userId: result.tokens.userId,
-    });
-    await waitForAuth();
-
     try {
-      await withTimeout(bootstrap({}), 20_000, "Profile setup");
-    } catch {
-      // onSignIn may already have minted the profile — loadSession decides.
-    }
+      const http = new ConvexHttpClient(convex.url);
+      const result = (await withTimeout(
+        http.mutation(api.auth.signInWithUsernamePassword, {
+          username: input.username.trim(),
+          password: input.password,
+        }),
+        20_000,
+        "Sign in",
+      )) as AuthResult;
 
-    return withTimeout(loadSession(), 20_000, "Loading profile");
+      if (result.status !== "complete" || !result.tokens) {
+        throw new Error(formatConvexAuthError(result));
+      }
+      if (!result.tokens.refreshToken) {
+        throw new Error(
+          "Sign-in did not return a refresh token. Try again or update the app.",
+        );
+      }
+
+      await setSession({
+        accessToken: result.tokens.accessToken,
+        refreshToken: result.tokens.refreshToken,
+        refreshTokenExpiresAt: result.tokens.refreshTokenExpiresAt ?? 0,
+        userId: result.tokens.userId,
+      });
+      await waitForAuth();
+
+      try {
+        await withTimeout(bootstrap({}), 20_000, "Profile setup");
+      } catch {
+        // onSignIn may already have minted the profile — loadSession decides.
+      }
+
+      return await withTimeout(loadSession(), 20_000, "Loading profile");
+    } catch (err) {
+      throw mapNetworkError(err, "Sign in");
+    }
   }
 
   return { signUp, signIn };

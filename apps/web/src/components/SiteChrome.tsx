@@ -49,16 +49,23 @@ type Props = {
 
 type LoadState = "loading" | "ready";
 
-const PRIMARY_LINKS: { href: string; label: string; key: NavKey }[] = [
-  { href: "/multiplayer", label: "Multiplayer", key: "multiplayer" },
+/** Always-visible companion links (guests + signed-in). */
+const PUBLIC_PRIMARY_LINKS: { href: string; label: string; key: NavKey }[] = [
   { href: "/setup", label: "Setup Guide", key: "setup" },
   { href: "/updates", label: "Updates", key: "updates" },
 ];
 
+/** Signed-in only — Multiplayer hub is gated like Medals / Messages. */
+const SIGNED_IN_PRIMARY_LINKS: {
+  href: string;
+  label: string;
+  key: NavKey;
+}[] = [{ href: "/multiplayer", label: "Multiplayer", key: "multiplayer" }];
+
 /**
  * Shared top nav + optional auth dialog for companion routes.
  * Obsidian navbar/footer sitewide; page bodies stay white/slate (Jacob).
- * Primary links: Multiplayer / Setup Guide / Updates (+ Download when logged out).
+ * Primary links: Multiplayer (signed-in) / Setup Guide / Updates (+ Download when logged out).
  * Medals & VX + Messages (+ Admin for owners) live in the signed-in Profile pill menu.
  * Search sits next to the logo; mobile uses a drawer.
  */
@@ -180,7 +187,18 @@ export default function SiteChrome({
               className="hidden items-center gap-3 text-[0.78rem] font-semibold text-[#94A3B8] lg:flex"
               aria-label="Primary"
             >
-              {PRIMARY_LINKS.map((link) => (
+              {load === "ready" && session
+                ? SIGNED_IN_PRIMARY_LINKS.map((link) => (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      className={navClass(link.key)}
+                    >
+                      {link.label}
+                    </Link>
+                  ))
+                : null}
+              {PUBLIC_PRIMARY_LINKS.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
@@ -274,7 +292,19 @@ export default function SiteChrome({
               />
             ) : null}
             <nav className="site-drawer-nav" aria-label="Mobile">
-              {PRIMARY_LINKS.map((link) => (
+              {load === "ready" && session
+                ? SIGNED_IN_PRIMARY_LINKS.map((link) => (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      className={navClass(link.key)}
+                      onClick={() => setDrawerOpen(false)}
+                    >
+                      {link.label}
+                    </Link>
+                  ))
+                : null}
+              {PUBLIC_PRIMARY_LINKS.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}

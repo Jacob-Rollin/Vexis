@@ -817,7 +817,7 @@ body {
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: 340px;
+  min-height: 360px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -827,9 +827,10 @@ body {
 .tv-mock-glow {
   position: absolute;
   inset: 8% 4% 12% 8%;
+  /* Soft charcoal bloom — not Electric Indigo (focus stays #B84DFF). */
   background: radial-gradient(
     ellipse at 50% 45%,
-    rgba(99, 102, 241, 0.38) 0%,
+    rgba(184, 77, 255, 0.22) 0%,
     transparent 65%
   );
   filter: blur(28px);
@@ -837,7 +838,7 @@ body {
 }
 
 .tv-mock-stage {
-  width: min(100%, 520px);
+  width: min(100%, 560px);
   transform: rotateY(-14deg) rotateX(6deg) translateZ(0);
   transform-style: preserve-3d;
   animation: tv-float 7s ease-in-out infinite;
@@ -854,58 +855,204 @@ body {
 }
 
 .tv-mock-chrome {
-  border-radius: 14px;
-  border: 1px solid rgba(99, 102, 241, 0.35);
-  background: linear-gradient(160deg, #121216 0%, #09090b 70%);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(165deg, #141418 0%, #0a0a0c 72%);
   box-shadow:
     0 24px 60px rgba(0, 0, 0, 0.55),
-    0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+    0 0 0 1px rgba(255, 255, 255, 0.03) inset;
   overflow: hidden;
-  padding: 0.85rem 0.95rem 0.7rem;
+  padding: 0;
 }
 
-.tv-mock-top {
+/* Mirrors desktop .console-topbar: account | LB tabs RB | tools */
+.tv-mock-topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.6fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.7rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(0, 0, 0, 0.28);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  color: #94a3b8;
+}
+
+.tv-mock-account {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.85rem;
-  font-size: 0.68rem;
-  color: #94a3b8;
-  font-family: var(--font-mono);
+  gap: 0.4rem;
+  min-width: 0;
 }
 
-.tv-mock-brand {
-  color: #e2e8f0;
+.tv-mock-avatar {
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #6366f1, #b84dff);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.tv-mock-account-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.tv-mock-gamertag {
+  color: #f1f5f9;
+  font-weight: 700;
+  font-size: 0.62rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-mock-vx {
+  color: #a5b4fc;
+  font-size: 0.5rem;
+  letter-spacing: 0.02em;
+}
+
+.tv-mock-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.tv-mock-shoulder {
+  color: #64748b;
+  font-size: 0.48rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
-.tv-mock-tabs {
-  display: flex;
-  gap: 0.65rem;
-  flex: 1;
-}
-
-.tv-mock-tabs span.is-active {
-  color: #c7d2fe;
-  border-bottom: 2px solid #6366f1;
-  padding-bottom: 0.1rem;
-}
-
-.tv-mock-profile-dot {
-  width: 0.65rem;
-  height: 0.65rem;
+.tv-mock-primary-item {
+  padding: 0.22rem 0.38rem;
   border-radius: 999px;
-  background: #6366f1;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.tv-mock-primary-item.is-active {
+  color: #f8fafc;
+  background: rgba(184, 77, 255, 0.18);
+  box-shadow: 0 0 0 1px rgba(184, 77, 255, 0.45);
+}
+
+.tv-mock-top-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.tv-mock-bell {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  border: 1.5px solid #94a3b8;
+  position: relative;
+}
+
+.tv-mock-bell::after {
+  content: "";
+  position: absolute;
+  top: -0.12rem;
+  right: -0.08rem;
+  width: 0.28rem;
+  height: 0.28rem;
+  border-radius: 999px;
+  background: #b84dff;
+}
+
+.tv-mock-search-pill {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+  color: #64748b;
+  font-size: 0.52rem;
+}
+
+.tv-mock-library-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.85rem 0.45rem;
+}
+
+.tv-mock-eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.tv-mock-title {
+  margin: 0.15rem 0 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 650;
+  color: #f8fafc;
+  letter-spacing: -0.02em;
+}
+
+.tv-mock-add-cta {
+  flex-shrink: 0;
+  padding: 0.28rem 0.65rem;
+  border-radius: 8px;
+  background: #b84dff;
+  color: #0a0a0c;
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.tv-mock-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.85rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+}
+
+.tv-mock-filter-hint {
+  color: #64748b;
+  font-weight: 700;
+  font-size: 0.48rem;
+}
+
+.tv-mock-chip {
+  padding: 0.18rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.tv-mock-chip.is-active {
+  color: #f8fafc;
+  border-color: rgba(184, 77, 255, 0.55);
+  background: rgba(184, 77, 255, 0.16);
 }
 
 .tv-mock-row {
   display: flex;
   gap: 0.55rem;
   overflow: hidden;
-  padding: 0.35rem 0.15rem 0.85rem;
+  padding: 0.25rem 0.85rem 0.85rem;
 }
 
 .tv-mock-tile {
@@ -932,11 +1079,12 @@ body {
   height: 100%;
 }
 
+/* Desktop focus ring: brand purple #B84DFF (not Electric Indigo). */
 .tv-mock-tile.is-focused .tv-mock-tile-art {
-  border-color: #6366f1;
+  border-color: #b84dff;
   box-shadow:
-    0 0 0 3px rgba(99, 102, 241, 0.35),
-    0 12px 28px rgba(99, 102, 241, 0.25);
+    0 0 0 3px rgba(184, 77, 255, 0.45),
+    0 12px 28px rgba(184, 77, 255, 0.28);
   transform: scale(1.06);
 }
 
@@ -950,7 +1098,7 @@ body {
 }
 
 .tv-mock-tile.is-focused .tv-mock-tile-title {
-  color: #e0e7ff;
+  color: #f8fafc;
   font-weight: 600;
 }
 
@@ -958,11 +1106,12 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 1rem;
-  padding: 0.55rem 0.15rem 0.15rem;
-  border-top: 1px solid rgba(148, 163, 184, 0.15);
+  padding: 0.55rem 0.85rem 0.65rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
   font-size: 0.62rem;
   color: #94a3b8;
   font-family: var(--font-mono);
+  background: rgba(0, 0, 0, 0.22);
 }
 
 .tv-mock-prompts kbd {
@@ -973,9 +1122,9 @@ body {
   padding: 0.08rem 0.28rem;
   margin-right: 0.28rem;
   border-radius: 4px;
-  background: rgba(99, 102, 241, 0.22);
-  border: 1px solid rgba(99, 102, 241, 0.5);
-  color: #c7d2fe;
+  background: rgba(184, 77, 255, 0.18);
+  border: 1px solid rgba(184, 77, 255, 0.45);
+  color: #e9d5ff;
   font-size: 0.58rem;
   font-weight: 700;
 }
@@ -1360,15 +1509,16 @@ body {
   pointer-events: none;
 }
 
+/* Landing Medals strip sits on light `--bg` — use deep indigo text, not lilac-on-white. */
 .medal-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
   padding: 0.28rem 0.7rem 0.28rem 0.28rem;
   border-radius: 999px;
-  border: 1px solid rgba(99, 102, 241, 0.45);
-  background: rgba(99, 102, 241, 0.14);
-  color: #c7d2fe;
+  border: 1px solid rgba(67, 56, 202, 0.35);
+  background: rgba(99, 102, 241, 0.1);
+  color: #312e81;
   font-family: var(--font-mono);
   font-size: 0.72rem;
   letter-spacing: 0.04em;
@@ -1381,12 +1531,13 @@ body {
 
 .medal-chip-label {
   font-weight: 650;
-  color: #e0e7ff;
+  color: #1e1b4b;
 }
 
 .medal-chip-vx {
-  color: #a5b4fc;
+  color: #3730a3;
   font-size: 0.65rem;
+  font-weight: 600;
   letter-spacing: 0.02em;
 }
 
@@ -1410,8 +1561,18 @@ body {
     animation: none;
   }
 
-  .tv-mock-chrome {
-    padding: 0.7rem 0.65rem 0.55rem;
+  .tv-mock-topbar {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+  }
+
+  .tv-mock-top-tools {
+    display: none;
+  }
+
+  .tv-mock-primary {
+    justify-content: flex-start;
+    overflow: hidden;
   }
 
   .tv-mock-row {
