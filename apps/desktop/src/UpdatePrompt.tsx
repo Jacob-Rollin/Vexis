@@ -52,8 +52,8 @@ export { UPDATE_PROMPT_EVENT };
  * Centered modal for electron-updater at launch / quiet check.
  * While interactive (available / ready / error), owns pad exclusively via
  * update-prompt blocking — shell / Who's Playing / auth must disable spatial nav.
- * Modal-locked: A confirms the focused action only; B / Esc / backdrop do not
- * dismiss — only explicit Update / Restart & install / Later / Dismiss.
+ * A confirms the focused action. Non-force: B / Esc = Later / Dismiss.
+ * Force updates stay locked (B no-op) until Update / Restart & install.
  *
  * System → About remains the manual check / download path (prior polish).
  * Do not reintroduce a bottom-right toast.
@@ -68,6 +68,7 @@ export default function UpdatePrompt() {
   const [focusTargets, setFocusTargets] = useState<GamepadFocusTarget[]>([]);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const confirmArmedRef = useRef(false);
+  const backArmedRef = useRef(false);
 
   useEffect(() => {
     const api = window.retroConsole?.updater;
@@ -153,20 +154,26 @@ export default function UpdatePrompt() {
   useEffect(() => {
     if (!interactive) {
       confirmArmedRef.current = false;
+      backArmedRef.current = false;
       return;
     }
     confirmArmedRef.current = false;
+    backArmedRef.current = false;
     const t = window.setTimeout(() => {
       confirmArmedRef.current = true;
+      backArmedRef.current = true;
     }, 450);
     return () => window.clearTimeout(t);
   }, [interactive, phase]);
 
+  // Prefer the stable App `<main class="console-shell">` so inert survives
+  // boot → Who's Playing → ConsoleShell swaps (xbox-shell remounts).
   useEffect(() => {
     if (!interactive) return;
     const shell =
-      document.querySelector(".xbox-shell") ??
-      document.querySelector(".console-shell");
+      document.querySelector("main.console-shell") ??
+      document.querySelector(".console-shell") ??
+      document.querySelector(".xbox-shell");
     if (!(shell instanceof HTMLElement)) return;
     const prev = shell.inert;
     shell.inert = true;
@@ -175,21 +182,45 @@ export default function UpdatePrompt() {
     };
   }, [interactive]);
 
+  // Post-paint harvest (shell posture) — layout alone can miss zero-size first
+  // frames under console-fade-up; trailing pass covers CRT / claim-focus settle.
   useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root || !interactive) {
+    if (!interactive) {
       setFocusTargets([]);
       return;
     }
-    const nodes = Array.from(
-      root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-    ).filter(isConsoleFocusCandidate);
-    setFocusTargets(
-      toConsoleFocusTargets(
+    let cancelled = false;
+    const harvest = () => {
+      if (cancelled) return;
+      const root = rootRef.current;
+      if (!root) {
+        setFocusTargets([]);
+        return;
+      }
+      const nodes = Array.from(
+        root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+      ).filter(isConsoleFocusCandidate);
+      const next = toConsoleFocusTargets(
         nodes,
         (el, i) => el.getAttribute("data-console-focus") || `update-${i}`,
-      ),
-    );
+      );
+      setFocusTargets((prev) =>
+        prev.length === next.length &&
+        prev.every((t, i) => t.id === next[i]?.id && t.element === next[i]?.element)
+          ? prev
+          : next,
+      );
+    };
+    harvest();
+    const raf = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(harvest);
+    });
+    const trail = window.setTimeout(harvest, 160);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(trail);
+    };
   }, [interactive, phase, force]);
 
   const onLater = async () => {
@@ -219,10 +250,25 @@ export default function UpdatePrompt() {
       if (!confirmArmedRef.current) return false;
     },
     onBack: () => {
-      // Modal-locked — B must not soft-dismiss; user picks Later / Dismiss.
+      if (!backArmedRef.current) return false;
+      // Non-force: B = Later / Dismiss (same as explicit secondary). Force stays locked.
+      if (force) return false;
+      void onLater();
       return false;
     },
   });
+
+  useEffect(() => {
+    if (!interactive || force) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      if (!backArmedRef.current) return;
+      void onLater();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [interactive, force, phase]);
 
   if (phase === "hidden") return null;
 
@@ -293,7 +339,7 @@ export default function UpdatePrompt() {
             <p className="mt-3 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
               {force
                 ? `${hints.confirm} update · required`
-                : `${hints.confirm} confirm · D-pad Later`}
+                : `${hints.confirm} confirm · ${hints.back} Later`}
             </p>
           </>
         )}
@@ -347,7 +393,7 @@ export default function UpdatePrompt() {
             <p className="mt-3 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-console-dim">
               {force
                 ? `${hints.confirm} restart · required`
-                : `${hints.confirm} confirm · D-pad Later`}
+                : `${hints.confirm} confirm · ${hints.back} Later`}
             </p>
           </>
         )}

@@ -1,7 +1,9 @@
 /**
- * Pure helpers for recursive ROM folder walks and expanding watched roots so
- * per-console subfolders under a shared parent (Roms/NES + Roms/N64) are found
- * on Add Games / import / Refresh — not only flat files in the watched dir.
+ * Pure helpers for recursive ROM folder walks and normalizing watched roots.
+ *
+ * Add Games / Refresh must stay scoped to each watched path (RGU-352):
+ * never climb `Roms/N64` → `Roms`. Nested titles under a pick are covered by
+ * `walkRomFiles`. To import every console, add the `Roms` parent explicitly.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -92,35 +94,6 @@ export function isRomLibraryRootName(name: string): boolean {
   if (!key) return false;
   if (ROM_ROOT_FOLDER_NAMES.has(key)) return true;
   return ROM_ROOT_FOLDER_NAMES.has(key.replace(/\s+/g, ""));
-}
-
-function parentHasSiblingConsoleShelf(parent: string, selfAbs: string): boolean {
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(parent, { withFileTypes: true });
-  } catch {
-    return false;
-  }
-  const selfKey = path.resolve(selfAbs).replace(/\\/g, "/").toLowerCase();
-  for (const entry of entries) {
-    const full = path.join(parent, entry.name);
-    if (!isDirEntry(full, entry)) continue;
-    if (entry.name.startsWith(".")) continue;
-    const key = path.resolve(full).replace(/\\/g, "/").toLowerCase();
-    if (key === selfKey) continue;
-    if (isConsoleShelfFolderName(entry.name)) return true;
-  }
-  return false;
-}
-
-/** Climb one level when the shelf sits under a ROM root or beside other consoles. */
-function shouldClimbConsoleShelfToParent(abs: string): string | null {
-  if (!isConsoleShelfFolderName(path.basename(abs))) return null;
-  const parent = path.dirname(abs);
-  if (!parent || parent === abs || !pathExists(parent)) return null;
-  if (isRomLibraryRootName(path.basename(parent))) return parent;
-  if (parentHasSiblingConsoleShelf(parent, abs)) return parent;
-  return null;
 }
 
 export function isConsoleShelfFolderName(name: string): boolean {
@@ -214,9 +187,10 @@ export function walkRomFiles(
 }
 
 /**
- * Expand watched library folders so a shared parent of per-console shelves is
- * scanned. Example: watching `Roms/NES` (+ optionally `Roms/SNES`) also scans
- * `Roms`, which picks up nested `Roms/N64/*.z64`.
+ * Normalize watched library folders for a scan. Never climbs a console shelf
+ * to its ROM-root parent — Add Games / Refresh of `Roms/N64` must stay N64-only
+ * (RGU-352). Nested titles under each watched path are still found via
+ * `walkRomFiles`. To import every console, the user adds the `Roms` parent.
  */
 export function expandLibraryScanRoots(folders: readonly string[]): string[] {
   const resolved = [
@@ -228,33 +202,7 @@ export function expandLibraryScanRoots(folders: readonly string[]): string[] {
   ].filter(pathExists);
 
   if (resolved.length === 0) return [];
-
-  const extra = new Set<string>();
-
-  // 2+ watched dirs under the same parent → scan that parent (siblings too).
-  const byParent = new Map<string, string[]>();
-  for (const abs of resolved) {
-    const parent = path.dirname(abs);
-    if (!parent || parent === abs) continue;
-    const list = byParent.get(parent) ?? [];
-    list.push(abs);
-    byParent.set(parent, list);
-  }
-  for (const [parent, kids] of byParent) {
-    if (kids.length >= 2 && pathExists(parent)) {
-      extra.add(parent);
-    }
-  }
-
-  // Console-named shelf under a ROM root (or beside other console shelves) →
-  // also scan parent so nested/sibling N64 etc. appear on Refresh.
-  for (const abs of resolved) {
-    const parent = shouldClimbConsoleShelfToParent(abs);
-    if (parent) extra.add(parent);
-  }
-
-  const combined = [...new Set([...resolved, ...extra])];
-  return preferParentOverRedundantChildren(combined);
+  return preferParentOverRedundantChildren(resolved);
 }
 
 /**
@@ -293,9 +241,8 @@ export function preferParentOverRedundantChildren(
 }
 
 /**
- * When healing Settings.libraryFolders from game paths, coalesce per-console
- * sibling dirs into their shared parent so Refresh keeps discovering new
- * console shelves (N64 next to NES/SNES).
+ * Normalize Settings.libraryFolders without promoting console shelves to a
+ * shared ROM root. Never rewrite `Roms/N64` → `Roms`.
  */
 export function coalesceSiblingConsoleFolders(
   folders: readonly string[],
@@ -309,45 +256,5 @@ export function coalesceSiblingConsoleFolders(
   ].filter(pathExists);
 
   if (resolved.length === 0) return [];
-
-  const byParent = new Map<string, string[]>();
-  for (const abs of resolved) {
-    const parent = path.dirname(abs);
-    if (!parent || parent === abs) {
-      byParent.set(abs, byParent.get(abs) ?? []);
-      continue;
-    }
-    const list = byParent.get(parent) ?? [];
-    list.push(abs);
-    byParent.set(parent, list);
-  }
-
-  const out = new Set<string>();
-  for (const [parent, kids] of byParent) {
-    if (kids.length === 0) {
-      out.add(parent);
-      continue;
-    }
-    const consoleKids = kids.filter((k) =>
-      isConsoleShelfFolderName(path.basename(k)),
-    );
-    const climbOk =
-      pathExists(parent) &&
-      (kids.length >= 2 ||
-        isRomLibraryRootName(path.basename(parent)) ||
-        consoleKids.some((k) => shouldClimbConsoleShelfToParent(k)));
-
-    if (consoleKids.length >= 1 && climbOk) {
-      out.add(parent);
-      for (const k of kids) {
-        if (!consoleKids.includes(k)) out.add(k);
-      }
-    } else if (kids.length >= 2 && pathExists(parent)) {
-      out.add(parent);
-    } else {
-      for (const k of kids) out.add(k);
-    }
-  }
-
-  return preferParentOverRedundantChildren([...out]);
+  return preferParentOverRedundantChildren(resolved);
 }

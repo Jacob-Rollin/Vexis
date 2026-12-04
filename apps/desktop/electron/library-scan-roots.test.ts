@@ -52,8 +52,25 @@ describe("walkRomFiles", () => {
         "Super Mario 64.z64",
       ]);
       assert.ok(
-        found.some((f) => f.replace(/\\/g, "/").includes("/N64/Super Mario 64/")),
+        found.some((f) =>
+          f.replace(/\\/g, "/").includes("/N64/Super Mario 64/"),
+        ),
       );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("scopes N64 shelf walk to N64 only (Add Games selected folder)", () => {
+    const root = makeRomTree();
+    try {
+      const found = walkRomFiles(path.join(root, "N64"), ROM_EXTS);
+      assert.deepEqual(
+        found.map((f) => path.basename(f)),
+        ["Super Mario 64.z64"],
+      );
+      assert.ok(!found.some((f) => f.toLowerCase().endsWith(".nes")));
+      assert.ok(!found.some((f) => f.toLowerCase().endsWith(".sfc")));
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -61,39 +78,32 @@ describe("walkRomFiles", () => {
 });
 
 describe("expandLibraryScanRoots", () => {
-  it("climbs from a single console shelf so sibling N64 is scannable", () => {
+  it("does not climb a single console shelf under a ROM tree", () => {
     const root = makeRomTree();
     try {
       const nes = path.join(root, "NES");
       const roots = expandLibraryScanRoots([nes]);
-      assert.equal(roots.length, 1);
-      assert.equal(path.resolve(roots[0]!), path.resolve(root));
+      assert.deepEqual(
+        roots.map((f) => path.resolve(f)),
+        [path.resolve(nes)],
+      );
       const found = walkRomFiles(roots[0]!, ROM_EXTS);
-      assert.ok(found.some((f) => f.toLowerCase().endsWith(".z64")));
+      assert.ok(found.every((f) => f.toLowerCase().endsWith(".nes")));
+      assert.ok(!found.some((f) => f.toLowerCase().endsWith(".z64")));
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
 
-  it("climbs when parent is named Roms even with one shelf", () => {
+  it("does not climb a lone N64 shelf when parent is named Roms", () => {
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "rg-roms-root-"));
     const root = path.join(parent, "Roms");
     fs.mkdirSync(path.join(root, "N64"), { recursive: true });
+    fs.mkdirSync(path.join(root, "SNES"), { recursive: true });
     fs.writeFileSync(path.join(root, "N64", "OoT.z64"), "n64");
+    fs.writeFileSync(path.join(root, "SNES", "Chrono.sfc"), "snes");
     try {
-      const roots = expandLibraryScanRoots([path.join(root, "N64")]);
-      assert.equal(path.resolve(roots[0]!), path.resolve(root));
-    } finally {
-      fs.rmSync(parent, { recursive: true, force: true });
-    }
-  });
-
-  it("does not climb a lone console folder with no ROM-root parent or siblings", () => {
-    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "rg-rom-misc-"));
-    const n64 = path.join(parent, "N64");
-    fs.mkdirSync(n64);
-    fs.writeFileSync(path.join(n64, "OoT.z64"), "n64");
-    try {
+      const n64 = path.join(root, "N64");
       const roots = expandLibraryScanRoots([n64]);
       assert.deepEqual(
         roots.map((f) => path.resolve(f)),
@@ -104,23 +114,43 @@ describe("expandLibraryScanRoots", () => {
     }
   });
 
-  it("coalesces sibling console watches to the shared parent", () => {
+  it("does not climb when two console shelves are watched", () => {
     const root = makeRomTree();
     try {
       const roots = expandLibraryScanRoots([
         path.join(root, "NES"),
         path.join(root, "SNES"),
       ]);
-      assert.equal(roots.length, 1);
-      assert.equal(path.resolve(roots[0]!), path.resolve(root));
+      assert.deepEqual(
+        roots.map((f) => path.resolve(f)).sort(),
+        [path.resolve(root, "NES"), path.resolve(root, "SNES")].sort(),
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps an explicit Roms parent watch", () => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "rg-roms-parent-"));
+    const root = path.join(parent, "Roms");
+    fs.mkdirSync(path.join(root, "N64"), { recursive: true });
+    fs.writeFileSync(path.join(root, "N64", "OoT.z64"), "n64");
+    try {
+      const roots = expandLibraryScanRoots([root]);
+      assert.deepEqual(
+        roots.map((f) => path.resolve(f)),
+        [path.resolve(root)],
+      );
+      const found = walkRomFiles(roots[0]!, ROM_EXTS);
+      assert.ok(found.some((f) => f.toLowerCase().endsWith(".z64")));
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
     }
   });
 });
 
 describe("coalesceSiblingConsoleFolders", () => {
-  it("rewrites NES+SNES shelves to parent for Settings persistence", () => {
+  it("does not rewrite NES+SNES shelves to parent", () => {
     const root = makeRomTree();
     try {
       const next = coalesceSiblingConsoleFolders([
@@ -128,8 +158,42 @@ describe("coalesceSiblingConsoleFolders", () => {
         path.join(root, "SNES"),
       ]);
       assert.deepEqual(
+        next.map((f) => path.resolve(f)).sort(),
+        [path.resolve(root, "NES"), path.resolve(root, "SNES")].sort(),
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a lone N64 shelf under Roms (does not promote to Roms)", () => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "rg-coalesce-n64-"));
+    const root = path.join(parent, "Roms");
+    fs.mkdirSync(path.join(root, "N64"), { recursive: true });
+    fs.mkdirSync(path.join(root, "SNES"), { recursive: true });
+    fs.writeFileSync(path.join(root, "N64", "OoT.z64"), "n64");
+    try {
+      const n64 = path.join(root, "N64");
+      const next = coalesceSiblingConsoleFolders([n64]);
+      assert.deepEqual(
         next.map((f) => path.resolve(f)),
-        [path.resolve(root)],
+        [path.resolve(n64)],
+      );
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps SNES+N64 as separate watches (Add Games must not climb)", () => {
+    const root = makeRomTree();
+    try {
+      const next = preferParentOverRedundantChildren([
+        path.join(root, "SNES"),
+        path.join(root, "N64"),
+      ]);
+      assert.deepEqual(
+        next.map((f) => path.resolve(f)).sort(),
+        [path.resolve(root, "N64"), path.resolve(root, "SNES")].sort(),
       );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

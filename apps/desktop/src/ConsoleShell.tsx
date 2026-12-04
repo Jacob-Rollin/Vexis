@@ -43,6 +43,7 @@ import {
   padHintLabels,
   dedupeBinWhenCueExists,
   getProgressSnapshot,
+  MEDALS_FILTER_CHANGED_EVENT,
   type AuthSession,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
@@ -880,6 +881,23 @@ export default function ConsoleShell({
     }, 120);
   }, []);
 
+  /**
+   * Medals filter tab change (Unlocked / Locked / All / System OS / Games).
+   * Must re-harvest even inside the post-paint quiet window — otherwise locked
+   * (and newly visible) tiles never enter the pad/mouse target list while MO
+   * is off. Double-rAF in MedalsShowcase already waited for paint; bump ASAP.
+   */
+  const forceMedalsFilterFocusBump = useCallback(() => {
+    harvestQuietUntilRef.current = 0;
+    if (focusBumpTrailRef.current) {
+      window.clearTimeout(focusBumpTrailRef.current);
+    }
+    focusBumpTrailRef.current = window.setTimeout(() => {
+      focusBumpTrailRef.current = 0;
+      setFocusTick((n) => n + 1);
+    }, 32);
+  }, []);
+
   // Profile edit / avatar picker portal to document.body — watch body only.
   // Shell MutationObserver → focusTick is DISABLED (FOCUS_HARVEST_MO_ENABLED).
   useEffect(() => {
@@ -957,6 +975,13 @@ export default function ConsoleShell({
       passive: true,
       capture: true,
     });
+    // MedalsShowcase filter tabs — LT/RT `.click()` does not reliably focusin,
+    // and mouse tab clicks land inside harvestQuietUntil. Force re-harvest so
+    // locked medals (every filter) join the pad/hover set.
+    window.addEventListener(
+      MEDALS_FILTER_CHANGED_EVENT,
+      forceMedalsFilterFocusBump,
+    );
 
     return () => {
       mo?.disconnect();
@@ -964,12 +989,16 @@ export default function ConsoleShell({
       root?.removeEventListener("input", onSoft, true);
       root?.removeEventListener("change", onSoft, true);
       root?.removeEventListener("focusin", onSoftFocusIn, true);
+      window.removeEventListener(
+        MEDALS_FILTER_CHANGED_EVENT,
+        forceMedalsFilterFocusBump,
+      );
       if (focusBumpTrailRef.current) {
         window.clearTimeout(focusBumpTrailRef.current);
         focusBumpTrailRef.current = 0;
       }
     };
-  }, [softFocusBump]);
+  }, [softFocusBump, forceMedalsFilterFocusBump]);
 
   // Harvest AFTER paint — never useLayoutEffect. Prior sync harvest blocked
   // Chromium while screens sat mid fade → BrowserWindow #09090b black screen.
@@ -1091,6 +1120,9 @@ export default function ConsoleShell({
     // leaves detached detail-shot-close/prev/next → pad dead until leave/reopen.
     shotLightboxOpen,
     systemOpen,
+    // System → About / Check for updates swaps focus nodes with MO off — nonce
+    // from onPreferredFocus must re-harvest or pad stays on detached rows.
+    systemPreferredFocus?.nonce,
     guideMenuOpen,
     friendsPanelOpen,
     friendsPanelTab,
@@ -1663,6 +1695,8 @@ export default function ConsoleShell({
               },
             ],
             limit: 24,
+            // Post-session must see unlocks earned during the just-finished play.
+            fresh: true,
           });
           if (collected.items.length) {
             const sync = await importRaBatchRef.current({
@@ -2550,6 +2584,15 @@ export default function ConsoleShell({
       if (wizardOpen || oskTarget || !oskBackArmedRef.current) return false;
       // B already plays "back" in useGamepadNavigation — don't stack close cues.
       if (systemOpen) {
+        // About (Check for updates): B = Back to System list, not close overlay.
+        // Escape already does this; pad B used to dismiss the whole modal.
+        const aboutBack = document.querySelector<HTMLElement>(
+          '[data-system-about="true"] [data-console-focus="system-about-back"]',
+        );
+        if (aboutBack) {
+          aboutBack.click();
+          return;
+        }
         closeSystemMenu();
         return;
       }

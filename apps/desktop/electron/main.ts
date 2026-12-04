@@ -1101,13 +1101,24 @@ function registerIpc() {
       return { cancelled: true as const };
     }
     const before = new Set(loadLibrary().map((g) => g.id));
-    const scan = scanRomFolder(result.filePaths[0]!);
+    const picked = result.filePaths[0]!;
+    const scan = scanRomFolder(picked);
     syncLibraryFolderWatches();
-    const addedIds = scan.games
+    // Full refs so rematch/path-heal rows still scrape; always also fill thin
+    // existing rows (covers/DETAILS) — not only brand-new path-hash ids.
+    const addedRefs = scan.games
       .filter((g) => !before.has(g.id))
-      .map((g) => g.id);
-    if (addedIds.length > 0) enqueueMany(addedIds);
-    else enqueueMissingScrapes(32);
+      .map((g) => ({
+        id: g.id,
+        filePath: g.filePath,
+        contentSha1: g.contentSha1,
+        contentCrc32: g.contentCrc32,
+        contentMd5: g.contentMd5,
+        consoleSystem: g.consoleSystem,
+        title: g.title,
+      }));
+    if (addedRefs.length > 0) enqueueMany(addedRefs);
+    enqueueMissingScrapes(48);
     // Push shelf immediately (wizard / Settings may only call list() later).
     broadcastLibrary();
     return { cancelled: false as const, ...scan };
@@ -1132,8 +1143,19 @@ function registerIpc() {
     }
     const before = new Set(loadLibrary().map((g) => g.id));
     const games = addRomFiles(result.filePaths);
-    const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
-    if (addedIds.length > 0) enqueueMany(addedIds);
+    const addedRefs = games
+      .filter((g) => !before.has(g.id))
+      .map((g) => ({
+        id: g.id,
+        filePath: g.filePath,
+        contentSha1: g.contentSha1,
+        contentCrc32: g.contentCrc32,
+        contentMd5: g.contentMd5,
+        consoleSystem: g.consoleSystem,
+        title: g.title,
+      }));
+    if (addedRefs.length > 0) enqueueMany(addedRefs);
+    enqueueMissingScrapes(32);
     return {
       cancelled: false as const,
       games,

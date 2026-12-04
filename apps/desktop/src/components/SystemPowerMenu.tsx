@@ -67,7 +67,14 @@ export default function SystemPowerMenu({
     kind: "idle",
     detail: "Check GitHub Releases for a newer build.",
   });
-  const prevAboutKindRef = useRef<AboutStatus["kind"]>(aboutStatus.kind);
+  const prevViewRef = useRef<"menu" | "about">("menu");
+
+  function leaveAboutToMenu() {
+    setView("menu");
+    // Shell harvest MO is off — bump so System list replaces detached About nodes.
+    onPreferredFocus?.("system-about");
+  }
+
   // Reset to the System list whenever the overlay opens/closes — never resume About.
   useEffect(() => {
     if (!open) {
@@ -76,10 +83,11 @@ export default function SystemPowerMenu({
         kind: "idle",
         detail: "Check GitHub Releases for a newer build.",
       });
-      prevAboutKindRef.current = "idle";
+      prevViewRef.current = "menu";
       return;
     }
     setView("menu");
+    prevViewRef.current = "menu";
     const id = window.requestAnimationFrame(() => {
       panelRef.current
         ?.querySelector<HTMLElement>("[data-console-focus]")
@@ -88,34 +96,35 @@ export default function SystemPowerMenu({
     return () => window.cancelAnimationFrame(id);
   }, [open]);
 
-  // Entering About: land on Check for updates (not Back).
+  /**
+   * Shell harvest MO is off — About swaps `data-console-focus` nodes without a
+   * remount. Bump preferred focus (nonce → focusResetKey + harvest dep) on every
+   * About status change or pad stays on detached System rows (A/B dead).
+   * Do NOT bump on the root System list open — that lands on the first row.
+   */
   useLayoutEffect(() => {
-    if (!open || view !== "about") return;
-    if (
-      aboutStatus.kind === "downloading" ||
-      aboutStatus.kind === "ready" ||
-      aboutStatus.kind === "available"
-    ) {
+    if (!open) return;
+    const prevView = prevViewRef.current;
+    prevViewRef.current = view;
+    if (view === "menu") {
+      // About → menu already bumps via leaveAboutToMenu / Back; skip open.
+      if (prevView === "about") onPreferredFocus?.("system-about");
       return;
     }
-    onPreferredFocus?.("system-check-updates");
-  }, [open, view]); // eslint-disable-line react-hooks/exhaustive-deps -- enter-About only
-
-  // After download finishes (or update becomes available): snap off Back.
-  useLayoutEffect(() => {
-    if (!open || view !== "about") {
-      prevAboutKindRef.current = aboutStatus.kind;
-      return;
-    }
-    const prev = prevAboutKindRef.current;
-    prevAboutKindRef.current = aboutStatus.kind;
-    if (aboutStatus.kind === "ready" && prev !== "ready") {
+    if (aboutStatus.kind === "ready") {
       onPreferredFocus?.("system-install-update");
       return;
     }
-    if (aboutStatus.kind === "available" && prev !== "available") {
+    if (aboutStatus.kind === "available") {
       onPreferredFocus?.("system-download-update");
+      return;
     }
+    if (aboutStatus.kind === "downloading" || aboutStatus.kind === "checking") {
+      // Primary action disabled / hidden — park on Back so A/B still work.
+      onPreferredFocus?.("system-about-back");
+      return;
+    }
+    onPreferredFocus?.("system-check-updates");
   }, [open, view, aboutStatus.kind, onPreferredFocus]);
 
   useEffect(() => {
@@ -124,7 +133,7 @@ export default function SystemPowerMenu({
       if (e.key === "Escape") {
         e.preventDefault();
         if (view === "about") {
-          setView("menu");
+          leaveAboutToMenu();
           return;
         }
         onClose();
@@ -132,7 +141,7 @@ export default function SystemPowerMenu({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose, view]);
+  }, [open, onClose, view, onPreferredFocus]);
 
   useEffect(() => {
     if (!open || view !== "about") return;
@@ -286,6 +295,7 @@ export default function SystemPowerMenu({
       aria-modal="true"
       aria-label={view === "about" ? "About Vexis" : "System"}
       data-system-power="true"
+      data-system-about={view === "about" ? "true" : undefined}
     >
       <button
         type="button"
@@ -492,7 +502,7 @@ export default function SystemPowerMenu({
                 type="button"
                 className="system-power-item"
                 data-console-focus="system-about-back"
-                onClick={() => setView("menu")}
+                onClick={() => leaveAboutToMenu()}
               >
                 <span className="system-power-item-label">Back</span>
               </button>

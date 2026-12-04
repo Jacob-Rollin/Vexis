@@ -79,6 +79,14 @@ export const MEDALS_FILTER_ORDER: readonly MedalsFilter[] = FILTERS.map(
 );
 
 /**
+ * Desktop shell listens for this after a Medals filter tab change so pad /
+ * mouse harvest picks up newly visible cards (incl. locked). Shell harvest
+ * MutationObserver is permanently off — without this bump, Locked / Games /
+ * System OS leave focus stuck on the prior Unlocked set.
+ */
+export const MEDALS_FILTER_CHANGED_EVENT = "vexis:medals-filter"; // pragma: allowlist secret
+
+/**
  * Medals gallery — Unlocked / Locked / All / System OS / Games.
  * Secret medals show a placeholder title until unlocked.
  *
@@ -108,6 +116,24 @@ export function MedalsShowcase({
       next.add(filter);
       return next;
     });
+  }, [filter]);
+
+  // After LT/RT or click swaps Unlocked↔Locked↔…, `data-console-focus` moves
+  // onto the newly visible cards (locked tiles included). Notify the shell so
+  // it re-harvests — MO→focusTick is off, and soft input/focusin bumps miss
+  // programmatic tab `.click()` plus the post-harvest quiet window.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let inner = 0;
+    const outer = window.requestAnimationFrame(() => {
+      inner = window.requestAnimationFrame(() => {
+        window.dispatchEvent(new Event(MEDALS_FILTER_CHANGED_EVENT));
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(outer);
+      if (inner) window.cancelAnimationFrame(inner);
+    };
   }, [filter]);
 
   function selectFilter(next: MedalsFilter) {

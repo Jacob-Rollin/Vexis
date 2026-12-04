@@ -54,6 +54,11 @@ type Props = {
   games?: LocalGame[];
   /** Viewed-user medal catalog (system + owned RA) for pin candidates. */
   medalCatalog?: MedalCatalogEntry[];
+  /**
+   * Profile SoT unlock set (Convex medals/trophies + local). Required so pin
+   * game buckets include RA unlocks that may not be in localStorage yet.
+   */
+  unlockedIds?: ReadonlySet<string>;
 };
 
 const MAX_PINNED = 3;
@@ -158,6 +163,7 @@ export default function ProfileEditModal({
   onMedalUnlock,
   games = [],
   medalCatalog = [],
+  unlockedIds: unlockedIdsProp,
 }: Props) {
   const profile = session.profile;
   const updateMine = useMutation(api.profiles.updateMine);
@@ -187,6 +193,13 @@ export default function ProfileEditModal({
   const [replaceTarget, setReplaceTarget] = useState<string | null>(null);
   /** Index into pin game buckets (System OS + games with achievements). */
   const [pinGameIndex, setPinGameIndex] = useState(0);
+  /**
+   * Pad land target + epoch — cycle bumps epoch so focus stays on the System
+   * OS / game chip instead of snapping back to Display name when medal nodes
+   * leave the tree.
+   */
+  const [padLandId, setPadLandId] = useState("profile-edit-name");
+  const [padNavEpoch, setPadNavEpoch] = useState(0);
   const [frameId, setFrameId] = useState<AvatarFrameId>("default");
   const [sigTitle, setSigTitle] = useState(
     profile?.signature_game_title || "",
@@ -198,17 +211,32 @@ export default function ProfileEditModal({
   const [error, setError] = useState<string | null>(null);
 
   const unlockedIds = useMemo(() => {
+    const merged = new Set<string>();
+    if (unlockedIdsProp) {
+      for (const id of unlockedIdsProp) merged.add(id);
+    }
     try {
       const raw = window.localStorage.getItem(
         `vexis.medals.unlocked.${session.user.$id}`,
       );
-      if (!raw) return new Set<string>();
-      const parsed = JSON.parse(raw) as string[];
-      return new Set(Array.isArray(parsed) ? parsed : []);
+      if (raw) {
+        const parsed = JSON.parse(raw) as string[];
+        if (Array.isArray(parsed)) {
+          for (const id of parsed) {
+            if (typeof id === "string" && id) merged.add(id);
+          }
+        }
+      }
     } catch {
-      return new Set<string>();
+      /* ignore corrupt local cache */
     }
-  }, [session.user.$id]);
+    // Owned RA rows in the viewed catalog are unlocks even if the prop/local
+    // set lagged — otherwise System OS is the only pin bucket.
+    for (const m of medalCatalog) {
+      if (m?.id && /^ra-\d+$/i.test(m.id)) merged.add(m.id);
+    }
+    return merged;
+  }, [session.user.$id, unlockedIdsProp, medalCatalog]);
 
   const catalogById = useMemo(() => {
     const map = new Map<string, MedalCatalogEntry>();
@@ -241,6 +269,8 @@ export default function ProfileEditModal({
     setPinned(sanitizePinned(profile.pinned_medals, pinAllowedIds));
     setReplaceTarget(null);
     setPinGameIndex(0);
+    setPadLandId("profile-edit-name");
+    setPadNavEpoch(0);
     const nextFrame = normalizeAvatarFrame(profile.avatar_frame);
     const level = profile.sync_level ?? 1;
     setFrameId(
@@ -321,6 +351,10 @@ export default function ProfileEditModal({
     setPinGameIndex(
       (prev) => (prev + direction + pinBuckets.length) % pinBuckets.length,
     );
+    // Keep pad on the game chip — medal focus ids leave the tree on cycle and
+    // would otherwise snap back to Display name via initialFocusId fallback.
+    setPadLandId("profile-edit-pin-game");
+    setPadNavEpoch((n) => n + 1);
     playUiSfxForTab(direction < 0 ? "left" : "right");
   }
 
@@ -394,9 +428,10 @@ export default function ProfileEditModal({
     enabled: open && targets.length > 0 && !updateBlocksPad && !oskOpen,
     mode: "spatial",
     wrap: false,
-    focusResetKey: open ? "profile-edit" : null,
+    focusResetKey: open ? `profile-edit-${padNavEpoch}` : null,
     // Land on Display name for pad browse — OSK only after armed A confirm.
-    initialFocusId: "profile-edit-name",
+    // Cycle bumps padNavEpoch + padLandId so L/R/shoulders stay on the chip.
+    initialFocusId: padLandId,
     onConfirm: (t) => {
       if (!confirmArmedRef.current) return false;
       if (isOskField(t.element)) {
@@ -878,7 +913,9 @@ export default function ProfileEditModal({
                       type="button"
                       className="profile-edit-pin-game-btn"
                       data-console-focus="profile-edit-pin-game"
-                      disabled={busy || !canCyclePinGames}
+                      // Always pad-focusable when visible — `disabled` (and
+                      // aria-disabled) are skipped by isConsoleFocusCandidate.
+                      disabled={busy}
                       aria-label={
                         canCyclePinGames
                           ? `Medal source ${activePinBucket.label}. ${padHints.shoulderLeft} or Left previous, ${padHints.shoulderRight} or Right next.`

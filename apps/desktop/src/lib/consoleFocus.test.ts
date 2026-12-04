@@ -117,6 +117,18 @@ describe("isConsoleFocusCandidate (rect-only, no getComputedStyle)", () => {
       false,
     );
   });
+
+  it("accepts locked medal cards (dimmed, not filter-hidden)", () => {
+    assert.equal(
+      isConsoleFocusCandidate(
+        el("li", {
+          "data-console-focus": "medal-system-locked",
+          class: "medals-showcase-card is-locked",
+        }),
+      ),
+      true,
+    );
+  });
 });
 
 describe("measureConsoleFocusHarvest budget", () => {
