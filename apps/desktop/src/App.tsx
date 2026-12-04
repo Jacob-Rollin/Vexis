@@ -261,55 +261,55 @@ export default function App() {
                 <ConvexSignOutCapture signOutRef={convexSignOutRef} />
               </>
             ) : null}
-            {load === "loading" ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 bg-[#09090b]">
-                <VexisLogo // pragma: allowlist secret
-                  variant="dark"
-                  layout="full"
-                  size="hero"
-                  basePath={BRAND_BASE}
-                />
-                <p className="font-mono text-sm text-console-muted">
-                  Loading session…
-                </p>
-              </div>
-            ) : consoleActive && session ? (
-              <ShellErrorBoundary>
+            <ShellErrorBoundary>
+              {load === "loading" ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 bg-[#09090b]">
+                  <VexisLogo // pragma: allowlist secret
+                    variant="dark"
+                    layout="full"
+                    size="hero"
+                    basePath={BRAND_BASE}
+                  />
+                  <p className="font-mono text-sm text-console-muted">
+                    Loading session…
+                  </p>
+                </div>
+              ) : consoleActive && session ? (
                 <ConsoleShell
                   key={session.user.$id}
                   session={session}
                   onSessionChange={handleSessionChange}
                   onSwitchProfile={handleSwitchProfile}
                 />
-              </ShellErrorBoundary>
-            ) : authView ? (
-              convexOn ? (
-                <ConvexAuthScreen
-                  key={`${authView.mode}-${authView.username || ""}`}
-                  initialMode={authView.mode}
-                  initialUsername={authView.username || ""}
-                  onAuthed={enterConsole}
-                  onBack={() => setAuthView(null)}
-                />
+              ) : authView ? (
+                convexOn ? (
+                  <ConvexAuthScreen
+                    key={`${authView.mode}-${authView.username || ""}`}
+                    initialMode={authView.mode}
+                    initialUsername={authView.username || ""}
+                    onAuthed={enterConsole}
+                    onBack={() => setAuthView(null)}
+                  />
+                ) : (
+                  <AuthScreen
+                    key={`${authView.mode}-${authView.email || ""}`}
+                    initialMode={authView.mode}
+                    initialEmail={authView.email || ""}
+                    onAuthed={enterConsole}
+                    onBack={() => setAuthView(null)}
+                  />
+                )
               ) : (
-                <AuthScreen
-                  key={`${authView.mode}-${authView.email || ""}`}
-                  initialMode={authView.mode}
-                  initialEmail={authView.email || ""}
-                  onAuthed={enterConsole}
-                  onBack={() => setAuthView(null)}
+                <ProfilePickerScreen
+                  session={session}
+                  onSelectProfile={onSelectProfile}
+                  onAddNew={openAddNewAccount}
+                  onSignInExisting={onSignInExisting}
+                  onProfileRemoved={onProfileRemoved}
+                  initialFocusId={pickerFocusId}
                 />
-              )
-            ) : (
-              <ProfilePickerScreen
-                session={session}
-                onSelectProfile={onSelectProfile}
-                onAddNew={openAddNewAccount}
-                onSignInExisting={onSignInExisting}
-                onProfileRemoved={onProfileRemoved}
-                initialFocusId={pickerFocusId}
-              />
-            )}
+              )}
+            </ShellErrorBoundary>
           </>
         )}
       </main>

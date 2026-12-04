@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -47,6 +46,7 @@ import {
 import { api } from "../../../convex/_generated/api";
 import { getAppwrite } from "./lib/appwrite";
 import {
+  FOCUS_HARVEST_MO_ENABLED,
   isConsoleFocusCandidate,
   mutationsAffectConsoleFocus,
   sameConsoleFocusTargets,
@@ -727,27 +727,25 @@ export default function ConsoleShell({
     };
   }, [games.length, session?.user?.$id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Pause MO→focusTick while harvest stamps tabindex (avoids feedback storms
-  // when Medals All mounts many cards). Trailing-debounce MO bumps so page-cycle
-  // childList waves collapse to one harvest (nav dep still harvests immediately).
-  const focusHarvestPauseRef = useRef(false);
+  // Soft focusTick bump (NOT MutationObserver). Chat Send enable / Accept busy
+  // used to rely on attr MO → sync harvest. MO is permanently off for harvest
+  // (#242 incomplete; 0.2.58 nuclear). Input/change/focusin cover those cases
+  // without watching every cover-img childList under Library cards.
   const focusBumpTrailRef = useRef(0);
+  const softFocusBump = useCallback(() => {
+    if (focusBumpTrailRef.current) {
+      window.clearTimeout(focusBumpTrailRef.current);
+    }
+    focusBumpTrailRef.current = window.setTimeout(() => {
+      focusBumpTrailRef.current = 0;
+      setFocusTick((n) => n + 1);
+    }, 120);
+  }, []);
 
-  // Profile edit / avatar picker portal to document.body — watch shell + body.
+  // Profile edit / avatar picker portal to document.body — watch body only.
+  // Shell MutationObserver → focusTick is DISABLED (FOCUS_HARVEST_MO_ENABLED).
   useEffect(() => {
     const root = shellRef.current;
-    if (!root) return;
-    const bump = () => {
-      if (focusHarvestPauseRef.current) return;
-      if (focusBumpTrailRef.current) {
-        window.clearTimeout(focusBumpTrailRef.current);
-      }
-      focusBumpTrailRef.current = window.setTimeout(() => {
-        focusBumpTrailRef.current = 0;
-        if (focusHarvestPauseRef.current) return;
-        setFocusTick((n) => n + 1);
-      }, 80);
-    };
     const syncPortalLock = () => {
       const next = document.querySelector("[data-profile-edit]")
         ? "profile-edit"
@@ -764,142 +762,166 @@ export default function ConsoleShell({
       const open = Boolean(
         document.querySelector("[data-friend-profile-compare]"),
       );
-      // compareOpen is a harvest dep — setState alone is enough.
       setCompareOpen((prev) => (prev === open ? prev : open));
     };
-    const mo = new MutationObserver((records) => {
-      // #238 batched scrape setGames, but cover img/blur mounts still fired
-      // childList → focusTick → getComputedStyle × every Library/Home tile.
-      // Only re-harvest when focusable controls are added/removed/toggled.
-      syncCompareOpen();
-      if (mutationsAffectConsoleFocus(records)) bump();
-    });
-    // Attribute changes matter: Chat Send enables after typing, Accept/Deny
-    // busy toggles, etc. Without this, D-pad never re-harvests those controls.
-    // Do NOT watch tabindex — ensureConsoleFocusTabIndex stamps are harvest
-    // feedback (was a post-#240 page-cycle amplifier).
-    mo.observe(root, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      // Do NOT watch `class` — `is-focused` toggles would re-harvest every
-      // D-pad move and reintroduce Invite/Accept flash (#89).
-      attributeFilter: [
-        "disabled",
-        "aria-disabled",
-        "hidden",
-        "data-console-focus",
-        "data-account-status-open",
-        "data-friend-profile-compare",
-      ],
-    });
+
     // Portaled Profile Edit / Avatar picker mount on body, not shell.
-    const bodyMo = new MutationObserver(syncPortalLock);
-    bodyMo.observe(document.body, { childList: true });
+    const bodyMo = new MutationObserver(() => {
+      syncPortalLock();
+      syncCompareOpen();
+    });
+    bodyMo.observe(document.body, { childList: true, subtree: true });
     syncPortalLock();
     syncCompareOpen();
+
+    // Optional legacy path — kept behind a hard kill switch for dogfood proof.
+    let mo: MutationObserver | null = null;
+    if (FOCUS_HARVEST_MO_ENABLED && root) {
+      const bump = () => softFocusBump();
+      mo = new MutationObserver((records) => {
+        syncCompareOpen();
+        if (mutationsAffectConsoleFocus(records)) bump();
+      });
+      mo.observe(root, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: [
+          "disabled",
+          "aria-disabled",
+          "hidden",
+          "data-console-focus",
+          "data-account-status-open",
+          "data-friend-profile-compare",
+        ],
+      });
+    }
+
+    // Cheap substitutes for attr MO: typing enables Chat Send; focus moves
+    // after Accept/Deny remounts. Trailing debounce — never sync layout.
+    const onSoft = () => softFocusBump();
+    root?.addEventListener("input", onSoft, { passive: true, capture: true });
+    root?.addEventListener("change", onSoft, { passive: true, capture: true });
+    root?.addEventListener("focusin", onSoft, { passive: true, capture: true });
+
     return () => {
-      mo.disconnect();
+      mo?.disconnect();
       bodyMo.disconnect();
+      root?.removeEventListener("input", onSoft, true);
+      root?.removeEventListener("change", onSoft, true);
+      root?.removeEventListener("focusin", onSoft, true);
       if (focusBumpTrailRef.current) {
         window.clearTimeout(focusBumpTrailRef.current);
         focusBumpTrailRef.current = 0;
       }
     };
-  }, []);
+  }, [softFocusBump]);
 
-  useLayoutEffect(() => {
+  // Harvest AFTER paint — never useLayoutEffect. Prior sync harvest blocked
+  // Chromium while screens sat mid fade → BrowserWindow #09090b black screen.
+  useEffect(() => {
     const root = shellRef.current;
     if (!root) {
       setFocusTargets([]);
       return;
     }
 
-    // Portaled Profile Edit / Avatar / Link RA own their pad loops — clear shell
-    // targets so lastFocusId (Change Avatar / Edit Profile) survives close.
-    const portalTrap = Boolean(
-      document.querySelector(
-        "[data-profile-edit], [data-avatar-picker], [data-link-ra]",
-      ),
-    );
+    let cancelled = false;
+    let innerRaf = 0;
+    // Double-rAF: commit → browser paint → then harvest. Pad may lag one frame;
+    // that is preferable to locking paint (Jacob black-screen class).
+    const outerRaf = window.requestAnimationFrame(() => {
+      innerRaf = window.requestAnimationFrame(() => {
+        if (cancelled) return;
 
-    focusHarvestPauseRef.current = true;
-    const nodes = Array.from(
-      root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-    ).filter((el) => {
-      if (!isConsoleFocusCandidate(el)) return false;
-      if (portalTrap) return false;
-      // Home / Library / Friends / Profile — LB/RB only; never D-pad/spatial.
-      // Friends section tabs — LT/RT only (same underline-only chrome as primary).
-      // Library / Store / Medals filter chips — LT/RT only (active = solid fill; no pad ring).
-      const focusId = el.getAttribute("data-console-focus") || "";
-      if (focusId.startsWith("primary-")) return false;
-      if (focusId.startsWith("friends-tab-")) return false;
-      if (focusId.startsWith("library-tab-")) return false;
-      if (focusId.startsWith("store-filter-")) return false;
-      if (focusId.startsWith("medals-filter-")) return false;
-      // OSK owns its own gamepad loop — hide shell targets while open.
-      if (oskTarget) return false;
-      if (systemOpen) {
-        return Boolean(el.closest("[data-system-power]"));
-      }
-      if (guideMenuOpen) {
-        return Boolean(el.closest("[data-guide-menu]"));
-      }
-      // Friends is an in-shell page (not a focus trap) so LB/RB + chrome stay live.
-      // Options / Quick Chat overlays still trap briefly.
-      if (el.closest("[data-friend-options]") || el.closest("[data-quick-chat]")) {
-        return Boolean(
-          el.closest("[data-friend-options]") || el.closest("[data-quick-chat]"),
+        // Portaled Profile Edit / Avatar / Link RA own their pad loops — clear
+        // shell targets so lastFocusId survives close.
+        const portalTrap = Boolean(
+          document.querySelector(
+            "[data-profile-edit], [data-avatar-picker], [data-link-ra]",
+          ),
         );
-      }
-      if (document.querySelector("[data-friend-options], [data-quick-chat]")) {
-        return false;
-      }
-      // Account dropdown: trap focus to menu items only.
-      // Status selector open → only Online/Away/Offline options (not Settings).
-      if (menuOpen) {
-        if (document.querySelector("[data-account-status-open]")) {
-          return Boolean(el.closest(".account-menu-status-list"));
-        }
-        return Boolean(el.closest("[data-account-menu]"));
-      }
-      // Settings modal owns pad focus while open (no mouse traps).
-      if (settingsOpen) return Boolean(el.closest(".settings-overlay"));
-      if (wizardOpen) return false;
-      // Game Details screenshot lightbox owns pad until closed.
-      if (document.querySelector("[data-shot-lightbox]")) {
-        return Boolean(el.closest("[data-shot-lightbox]"));
-      }
-      // Head-to-head Compare — only Close is focusable (no full-modal ring).
-      if (compareOpen) {
-        return focusId === "friend-profile-compare-close";
-      }
-      return (
-        !el.closest("[data-system-power]") &&
-        !el.closest("[data-account-menu]") &&
-        !el.closest("[data-guide-menu]")
-      );
+
+        const nodes = Array.from(
+          root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+        ).filter((el) => {
+          if (!isConsoleFocusCandidate(el)) return false;
+          if (portalTrap) return false;
+          // Home / Library / Friends / Profile — LB/RB only; never D-pad/spatial.
+          // Friends section tabs — LT/RT only (same underline-only chrome as primary).
+          // Library / Store / Medals filter chips — LT/RT only (active = solid fill; no pad ring).
+          const focusId = el.getAttribute("data-console-focus") || "";
+          if (focusId.startsWith("primary-")) return false;
+          if (focusId.startsWith("friends-tab-")) return false;
+          if (focusId.startsWith("library-tab-")) return false;
+          if (focusId.startsWith("store-filter-")) return false;
+          if (focusId.startsWith("medals-filter-")) return false;
+          // OSK owns its own gamepad loop — hide shell targets while open.
+          if (oskTarget) return false;
+          if (systemOpen) {
+            return Boolean(el.closest("[data-system-power]"));
+          }
+          if (guideMenuOpen) {
+            return Boolean(el.closest("[data-guide-menu]"));
+          }
+          // Friends is an in-shell page (not a focus trap) so LB/RB + chrome stay live.
+          // Options / Quick Chat overlays still trap briefly.
+          if (
+            el.closest("[data-friend-options]") ||
+            el.closest("[data-quick-chat]")
+          ) {
+            return Boolean(
+              el.closest("[data-friend-options]") ||
+                el.closest("[data-quick-chat]"),
+            );
+          }
+          if (document.querySelector("[data-friend-options], [data-quick-chat]")) {
+            return false;
+          }
+          // Account dropdown: trap focus to menu items only.
+          // Status selector open → only Online/Away/Offline options (not Settings).
+          if (menuOpen) {
+            if (document.querySelector("[data-account-status-open]")) {
+              return Boolean(el.closest(".account-menu-status-list"));
+            }
+            return Boolean(el.closest("[data-account-menu]"));
+          }
+          // Settings modal owns pad focus while open (no mouse traps).
+          if (settingsOpen) return Boolean(el.closest(".settings-overlay"));
+          if (wizardOpen) return false;
+          // Game Details screenshot lightbox owns pad until closed.
+          if (document.querySelector("[data-shot-lightbox]")) {
+            return Boolean(el.closest("[data-shot-lightbox]"));
+          }
+          // Head-to-head Compare — only Close is focusable (no full-modal ring).
+          if (compareOpen) {
+            return focusId === "friend-profile-compare-close";
+          }
+          return (
+            !el.closest("[data-system-power]") &&
+            !el.closest("[data-account-menu]") &&
+            !el.closest("[data-guide-menu]")
+          );
+        });
+
+        const next = toConsoleFocusTargets(
+          nodes,
+          (el, i) =>
+            el.getAttribute("data-console-focus") || el.id || `focus-${i}`,
+        );
+        // Avoid churning useGamepad when scrape/re-render re-harvests the same
+        // tile set (new array identity used to re-run scroll/align work).
+        setFocusTargets((prev) =>
+          sameConsoleFocusTargets(prev, next) ? prev : next,
+        );
+      });
     });
 
-    try {
-      const next = toConsoleFocusTargets(
-        nodes,
-        (el, i) =>
-          el.getAttribute("data-console-focus") || el.id || `focus-${i}`,
-      );
-      // Avoid churning useGamepad when scrape/re-render re-harvests the same
-      // tile set (new array identity used to re-run scroll/align work).
-      setFocusTargets((prev) =>
-        sameConsoleFocusTargets(prev, next) ? prev : next,
-      );
-    } finally {
-      // Hold pause through the next paint so page-mount childList + any residual
-      // attr MO cannot schedule a second full harvest in the same turn as nav.
-      window.requestAnimationFrame(() => {
-        focusHarvestPauseRef.current = false;
-      });
-    }
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(outerRaf);
+      if (innerRaf) window.cancelAnimationFrame(innerRaf);
+    };
   }, [
     nav,
     // Id only — scrape patches replace the selected object every cover fill.
@@ -918,10 +940,8 @@ export default function ConsoleShell({
     menuOpen,
     wizardOpen,
     oskTarget,
-    // Length only — full `games` identity changes on every cover scrape and
-    // re-harvested the whole shell (getComputedStyle × all tiles) until hang.
-    // Focusable add/remove still bumps via MutationObserver → focusTick;
-    // cover <img> mounts inside cards are ignored (mutationsAffectConsoleFocus).
+    // Length only — full `games` identity changes on every cover scrape.
+    // No MO→focusTick; async enable/disable uses softFocusBump (input/change).
     games.length,
     busy,
     focusTick,

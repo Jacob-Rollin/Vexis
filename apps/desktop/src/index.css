@@ -1490,11 +1490,19 @@ html.pad-active * {
 .home-tile-art-blur {
   position: absolute;
   inset: -12%;
-  background-size: cover; /* object-cover backdrop */
-  background-position: center;
-  filter: blur(16px) saturate(1.15);
-  transform: scale(1.08);
-  opacity: 0.9;
+  /* Cheap wash — avoid second cover decode + filter:blur on every Home tile. */
+  background: radial-gradient(
+    ellipse at center,
+    rgba(80, 90, 120, 0.32),
+    rgba(10, 12, 16, 0.88)
+  );
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.home-tile.is-focused .home-tile-art-blur,
+.home-tile:hover .home-tile-art-blur {
+  opacity: 0;
 }
 
 .home-tile-art img {
@@ -4726,11 +4734,19 @@ html.pad-active * {
 .library-card-art-blur {
   position: absolute;
   inset: -14%;
-  background-size: cover; /* object-cover backdrop */
-  background-position: center;
-  filter: blur(16px) saturate(1.12);
-  transform: scale(1.08);
-  opacity: 0.9;
+  /* Cheap wash — no second full-res decode + filter:blur × every shelf tile. */
+  background: radial-gradient(
+    ellipse at center,
+    rgba(80, 90, 120, 0.35),
+    rgba(10, 12, 16, 0.85)
+  );
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.library-card.is-focused .library-card-art-blur,
+.library-card:hover .library-card-art-blur {
+  opacity: 0;
 }
 
 .library-card-art img {

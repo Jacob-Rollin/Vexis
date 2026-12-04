@@ -106,10 +106,9 @@ export function useIdlePresence({
           });
         } else {
           // Convex: preference only — heartbeat pause ages last_seen → Away.
-          onChangeRef.current({
-            user: sessionRef.current.user,
-            profile: sessionRef.current.profile,
-          });
+          // Do NOT bounce onSessionChange with an identical profile; that
+          // re-rendered the whole shell every idle/activity flip and amplified
+          // harvest work during the 0.2.57 black-screen dogfood window.
         }
       } catch {
         // Presence is best-effort.

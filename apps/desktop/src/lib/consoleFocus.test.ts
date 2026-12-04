@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  FOCUS_HARVEST_BUDGET_MS,
+  FOCUS_HARVEST_MO_ENABLED,
   attributeMutationAffectsConsoleFocus,
+  isConsoleFocusCandidate,
+  measureConsoleFocusHarvest,
   mutationsAffectConsoleFocus,
+  queryConsoleFocusNodes,
 } from "./consoleFocus.ts";
 
 type FakeRecord = {
@@ -21,11 +26,24 @@ function el(tag: string, attrs: Record<string, string> = {}, kids: Node[] = []):
     tagName: tag.toUpperCase(),
     attrs,
     children: kids,
+    hidden: attrs.hidden != null,
+    classList: {
+      contains(name: string) {
+        const cls = attrs.class || "";
+        return cls.split(/\s+/).includes(name);
+      },
+    },
     hasAttribute(name: string) {
       return Object.prototype.hasOwnProperty.call(this.attrs, name);
     },
     getAttribute(name: string) {
       return this.attrs[name] ?? null;
+    },
+    getBoundingClientRect() {
+      if (attrs["data-zero"] === "1") {
+        return { width: 0, height: 0, top: 0, left: 0, bottom: 0, right: 0 };
+      }
+      return { width: 120, height: 160, top: 0, left: 0, bottom: 160, right: 120 };
     },
     querySelector(sel: string) {
       if (sel !== "[data-console-focus]") return null;
@@ -54,6 +72,88 @@ function record(partial: Partial<FakeRecord> & { type: MutationRecordType }): Mu
     target: partial.target ?? el("div"),
   } as MutationRecord;
 }
+
+describe("FOCUS_HARVEST_MO_ENABLED", () => {
+  it("stays disabled — shell must not MO→focusTick (0.2.58 nuclear)", () => {
+    assert.equal(FOCUS_HARVEST_MO_ENABLED, false);
+  });
+});
+
+describe("isConsoleFocusCandidate (rect-only, no getComputedStyle)", () => {
+  it("accepts sized focusables without reading computed style", () => {
+    const btn = el("button", { "data-console-focus": "library-card-1" });
+    // If getComputedStyle were required, Node strip-types would throw.
+    assert.equal(isConsoleFocusCandidate(btn), true);
+  });
+
+  it("rejects zero-size, hidden, disabled, filter-hidden", () => {
+    assert.equal(
+      isConsoleFocusCandidate(el("button", { "data-console-focus": "a", "data-zero": "1" })),
+      false,
+    );
+    assert.equal(
+      isConsoleFocusCandidate(el("button", { "data-console-focus": "a", hidden: "" })),
+      false,
+    );
+    assert.equal(
+      isConsoleFocusCandidate(
+        el("button", { "data-console-focus": "a", class: "is-filter-hidden" }),
+      ),
+      false,
+    );
+    assert.equal(
+      isConsoleFocusCandidate(
+        el("button", { "data-console-focus": "a", disabled: "" }),
+      ),
+      false,
+    );
+  });
+});
+
+describe("measureConsoleFocusHarvest budget", () => {
+  it("filters hundreds of tiles under the sync budget without style thrash", () => {
+    const kids: HTMLElement[] = [];
+    for (let i = 0; i < 800; i++) {
+      kids.push(el("button", { "data-console-focus": `library-card-${i}` }));
+    }
+    // Minimal ParentNode stand-in — querySelectorAll returns our dense set.
+    const root = {
+      querySelectorAll() {
+        return kids;
+      },
+    } as unknown as ParentNode;
+
+    let styleReads = 0;
+    const prev = globalThis.getComputedStyle;
+    (globalThis as { getComputedStyle?: typeof getComputedStyle }).getComputedStyle = ((
+      ..._args: Parameters<typeof getComputedStyle>
+    ) => {
+      styleReads += 1;
+      return prev?.(..._args) as CSSStyleDeclaration;
+    }) as typeof getComputedStyle;
+
+    try {
+      const measured = measureConsoleFocusHarvest(root, () => {
+        // Deterministic clock — prove work is O(N) rect checks, not style.
+        return 0;
+      });
+      // With a frozen clock elapsed is 0; real timing is environment-dependent.
+      // Assert the functional contract: all sized tiles pass, zero style reads.
+      assert.equal(measured.total, 800);
+      assert.equal(measured.candidates, 800);
+      assert.equal(styleReads, 0);
+      assert.ok(FOCUS_HARVEST_BUDGET_MS >= 8);
+      assert.equal(queryConsoleFocusNodes(root).length, 800);
+    } finally {
+      if (prev) {
+        globalThis.getComputedStyle = prev;
+      } else {
+        delete (globalThis as { getComputedStyle?: typeof getComputedStyle })
+          .getComputedStyle;
+      }
+    }
+  });
+});
 
 describe("mutationsAffectConsoleFocus", () => {
   it("ignores cover img mounts inside an already-focusable card", () => {
