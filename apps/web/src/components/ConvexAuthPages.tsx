@@ -92,8 +92,8 @@ export default function ConvexAuthPages({ mode }: { mode: Mode }) {
             </h1>
             <p>
               {isSignup
-                ? "Create a username on Convex (Phase 1). Medals awards return in Phase 3."
-                : "Sign in with your Convex username — Appwrite is frozen."}
+                ? "Create a fresh Vexis username (Convex). Prior Appwrite accounts do not carry over."
+                : "Sign in with your Convex username + password. Old Appwrite email logins no longer work."}
             </p>
           </div>
 

@@ -1,14 +1,9 @@
 import { createAppwriteClient, type AppwriteClients } from "@retro-gaming/shared";
 
-let cached: AppwriteClients | null | undefined;
-
-/** Renderer Appwrite clients (Vite public env only). */
+/**
+ * Always null — Appwrite hard-cut. Desktop social/auth is Convex-only
+ * (`VITE_DATA_BACKEND=convex`). Call sites already no-op without clients.
+ */
 export function getAppwrite(): AppwriteClients | null {
-  if (cached !== undefined) return cached;
-  cached = createAppwriteClient({
-    endpoint: import.meta.env.VITE_APPWRITE_ENDPOINT,
-    projectId: import.meta.env.VITE_APPWRITE_PROJECT_ID,
-    databaseId: import.meta.env.VITE_APPWRITE_DATABASE_ID,
-  });
-  return cached;
+  return createAppwriteClient();
 }

@@ -66,14 +66,11 @@ Only if Root is `/`: also change `[assets] directory` in that file to `./apps/we
 NODE_VERSION=20
 NEXT_PUBLIC_DATA_BACKEND=convex
 NEXT_PUBLIC_CONVEX_URL=https://uncommon-fly-691.convex.cloud
-NEXT_PUBLIC_APPWRITE_ENDPOINT=https://nyc.cloud.appwrite.io/v1
-NEXT_PUBLIC_APPWRITE_PROJECT_ID=6b0cc6c7002339fafca8
-NEXT_PUBLIC_APPWRITE_DATABASE_ID=vexis
 ```
 
-`NEXT_PUBLIC_DATA_BACKEND` + `NEXT_PUBLIC_CONVEX_URL` are required for the Convex cutover (baked into the static export at **build** time). Keep Appwrite `NEXT_PUBLIC_*` for any leftover client paths until Phases 2–4 finish.
+`NEXT_PUBLIC_DATA_BACKEND=convex` + `NEXT_PUBLIC_CONVEX_URL` are required (baked into the static export at **build** time). **Do not** set `NEXT_PUBLIC_APPWRITE_*` — Appwrite is hard-cut; leftover Appwrite env must not re-enable sessions.
 
-Do **not** set `APPWRITE_API_KEY` or `CONVEX_DEPLOY_KEY` on Cloudflare Build env.
+Do **not** set `APPWRITE_API_KEY` or `CONVEX_DEPLOY_KEY` on Cloudflare Build env. Worker secrets may still hold a retired `APPWRITE_API_KEY`; profile-cards / leaderboard syncs no longer read Appwrite.
 
 `--filter @retro-gaming/web...` installs web + `@retro-gaming/shared` only — **Electron is skipped**.
 

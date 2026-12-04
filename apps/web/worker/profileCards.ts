@@ -118,6 +118,10 @@ async function fetchAllAppwriteProfiles(
   return entries;
 }
 
+/**
+ * Appwrite hard-cut: wipe D1 profile cards and refuse further Appwrite sync.
+ * Public profiles are Convex-only (`profiles.getByUsername`).
+ */
 export async function syncProfileCardsSnapshot(
   env: ProfileCardsEnv,
 ): Promise<{ ok: boolean; count: number; error?: string; syncedAt?: string }> {
@@ -125,64 +129,29 @@ export async function syncProfileCardsSnapshot(
   if (!db) {
     return { ok: false, count: 0, error: "vexis-db binding missing" };
   }
-  if (!appwriteConfig(env)) {
-    return { ok: false, count: 0, error: "APPWRITE_API_KEY missing" };
-  }
-
+  const syncedAt = new Date().toISOString();
   try {
-    const entries = await fetchAllAppwriteProfiles(env);
-    const syncedAt = new Date().toISOString();
-    const stmts: D1PreparedStatement[] = [
+    await db.batch([
       db.prepare("DELETE FROM profile_card_snapshots"),
-    ];
-    for (const e of entries) {
-      stmts.push(
-        db
-          .prepare(
-            `INSERT INTO profile_card_snapshots
-              (user_id, username, username_lower, display_name, avatar_url, bio,
-               status, current_game_title, current_console, ra_username,
-               vx_score, sync_level, pinned_medals, banner_theme, favorite_system,
-               is_founder, avatar_frame, play_streak_days, last_active_date,
-               signature_game_title, signature_game_cover, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .bind(
-            e.user_id,
-            e.username,
-            e.username_lower,
-            e.display_name,
-            e.avatar_url,
-            e.bio,
-            e.status,
-            e.current_game_title,
-            e.current_console,
-            e.ra_username,
-            e.vx_score,
-            e.sync_level,
-            JSON.stringify(e.pinned_medals),
-            e.banner_theme,
-            e.favorite_system,
-            e.is_founder ? 1 : 0,
-            e.avatar_frame,
-            e.play_streak_days,
-            e.last_active_date,
-            e.signature_game_title,
-            e.signature_game_cover,
-            syncedAt,
-          ),
-      );
-    }
-    stmts.push(
       db
         .prepare(
           `INSERT INTO profile_card_meta (key, value) VALUES ('synced_at', ?)
            ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
         )
         .bind(syncedAt),
-    );
-    await db.batch(stmts);
-    return { ok: true, count: entries.length, syncedAt };
+      db
+        .prepare(
+          `INSERT INTO profile_card_meta (key, value) VALUES ('cutover', ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+        )
+        .bind("convex"),
+    ]);
+    return {
+      ok: true,
+      count: 0,
+      syncedAt,
+      error: "appwrite-hard-cut: profile cards cleared (Convex-only)",
+    };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, count: 0, error: message };
@@ -363,96 +332,17 @@ export async function buildProfileCardsResponse(
   env: ProfileCardsEnv,
   url: URL,
 ): Promise<{ status: number; body: ProfileCardsJson }> {
-  const idsRaw = (url.searchParams.get("ids") || "").trim();
-  const username = (url.searchParams.get("username") || "").trim();
-  const q = (url.searchParams.get("q") || "").trim();
-  const rawLimit = Number(url.searchParams.get("limit") || "8");
-  const limit = Number.isFinite(rawLimit) ? rawLimit : 8;
-
-  if (idsRaw) {
-    const ids = idsRaw.split(",").map((s) => s.trim()).filter(Boolean);
-    const snap = await readProfileCardsByIds(env, ids);
-    if (!snap) {
-      return {
-        status: 503,
-        body: {
-          ok: false,
-          source: "d1",
-          entries: [],
-          syncedAt: null,
-          error: "profile card snapshot unavailable",
-        },
-      };
-    }
-    return {
-      status: 200,
-      body: {
-        ok: true,
-        source: "d1",
-        entries: snap.entries,
-        syncedAt: snap.syncedAt,
-      },
-    };
-  }
-
-  if (username) {
-    const snap = await readProfileCardByUsername(env, username);
-    if (!snap) {
-      return {
-        status: 503,
-        body: {
-          ok: false,
-          source: "d1",
-          entries: [],
-          syncedAt: null,
-          error: "profile card snapshot unavailable",
-        },
-      };
-    }
-    return {
-      status: 200,
-      body: {
-        ok: true,
-        source: "d1",
-        entries: snap.entry ? [snap.entry] : [],
-        syncedAt: snap.syncedAt,
-      },
-    };
-  }
-
-  if (q) {
-    const snap = await searchProfileCards(env, q, limit);
-    if (!snap) {
-      return {
-        status: 503,
-        body: {
-          ok: false,
-          source: "d1",
-          entries: [],
-          syncedAt: null,
-          error: "profile card snapshot unavailable",
-        },
-      };
-    }
-    return {
-      status: 200,
-      body: {
-        ok: true,
-        source: "d1",
-        entries: snap.entries,
-        syncedAt: snap.syncedAt,
-      },
-    };
-  }
-
+  // Hard-cut: never serve Appwrite-era D1 cards (BrandonR / Rollin / etc.).
+  void env;
+  void url;
   return {
-    status: 400,
+    status: 200,
     body: {
-      ok: false,
+      ok: true,
       source: "d1",
       entries: [],
       syncedAt: null,
-      error: "provide ids, username, or q",
+      error: "convex-only: Appwrite profile snapshots retired",
     },
   };
 }

@@ -32,10 +32,14 @@ export function readPublicEnv(name: string): string | undefined {
   );
 }
 
-/** Explicit `DATA_BACKEND=convex` (or NEXT_PUBLIC_/VITE_ prefix). */
+/**
+ * Backend switch. Default is **convex** after the Appwrite hard-cut.
+ * Set `DATA_BACKEND=appwrite` only for emergency local archaeology —
+ * `createAppwriteClient` still returns null.
+ */
 export function getDataBackend(): DataBackend {
-  const raw = (readPublicEnv("DATA_BACKEND") ?? "appwrite").trim().toLowerCase();
-  return raw === "convex" ? "convex" : "appwrite";
+  const raw = (readPublicEnv("DATA_BACKEND") ?? "convex").trim().toLowerCase();
+  return raw === "appwrite" ? "appwrite" : "convex";
 }
 
 export function isConvexBackend(): boolean {

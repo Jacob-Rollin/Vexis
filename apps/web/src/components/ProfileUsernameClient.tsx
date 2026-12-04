@@ -2,9 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { isConvexConfigured } from "@retro-gaming/shared";
 import ConvexProfileView from "./ConvexProfileView";
-import ProfileView from "./ProfileView";
 
 type Props = {
   /** Build-time param (often `_` shell for static export). */
@@ -12,9 +10,8 @@ type Props = {
 };
 
 /**
- * Public `/profile/{username}` entry (soft nav + Cloudflare profile-shell rewrite).
- * Always mounts the shared ProfileView — username is resolved from the live
- * browser path (CF keeps `/profile/{user}` in the bar while serving the shell).
+ * Public `/profile/{username}` — Convex only (Appwrite hard-cut).
+ * Never falls back to Appwrite ProfileView or D1 profile-cards.
  */
 export default function ProfileUsernameClient({ initialUsername }: Props) {
   const pathname = usePathname();
@@ -26,19 +23,9 @@ export default function ProfileUsernameClient({ initialUsername }: Props) {
     setUsername(resolvePublicUsername(pathname, initialUsername));
   }, [pathname, initialUsername]);
 
-  if (isConvexConfigured()) {
-    return (
-      <ConvexProfileView
-        username={username || undefined}
-        isOwnProfile={false}
-      />
-    );
-  }
-
   return (
-    <ProfileView
+    <ConvexProfileView
       username={username || undefined}
-      resolveFromPath
       isOwnProfile={false}
     />
   );
@@ -61,12 +48,7 @@ export function resolvePublicUsername(
   return sanitizeUsername(initial ?? "");
 }
 
-/**
- * CF Workers SPA helper — extract handle after `/profile/`.
- * decodeURIComponent(pathname.split('/profile/')[1]?.replace(/\/$/, '') || '')
- */
 export function usernameFromProfilePath(pathname: string): string {
-  // Ignore the shell document path itself (rewrite target).
   if (
     pathname === "/profile-shell" ||
     pathname === "/profile-shell/" ||
@@ -96,6 +78,5 @@ function sanitizeUsername(raw: string): string {
   ) {
     return "";
   }
-  // Drop query/hash if a caller passed a full leftover segment.
   return trimmed.split(/[?#]/)[0]!.trim();
 }

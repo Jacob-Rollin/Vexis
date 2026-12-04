@@ -177,6 +177,7 @@ async function fetchAppwriteLeaderboard(
   return entries;
 }
 
+/** Appwrite hard-cut: wipe D1 leaderboard; Convex is source of truth for VX. */
 export async function syncLeaderboardSnapshot(
   env: LeaderboardEnv,
 ): Promise<{ ok: boolean; count: number; error?: string; syncedAt?: string }> {
@@ -184,45 +185,29 @@ export async function syncLeaderboardSnapshot(
   if (!db) {
     return { ok: false, count: 0, error: "vexis-db binding missing" };
   }
-  if (!appwriteConfig(env)) {
-    return { ok: false, count: 0, error: "APPWRITE_API_KEY missing" };
-  }
-
+  const syncedAt = new Date().toISOString();
   try {
-    const entries = await fetchAppwriteLeaderboard(env);
-    const syncedAt = new Date().toISOString();
-    const stmts: D1PreparedStatement[] = [
+    await db.batch([
       db.prepare("DELETE FROM leaderboard_snapshots"),
-    ];
-    for (const e of entries) {
-      stmts.push(
-        db
-          .prepare(
-            `INSERT INTO leaderboard_snapshots
-              (user_id, username, display_name, avatar_url, vx_score, sync_level, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .bind(
-            e.user_id,
-            e.username,
-            e.display_name,
-            e.avatar_url,
-            e.vx_score,
-            e.sync_level,
-            syncedAt,
-          ),
-      );
-    }
-    stmts.push(
       db
         .prepare(
           `INSERT INTO leaderboard_meta (key, value) VALUES ('synced_at', ?)
            ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
         )
         .bind(syncedAt),
-    );
-    await db.batch(stmts);
-    return { ok: true, count: entries.length, syncedAt };
+      db
+        .prepare(
+          `INSERT INTO leaderboard_meta (key, value) VALUES ('cutover', ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+        )
+        .bind("convex"),
+    ]);
+    return {
+      ok: true,
+      count: 0,
+      syncedAt,
+      error: "appwrite-hard-cut: leaderboard cleared (Convex-only)",
+    };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, count: 0, error: message };
@@ -298,28 +283,17 @@ export async function buildLeaderboardResponse(
   env: LeaderboardEnv,
   limit: number,
 ): Promise<{ status: number; body: LeaderboardJson }> {
-  const snap = await readLeaderboardSnapshot(env, limit);
-  if (!snap) {
-    return {
-      status: 503,
-      body: {
-        ok: false,
-        source: "d1",
-        entries: [],
-        syncedAt: null,
-        limit,
-        error: "leaderboard snapshot unavailable",
-      },
-    };
-  }
+  // Hard-cut: do not serve Appwrite-era VX leaderboard rows.
+  void env;
   return {
     status: 200,
     body: {
       ok: true,
       source: "d1",
-      entries: snap.entries,
-      syncedAt: snap.syncedAt,
+      entries: [],
+      syncedAt: null,
       limit,
+      error: "convex-only: Appwrite leaderboard snapshots retired",
     },
   };
 }

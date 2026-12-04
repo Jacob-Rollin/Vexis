@@ -1,10 +1,8 @@
 "use client";
 
-import { isConvexConfigured } from "@retro-gaming/shared";
 import ConvexMedalsHubView from "./ConvexMedalsHubView";
-import MedalsHubView from "./MedalsHubView";
 
+/** `/medals` — Convex only (Appwrite hard-cut). */
 export default function MedalsPageSwitch() {
-  if (isConvexConfigured()) return <ConvexMedalsHubView />;
-  return <MedalsHubView />;
+  return <ConvexMedalsHubView />;
 }
