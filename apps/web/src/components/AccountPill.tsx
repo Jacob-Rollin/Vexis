@@ -25,7 +25,7 @@ type Props = {
   onSessionChange?: (session: AuthSession | null) => void;
   /** Convex / custom sign-out (skips Appwrite when set). */
   onSignOut?: () => Promise<void>;
-  /** Highlight when on /profile or menu open. */
+  /** Highlight when on /profile, /admin, or menu open. */
   active?: boolean;
   /** Console (dark) chrome variant. */
   tone?: "light" | "console";
@@ -37,7 +37,7 @@ type Props = {
 
 /**
  * Circular avatar + name + VX badge. Click opens dark glass menu:
- * Profile → /profile/{username}, Medals & VX, Messages, Sign Out.
+ * Profile → /profile/{username}, Medals & VX, Messages, Admin (admins), Sign Out.
  * VX matches profile Total VX (medal-sum when catalog is loaded).
  */
 export default function AccountPill({
@@ -252,6 +252,16 @@ export default function AccountPill({
               </span>
             ) : null}
           </Link>
+          {session.profile?.is_admin ? (
+            <Link
+              href="/admin"
+              role="menuitem"
+              className="profile-pill-menu-item"
+              onClick={() => setMenuOpen(false)}
+            >
+              Admin
+            </Link>
+          ) : null}
           <div className="profile-pill-menu-divider" role="separator" />
           <button
             type="button"
