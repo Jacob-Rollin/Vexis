@@ -156,6 +156,7 @@ export default function AccountScreen({
   const convexLinkRa = useMutation(api.profiles.linkRa);
   const convexUnlinkRa = useMutation(api.profiles.unlinkRa);
   const syncRaHardcore = useAction(api.raSync.syncHardcoreOnLink);
+  // Explicit seed only (RA link) — listCatalog already unions SYSTEM_MEDALS_SEED.
   const seedCatalog = useMutation(api.medals.seedCatalog);
   const catalogQuery = useQuery(
     api.medals.listCatalog,
@@ -169,7 +170,6 @@ export default function AccountScreen({
     api.medals.listMyTrophies,
     isAuthenticated ? {} : "skip",
   );
-  const seededCatalogRef = useRef(false);
   const [localProfile, setLocalProfile] = useState(profile);
   const [poolId, setPoolId] = useState<string | null>(() =>
     syncLocalPoolFromAvatarUrl(profile?.avatar_url) ?? getSavedAvatarId(),
@@ -265,21 +265,6 @@ export default function AccountScreen({
     return ids;
   });
   const [trophies, setTrophies] = useState<UserTrophy[]>([]);
-
-  // Seed when Convex catalog is empty *or* missing system OS rows (RA upserts
-  // alone make length > 0 and previously skipped seed — UNLOCKED then hid sys_*).
-  useEffect(() => {
-    if (!isAuthenticated || catalogQuery === undefined) return;
-    if (seededCatalogRef.current) return;
-    const rows = catalogQuery as MedalCatalogEntry[];
-    const ids = new Set(rows.map((m) => m.id));
-    const missingSystem = SYSTEM_MEDALS_SEED.some((m) => !ids.has(m.id));
-    if (rows.length > 0 && !missingSystem) return;
-    seededCatalogRef.current = true;
-    void seedCatalog({}).catch(() => {
-      seededCatalogRef.current = false;
-    });
-  }, [isAuthenticated, catalogQuery, seedCatalog]);
 
   // Convex is source of truth for Profile Medals (Appwrite hard-cut).
   useEffect(() => {

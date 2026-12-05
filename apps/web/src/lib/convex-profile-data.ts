@@ -50,12 +50,17 @@ export function mapConvexShelfRow(row: {
   last_played_at: string | null;
   play_count: number;
 }): UserGameShelfItem {
+  const gameId = String(row.game_id || row.id);
+  // Desktop often upserts remote/library ids; when game_id is a raw RA numeric
+  // id, expose it so medal game badges can join trophy.game_id → shelf cover.
+  const raNumeric =
+    /^\d+$/.test(gameId) && Number(gameId) > 0 ? Number(gameId) : null;
   return {
-    id: String(row.game_id || row.id),
+    id: gameId,
     title: row.title || "Untitled",
     console_system: row.console_system || "ARCHIVE",
     cover_art_url: row.cover_art_url,
-    ra_game_id: null,
+    ra_game_id: raNumeric,
     favorite: Boolean(row.is_favorite),
     last_played_at: row.last_played_at,
     // Convex stores play_count (sessions); ProfileView shows hours via play_seconds.

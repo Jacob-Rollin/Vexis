@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import {
   MedalBadge,
   MedalsShowcase,
@@ -242,8 +242,13 @@ export default function FriendProfileScreen({
   const peerId = peerUserId as Id<"users">;
   const viewerId = viewerUserId as Id<"users">;
   const canQuery = Boolean(isAuthenticated && peerUserId && viewerUserId);
-  const seedCatalog = useMutation(api.medals.seedCatalog);
-  const seededCatalogRef = useRef(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  // Sticky: once Compare opens, keep viewer unlock subs for this visit so
+  // alsoOwned / head-to-head don't remount-flash. Skip until then (−2 subs).
+  const [viewerUnlocksArmed, setViewerUnlocksArmed] = useState(false);
+  useEffect(() => {
+    if (compareOpen) setViewerUnlocksArmed(true);
+  }, [compareOpen]);
 
   const peerRaw = useQuery(
     api.profiles.getByUserId,
@@ -267,11 +272,11 @@ export default function FriendProfileScreen({
   );
   const viewerMedalsQuery = useQuery(
     api.medals.listMine,
-    canQuery ? {} : "skip",
+    canQuery && viewerUnlocksArmed ? {} : "skip",
   );
   const viewerTrophiesQuery = useQuery(
     api.medals.listMyTrophies,
-    canQuery ? {} : "skip",
+    canQuery && viewerUnlocksArmed ? {} : "skip",
   );
   const shelfQuery = useQuery(
     api.userGames.listForUser,
@@ -418,7 +423,6 @@ export default function FriendProfileScreen({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [inviteBusy, setInviteBusy] = useState(false);
-  const [compareOpen, setCompareOpen] = useState(false);
 
   const loading =
     canQuery &&
@@ -427,20 +431,6 @@ export default function FriendProfileScreen({
       peerTrophiesQuery === undefined ||
       catalogQuery === undefined ||
       shelfQuery === undefined);
-
-  // Seed system catalog when Convex only has RA rows (same as AccountScreen).
-  useEffect(() => {
-    if (!canQuery || catalogQuery === undefined) return;
-    if (seededCatalogRef.current) return;
-    const rows = catalogQuery as MedalCatalogEntry[];
-    const ids = new Set(rows.map((m) => m.id));
-    const missingSystem = SYSTEM_MEDALS_SEED.some((m) => !ids.has(m.id));
-    if (rows.length > 0 && !missingSystem) return;
-    seededCatalogRef.current = true;
-    void seedCatalog({}).catch(() => {
-      seededCatalogRef.current = false;
-    });
-  }, [canQuery, catalogQuery, seedCatalog]);
 
   useEffect(() => {
     if (!viewerUserId || !peerUserId) {
