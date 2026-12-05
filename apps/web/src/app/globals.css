@@ -4562,13 +4562,21 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   font-size: 0.62rem;
   letter-spacing: 0.04em;
   color: var(--muted);
+  align-self: flex-start;
+}
+.friends-chat-receipt.is-mine,
+.friends-chat-group.is-mine .friends-chat-receipt {
   align-self: flex-end;
 }
 .friends-chat-compose {
   position: sticky;
   bottom: 0;
   display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
   gap: 0.55rem;
+  margin: 0;
   padding: 0.75rem 1rem;
   padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
@@ -4578,8 +4586,9 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   z-index: 2;
 }
 .friends-chat-compose input {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  width: 100%;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: #f8fafc;
@@ -4593,7 +4602,8 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   box-shadow: 0 0 0 3px var(--vx-soft);
 }
 .friends-chat-compose .vx-cta {
-  flex-shrink: 0;
+  flex: 0 0 auto;
+  margin: 0;
   padding: 0.55rem 1.1rem;
 }
 .friends-chat-error {
@@ -4607,10 +4617,14 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   .friends-chat-page.is-thread-open .friends-chat-hero.is-thread-hidden {
     display: none;
   }
+  /* Drop hub-page side/bottom padding so composer is edge-flush. */
   .friends-chat-page.is-thread-open {
     min-height: calc(100dvh - 64px);
     height: calc(100dvh - 64px);
+    max-width: none;
+    margin: 0;
     margin-bottom: 0;
+    padding: 0;
   }
   .friends-chat-layout.is-thread-open .friends-chat-peers {
     display: none;
@@ -4624,6 +4638,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
     border-radius: 0;
     border-left: none;
     border-right: none;
+    border-bottom: none;
     box-shadow: none;
   }
   .friends-chat-layout.is-thread-open .friends-chat-thread {
@@ -4634,5 +4649,11 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   .friends-chat-layout.is-thread-open .friends-chat-bubbles {
     min-height: 0;
     flex: 1;
+  }
+  .friends-chat-layout.is-thread-open .friends-chat-compose {
+    width: 100%;
+    max-width: none;
+    padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
   }
 }
