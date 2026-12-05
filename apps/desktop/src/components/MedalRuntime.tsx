@@ -395,11 +395,28 @@ export default function MedalRuntime({
   const activeRaTargetRef = useRef(activeRaTarget);
   activeRaTargetRef.current = activeRaTarget;
 
-  const raGameKey = libraryGames
-    .map((g) => g.raGameId)
-    .filter((id): id is number => typeof id === "number" && id > 0)
+  // Membership-stable key: unique sorted ids (ignore scrape order churn).
+  const raGameKeyRaw = [
+    ...new Set(
+      libraryGames
+        .map((g) => g.raGameId)
+        .filter(
+          (id): id is number =>
+            typeof id === "number" && Number.isFinite(id) && id > 0,
+        ),
+    ),
+  ]
+    .sort((a, b) => a - b)
     .slice(0, 12)
     .join(",");
+  // Debounce membership changes so scrape assigning raGameIds one-by-one
+  // does not tear down / restart the harvest effect every patch.
+  const [raGameKey, setRaGameKey] = useState(raGameKeyRaw);
+  useEffect(() => {
+    if (raGameKeyRaw === raGameKey) return;
+    const t = window.setTimeout(() => setRaGameKey(raGameKeyRaw), 2_000);
+    return () => window.clearTimeout(t);
+  }, [raGameKeyRaw, raGameKey]);
   const activeRaKey = activeRaTarget?.raGameId
     ? String(activeRaTarget.raGameId)
     : "";
@@ -430,19 +447,37 @@ export default function MedalRuntime({
               title: active.title ?? null,
             },
           ]
-        : libraryGamesRef.current
-            .filter(
-              (g) =>
-                typeof g.raGameId === "number" &&
-                Number.isFinite(g.raGameId) &&
-                (g.raGameId as number) > 0,
-            )
-            .slice(0, 12)
-            .map((g) => ({
-              raGameId: g.raGameId as number,
-              gameId: g.remoteGameId ?? g.id ?? null,
-              title: g.title ?? null,
-            }));
+        : (() => {
+            // Same membership-stable order as raGameKey (unique, sorted).
+            const seen = new Set<number>();
+            const out: Array<{
+              raGameId: number;
+              gameId: string | null;
+              title: string | null;
+            }> = [];
+            const sorted = [...libraryGamesRef.current]
+              .filter(
+                (g) =>
+                  typeof g.raGameId === "number" &&
+                  Number.isFinite(g.raGameId) &&
+                  (g.raGameId as number) > 0,
+              )
+              .sort(
+                (a, b) => (a.raGameId as number) - (b.raGameId as number),
+              );
+            for (const g of sorted) {
+              const id = g.raGameId as number;
+              if (seen.has(id)) continue;
+              seen.add(id);
+              out.push({
+                raGameId: id,
+                gameId: g.remoteGameId ?? g.id ?? null,
+                title: g.title ?? null,
+              });
+              if (out.length >= 12) break;
+            }
+            return out;
+          })();
       if (!targets.length) return;
 
       const known = new Set(getProgressSnapshot()?.unlockedIds ?? []);
@@ -452,6 +487,7 @@ export default function MedalRuntime({
         limit: playing ? 24 : 16,
         knownUnlockedIds: known,
         // Idle catch-up must not bypass Worker/client cache (Free-tier storm).
+        // Also skips targets whose last-good hardcore rows are already in Convex.
         fresh: playing === true,
       }).catch(() => null);
       if (cancelled || !collected?.items.length) return;
