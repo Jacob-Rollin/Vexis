@@ -175,11 +175,11 @@ function promptsForScreen(
         ],
       };
     case "settings":
-      // Left nav previews on focus; A / X / Right enter the right pane.
+      // Left nav previews on focus; A (Select) / X / Right enter the right pane.
       return {
         left: [menu],
         right: [
-          { glyph: keys.confirm, label: "Enter" },
+          { glyph: keys.confirm, label: "Select" },
           { glyph: keys.faceWest, label: "Enter" },
           { glyph: "D-pad →", label: "Enter" },
           { glyph: keys.back, label: "Close" },

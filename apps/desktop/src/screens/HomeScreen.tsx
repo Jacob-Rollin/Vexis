@@ -86,6 +86,19 @@ export default function HomeScreen({
   const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
   const paintedBanner = usePaintedLocalBanner(localBanner);
 
+  // Re-link disk / remote→local banner when hover has no paintable URL yet.
+  useEffect(() => {
+    if (!highlighted?.id || localBanner) return;
+    void window.retroConsole?.library
+      ?.ensureLocalBanner?.(highlighted.id)
+      .catch(() => null);
+  }, [
+    highlighted?.id,
+    localBanner,
+    highlighted?.bannerArtUrl,
+    highlighted?.bannerRemoteUrl,
+  ]);
+
   // Durable static snapshot for reopen/scroll — covers + local banner, not RA unlocks.
   useEffect(() => {
     if (!highlighted) return;

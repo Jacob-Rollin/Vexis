@@ -486,7 +486,7 @@ export default function MedalRuntime({
         ? [
             {
               raGameId: active.raGameId,
-              gameId: active.gameId ?? null,
+              gameId: String(active.raGameId),
               title: active.title ?? null,
             },
           ]
@@ -514,7 +514,9 @@ export default function MedalRuntime({
               seen.add(id);
               out.push({
                 raGameId: id,
-                gameId: g.remoteGameId ?? g.id ?? null,
+                // Prefer RA game id so friend/own profiles can join titles
+                // via local raGameId even when library ids differ.
+                gameId: String(id),
                 title: g.title ?? null,
               });
               if (out.length >= 12) break;

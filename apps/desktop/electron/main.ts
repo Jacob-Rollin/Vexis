@@ -28,6 +28,7 @@ import {
   enrichCoverArt,
   enrichGameMedia,
   enrichMetadata,
+  ensureLocalBannerForGame,
   loadLibrary,
   patchGameMeta,
   removeGame,
@@ -1273,6 +1274,18 @@ function registerIpc() {
   ipcMain.handle(
     "library:enrich-media",
     (_e, gameRef: string | LibraryGameRef) => enrichGameMedia(gameRef),
+  );
+
+  /** Home/Library hover — re-attach local `*-art://banner` without full scrape. */
+  ipcMain.handle(
+    "library:ensure-local-banner",
+    async (_e, gameId: string) => {
+      const game = await ensureLocalBannerForGame(gameId);
+      if (game && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("library:game-updated", game);
+      }
+      return game;
+    },
   );
 
   ipcMain.handle(

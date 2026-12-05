@@ -113,12 +113,25 @@ export function scrollFocusIntoNearestPort(
   // Content-space top of the focused control — used to snap menus/popups home
   // when pad-navigating back to the first fields (Edit Profile Display name).
   const elTopInContent = elRect.top - portRect.top + port.scrollTop;
+  // Friend/own Profile hub CTAs live in the first screen; after deep medal
+  // scroll, pad-Up onto those controls must reveal the page top again.
+  const profileTopSnap = Boolean(
+    el.closest("[data-friend-profile], .account-profile-screen") &&
+      (el.closest(".account-profile-hub") ||
+        /^friend-profile-|^account-profile-|^account-edit|^account-avatar|^account-status|^medals-filter-/.test(
+          el.getAttribute("data-console-focus") || "",
+        )),
+  );
+  const topBand = Math.max(
+    padTop + 140,
+    profileTopSnap ? port.clientHeight * 0.9 : 0,
+  );
   if (dy !== 0) {
     const maxTop = Math.max(0, port.scrollHeight - port.clientHeight);
     const next = Math.max(0, Math.min(maxTop, port.scrollTop + dy));
     // Navigating up into the top band — snap to 0 so modal headers / first
     // fields aren't left clipped by smooth residual scroll.
-    if (dy < 0 && elTopInContent <= padTop + 140) {
+    if (dy < 0 && elTopInContent <= topBand) {
       port.scrollTo({ top: 0, behavior: "auto" });
       return;
     }
@@ -133,7 +146,7 @@ export function scrollFocusIntoNearestPort(
   } else if (
     dy === 0 &&
     port.scrollTop > 0 &&
-    elTopInContent <= padTop + 140 &&
+    elTopInContent <= topBand &&
     elRect.top >= portRect.top - 2
   ) {
     // Already "nearest"-visible but still scrolled — pad-up to a top-band

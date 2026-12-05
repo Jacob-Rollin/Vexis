@@ -23,6 +23,7 @@ import {
   cacheRemoteBanner,
   cacheRemoteCover,
   hashRomFile,
+  localBannerArtUrlIfCached,
   storeCoverImage,
   storeScreenshotImages,
   tryLibretroArtUrl,
@@ -90,6 +91,9 @@ async function ensureLocalBannerArtUrl(
   remote: string | null | undefined,
 ): Promise<string | null> {
   if (isLocalDiskArtUrl(current)) return current!.trim();
+  // Prior scrape may have left https-null in bannerArtUrl while the PNG remains.
+  const disk = localBannerArtUrlIfCached(gameId);
+  if (disk) return disk;
   const source = httpsArtUrl(remote) || httpsArtUrl(current);
   if (!source) return null;
   return cacheRemoteBanner(gameId, source);
@@ -1094,6 +1098,27 @@ export function patchGameMeta(
   games[idx] = updated;
   saveLibrary(games);
   return updated;
+}
+
+/**
+ * Home/Library hover: ensure bannerArtUrl is local `*-art://` when disk or
+ * remote banner exists. Returns the updated game when the row changed.
+ */
+export async function ensureLocalBannerForGame(
+  gameId: string,
+): Promise<LocalGame | null> {
+  const id = String(gameId || "").trim();
+  if (!id) return null;
+  const game = loadLibrary().find((g) => g.id === id);
+  if (!game) return null;
+  const local = await ensureLocalBannerArtUrl(
+    game.id,
+    game.bannerArtUrl,
+    game.bannerRemoteUrl,
+  );
+  if (!local) return game;
+  if (local === game.bannerArtUrl) return game;
+  return patchGameMeta(game.id, { bannerArtUrl: local });
 }
 
 /** Persist a user-browsed cover image for this library entry. */

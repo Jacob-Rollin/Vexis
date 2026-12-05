@@ -468,6 +468,8 @@ type LibraryApi = {
   joinNetplay?: (input: JoinNetplaySessionInput) => Promise<LaunchResult>;
   enrichCover: (gameRef: string | LibraryGameRef) => Promise<LocalGame | null>;
   enrichMedia: (gameRef: string | LibraryGameRef) => Promise<LocalGame | null>;
+  /** Home/Library ambient — re-link local `*-art://banner` without scrape. */
+  ensureLocalBanner?: (gameId: string) => Promise<LocalGame | null>;
   enrichMetadata: (
     gameRef: string | LibraryGameRef,
   ) => Promise<LocalGame | null>;
