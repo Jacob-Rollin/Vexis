@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
+import { isLocalCachedArtUrl } from "./localArtUrl";
 
 /**
- * Single-layer local banner paint: decode off-DOM, then swap one CSS url().
- * Avoids dual-layer A/B crossfade freezes; keeps prior paint until next loads.
+ * Single-layer local banner paint: swap one CSS url() (no A/B dual-decode).
+ * Local `*-art://` / `file:` commits immediately — Image() pre-decode can fail
+ * on custom protocols and left Home wash-only after freeze harden.
+ * Keeps prior paint until the next local URL is ready.
  */
 export function usePaintedLocalBanner(url: string | null): string | null {
   const [painted, setPainted] = useState<string | null>(null);
@@ -12,26 +15,13 @@ export function usePaintedLocalBanner(url: string | null): string | null {
       setPainted(null);
       return;
     }
-    let cancelled = false;
-    const img = new Image();
-    img.decoding = "async";
-    const commit = () => {
-      if (!cancelled) setPainted(url);
-    };
-    const fail = () => {
-      if (!cancelled) setPainted((prev) => (prev === url ? null : prev));
-    };
-    img.onload = commit;
-    img.onerror = fail;
-    img.src = url;
-    if (typeof img.decode === "function") {
-      void img.decode().then(commit).catch(() => {
-        /* onload / onerror still fire */
-      });
+    // Trusted local disk protocols — paint without off-DOM Image decode.
+    if (isLocalCachedArtUrl(url)) {
+      setPainted(url);
+      return;
     }
-    return () => {
-      cancelled = true;
-    };
+    // Non-local should not reach here (displayLocalBannerUrl gates https).
+    setPainted((prev) => (prev === url ? null : prev));
   }, [url]);
 
   return painted;

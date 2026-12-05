@@ -2503,45 +2503,21 @@ export default function ConsoleShell({
             )
             ?.getAttribute("data-console-focus") || null;
 
-        // Same path as A / X — bump pane focus nonce so D-pad lands in content.
+        // Same path as A / X / Select — bump pane focus nonce so D-pad lands in content.
         if (direction === "right" && from.id.startsWith("settings-cat-")) {
           enterSettingsContentPane();
           return false;
         }
 
+        // Controllers uses cmap-* ids; treat any `.settings-content` focus as pane.
         const inContentPane =
-          from.id.startsWith("settings-") &&
-          !from.id.startsWith("settings-cat-") &&
-          from.id !== "settings-close";
+          Boolean(from.element?.closest(".settings-content")) ||
+          (from.id.startsWith("settings-") &&
+            !from.id.startsWith("settings-cat-") &&
+            from.id !== "settings-close");
 
-        // Range sliders: Left/Right nudge value; Up/Down stay in pane order.
-        // Prototype setter so React controlled volume/zoom actually update.
-        if (
-          inContentPane &&
-          (direction === "left" || direction === "right") &&
-          (from.id === "settings-ui-volume" || from.id === "settings-zoom")
-        ) {
-          const result = nudgeRangeInput(from.element, direction);
-          if (result.ok) return false;
-          // At floor, Left leaves to the sidebar (same as other pane rows).
-          if (result.reason === "at-min" && direction === "left") {
-            return activeCatId() || false;
-          }
-          // at-max / at-min(Right) / disabled / missing — stay put.
-          return false;
-        }
-
-        // Left from open pane → sidebar only (never spatial into Emulator/etc.).
-        if (direction === "left" && inContentPane) {
-          return activeCatId() || false;
-        }
-
-        // Up/Down trapped in the open pane (General zoom, Audio ambient, …).
-        if (
-          inContentPane &&
-          (direction === "up" || direction === "down")
-        ) {
-          const contentIds = Array.from(
+        const settingsContentIds = () =>
+          Array.from(
             document.querySelectorAll<HTMLElement>(
               ".settings-content [data-console-focus]",
             ),
@@ -2560,16 +2536,52 @@ export default function ConsoleShell({
             })
             .map((el) => el.getAttribute("data-console-focus") || "")
             .filter(Boolean);
+
+        // Range sliders: Left/Right nudge value; Up/Down stay in pane order.
+        // Prototype setter so React controlled volume/zoom actually update.
+        if (
+          inContentPane &&
+          (direction === "left" || direction === "right") &&
+          (from.id === "settings-ui-volume" || from.id === "settings-zoom")
+        ) {
+          const result = nudgeRangeInput(from.element, direction);
+          if (result.ok) return false;
+          // At floor, Left leaves to the sidebar (same as other pane rows).
+          if (result.reason === "at-min" && direction === "left") {
+            return activeCatId() || false;
+          }
+          // at-max / at-min(Right) / disabled / missing — stay put.
+          return false;
+        }
+
+        // Left/Right step through pane controls (Account Manage → Switch…).
+        // Left from the first control returns to the active category.
+        if (
+          inContentPane &&
+          (direction === "left" || direction === "right")
+        ) {
+          const contentIds = settingsContentIds();
+          const idx = contentIds.indexOf(from.id);
+          if (idx < 0) {
+            return direction === "left" ? activeCatId() || false : false;
+          }
+          const next = direction === "right" ? idx + 1 : idx - 1;
+          if (next < 0) return activeCatId() || false;
+          if (next >= contentIds.length) return false;
+          return contentIds[next];
+        }
+
+        // Up/Down trapped in the open pane (General zoom, Audio ambient, …).
+        if (
+          inContentPane &&
+          (direction === "up" || direction === "down")
+        ) {
+          const contentIds = settingsContentIds();
           const idx = contentIds.indexOf(from.id);
           if (idx < 0) return false;
           const next = direction === "down" ? idx + 1 : idx - 1;
           if (next < 0 || next >= contentIds.length) return false;
           return contentIds[next];
-        }
-
-        // Right while already in content — stay put (no jump to left nav).
-        if (direction === "right" && inContentPane) {
-          return false;
         }
       }
       // Account menu: two columns — menu left, Weekly Bounties right.
@@ -2709,15 +2721,18 @@ export default function ConsoleShell({
       }
       if (settingsOpen) {
         // B from right pane → sidebar category first; second B closes Settings.
+        // Controllers cmap-* ids live in `.settings-content` without settings- prefix.
         const focused = focusTargets.find((x) =>
           Boolean(x.element?.classList.contains("is-focused")),
         );
-        if (
+        const inSettingsPane =
           focused &&
-          focused.id.startsWith("settings-") &&
+          focused.id !== "settings-close" &&
           !focused.id.startsWith("settings-cat-") &&
-          focused.id !== "settings-close"
-        ) {
+          (Boolean(focused.element?.closest(".settings-content")) ||
+            (focused.id.startsWith("settings-") &&
+              !focused.id.startsWith("settings-cat-")));
+        if (inSettingsPane) {
           const active = document.querySelector<HTMLElement>(
             ".settings-cat.is-active[data-console-focus]",
           );
@@ -3608,10 +3623,8 @@ export default function ConsoleShell({
           </span>
           <div className="console-primary-tabs" data-console-scroll-row>
             {PRIMARY_TABS.map((tab) => {
-              const active =
-                tab.id === activePrimaryTab &&
-                !selected &&
-                !selectedStoreEntry;
+              // Keep Home/Library (and Store) pill lit while Game Details is open.
+              const active = tab.id === activePrimaryTab;
               return (
                 <button
                   key={tab.id}

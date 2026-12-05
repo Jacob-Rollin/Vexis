@@ -14,6 +14,7 @@ import {
   getProgressSnapshot,
   httpsArtUrl,
   isBountyCatalogMedal,
+  readRaProgressLastGood,
   SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
@@ -86,11 +87,34 @@ function resolveCoverGameForTrophy(
       g.remoteGameId === id ||
       (g.raGameId != null && String(g.raGameId) === id),
   );
-  if (!local) return null;
-  return {
-    title: local.title,
-    cover: local.coverRemoteUrl || local.coverArtUrl,
-  };
+  if (local) {
+    return {
+      title: local.title,
+      cover: local.coverRemoteUrl || local.coverArtUrl,
+    };
+  }
+  // RA numeric game_id (web raSync / import) — match shelf via local title.
+  if (/^\d+$/.test(id)) {
+    const byRa = localGames.find(
+      (g) => g.raGameId != null && String(g.raGameId) === id,
+    );
+    if (byRa) {
+      const shelfByTitle = shelf.find(
+        (g) =>
+          g.title.trim().toLowerCase() === byRa.title.trim().toLowerCase(),
+      );
+      return {
+        title: byRa.title,
+        cover:
+          (shelfByTitle
+            ? resolveShelfCover(shelfByTitle, localGames)
+            : null) ||
+          byRa.coverRemoteUrl ||
+          byRa.coverArtUrl,
+      };
+    }
+  }
+  return null;
 }
 
 type Props = {
@@ -532,20 +556,49 @@ export default function FriendProfileScreen({
 
   const medalGameTitleById = useMemo(() => {
     const map: Record<string, string> = {};
+    const raUser =
+      profile?.ra_username?.trim() ||
+      viewerProfile?.ra_username?.trim() ||
+      "";
+    const peekRaTitle = (gameId: string | null | undefined) => {
+      const raw = (gameId || "").trim();
+      if (!raUser || !/^\d+$/.test(raw)) return null;
+      const raGameId = Number(raw);
+      if (!Number.isFinite(raGameId) || raGameId <= 0) return null;
+      const last = readRaProgressLastGood({ username: raUser, raGameId });
+      const title = last?.title?.trim();
+      return title ? gameDisplayTitle(title) : null;
+    };
     for (const t of trophies) {
       if (t.ra_achievement_id == null) continue;
+      const medalId = `ra-${t.ra_achievement_id}`;
       const hit = resolveCoverGameForTrophy(shelfGames, localGames, t.game_id);
       if (hit?.title?.trim()) {
-        map[`ra-${t.ra_achievement_id}`] = gameDisplayTitle(hit.title);
+        map[medalId] = gameDisplayTitle(hit.title);
+        continue;
       }
+      const peeked = peekRaTitle(t.game_id);
+      if (peeked) map[medalId] = peeked;
     }
     for (const m of catalog) {
       if (map[m.id] || m.unlock_type !== "game" || !m.game_id) continue;
       const hit = resolveCoverGameForTrophy(shelfGames, localGames, m.game_id);
-      if (hit?.title?.trim()) map[m.id] = gameDisplayTitle(hit.title);
+      if (hit?.title?.trim()) {
+        map[m.id] = gameDisplayTitle(hit.title);
+        continue;
+      }
+      const peeked = peekRaTitle(m.game_id);
+      if (peeked) map[m.id] = peeked;
     }
     return map;
-  }, [trophies, shelfGames, localGames, catalog]);
+  }, [
+    trophies,
+    shelfGames,
+    localGames,
+    catalog,
+    profile?.ra_username,
+    viewerProfile?.ra_username,
+  ]);
 
   const vxScore = profile?.vx_score ?? 0;
   const syncLevel = profile?.sync_level ?? 1;
@@ -603,6 +656,7 @@ export default function FriendProfileScreen({
     <div
       className="screen-pad animate-fade-up account-profile-screen friend-profile-screen"
       data-friend-profile="true"
+      data-console-scroll-y
       style={{ "--medal-indigo": MEDAL_INDIGO } as CSSProperties}
     >
       <div className="account-profile-hub friend-profile-hub">
@@ -766,7 +820,7 @@ export default function FriendProfileScreen({
         <div className="account-profile-hub-right">
           <section className="account-pinned-block">
             <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-              Pinned Medals
+              Showcase
             </h2>
             <ul className="friend-profile-pinned-slots">
               {pinnedSlots.map((medal, i) =>

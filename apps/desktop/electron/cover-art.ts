@@ -73,8 +73,15 @@ function snapsRoot(): string {
 }
 
 /** Custom protocol URL for cached local art (cover / banner / snap). */
-function artUrl(host: "local" | "banner" | "snap", id: string): string {
+export function artUrl(host: "local" | "banner" | "snap", id: string): string {
   return `vexis-art://${host}/${id}`; // pragma: allowlist secret
+}
+
+/** Return local banner protocol URL when a disk file already exists. */
+export function localBannerArtUrlIfCached(gameId: string): string | null {
+  const id = String(gameId || "").trim();
+  if (!id) return null;
+  return bannerFileForGame(id) ? artUrl("banner", id) : null;
 }
 
 function findCachedArt(root: string, gameId: string): string | null {

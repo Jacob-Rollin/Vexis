@@ -23,6 +23,7 @@ import {
   medalById,
   mapConvexProfile,
   readLocalUnlockedMedals,
+  readRaProgressLastGood,
   subscribeProgress,
   unlockIdsFromMedalsAndTrophies,
   withSystemMedalSeed,
@@ -436,21 +437,41 @@ export default function AccountScreen({
 
   const medalGameTitleById = useMemo(() => {
     const map: Record<string, string> = {};
+    const raUser = (localProfile?.ra_username || "").trim();
+    const peekRaTitle = (gameId: string | null | undefined) => {
+      const raw = (gameId || "").trim();
+      if (!raUser || !/^\d+$/.test(raw)) return null;
+      const raGameId = Number(raw);
+      if (!Number.isFinite(raGameId) || raGameId <= 0) return null;
+      const last = readRaProgressLastGood({ username: raUser, raGameId });
+      const title = last?.title?.trim();
+      return title ? gameDisplayTitle(title) : null;
+    };
     for (const t of trophies) {
       if (t.ra_achievement_id == null) continue;
       const medalId = `ra-${t.ra_achievement_id}`;
       const g = resolveLocalGameForTrophy(games, t.game_id);
       const title = g?.title?.trim();
-      if (title) map[medalId] = gameDisplayTitle(title);
+      if (title) {
+        map[medalId] = gameDisplayTitle(title);
+        continue;
+      }
+      const peeked = peekRaTitle(t.game_id);
+      if (peeked) map[medalId] = peeked;
     }
     for (const m of medalCatalog) {
       if (map[m.id] || m.unlock_type !== "game" || !m.game_id) continue;
       const g = resolveLocalGameForTrophy(games, m.game_id);
       const title = g?.title?.trim();
-      if (title) map[m.id] = gameDisplayTitle(title);
+      if (title) {
+        map[m.id] = gameDisplayTitle(title);
+        continue;
+      }
+      const peeked = peekRaTitle(m.game_id);
+      if (peeked) map[m.id] = peeked;
     }
     return map;
-  }, [trophies, games, medalCatalog]);
+  }, [trophies, games, medalCatalog, localProfile?.ra_username]);
 
   const pinnedMedals = (localProfile?.pinned_medals ?? [])
     .map((id) => medalById(id))
@@ -737,7 +758,10 @@ export default function AccountScreen({
   }, [localProfile?.favorite_system, games, favIdSet, shelfGames]);
 
   return (
-    <div className="screen-pad animate-fade-up account-profile-screen">
+    <div
+      className="screen-pad animate-fade-up account-profile-screen"
+      data-console-scroll-y
+    >
       <div className="account-profile-hub account-profile-hub--wide">
         <div className="account-profile-hub-left">
           <header
@@ -1038,6 +1062,8 @@ export default function AccountScreen({
         games={games}
         medalCatalog={medalCatalog}
         unlockedIds={unlockedIds}
+        medalImageById={medalImageById}
+        medalCoverById={medalCoverById}
       />
 
       <LinkRaModal

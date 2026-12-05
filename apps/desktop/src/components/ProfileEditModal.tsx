@@ -59,7 +59,25 @@ type Props = {
    * game buckets include RA unlocks that may not be in localStorage yet.
    */
   unlockedIds?: ReadonlySet<string>;
+  /** RA achievement badge art by medal id (pin list). */
+  medalImageById?: ReadonlyMap<string, string> | Record<string, string>;
+  /** Game cover fallback by medal id when badge art is missing. */
+  medalCoverById?: ReadonlyMap<string, string> | Record<string, string>;
 };
+
+function lookupMedalArt(
+  map: ReadonlyMap<string, string> | Record<string, string> | undefined,
+  id: string,
+): string | undefined {
+  if (!map) return undefined;
+  let v: string | undefined;
+  if ("get" in map && typeof map.get === "function") {
+    v = map.get(id);
+  } else {
+    v = (map as Record<string, string>)[id];
+  }
+  return typeof v === "string" && v.trim() ? v.trim() : undefined;
+}
 
 const MAX_PINNED = 3;
 const SYSTEM_BUCKET_KEY = "system";
@@ -164,6 +182,8 @@ export default function ProfileEditModal({
   games = [],
   medalCatalog = [],
   unlockedIds: unlockedIdsProp,
+  medalImageById,
+  medalCoverById,
 }: Props) {
   const profile = session.profile;
   const updateMine = useMutation(api.profiles.updateMine);
@@ -451,6 +471,15 @@ export default function ProfileEditModal({
       cyclePinGame(-1);
     },
     onShoulderRight: () => {
+      if (!canCyclePinGames) return;
+      cyclePinGame(1);
+    },
+    // LT/RT also cycle game buckets when many pin sources (same as LB/RB).
+    onTriggerLeft: () => {
+      if (!canCyclePinGames) return;
+      cyclePinGame(-1);
+    },
+    onTriggerRight: () => {
       if (!canCyclePinGames) return;
       cyclePinGame(1);
     },
@@ -892,7 +921,7 @@ export default function ProfileEditModal({
 
           <div className="mt-4">
             <p className="mb-2 font-mono text-xs uppercase tracking-[0.18em] text-console-muted">
-              Pinned Medals ({pinned.length}/{MAX_PINNED})
+              Showcase ({pinned.length}/{MAX_PINNED})
             </p>
             {pinHint ? (
               <p className="profile-edit-pins-hint">{pinHint}</p>
@@ -942,8 +971,8 @@ export default function ProfileEditModal({
                     </button>
                     {canCyclePinGames ? (
                       <p className="profile-edit-pin-game-meta">
-                        {pinGameIndex + 1}/{pinBuckets.length} · ←/→ or{" "}
-                        {padHints.shoulders}
+                        {pinGameIndex + 1}/{pinBuckets.length} · ←/→ ·{" "}
+                        {padHints.shoulders} · {padHints.triggers}
                       </p>
                     ) : null}
                   </div>
@@ -972,6 +1001,11 @@ export default function ProfileEditModal({
                             iconName={medal.icon_name}
                             tier={medal.tier}
                             size={18}
+                            imageSrc={lookupMedalArt(medalImageById, medal.id)}
+                            fallbackImageSrc={lookupMedalArt(
+                              medalCoverById,
+                              medal.id,
+                            )}
                           />
                           <span>{medal.title}</span>
                           {replacing ? (
