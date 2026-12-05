@@ -575,10 +575,14 @@ export default function MedalRuntime({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- key captures library
   }, [ready, libraryKey, unlock]);
 
-  // Friends depth
+  // Friends depth — Linked Up backfill when an accepted friend already exists
+  // (award may have been missed on an older accept/send path).
   useEffect(() => {
-    if (!ready || friendsFired.current) return;
-    if (friendsCount >= 5) {
+    if (!ready) return;
+    if (friendsCount >= 1) {
+      unlock("sys_first_friend");
+    }
+    if (!friendsFired.current && friendsCount >= 5) {
       friendsFired.current = true;
       unlock("sys_friends_5");
     }

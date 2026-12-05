@@ -43,9 +43,11 @@ import {
   padHintLabels,
   dedupeBinWhenCueExists,
   getProgressSnapshot,
+  mapConvexProfile,
   MEDALS_FILTER_CHANGED_EVENT,
   GAME_DETAIL_RA_MEDALS_EVENT,
   type AuthSession,
+  type ConvexPublicProfile,
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import { api } from "../../../convex/_generated/api";
@@ -76,7 +78,7 @@ import {
 } from "./lib/medalProgressLocal";
 import {
   bumpLocalPlayStreak,
-  syncPlayStreakIfNeeded,
+  playStreakCloudPatchIfNeeded,
 } from "./lib/playStreakSync";
 import { joinGameSession } from "./lib/netplayJoin";
 import { notifyFriendshipAccepted } from "./lib/notifications";
@@ -230,6 +232,7 @@ export default function ConsoleShell({
 }: Props) {
   const convex = useConvex();
   const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
+  const updateMineProfile = useMutation(api.profiles.updateMine);
   const importRaBatchRef = useRef(importRaBatch);
   importRaBatchRef.current = importRaBatch;
   const respondFriendship = useMutation(api.friendships.respond);
@@ -503,16 +506,40 @@ export default function ConsoleShell({
     };
   }, [session.user.$id]);
 
-  // Play streak: bump local on boot; ≤1 Appwrite write/day when cloud is stale.
+  // Play streak: bump local on boot; ≤1 Convex write/day (user-local calendar).
   useEffect(() => {
     let cancelled = false;
     const local = bumpLocalPlayStreak(session.user.$id);
-    const clients = getAppwrite();
-    if (!clients || !session.profile) return;
-    void syncPlayStreakIfNeeded(clients, session, local).then((next) => {
-      if (cancelled || !next) return;
-      onSessionChange({ user: session.user, profile: next });
-    });
+    const patch = playStreakCloudPatchIfNeeded(session.profile, local);
+    if (!patch) {
+      // Still reflect local days in chrome when Convex is behind today's bump.
+      if (
+        session.profile &&
+        local.play_streak_days !== session.profile.play_streak_days
+      ) {
+        onSessionChange({
+          user: session.user,
+          profile: {
+            ...session.profile,
+            play_streak_days: local.play_streak_days,
+            last_active_date: local.last_active_date,
+          },
+        });
+      }
+      return;
+    }
+    void updateMineProfile({
+      playStreakDays: patch.playStreakDays,
+      lastActiveDate: patch.lastActiveDate,
+    })
+      .then((raw) => {
+        if (cancelled || !raw) return;
+        const next = mapConvexProfile(raw as ConvexPublicProfile);
+        onSessionChange({ user: session.user, profile: next });
+      })
+      .catch(() => {
+        /* keep local only */
+      });
     return () => {
       cancelled = true;
     };
@@ -2463,8 +2490,10 @@ export default function ConsoleShell({
             )
             ?.getAttribute("data-console-focus") || null;
 
+        // Same path as A / X — bump pane focus nonce so D-pad lands in content.
         if (direction === "right" && from.id.startsWith("settings-cat-")) {
-          return firstSettingsContentFocusId() || false;
+          enterSettingsContentPane();
+          return false;
         }
 
         const inContentPane =
@@ -3101,7 +3130,21 @@ export default function ConsoleShell({
         priorPlaySeconds: game.lastPlayedAt ? 1 : 0,
         favorited: isFavorite(session.user.$id, game.id),
       });
-      bumpLocalPlayStreak(session.user.$id);
+      {
+        const streak = bumpLocalPlayStreak(session.user.$id);
+        const streakPatch = playStreakCloudPatchIfNeeded(
+          session.profile,
+          streak,
+        );
+        if (streakPatch) {
+          void updateMineProfile({
+            playStreakDays: streakPatch.playStreakDays,
+            lastActiveDate: streakPatch.lastActiveDate,
+          }).catch(() => {
+            /* local streak still valid */
+          });
+        }
+      }
       if (wantHost) {
         trackBountySquadPlay(session.user.$id);
       }

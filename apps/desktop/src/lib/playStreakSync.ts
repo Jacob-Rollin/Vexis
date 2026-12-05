@@ -1,15 +1,12 @@
 /**
- * Bump local play streak and optionally sync to Appwrite (≤1 write/day).
+ * Bump local play streak and sync to Convex ≤1 write/day (user-local calendar).
  */
 import {
   bumpPlayStreak,
   localDateKey,
   readLocalPlayStreak,
   shouldSyncPlayStreak,
-  updateProfile,
   writeLocalPlayStreak,
-  type AppwriteClients,
-  type AuthSession,
   type PlayStreakState,
   type Profile,
 } from "@retro-gaming/shared";
@@ -22,32 +19,25 @@ export function bumpLocalPlayStreak(userId: string): PlayStreakState {
   return next;
 }
 
+export type PlayStreakCloudPatch = {
+  playStreakDays: number;
+  lastActiveDate: string;
+};
+
 /**
- * After local bump: if cloud last_active_date is older than today, one updateProfile.
- * Returns updated profile when a write happened; otherwise null.
+ * After local bump: if cloud last_active_date is older than today (local),
+ * return the patch for Convex `profiles.updateMine`. Caller applies mutation.
  */
-export async function syncPlayStreakIfNeeded(
-  clients: AppwriteClients,
-  session: AuthSession,
+export function playStreakCloudPatchIfNeeded(
+  profile: Profile | null | undefined,
   local: PlayStreakState,
-): Promise<Profile | null> {
-  const profile = session.profile;
+): PlayStreakCloudPatch | null {
   if (!profile) return null;
   if (!shouldSyncPlayStreak(profile.last_active_date, local.last_active_date)) {
     return null;
   }
-  try {
-    return await updateProfile(
-      clients,
-      profile.id,
-      {
-        play_streak_days: local.play_streak_days,
-        last_active_date: local.last_active_date,
-      },
-      { current: profile },
-    );
-  } catch {
-    // Attr may be missing until migrate — keep local only.
-    return null;
-  }
+  return {
+    playStreakDays: local.play_streak_days,
+    lastActiveDate: local.last_active_date,
+  };
 }

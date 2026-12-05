@@ -20,7 +20,6 @@ type Props = {
   onClose: () => void;
   /** Persist the chosen pool avatar (Convex). */
   onSelect: (avatar: AvatarOption) => void;
-  onUploadCustom: (file: File | undefined) => void;
 };
 
 /**
@@ -37,7 +36,6 @@ export default function AvatarPickerModal({
   disabled,
   onClose,
   onSelect,
-  onUploadCustom,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [targets, setTargets] = useState<GamepadFocusTarget[]>([]);
@@ -151,7 +149,7 @@ export default function AvatarPickerModal({
         applyDraft();
         return false;
       }
-      // Cancel / Close / Upload: allow default .click().
+      // Cancel / Close: allow default .click().
     },
     onBack: () => {
       if (!backArmedRef.current) return false;
@@ -230,25 +228,6 @@ export default function AvatarPickerModal({
         </header>
 
         <div className="avatar-picker-body" data-console-scroll-y>
-          <div className="avatar-picker-toolbar">
-            <label
-              className="console-ghost-btn cursor-pointer"
-              data-console-focus="avatar-picker-upload"
-            >
-              Upload custom
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                className="hidden"
-                disabled={disabled}
-                onChange={(e) => {
-                  onUploadCustom(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          </div>
-
           <AvatarPicker
             selectedId={draftId}
             disabled={disabled}

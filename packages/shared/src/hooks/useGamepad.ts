@@ -64,13 +64,22 @@ export function scrollFocusIntoNearestPort(
   const behavior = opts?.behavior ?? "smooth";
   const padding = opts?.padding ?? 28;
   const port = resolveVerticalScrollPort(el);
-  // Fixed overlays (Compare / System / Update / Edit) are viewport-centered —
-  // never scroll console-main toward their Close/action nodes.
+  // Fixed overlays (Compare / System / Update / …) are viewport-centered —
+  // never scroll console-main toward their Close/action nodes. Edit Profile /
+  // Change Avatar still need their own `[data-console-scroll-y]` port scrolled
+  // so pad focus below the avatar frame stays visible.
+  const inProfileEditOrAvatar = Boolean(
+    el.closest("[data-profile-edit], [data-avatar-picker]"),
+  );
   if (
     el.closest(
       "[data-friend-profile-compare], [data-system-power], [data-update-prompt], [data-profile-edit], [data-avatar-picker], [data-link-ra], [data-friend-options], [data-quick-chat]",
-    )
+    ) &&
+    !inProfileEditOrAvatar
   ) {
+    return;
+  }
+  if (inProfileEditOrAvatar && !port) {
     return;
   }
   if (!port) {
