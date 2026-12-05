@@ -4,6 +4,8 @@ import {
   AWAY_AFTER_MS,
   OFFLINE_AFTER_MS,
   resolvePresence,
+  displayPresenceStatus,
+  isPresenceActive,
   presenceStatusLabel,
 } from "./presence.ts";
 
@@ -98,5 +100,19 @@ describe("resolvePresence", () => {
       Date.now(),
     );
     assert.equal(r.status, "online");
+  });
+
+  it("displayPresenceStatus never trusts raw online after long-dead heartbeat", () => {
+    const now = Date.now();
+    const peer = {
+      ...base,
+      status: "online" as const,
+      updated_at: new Date(now - OFFLINE_AFTER_MS - 1_000).toISOString(),
+    };
+    // Squad / rail bugs: green dot from peer.status while profile used resolvePresence.
+    assert.equal(peer.status, "online");
+    assert.equal(displayPresenceStatus(peer, now), "offline");
+    assert.equal(isPresenceActive(peer, now), false);
+    assert.equal(displayPresenceStatus(null, now), "offline");
   });
 });

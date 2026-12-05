@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   AVATAR_SILHOUETTE_SRC,
   formatSocialError,
+  presenceStatusLabel,
   resolvePresence,
   trackBountyFriendInvite,
   type AuthSession,
@@ -308,11 +309,9 @@ function FriendCard({
       };
   const status = presence.status;
   const statusLabel =
-    status === "in_game"
-      ? "In Game"
-      : status === "online"
-        ? "Online"
-        : status.replace("_", " ");
+    status === "in_game" && presence.current_game_title
+      ? `In Game · ${presence.current_game_title}`
+      : presenceStatusLabel(status);
   const src = friendAvatarSrc(row.peer?.avatar_url);
   return (
     <div className="friend-row">

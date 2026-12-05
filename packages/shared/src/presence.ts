@@ -33,6 +33,33 @@ export function presenceStatusLabel(status: DisplayPresenceStatus): string {
   return "Offline";
 }
 
+/** Fields every surface must feed into resolvePresence (never raw `status` alone). */
+export type PresenceProfileFields = Pick<
+  Profile,
+  "status" | "current_game_title" | "current_console" | "updated_at"
+>;
+
+/**
+ * Display-only status for dots / pills / list grouping.
+ * Always prefer this over `profile.status` — schema `online` can linger after
+ * heartbeats die; resolvePresence ages it to Away then Offline via updated_at.
+ */
+export function displayPresenceStatus(
+  profile: PresenceProfileFields | null | undefined,
+  nowMs: number = Date.now(),
+): DisplayPresenceStatus {
+  if (!profile) return "offline";
+  return resolvePresence(profile, nowMs).status;
+}
+
+/** True when the friend should appear in an Online / active group (not Offline). */
+export function isPresenceActive(
+  profile: PresenceProfileFields | null | undefined,
+  nowMs: number = Date.now(),
+): boolean {
+  return displayPresenceStatus(profile, nowMs) !== "offline";
+}
+
 /**
  * Resolve presence for display across companion + desktop.
  *
@@ -43,12 +70,12 @@ export function presenceStatusLabel(status: DisplayPresenceStatus): string {
  * - Same, last update 5–15 min → Away
  * - Same, last update >15 min (long-dead heartbeat) → Offline
  * - Missing `updated_at` with non-offline status → Online (legacy / first paint)
+ *
+ * Call sites that render a green/amber/gray dot or Online/Away/Offline label
+ * MUST use this (or displayPresenceStatus) — never raw `profile.status`.
  */
 export function resolvePresence(
-  profile: Pick<
-    Profile,
-    "status" | "current_game_title" | "current_console" | "updated_at"
-  >,
+  profile: PresenceProfileFields,
   nowMs: number = Date.now(),
 ): ResolvedPresence {
   const raw = profile.status ?? "offline";
