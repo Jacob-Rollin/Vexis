@@ -45,6 +45,7 @@ import {
   canonicalPoolAvatarSrc,
   resolveAvatarSrc,
   httpsArtUrl,
+  gameDisplayTitle,
   resolvePresence,
   resolveSignatureGameCover,
   formatSocialError,
@@ -993,6 +994,9 @@ export default function ProfileView({
     for (const g of shelfGames) {
       const cover = httpsArtUrl(g.cover_art_url);
       if (g.id && cover) coverByGame.set(g.id, cover);
+      if (g.ra_game_id != null && cover) {
+        coverByGame.set(String(g.ra_game_id), cover);
+      }
     }
     for (const t of trophies) {
       if (t.ra_achievement_id == null || !t.game_id) continue;
@@ -1001,6 +1005,36 @@ export default function ProfileView({
     }
     return map;
   }, [trophies, shelfGames]);
+
+  /** Game title chip under RA / game-scoped medals (desktop console parity). */
+  const medalGameTitleById = useMemo(() => {
+    const map: Record<string, string> = {};
+    const titleByGame = new Map<string, string>();
+    for (const g of shelfGames) {
+      const title = (g.title || "").trim();
+      if (!title) continue;
+      const display = gameDisplayTitle(title);
+      if (g.id) titleByGame.set(g.id, display);
+      if (g.ra_game_id != null) titleByGame.set(String(g.ra_game_id), display);
+    }
+    for (const t of trophies) {
+      if (t.ra_achievement_id == null) continue;
+      const medalId = `ra-${t.ra_achievement_id}`;
+      const fromShelf = t.game_id ? titleByGame.get(t.game_id) : null;
+      if (fromShelf) {
+        map[medalId] = fromShelf;
+        continue;
+      }
+      // Trophy title is the achievement name — only use as last resort when
+      // the row carries a denormalized game label we can recognize later.
+    }
+    for (const m of catalog) {
+      if (map[m.id] || m.unlock_type !== "game" || !m.game_id) continue;
+      const fromShelf = titleByGame.get(m.game_id);
+      if (fromShelf) map[m.id] = fromShelf;
+    }
+    return map;
+  }, [trophies, shelfGames, catalog]);
 
   const relation = useMemo(() => {
     if (!profile || !session) return null;
@@ -2319,6 +2353,7 @@ export default function ProfileView({
                 unlockCountsByMedalId={unlockCounts}
                 imageByMedalId={medalImageById}
                 coverByMedalId={medalCoverById}
+                gameTitleByMedalId={medalGameTitleById}
               />
             )}
 

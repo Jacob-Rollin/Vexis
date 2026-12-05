@@ -22,6 +22,12 @@ import {
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import { useConvexFriends } from "../hooks/useConvexFriends";
+import {
+  formatFriendsChatBubbleTime,
+  friendsChatBubblePosition,
+  groupFriendsChatMessages,
+  messageTime,
+} from "../lib/friendsChatBubbles";
 import SiteChrome from "./SiteChrome";
 
 const STATUS_LABEL = {
@@ -162,6 +168,18 @@ export default function ConvexFriendsChatView() {
     );
   }, [threadMessages]);
 
+  const groups = useMemo(
+    () => groupFriendsChatMessages(messages, userId),
+    [messages, userId],
+  );
+
+  const lastMineId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i]?.sender_id === userId) return messages[i]!.id;
+    }
+    return null;
+  }, [messages, userId]);
+
   useEffect(() => {
     const el = bubblesRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -232,7 +250,7 @@ export default function ConvexFriendsChatView() {
     authLoading || (isAuthenticated && (friendsApi.loading || me === undefined));
 
   return (
-    <SiteChrome active="messages">
+    <SiteChrome active="messages" hideFooter={threadOpen}>
       <main
         className={`hub-page friends-chat-page${
           threadOpen ? " is-thread-open" : ""
@@ -410,13 +428,6 @@ export default function ConvexFriendsChatView() {
               ) : (
                 <>
                   <header className="friends-chat-thread-head">
-                    <button
-                      type="button"
-                      className="friends-chat-back"
-                      onClick={backToPeers}
-                    >
-                      Back
-                    </button>
                     <div className="friends-chat-thread-identity">
                       <VexisAvatar
                         src={
@@ -444,29 +455,89 @@ export default function ConvexFriendsChatView() {
                         </span>
                       </div>
                     </div>
+                    <div className="friends-chat-thread-actions">
+                      <button
+                        type="button"
+                        className="friends-chat-pill friends-chat-back"
+                        onClick={backToPeers}
+                      >
+                        Back
+                      </button>
+                      {peerRow?.peer?.username ? (
+                        <Link
+                          href={`/profile/${encodeURIComponent(peerRow.peer.username)}`}
+                          className="friends-chat-pill friends-chat-profile-link"
+                        >
+                          Profile
+                        </Link>
+                      ) : null}
+                    </div>
                   </header>
 
                   <div className="friends-chat-bubbles" ref={bubblesRef}>
                     {threadMessages === undefined ? (
-                      <p className="hub-empty">Loading messages…</p>
+                      <p className="friends-chat-muted">Loading messages…</p>
                     ) : messages.length === 0 ? (
-                      <p className="hub-empty">No messages yet — say hi.</p>
+                      <p className="friends-chat-muted">
+                        No messages yet — say hi.
+                      </p>
                     ) : (
-                      messages.map((m) => {
-                        const mine = m.sender_id === userId;
-                        return (
+                      groups.map((group) => (
+                        <div key={group.key} className="friends-chat-group-wrap">
+                          {group.showDivider && group.dividerLabel ? (
+                            <div className="friends-chat-time-divider">
+                              <span>{group.dividerLabel}</span>
+                            </div>
+                          ) : null}
                           <div
-                            key={m.id}
-                            className={`friends-chat-bubble${mine ? " is-mine" : ""}`}
+                            className={`friends-chat-group${
+                              group.mine ? " is-mine" : ""
+                            }`}
                           >
-                            <p>{m.body}</p>
+                            {group.messages.map((m, idx) => {
+                              const pos = friendsChatBubblePosition(
+                                idx,
+                                group.messages.length,
+                              );
+                              const isLastInGroup =
+                                idx === group.messages.length - 1;
+                              const isLastMine =
+                                group.mine && m.id === lastMineId;
+                              const stamp = formatFriendsChatBubbleTime(
+                                messageTime(m),
+                              );
+                              return (
+                                <div
+                                  key={m.id}
+                                  className="friends-chat-bubble-stack"
+                                >
+                                  <div
+                                    className={`friends-chat-bubble is-${pos}${
+                                      group.mine ? " is-mine" : ""
+                                    }`}
+                                  >
+                                    {m.body}
+                                  </div>
+                                  {isLastInGroup && stamp ? (
+                                    <span
+                                      className={`friends-chat-receipt${
+                                        group.mine ? " is-mine" : ""
+                                      }`}
+                                    >
+                                      {stamp}
+                                      {isLastMine ? " · Sent" : ""}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      })
+                        </div>
+                      ))
                     )}
                   </div>
 
-                  <form className="friends-chat-composer" onSubmit={onSend}>
+                  <form className="friends-chat-compose" onSubmit={onSend}>
                     <label className="sr-only" htmlFor="dm-body">
                       Message
                     </label>
@@ -476,6 +547,7 @@ export default function ConvexFriendsChatView() {
                       value={body}
                       onChange={(e) => setBody(e.target.value)}
                       placeholder="Write a message…"
+                      maxLength={4096}
                       disabled={busy}
                       autoComplete="off"
                     />

@@ -597,51 +597,179 @@ body {
 .vx-sync { font-family: var(--font-mono); font-size: 0.68rem; color: #4338ca; }
 
 .medals-showcase { margin-top: 1.5rem; }
-.medals-showcase-title { margin: 0; font-size: 1.35rem; font-weight: 700; }
-.medals-showcase-sub { margin: 0; font-size: 0.75rem; color: var(--muted); font-family: var(--font-mono); }
-.medals-showcase-head { display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
-.medals-showcase-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.85rem; }
-.medals-showcase-tab {
-  padding: 0.35rem 0.7rem; border-radius: 6px; border: 1px solid var(--line);
-  background: #fff; color: var(--muted); font-size: 0.68rem; text-transform: uppercase;
-  letter-spacing: 0.06em; cursor: pointer; font-family: var(--font-mono);
+.medals-showcase-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
 }
-.medals-showcase-tab.is-active { border-color: #a5b4fc; background: #eef2ff; color: #312e81; }
+.medals-showcase-sub {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.medals-showcase-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.medals-showcase-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.85rem;
+}
+.medals-showcase-tab {
+  padding: 0.35rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--muted);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  font-family: var(--font-mono);
+}
+.medals-showcase-tab.is-active {
+  border-color: #a5b4fc;
+  background: #eef2ff;
+  color: #312e81;
+}
 .medals-showcase-grid {
-  list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
 }
 @media (min-width: 1024px) {
   .medals-showcase-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+/* Mobile / narrow profile: one medal per row (not cramped 2-col). */
 @media (max-width: 820px) {
   .medals-showcase-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .medals-showcase-card {
-  display: flex; align-items: flex-start; gap: 0.85rem;
-  min-height: 108px; height: auto; overflow: visible;
-  padding: 1rem; border-radius: 1rem;
-  background: #fff; border: 1px solid var(--line);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  min-height: 108px;
+  height: auto;
+  overflow: visible;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: #fff;
+  border: 1px solid var(--line);
+}
+/*
+ * Filters keep cards mounted (All freeze avoidance) and toggle
+ * `.is-filter-hidden`. Unlayered `display: flex` above beats Tailwind
+ * `@layer base` `[hidden] { display: none !important }`, so without this
+ * rule chips look selected while the full list stays visible.
+ */
+.medals-showcase-card.is-filter-hidden,
+.medals-showcase-card[hidden] {
+  display: none !important;
 }
 .medals-showcase-card.is-unlocked { border-color: #a5b4fc; }
 .medals-showcase-card.is-locked { opacity: 0.72; }
 .medals-showcase-icon {
-  width: 2.4rem; height: 2.4rem; border-radius: 999px; display: grid; place-items: center;
-  border: 2px solid var(--medal-tier, var(--medal-indigo)); font-weight: 700; flex-shrink: 0;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--medal-tier, var(--medal-indigo));
+  font-weight: 700;
+  flex-shrink: 0;
   background: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 12%, #fff);
 }
 .medals-showcase .medal-badge.medals-showcase-icon {
   width: 2.4rem;
   height: 2.4rem;
 }
-.medals-showcase-name { margin: 0; font-weight: 600; font-size: 0.92rem; }
-.medals-showcase-desc { margin: 0.2rem 0 0; font-size: 0.78rem; color: var(--muted); }
-.medals-showcase-vx { margin: 0.35rem 0 0; font-size: 0.65rem; color: var(--medal-indigo); font-family: var(--font-mono); text-transform: capitalize; }
-.medals-showcase-empty { grid-column: 1 / -1; padding: 1rem; color: var(--muted); }
+.medals-showcase-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.medals-showcase-name {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.92rem;
+  line-height: 1.25;
+}
+.medals-showcase-game {
+  margin: 0.15rem 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.12rem 0.45rem 0.12rem 0.12rem;
+  border-radius: 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  color: #312e81;
+  background: color-mix(in srgb, var(--medal-indigo, #6366f1) 14%, #fff);
+  border: 1px solid color-mix(in srgb, var(--medal-indigo, #6366f1) 35%, var(--line));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.medals-showcase-game-logo {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 0.22rem;
+  object-fit: cover;
+  flex: 0 0 auto;
+  background: rgba(15, 23, 42, 0.08);
+}
+.medals-showcase-game-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.medals-showcase-desc {
+  margin: 0.2rem 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.35;
+  flex: 1 1 auto;
+}
+.medals-showcase-vx {
+  margin: 0.35rem 0 0;
+  font-size: 0.65rem;
+  color: var(--medal-indigo);
+  font-family: var(--font-mono);
+  text-transform: capitalize;
+}
+.medals-showcase-also {
+  margin: 0.25rem 0 0;
+  font-size: 0.65rem;
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--medal-indigo);
+}
+.medals-showcase-empty {
+  grid-column: 1 / -1;
+  padding: 1rem;
+  color: var(--muted);
+}
 
 /* ——— Landing: profile pill (Obsidian / Indigo) ——— */
 .profile-pill {
@@ -2945,7 +3073,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
 }
 
-/* Dark MedalsShowcase overrides inside Obsidian profile body */
+/* Dark MedalsShowcase overrides inside Obsidian profile body (console parity) */
 .profile-page .medals-showcase-title { color: #f8fafc; }
 .profile-page .medals-showcase-sub { color: #64748b; }
 .profile-page .medals-showcase-tab {
@@ -2964,6 +3092,15 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 }
 .profile-page .medals-showcase-name { color: #f8fafc; }
 .profile-page .medals-showcase-desc { color: #94a3b8; }
+.profile-page .medals-showcase-game {
+  color: #e8e6ff;
+  background: color-mix(in srgb, var(--medal-indigo, #6366f1) 28%, transparent);
+  border-color: color-mix(in srgb, var(--medal-indigo, #6366f1) 45%, transparent);
+}
+.profile-page .medals-showcase-game-logo {
+  background: rgba(9, 9, 11, 0.55);
+}
+.profile-page .medals-showcase-also { color: #a5b4fc; }
 .profile-page .medals-showcase-icon,
 .profile-page .medal-badge.medals-showcase-icon {
   background: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 18%, #121216);
@@ -4425,13 +4562,21 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   font-size: 0.62rem;
   letter-spacing: 0.04em;
   color: var(--muted);
+  align-self: flex-start;
+}
+.friends-chat-receipt.is-mine,
+.friends-chat-group.is-mine .friends-chat-receipt {
   align-self: flex-end;
 }
 .friends-chat-compose {
   position: sticky;
   bottom: 0;
   display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
   gap: 0.55rem;
+  margin: 0;
   padding: 0.75rem 1rem;
   padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
@@ -4441,8 +4586,9 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   z-index: 2;
 }
 .friends-chat-compose input {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  width: 100%;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: #f8fafc;
@@ -4456,7 +4602,8 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   box-shadow: 0 0 0 3px var(--vx-soft);
 }
 .friends-chat-compose .vx-cta {
-  flex-shrink: 0;
+  flex: 0 0 auto;
+  margin: 0;
   padding: 0.55rem 1.1rem;
 }
 .friends-chat-error {
@@ -4470,10 +4617,14 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   .friends-chat-page.is-thread-open .friends-chat-hero.is-thread-hidden {
     display: none;
   }
+  /* Drop hub-page side/bottom padding so composer is edge-flush. */
   .friends-chat-page.is-thread-open {
     min-height: calc(100dvh - 64px);
     height: calc(100dvh - 64px);
+    max-width: none;
+    margin: 0;
     margin-bottom: 0;
+    padding: 0;
   }
   .friends-chat-layout.is-thread-open .friends-chat-peers {
     display: none;
@@ -4487,6 +4638,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
     border-radius: 0;
     border-left: none;
     border-right: none;
+    border-bottom: none;
     box-shadow: none;
   }
   .friends-chat-layout.is-thread-open .friends-chat-thread {
@@ -4497,5 +4649,11 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   .friends-chat-layout.is-thread-open .friends-chat-bubbles {
     min-height: 0;
     flex: 1;
+  }
+  .friends-chat-layout.is-thread-open .friends-chat-compose {
+    width: 100%;
+    max-width: none;
+    padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
   }
 }

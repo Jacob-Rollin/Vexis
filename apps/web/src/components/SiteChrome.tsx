@@ -45,6 +45,8 @@ type Props = {
    */
   tone?: "light" | "console";
   className?: string;
+  /** Hide site footer (mobile full-screen message threads). */
+  hideFooter?: boolean;
 };
 
 type LoadState = "loading" | "ready";
@@ -73,6 +75,7 @@ export default function SiteChrome({
   children,
   active = "none",
   className = "",
+  hideFooter = false,
 }: Props) {
   const router = useRouter();
   const [load, setLoad] = useState<LoadState>("loading");
@@ -248,12 +251,14 @@ export default function SiteChrome({
 
       {load === "ready" && session ? <ConvexMedalRuntime enabled /> : null}
 
-      <VexisFooter
-        variant="dark"
-        version={DESKTOP_VERSION}
-        downloadHref={DESKTOP_DOWNLOAD_URL}
-        signedIn={Boolean(session?.user)}
-      />
+      {hideFooter ? null : (
+        <VexisFooter // pragma: allowlist secret
+          variant="dark"
+          version={DESKTOP_VERSION}
+          downloadHref={DESKTOP_DOWNLOAD_URL}
+          signedIn={Boolean(session?.user)}
+        />
+      )}
 
       {drawerOpen && (
         <div
