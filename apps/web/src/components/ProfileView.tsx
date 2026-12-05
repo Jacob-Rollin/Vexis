@@ -45,7 +45,6 @@ import {
   canonicalPoolAvatarSrc,
   resolveAvatarSrc,
   httpsArtUrl,
-  gameDisplayTitle,
   resolvePresence,
   resolveSignatureGameCover,
   formatSocialError,
@@ -58,11 +57,19 @@ import {
   writeOwnMedalsSwr,
   readOwnProfileSwr,
   writeOwnProfileSwr,
+  buildMedalGameBadgeMaps,
+  buildViewerTrophyGameIdByAch,
+  canonicalizeRaGameId,
+  gameDisplayTitle,
+  peekRaProgressTitleByGameId,
+  readRaProgressLastGood,
+  resolveMedalGameId,
   type AuthSession,
   type AvatarFrameId,
   type ConvexPublicProfile,
   type FriendRow,
   type MedalCatalogEntry,
+  type MedalGameBadgeMeta,
   type MedalTier,
   type Profile,
   type ProfileBannerThemeId,
@@ -75,6 +82,7 @@ import { Gamepad2, Gem, Share2, Users } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
 import { enrichShelfCovers } from "../lib/shelf-covers";
+import { enrichMedalGameBadgeMeta } from "../lib/medalGameBadge";
 import {
   mapConvexFriendRow,
   mapConvexShelfRow,
@@ -423,9 +431,10 @@ export default function ProfileView({
       ? { userId: targetUserId as never }
       : "skip",
   );
+  /** Own trophies always — friend medal badges fall back to viewer game_id (#262). */
   const myTrophiesQuery = useQuery(
     api.medals.listMyTrophies,
-    isAuthenticated && viewingOwnData ? {} : "skip",
+    isAuthenticated ? {} : "skip",
   );
   const peerTrophiesQuery = useQuery(
     api.medals.listTrophiesForUser,
@@ -443,9 +452,10 @@ export default function ProfileView({
       ? { userId: targetUserId as never }
       : "skip",
   );
+  /** Own shelf always — friend badges reuse shared covers/titles when peer shelf misses. */
   const shelfMineQuery = useQuery(
     api.userGames.listMine,
-    isAuthenticated && viewingOwnData ? { limit: 24 } : "skip",
+    isAuthenticated ? { limit: 24 } : "skip",
   );
   const shelfPeerQuery = useQuery(
     api.userGames.listForUser,
@@ -471,6 +481,14 @@ export default function ProfileView({
   const [incomingRequests, setIncomingRequests] = useState<FriendRow[]>([]);
   const [outgoingPending, setOutgoingPending] = useState<FriendRow[]>([]);
   const [shelfGames, setShelfGames] = useState<UserGameShelfItem[]>([]);
+  /** Viewer shelf while on a friend Profile (cover/title fallback for badges). */
+  const [viewerShelfGames, setViewerShelfGames] = useState<UserGameShelfItem[]>(
+    [],
+  );
+  /** Worker durable-cache enrich for RA game ids missing from shelves. */
+  const [medalBadgeEnrichByRa, setMedalBadgeEnrichByRa] = useState(
+    () => new Map<number, MedalGameBadgeMeta>(),
+  );
   const [friendSearch, setFriendSearch] = useState("");
   const [inviteUsername, setInviteUsername] = useState("");
   const [pinned, setPinned] = useState<PinnedSlot[]>([null, null, null]);
@@ -698,22 +716,52 @@ export default function ProfileView({
   useEffect(() => {
     if (!isAuthenticated) {
       setShelfGames([]);
+      setViewerShelfGames([]);
       return;
     }
-    const shelfRaw = viewingOwnData ? shelfMineQuery : shelfPeerQuery;
-    if (shelfRaw === undefined) return;
     let cancelled = false;
-    const shelf = (
-      shelfRaw as Array<Parameters<typeof mapConvexShelfRow>[0]>
-    ).map(mapConvexShelfRow);
-    setShelfGames(shelf);
-    void enrichShelfCovers(shelf, {
-      clients: null,
-      userId: viewingOwnData ? ownUserId : null,
-      persist: false,
-    }).then((filled) => {
-      if (!cancelled) setShelfGames(filled);
-    });
+
+    const mapRows = (raw: unknown) =>
+      (raw as Array<Parameters<typeof mapConvexShelfRow>[0]>).map(
+        mapConvexShelfRow,
+      );
+
+    if (viewingOwnData) {
+      if (shelfMineQuery === undefined) return;
+      const shelf = mapRows(shelfMineQuery);
+      setShelfGames(shelf);
+      setViewerShelfGames([]);
+      void enrichShelfCovers(shelf, {
+        clients: null,
+        userId: ownUserId,
+        persist: false,
+      }).then((filled) => {
+        if (!cancelled) setShelfGames(filled);
+      });
+    } else {
+      if (shelfPeerQuery === undefined) return;
+      const peerShelf = mapRows(shelfPeerQuery);
+      setShelfGames(peerShelf);
+      void enrichShelfCovers(peerShelf, {
+        clients: null,
+        userId: null,
+        persist: false,
+      }).then((filled) => {
+        if (!cancelled) setShelfGames(filled);
+      });
+      if (shelfMineQuery !== undefined) {
+        const mine = mapRows(shelfMineQuery);
+        setViewerShelfGames(mine);
+        void enrichShelfCovers(mine, {
+          clients: null,
+          userId: ownUserId,
+          persist: false,
+        }).then((filled) => {
+          if (!cancelled) setViewerShelfGames(filled);
+        });
+      }
+    }
+
     return () => {
       cancelled = true;
     };
@@ -987,54 +1035,145 @@ export default function ProfileView({
     return map;
   }, [trophies]);
 
-  /** Game-cover fallback when badge art is missing/broken. */
-  const medalCoverById = useMemo(() => {
-    const map: Record<string, string> = {};
-    const coverByGame = new Map<string, string>();
-    for (const g of shelfGames) {
-      const cover = httpsArtUrl(g.cover_art_url);
-      if (g.id && cover) coverByGame.set(g.id, cover);
-      if (g.ra_game_id != null && cover) {
-        coverByGame.set(String(g.ra_game_id), cover);
-      }
+  /** Viewer trophy game_id by RA achievement — friend rows often omit game_id. */
+  const viewerTrophyGameIdByAch = useMemo(() => {
+    if (viewingOwnData) {
+      return buildViewerTrophyGameIdByAch(trophies);
     }
-    for (const t of trophies) {
-      if (t.ra_achievement_id == null || !t.game_id) continue;
-      const cover = coverByGame.get(t.game_id);
-      if (cover) map[`ra-${t.ra_achievement_id}`] = cover;
-    }
-    return map;
-  }, [trophies, shelfGames]);
+    const rows =
+      (myTrophiesQuery as Array<{
+        ra_achievement_id: number;
+        game_id: string | null;
+      }> | undefined) ?? [];
+    return buildViewerTrophyGameIdByAch(rows);
+  }, [viewingOwnData, trophies, myTrophiesQuery]);
 
-  /** Game title chip under RA / game-scoped medals (desktop console parity). */
-  const medalGameTitleById = useMemo(() => {
-    const map: Record<string, string> = {};
-    const titleByGame = new Map<string, string>();
-    for (const g of shelfGames) {
-      const title = (g.title || "").trim();
-      if (!title) continue;
-      const display = gameDisplayTitle(title);
-      if (g.id) titleByGame.set(g.id, display);
-      if (g.ra_game_id != null) titleByGame.set(String(g.ra_game_id), display);
+  /** Peer shelf first, then viewer shelf — same join order as desktop friend Profile. */
+  const medalBadgeShelves = useMemo(() => {
+    if (viewingOwnData || viewerShelfGames.length === 0) return shelfGames;
+    const seen = new Set(shelfGames.map((g) => g.id));
+    const merged = shelfGames.slice();
+    for (const g of viewerShelfGames) {
+      if (seen.has(g.id)) continue;
+      seen.add(g.id);
+      merged.push(g);
     }
-    for (const t of trophies) {
-      if (t.ra_achievement_id == null) continue;
-      const medalId = `ra-${t.ra_achievement_id}`;
-      const fromShelf = t.game_id ? titleByGame.get(t.game_id) : null;
-      if (fromShelf) {
-        map[medalId] = fromShelf;
-        continue;
+    return merged;
+  }, [viewingOwnData, shelfGames, viewerShelfGames]);
+
+  /** Paint-only RA progress titles (localStorage last-good / peek) before Worker. */
+  const medalBadgePeekByRa = useMemo(() => {
+    const map = new Map<number, MedalGameBadgeMeta>();
+    const users = [
+      profile?.ra_username?.trim(),
+      session?.profile?.ra_username?.trim(),
+    ].filter(Boolean) as string[];
+    const consider = (raw: string | null | undefined) => {
+      const id = (raw || "").trim();
+      if (!/^\d+$/.test(id)) return;
+      const canon = canonicalizeRaGameId(Number(id));
+      if (canon == null || map.has(canon)) return;
+      let title: string | null = null;
+      for (const user of users) {
+        const last = readRaProgressLastGood({
+          username: user,
+          raGameId: canon,
+        });
+        const titled = last?.title?.trim();
+        if (titled) {
+          title = gameDisplayTitle(titled);
+          break;
+        }
       }
-      // Trophy title is the achievement name — only use as last resort when
-      // the row carries a denormalized game label we can recognize later.
+      if (!title) {
+        const any = peekRaProgressTitleByGameId(canon);
+        if (any) title = gameDisplayTitle(any);
+      }
+      if (title) map.set(canon, { title, cover: null });
+    };
+    for (const t of trophies) {
+      consider(resolveMedalGameId(t, viewerTrophyGameIdByAch));
     }
     for (const m of catalog) {
-      if (map[m.id] || m.unlock_type !== "game" || !m.game_id) continue;
-      const fromShelf = titleByGame.get(m.game_id);
-      if (fromShelf) map[m.id] = fromShelf;
+      if (m.unlock_type === "game") consider(m.game_id);
     }
     return map;
-  }, [trophies, shelfGames, catalog]);
+  }, [
+    trophies,
+    catalog,
+    viewerTrophyGameIdByAch,
+    profile?.ra_username,
+    session?.profile?.ra_username,
+  ]);
+
+  const medalBadgeEnrichedMerged = useMemo(() => {
+    if (medalBadgePeekByRa.size === 0) return medalBadgeEnrichByRa;
+    if (medalBadgeEnrichByRa.size === 0) return medalBadgePeekByRa;
+    const merged = new Map(medalBadgePeekByRa);
+    for (const [k, v] of medalBadgeEnrichByRa) {
+      const prev = merged.get(k);
+      merged.set(k, {
+        title: v.title || prev?.title || null,
+        cover: v.cover || prev?.cover || null,
+      });
+    }
+    return merged;
+  }, [medalBadgePeekByRa, medalBadgeEnrichByRa]);
+
+  const medalGameBadgeMaps = useMemo(
+    () =>
+      buildMedalGameBadgeMaps({
+        trophies,
+        catalog,
+        shelves: medalBadgeShelves,
+        viewerTrophyGameIdByAch,
+        enrichedByRaGameId: medalBadgeEnrichedMerged,
+      }),
+    [
+      trophies,
+      catalog,
+      medalBadgeShelves,
+      viewerTrophyGameIdByAch,
+      medalBadgeEnrichedMerged,
+    ],
+  );
+
+  const medalCoverById = medalGameBadgeMaps.coverByMedalId;
+  const medalGameTitleById = medalGameBadgeMaps.gameTitleByMedalId;
+
+  // Soft-fill game badge meta for RA ids missing from shelves (durable Worker cache).
+  const medalBadgeEnrichAttemptedRef = useRef(new Set<number>());
+  const medalBadgeProfileKey = viewingOwnData
+    ? ownUserId || "own"
+    : targetUserId || livePeerHandle || "peer";
+  useEffect(() => {
+    medalBadgeEnrichAttemptedRef.current = new Set();
+    setMedalBadgeEnrichByRa(new Map());
+  }, [medalBadgeProfileKey]);
+  const missingRaGameIdsKey = medalGameBadgeMaps.missingRaGameIds.join(",");
+  useEffect(() => {
+    if (tab !== "medals") return;
+    const missing = medalGameBadgeMaps.missingRaGameIds.filter(
+      (id) => !medalBadgeEnrichAttemptedRef.current.has(id),
+    );
+    if (missing.length === 0) return;
+    for (const id of missing) medalBadgeEnrichAttemptedRef.current.add(id);
+    const ac = new AbortController();
+    void enrichMedalGameBadgeMeta(missing, {
+      signal: ac.signal,
+      limit: 40,
+    }).then((next) => {
+      if (ac.signal.aborted || next.size === 0) return;
+      setMedalBadgeEnrichByRa((prev) => {
+        const merged = new Map(prev);
+        for (const [k, v] of next) merged.set(k, v);
+        return merged;
+      });
+    });
+    return () => ac.abort();
+    // missingRaGameIdsKey is the stable dep for the id list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, missingRaGameIdsKey, medalBadgeProfileKey]);
 
   const relation = useMemo(() => {
     if (!profile || !session) return null;

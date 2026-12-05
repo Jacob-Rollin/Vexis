@@ -247,6 +247,13 @@ export {
   withSystemMedalSeed,
 } from "./medals/viewedCatalog";
 export {
+  buildMedalGameBadgeMaps,
+  buildViewerTrophyGameIdByAch,
+  resolveMedalGameId,
+  resolveShelfGameForTrophy,
+} from "./medals/medalGameBadge";
+export type { MedalGameBadgeMeta } from "./medals/medalGameBadge";
+export {
   SYSTEM_MEDALS_SEED,
   PIONEER_MEDAL_ID,
   MEDAL_TIER_COLORS,
