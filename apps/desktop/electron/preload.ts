@@ -513,6 +513,13 @@ contextBridge.exposeInMainWorld("retroConsole", {
     notifyPressed: () => {
       ipcRenderer.send("guide:pressed");
     },
+    /**
+     * Shell Guide Menu flyout open/close — sticky AOT + soft-hold so Windows
+     * taskbar does not flash while the Menu is up (Guide-from-Home).
+     */
+    setShellMenuOpen: (open: boolean) => {
+      ipcRenderer.send("guide:shell-menu", Boolean(open));
+    },
   },
   cores: {
     onProgress: (cb: (payload: CoreDownloadProgressPayload) => void) => {

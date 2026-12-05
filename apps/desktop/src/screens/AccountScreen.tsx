@@ -13,6 +13,7 @@ import {
   MEDAL_TIER_COLORS,
   SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
+  canonicalizeRaGameId,
   displayConsoleSystem,
   ensureProgressLoaded,
   getProgressSnapshot,
@@ -125,9 +126,9 @@ function resolveLocalGameForTrophy(
   return games.find((g) => {
     if (g.id === id || g.remoteGameId === id) return true;
     if (g.raGameId == null || !/^\d+$/.test(id)) return false;
-    // Lazy import avoid — string compare covers the common case; virtual
-    // Connect ids rarely appear on own-profile trophies.
-    return String(g.raGameId) === id;
+    const a = canonicalizeRaGameId(g.raGameId);
+    const b = canonicalizeRaGameId(Number(id));
+    return a != null && b != null && a === b;
   });
 }
 

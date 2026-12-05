@@ -117,6 +117,7 @@ import {
   resumeRetroArchAfterOverlay,
 } from "./retroarch-network-cmd";
 import {
+  applyOsGuideSuppressors,
   dismissOsGuideStealersBurst,
   dismissOsGuideStealersOnce,
   dismissSteamBigPictureWindows,
@@ -127,6 +128,13 @@ import { rectsEqual } from "./display-match";
 
 /** Settle pad after Resume A-press before focusing RetroArch HWND. */
 const RESUME_FOCUS_DELAY_MS = 220;
+
+/**
+ * Shell Guide Menu hold — AOT stays on for the whole flyout so Game Bar /
+ * Steam cannot paint the taskbar mid-open. Cleared only on close (soft-hold
+ * first). Never used while RetroArch is running (overlay owns that path).
+ */
+let shellGuideMenuAotHeld = false;
 
 /** Tell the shell Guide overlay is up/down so mid-play RA harvest can pause. */
 function broadcastInGameGuideVisibility(open: boolean): void {
@@ -490,26 +498,78 @@ function restoreVexisShell(): void {
   }
 }
 
+function shellMainHwnd(): string | null {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  try {
+    return hwndFromNativeHandle(mainWindow.getNativeWindowHandle());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Soft-hold FS+FG first, then dismiss Steam/Game Bar with NOSHOW.
+ * Order matters: CloseGameBar before soft-hold paints the taskbar.
+ */
+function softHoldThenDismissShellStealers(): void {
+  void applyOsGuideSuppressors();
+  guideOwnership?.ignoreNextMinimize(2_000);
+  restoreVexisShellSoft(); // pragma: allowlist secret
+  const hwnd = shellMainHwnd();
+  dismissSteamBigPictureWindows({ refocusHwnd: hwnd });
+  dismissOsGuideStealersBurst({
+    overlayHwnd: shellMainHwnd,
+    noShow: true,
+  });
+  restoreVexisShellSoft(); // pragma: allowlist secret
+}
+
+/**
+ * While the left Guide Menu flyout is open, keep exclusive FS foreground with
+ * a sticky always-on-top hold (clear only on close — mid-open AOT clear was
+ * the #180 taskbar flash). setIgnoreMouseEvents(false) so pad/mouse stay live.
+ */
+function setShellGuideMenuHold(open: boolean): void {
+  if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return;
+
+  void applyOsGuideSuppressors();
+  guideOwnership?.ignoreNextMinimize(open ? 2_500 : 900);
+
+  if (open) {
+    softHoldThenDismissShellStealers();
+    try {
+      win.setIgnoreMouseEvents(false);
+      win.setFocusable(true);
+      win.setAlwaysOnTop(true, "screen-saver");
+      shellGuideMenuAotHeld = true;
+    } catch {
+      /* best-effort */
+    }
+    restoreVexisShellSoft(); // pragma: allowlist secret
+    return;
+  }
+
+  // Close: soft-hold before clearing AOT so the clear cannot paint taskbar.
+  restoreVexisShellSoft(); // pragma: allowlist secret
+  if (shellGuideMenuAotHeld) {
+    try {
+      win.setAlwaysOnTop(false);
+    } catch {
+      /* ignore */
+    }
+    shellGuideMenuAotHeld = false;
+  }
+  softHoldThenDismissShellStealers();
+}
+
 /**
  * Shell Guide reclaim: soft OS focus + ensure the left Guide Menu flyout.
  * Renderer maps `open-guide` → GuideMenuFlyout (not SystemPowerMenu).
  */
 function requestOpenGuide(): void {
-  // Shell Guide can still race Steam BPM if suppressors drifted — burst first.
-  const shellHwnd = () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return null;
-    try {
-      return hwndFromNativeHandle(mainWindow.getNativeWindowHandle());
-    } catch {
-      return null;
-    }
-  };
-  dismissSteamBigPictureWindows({ refocusHwnd: shellHwnd() });
-  dismissOsGuideStealersBurst({
-    overlayHwnd: shellHwnd,
-    noShow: true,
-  });
-  restoreVexisShellSoft();
+  softHoldThenDismissShellStealers();
   mainWindow?.webContents.send("emulator:session", { type: "open-guide" });
 }
 
@@ -1114,6 +1174,10 @@ function registerIpc() {
    * Renderer asks for OS/webContents focus after boot → Who's Playing (or auth).
    * Without this, Chromium Gamepad stays dead until a mouse click into the window.
    */
+  ipcMain.on("guide:shell-menu", (_e, open: unknown) => {
+    setShellGuideMenuHold(Boolean(open));
+  });
+
   ipcMain.handle("shell:claim-focus", () => {
     claimShellFocusForPad("boot");
     return true;
