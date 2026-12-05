@@ -55,8 +55,18 @@ export type RaProgressResponse = {
   enriched: boolean;
 };
 
-/** ~2 minutes — enough to skip reopen/navigate dupes; still picks up new unlocks. */
+/**
+ * ~2 minutes — mid-play / post-session warm window after a fresh fetch.
+ * Idle catch-up uses {@link RA_PROGRESS_CLIENT_IDLE_TTL_MS} instead.
+ */
 export const RA_PROGRESS_CLIENT_TTL_MS = 2 * 60 * 1000;
+
+/**
+ * ~12 minutes — idle-only positive memory TTL so scrape-driven MedalRuntime
+ * restarts and the 15 min idle poll reuse cache instead of edge-missing the
+ * Worker between ticks (Free-tier). Mid-play still passes `fresh: true`.
+ */
+export const RA_PROGRESS_CLIENT_IDLE_TTL_MS = 12 * 60 * 1000;
 
 /**
  * After Worker/RA failure (502/429/network), hold off re-hitting for a bit.
@@ -212,6 +222,37 @@ export function raProgressClientCacheKey(params: RaProgressRequest): string {
   return `${user}|${id}`;
 }
 
+/**
+ * Idle harvest gate: when last-good progress shows every hardcore badge is
+ * already in the Convex / progressStore unlock set (`ra-{achievementId}`),
+ * skip Worker for that raGameId. Mid-play / post-session must still pass
+ * `fresh: true` so live unlocks are not stuck behind this gate.
+ *
+ * No last-good → needs harvest (cannot map achievements → game without it).
+ * Empty hardcore set in last-good → skip (nothing to import on idle).
+ */
+export function idleRaTargetAlreadyInConvex(
+  username: string,
+  raGameId: number,
+  knownUnlockedIds: Iterable<string>,
+): boolean {
+  const user = username.trim();
+  const id = canonicalizeRaGameId(raGameId);
+  if (!user || id == null) return false;
+  const lastGood = readRaProgressLastGood({ username: user, raGameId: id });
+  if (!lastGood) return false;
+  const known = new Set(
+    [...knownUnlockedIds].map((medalId) => String(medalId || "").trim()),
+  );
+  const hardcore = (lastGood.badges || []).filter(
+    (b) => b.earnedHardcore && Number(b.id) > 0,
+  );
+  if (hardcore.length === 0) return true;
+  return hardcore.every((badge) =>
+    known.has(`ra-${Math.floor(Number(badge.id))}`),
+  );
+}
+
 export function readRaProgressClientCache(
   params: RaProgressRequest,
 ): RaProgressResponse | null {
@@ -248,6 +289,7 @@ export function readRaProgressLastGood(
 export function writeRaProgressClientCache(
   params: RaProgressRequest,
   data: RaProgressResponse,
+  ttlMs: number = RA_PROGRESS_CLIENT_TTL_MS,
 ): void {
   if (!data || typeof data !== "object") return;
   if (!isUsableProgress(data)) return;
@@ -258,7 +300,7 @@ export function writeRaProgressClientCache(
     cached: true,
   };
   memory.set(key, {
-    expiresAt: Date.now() + RA_PROGRESS_CLIENT_TTL_MS,
+    expiresAt: Date.now() + Math.max(1_000, ttlMs),
     data: normalized,
   });
   lastGood.set(key, normalized);
@@ -398,7 +440,13 @@ export async function fetchRaProgressCached(
       return stale;
     }
     const normalized = normalizeProgress(data);
-    writeRaProgressClientCache(params, normalized);
+    // Idle (fresh off): longer positive TTL. Mid-play / post-session fresh
+    // keeps the short window so the next live poll stays responsive.
+    writeRaProgressClientCache(
+      params,
+      normalized,
+      fresh ? RA_PROGRESS_CLIENT_TTL_MS : RA_PROGRESS_CLIENT_IDLE_TTL_MS,
+    );
     return normalized;
   } catch {
     writeRaProgressClientNegative(params);

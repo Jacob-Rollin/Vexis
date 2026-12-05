@@ -18,7 +18,10 @@ import {
   type RaProgressBadge,
   type RaProgressResponse,
 } from "./raProgress";
-import { fetchRaProgressCached } from "./raProgressClientCache";
+import {
+  fetchRaProgressCached,
+  idleRaTargetAlreadyInConvex,
+} from "./raProgressClientCache";
 
 export function raMedalIdForAchievement(achievementId: number): string {
   return `ra-${Math.floor(Number(achievementId))}`;
@@ -142,6 +145,15 @@ export async function collectRaHardcoreUnlocks(opts: {
     if (byId.size >= limit) break;
     const raGameId = Math.floor(Number(target.raGameId));
     if (!Number.isFinite(raGameId) || raGameId <= 0) {
+      result.skipped += 1;
+      continue;
+    }
+    // Idle only: Convex / progressStore already has last-good hardcore rows →
+    // skip Worker GET entirely (Free-tier). Mid-play / post-session use fresh.
+    if (
+      !fresh &&
+      idleRaTargetAlreadyInConvex(username, raGameId, known)
+    ) {
       result.skipped += 1;
       continue;
     }

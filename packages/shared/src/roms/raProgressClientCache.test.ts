@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach } from "node:test";
 import {
+  RA_PROGRESS_CLIENT_IDLE_TTL_MS,
+  RA_PROGRESS_CLIENT_TTL_MS,
   clearRaProgressClientCache,
   clearRaProgressLastGood,
+  idleRaTargetAlreadyInConvex,
   invalidateRaProgressClientCache,
   raProgressClientCacheKey,
   readRaProgressClientCache,
@@ -90,6 +93,57 @@ describe("raProgressClientCache", () => {
     assert.equal(hit.numAwarded, 3);
     assert.equal(hit.cached, true);
     assert.equal(hit.badges.length, 1);
+  });
+
+  it("accepts a longer idle TTL override", () => {
+    assert.ok(RA_PROGRESS_CLIENT_IDLE_TTL_MS > RA_PROGRESS_CLIENT_TTL_MS);
+    const params = { username: "Jacob", raGameId: 77 };
+    writeRaProgressClientCache(params, sample({ raGameId: 77 }), RA_PROGRESS_CLIENT_IDLE_TTL_MS);
+    const hit = readRaProgressClientCache(params);
+    assert.ok(hit);
+    assert.equal(hit.raGameId, 77);
+  });
+
+  it("idleRaTargetAlreadyInConvex is false without last-good", () => {
+    assert.equal(
+      idleRaTargetAlreadyInConvex("Jacob", 99, ["ra-1"]),
+      false,
+    );
+  });
+
+  it("idleRaTargetAlreadyInConvex is true when Convex has all hardcore rows", () => {
+    const params = { username: "Jacob", raGameId: 99 };
+    writeRaProgressClientCache(params, sample());
+    assert.equal(
+      idleRaTargetAlreadyInConvex("Jacob", 99, ["ra-1"]),
+      true,
+    );
+    assert.equal(
+      idleRaTargetAlreadyInConvex("Jacob", 99, []),
+      false,
+    );
+  });
+
+  it("idleRaTargetAlreadyInConvex skips empty hardcore last-good", () => {
+    writeRaProgressClientCache(
+      { username: "Jacob", raGameId: 50 },
+      sample({
+        raGameId: 50,
+        badges: [
+          {
+            id: 9,
+            title: "Soft",
+            description: "",
+            points: 1,
+            badgeUrl: "https://media.retroachievements.org/Badge/9.png",
+            earned: true,
+            earnedHardcore: false,
+            displayOrder: 0,
+          },
+        ],
+      }),
+    );
+    assert.equal(idleRaTargetAlreadyInConvex("Jacob", 50, []), true);
   });
 
   it("invalidate drops short TTL + negative but keeps last-good", () => {
