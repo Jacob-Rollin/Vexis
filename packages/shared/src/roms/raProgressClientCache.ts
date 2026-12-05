@@ -286,6 +286,42 @@ export function readRaProgressLastGood(
   return null;
 }
 
+/**
+ * Friend Profile medals: resolve a game title for an RA game id without a
+ * username match. Scans in-memory last-good first, then durable keys ending
+ * in `|raGameId`. No network — paint-only.
+ */
+export function peekRaProgressTitleByGameId(
+  raGameId: number | null | undefined,
+): string | null {
+  const id = canonicalizeRaGameId(raGameId);
+  if (id == null) return null;
+  const suffix = `|${id}`;
+  for (const [key, data] of lastGood) {
+    if (!key.endsWith(suffix)) continue;
+    const title = data?.title?.trim();
+    if (title) return title;
+  }
+  const store = storage();
+  if (!store) return null;
+  // durableKey("x") → `${ns}.swr.raProgress.x` — strip the probe char.
+  const durablePrefix = durableKey("x").slice(0, -1);
+  try {
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
+      if (!k || !k.startsWith(durablePrefix)) continue;
+      const cacheKey = k.slice(durablePrefix.length);
+      if (!cacheKey.endsWith(suffix)) continue;
+      const hit = readDurableLastGood(cacheKey);
+      const title = hit?.title?.trim();
+      if (title) return title;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 export function writeRaProgressClientCache(
   params: RaProgressRequest,
   data: RaProgressResponse,

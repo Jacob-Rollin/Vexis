@@ -312,6 +312,10 @@ export function attachGuideOwnership(options: {
 
   /** Soft-hold first, then stealer dismiss — keep FS foreground during CloseGameBar. */
   const softHoldThenFightStealers = () => {
+    // Re-assert HKCU suppressors every Guide edge — Steam/Game Bar can rewrite
+    // bUseXboxGuideButton / nexus after a client update; attach-only apply left
+    // a regression path where Guide briefly opened Steam BPM again.
+    void applyOsGuideSuppressors();
     if (options.isEmulatorRunning?.()) {
       fightOsGuideStealers();
       return;
@@ -468,6 +472,7 @@ export function attachGuideOwnership(options: {
     // In-game: exclusive overlay path — Guide (primary) and Start+Select
     // (fallback) never touch shell or other-monitor apps.
     if (options.isEmulatorRunning?.()) {
+      void applyOsGuideSuppressors();
       fightOsGuideStealers();
       options.onGuideWhileEmulating?.("chord");
       return;

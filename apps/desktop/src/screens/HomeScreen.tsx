@@ -86,15 +86,21 @@ export default function HomeScreen({
   const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
   const paintedBanner = usePaintedLocalBanner(localBanner);
 
-  // Re-link disk / remote→local banner when hover has no paintable URL yet.
+  // Heal on every highlight: stale `*-art://banner/<id>` (missing PNG) used to
+  // skip this effect because localBanner was truthy → --photo painted black.
+  // ensureLocalBanner verifies disk, re-caches from bannerRemoteUrl if needed,
+  // and broadcasts library:game-updated (no Worker ambient paint).
   useEffect(() => {
-    if (!highlighted?.id || localBanner) return;
+    if (!highlighted?.id) return;
+    // Probe miss or no local URL yet — always ask main to re-link.
+    if (localBanner && paintedBanner) return;
     void window.retroConsole?.library
       ?.ensureLocalBanner?.(highlighted.id)
       .catch(() => null);
   }, [
     highlighted?.id,
     localBanner,
+    paintedBanner,
     highlighted?.bannerArtUrl,
     highlighted?.bannerRemoteUrl,
   ]);
@@ -157,20 +163,20 @@ export default function HomeScreen({
   return (
     <div className="home-console animate-fade-up">
       <div className="home-console-bg" aria-hidden>
-        {/* Single layer: local banner when cached, else CSS wash.
-            Never dual A/B url() crossfade; never https/Worker remote. */}
-        <div
-          className={`home-console-art${
-            paintedBanner
-              ? " home-console-art--photo"
-              : " home-console-art--cover-glow"
-          } is-active`}
-          style={
-            paintedBanner
-              ? { backgroundImage: `url(${paintedBanner})` }
-              : undefined
-          }
-        />
+        {/* Single layer: <img> for local *-art:// (same path as cover tiles —
+            CSS background-image left a black --photo plate when the custom
+            protocol 404'd). Wash div when missing. Never https/Worker remote. */}
+        {paintedBanner ? (
+          <img
+            className="home-console-art home-console-art--photo is-active"
+            src={paintedBanner}
+            alt=""
+            draggable={false}
+            decoding="async"
+          />
+        ) : (
+          <div className="home-console-art home-console-art--cover-glow is-active" />
+        )}
       </div>
       <div className="home-console-scrim" aria-hidden />
 

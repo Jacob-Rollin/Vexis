@@ -1069,7 +1069,8 @@ html.pad-active * {
   opacity: 0.9;
 }
 
-/* Local cached banner — one photographic layer, soft-masked into charcoal. */
+/* Local cached banner — one photographic <img> layer, soft-masked into charcoal.
+   object-fit (not CSS background-image) so *-art:// matches cover-tile loads. */
 .home-console-art--photo {
   top: 0;
   right: 0;
@@ -1077,10 +1078,9 @@ html.pad-active * {
   inset: unset;
   width: auto;
   height: min(78%, 38rem);
-  background-color: transparent;
-  background-size: cover;
-  background-position: center 22%;
-  background-repeat: no-repeat;
+  object-fit: cover;
+  object-position: center 22%;
+  background: transparent;
   filter: none;
   transform: none;
   -webkit-mask-image:
@@ -4586,12 +4586,11 @@ html.pad-active * {
   transition: opacity 320ms var(--console-ease), background-image 320ms var(--console-ease);
 }
 
-/* Single local banner layer — no blur, no dual-decode, no https. */
+/* Single local banner <img> — no blur, no dual-decode, no https. */
 .library-bpm-ambient--photo {
+  object-fit: cover;
+  object-position: center;
   background-color: #0c0e14;
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
   filter: none;
   opacity: 0.42;
   transform: none;
@@ -9248,8 +9247,10 @@ html.pad-active * {
 .medals-showcase-game {
   margin: 0.15rem 0 0;
   display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   max-width: 100%;
-  padding: 0.12rem 0.45rem;
+  padding: 0.12rem 0.45rem 0.12rem 0.12rem;
   border-radius: 0.35rem;
   font-size: 0.68rem;
   font-weight: 600;
@@ -9260,6 +9261,21 @@ html.pad-active * {
   border: 1px solid
     color-mix(in srgb, var(--medal-indigo, #6366f1) 45%, transparent);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.medals-showcase-game-logo {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 0.22rem;
+  object-fit: cover;
+  flex: 0 0 auto;
+  background: rgba(9, 9, 11, 0.55);
+}
+
+.medals-showcase-game-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

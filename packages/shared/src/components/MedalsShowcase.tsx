@@ -246,10 +246,30 @@ export function MedalsShowcase({
                   {secretLocked ? "Secret Medal" : medal.title}
                 </p>
                 {(() => {
+                  if (secretLocked) return null;
                   const gameTitle = lookupArt(gameTitleByMedalId, medal.id);
-                  if (!gameTitle || secretLocked) return null;
+                  // Secondary game logo — cover thumb when game-scoped (own +
+                  // friend Profile). Title chip alone was easy to miss when
+                  // resolve maps were empty on friend views.
+                  const gameCover = lookupArt(coverByMedalId, medal.id);
+                  if (!gameTitle && !gameCover) return null;
                   return (
-                    <p className="medals-showcase-game text-xs">{gameTitle}</p>
+                    <p className="medals-showcase-game text-xs">
+                      {gameCover ? (
+                        <img
+                          className="medals-showcase-game-logo"
+                          src={gameCover}
+                          alt=""
+                          draggable={false}
+                          decoding="async"
+                        />
+                      ) : null}
+                      {gameTitle ? (
+                        <span className="medals-showcase-game-label">
+                          {gameTitle}
+                        </span>
+                      ) : null}
+                    </p>
                   );
                 })()}
                 <p className="medals-showcase-desc text-xs">

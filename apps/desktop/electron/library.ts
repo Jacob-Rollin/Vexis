@@ -90,8 +90,12 @@ async function ensureLocalBannerArtUrl(
   current: string | null | undefined,
   remote: string | null | undefined,
 ): Promise<string | null> {
-  if (isLocalDiskArtUrl(current)) return current!.trim();
-  // Prior scrape may have left https-null in bannerArtUrl while the PNG remains.
+  // Stale library rows can keep `*-art://banner/<id>` after the PNG was
+  // deleted — Home then paints --photo with a 404 and looks solid black.
+  // Always verify disk before trusting a local protocol URL.
+  if (isLocalDiskArtUrl(current) && localBannerArtUrlIfCached(gameId)) {
+    return current!.trim();
+  }
   const disk = localBannerArtUrlIfCached(gameId);
   if (disk) return disk;
   const source = httpsArtUrl(remote) || httpsArtUrl(current);

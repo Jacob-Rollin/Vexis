@@ -139,7 +139,9 @@ import StoreGameDetailScreen, {
 import ChatScreen from "./screens/ChatScreen";
 import AccountScreen from "./screens/AccountScreen";
 import FriendProfileScreen from "./screens/FriendProfileScreen";
-import SettingsScreen from "./screens/SettingsScreen";
+import SettingsScreen, {
+  SETTINGS_CONTENT_CHANGED_EVENT,
+} from "./screens/SettingsScreen";
 import SetupWizard from "./screens/SetupWizard";
 import { useIdlePresence } from "./hooks/useIdlePresence";
 import { useConvexPresenceHeartbeat } from "./hooks/useConvexPresenceHeartbeat";
@@ -924,6 +926,7 @@ export default function ConsoleShell({
    * Must re-harvest even inside the post-paint quiet window — otherwise locked
    * (and newly visible) tiles never enter the pad/mouse target list while MO
    * is off. Double-rAF in MedalsShowcase already waited for paint; bump ASAP.
+   * Same force path for Settings pane mounts (category / settings JSON load).
    */
   const forceMedalsFilterFocusBump = useCallback(() => {
     harvestQuietUntilRef.current = 0;
@@ -935,6 +938,7 @@ export default function ConsoleShell({
       setFocusTick((n) => n + 1);
     }, 32);
   }, []);
+  const forceSettingsContentFocusBump = forceMedalsFilterFocusBump;
 
   // Profile edit / avatar picker portal to document.body — watch body only.
   // Shell MutationObserver → focusTick is DISABLED (FOCUS_HARVEST_MO_ENABLED).
@@ -1025,6 +1029,10 @@ export default function ConsoleShell({
       GAME_DETAIL_RA_MEDALS_EVENT,
       forceMedalsFilterFocusBump,
     );
+    window.addEventListener(
+      SETTINGS_CONTENT_CHANGED_EVENT,
+      forceSettingsContentFocusBump,
+    );
 
     return () => {
       mo?.disconnect();
@@ -1040,12 +1048,20 @@ export default function ConsoleShell({
         GAME_DETAIL_RA_MEDALS_EVENT,
         forceMedalsFilterFocusBump,
       );
+      window.removeEventListener(
+        SETTINGS_CONTENT_CHANGED_EVENT,
+        forceSettingsContentFocusBump,
+      );
       if (focusBumpTrailRef.current) {
         window.clearTimeout(focusBumpTrailRef.current);
         focusBumpTrailRef.current = 0;
       }
     };
-  }, [softFocusBump, forceMedalsFilterFocusBump]);
+  }, [
+    softFocusBump,
+    forceMedalsFilterFocusBump,
+    forceSettingsContentFocusBump,
+  ]);
 
   // Harvest AFTER paint — never useLayoutEffect. Prior sync harvest blocked
   // Chromium while screens sat mid fade → BrowserWindow #09090b black screen.
@@ -1195,6 +1211,9 @@ export default function ConsoleShell({
     emulatorRunning,
     nowPlaying,
     settingsOpen,
+    // Category swap remounts pane controls (MO off) — harvest with the event
+    // bump; keep category in deps so open→Account/… always rescans.
+    settingsCategory,
     menuOpen,
     // Account status open/close swaps focus nodes (status options ↔ Online
     // toggle) with MO off — nonce from onStatusSelectorChange must re-harvest
@@ -1576,21 +1595,88 @@ export default function ConsoleShell({
 
   /** First right-pane control after a settings category (A / X / Right). */
   const firstSettingsContentFocusId = useCallback((): string | null => {
-    const el = document.querySelector<HTMLElement>(
-      ".settings-content [data-console-focus]",
+    const nodes = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".settings-content [data-console-focus]",
+      ),
     );
-    return el?.getAttribute("data-console-focus") || null;
+    for (const el of nodes) {
+      if (!isConsoleFocusCandidate(el)) continue;
+      if (
+        el instanceof HTMLInputElement &&
+        el.type === "range" &&
+        el.disabled
+      ) {
+        continue;
+      }
+      const id = el.getAttribute("data-console-focus");
+      if (id) return id;
+    }
+    return null;
   }, []);
 
+  /** Select/Right while Settings content still Loading… — land after harvest. */
+  const pendingSettingsEnterRef = useRef(false);
+
+  /**
+   * Move pad from left nav into the active Settings page.
+   * #258/#260 bumped a focus nonce but never re-harvested after settings JSON
+   * load / category swap (MO off) — preferred id was missing from targets so
+   * Select/Right appeared dead. Force harvest, then land via pane focus nonce.
+   */
   const enterSettingsContentPane = useCallback(() => {
+    forceSettingsContentFocusBump();
+    const land = () => {
+      const id = firstSettingsContentFocusId();
+      if (!id) return false;
+      pendingSettingsEnterRef.current = false;
+      setSettingsPaneFocus((prev) => ({
+        id,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+      setHint("Settings");
+      return true;
+    };
+    if (land()) return;
+    pendingSettingsEnterRef.current = true;
+    // Content may still be Loading… — retry after the forced harvest paints.
+    window.setTimeout(() => {
+      if (!pendingSettingsEnterRef.current) return;
+      land();
+    }, 48);
+    window.setTimeout(() => {
+      if (!pendingSettingsEnterRef.current) return;
+      land();
+    }, 160);
+  }, [firstSettingsContentFocusId, forceSettingsContentFocusBump]);
+
+  useEffect(() => {
+    if (!settingsOpen) {
+      pendingSettingsEnterRef.current = false;
+      return;
+    }
+    if (!pendingSettingsEnterRef.current) return;
     const id = firstSettingsContentFocusId();
     if (!id) return;
+    pendingSettingsEnterRef.current = false;
     setSettingsPaneFocus((prev) => ({
       id,
       nonce: (prev?.nonce ?? 0) + 1,
     }));
-    setHint("Settings");
-  }, [firstSettingsContentFocusId]);
+  }, [
+    settingsOpen,
+    settingsCategory,
+    focusTick,
+    firstSettingsContentFocusId,
+  ]);
+
+  const onSettingsCategoryChange = useCallback(
+    (category: typeof settingsCategory) => {
+      setSettingsCategory(category);
+      forceSettingsContentFocusBump();
+    },
+    [forceSettingsContentFocusBump],
+  );
 
   const firstAccountBountyFocusId = useCallback((): string | null => {
     const el = document.querySelector<HTMLElement>(
@@ -4003,6 +4089,7 @@ export default function ConsoleShell({
         }}
         onRerunSetup={() => setWizardOpen(true)}
         initialCategory={settingsCategory}
+        onCategoryChange={onSettingsCategoryChange}
         onMedalUnlock={awardMedal}
         onAddGames={() => void addFolder()}
         onRefreshGames={() => void refreshGames()}

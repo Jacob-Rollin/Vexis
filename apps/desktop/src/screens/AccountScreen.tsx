@@ -122,12 +122,13 @@ function resolveLocalGameForTrophy(
 ): LocalGame | undefined {
   const id = (gameId || "").trim();
   if (!id) return undefined;
-  return games.find(
-    (g) =>
-      g.id === id ||
-      g.remoteGameId === id ||
-      (g.raGameId != null && String(g.raGameId) === id),
-  );
+  return games.find((g) => {
+    if (g.id === id || g.remoteGameId === id) return true;
+    if (g.raGameId == null || !/^\d+$/.test(id)) return false;
+    // Lazy import avoid — string compare covers the common case; virtual
+    // Connect ids rarely appear on own-profile trophies.
+    return String(g.raGameId) === id;
+  });
 }
 
 type Props = {
