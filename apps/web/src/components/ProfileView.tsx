@@ -366,8 +366,8 @@ export default function ProfileView({
   const respondFriend = useMutation(api.friendships.respond);
   const cancelFriend = useMutation(api.friendships.cancel);
   const awardMedal = useMutation(api.medals.awardMedal);
+  // Explicit seed only (RA link) — listCatalog already unions SYSTEM_MEDALS_SEED.
   const seedCatalog = useMutation(api.medals.seedCatalog);
-  const seededCatalogRef = useRef(false);
 
   const liveMe = useQuery(
     api.profiles.getMyProfile,
@@ -582,19 +582,13 @@ export default function ProfileView({
     [],
   );
 
-  // Seed catalog once if Convex returns empty (definitions are durable/static).
+  // Cache catalog when present — no auto-seed; listCatalog unions system seed.
   useEffect(() => {
     if (!isAuthenticated || catalogQuery === undefined) return;
     if (catalogQuery.length > 0) {
       writeDurableJson("medalCatalog", catalogQuery as MedalCatalogEntry[]);
-      return;
     }
-    if (seededCatalogRef.current) return;
-    seededCatalogRef.current = true;
-    void seedCatalog({}).catch(() => {
-      seededCatalogRef.current = false;
-    });
-  }, [isAuthenticated, catalogQuery, seedCatalog]);
+  }, [isAuthenticated, catalogQuery]);
 
   // Own-profile SWR first paint (keyed by userId — never cross-user).
   useEffect(() => {
