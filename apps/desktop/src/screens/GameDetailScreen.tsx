@@ -252,19 +252,27 @@ export default function GameDetailScreen({
     const seed = readRaProgressLastGood(req);
     if (seed) setRaProgress(seed);
 
-    const healKey = `${user}:${raId}:${game.id}`;
+    const playedRecently = (() => {
+      const raw = game.lastPlayedAt;
+      if (!raw) return false;
+      const t = Date.parse(raw);
+      if (!Number.isFinite(t)) return false;
+      return Date.now() - t < 30 * 60 * 1000;
+    })();
+    // Fresh after recent play so hardcore unlocks (e.g. Zach / MMPR) land in
+    // Convex; otherwise prefer last-good to avoid Worker storms.
+    const wantFresh = !seed || playedRecently;
+    const healKey = `${user}:${raId}:${game.id}:${wantFresh ? "fresh" : "swr"}`;
     let cancelled = false;
     setRaBusy(!seed);
     void (async () => {
       try {
-        // Prefer cached/last-good; only fresh when we have nothing to paint
-        // (avoids per-open rate-limit storms that wiped peer clients).
         const data = await fetchRaProgressCached(
           DEFAULT_GAME_METADATA_WORKER_ORIGIN,
           {
             username: user,
             raGameId: raId,
-            fresh: !seed,
+            fresh: wantFresh || undefined,
           },
         );
         if (cancelled) return;
@@ -317,7 +325,7 @@ export default function GameDetailScreen({
     };
     // remoteGameId / title only feed the import payload — read from render
     // closure; do not re-fetch when scrape patches those fields.
-  }, [raUsername, game.raGameId, game.id, userId]);
+  }, [raUsername, game.raGameId, game.id, game.lastPlayedAt, userId]);
 
   // Async RA badge grid — force pad/mouse harvest (shell MO is off).
   useEffect(() => {

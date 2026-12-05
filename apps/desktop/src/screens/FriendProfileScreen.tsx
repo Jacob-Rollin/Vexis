@@ -9,11 +9,11 @@ import {
   VexisAvatar,
   computeSyncLevel,
   displayConsoleSystem,
-  fetchMedalUnlockCounts,
   formatSocialError,
   gameDisplayTitle,
   getProgressSnapshot,
   httpsArtUrl,
+  isBountyCatalogMedal,
   SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
@@ -56,7 +56,42 @@ type LocalCoverGame = {
   consoleSystem: string;
   coverArtUrl: string | null;
   coverRemoteUrl?: string | null;
+  remoteGameId?: string | null;
+  raGameId?: number | null;
 };
+
+/** Profile Medals omit weekly bounty seed rows (dropdown strip owns those). */
+const PROFILE_MEDALS_SEED = SYSTEM_MEDALS_SEED.filter(
+  (m) => !isBountyCatalogMedal(m.id),
+);
+
+function resolveCoverGameForTrophy(
+  shelf: UserGameShelfItem[],
+  localGames: LocalCoverGame[],
+  gameId: string | null | undefined,
+): { title: string; cover: string | null } | null {
+  const id = (gameId || "").trim();
+  if (!id) return null;
+  // Shelf rows use library/ROM game_id as `id` (see listForUser map below).
+  const shelfHit = shelf.find((g) => g.id === id);
+  if (shelfHit) {
+    return {
+      title: shelfHit.title,
+      cover: resolveShelfCover(shelfHit, localGames),
+    };
+  }
+  const local = localGames.find(
+    (g) =>
+      g.id === id ||
+      g.remoteGameId === id ||
+      (g.raGameId != null && String(g.raGameId) === id),
+  );
+  if (!local) return null;
+  return {
+    title: local.title,
+    cover: local.coverRemoteUrl || local.coverArtUrl,
+  };
+}
 
 type Props = {
   peerUserId: string;
@@ -247,20 +282,63 @@ export default function FriendProfileScreen({
     }));
   }, [peerTrophiesQuery]);
 
+  const shelfGames: UserGameShelfItem[] = useMemo(() => {
+    if (!shelfQuery) return [];
+    return (
+      shelfQuery as Array<{
+        id: string;
+        user_id: string;
+        game_id: string;
+        title: string;
+        console_system: string | null;
+        cover_art_url: string | null;
+        is_favorite: boolean;
+        last_played_at: string | null;
+        play_count: number;
+      }>
+    ).map(
+      (g): UserGameShelfItem => ({
+        // Shelf id is the library/ROM game_id (matches trophy.game_id joins).
+        id: g.game_id,
+        title: g.title,
+        console_system: g.console_system ?? "",
+        cover_art_url: g.cover_art_url,
+        ra_game_id: null,
+        favorite: g.is_favorite,
+        last_played_at: g.last_played_at,
+        // Convex stores play_count (sessions); hours via play_seconds.
+        play_seconds: Math.max(0, Math.floor(g.play_count || 0)) * 60,
+      }),
+    );
+  }, [shelfQuery]);
+
   const unlockedIds = useMemo(() => {
     const owned = ((peerMedalsQuery as Array<{ medal_id: string }> | undefined) ??
       []).map((m) => m.medal_id);
-    return unlockIdsFromMedalsAndTrophies(owned, trophies);
-  }, [peerMedalsQuery, trophies]);
+    const ids = unlockIdsFromMedalsAndTrophies(owned, trophies);
+    // Friend profile Locked accuracy: peer is an accepted friend, so Linked Up
+    // applies; First Light applies when they clearly use the product.
+    ids.add("sys_first_friend");
+    const booted =
+      ids.size > 1 || // more than just the Linked Up inference above
+      owned.length > 0 ||
+      trophies.length > 0 ||
+      shelfGames.length > 0 ||
+      (profile?.vx_score ?? 0) > 0 ||
+      Boolean(profile?.last_active_date?.trim()) ||
+      Boolean(profile?.ra_username?.trim());
+    if (booted) ids.add("sys_first_boot");
+    return ids;
+  }, [peerMedalsQuery, trophies, shelfGames.length, profile]);
 
   const catalog: MedalCatalogEntry[] = useMemo(() => {
     const catRaw = (catalogQuery as MedalCatalogEntry[] | undefined) ?? [];
-    const base = withSystemMedalSeed(catRaw, SYSTEM_MEDALS_SEED);
+    const base = withSystemMedalSeed(catRaw, PROFILE_MEDALS_SEED);
     return buildViewedUserMedalCatalog(
       base,
       unlockedIds,
       trophies,
-      SYSTEM_MEDALS_SEED,
+      PROFILE_MEDALS_SEED,
     );
   }, [catalogQuery, unlockedIds, trophies]);
 
@@ -302,39 +380,6 @@ export default function FriendProfileScreen({
     return fromConvex;
   }, [viewerMedalsQuery, viewerTrophiesQuery, viewerUserId]);
 
-  const shelfGames: UserGameShelfItem[] = useMemo(() => {
-    if (!shelfQuery) return [];
-    return (
-      shelfQuery as Array<{
-        id: string;
-        user_id: string;
-        game_id: string;
-        title: string;
-        console_system: string | null;
-        cover_art_url: string | null;
-        is_favorite: boolean;
-        last_played_at: string | null;
-        play_count: number;
-      }>
-    ).map(
-      (g): UserGameShelfItem => ({
-        // Shelf id is the library/ROM game_id (matches trophy.game_id joins).
-        id: g.game_id,
-        title: g.title,
-        console_system: g.console_system ?? "",
-        cover_art_url: g.cover_art_url,
-        ra_game_id: null,
-        favorite: g.is_favorite,
-        last_played_at: g.last_played_at,
-        // Convex stores play_count (sessions); hours via play_seconds.
-        play_seconds: Math.max(0, Math.floor(g.play_count || 0)) * 60,
-      }),
-    );
-  }, [shelfQuery]);
-
-  const [unlockCounts, setUnlockCounts] = useState<Map<string, number>>(
-    () => new Map(),
-  );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [inviteBusy, setInviteBusy] = useState(false);
@@ -377,20 +422,6 @@ export default function FriendProfileScreen({
     }
     setError(null);
   }, [viewerUserId, peerUserId, isAuthenticated, peerRaw]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetchMedalUnlockCounts()
-      .then((map) => {
-        if (!cancelled) setUnlockCounts(map);
-      })
-      .catch(() => {
-        /* cold D1 */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const display =
     profile?.display_name ||
@@ -493,17 +524,28 @@ export default function FriendProfileScreen({
     const map: Record<string, string> = {};
     for (const t of trophies) {
       if (t.ra_achievement_id == null || !t.game_id) continue;
-      const shelf = shelfGames.find((g) => g.id === t.game_id);
-      const cover = shelf
-        ? resolveShelfCover(shelf, localGames)
-        : httpsArtUrl(
-            localGames.find((lg) => lg.id === t.game_id)?.coverRemoteUrl ||
-              localGames.find((lg) => lg.id === t.game_id)?.coverArtUrl,
-          );
-      if (cover) map[`ra-${t.ra_achievement_id}`] = cover;
+      const hit = resolveCoverGameForTrophy(shelfGames, localGames, t.game_id);
+      if (hit?.cover) map[`ra-${t.ra_achievement_id}`] = hit.cover;
     }
     return map;
   }, [trophies, shelfGames, localGames]);
+
+  const medalGameTitleById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const t of trophies) {
+      if (t.ra_achievement_id == null) continue;
+      const hit = resolveCoverGameForTrophy(shelfGames, localGames, t.game_id);
+      if (hit?.title?.trim()) {
+        map[`ra-${t.ra_achievement_id}`] = gameDisplayTitle(hit.title);
+      }
+    }
+    for (const m of catalog) {
+      if (map[m.id] || m.unlock_type !== "game" || !m.game_id) continue;
+      const hit = resolveCoverGameForTrophy(shelfGames, localGames, m.game_id);
+      if (hit?.title?.trim()) map[m.id] = gameDisplayTitle(hit.title);
+    }
+    return map;
+  }, [trophies, shelfGames, localGames, catalog]);
 
   const vxScore = profile?.vx_score ?? 0;
   const syncLevel = profile?.sync_level ?? 1;
@@ -816,11 +858,11 @@ export default function FriendProfileScreen({
           <MedalsShowcase
             catalog={catalog}
             unlockedIds={unlockedIds}
-            unlockCountsByMedalId={unlockCounts}
             alsoOwnedIds={viewerUnlockedIds}
             initialFilter="unlocked"
             imageByMedalId={medalImageById}
             coverByMedalId={medalCoverById}
+            gameTitleByMedalId={medalGameTitleById}
           />
         </div>
       ) : !loading && profile ? (

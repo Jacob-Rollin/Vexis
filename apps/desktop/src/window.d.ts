@@ -207,6 +207,19 @@ type EmulatorApi = {
   guideHotkeys: () => Promise<GuideHotkeys>;
   /** Party turn-taking during netplay (play ↔ spectate). */
   passController?: () => Promise<{ ok: boolean; message: string }>;
+  /**
+   * Mid-play Worker RA harvest gate — deny while Guide overlay / paused /
+   * unfocused / no recent pad. Post-session harvest does not use this.
+   */
+  midPlayHarvestGate?: () => Promise<{
+    allow: boolean;
+    reason: string;
+    overlayOpen: boolean;
+    raStatus: string;
+    emulatorFocused: boolean;
+    recentInput: boolean;
+  }>;
+  notePadActivity?: () => Promise<boolean>;
   onSession: (cb: (payload: EmulatorSessionPayload) => void) => () => void;
 };
 
@@ -227,6 +240,8 @@ type ShellApi = {
    * without clicking the window first.
    */
   claimFocus?: () => Promise<boolean>;
+  /** In-game Guide overlay open/close — pause mid-play RA Worker polls. */
+  onInGameGuide?: (cb: (payload: { open: boolean }) => void) => () => void;
 };
 
 type GuideApi = {

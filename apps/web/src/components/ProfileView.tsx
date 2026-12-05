@@ -82,7 +82,6 @@ import {
   profileFromConvex,
 } from "../lib/convex-profile-data";
 import { DEFAULT_POOL_AVATAR } from "../lib/version";
-import AvatarCropUpload from "./AvatarCropUpload";
 import SiteChrome from "./SiteChrome";
 
 /** Letter fallback + healed https cover (RA-relative paths → media CDN). */
@@ -486,8 +485,6 @@ export default function ProfileView({
   const [editSigTitle, setEditSigTitle] = useState("");
   const [editSigCover, setEditSigCover] = useState("");
   const [editAvatar, setEditAvatar] = useState<AvatarOption | null>(null);
-  const [customAvatarFile, setCustomAvatarFile] = useState<File | null>(null);
-  const [avatarTab, setAvatarTab] = useState<"pool" | "upload">("pool");
   const [raUsername, setRaUsername] = useState("");
   const [raApiKey, setRaApiKey] = useState("");
   const [raHint, setRaHint] = useState<string | null>(null);
@@ -1034,8 +1031,6 @@ export default function ProfileView({
     setEditSigTitle(profile.signature_game_title || "");
     setEditSigCover(profile.signature_game_cover || "");
     setEditAvatar(null);
-    setCustomAvatarFile(null);
-    setAvatarTab("pool");
     setRaUsername(profile.ra_username || "");
     setRaApiKey("");
     setRaHint(null);
@@ -1252,12 +1247,6 @@ export default function ProfileView({
         signature_game_title: editSigTitle.trim() || null,
         signature_game_cover: editSigCover.trim() || null,
       };
-
-      if (customAvatarFile) {
-        throw new Error(
-          "Custom photo upload is temporarily unavailable — pick a pool avatar.",
-        );
-      }
 
       let avatarUrl: string | undefined;
       if (editAvatar) {
@@ -2971,80 +2960,39 @@ export default function ProfileView({
               </div>
             </fieldset>
 
+            <p className="profile-banner-picker-label mb-2">
+              Avatar pool ({AVATAR_POOL.length})
+            </p>
             <div
-              className="profile-avatar-tabs"
-              role="tablist"
-              aria-label="Avatar source"
+              className="avatar-pool-grid"
+              role="listbox"
+              aria-label="Avatar pool"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={avatarTab === "pool"}
-                className={`profile-avatar-tab${avatarTab === "pool" ? " is-active" : ""}`}
-                onClick={() => setAvatarTab("pool")}
-              >
-                Avatar pool ({AVATAR_POOL.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={avatarTab === "upload"}
-                className={`profile-avatar-tab${avatarTab === "upload" ? " is-active" : ""}`}
-                onClick={() => setAvatarTab("upload")}
-              >
-                Upload Custom Photo
-              </button>
+              {AVATAR_POOL.map((opt) => {
+                const selected = editAvatar?.id === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    title={opt.name}
+                    className={`avatar-pool-item${selected ? " is-selected" : ""}`}
+                    onClick={() => {
+                      setEditAvatar(opt);
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={opt.src} alt={opt.name} />
+                  </button>
+                );
+              })}
             </div>
-
-            {avatarTab === "pool" ? (
-              <>
-                <div
-                  className="avatar-pool-grid"
-                  role="listbox"
-                  aria-label="Avatar pool"
-                >
-                  {AVATAR_POOL.map((opt) => {
-                    const selected = editAvatar?.id === opt.id && !customAvatarFile;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role="option"
-                        aria-selected={selected}
-                        title={opt.name}
-                        className={`avatar-pool-item${selected ? " is-selected" : ""}`}
-                        onClick={() => {
-                          setEditAvatar(opt);
-                          setCustomAvatarFile(null);
-                        }}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={opt.src} alt={opt.name} />
-                      </button>
-                    );
-                  })}
-                </div>
-                {editAvatar && !customAvatarFile && (
-                  <p className="mt-2 text-sm text-[#A5B4FC]">
-                    Selected: {editAvatar.name}
-                  </p>
-                )}
-              </>
-            ) : (
-              <AvatarCropUpload
-                disabled={busy}
-                onFileReady={(file) => {
-                  setCustomAvatarFile(file);
-                  setEditAvatar(null);
-                }}
-              />
-            )}
-            {customAvatarFile && (
+            {editAvatar ? (
               <p className="mt-2 text-sm text-[#A5B4FC]">
-                Custom photo ready ({Math.round(customAvatarFile.size / 1024)}{" "}
-                KB WebP)
+                Selected: {editAvatar.name}
               </p>
-            )}
+            ) : null}
 
             <fieldset className="mt-5">
               <legend className="profile-banner-picker-label">

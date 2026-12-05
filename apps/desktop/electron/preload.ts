@@ -283,6 +283,21 @@ contextBridge.exposeInMainWorld("retroConsole", {
         ok: boolean;
         message: string;
       }>,
+    /**
+     * Mid-play Worker `/api/ra-progress` gate — false while Guide overlay /
+     * RA paused / unfocused / no recent pad. Post-session does not use this.
+     */
+    midPlayHarvestGate: () =>
+      ipcRenderer.invoke("emulator:mid-play-harvest-gate") as Promise<{
+        allow: boolean;
+        reason: string;
+        overlayOpen: boolean;
+        raStatus: string;
+        emulatorFocused: boolean;
+        recentInput: boolean;
+      }>,
+    notePadActivity: () =>
+      ipcRenderer.invoke("emulator:note-pad-activity") as Promise<boolean>,
     onSession: (cb: (payload: EmulatorSessionPayload) => void) => {
       const listener = (
         _: Electron.IpcRendererEvent,
@@ -325,6 +340,16 @@ contextBridge.exposeInMainWorld("retroConsole", {
      */
     claimFocus: () =>
       ipcRenderer.invoke("shell:claim-focus") as Promise<boolean>,
+    /** In-game Guide overlay visibility (mid-play RA harvest pause). */
+    onInGameGuide: (cb: (payload: { open: boolean }) => void) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        payload: { open: boolean },
+      ) => cb(payload);
+      ipcRenderer.on("shell:in-game-guide", listener);
+      return () =>
+        ipcRenderer.removeListener("shell:in-game-guide", listener);
+    },
   },
   /** Steam-style always-on-top Guide overlay over borderless RetroArch. */
   overlay: {

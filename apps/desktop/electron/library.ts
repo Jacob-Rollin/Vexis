@@ -73,6 +73,28 @@ export {
   resolveLibraryGameFrom,
 } from "./library-resolve";
 
+/** Home ambient only paints local `*-art://` / file — never leave https in bannerArtUrl. */
+function isLocalDiskArtUrl(url: string | null | undefined): boolean {
+  const u = (url || "").trim();
+  if (!u || /^https?:\/\//i.test(u)) return false;
+  return /^[a-z0-9.+-]+-art:\/\//i.test(u) || /^file:/i.test(u);
+}
+
+/**
+ * Ensure bannerArtUrl is a local disk protocol URL when a remote banner exists.
+ * Retries cache even if a prior scrape left https in bannerArtUrl (wash-only Home).
+ */
+async function ensureLocalBannerArtUrl(
+  gameId: string,
+  current: string | null | undefined,
+  remote: string | null | undefined,
+): Promise<string | null> {
+  if (isLocalDiskArtUrl(current)) return current!.trim();
+  const source = httpsArtUrl(remote) || httpsArtUrl(current);
+  if (!source) return null;
+  return cacheRemoteBanner(gameId, source);
+}
+
 /** Common homebrew / dump extensions — user-supplied files only. */
 export const ROM_EXTENSIONS = new Set([
   ".nes",
@@ -1190,10 +1212,19 @@ export async function enrichGameMedia(
       const workerBanner = httpsArtUrl(workerMeta.bannerUrl);
       if (workerBanner && !isPublicHttpsUrl(game.bannerRemoteUrl)) {
         patch.bannerRemoteUrl = workerBanner;
-        if (!game.bannerArtUrl) {
-          patch.bannerArtUrl = workerBanner;
-          const local = await cacheRemoteBanner(game.id, workerBanner);
-          if (local) patch.bannerArtUrl = local;
+      }
+      {
+        const localBanner = await ensureLocalBannerArtUrl(
+          game.id,
+          patch.bannerArtUrl ?? game.bannerArtUrl,
+          workerBanner || game.bannerRemoteUrl,
+        );
+        if (localBanner) patch.bannerArtUrl = localBanner;
+        else if (!isLocalDiskArtUrl(patch.bannerArtUrl ?? game.bannerArtUrl)) {
+          // Prefer null over https so Home stays wash (never dual-decode remote).
+          if (isPublicHttpsUrl(patch.bannerArtUrl ?? game.bannerArtUrl)) {
+            patch.bannerArtUrl = null;
+          }
         }
       }
       const workerTitleScreen = httpsArtUrl(workerMeta.titleScreenUrl);
@@ -1264,10 +1295,14 @@ export async function enrichGameMedia(
         );
         if (remoteBanner) {
           patch.bannerRemoteUrl = remoteBanner;
-          if (!bannerArt) {
-            patch.bannerArtUrl = remoteBanner;
-            const local = await cacheRemoteBanner(game.id, remoteBanner);
-            if (local) patch.bannerArtUrl = local;
+          const localBanner = await ensureLocalBannerArtUrl(
+            game.id,
+            bannerArt,
+            remoteBanner,
+          );
+          if (localBanner) patch.bannerArtUrl = localBanner;
+          else if (!isLocalDiskArtUrl(bannerArt)) {
+            if (isPublicHttpsUrl(bannerArt)) patch.bannerArtUrl = null;
           }
           // Libretro banner slot is Named_Titles — usable as Highlights TITLE.
           if (

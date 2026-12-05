@@ -37,6 +37,7 @@ import {
   restoreOsGuideSuppressors,
 } from "./game-bar-suppress";
 import { resolveGuideStealerRefocusHwnd } from "./guide-stealer-refocus";
+import { noteMidPlayPadActivity } from "./mid-play-pad-activity";
 import {
   forceForegroundWindow,
   hwndFromNativeHandle,
@@ -147,6 +148,8 @@ public static class VexisXInput {
 "@
 $prevGuide = $false
 $prevCombo = $false
+$prevPad = $false
+$lastPadOut = 0
 while ($true) {
   $btn = [VexisXInput]::ButtonsEx()
   $guide = ($btn -band 0x0400) -ne 0
@@ -154,8 +157,16 @@ while ($true) {
   # Prefer Guide when both fire on the same edge (Guide often arrives with Start).
   if ($guide -and -not $prevGuide) { Write-Output 'GUIDE' }
   elseif ($combo -and -not $prevCombo) { Write-Output 'SELECT_START' }
+  # Throttled pad activity for mid-play RA harvest gating (not every 20ms).
+  $pad = $btn -ne 0
+  $now = [Environment]::TickCount
+  if ($pad -and ((-not $prevPad) -or (($now - $lastPadOut) -gt 2000))) {
+    Write-Output 'PAD'
+    $lastPadOut = $now
+  }
   $prevGuide = $guide
   $prevCombo = $combo
+  $prevPad = $pad
   Start-Sleep -Milliseconds 20
 }
 `;
@@ -190,7 +201,12 @@ while ($true) {
     while ((idx = buffer.indexOf("\n")) >= 0) {
       const line = buffer.slice(0, idx).trim();
       buffer = buffer.slice(idx + 1);
+      if (line === "PAD") {
+        noteMidPlayPadActivity();
+        continue;
+      }
       if (line === "GUIDE" || line === "SELECT_START") {
+        noteMidPlayPadActivity();
         onChord(line);
       }
     }

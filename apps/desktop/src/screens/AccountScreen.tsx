@@ -15,9 +15,9 @@ import {
   buildViewedUserMedalCatalog,
   displayConsoleSystem,
   ensureProgressLoaded,
-  fetchMedalUnlockCounts,
   getProgressSnapshot,
   httpsArtUrl,
+  isBountyCatalogMedal,
   listMedalsCatalog,
   listUserTrophies,
   medalById,
@@ -106,7 +106,28 @@ type LocalGame = {
   coverArtUrl: string | null;
   coverRemoteUrl?: string | null;
   consoleSystem: string;
+  remoteGameId?: string | null;
+  raGameId?: number | null;
 };
+
+/** Profile Medals omit weekly bounty seed rows (dropdown strip owns those). */
+const PROFILE_MEDALS_SEED = SYSTEM_MEDALS_SEED.filter(
+  (m) => !isBountyCatalogMedal(m.id),
+);
+
+function resolveLocalGameForTrophy(
+  games: LocalGame[],
+  gameId: string | null | undefined,
+): LocalGame | undefined {
+  const id = (gameId || "").trim();
+  if (!id) return undefined;
+  return games.find(
+    (g) =>
+      g.id === id ||
+      g.remoteGameId === id ||
+      (g.raGameId != null && String(g.raGameId) === id),
+  );
+}
 
 type Props = {
   session: AuthSession;
@@ -229,7 +250,7 @@ export default function AccountScreen({
       remote,
       unlocked,
       [],
-      SYSTEM_MEDALS_SEED,
+      PROFILE_MEDALS_SEED,
     );
   });
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => {
@@ -241,24 +262,7 @@ export default function AccountScreen({
     for (const id of readLocalUnlockedMedals(user.$id)) ids.add(id);
     return ids;
   });
-  const [unlockCounts, setUnlockCounts] = useState<Map<string, number>>(
-    () => new Map(),
-  );
   const [trophies, setTrophies] = useState<UserTrophy[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetchMedalUnlockCounts()
-      .then((map) => {
-        if (!cancelled) setUnlockCounts(map);
-      })
-      .catch(() => {
-        /* cold D1 */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   // Seed when Convex catalog is empty *or* missing system OS rows (RA upserts
   // alone make length > 0 and previously skipped seed — UNLOCKED then hid sys_*).
@@ -317,13 +321,18 @@ export default function AccountScreen({
     if (snap?.userId === user.$id) {
       for (const id of snap.unlockedIds) unlocked.add(id);
     }
+    // Linked Up: accepted friend count is authoritative for chrome until Convex
+    // award row lands (MedalRuntime also backfills sys_first_friend).
+    if (friendsCount >= 1) unlocked.add("sys_first_friend");
+    // First Light: own Profile always boots the console to see this screen.
+    unlocked.add("sys_first_boot");
     const remote =
       catRaw.length > 0
         ? catRaw
         : snap?.userId === user.$id && snap.catalog.length
           ? snap.catalog
           : [];
-    const base = withSystemMedalSeed(remote, SYSTEM_MEDALS_SEED);
+    const base = withSystemMedalSeed(remote, PROFILE_MEDALS_SEED);
     setTrophies(peerTrophies);
     setUnlockedIds(unlocked);
     setMedalCatalog(
@@ -331,7 +340,7 @@ export default function AccountScreen({
         base,
         unlocked,
         peerTrophies,
-        SYSTEM_MEDALS_SEED,
+        PROFILE_MEDALS_SEED,
       ),
     );
   }, [
@@ -340,6 +349,7 @@ export default function AccountScreen({
     catalogQuery,
     myMedalsQuery,
     myTrophiesQuery,
+    friendsCount,
   ]);
 
   // Live RA awards while Profile is open — merge progress-store unlocks into Games.
@@ -361,14 +371,14 @@ export default function AccountScreen({
       const ownTrophies = trophyRaw.filter((t) => t.user_id === user.$id);
       const base = withSystemMedalSeed(
         remote.length > 0 ? remote : snap?.catalog?.length ? snap.catalog : [],
-        SYSTEM_MEDALS_SEED,
+        PROFILE_MEDALS_SEED,
       );
       setMedalCatalog(
         buildViewedUserMedalCatalog(
           base,
           unlocked,
           ownTrophies,
-          SYSTEM_MEDALS_SEED,
+          PROFILE_MEDALS_SEED,
         ),
       );
       setUnlockedIds(new Set(unlocked));
@@ -388,10 +398,10 @@ export default function AccountScreen({
                 ? catalogPrev
                 : [];
           return buildViewedUserMedalCatalog(
-            withSystemMedalSeed(remote, SYSTEM_MEDALS_SEED),
+            withSystemMedalSeed(remote, PROFILE_MEDALS_SEED),
             next,
             trophies,
-            SYSTEM_MEDALS_SEED,
+            PROFILE_MEDALS_SEED,
           );
         });
         return next;
@@ -417,12 +427,30 @@ export default function AccountScreen({
     const map: Record<string, string> = {};
     for (const t of trophies) {
       if (t.ra_achievement_id == null || !t.game_id) continue;
-      const g = games.find((x) => x.id === t.game_id);
+      const g = resolveLocalGameForTrophy(games, t.game_id);
       const cover = g?.coverRemoteUrl || g?.coverArtUrl;
       if (cover) map[`ra-${t.ra_achievement_id}`] = cover;
     }
     return map;
   }, [trophies, games]);
+
+  const medalGameTitleById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const t of trophies) {
+      if (t.ra_achievement_id == null) continue;
+      const medalId = `ra-${t.ra_achievement_id}`;
+      const g = resolveLocalGameForTrophy(games, t.game_id);
+      const title = g?.title?.trim();
+      if (title) map[medalId] = gameDisplayTitle(title);
+    }
+    for (const m of medalCatalog) {
+      if (map[m.id] || m.unlock_type !== "game" || !m.game_id) continue;
+      const g = resolveLocalGameForTrophy(games, m.game_id);
+      const title = g?.title?.trim();
+      if (title) map[m.id] = gameDisplayTitle(title);
+    }
+    return map;
+  }, [trophies, games, medalCatalog]);
 
   const pinnedMedals = (localProfile?.pinned_medals ?? [])
     .map((id) => medalById(id))
@@ -516,15 +544,6 @@ export default function AccountScreen({
     } finally {
       setBusy(false);
     }
-  }
-
-  async function handleCustomUpload(file: File | undefined) {
-    if (!file) return;
-    // Custom Storage uploads were Appwrite-only; pool pick remains the path.
-    setError(
-      "Custom photo upload is temporarily unavailable — pick a pool avatar.",
-    );
-    setShowPicker(false);
   }
 
   async function copyTag() {
@@ -685,7 +704,7 @@ export default function AccountScreen({
     [user.$id, games],
   );
   const medalsUnlocked = unlockedIds.size;
-  const medalsTotal = Math.max(medalCatalog.length, SYSTEM_MEDALS_SEED.length);
+  const medalsTotal = Math.max(medalCatalog.length, PROFILE_MEDALS_SEED.length);
   const completionPct =
     medalsTotal > 0
       ? Math.min(100, Math.round((medalsUnlocked / medalsTotal) * 100))
@@ -979,7 +998,7 @@ export default function AccountScreen({
           unlockedIds={unlockedIds}
           imageByMedalId={medalImageById}
           coverByMedalId={medalCoverById}
-          unlockCountsByMedalId={unlockCounts}
+          gameTitleByMedalId={medalGameTitleById}
         />
       </div>
 
@@ -1005,7 +1024,6 @@ export default function AccountScreen({
         disabled={busy || !localProfile}
         onClose={() => setShowPicker(false)}
         onSelect={(avatar) => void handlePoolSelect(avatar)}
-        onUploadCustom={(file) => void handleCustomUpload(file)}
       />
 
       <ProfileEditModal

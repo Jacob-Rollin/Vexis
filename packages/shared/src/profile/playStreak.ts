@@ -1,6 +1,7 @@
 /**
  * Calendar-day play streak helpers.
- * Persist locally; sync to Appwrite at most once per UTC/local calendar day.
+ * Persist locally; sync to Convex (profiles.updateMine) at most once per
+ * **user-local** calendar day (`Date#getFullYear/Month/Date` — never UTC).
  */
 
 export type PlayStreakState = {

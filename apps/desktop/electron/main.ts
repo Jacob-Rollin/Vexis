@@ -106,6 +106,10 @@ import {
   getProcessWindowBounds,
 } from "./overlay-focus";
 import {
+  evaluateMidPlayRaHarvestGate,
+  noteMidPlayPadActivity,
+} from "./mid-play-ra-harvest-gate";
+import {
   pauseRetroArchForOverlay,
   resetOverlayPauseState,
   resumeRetroArchAfterOverlay,
@@ -121,6 +125,18 @@ import { rectsEqual } from "./display-match";
 
 /** Settle pad after Resume A-press before focusing RetroArch HWND. */
 const RESUME_FOCUS_DELAY_MS = 220;
+
+/** Tell the shell Guide overlay is up/down so mid-play RA harvest can pause. */
+function broadcastInGameGuideVisibility(open: boolean): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    try {
+      if (win.isDestroyed()) continue;
+      win.webContents.send("shell:in-game-guide", { open: Boolean(open) });
+    } catch {
+      /* ignore */
+    }
+  }
+}
 
 /** Cached RetroArch HWND/bounds — avoids ~1s PowerShell wait on first Guide. */
 type CachedRaWindow = {
@@ -704,6 +720,8 @@ function unregisterGuideShortcut(): void {
 function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
   if (event.type === "started") {
     mainWindow?.webContents.send("emulator:session", event);
+    // Boot activity so mid-play harvest can run before the first PAD edge.
+    noteMidPlayPadActivity();
     // Warm stealer PS immediately so first Guide does not pay Add-Type cost.
     prewarmOsGuideStealers();
     // Pre-warm overlay HWND + cache RA bounds before first Guide (P0-5).
@@ -914,6 +932,22 @@ function registerIpc() {
     guideOwnership?.ignoreNextMinimize(4_000);
     gameOverlay?.hide();
     return passControllerToPeer();
+  });
+
+  /**
+   * Mid-play Worker RA harvest gate — deny while Guide overlay open / RA paused /
+   * unfocused / no recent pad. Post-session + Link paths do not use this.
+   */
+  ipcMain.handle("emulator:mid-play-harvest-gate", async () => {
+    return evaluateMidPlayRaHarvestGate({
+      overlayOpen: gameOverlay?.isVisible() ?? false,
+    });
+  });
+
+  /** Shell / overlay can stamp pad activity when Chromium still sees the pad. */
+  ipcMain.handle("emulator:note-pad-activity", () => {
+    noteMidPlayPadActivity();
+    return true;
   });
 
   ipcMain.handle(
@@ -1361,10 +1395,12 @@ app.whenReady().then(() => {
       // primary pause. Extra fightGuideStealers here used to double the
       // PowerShell storm (N64 lag). Coalesce would no-op anyway.
       if (isEmulatorQuitting()) return;
+      broadcastInGameGuideVisibility(true);
       void pauseRetroArchForOverlay();
     },
     onHidden: () => {
       stopStealerWatchdog();
+      broadcastInGameGuideVisibility(false);
       void (async () => {
         // Close game: do NOT unpause / focus RA — that races taskkill and can
         // leave RetroArch alive after the first Guide Close.
@@ -1381,6 +1417,7 @@ app.whenReady().then(() => {
         }
         // Close residual Quick Menu + drive toward PLAYING.
         await resumeRetroArchAfterOverlay();
+        noteMidPlayPadActivity();
         if (isEmulatorQuitting() || !isEmulatorRunning()) return;
         // Keep Steam BPM minimized — refocus RA (not shell) after minimize.
         dismissSteamBigPictureWindows({ refocusHwnd: raHwnd });

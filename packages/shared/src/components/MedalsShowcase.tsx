@@ -30,9 +30,12 @@ export type MedalsShowcaseProps = {
   imageByMedalId?: ReadonlyMap<string, string> | Record<string, string>;
   /** Game cover fallback by medal id when badge art is missing. */
   coverByMedalId?: ReadonlyMap<string, string> | Record<string, string>;
+  /** Game title under the achievement name for RA / game medals. */
+  gameTitleByMedalId?: ReadonlyMap<string, string> | Record<string, string>;
   /**
    * Optional public unlock counts from D1 (`medal_id → count`).
    * Rarity chrome only — never replaces personal ownership.
+   * Prefer omitting on Profile / Friend showcase (confusing “N unlocked”).
    */
   unlockCountsByMedalId?: ReadonlyMap<string, number> | Record<string, number>;
 };
@@ -108,6 +111,7 @@ export function MedalsShowcase({
   alsoOwnedIds,
   imageByMedalId,
   coverByMedalId,
+  gameTitleByMedalId,
   unlockCountsByMedalId,
 }: MedalsShowcaseProps) {
   const [filter, setFilter] = useState<MedalsFilter>(initialFilter);
@@ -241,6 +245,13 @@ export function MedalsShowcase({
                 <p className="medals-showcase-name">
                   {secretLocked ? "Secret Medal" : medal.title}
                 </p>
+                {(() => {
+                  const gameTitle = lookupArt(gameTitleByMedalId, medal.id);
+                  if (!gameTitle || secretLocked) return null;
+                  return (
+                    <p className="medals-showcase-game text-xs">{gameTitle}</p>
+                  );
+                })()}
                 <p className="medals-showcase-desc text-xs">
                   {secretLocked
                     ? "Keep exploring to reveal this Medal."
