@@ -13,6 +13,7 @@ import {
   formatSocialError,
   MedalBadge,
   medalById,
+  presenceStatusLabel,
   resolvePresence,
   trackBountyFriendInvite,
   trackBountySquadChat,
@@ -888,12 +889,7 @@ export default function FriendsChatPanel({
         current_console: null,
         stale: false,
       };
-  const selectedStatusLabel =
-    selectedPresence.status === "in_game"
-      ? "In Game"
-      : selectedPresence.status === "online"
-        ? "Online"
-        : selectedPresence.status.replace("_", " ");
+  const selectedStatusLabel = presenceStatusLabel(selectedPresence.status);
   const selectedAvatarSrc = friendAvatarSrc(selectedRow?.peer?.avatar_url);
   const selectedVx = selectedRow?.peer?.vx_score ?? 0;
 
@@ -1644,12 +1640,7 @@ function FriendCard({
         stale: false,
       };
   const status = presence.status;
-  const statusLabel =
-    status === "in_game"
-      ? "In Game"
-      : status === "online"
-        ? "Online"
-        : status.replace("_", " ");
+  const statusLabel = presenceStatusLabel(status);
   const src = friendAvatarSrc(row.peer?.avatar_url);
   const activate = onActivate ?? onOpenOptions;
   return (

@@ -272,9 +272,15 @@ export {
   AWAY_AFTER_MS,
   OFFLINE_AFTER_MS,
   resolvePresence,
+  displayPresenceStatus,
+  isPresenceActive,
   presenceStatusLabel,
 } from "./presence";
-export type { ResolvedPresence, DisplayPresenceStatus } from "./presence";
+export type {
+  ResolvedPresence,
+  DisplayPresenceStatus,
+  PresenceProfileFields,
+} from "./presence";
 
 export {
   PROFILE_BANNER_THEMES,

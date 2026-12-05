@@ -46,6 +46,7 @@ import {
   resolveAvatarSrc,
   httpsArtUrl,
   resolvePresence,
+  displayPresenceStatus,
   resolveSignatureGameCover,
   formatSocialError,
   shouldSyncPlayStreak,
@@ -904,6 +905,7 @@ export default function ProfileView({
   );
 
   // Merge live Convex presence (and light fields) into the one-shot profile card.
+  // Must include updated_at (last_seen) — resolvePresence ages Online→Away→Offline from it.
   useEffect(() => {
     const raw = isOwn ? liveMe : livePeer;
     if (!raw || !profile) return;
@@ -913,6 +915,7 @@ export default function ProfileView({
       live.status === profile.status &&
       live.current_game_title === profile.current_game_title &&
       live.current_console === profile.current_console &&
+      live.updated_at === profile.updated_at &&
       live.ra_username === profile.ra_username &&
       live.vx_score === profile.vx_score &&
       live.sync_level === profile.sync_level
@@ -926,6 +929,7 @@ export default function ProfileView({
             status: live.status,
             current_game_title: live.current_game_title,
             current_console: live.current_console,
+            updated_at: live.updated_at,
             ra_username: live.ra_username,
             vx_score: live.vx_score,
             sync_level: live.sync_level,
@@ -942,6 +946,7 @@ export default function ProfileView({
                 status: live.status,
                 current_game_title: live.current_game_title,
                 current_console: live.current_console,
+                updated_at: live.updated_at,
                 ra_username: live.ra_username,
                 vx_score: live.vx_score,
                 sync_level: live.sync_level,
@@ -2435,13 +2440,14 @@ export default function ProfileView({
                           const href = peer?.username
                             ? `/profile/${encodeURIComponent(peer.username)}`
                             : undefined;
+                          const squadStatus = displayPresenceStatus(peer);
                           const row = (
                             <>
                               <VexisAvatar
                                 src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
-                                status={peer?.status}
+                                status={squadStatus}
                                 showStatus
                                 frameId={peer?.avatar_frame}
                                 className="profile-friend-avatar"
@@ -2688,7 +2694,7 @@ export default function ProfileView({
                                 src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
-                                status={peer?.status ?? "offline"}
+                                status={displayPresenceStatus(peer)}
                                 showStatus
                                 frameId={peer?.avatar_frame}
                                 className="profile-friend-avatar"
@@ -2759,7 +2765,7 @@ export default function ProfileView({
                                 src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
-                                status={peer?.status ?? "offline"}
+                                status={displayPresenceStatus(peer)}
                                 showStatus
                                 frameId={peer?.avatar_frame}
                                 className="profile-friend-avatar"

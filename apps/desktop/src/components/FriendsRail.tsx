@@ -2,7 +2,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   AVATAR_SILHOUETTE_SRC,
   VxProfileHeader,
+  displayPresenceStatus,
   formatSocialError,
+  isPresenceActive,
+  presenceStatusLabel,
+  resolvePresence,
   trackBountyFriendInvite,
   type AuthSession,
   type FriendRow,
@@ -134,12 +138,10 @@ export default function FriendsRail({
       row.peer?.display_name || row.peer?.username || row.peerUserId;
     return name.toLowerCase().includes(q);
   });
-  const online = filtered.filter(
-    (r) => r.peer?.status === "online" || r.peer?.status === "in_game",
-  );
-  const offline = filtered.filter(
-    (r) => !r.peer || r.peer.status === "offline",
-  );
+  // Use resolvePresence age (via isPresenceActive) — raw peer.status can stay
+  // "online" long after heartbeats die (Squad / friend-profile mismatch).
+  const online = filtered.filter((r) => isPresenceActive(r.peer));
+  const offline = filtered.filter((r) => !isPresenceActive(r.peer));
 
   return (
     <aside
@@ -315,7 +317,7 @@ export default function FriendsRail({
 }
 
 function FriendAvatar({ row }: { row: FriendRow; name: string }) {
-  const status = row.peer?.status ?? "offline";
+  const status = displayPresenceStatus(row.peer);
   const src = friendAvatarSrc(row.peer?.avatar_url);
   return (
     <div className="friends-rail-avatar">
@@ -344,10 +346,18 @@ function FriendRowButton({
 }) {
   const name =
     row.peer?.display_name || row.peer?.username || row.peerUserId.slice(0, 8);
-  const status = row.peer?.status ?? "offline";
+  const presence = row.peer
+    ? resolvePresence(row.peer)
+    : {
+        status: "offline" as const,
+        current_game_title: null,
+        current_console: null,
+        stale: false,
+      };
+  const status = presence.status;
   const detail =
-    row.peer?.current_game_title ||
-    status.replace("_", " ");
+    (status === "in_game" ? presence.current_game_title : null) ||
+    presenceStatusLabel(status);
 
   return (
     <button
