@@ -1554,6 +1554,16 @@ export default function ConsoleShell({
     setHint("Closed menu");
   }, []);
 
+  // Sticky AOT + soft-hold for the whole Menu open (Guide-from-Home taskbar).
+  // Sync from state so every setGuideMenuOpen(false) path clears the hold.
+  // Skip the initial false so cold shell mount does not soft-hold/dismiss.
+  const guideMenuHoldArmedRef = useRef(false);
+  useEffect(() => {
+    if (!guideMenuOpen && !guideMenuHoldArmedRef.current) return;
+    guideMenuHoldArmedRef.current = true;
+    window.retroConsole?.guide?.setShellMenuOpen?.(guideMenuOpen);
+  }, [guideMenuOpen]);
+
   const openSettings = useCallback(
     (
       category: SettingsCategory = "account",

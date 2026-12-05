@@ -7,6 +7,8 @@ import {
   MEDAL_INDIGO,
   MEDAL_TIER_COLORS,
   VexisAvatar,
+  buildMedalGameBadgeMaps,
+  buildViewerTrophyGameIdByAch,
   computeSyncLevel,
   displayConsoleSystem,
   formatSocialError,
@@ -28,6 +30,7 @@ import {
   resolveSignatureGameCover,
   type ConvexPublicProfile,
   type MedalCatalogEntry,
+  type MedalGameBadgeMeta,
   type MedalTier,
   type Profile,
   type ProfileStatus,
@@ -67,66 +70,6 @@ type LocalCoverGame = {
 const PROFILE_MEDALS_SEED = SYSTEM_MEDALS_SEED.filter(
   (m) => !isBountyCatalogMedal(m.id),
 );
-
-function raIdsMatch(
-  left: number | null | undefined,
-  rightRaw: string,
-): boolean {
-  const a = canonicalizeRaGameId(left);
-  if (a == null || !/^\d+$/.test(rightRaw)) return false;
-  const b = canonicalizeRaGameId(Number(rightRaw));
-  return b != null && a === b;
-}
-
-function resolveCoverGameForTrophy(
-  shelf: UserGameShelfItem[],
-  localGames: LocalCoverGame[],
-  gameId: string | null | undefined,
-): { title: string; cover: string | null } | null {
-  const id = (gameId || "").trim();
-  if (!id) return null;
-  // Shelf rows use library/ROM game_id as `id` (see listForUser map below).
-  const shelfHit = shelf.find((g) => g.id === id);
-  if (shelfHit) {
-    return {
-      title: shelfHit.title,
-      cover: resolveShelfCover(shelfHit, localGames),
-    };
-  }
-  const local = localGames.find(
-    (g) =>
-      g.id === id ||
-      g.remoteGameId === id ||
-      raIdsMatch(g.raGameId, id),
-  );
-  if (local) {
-    return {
-      title: local.title,
-      cover: local.coverRemoteUrl || local.coverArtUrl,
-    };
-  }
-  // RA numeric game_id (web raSync / import) — match shelf via local title.
-  // Canonicalize so Connect virtual ids still hit the viewer's library row.
-  if (/^\d+$/.test(id)) {
-    const byRa = localGames.find((g) => raIdsMatch(g.raGameId, id));
-    if (byRa) {
-      const shelfByTitle = shelf.find(
-        (g) =>
-          g.title.trim().toLowerCase() === byRa.title.trim().toLowerCase(),
-      );
-      return {
-        title: byRa.title,
-        cover:
-          (shelfByTitle
-            ? resolveShelfCover(shelfByTitle, localGames)
-            : null) ||
-          byRa.coverRemoteUrl ||
-          byRa.coverArtUrl,
-      };
-    }
-  }
-  return null;
-}
 
 type Props = {
   peerUserId: string;
@@ -270,13 +213,16 @@ export default function FriendProfileScreen({
     api.medals.listTrophiesForUser,
     canQuery ? { userId: peerId } : "skip",
   );
+  // Medals (alsoOwned / Compare) stay gated — free-tier. Trophies always load
+  // so peer medal game badges can fall back to viewer game_id joins (#265 gate
+  // left GAMES badges empty until Compare opened).
   const viewerMedalsQuery = useQuery(
     api.medals.listMine,
     canQuery && viewerUnlocksArmed ? {} : "skip",
   );
   const viewerTrophiesQuery = useQuery(
     api.medals.listMyTrophies,
-    canQuery && viewerUnlocksArmed ? {} : "skip",
+    canQuery ? {} : "skip",
   );
   const shelfQuery = useQuery(
     api.userGames.listForUser,
@@ -336,21 +282,35 @@ export default function FriendProfileScreen({
         last_played_at: string | null;
         play_count: number;
       }>
-    ).map(
-      (g): UserGameShelfItem => ({
-        // Shelf id is the library/ROM game_id (matches trophy.game_id joins).
-        id: g.game_id,
+    ).map((g): UserGameShelfItem => {
+      const gameId = String(g.game_id || g.id);
+      // Web parity: numeric library ids are RA game ids for badge joins.
+      const raNumeric =
+        /^\d+$/.test(gameId) && Number(gameId) > 0 ? Number(gameId) : null;
+      // When shelf uses loc_*/library ids, inherit viewer's raGameId by title.
+      const titleKey = normalizeTitleKey(g.title);
+      const localRa =
+        raNumeric == null && titleKey
+          ? (localGames.find(
+              (lg) =>
+                normalizeTitleKey(lg.title) === titleKey &&
+                lg.raGameId != null &&
+                lg.raGameId > 0,
+            )?.raGameId ?? null)
+          : null;
+      return {
+        id: gameId,
         title: g.title,
         console_system: g.console_system ?? "",
         cover_art_url: g.cover_art_url,
-        ra_game_id: null,
+        ra_game_id: raNumeric ?? localRa,
         favorite: g.is_favorite,
         last_played_at: g.last_played_at,
         // Convex stores play_count (sessions); hours via play_seconds.
         play_seconds: Math.max(0, Math.floor(g.play_count || 0)) * 60,
-      }),
-    );
-  }, [shelfQuery]);
+      };
+    });
+  }, [shelfQuery, localGames]);
 
   const unlockedIds = useMemo(() => {
     const owned = ((peerMedalsQuery as Array<{ medal_id: string }> | undefined) ??
@@ -548,95 +508,134 @@ export default function FriendProfileScreen({
   /** Viewer's own trophies — same achievement often carries the RA game_id
    * when the peer row was imported without one (friend badge gap vs own Profile). */
   const viewerTrophyGameIdByAch = useMemo(() => {
-    const map = new Map<number, string>();
     const rows =
       (viewerTrophiesQuery as Array<{
-        ra_achievement_id: number;
+        ra_achievement_id: number | null;
         game_id: string | null;
       }> | undefined) ?? [];
-    for (const t of rows) {
-      if (t.ra_achievement_id == null || !t.game_id?.trim()) continue;
-      map.set(t.ra_achievement_id, t.game_id.trim());
-    }
-    return map;
+    return buildViewerTrophyGameIdByAch(rows);
   }, [viewerTrophiesQuery]);
 
-  const resolveFriendMedalGameId = (
-    t: { ra_achievement_id: number | null; game_id: string | null },
-  ): string | null => {
-    const direct = (t.game_id || "").trim();
-    if (direct) return direct;
-    if (t.ra_achievement_id == null) return null;
-    return viewerTrophyGameIdByAch.get(t.ra_achievement_id) ?? null;
-  };
-
-  const medalCoverById = useMemo(() => {
-    const map: Record<string, string> = {};
-    for (const t of trophies) {
-      if (t.ra_achievement_id == null) continue;
-      const gameId = resolveFriendMedalGameId(t);
-      if (!gameId) continue;
-      const hit = resolveCoverGameForTrophy(shelfGames, localGames, gameId);
-      if (hit?.cover) map[`ra-${t.ra_achievement_id}`] = hit.cover;
+  /** Peer shelf + viewer library as synthetic shelves for RA-id joins. */
+  const medalBadgeShelves = useMemo(() => {
+    const merged: UserGameShelfItem[] = [...shelfGames];
+    const seen = new Set(merged.map((g) => g.id));
+    for (const g of localGames) {
+      const id = g.id;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const cover =
+        httpsArtUrl(g.coverRemoteUrl) ||
+        g.coverRemoteUrl ||
+        g.coverArtUrl ||
+        null;
+      merged.push({
+        id,
+        title: g.title,
+        console_system: g.consoleSystem || "",
+        cover_art_url: cover,
+        ra_game_id: g.raGameId ?? null,
+        favorite: false,
+        last_played_at: null,
+        play_seconds: null,
+      });
     }
-    return map;
-    // resolveFriendMedalGameId closes over viewerTrophyGameIdByAch
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trophies, shelfGames, localGames, viewerTrophyGameIdByAch]);
+    return merged;
+  }, [shelfGames, localGames]);
 
-  const medalGameTitleById = useMemo(() => {
-    const map: Record<string, string> = {};
-    const raUser =
-      profile?.ra_username?.trim() ||
-      viewerProfile?.ra_username?.trim() ||
-      "";
-    const peekRaTitle = (gameId: string | null | undefined) => {
-      const raw = (gameId || "").trim();
-      if (!/^\d+$/.test(raw)) return null;
-      const raGameId = Number(raw);
-      if (!Number.isFinite(raGameId) || raGameId <= 0) return null;
-      if (raUser) {
-        const last = readRaProgressLastGood({ username: raUser, raGameId });
-        const titled = last?.title?.trim();
-        if (titled) return gameDisplayTitle(titled);
+  /** Paint-only RA progress titles + local covers (no Worker soft-fill). */
+  const medalBadgeEnrichedByRa = useMemo(() => {
+    const map = new Map<number, MedalGameBadgeMeta>();
+    const users = [
+      profile?.ra_username?.trim(),
+      viewerProfile?.ra_username?.trim(),
+    ].filter(Boolean) as string[];
+
+    for (const g of localGames) {
+      const canon = canonicalizeRaGameId(g.raGameId);
+      if (canon == null) continue;
+      const cover =
+        httpsArtUrl(g.coverRemoteUrl) ||
+        g.coverRemoteUrl ||
+        g.coverArtUrl ||
+        null;
+      const prev = map.get(canon);
+      map.set(canon, {
+        title: prev?.title || gameDisplayTitle(g.title) || null,
+        cover: prev?.cover || cover,
+      });
+    }
+
+    const consider = (raw: string | null | undefined) => {
+      const id = (raw || "").trim();
+      if (!/^\d+$/.test(id)) return;
+      const canon = canonicalizeRaGameId(Number(id));
+      if (canon == null) return;
+      const prev = map.get(canon);
+      if (prev?.title && prev?.cover) return;
+      let title = prev?.title ?? null;
+      if (!title) {
+        for (const user of users) {
+          const last = readRaProgressLastGood({
+            username: user,
+            raGameId: canon,
+          });
+          const titled = last?.title?.trim();
+          if (titled) {
+            title = gameDisplayTitle(titled);
+            break;
+          }
+        }
       }
-      // Any cached username for this raGameId (own harvest on shared titles).
-      const any = peekRaProgressTitleByGameId(raGameId);
-      return any ? gameDisplayTitle(any) : null;
+      if (!title) {
+        const any = peekRaProgressTitleByGameId(canon);
+        if (any) title = gameDisplayTitle(any);
+      }
+      if (title || prev?.cover) {
+        map.set(canon, { title: title || prev?.title || null, cover: prev?.cover || null });
+      }
     };
+
     for (const t of trophies) {
-      if (t.ra_achievement_id == null) continue;
-      const medalId = `ra-${t.ra_achievement_id}`;
-      const gameId = resolveFriendMedalGameId(t);
-      const hit = resolveCoverGameForTrophy(shelfGames, localGames, gameId);
-      if (hit?.title?.trim()) {
-        map[medalId] = gameDisplayTitle(hit.title);
-        continue;
+      const direct = (t.game_id || "").trim();
+      if (direct) consider(direct);
+      else if (t.ra_achievement_id != null) {
+        consider(viewerTrophyGameIdByAch.get(t.ra_achievement_id) ?? null);
       }
-      const peeked = peekRaTitle(gameId);
-      if (peeked) map[medalId] = peeked;
     }
     for (const m of catalog) {
-      if (map[m.id] || m.unlock_type !== "game" || !m.game_id) continue;
-      const hit = resolveCoverGameForTrophy(shelfGames, localGames, m.game_id);
-      if (hit?.title?.trim()) {
-        map[m.id] = gameDisplayTitle(hit.title);
-        continue;
-      }
-      const peeked = peekRaTitle(m.game_id);
-      if (peeked) map[m.id] = peeked;
+      if (m.unlock_type === "game") consider(m.game_id);
     }
     return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    trophies,
-    shelfGames,
     localGames,
+    trophies,
     catalog,
+    viewerTrophyGameIdByAch,
     profile?.ra_username,
     viewerProfile?.ra_username,
-    viewerTrophyGameIdByAch,
   ]);
+
+  const medalGameBadgeMaps = useMemo(
+    () =>
+      buildMedalGameBadgeMaps({
+        trophies,
+        catalog,
+        shelves: medalBadgeShelves,
+        viewerTrophyGameIdByAch,
+        enrichedByRaGameId: medalBadgeEnrichedByRa,
+      }),
+    [
+      trophies,
+      catalog,
+      medalBadgeShelves,
+      viewerTrophyGameIdByAch,
+      medalBadgeEnrichedByRa,
+    ],
+  );
+
+  const medalCoverById = medalGameBadgeMaps.coverByMedalId;
+  const medalGameTitleById = medalGameBadgeMaps.gameTitleByMedalId;
 
   const vxScore = profile?.vx_score ?? 0;
   const syncLevel = profile?.sync_level ?? 1;

@@ -246,6 +246,8 @@ type ShellApi = {
 
 type GuideApi = {
   notifyPressed: () => void;
+  /** Sticky shell AOT/soft-hold while the left Guide Menu flyout is open. */
+  setShellMenuOpen?: (open: boolean) => void;
 };
 
 type GameOverlayStatePayload = {
