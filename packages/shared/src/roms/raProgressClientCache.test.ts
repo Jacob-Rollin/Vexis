@@ -7,6 +7,7 @@ import {
   clearRaProgressLastGood,
   idleRaTargetAlreadyInConvex,
   invalidateRaProgressClientCache,
+  peekRaProgressTitleByGameId,
   raProgressClientCacheKey,
   readRaProgressClientCache,
   readRaProgressClientNegative,
@@ -20,6 +21,7 @@ function sample(
     username: string;
     raGameId: number;
     numAwarded: number;
+    title: string | null;
     badges: Array<{
       id: number;
       title: string;
@@ -37,7 +39,7 @@ function sample(
   return {
     raGameId,
     username,
-    title: "Sample",
+    title: overrides.title !== undefined ? overrides.title : "Sample",
     consoleName: "SNES",
     numAchievements: 10,
     numAwarded: overrides.numAwarded ?? 3,
@@ -172,6 +174,20 @@ describe("raProgressClientCache", () => {
       null,
     );
     assert.equal(readRaProgressLastGood({ username: "b", raGameId: 1 }), null);
+  });
+
+  it("peekRaProgressTitleByGameId finds title across usernames", () => {
+    writeRaProgressClientCache(
+      { username: "Rollin21", raGameId: 11240 },
+      sample({
+        username: "Rollin21",
+        raGameId: 11240,
+        title: "Metal Gear Solid",
+        numAwarded: 1,
+      }),
+    );
+    assert.equal(peekRaProgressTitleByGameId(11240), "Metal Gear Solid");
+    assert.equal(peekRaProgressTitleByGameId(999999), null);
   });
 
   it("negative cache blocks re-fetch after Worker/RA failure", () => {

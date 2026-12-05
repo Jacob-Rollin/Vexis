@@ -105,6 +105,7 @@ import {
   focusProcessWindows,
   forceForegroundWindow,
   getProcessWindowBounds,
+  hwndFromNativeHandle,
 } from "./overlay-focus";
 import {
   evaluateMidPlayRaHarvestGate,
@@ -494,6 +495,20 @@ function restoreVexisShell(): void {
  * Renderer maps `open-guide` → GuideMenuFlyout (not SystemPowerMenu).
  */
 function requestOpenGuide(): void {
+  // Shell Guide can still race Steam BPM if suppressors drifted — burst first.
+  const shellHwnd = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return null;
+    try {
+      return hwndFromNativeHandle(mainWindow.getNativeWindowHandle());
+    } catch {
+      return null;
+    }
+  };
+  dismissSteamBigPictureWindows({ refocusHwnd: shellHwnd() });
+  dismissOsGuideStealersBurst({
+    overlayHwnd: shellHwnd,
+    noShow: true,
+  });
   restoreVexisShellSoft();
   mainWindow?.webContents.send("emulator:session", { type: "open-guide" });
 }

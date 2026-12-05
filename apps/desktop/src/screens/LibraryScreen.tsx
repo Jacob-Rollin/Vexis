@@ -223,15 +223,17 @@ export default function LibraryScreen({
   const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
   const paintedBanner = usePaintedLocalBanner(localBanner);
 
-  // Re-link disk / remote→local banner when hover has no paintable URL yet.
+  // Heal even when bannerArtUrl looks local — stale protocol URLs 404 black.
   useEffect(() => {
-    if (!highlighted?.id || localBanner) return;
+    if (!highlighted?.id) return;
+    if (localBanner && paintedBanner) return;
     void window.retroConsole?.library
       ?.ensureLocalBanner?.(highlighted.id)
       .catch(() => null);
   }, [
     highlighted?.id,
     localBanner,
+    paintedBanner,
     highlighted?.bannerArtUrl,
     highlighted?.bannerRemoteUrl,
   ]);
@@ -281,18 +283,19 @@ export default function LibraryScreen({
 
   return (
     <div className="library-bpm screen-pad animate-fade-up">
-      {/* Single local banner when cached; else CSS wash. Never url()+blur. */}
-      <div
-        className={`library-bpm-ambient${
-          paintedBanner ? " library-bpm-ambient--photo" : ""
-        }`}
-        aria-hidden
-        style={
-          paintedBanner
-            ? { backgroundImage: `url(${paintedBanner})` }
-            : undefined
-        }
-      />
+      {/* Single local <img> when cached; else CSS wash. Never url()+blur. */}
+      {paintedBanner ? (
+        <img
+          className="library-bpm-ambient library-bpm-ambient--photo"
+          src={paintedBanner}
+          alt=""
+          aria-hidden
+          draggable={false}
+          decoding="async"
+        />
+      ) : (
+        <div className="library-bpm-ambient" aria-hidden />
+      )}
       <div className="library-bpm-scrim" aria-hidden />
 
       <div className="library-bpm-content">

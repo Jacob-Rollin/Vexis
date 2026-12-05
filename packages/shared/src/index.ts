@@ -602,6 +602,7 @@ export {
   idleRaTargetAlreadyInConvex,
   invalidateRaProgressClientCache,
   raProgressClientCacheKey,
+  peekRaProgressTitleByGameId,
   readRaProgressClientCache,
   readRaProgressClientNegative,
   readRaProgressLastGood,

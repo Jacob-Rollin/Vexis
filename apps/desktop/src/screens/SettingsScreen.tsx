@@ -26,6 +26,15 @@ import {
 } from "../lib/quickChat";
 import ControllersPanel from "../components/ControllersPanel";
 
+/**
+ * Settings category swap / settings JSON load mounts new
+ * `.settings-content [data-console-focus]` nodes. Shell MutationObserver→harvest
+ * is off — without this bump, Right/Select land on a preferred id that is not
+ * in `focusTargets` and focus stays on the left nav (dogfood v0.2.65–0.2.66).
+ */
+export const SETTINGS_CONTENT_CHANGED_EVENT =
+  "[REDACTED]:settings-content"; // pragma: allowlist secret
+
 function RaLinkStatusCard({
   raUsername,
   onOpenProfile,
@@ -149,6 +158,8 @@ type Props = {
   onRefreshGames?: () => void;
   /** Soft switch — Who's Playing, session stays warm. */
   onSwitchProfile?: () => void;
+  /** Notify shell so pad harvest picks up the active pane's focus ids. */
+  onCategoryChange?: (category: Category) => void;
 };
 
 const CATEGORIES: { id: Category; label: string }[] = [
@@ -174,6 +185,7 @@ export default function SettingsScreen({
   onAddGames,
   onRefreshGames,
   onSwitchProfile,
+  onCategoryChange,
 }: Props) {
   const [category, setCategory] = useState<Category>(initialCategory);
   const [settings, setSettings] = useState<DesktopSettings | null>(null);
@@ -193,6 +205,14 @@ export default function SettingsScreen({
   );
   const syncLevel = session.profile?.sync_level ?? 1;
 
+  const selectCategory = (next: Category) => {
+    setCategory(next);
+    onCategoryChange?.(next);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(SETTINGS_CONTENT_CHANGED_EVENT));
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
     void window.retroConsole?.settings?.get().then((s) => {
@@ -209,13 +229,17 @@ export default function SettingsScreen({
           : readLocalAmbientPadPack(session.user.$id);
       setAmbientPack(amb);
       setAmbientPadPack(amb);
+      // Settings JSON arrived → Account/General/… controls mount. Force harvest
+      // so Select/Right can enter the pane (MO is off).
+      window.dispatchEvent(new Event(SETTINGS_CONTENT_CHANGED_EVENT));
     });
     void window.retroConsole?.emulator?.detect().then(setDetected);
     setCategory(initialCategory);
+    onCategoryChange?.(initialCategory);
     setNotice(null);
     setPointerVisible(false);
     setQuickSlots(loadQuickChatSlots(session.user.$id));
-  }, [open, initialCategory, session.user.$id]);
+  }, [open, initialCategory, session.user.$id, onCategoryChange]);
 
   useEffect(() => {
     if (!open) return;
@@ -354,9 +378,9 @@ export default function SettingsScreen({
                 className={`settings-cat ${category === c.id ? "is-active" : ""}`}
                 data-console-focus={`settings-cat-${c.id}`}
                 // Focus / hover preview — right pane switches without A/X.
-                onFocus={() => setCategory(c.id)}
-                onMouseEnter={() => setCategory(c.id)}
-                onClick={() => setCategory(c.id)}
+                onFocus={() => selectCategory(c.id)}
+                onMouseEnter={() => selectCategory(c.id)}
+                onClick={() => selectCategory(c.id)}
               >
                 {c.label}
               </button>
