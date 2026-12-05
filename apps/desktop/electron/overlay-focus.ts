@@ -295,6 +295,38 @@ export type ProcessWindowInfo = {
 };
 
 /**
+ * True when the foreground top-level window belongs to `pid` (RetroArch focused).
+ * Non-Windows: assume focused while emulating (no HWND probe).
+ */
+export async function isProcessForeground(pid: number): Promise<boolean> {
+  if (!pid) return false;
+  if (process.platform !== "win32") return true;
+
+  const script = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class RaFgProbe {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  public static uint FgPid() {
+    IntPtr h = GetForegroundWindow();
+    if (h == IntPtr.Zero) return 0;
+    uint pid;
+    GetWindowThreadProcessId(h, out pid);
+    return pid;
+  }
+}
+"@
+[RaFgProbe]::FgPid()
+`;
+  const raw = (await runPowerShell(script)).trim();
+  const fg = Number(raw);
+  return Number.isFinite(fg) && fg > 0 && fg === pid;
+}
+
+/**
  * Resolve the largest visible top-level window for a PID (RetroArch game surface).
  * Used to place the Guide overlay on the correct multi-monitor display.
  */

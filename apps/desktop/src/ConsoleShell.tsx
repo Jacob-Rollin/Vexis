@@ -428,6 +428,8 @@ export default function ConsoleShell({
   const [emulatorRunning, setEmulatorRunning] = useState(false);
   const emulatorRunningRef = useRef(false);
   emulatorRunningRef.current = emulatorRunning;
+  /** In-game Guide overlay (not shell Guide menu) — pause mid-play RA polls. */
+  const [inGameGuideOpen, setInGameGuideOpen] = useState(false);
   const [libraryFilterId, setLibraryFilterId] =
     useState<LibraryFilterId>("all");
   const [librarySortMode, setLibrarySortMode] =
@@ -1858,9 +1860,19 @@ export default function ConsoleShell({
   }, []);
 
   useEffect(() => {
+    const unsubGuide = window.retroConsole?.shell?.onInGameGuide?.((payload) => {
+      setInGameGuideOpen(Boolean(payload?.open));
+    });
+    return () => {
+      unsubGuide?.();
+    };
+  }, []);
+
+  useEffect(() => {
     const unsub = window.retroConsole?.emulator?.onSession?.((payload) => {
       if (payload.type === "started") {
         setEmulatorRunning(true);
+        setInGameGuideOpen(false);
         setHint(`Playing ${payload.title}`);
         return;
       }
@@ -1879,6 +1891,7 @@ export default function ConsoleShell({
       }
       if (payload.type === "exited") {
         setEmulatorRunning(false);
+        setInGameGuideOpen(false);
         setExitTip(null);
         // Wake Chromium Gamepad after hard reclaim (main sends shell:focus-restored).
         try {
@@ -3479,6 +3492,7 @@ export default function ConsoleShell({
         libraryGames={games}
         friendsCount={friendsCount}
         emulatorRunning={emulatorRunning}
+        inGameGuideOpen={inGameGuideOpen}
         activeRaTarget={activeRaTarget}
         onProgress={(vx, sync) => {
           // Use sessionRef — render `session` can be stale after RA link

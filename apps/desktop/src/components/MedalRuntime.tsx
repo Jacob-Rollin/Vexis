@@ -136,6 +136,11 @@ type Props = {
   friendsCount?: number;
   /** True while RetroArch is running — poll RA unlocks more often for toasts. */
   emulatorRunning?: boolean;
+  /**
+   * In-game Guide overlay open — stop mid-play Worker polls until dismissed.
+   * (RA is paused under Guide; Free-tier: no `/api/ra-progress` while idle.)
+   */
+  inGameGuideOpen?: boolean;
   /** Current session game for focused mid-play RA sync. */
   activeRaTarget?: {
     raGameId: number;
@@ -176,6 +181,7 @@ export default function MedalRuntime({
   libraryGames = [],
   friendsCount = 0,
   emulatorRunning = false,
+  inGameGuideOpen = false,
   activeRaTarget = null,
 }: Props) {
   const clients = getAppwrite();
@@ -394,6 +400,34 @@ export default function MedalRuntime({
   libraryGamesRef.current = libraryGames;
   const activeRaTargetRef = useRef(activeRaTarget);
   activeRaTargetRef.current = activeRaTarget;
+  const inGameGuideOpenRef = useRef(inGameGuideOpen);
+  inGameGuideOpenRef.current = inGameGuideOpen;
+
+  // Shell-side pad activity backup (Chromium may still see the pad).
+  useEffect(() => {
+    if (!emulatorRunning) return;
+    const stamp = () => {
+      void window.retroConsole?.emulator?.notePadActivity?.();
+    };
+    const poll = window.setInterval(() => {
+      try {
+        const pads = navigator.getGamepads?.() ?? [];
+        for (const pad of pads) {
+          if (!pad) continue;
+          if (
+            pad.buttons.some((b) => b.pressed || (b.value ?? 0) > 0.2) ||
+            pad.axes.some((a) => Math.abs(a) > 0.35)
+          ) {
+            stamp();
+            break;
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    }, 2_000);
+    return () => window.clearInterval(poll);
+  }, [emulatorRunning]);
 
   // Membership-stable key: unique sorted ids (ignore scrape order churn).
   const raGameKeyRaw = [
@@ -438,6 +472,15 @@ export default function MedalRuntime({
 
     async function run() {
       const playing = playingNow();
+      // Mid-play Worker polls only while actively playing — not Guide / pause /
+      // unfocused / idle pad. Post-session fresh path stays in ConsoleShell.
+      if (playing) {
+        if (inGameGuideOpenRef.current) return;
+        const gate = await window.retroConsole?.emulator
+          ?.midPlayHarvestGate?.()
+          .catch(() => null);
+        if (gate && !gate.allow) return;
+      }
       const active = activeRaTargetRef.current;
       const targets = playing && active
         ? [
@@ -535,16 +578,21 @@ export default function MedalRuntime({
     }
 
     // Debounce idle kickoff while scrape assigns raGameIds (key churn).
+    // While Guide is open, do not kick mid-play Worker at all — resume after.
     const playing = playingNow();
-    const kickoffMs = playing ? 0 : 2_000;
-    const kickoff = window.setTimeout(() => void run(), kickoffMs);
-    // Mid-play: ~45s so unlocks surface as Vexis toasts without RA placards.
+    const guideOpen = inGameGuideOpenRef.current;
+    const kickoffMs = guideOpen ? 0 : playing ? 0 : 2_000;
+    const kickoff =
+      guideOpen && playing
+        ? 0
+        : window.setTimeout(() => void run(), kickoffMs);
+    // Mid-play: ~45s only while actively in-game (gate enforces focus + input).
     // Idle: 15 min background catch-up across recent library games.
-    const intervalMs = playing ? 45_000 : 15 * 60 * 1000;
+    const intervalMs = playing && !guideOpen ? 45_000 : 15 * 60 * 1000;
     const timer = window.setInterval(() => void run(), intervalMs);
     return () => {
       cancelled = true;
-      window.clearTimeout(kickoff);
+      if (kickoff) window.clearTimeout(kickoff);
       window.clearInterval(timer);
     };
     // libraryGames identity changes often — key off raGameKey / activeRaKey.
@@ -556,6 +604,7 @@ export default function MedalRuntime({
     raGameKey,
     activeRaKey,
     emulatorRunning,
+    inGameGuideOpen,
     userId,
   ]);
 
