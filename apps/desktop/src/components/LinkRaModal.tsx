@@ -34,14 +34,18 @@ type Props = {
   onPasswordChange: (value: string) => void;
   /** Cloud + local link from the unlinked form (Enable in-game). */
   onLink: () => void;
+  /** Cloud already linked — store local RetroArch token only. */
+  onEnableInGame: () => void;
   onUnlink: () => void;
   onClose: () => void;
 };
 
 /**
- * Focused RetroAchievements link popup — two states only:
+ * Focused RetroAchievements link popup — three states:
  * - Not linked: Username + Password + Enable in-game + Cancel
- * - Signed into RA: Unlink + Cancel (no password / Enable)
+ * - Cloud linked, no local token: Password + Enable in-game + Cancel
+ *   (no Unlink in this row — avoids the RGU-303 hybrid)
+ * - Hardcore ready: Unlink + Cancel
  */
 export default function LinkRaModal({
   open,
@@ -57,6 +61,7 @@ export default function LinkRaModal({
   onDraftUsernameChange,
   onPasswordChange,
   onLink,
+  onEnableInGame,
   onUnlink,
   onClose,
 }: Props) {
@@ -129,14 +134,19 @@ export default function LinkRaModal({
     };
   }, [open]);
 
-  const initialFocusId = linked ? "link-ra-unlink" : "link-ra-username";
+  const needsLocalToken = linked && !readyForInGame;
+  const initialFocusId = !linked
+    ? "link-ra-username"
+    : needsLocalToken
+      ? "link-ra-password"
+      : "link-ra-unlink";
 
   useGamepadNavigation({
     targets,
     enabled: open && targets.length > 0 && !updateBlocksPad && !oskOpen,
     mode: "spatial",
     wrap: true,
-    focusResetKey: open ? `link-ra-${linked}` : null,
+    focusResetKey: open ? `link-ra-${linked}-${readyForInGame}` : null,
     initialFocusId,
     onConfirm: () => {
       if (!confirmArmedRef.current) return false;
@@ -186,13 +196,17 @@ export default function LinkRaModal({
         <header className="link-ra-top">
           <div>
             <h2 id="link-ra-title">
-              {linked ? "RetroAchievements" : "Link RetroAchievements"}
+              {linked
+                ? readyForInGame
+                  ? "RetroAchievements"
+                  : "Enable in-game hardcore"
+                : "Link RetroAchievements"}
             </h2>
             <p className="link-ra-sub">
               {linked
                 ? readyForInGame
                   ? `Linked as ${raUsername} — hardcore ready on this PC.`
-                  : `Linked as ${raUsername}.`
+                  : `Cloud linked as ${raUsername}. Enter your RA password once for RetroArch.`
                 : "Same cloud username as the website. Password stays on this PC for RetroArch."}
             </p>
           </div>
@@ -211,7 +225,7 @@ export default function LinkRaModal({
         </header>
 
         <div className="link-ra-body">
-          {!linked && statusLabel ? (
+          {(!linked || needsLocalToken) && statusLabel ? (
             <p className="link-ra-status" role="status">
               {statusLabel}
             </p>
@@ -255,16 +269,32 @@ export default function LinkRaModal({
                 />
               </label>
             </>
+          ) : needsLocalToken ? (
+            <label className="console-field">
+              <span className="mb-1 block text-xs text-console-muted">
+                RA password (once — enables in-game hardcore)
+              </span>
+              <input
+                ref={passwordRef}
+                type="password"
+                value={password}
+                onChange={(e) => onPasswordChange(e.target.value)}
+                onInput={(e) =>
+                  onPasswordChange((e.target as HTMLInputElement).value)
+                }
+                disabled={busy}
+                placeholder="RA password"
+                autoComplete="off"
+                data-console-focus="link-ra-password"
+                data-osk="link-ra-password"
+              />
+            </label>
           ) : (
             <p className="link-ra-linked-line">
               Linked
-              {readyForInGame ? (
-                <>
-                  <span aria-hidden> • </span>
-                  Hardcore Active
-                  <span className="account-ra-pill is-ready">Ready</span>
-                </>
-              ) : null}
+              <span aria-hidden> • </span>
+              Hardcore Active
+              <span className="account-ra-pill is-ready">Ready</span>
               {raUsername ? (
                 <span className="account-ra-linked-user">
                   {" "}
@@ -297,6 +327,16 @@ export default function LinkRaModal({
             >
               {busy ? "Enabling…" : "Enable in-game"}
             </button>
+          ) : needsLocalToken ? (
+            <button
+              type="button"
+              className="console-cta"
+              data-console-focus="link-ra-enable"
+              disabled={busy || !password.trim()}
+              onClick={onEnableInGame}
+            >
+              {busy ? "Enabling…" : "Enable in-game"}
+            </button>
           ) : (
             <button
               type="button"
@@ -318,7 +358,7 @@ export default function LinkRaModal({
               onClose();
             }}
           >
-            Cancel
+            {readyForInGame && linked ? "Done" : "Cancel"}
           </button>
         </div>
       </div>

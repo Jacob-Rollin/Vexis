@@ -67,12 +67,13 @@ function RaLinkStatusCard({
       if (cancelled) return;
       const hardcoreReady = Boolean(status?.readyForInGame);
       setReady(hardcoreReady);
-      // Cloud link alone is Linked (not Incomplete). Local token is Hardcore ready.
+      // Cloud link alone is Linked. Local token is Hardcore ready — without it,
+      // point Jacob at Profile → RA Link → Enable in-game (password once).
       setLabel(
         hardcoreReady
           ? status?.statusLabel ||
               `Linked as ${cloudUser} — hardcore ready on this PC.`
-          : `Linked as ${cloudUser}.`,
+          : `Linked as ${cloudUser} — open Profile → RA Link and enter your RA password once so RetroArch tracks unlocks.`,
       );
     })();
     return () => {
@@ -99,14 +100,14 @@ function RaLinkStatusCard({
         )}
       </p>
       <p className="mt-1 text-xs text-console-muted">{label}</p>
-      {!linked ? (
+      {!linked || !ready ? (
         <button
           type="button"
           className="console-ghost-btn mt-2"
           data-console-focus="settings-ra-complete"
           onClick={onOpenProfile}
         >
-          Link on Profile/Account
+          {linked ? "Enable hardcore on Profile" : "Link on Profile/Account"}
         </button>
       ) : null}
     </div>
