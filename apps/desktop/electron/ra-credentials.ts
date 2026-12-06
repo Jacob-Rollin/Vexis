@@ -82,9 +82,11 @@ function statusLabelFor(s: {
     return "Not linked — add your RA username on Profile.";
   }
   if (!s.hasToken) {
-    return "Username linked — local RetroArch hardcore credentials not on this PC yet.";
+    // Do not say "Linked" until the local token is present — Linked means
+    // Play will hardwire cheevos and RA.org will see sessions.
+    return "Not ready — enter your RA password once so Play tracks unlocks.";
   }
-  return "Ready — hardcore cheevos inject into RetroArch on Play.";
+  return "Linked — Play tracks unlocks on this PC.";
 }
 
 /**
@@ -379,7 +381,7 @@ export async function linkRaCredentials(input: {
       statusLabel: statusLabelFor({ username, hasToken: false }),
     },
     message:
-      "Username saved — add your RA password (or token) so in-game hardcore unlocks fire.",
+      "Username saved — enter your RA password (or token) so Play tracks unlocks. Not Linked until then.",
   };
 }
 
