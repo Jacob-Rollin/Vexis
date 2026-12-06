@@ -41,11 +41,11 @@ type Props = {
 };
 
 /**
- * Focused RetroAchievements link popup — three states:
+ * Focused RetroAchievements link popup — three states (same chrome):
  * - Not linked: Username + Password + Enable in-game + Cancel
- * - Cloud linked, no local token: Password + Enable in-game + Cancel
- *   (no Unlink in this row — avoids the RGU-303 hybrid)
- * - Hardcore ready: Unlink + Cancel
+ * - Cloud username, no local token: Password + Enable in-game + Cancel
+ *   ("Linked" is reserved for hardcore-ready — never claim Linked early)
+ * - Linked / hardcore ready: Unlink + Cancel
  */
 export default function LinkRaModal({
   open,
@@ -205,8 +205,8 @@ export default function LinkRaModal({
             <p className="link-ra-sub">
               {linked
                 ? readyForInGame
-                  ? `Linked as ${raUsername} — hardcore ready on this PC.`
-                  : `Cloud linked as ${raUsername}. Enter your RA password once for RetroArch.`
+                  ? `Linked as ${raUsername} — Play tracks unlocks on this PC.`
+                  : `Finish setup for @${raUsername}. Enter your RA password once so Play tracks unlocks.`
                 : "Same cloud username as the website. Password stays on this PC for RetroArch."}
             </p>
           </div>
@@ -292,8 +292,6 @@ export default function LinkRaModal({
           ) : (
             <p className="link-ra-linked-line">
               Linked
-              <span aria-hidden> • </span>
-              Hardcore Active
               <span className="account-ra-pill is-ready">Ready</span>
               {raUsername ? (
                 <span className="account-ra-linked-user">

@@ -213,7 +213,7 @@ export default function AccountScreen({
         if (!cancelled && imported) {
           setRaStatusLabel(
             imported.statusLabel.includes("Not linked") && cloudUser
-              ? "Username linked — enter your RA password once to enable in-game hardcore."
+              ? "Not ready — enter your RA password once so Play tracks unlocks."
               : imported.statusLabel,
           );
           setRaReadyForInGame(imported.readyForInGame);
@@ -642,7 +642,7 @@ export default function AccountScreen({
         setRaReadyForInGame(false);
         setRaStatusLabel(
           local.status?.statusLabel ||
-            "Linked — local RetroArch credentials still needed.",
+            "Not ready — enter your RA password once so Play tracks unlocks.",
         );
       } else {
         setRaStatusLabel(local.status.statusLabel);
