@@ -91,6 +91,17 @@ const RA_MEDIA_HOST = "https://media.retroachievements.org";
 const RA_SITE_HOST = "https://retroachievements.org";
 
 /**
+ * Bare RA box-art ids (`001906`, `001906.png`) must live under `/Images/`.
+ * Without that prefix the media CDN 404s — desktop web showed letter tiles +
+ * broken-image glyphs while Worker metadata already returned good `/Images/` URLs.
+ */
+function raImageIdFilename(name: string): string | null {
+  const m = name.trim().match(/^(\d+)(\.png)?$/i);
+  if (!m) return null;
+  return `${m[1]}.png`;
+}
+
+/**
  * Heal RetroAchievements media paths to absolute URLs.
  * RA APIs often return `/Images/…` (or bare relative paths) that must be
  * prefixed with media.retroachievements.org. Site-hosted `/Images/` http(s)
@@ -103,11 +114,16 @@ export function raMediaUrl(path: string | undefined | null): string | null {
   if (/^https?:\/\//i.test(p) || p.startsWith("//")) {
     try {
       const u = new URL(p.startsWith("//") ? `https:${p}` : p);
-      if (
-        /(^|\.)retroachievements\.org$/i.test(u.hostname) &&
-        /^\/Images\//i.test(u.pathname)
-      ) {
-        return `${RA_MEDIA_HOST}${u.pathname}${u.search}`;
+      if (/(^|\.)retroachievements\.org$/i.test(u.hostname)) {
+        // Already a proper Images/ or Badge/ CDN path.
+        if (/^\/Images\//i.test(u.pathname) || /^\/Badge\//i.test(u.pathname)) {
+          return `${RA_MEDIA_HOST}${u.pathname}${u.search}`;
+        }
+        // Mangled cover: media…/001906.png (no Images/) → 404 in browsers.
+        const bare = raImageIdFilename(u.pathname.replace(/^\/+/, ""));
+        if (bare) {
+          return `${RA_MEDIA_HOST}/Images/${bare}${u.search}`;
+        }
       }
       return u.toString();
     } catch {
@@ -115,10 +131,21 @@ export function raMediaUrl(path: string | undefined | null): string | null {
     }
   }
   // Site-relative media sometimes omits the host but includes Images/.
-  if (/^\/?Images\//i.test(p) || p.startsWith("/")) {
+  if (/^\/?Images\//i.test(p)) {
     return `${RA_MEDIA_HOST}${p.startsWith("/") ? "" : "/"}${p}`;
   }
-  // Bare filenames — prefer media CDN; callers rarely hit this.
+  if (/^\/?Badge\//i.test(p)) {
+    return `${RA_MEDIA_HOST}${p.startsWith("/") ? "" : "/"}${p}`;
+  }
+  // Bare numeric box-art id → /Images/<id>.png (not host/<id>.png which 404s).
+  const bare = raImageIdFilename(p.replace(/^\/+/, ""));
+  if (bare) {
+    return `${RA_MEDIA_HOST}/Images/${bare}`;
+  }
+  if (p.startsWith("/")) {
+    return `${RA_MEDIA_HOST}${p}`;
+  }
+  // Other bare filenames — prefer media CDN.
   return `${RA_MEDIA_HOST}/${p.replace(/^\/+/, "")}`;
 }
 

@@ -27,6 +27,38 @@ type UserGameDoc = {
   play_count: number;
 };
 
+const RA_MEDIA_HOST = "https://media.retroachievements.org";
+
+/** Mirror shared raMediaUrl numeric-box heal (Convex cannot import packages/shared). */
+function healCoverArtUrl(url: string | null | undefined): string | null {
+  if (!url || typeof url !== "string") return null;
+  const raw = url.trim();
+  if (!raw) return null;
+  try {
+    if (/^https?:\/\//i.test(raw) || raw.startsWith("//")) {
+      const u = new URL(raw.startsWith("//") ? `https:${raw}` : raw);
+      if (/(^|\.)retroachievements\.org$/i.test(u.hostname)) {
+        if (/^\/Images\//i.test(u.pathname) || /^\/Badge\//i.test(u.pathname)) {
+          return `${RA_MEDIA_HOST}${u.pathname}${u.search}`;
+        }
+        const bare = u.pathname.replace(/^\/+/, "").match(/^(\d+)(\.png)?$/i);
+        if (bare) {
+          return `${RA_MEDIA_HOST}/Images/${bare[1]}.png${u.search}`;
+        }
+      }
+      return u.toString();
+    }
+  } catch {
+    /* fall through */
+  }
+  const bare = raw.replace(/^\/+/, "").match(/^(\d+)(\.png)?$/i);
+  if (bare) return `${RA_MEDIA_HOST}/Images/${bare[1]}.png`;
+  if (/^\/?Images\//i.test(raw)) {
+    return `${RA_MEDIA_HOST}${raw.startsWith("/") ? "" : "/"}${raw}`;
+  }
+  return raw;
+}
+
 /** Favorites first, then most recently played — profile shelves care about both. */
 function sortShelfRows(rows: UserGameDoc[]): UserGameDoc[] {
   return [...rows].sort((a, b) => {
@@ -45,7 +77,8 @@ function mapShelfRow(r: UserGameDoc) {
     game_id: r.game_id,
     title: r.title,
     console_system: r.console_system,
-    cover_art_url: r.cover_art_url,
+    // Read-path heal: media…/001906.png → /Images/001906.png (404 otherwise).
+    cover_art_url: healCoverArtUrl(r.cover_art_url) ?? r.cover_art_url,
     is_favorite: r.is_favorite,
     last_played_at: r.last_played_at
       ? new Date(r.last_played_at).toISOString()
@@ -124,8 +157,8 @@ export const upsert = mutation({
             : existing.console_system,
         cover_art_url:
           args.coverArtUrl !== undefined
-            ? args.coverArtUrl
-            : existing.cover_art_url,
+            ? healCoverArtUrl(args.coverArtUrl) ?? args.coverArtUrl
+            : healCoverArtUrl(existing.cover_art_url) ?? existing.cover_art_url,
         is_favorite:
           args.isFavorite !== undefined
             ? args.isFavorite
@@ -135,19 +168,7 @@ export const upsert = mutation({
       });
       const fresh = await ctx.db.get(existing._id);
       if (!fresh) throw new Error("Missing user_games row");
-      return {
-        id: fresh._id,
-        user_id: fresh.userId,
-        game_id: fresh.game_id,
-        title: fresh.title,
-        console_system: fresh.console_system,
-        cover_art_url: fresh.cover_art_url,
-        is_favorite: fresh.is_favorite,
-        last_played_at: fresh.last_played_at
-          ? new Date(fresh.last_played_at).toISOString()
-          : null,
-        play_count: fresh.play_count,
-      };
+      return mapShelfRow(fresh as UserGameDoc);
     }
 
     const id = await ctx.db.insert("user_games", {
@@ -155,25 +176,13 @@ export const upsert = mutation({
       game_id: gameId,
       title: args.title.trim().slice(0, 256) || "Game",
       console_system: args.consoleSystem ?? null,
-      cover_art_url: args.coverArtUrl ?? null,
+      cover_art_url: healCoverArtUrl(args.coverArtUrl) ?? args.coverArtUrl ?? null,
       is_favorite: args.isFavorite ?? false,
       last_played_at: args.touchPlayed ? Date.now() : null,
       play_count: args.touchPlayed ? 1 : 0,
     });
     const fresh = await ctx.db.get(id);
     if (!fresh) throw new Error("Failed to create user_games");
-    return {
-      id: fresh._id,
-      user_id: fresh.userId,
-      game_id: fresh.game_id,
-      title: fresh.title,
-      console_system: fresh.console_system,
-      cover_art_url: fresh.cover_art_url,
-      is_favorite: fresh.is_favorite,
-      last_played_at: fresh.last_played_at
-        ? new Date(fresh.last_played_at).toISOString()
-        : null,
-      play_count: fresh.play_count,
-    };
+    return mapShelfRow(fresh as UserGameDoc);
   },
 });

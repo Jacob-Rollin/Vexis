@@ -74,6 +74,30 @@ describe("gameMetadata helpers", () => {
     assert.equal(raMediaUrl(null), null);
   });
 
+  it("raMediaUrl / httpsArtUrl heal bare numeric box-art ids under /Images/", () => {
+    // Dogfood: Convex stored media…/001906.png (no Images/) → browser 404 + letter tile.
+    assert.equal(
+      raMediaUrl("001906.png"),
+      "https://media.retroachievements.org/Images/001906.png",
+    );
+    assert.equal(
+      raMediaUrl("001906"),
+      "https://media.retroachievements.org/Images/001906.png",
+    );
+    assert.equal(
+      raMediaUrl("https://media.retroachievements.org/001906.png"),
+      "https://media.retroachievements.org/Images/001906.png",
+    );
+    assert.equal(
+      httpsArtUrl("https://media.retroachievements.org/155504.png"),
+      "https://media.retroachievements.org/Images/155504.png",
+    );
+    assert.equal(
+      httpsArtUrl("https://media.retroachievements.org/Images/000169.png"),
+      "https://media.retroachievements.org/Images/000169.png",
+    );
+  });
+
   it("normalizeMediaUrls dedupes and heals", () => {
     assert.deepEqual(
       normalizeMediaUrls([
