@@ -9,41 +9,34 @@ import {
 } from "./updater-policy.ts";
 
 describe("updater dogfood policy", () => {
-  it("DOGFOOD_MIN_VERSION tracks 0.2.71 floor (#271 RA Linked=ready)", () => {
-    assert.equal(DOGFOOD_MIN_VERSION, "0.2.71");
+  it("DOGFOOD_MIN_VERSION tracks 0.2.72 floor (#272/#273/#274 free-tier + local chrome)", () => {
+    assert.equal(DOGFOOD_MIN_VERSION, "0.2.72");
   });
 
   it("compareSemver orders patch releases", () => {
     assert.equal(compareSemver("0.2.59", "0.2.60"), -1);
     assert.equal(compareSemver("0.2.60", "0.2.60"), 0);
-    assert.equal(compareSemver("0.2.71", "0.2.70"), 1);
+    assert.equal(compareSemver("0.2.72", "0.2.71"), 1);
   });
 
-  it("isBelowDogfoodMin flags pre-0.2.71 installs", () => {
+  it("isBelowDogfoodMin flags pre-0.2.72 installs", () => {
     assert.equal(isBelowDogfoodMin("0.2.69"), true);
-    assert.equal(isBelowDogfoodMin("0.2.70"), true);
-    assert.equal(isBelowDogfoodMin("0.2.71"), false);
+    assert.equal(isBelowDogfoodMin("0.2.71"), true);
+    assert.equal(isBelowDogfoodMin("0.2.72"), false);
   });
 
   it("shouldForceUpdate only when below floor and feed is newer", () => {
     assert.equal(
       shouldForceUpdate({
-        currentVersion: "0.2.70",
-        availableVersion: "0.2.71",
+        currentVersion: "0.2.71",
+        availableVersion: "0.2.72",
       }),
       true,
     );
     assert.equal(
       shouldForceUpdate({
-        currentVersion: "0.2.71",
+        currentVersion: "0.2.72",
         availableVersion: "0.2.72",
-      }),
-      false,
-    );
-    assert.equal(
-      shouldForceUpdate({
-        currentVersion: "0.2.71",
-        availableVersion: "0.2.71",
       }),
       false,
     );
