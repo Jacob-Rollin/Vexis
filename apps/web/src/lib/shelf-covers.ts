@@ -19,15 +19,27 @@ function shelfKey(item: UserGameShelfItem): string {
   return `${item.id}|${item.title}|${item.console_system}`;
 }
 
+function isRaImagesCover(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    return (
+      /(^|\.)retroachievements\.org$/i.test(u.hostname) &&
+      /^\/Images\//i.test(u.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function lookupCoverUrl(
   item: UserGameShelfItem,
 ): Promise<string | null> {
   const rawMangled = isMangledRaCoverUrl(item.cover_art_url);
   const existing = httpsArtUrl(item.cover_art_url);
-  // httpsArtUrl rewrites mangled media…/NNNN.png → /Images/NNNN.png. Prefer
-  // healed URL when the source was already a proper Images/ path; still
-  // soft-fill when empty or when Convex stored the 404 mangled shape.
-  if (existing && !rawMangled) {
+  // Prefer a proper RA /Images/ seed. Soft-fill when empty, mangled, or when
+  // Convex stuck a non-RA CDN (SGDB/etc.) that browsers may fail to paint.
+  if (existing && !rawMangled && isRaImagesCover(existing)) {
     return existing;
   }
 
@@ -42,10 +54,17 @@ async function lookupCoverUrl(
         system: item.console_system || undefined,
         raGameId: item.ra_game_id ?? undefined,
       },
-      // Bust durable stickiness when Convex cover was empty/mangled.
-      !existing || rawMangled ? { bypassCache: true } : undefined,
+      // Bust durable stickiness when Convex cover was empty/mangled/non-RA.
+      !existing || rawMangled || !isRaImagesCover(existing)
+        ? { bypassCache: true }
+        : undefined,
     );
-    return httpsArtUrl(meta.coverUrl) || existing;
+    const found = httpsArtUrl(meta.coverUrl);
+    // Prefer RA Images; otherwise keep any Worker hit over a mangled seed.
+    if (found && (isRaImagesCover(found) || !isRaImagesCover(existing))) {
+      return found;
+    }
+    return existing && !rawMangled ? existing : found;
   })().finally(() => {
     inflight.delete(key);
   });
@@ -70,11 +89,13 @@ export async function enrichShelfCovers(
 
   const next = items.slice();
   const missingIdx = next
-    .map((item, i) =>
-      !httpsArtUrl(item.cover_art_url) || isMangledRaCoverUrl(item.cover_art_url)
-        ? i
-        : -1,
-    )
+    .map((item, i) => {
+      const healed = httpsArtUrl(item.cover_art_url);
+      if (!healed || isMangledRaCoverUrl(item.cover_art_url)) return i;
+      // Also refresh non-RA seeds so soft-fill can land RA /Images/ art.
+      if (!isRaImagesCover(healed)) return i;
+      return -1;
+    })
     .filter((i) => i >= 0);
 
   if (missingIdx.length === 0) return next;

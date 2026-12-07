@@ -398,19 +398,19 @@ body {
   background: #0b0e14;
 }
 .profile-banner-signature {
+  /* Soft full-bleed Signature wash (Electron ambient style) — not a right crop. */
   position: absolute;
-  top: 0;
-  right: 0;
+  inset: 0;
   z-index: 0;
-  width: 55%;
-  max-width: 680px;
+  width: 100%;
+  max-width: none;
   height: 100%;
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  /* Right-anchored art — recognizable, light blur only. */
-  opacity: 0.72;
-  filter: blur(2px);
+  opacity: 0.78;
+  /* Web-only light blur; do not port to Electron ambient. */
+  filter: blur(3px);
   transform: translateZ(0);
   pointer-events: none;
 }
@@ -419,22 +419,30 @@ body {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  /* Fade left (behind avatar/text) + bottom (above stats). */
+  /* Continuous left + bottom fade into #0B0E14 behind avatar/identity. */
   background:
     linear-gradient(
-      90deg,
+      105deg,
       #0b0e14 0%,
-      #0b0e14 28%,
-      rgba(11, 14, 20, 0.72) 48%,
-      rgba(11, 14, 20, 0.2) 72%,
+      #0b0e14 18%,
+      rgba(11, 14, 20, 0.88) 34%,
+      rgba(11, 14, 20, 0.45) 58%,
+      rgba(11, 14, 20, 0.12) 78%,
       transparent 100%
     ),
     linear-gradient(
       180deg,
-      transparent 0%,
-      transparent 42%,
-      rgba(11, 14, 20, 0.55) 72%,
+      rgba(11, 14, 20, 0.25) 0%,
+      transparent 28%,
+      transparent 48%,
+      rgba(11, 14, 20, 0.55) 78%,
       #0b0e14 100%
+    ),
+    radial-gradient(
+      ellipse 70% 90% at 12% 55%,
+      #0b0e14 0%,
+      rgba(11, 14, 20, 0.7) 42%,
+      transparent 72%
     );
 }
 .profile-hero-stage .profile-banner-pattern,
