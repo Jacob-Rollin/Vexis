@@ -8,6 +8,11 @@ import { api } from "../../../../convex/_generated/api";
 const HEARTBEAT_MS = 60_000;
 /** Client skip window — server also short-circuits writes within 30s. */
 const ONLINE_WRITE_SKIP_MS = 25_000;
+/**
+ * setStatus({online}) already bumps last_seen_ms. Calling heartbeat within the
+ * server's 45s no-op window still bills a Convex mutation — skip it client-side.
+ */
+const HEARTBEAT_AFTER_ONLINE_SKIP_MS = 45_000;
 
 const ACTIVITY_EVENTS: (keyof WindowEventMap)[] = [
   "pointerdown",
@@ -87,6 +92,10 @@ export function useConvexPresenceHeartbeat(enabled: boolean) {
       // Idle / AFK — pause heartbeats so last_seen ages into Away, then Offline.
       if (now - lastActivityRef.current >= AWAY_AFTER_MS) return;
       if (now - lastBeatRef.current < HEARTBEAT_MS - 1000) return;
+      // Coalesce with a just-written setStatus({online}) — Free-tier.
+      if (now - lastOnlineWriteRef.current < HEARTBEAT_AFTER_ONLINE_SKIP_MS) {
+        return;
+      }
       lastBeatRef.current = now;
       void heartbeatRef.current({}).catch(() => undefined);
     };

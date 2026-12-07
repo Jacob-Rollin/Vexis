@@ -11,6 +11,7 @@ import {
   orderGameDetailShots,
   persistLocalUnlockedMedal,
   fetchRaProgressCached,
+  getProgressSnapshot,
   readRaProgressLastGood,
   GAME_DETAIL_RA_MEDALS_EVENT,
   raAwardKeyForAchievement,
@@ -347,12 +348,17 @@ export default function GameDetailScreen({
 
         // Heal Convex medals from progress payload — prior hardcore unlocks
         // import without re-play (award_key dedupes alreadyHad).
+        // Free-tier: skip the mutation entirely when every hardcore row is
+        // already in the local progress / unlocked snapshot (#272 server noop
+        // still billed a function call + N reads).
         const healFrom = data ?? seed;
         if (!healFrom || !userId) return;
         if (raHealKeyRef.current === healKey) return;
         raHealKeyRef.current = healKey;
+        const known = new Set(getProgressSnapshot()?.unlockedIds ?? []);
         const items = (healFrom.badges || [])
           .filter((b) => b.earnedHardcore && Number(b.id) > 0)
+          .filter((b) => !known.has(raMedalIdForAchievement(b.id)))
           .slice(0, 40)
           .map((b) => ({
             achievementId: Math.floor(Number(b.id)),
