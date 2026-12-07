@@ -13,6 +13,7 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
   VexisAvatar,
   formatSocialError,
+  presenceChromeLabel,
   resolveAvatarSrc,
   resolvePresence,
   type FriendRow,
@@ -29,13 +30,6 @@ import {
   messageTime,
 } from "../lib/friendsChatBubbles";
 import SiteChrome from "./SiteChrome";
-
-const STATUS_LABEL = {
-  online: "Online",
-  away: "Away",
-  in_game: "In Game",
-  offline: "Offline",
-} as const;
 
 function formatChatError(err: unknown): string {
   try {
@@ -136,14 +130,16 @@ export default function ConvexFriendsChatView() {
   const peerPresence = useMemo(() => {
     if (!peerRow?.peer) {
       return {
-        status: "offline" as ProfileStatus,
+        status: "offline" as ProfileStatus | "away",
         current_game_title: null as string | null,
+        label: "Offline",
       };
     }
     const p = resolvePresence(peerRow.peer);
     return {
       status: p.status,
       current_game_title: p.current_game_title,
+      label: presenceChromeLabel(peerRow.peer, { density: "compact" }),
     };
   }, [peerRow]);
 
@@ -398,12 +394,12 @@ export default function ConvexFriendsChatView() {
                               <span
                                 className={`friends-chat-status-pill status-${presence.status}`}
                               >
-                                {STATUS_LABEL[presence.status]}
+                                {row.peer
+                                  ? presenceChromeLabel(row.peer, {
+                                      density: "compact",
+                                    })
+                                  : "Offline"}
                               </span>
-                              {presence.status === "in_game" &&
-                              presence.current_game_title
-                                ? ` · ${presence.current_game_title}`
-                                : ""}
                             </span>
                           </span>
                         </button>
@@ -447,7 +443,7 @@ export default function ConvexFriendsChatView() {
                           <span
                             className={`friends-chat-status-pill status-${peerPresence.status}`}
                           >
-                            {STATUS_LABEL[peerPresence.status]}
+                            {peerPresence.label}
                           </span>
                           {peerRow?.peer?.username
                             ? ` · @${peerRow.peer.username}`

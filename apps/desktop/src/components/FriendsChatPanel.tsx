@@ -13,7 +13,7 @@ import {
   formatSocialError,
   MedalBadge,
   medalById,
-  presenceStatusLabel,
+  presenceChromeLabel,
   resolvePresence,
   trackBountyFriendInvite,
   trackBountySquadChat,
@@ -889,7 +889,9 @@ export default function FriendsChatPanel({
         current_console: null,
         stale: false,
       };
-  const selectedStatusLabel = presenceStatusLabel(selectedPresence.status);
+  const selectedStatusLabel = selectedRow?.peer
+    ? presenceChromeLabel(selectedRow.peer, { density: "compact" })
+    : "Offline";
   const selectedAvatarSrc = friendAvatarSrc(selectedRow?.peer?.avatar_url);
   const selectedVx = selectedRow?.peer?.vx_score ?? 0;
 
@@ -1188,10 +1190,6 @@ export default function FriendsChatPanel({
                       >
                         {selectedStatusLabel}
                       </span>
-                      {selectedPresence.status === "in_game" &&
-                      selectedPresence.current_game_title
-                        ? ` · ${selectedPresence.current_game_title}`
-                        : ""}
                     </p>
                   </div>
                 </div>
@@ -1640,7 +1638,9 @@ function FriendCard({
         stale: false,
       };
   const status = presence.status;
-  const statusLabel = presenceStatusLabel(status);
+  const statusLabel = row.peer
+    ? presenceChromeLabel(row.peer, { density: "compact" })
+    : "Offline";
   const src = friendAvatarSrc(row.peer?.avatar_url);
   const activate = onActivate ?? onOpenOptions;
   return (
@@ -1684,9 +1684,6 @@ function FriendCard({
           <span className={`friend-status-pill status-${status}`}>
             {statusLabel}
           </span>
-          {presence.status === "in_game" && presence.current_game_title
-            ? ` · ${presence.current_game_title}`
-            : ""}
         </p>
       </div>
       {trailing}

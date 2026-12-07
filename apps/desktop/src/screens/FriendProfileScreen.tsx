@@ -27,6 +27,7 @@ import {
   AVATAR_SILHOUETTE_SRC,
   mapConvexProfile,
   medalById,
+  presenceChromeLabel,
   resolvePresence,
   resolveSignatureGameCover,
   type ConvexPublicProfile,
@@ -44,18 +45,6 @@ import { friendAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
 
 type DisplayStatus = ProfileStatus | "away";
-
-function statusPillLabel(
-  status: DisplayStatus,
-  gameTitle: string | null,
-): string {
-  if (status === "in_game") {
-    return gameTitle ? `Playing ${gameTitle}` : "Playing";
-  }
-  if (status === "online") return "Online";
-  if (status === "away") return "Away";
-  return "Offline";
-}
 
 type LocalCoverGame = {
   id: string;
@@ -434,10 +423,9 @@ export default function FriendProfileScreen({
         stale: false,
       };
   const displayStatus: DisplayStatus = presence.status;
-  const presenceLabel = statusPillLabel(
-    displayStatus,
-    presence.current_game_title,
-  );
+  const presenceLabel = profile
+    ? presenceChromeLabel(profile, { density: "long" })
+    : "Offline";
 
   /** https-only wash — never paint vexis-art:// from a peer profile row. */
   const signatureCover = useMemo(

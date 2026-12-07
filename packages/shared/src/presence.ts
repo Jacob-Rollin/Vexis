@@ -134,3 +134,123 @@ function ageToPresence(ageMs: number | null): {
   }
   return { status: "offline" };
 }
+
+/** Compact list/rail vs fuller profile chrome. */
+export type PresenceRelativeDensity = "compact" | "long";
+
+export type PresenceChromeOptions = {
+  nowMs?: number;
+  density?: PresenceRelativeDensity;
+  /**
+   * Own-client preference (manual Away / Appear Offline) when it differs from
+   * resolvePresence — peers should omit this.
+   */
+  statusOverride?: DisplayPresenceStatus;
+  /** Append ` · {title}` for In Game when true (default true). */
+  includeGameTitle?: boolean;
+};
+
+/**
+ * Relative age from `updated_at` / last_seen. Free-tier: pure client format —
+ * heartbeat is ~60s so sub-minute precision is not meaningful.
+ */
+export function formatPresenceRelativeAge(
+  updatedAt: string | null | undefined,
+  opts?: { nowMs?: number; density?: PresenceRelativeDensity },
+): string | null {
+  if (!updatedAt) return null;
+  const t = Date.parse(updatedAt);
+  if (!Number.isFinite(t)) return null;
+  const nowMs = opts?.nowMs ?? Date.now();
+  const density = opts?.density ?? "compact";
+  const diff = Math.max(0, nowMs - t);
+  const mins = Math.floor(diff / 60_000);
+  if (density === "compact") {
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins}m ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 14) return `${days}d ago`;
+    try {
+      return new Date(t).toLocaleDateString();
+    } catch {
+      return null;
+    }
+  }
+  if (mins < 1) return "just now";
+  if (mins === 1) return "1 minute ago";
+  if (mins < 60) return `${mins} minutes ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours === 1) return "1 hour ago";
+  if (hours < 24) return `${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "1 day ago";
+  if (days < 14) return `${days} days ago`;
+  try {
+    return new Date(t).toLocaleDateString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True when relative last-online may be shown for this peer.
+ * Explicit schema `offline` (Appear Offline / quit write) stays label-only so
+ * we do not leak a fresh last-seen bump to friends.
+ */
+export function canShowPresenceLastOnline(
+  profile: PresenceProfileFields | null | undefined,
+  status: DisplayPresenceStatus,
+): boolean {
+  if (!profile) return false;
+  if (status !== "away" && status !== "offline") return false;
+  if ((profile.status ?? "offline") === "offline") return false;
+  return Boolean(profile.updated_at);
+}
+
+/**
+ * Status line for friends/profile chrome. Online / In Game stay label-only;
+ * Away / derived Offline append relative last-seen when allowed.
+ */
+export function presenceChromeLabel(
+  profile: PresenceProfileFields | null | undefined,
+  opts?: PresenceChromeOptions,
+): string {
+  const density = opts?.density ?? "compact";
+  const includeGameTitle = opts?.includeGameTitle !== false;
+  if (!profile) return "Offline";
+
+  const resolved = resolvePresence(profile, opts?.nowMs);
+  const status = opts?.statusOverride ?? resolved.status;
+  const gameTitle =
+    status === "in_game"
+      ? (resolved.current_game_title ?? profile.current_game_title)
+      : null;
+
+  if (status === "in_game") {
+    if (includeGameTitle && gameTitle) {
+      return density === "long" ? `Playing ${gameTitle}` : `In Game · ${gameTitle}`;
+    }
+    return density === "long" ? "Playing" : "In Game";
+  }
+
+  if (status === "online") return "Online";
+
+  const age = canShowPresenceLastOnline(profile, status)
+    ? formatPresenceRelativeAge(profile.updated_at, {
+        nowMs: opts?.nowMs,
+        density,
+      })
+    : null;
+
+  if (status === "away") {
+    if (!age) return "Away";
+    return `Away · ${age}`;
+  }
+
+  // Offline
+  if (!age) return "Offline";
+  if (density === "long") return `Last online ${age}`;
+  return `Offline · ${age}`;
+}

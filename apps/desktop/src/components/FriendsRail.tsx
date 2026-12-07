@@ -5,7 +5,7 @@ import {
   displayPresenceStatus,
   formatSocialError,
   isPresenceActive,
-  presenceStatusLabel,
+  presenceChromeLabel,
   resolvePresence,
   trackBountyFriendInvite,
   type AuthSession,
@@ -355,9 +355,9 @@ function FriendRowButton({
         stale: false,
       };
   const status = presence.status;
-  const detail =
-    (status === "in_game" ? presence.current_game_title : null) ||
-    presenceStatusLabel(status);
+  const detail = row.peer
+    ? presenceChromeLabel(row.peer, { density: "compact" })
+    : "Offline";
 
   return (
     <button

@@ -16,12 +16,14 @@ import {
   mapConvexProfile,
   MedalBadge,
   playUiSfx,
+  presenceChromeLabel,
   resolvePresence,
   type AuthSession,
   type ConvexPublicProfile,
   type MedalTier,
   type Message,
   type PadFamily,
+  type PresenceProfileFields,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import { friendAvatarSrc } from "../lib/avatars";
@@ -54,6 +56,8 @@ type FriendRow = {
   label: string;
   status: string;
   avatarUrl?: string | null;
+  /** Presence fields for last-online chrome (from peer profile). */
+  presence?: PresenceProfileFields | null;
 };
 
 type StateSlot = {
@@ -348,6 +352,14 @@ export default function GameOverlayApp() {
               r.peerUserId.slice(0, 8),
             status: presence,
             avatarUrl: r.peer?.avatar_url ?? null,
+            presence: r.peer
+              ? {
+                  status: r.peer.status,
+                  current_game_title: r.peer.current_game_title ?? null,
+                  current_console: r.peer.current_console ?? null,
+                  updated_at: r.peer.updated_at,
+                }
+              : null,
           };
         }),
     [friendsApi.friends],
@@ -1490,7 +1502,7 @@ const activate = useCallback(
                                 <span
                                   className={`friend-status-pill status-${f.status}`}
                                 >
-                                  {friendStatusLabel(f.status)}
+                                  {friendStatusLabel(f)}
                                 </span>
                               </span>
                             </span>
@@ -1768,10 +1780,13 @@ function formatSlotMeta(
   }
 }
 
-function friendStatusLabel(status: string): string {
-  if (status === "in_game") return "In Game";
-  if (status === "online") return "Online";
-  if (status === "away") return "Away";
+function friendStatusLabel(friend: FriendRow): string {
+  if (friend.presence) {
+    return presenceChromeLabel(friend.presence, { density: "compact" });
+  }
+  if (friend.status === "in_game") return "In Game";
+  if (friend.status === "online") return "Online";
+  if (friend.status === "away") return "Away";
   return "Offline";
 }
 
@@ -2086,7 +2101,7 @@ function renderList(args: {
                 <span className="system-power-item-label">{f.label}</span>
                 <span className="system-power-item-meta">
                   <span className={`friend-status-pill status-${f.status}`}>
-                    {friendStatusLabel(f.status)}
+                    {friendStatusLabel(f)}
                   </span>
                   {" · Message"}
                 </span>
@@ -2212,7 +2227,7 @@ function renderList(args: {
           <span className="system-power-item-label">{f.label}</span>
           <span className="system-power-item-meta">
             <span className={`friend-status-pill status-${f.status}`}>
-              {friendStatusLabel(f.status)}
+              {friendStatusLabel(f)}
             </span>
             {" · Invite Co-Op"}
           </span>

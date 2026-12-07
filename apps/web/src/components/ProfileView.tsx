@@ -48,6 +48,7 @@ import {
   healRaBadgeArtUrl,
   resolvePresence,
   displayPresenceStatus,
+  presenceChromeLabel,
   resolveSignatureGameCover,
   formatSocialError,
   shouldSyncPlayStreak,
@@ -193,16 +194,6 @@ const TABS: { id: TabId; label: string; shortLabel?: string }[] = [
   { id: "games", label: "Games & Favorites", shortLabel: "Games" },
   { id: "friends", label: "Friends" },
 ];
-
-const STATUS_LABEL = {
-  online: "Online",
-  away: "Away",
-  in_game: "In Game",
-  offline: "Offline",
-} as const satisfies Record<
-  import("@retro-gaming/shared").DisplayPresenceStatus,
-  string
->;
 
 /** Local fallback until Appwrite `profiles.pinned_medals` exists on Cloud. */
 const PINNED_LOCAL_KEY = "vexis.profile.pinnedMedals";
@@ -1867,6 +1858,7 @@ export default function ProfileView({
   }
 
   const status = presence.status;
+  const statusLine = presenceChromeLabel(profile, { density: "long" });
 
   return (
     <SiteChrome active="profile">
@@ -1919,17 +1911,10 @@ export default function ProfileView({
                 ) : null}
                 <span
                   className={`profile-status-badge is-inline status-${status}`}
-                  title={
-                    status === "in_game" && presence.current_game_title
-                      ? `${STATUS_LABEL[status]} · ${presence.current_game_title}`
-                      : STATUS_LABEL[status]
-                  }
+                  title={statusLine}
                 >
                   <span className="profile-status-dot" />
-                  {STATUS_LABEL[status]}
-                  {status === "in_game" && presence.current_game_title
-                    ? ` · ${presence.current_game_title}`
-                    : ""}
+                  {statusLine}
                 </span>
               </div>
             </div>
@@ -3016,11 +3001,11 @@ export default function ProfileView({
                             <span
                               className={`profile-friend-status status-${peerPresence.status}`}
                             >
-                              {STATUS_LABEL[peerPresence.status]}
-                              {peerPresence.status === "in_game" &&
-                              peerPresence.current_game_title
-                                ? ` · ${peerPresence.current_game_title}`
-                                : ""}
+                              {peer
+                                ? presenceChromeLabel(peer, {
+                                    density: "compact",
+                                  })
+                                : "Offline"}
                             </span>
                           </>
                         );

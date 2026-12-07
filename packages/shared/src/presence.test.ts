@@ -7,6 +7,9 @@ import {
   displayPresenceStatus,
   isPresenceActive,
   presenceStatusLabel,
+  formatPresenceRelativeAge,
+  canShowPresenceLastOnline,
+  presenceChromeLabel,
 } from "./presence.ts";
 
 const base = {
@@ -114,5 +117,106 @@ describe("resolvePresence", () => {
     assert.equal(displayPresenceStatus(peer, now), "offline");
     assert.equal(isPresenceActive(peer, now), false);
     assert.equal(displayPresenceStatus(null, now), "offline");
+  });
+});
+
+describe("presenceChromeLabel / last-online", () => {
+  it("formats compact and long ages", () => {
+    const now = Date.now();
+    assert.equal(
+      formatPresenceRelativeAge(new Date(now - 60_000).toISOString(), {
+        nowMs: now,
+        density: "compact",
+      }),
+      "1m ago",
+    );
+    assert.equal(
+      formatPresenceRelativeAge(new Date(now - 60_000).toISOString(), {
+        nowMs: now,
+        density: "long",
+      }),
+      "1 minute ago",
+    );
+    assert.equal(
+      formatPresenceRelativeAge(new Date(now - 2 * 60 * 60_000).toISOString(), {
+        nowMs: now,
+        density: "compact",
+      }),
+      "2h ago",
+    );
+  });
+
+  it("keeps Online / In Game without ago clutter", () => {
+    const now = Date.now();
+    assert.equal(
+      presenceChromeLabel(
+        {
+          ...base,
+          status: "online",
+          updated_at: new Date(now - 30_000).toISOString(),
+        },
+        { nowMs: now },
+      ),
+      "Online",
+    );
+    assert.equal(
+      presenceChromeLabel(
+        {
+          ...base,
+          status: "in_game",
+          updated_at: new Date(now - 30_000).toISOString(),
+        },
+        { nowMs: now, density: "compact" },
+      ),
+      "In Game · Sonic",
+    );
+  });
+
+  it("shows Away / derived Offline relative last-online", () => {
+    const now = Date.now();
+    assert.equal(
+      presenceChromeLabel(
+        {
+          ...base,
+          status: "online",
+          updated_at: new Date(now - AWAY_AFTER_MS - 60_000).toISOString(),
+        },
+        { nowMs: now, density: "compact" },
+      ),
+      "Away · 6m ago",
+    );
+    assert.equal(
+      presenceChromeLabel(
+        {
+          ...base,
+          status: "online",
+          updated_at: new Date(now - OFFLINE_AFTER_MS - 60_000).toISOString(),
+        },
+        { nowMs: now, density: "compact" },
+      ),
+      "Offline · 16m ago",
+    );
+    assert.equal(
+      presenceChromeLabel(
+        {
+          ...base,
+          status: "online",
+          updated_at: new Date(now - OFFLINE_AFTER_MS - 60_000).toISOString(),
+        },
+        { nowMs: now, density: "long" },
+      ),
+      "Last online 16 minutes ago",
+    );
+  });
+
+  it("hides last-online for explicit Appear Offline", () => {
+    const now = Date.now();
+    const peer = {
+      ...base,
+      status: "offline" as const,
+      updated_at: new Date(now - 30_000).toISOString(),
+    };
+    assert.equal(canShowPresenceLastOnline(peer, "offline"), false);
+    assert.equal(presenceChromeLabel(peer, { nowMs: now }), "Offline");
   });
 });

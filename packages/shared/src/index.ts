@@ -275,11 +275,16 @@ export {
   displayPresenceStatus,
   isPresenceActive,
   presenceStatusLabel,
+  formatPresenceRelativeAge,
+  canShowPresenceLastOnline,
+  presenceChromeLabel,
 } from "./presence";
 export type {
   ResolvedPresence,
   DisplayPresenceStatus,
   PresenceProfileFields,
+  PresenceRelativeDensity,
+  PresenceChromeOptions,
 } from "./presence";
 
 export {
