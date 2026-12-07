@@ -9,6 +9,26 @@ import {
 } from "./_generated/server";
 import { PIONEER_MEDAL_ID, SYSTEM_MEDALS_SEED } from "./medalsSeed";
 
+/** Mirror of shared `isMangledRaBadgeUrl` — Convex cannot import packages/shared. */
+function isMangledRaBadgeUrlConvex(badgeUrl: string | null | undefined): boolean {
+  if (!badgeUrl || typeof badgeUrl !== "string") return false;
+  const raw = badgeUrl.trim();
+  if (!raw) return false;
+  try {
+    const absolute = raw.startsWith("//") ? `https:${raw}` : raw;
+    if (!/^https?:\/\//i.test(absolute)) {
+      return /^\d+(_lock)?(\.png)?$/i.test(raw);
+    }
+    const u = new URL(absolute);
+    return (
+      /(^|\.)retroachievements\.org$/i.test(u.hostname) &&
+      /^\/\d+(_lock)?(\.png)?$/i.test(u.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 const medalTier = v.union(
   v.literal("standard"),
   v.literal("enhanced"),
@@ -408,7 +428,12 @@ async function awardOne(
         const nextBadge = opts.raTrophy.badgeUrl
           ? String(opts.raTrophy.badgeUrl).slice(0, 2048)
           : null;
-        if (nextBadge && !existingTrophy.badge_url) {
+        // Also rewrite mangled bare-name CDN paths (media…/85541) that 404 in browsers.
+        if (
+          nextBadge &&
+          (!existingTrophy.badge_url ||
+            isMangledRaBadgeUrlConvex(existingTrophy.badge_url))
+        ) {
           patch.badge_url = nextBadge;
         }
         const nextGame = opts.raTrophy.gameId
@@ -598,6 +623,31 @@ const trophyRowValidator = v.object({
   is_hardcore: v.boolean(),
 });
 
+function healBadgeUrlConvex(badgeUrl: string | null | undefined): string | null {
+  if (!badgeUrl) return null;
+  const raw = badgeUrl.trim();
+  if (!raw) return null;
+  if (isMangledRaBadgeUrlConvex(raw)) {
+    const id = raw
+      .replace(/^https?:\/\/[^/]+\/+/i, "")
+      .replace(/^\/+/, "")
+      .replace(/\.png$/i, "");
+    if (/^\d+(_lock)?$/i.test(id)) {
+      return `https://media.retroachievements.org/Badge/${id}.png`;
+    }
+  }
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (/^\/?Badge\//i.test(raw)) {
+    const path = raw.startsWith("/") ? raw : `/${raw}`;
+    return `https://media.retroachievements.org${path}`;
+  }
+  if (/^\d+(_lock)?(\.png)?$/i.test(raw)) {
+    const id = raw.replace(/\.png$/i, "");
+    return `https://media.retroachievements.org/Badge/${id}.png`;
+  }
+  return raw;
+}
+
 function mapTrophyRow(r: Doc<"user_trophies">) {
   return {
     id: r._id,
@@ -606,7 +656,8 @@ function mapTrophyRow(r: Doc<"user_trophies">) {
     ra_achievement_id: r.ra_achievement_id,
     title: r.title,
     description: r.description,
-    badge_url: r.badge_url,
+    // Read-path heal — no write. Clients still get a paintable Badge CDN URL.
+    badge_url: healBadgeUrlConvex(r.badge_url) ?? r.badge_url,
     points: r.points,
     unlocked_at: new Date(r.unlocked_at).toISOString(),
     is_hardcore: r.is_hardcore,
@@ -783,7 +834,9 @@ async function runRaHardcoreBatch(
       .unique();
     if (!trophy) continue;
     const patch: { badge_url?: string; game_id?: string } = {};
-    if (!trophy.badge_url) patch.badge_url = nextBadge;
+    if (!trophy.badge_url || isMangledRaBadgeUrlConvex(trophy.badge_url)) {
+      patch.badge_url = nextBadge;
+    }
     const nextGame = item.gameId ? String(item.gameId).slice(0, 36) : "";
     if (nextGame && !trophy.game_id) patch.game_id = nextGame;
     if (Object.keys(patch).length === 0) continue;

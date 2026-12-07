@@ -180,6 +180,8 @@ export function MedalBadge({
           className="medal-badge-img"
           src={primary}
           alt=""
+          referrerPolicy="no-referrer"
+          decoding="async"
           onError={() => setPhase(cover ? "cover" : "icon")}
         />
       ) : showCover ? (
@@ -187,6 +189,8 @@ export function MedalBadge({
           className="medal-badge-img medal-badge-img--cover"
           src={cover}
           alt=""
+          referrerPolicy="no-referrer"
+          decoding="async"
           onError={() => setPhase("icon")}
         />
       ) : (

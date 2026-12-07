@@ -262,6 +262,7 @@ export function MedalsShowcase({
                           alt=""
                           draggable={false}
                           decoding="async"
+                          referrerPolicy="no-referrer"
                           onError={(e) => {
                             e.currentTarget.style.display = "none";
                           }}

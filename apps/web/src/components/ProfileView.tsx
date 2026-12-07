@@ -64,6 +64,7 @@ import {
   buildViewerTrophyGameIdByAch,
   canonicalizeRaGameId,
   gameDisplayTitle,
+  fetchRaProgressCached,
   peekRaProgressTitleByGameId,
   readRaProgressLastGood,
   resolveMedalGameId,
@@ -85,7 +86,7 @@ import { Gamepad2, Gem, Share2, Users } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
 import { enrichShelfCovers } from "../lib/shelf-covers";
-import { fetchGameMetadata } from "../lib/game-metadata";
+import { fetchGameMetadata, workerOrigin } from "../lib/game-metadata";
 import { enrichMedalGameBadgeMeta } from "../lib/medalGameBadge";
 import {
   mapConvexFriendRow,
@@ -118,10 +119,16 @@ function ShelfCoverThumb({
   const initial = httpsArtUrl(url);
   const [src, setSrc] = useState<string | null>(initial);
   const healAttempted = useRef(false);
+  // Parent often passes an inline onCoverHealed — keep it off effect deps so
+  // desktop re-renders (Convex/presence) cannot cancel soft-fill mid-flight
+  // while healAttempted stays true (letter placeholders forever; mobile often
+  // "worked" only because fewer parent updates let the fetch finish).
+  const onCoverHealedRef = useRef(onCoverHealed);
+  onCoverHealedRef.current = onCoverHealed;
   useEffect(() => {
     setSrc(httpsArtUrl(url));
     healAttempted.current = false;
-  }, [url]);
+  }, [url, title, consoleSystem, raGameId]);
   useEffect(() => {
     if (src || healAttempted.current) return;
     healAttempted.current = true;
@@ -131,16 +138,20 @@ function ShelfCoverThumb({
       system: consoleSystem || undefined,
       raGameId: raGameId ?? undefined,
     }).then((meta) => {
-      if (cancelled) return;
+      if (cancelled) {
+        // Aborted by remount — allow a later effect to retry.
+        healAttempted.current = false;
+        return;
+      }
       const cover = httpsArtUrl(meta.coverUrl);
       if (!cover) return;
       setSrc(cover);
-      onCoverHealed?.(cover);
+      onCoverHealedRef.current?.(cover);
     });
     return () => {
       cancelled = true;
     };
-  }, [src, title, consoleSystem, raGameId, onCoverHealed]);
+  }, [src, title, consoleSystem, raGameId]);
   return (
     <>
       <span className={withLetterClass ? "profile-shelf-letter" : undefined}>
@@ -151,12 +162,13 @@ function ShelfCoverThumb({
         <img
           src={src}
           alt=""
+          referrerPolicy="no-referrer"
+          decoding="async"
           onError={(e) => {
             e.currentTarget.style.display = "none";
-            // Broken Convex URL → clear and let the soft-fill effect retry once.
-            if (!healAttempted.current) {
-              setSrc(null);
-            }
+            // Broken Convex / CDN URL → clear so soft-fill can replace once.
+            healAttempted.current = false;
+            setSrc(null);
           }}
         />
       ) : null}
@@ -1081,12 +1093,110 @@ export default function ProfileView({
     return rows;
   }, [userMedals, catalog]);
 
-  /** `ra-{id}` → RetroAchievements badge CDN URL (same map as desktop Profile). */
-  const medalImageById = useMemo(() => {
-    const map: Record<string, string> = {};
+  /**
+   * Soft-fill badge PNGs when Convex `badge_url` is null and this browser has
+   * no RA progress last-good (common on a fresh desktop PC). Idle Worker fetch
+   * only — no `fresh=1`. Cap games to protect Free-tier.
+   */
+  const [raBadgeHealByMedalId, setRaBadgeHealByMedalId] = useState<
+    Record<string, string>
+  >({});
+  const raBadgeHealAttemptedRef = useRef(new Set<number>());
+  const raBadgeHealProfileKey = viewingOwnData
+    ? ownUserId || "own"
+    : targetUserId || livePeerHandle || "peer";
+  useEffect(() => {
+    raBadgeHealAttemptedRef.current = new Set();
+    setRaBadgeHealByMedalId({});
+  }, [raBadgeHealProfileKey]);
+  useEffect(() => {
+    const raUser =
+      profile?.ra_username?.trim() ||
+      session?.profile?.ra_username?.trim() ||
+      "";
+    if (!raUser || trophies.length === 0) return;
+    const origin = workerOrigin();
+    if (!origin) return;
+
+    const missingByGame = new Map<number, number[]>();
     for (const t of trophies) {
       if (t.ra_achievement_id == null) continue;
       const medalId = `ra-${t.ra_achievement_id}`;
+      if (healRaBadgeArtUrl(t.badge_url) || raBadgeHealByMedalId[medalId]) {
+        continue;
+      }
+      const gameId = (t.game_id || "").trim();
+      if (!/^\d+$/.test(gameId)) continue;
+      const raGameId = canonicalizeRaGameId(Number(gameId));
+      if (raGameId == null) continue;
+      // Prefer durable last-good before hitting Worker.
+      const last = readRaProgressLastGood({
+        username: raUser,
+        raGameId,
+      });
+      const fromLast = healRaBadgeArtUrl(
+        (last?.badges || []).find(
+          (b) => Math.floor(Number(b.id)) === t.ra_achievement_id,
+        )?.badgeUrl,
+      );
+      if (fromLast) continue;
+      if (raBadgeHealAttemptedRef.current.has(raGameId)) continue;
+      const list = missingByGame.get(raGameId) ?? [];
+      list.push(t.ra_achievement_id);
+      missingByGame.set(raGameId, list);
+    }
+
+    const gameIds = [...missingByGame.keys()].slice(0, 5);
+    if (gameIds.length === 0) return;
+    for (const id of gameIds) raBadgeHealAttemptedRef.current.add(id);
+
+    let cancelled = false;
+    void (async () => {
+      const next: Record<string, string> = {};
+      await Promise.all(
+        gameIds.map(async (raGameId) => {
+          try {
+            const progress = await fetchRaProgressCached(origin, {
+              username: raUser,
+              raGameId,
+              // Idle / display heal only — never storm fresh=1.
+              fresh: false,
+            });
+            if (cancelled || !progress?.badges?.length) return;
+            for (const achId of missingByGame.get(raGameId) ?? []) {
+              const badge = progress.badges.find(
+                (b) => Math.floor(Number(b.id)) === achId,
+              );
+              const healed = healRaBadgeArtUrl(badge?.badgeUrl);
+              if (healed) next[`ra-${achId}`] = healed;
+            }
+          } catch {
+            /* paint-only */
+          }
+        }),
+      );
+      if (cancelled || Object.keys(next).length === 0) return;
+      setRaBadgeHealByMedalId((prev) => ({ ...prev, ...next }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // raBadgeHealByMedalId intentionally omitted — attempted set is the guard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    trophies,
+    profile?.ra_username,
+    session?.profile?.ra_username,
+    raBadgeHealProfileKey,
+  ]);
+
+  /** `ra-{id}` → RetroAchievements badge CDN URL (same map as desktop Profile). */
+  const medalImageById = useMemo(() => {
+    const map: Record<string, string> = { ...raBadgeHealByMedalId };
+    for (const t of trophies) {
+      if (t.ra_achievement_id == null) continue;
+      const medalId = `ra-${t.ra_achievement_id}`;
+      if (map[medalId]) continue;
       const healed = healRaBadgeArtUrl(t.badge_url);
       if (healed) {
         map[medalId] = healed;
@@ -1117,7 +1227,12 @@ export default function ProfileView({
       }
     }
     return map;
-  }, [trophies, profile?.ra_username, session?.profile?.ra_username]);
+  }, [
+    trophies,
+    profile?.ra_username,
+    session?.profile?.ra_username,
+    raBadgeHealByMedalId,
+  ]);
 
   /** Viewer trophy game_id by RA achievement — friend rows often omit game_id. */
   const viewerTrophyGameIdByAch = useMemo(() => {
