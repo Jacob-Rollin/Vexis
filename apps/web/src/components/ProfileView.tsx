@@ -24,7 +24,6 @@ import {
   MEDAL_TIER_SHORT,
   PIONEER_MEDAL_ID,
   AVATAR_FRAMES,
-  PROFILE_BANNER_THEMES,
   VexisAvatar,
   avatarFrameUnlockShortLabel,
   avatarFrameUnlocked,
@@ -82,7 +81,7 @@ import {
   type UserMedal,
   type UserTrophy,
 } from "@retro-gaming/shared";
-import { Gamepad2, Gem, Share2, Users } from "lucide-react";
+import { Flame, Gamepad2, Gem, Share2, Users } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
 import { enrichShelfCovers } from "../lib/shelf-covers";
@@ -1951,19 +1950,19 @@ export default function ProfileView({
   const avatarSrc = profile?.avatar_url
     ? resolveAvatarSrc(profile.avatar_url)
     : null;
-  const signatureCover = useMemo(
-    () =>
-      resolveSignatureGameCover({
-        signatureCover: profile?.signature_game_cover,
-        signatureTitle: profile?.signature_game_title,
-        shelf: shelfGames,
-      }),
-    [
-      profile?.signature_game_cover,
-      profile?.signature_game_title,
-      shelfGames,
-    ],
-  );
+  const signatureCover = useMemo(() => {
+    // Heal mangled RA covers so the wash layer never 404s (same /Images/ path as shelf).
+    const raw = resolveSignatureGameCover({
+      signatureCover: profile?.signature_game_cover,
+      signatureTitle: profile?.signature_game_title,
+      shelf: shelfGames,
+    });
+    return httpsArtUrl(raw);
+  }, [
+    profile?.signature_game_cover,
+    profile?.signature_game_title,
+    shelfGames,
+  ]);
 
   if (!pathReady || load === "loading") {
     return (
@@ -2056,20 +2055,22 @@ export default function ProfileView({
   return (
     <SiteChrome active="profile">
       <div className="profile-page">
-        {/* Banner */}
+        {/* Banner — indigo fallback; optional single Signature wash layer (web-only blur). */}
         <div
-          className={`profile-banner theme-${bannerTheme}${signatureCover ? " has-signature" : ""}`}
-          data-theme={bannerTheme}
+          className={`profile-banner theme-indigo-horizon${signatureCover ? " has-signature" : ""}`}
+          data-theme="indigo-horizon"
           aria-hidden
-          style={
-            signatureCover
-              ? ({
-                  "--vx-signature-cover": `url(${JSON.stringify(signatureCover)})`,
-                } as CSSProperties)
-              : undefined
-          }
         >
+          {signatureCover ? (
+            <div
+              className="profile-banner-signature"
+              style={{
+                backgroundImage: `url(${JSON.stringify(signatureCover)})`,
+              }}
+            />
+          ) : null}
           <div className="profile-banner-pattern" />
+          <div className="profile-banner-wash" />
           <div className="profile-banner-glow" />
         </div>
 
@@ -2085,10 +2086,12 @@ export default function ProfileView({
                 frameId={profile.avatar_frame}
                 className="profile-avatar"
                 alt={`${display} avatar`}
+                showStatus
+                status={status}
               />
             </div>
 
-            {/* Name + @handle/status sit inside the lower banner beside the avatar. */}
+            {/* Name + @handle · presence sit inside the lower banner beside the avatar. */}
             <div className="profile-hero-identity min-w-0 flex-1">
               <h1
                 className="profile-hero-name text-2xl font-bold text-white leading-tight"
@@ -2096,17 +2099,18 @@ export default function ProfileView({
               >
                 {display}
               </h1>
-              <div className="profile-hero-subrow">
+              <div className="profile-hero-subrow" title={statusLine}>
                 {handle ? (
                   <span className="profile-hero-handle font-mono text-sm text-[#A5B4FC]">
                     {handle}
                   </span>
                 ) : null}
-                <span
-                  className={`profile-status-badge is-inline status-${status}`}
-                  title={statusLine}
-                >
-                  <span className="profile-status-dot" />
+                {handle ? (
+                  <span className="profile-hero-subsep" aria-hidden>
+                    ·
+                  </span>
+                ) : null}
+                <span className="profile-hero-presence text-sm text-[#94A3B8]">
                   {statusLine}
                 </span>
               </div>
@@ -2120,24 +2124,32 @@ export default function ProfileView({
                     : "No bio yet.")}
               </p>
 
-              {(showFounder || favoriteSystem) && (
-                <div className="profile-flair-row" aria-label="Hardware flair">
+              {(showFounder ||
+                favoriteSystem ||
+                profile.created_at ||
+                (profile.play_streak_days ?? 0) > 0) && (
+                <div className="profile-flair-row" aria-label="Profile flair">
                   {showFounder && (
                     <span className="profile-flair-chip is-founder">
                       Vexis Founder
                     </span>
                   )}
-                  {favoriteSystem && (
-                    <span className="profile-flair-chip is-system">
-                      {favoriteSystem}
+                  <span className="profile-flair-chip is-system">
+                    {favoriteSystem
+                      ? `${favoriteSystem} · Member since ${formatMemberSince(profile.created_at)}`
+                      : `Member since ${formatMemberSince(profile.created_at)}`}
+                  </span>
+                  {(profile.play_streak_days ?? 0) > 0 ? (
+                    <span
+                      className="profile-flair-chip is-streak"
+                      aria-label={`${profile.play_streak_days}-day play streak`}
+                    >
+                      <Flame className="profile-flair-streak-icon" aria-hidden />
+                      {profile.play_streak_days}-Day Streak
                     </span>
-                  )}
+                  ) : null}
                 </div>
               )}
-
-              <p className="profile-member-since font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#94A3B8]">
-                Member since {formatMemberSince(profile.created_at)}
-              </p>
 
               <div className="profile-hero-actions">
                 <div className="profile-hero-actions-primary">
@@ -2255,9 +2267,9 @@ export default function ProfileView({
             </div>
           </div>
 
-          {/* Stat HUD bar */}
+          {/* Stat HUD — discrete cards (Phase A presentation) */}
           <div
-            className="profile-stat-strip mt-8 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216]/90 backdrop-blur-md"
+            className="profile-stat-strip profile-stat-strip--cards mt-8"
             role="group"
             aria-label="Player stats"
           >
@@ -2275,11 +2287,6 @@ export default function ProfileView({
                   ? "Sync Pioneer"
                   : "Vexis Score"}
               </p>
-              {(profile.play_streak_days ?? 0) > 0 ? (
-                <span className="vx-streak mt-1" aria-hidden>
-                  🔥 {profile.play_streak_days}-Day Streak
-                </span>
-              ) : null}
             </div>
 
             <div className="profile-stat-cell profile-stat-sync">
@@ -3286,31 +3293,7 @@ export default function ProfileView({
               </span>
             </label>
 
-            <fieldset className="profile-banner-picker mt-5">
-              <legend className="profile-banner-picker-label">
-                Banner theme
-              </legend>
-              <div className="profile-banner-picker-grid" role="listbox">
-                {PROFILE_BANNER_THEMES.map((t) => {
-                  const selected = editBanner === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      className={`profile-banner-swatch theme-${t.id}${selected ? " is-selected" : ""}`}
-                      style={{ "--swatch": t.swatch } as CSSProperties}
-                      onClick={() => setEditBanner(t.id)}
-                      title={t.label}
-                    >
-                      <span className="profile-banner-swatch-preview" aria-hidden />
-                      <span className="profile-banner-swatch-name">{t.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
+            {/* Banner theme picker hidden in Phase A — field stays, default indigo. */}
 
             <label className="vx-field mt-4 !text-[#94A3B8]">
               Favorite system
