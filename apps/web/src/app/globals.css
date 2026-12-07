@@ -369,19 +369,47 @@ body {
 }
 
 /*
- * Signature Game hero (web-only, Phase B):
- * One painted https layer + CSS blur/opacity. Indigo radials stay underneath.
+ * Signature Game hero (web-only):
+ * Full-bleed stage behind avatar + entire hero row. One painted https layer +
+ * CSS blur/opacity. Indigo radials stay underneath as fallback.
  * Do not port this blur into Electron Home/Library ambient.
  */
+.profile-hero-stage {
+  position: relative;
+  isolation: isolate;
+  background: #0b0e14;
+  /* Room for avatar hang + identity column under the wash */
+  padding: clamp(3.25rem, 8vw, 5.5rem) 0 1.75rem;
+  overflow: hidden;
+}
+.profile-hero-stage .profile-banner {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 18% 85%, rgba(99, 102, 241, 0.38), transparent 52%),
+    radial-gradient(ellipse at 88% 12%, rgba(49, 46, 129, 0.42), transparent 48%),
+    linear-gradient(125deg, #0b0e14 0%, #12162a 42%, #0b0e14 100%);
+}
+.profile-hero-stage.has-signature .profile-banner {
+  background:
+    radial-gradient(ellipse at 18% 85%, rgba(99, 102, 241, 0.28), transparent 52%),
+    radial-gradient(ellipse at 88% 12%, rgba(49, 46, 129, 0.3), transparent 48%),
+    linear-gradient(125deg, #0b0e14 0%, #12162a 42%, #0b0e14 100%);
+}
 .profile-banner-signature {
   position: absolute;
-  inset: -12%;
+  inset: -18% -8% -8%;
   z-index: 0;
   background-size: cover;
-  background-position: center;
+  background-position: center top;
   background-repeat: no-repeat;
-  opacity: 0.32;
-  filter: blur(18px);
+  /* Mock ~25–40% readable wash — prior 0.32 felt too faded once wash layered. */
+  opacity: 0.4;
+  filter: blur(16px);
   transform: translateZ(0);
   pointer-events: none;
 }
@@ -393,28 +421,22 @@ body {
   background:
     linear-gradient(
       180deg,
-      rgba(11, 14, 20, 0.35) 0%,
-      rgba(11, 14, 20, 0.72) 55%,
+      rgba(11, 14, 20, 0.22) 0%,
+      rgba(11, 14, 20, 0.55) 48%,
       #0b0e14 100%
     ),
     radial-gradient(
-      ellipse at 50% 40%,
-      rgba(99, 102, 241, 0.18) 0%,
+      ellipse at 50% 35%,
+      rgba(99, 102, 241, 0.14) 0%,
       transparent 62%
     );
 }
-.profile-banner.has-signature {
-  background:
-    radial-gradient(ellipse at 18% 85%, rgba(99, 102, 241, 0.38), transparent 52%),
-    radial-gradient(ellipse at 88% 12%, rgba(49, 46, 129, 0.42), transparent 48%),
-    linear-gradient(125deg, #0b0e14 0%, #12162a 42%, #0b0e14 100%);
-}
-.profile-banner.has-signature .profile-banner-pattern,
-.profile-banner.has-signature .profile-banner-glow {
+.profile-hero-stage .profile-banner-pattern,
+.profile-hero-stage .profile-banner-glow {
   z-index: 1;
 }
-.profile-banner .profile-banner-pattern,
-.profile-banner .profile-banner-glow {
+.profile-hero-inner {
+  position: relative;
   z-index: 1;
 }
 
@@ -1992,15 +2014,10 @@ body {
 .profile-hero {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
-  /*
-    Avatar hangs ~half below the banner. Keep identity (name + handle/status)
-    in the upper half so the display name never straddles the banner edge.
-  */
-  margin-top: -3.5rem;
+  align-items: flex-start;
+  gap: 1rem 1.25rem;
   position: relative;
   z-index: 1;
-  align-items: flex-end;
 }
 
 .profile-avatar-wrap {
@@ -2011,8 +2028,21 @@ body {
   overflow: visible;
   padding: 0.2rem;
 }
-.profile-avatar.vexis-avatar,
-.vexis-avatar.profile-avatar {
+/* Status light hugs avatar BR ring (mock: bottom-1.5 right-1.5). */
+.profile-avatar-wrap [class$="-avatar-status"],
+.profile-avatar [class$="-avatar-status"] {
+  right: 0.375rem;
+  bottom: 0.375rem;
+  width: 0.85rem;
+  height: 0.85rem;
+  min-width: 0.85rem;
+  min-height: 0.85rem;
+  max-width: 0.95rem;
+  max-height: 0.95rem;
+  border-width: 2.5px;
+}
+.profile-avatar[class*="-avatar"],
+[class*="-avatar"].profile-avatar {
   width: 112px !important;
   height: 112px !important;
   min-width: 112px !important;
@@ -2020,7 +2050,7 @@ body {
   aspect-ratio: 1 / 1;
   overflow: visible;
 }
-.profile-avatar .vexis-avatar-img {
+.profile-avatar [class$="-avatar-img"] {
   width: 100% !important;
   height: 100% !important;
   max-width: none !important;
@@ -2031,21 +2061,18 @@ body {
   display: block;
 }
 .profile-hero-identity {
-  /*
-    flex-end + bottom pad: name stays fully inside the lower banner (above the
-    edge); @handle + status sit immediately under it beside the avatar's lower
-    half (near / just below the banner edge). Pad ≈ hang − subrow height.
-  */
-  align-self: flex-end;
-  padding-bottom: 2.25rem; /* hang 3.5rem − ~1.25rem subrow */
   color: #e2e8f0;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.15rem;
 }
 .profile-hero-name {
   margin: 0;
-  font-size: 1.5rem; /* text-2xl — compact so it fits inside the banner */
+  font-size: 1.75rem;
   font-weight: 700;
-  line-height: 1.25; /* leading-tight */
+  line-height: 1.2;
   letter-spacing: -0.02em;
   color: #fff;
   text-shadow: 0 1px 12px rgba(9, 9, 11, 0.55);
@@ -2057,21 +2084,15 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem 0.55rem;
-  margin-top: 0.2rem; /* tight under name — no empty gap */
+  margin: 0;
   min-width: 0;
 }
 .profile-hero-handle {
   margin: 0;
   line-height: 1.2;
 }
-.profile-hero-meta {
-  flex: 0 0 100%;
-  width: 100%;
-  min-width: 0;
-  color: #e2e8f0;
-}
 .profile-flair-row {
-  margin: 0;
+  margin: 0.15rem 0 0;
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
@@ -2079,8 +2100,8 @@ body {
 .profile-flair-chip {
   display: inline-flex;
   align-items: center;
-  padding: 0.22rem 0.55rem;
-  border-radius: 6px;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
   font-size: 0.68rem;
   font-weight: 600;
   font-family: var(--font-mono);
@@ -2091,20 +2112,21 @@ body {
   color: #cbd5e1;
 }
 .profile-flair-chip.is-founder {
-  border-radius: 999px;
   border-color: rgba(99, 102, 241, 0.45);
   color: #c7d2fe;
   background: rgba(99, 102, 241, 0.12);
 }
 .profile-flair-chip.is-system {
-  border-radius: 999px;
   border-color: rgba(148, 163, 184, 0.35);
   color: #e2e8f0;
 }
 .profile-flair-chip.is-streak {
-  border-radius: 999px;
+  /* Title-case streak pill — do not force uppercase */
+  text-transform: none;
+  letter-spacing: 0.01em;
+  font-family: inherit;
   border-color: rgba(194, 65, 12, 0.45);
-  background: rgba(154, 52, 18, 0.22);
+  background: rgba(154, 52, 18, 0.28);
   color: #fdba74;
   gap: 0.3rem;
 }
@@ -2115,7 +2137,10 @@ body {
   color: #f97316;
 }
 .profile-hero-bio {
-  margin: 0;
+  margin: 0.15rem 0 0;
+}
+.profile-hero-status {
+  margin: 0.1rem 0 0;
 }
 .profile-hero-subsep {
   color: #64748b;
@@ -2132,25 +2157,72 @@ body {
   margin: 0;
 }
 .profile-hero-actions {
-  margin-top: 0.35rem;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  width: 100%;
-  align-items: stretch;
+  gap: 0.625rem; /* gap-2.5 */
+  margin-left: auto;
+  align-items: flex-start;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  padding-top: 0.2rem;
 }
 .profile-hero-actions-primary {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  flex: 1;
-  min-width: 0;
+  gap: 0.625rem; /* gap-2.5 — Edit + Share / friend actions */
+  align-items: center;
+  justify-content: flex-end;
 }
 .profile-hero-actions .vx-cta,
 .profile-hero-actions .profile-ghost-btn,
-.profile-hero-actions a.vx-cta {
+.profile-hero-actions a.vx-cta,
+.profile-hero-actions .profile-share-btn {
   max-width: 100%;
   border-radius: 999px;
+}
+.profile-friends-menu {
+  position: relative;
+}
+.profile-friends-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  gap: 0.35rem;
+}
+.profile-friends-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.profile-friends-chevron {
+  width: 0.9rem;
+  height: 0.9rem;
+  opacity: 0.85;
+}
+.profile-friends-menu-panel {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 20;
+  min-width: 10rem;
+  padding: 0.35rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #121216;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+.profile-friends-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.45rem 0.65rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.profile-friends-menu-item:hover {
+  background: rgba(255, 255, 255, 0.06);
 }
 .profile-share-btn {
   display: inline-flex;
@@ -2183,6 +2255,7 @@ body {
   display: grid;
   grid-template-columns: 1fr;
   gap: 0.65rem;
+  margin-top: 1.25rem;
   background: transparent;
   border: 0;
   overflow: visible;
@@ -2192,7 +2265,10 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
   background: rgba(18, 18, 22, 0.92);
-  padding: 1rem 1.1rem;
+  /* Mock uniform card chrome */
+  height: 84px;
+  padding: 0.875rem 1rem; /* py-3.5 px-4 */
+  box-sizing: border-box;
 }
 .profile-stat-strip--cards .profile-stat-cell:last-child {
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -2203,7 +2279,7 @@ body {
   flex: 1;
   flex-direction: column;
   justify-content: center;
-  gap: 0.25rem;
+  gap: 0.3rem;
   padding: 1rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   background: transparent;
@@ -2214,6 +2290,66 @@ body {
 }
 .profile-stat-cell:last-child {
   border-bottom: none;
+}
+.profile-stat-value {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #fff;
+}
+.profile-stat-sync-lv {
+  color: #a5b4fc;
+  font-weight: 700;
+}
+.profile-stat-sync-bar {
+  height: 0.45rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.profile-stat-sync-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6366f1, #8b5cf6);
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.45);
+  transition: width 300ms ease;
+}
+.profile-stat-sync-meta {
+  margin: 0;
+  font-size: 0.7rem;
+  color: #64748b;
+}
+.profile-stat-tier-row {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.1rem;
+}
+.profile-stat-tier-box {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0.2rem 0.15rem;
+  border-radius: 8px;
+  border: 1px solid;
+  background: rgba(9, 9, 11, 0.45);
+}
+.profile-stat-tier-count {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+}
+.profile-stat-tier-name {
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.9;
 }
 @media (min-width: 768px) {
   .profile-stat-strip {
@@ -2230,7 +2366,8 @@ body {
   }
   .profile-stat-strip--cards .profile-stat-cell {
     border-right: 1px solid rgba(255, 255, 255, 0.08);
-    padding: 1rem 1.1rem;
+    height: 84px;
+    padding: 0.875rem 1rem;
   }
   .profile-stat-cell:last-child {
     border-right: none;
@@ -2239,6 +2376,7 @@ body {
     border-right: 1px solid rgba(255, 255, 255, 0.08);
   }
 }
+
 .profile-compare-backdrop {
   position: fixed;
   inset: 0;
@@ -2328,22 +2466,21 @@ body {
 .profile-status-badge.status-offline .profile-status-dot { background: #64748b; }
 
 @media (max-width: 767px) {
-  .profile-banner {
-    height: 8rem; /* h-32 */
+  .profile-hero-stage {
+    padding: 2.25rem 0 1.25rem;
   }
   .profile-hero {
     display: flex;
     flex-direction: row;
     flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.75rem 0.875rem; /* gap-3.5 */
-    margin-top: -2.5rem; /* -mt-10 — half of 5rem avatar */
+    align-items: flex-start;
+    gap: 0.75rem 0.875rem;
   }
   .profile-avatar-wrap {
-    align-self: flex-end;
+    align-self: flex-start;
   }
-  .profile-avatar.vexis-avatar,
-  .vexis-avatar.profile-avatar {
+  .profile-avatar[class*="-avatar"],
+  [class*="-avatar"].profile-avatar {
     width: 5rem !important; /* w-20 */
     height: 5rem !important;
     min-width: 5rem !important;
@@ -2352,27 +2489,23 @@ body {
   .profile-hero-identity {
     flex: 1;
     min-width: 0;
-    align-self: flex-end;
-    /* hang 2.5rem − ~1.25rem subrow → name clear of banner edge. */
-    padding-bottom: 1.15rem;
   }
   .profile-hero-name {
     font-size: 1.5rem;
     line-height: 1.25;
   }
-  .profile-hero-meta {
+  .profile-hero-actions {
     flex: 0 0 100%;
     width: 100%;
-  }
-  .profile-hero-actions {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0.625rem; /* gap-2.5 */
+    margin-left: 0;
+    justify-content: stretch;
   }
   .profile-hero-actions-primary {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.45rem;
+    gap: 0.625rem;
+    width: 100%;
+    justify-content: stretch;
   }
   .profile-hero-actions-primary .vx-cta,
   .profile-hero-actions-primary .profile-ghost-btn,
@@ -2414,6 +2547,8 @@ body {
   }
   .profile-stat-strip--cards .profile-stat-cell {
     border: 1px solid rgba(255, 255, 255, 0.08);
+    height: auto;
+    min-height: 84px;
   }
   .profile-stat-vx {
     border-right: 1px solid rgba(255, 255, 255, 0.07);
@@ -2532,13 +2667,29 @@ body {
     display: inline;
   }
 }
+.profile-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  margin-left: 0.4rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.45);
+  color: #e2e8f0;
+  font-size: 0.65rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  vertical-align: middle;
+}
 .profile-tab-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 1.15rem;
   height: 1.15rem;
-  margin-left: 0.4rem;
+  margin-left: 0.35rem;
   padding: 0 0.3rem;
   border-radius: 999px;
   background: #b84dff;
@@ -2752,6 +2903,13 @@ body {
   }
 }
 
+.profile-pinned-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
 .profile-pinned-grid {
   margin-top: 1rem;
   display: grid;
@@ -2762,14 +2920,15 @@ body {
   .profile-pinned-grid { grid-template-columns: 1fr; }
 }
 .profile-pinned-slot {
-  min-height: 8rem;
-  padding: 1rem;
+  min-height: 0;
+  padding: 0.75rem 1rem; /* px-4 py-3 */
   border-radius: 14px;
   background: #121216;
   border: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.875rem; /* gap-3.5 */
   overflow: hidden;
 }
 .profile-pinned-slot:not(.is-empty) {
@@ -2790,12 +2949,12 @@ body {
 }
 .profile-pinned-add {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
+  justify-content: flex-start;
+  gap: 0.55rem;
   flex: 1;
-  min-height: 5.5rem;
+  min-height: 0;
   border: 0;
   background: transparent;
   color: #94a3b8;
@@ -2818,12 +2977,19 @@ body {
   line-height: 1;
 }
 .profile-pinned-icon {
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 2.35rem;
+  height: 2.35rem;
+  flex-shrink: 0;
 }
 .profile-pinned-slot .medal-badge.profile-pinned-icon {
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 2.35rem;
+  height: 2.35rem;
+}
+.profile-pinned-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
 }
 
 .profile-overview-grid {
@@ -2896,8 +3062,10 @@ body {
   text-transform: capitalize;
 }
 .profile-pinned-select {
-  margin-top: auto;
-  width: 100%;
+  margin-top: 0;
+  margin-left: auto;
+  width: auto;
+  max-width: 100%;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: #09090b;

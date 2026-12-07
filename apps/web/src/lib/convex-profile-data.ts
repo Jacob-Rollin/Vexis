@@ -62,7 +62,8 @@ export function mapConvexShelfRow(row: {
     title: row.title || "Untitled",
     console_system: row.console_system || "ARCHIVE",
     // Heal mangled media…/001906.png → /Images/001906.png at the map boundary.
-    cover_art_url: httpsArtUrl(row.cover_art_url) ?? row.cover_art_url,
+    // Never pass through an unhealable raw URL (broken-image glyph source).
+    cover_art_url: httpsArtUrl(row.cover_art_url),
     ra_game_id: raNumeric,
     favorite: Boolean(row.is_favorite),
     last_played_at: row.last_played_at,

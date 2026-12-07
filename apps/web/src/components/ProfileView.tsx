@@ -81,7 +81,7 @@ import {
   type UserMedal,
   type UserTrophy,
 } from "@retro-gaming/shared";
-import { Flame, Gamepad2, Gem, Share2, Users } from "lucide-react";
+import { ChevronDown, Flame, Share2 } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
 import { enrichShelfCovers } from "../lib/shelf-covers";
@@ -97,7 +97,11 @@ import {
 import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import SiteChrome from "./SiteChrome";
 
-/** Letter fallback + healed https cover (RA-relative paths → media CDN). */
+/**
+ * Letter fallback + healed https cover (RA-relative paths → media CDN).
+ * Preload via `Image()` so a 404 never mounts an `<img>` (Chrome still paints
+ * broken-image glyphs through `opacity:0`). Soft-fill retries with cache bust.
+ */
 function ShelfCoverThumb({
   url,
   title,
@@ -115,51 +119,68 @@ function ShelfCoverThumb({
   /** Persist/replace shelf row when Worker soft-fill finds art. */
   onCoverHealed?: (coverUrl: string) => void;
 }) {
-  const initial = httpsArtUrl(url);
-  const [src, setSrc] = useState<string | null>(initial);
-  /** Only paint <img> after load — avoids letter + broken-image glyph flash. */
-  const [loaded, setLoaded] = useState(false);
+  const [paintedSrc, setPaintedSrc] = useState<string | null>(null);
   const healAttempted = useRef(false);
   const failedSrcRef = useRef<Set<string>>(new Set());
   const forceNetworkRef = useRef(false);
+  const genRef = useRef(0);
   // Parent often passes an inline onCoverHealed — keep it off effect deps so
   // desktop re-renders (Convex/presence) cannot cancel soft-fill mid-flight
-  // while healAttempted stays true (letter placeholders forever; mobile often
-  // "worked" only because fewer parent updates let the fetch finish).
+  // while healAttempted stays true (letter placeholders forever).
   const onCoverHealedRef = useRef(onCoverHealed);
   onCoverHealedRef.current = onCoverHealed;
+
   useEffect(() => {
-    const next = httpsArtUrl(url);
-    setLoaded(false);
-    // Skip a URL that already 404'd this mount (mangled media…/001906.png).
-    if (next && failedSrcRef.current.has(next)) {
-      setSrc(null);
-    } else {
-      setSrc(next);
-    }
+    const gen = ++genRef.current;
+    setPaintedSrc(null);
     healAttempted.current = false;
-  }, [url, title, consoleSystem, raGameId]);
-  useEffect(() => {
-    if (src || healAttempted.current) return;
-    healAttempted.current = true;
-    let cancelled = false;
-    const bypass = forceNetworkRef.current;
-    forceNetworkRef.current = false;
+
+    const preload = (candidate: string): Promise<boolean> =>
+      new Promise((resolve) => {
+        if (failedSrcRef.current.has(candidate)) {
+          resolve(false);
+          return;
+        }
+        const img = new window.Image();
+        img.referrerPolicy = "no-referrer";
+        img.decoding = "async";
+        img.onload = () => resolve(true);
+        img.onerror = () => {
+          failedSrcRef.current.add(candidate);
+          resolve(false);
+        };
+        img.src = candidate;
+      });
+
+    const tryMeta = async (opts: {
+      withRaId: boolean;
+      bypassCache: boolean;
+    }) => {
+      const meta = await fetchGameMetadata(
+        {
+          title,
+          system: consoleSystem || undefined,
+          raGameId: opts.withRaId ? (raGameId ?? undefined) : undefined,
+        },
+        opts.bypassCache ? { bypassCache: true } : undefined,
+      );
+      return httpsArtUrl(meta.coverUrl);
+    };
+
     void (async () => {
-      const tryMeta = async (opts: {
-        withRaId: boolean;
-        bypassCache: boolean;
-      }) => {
-        const meta = await fetchGameMetadata(
-          {
-            title,
-            system: consoleSystem || undefined,
-            raGameId: opts.withRaId ? (raGameId ?? undefined) : undefined,
-          },
-          opts.bypassCache ? { bypassCache: true } : undefined,
-        );
-        return httpsArtUrl(meta.coverUrl);
-      };
+      const seed = httpsArtUrl(url);
+      if (seed && !failedSrcRef.current.has(seed)) {
+        if (await preload(seed)) {
+          if (genRef.current !== gen) return;
+          setPaintedSrc(seed);
+          return;
+        }
+        forceNetworkRef.current = true;
+      }
+      if (healAttempted.current) return;
+      healAttempted.current = true;
+      const bypass = forceNetworkRef.current || !seed;
+      forceNetworkRef.current = false;
       // Prefer title+system when a prior src failed — wrong raGameId soft-fills
       // can pin a durable 404 that leaves letter tiles forever.
       const attempts: Array<{ withRaId: boolean; bypassCache: boolean }> = bypass
@@ -170,17 +191,17 @@ function ShelfCoverThumb({
         : [
             { withRaId: true, bypassCache: false },
             { withRaId: false, bypassCache: false },
+            { withRaId: false, bypassCache: true },
+            { withRaId: true, bypassCache: true },
           ];
       for (const attempt of attempts) {
-        if (cancelled) {
-          healAttempted.current = false;
-          return;
-        }
+        if (genRef.current !== gen) return;
         try {
           const cover = await tryMeta(attempt);
           if (!cover || failedSrcRef.current.has(cover)) continue;
-          setLoaded(false);
-          setSrc(cover);
+          if (!(await preload(cover))) continue;
+          if (genRef.current !== gen) return;
+          setPaintedSrc(cover);
           if (cover !== httpsArtUrl(url)) {
             onCoverHealedRef.current?.(cover);
           }
@@ -189,33 +210,26 @@ function ShelfCoverThumb({
           /* try next */
         }
       }
-      if (cancelled) healAttempted.current = false;
+      if (genRef.current === gen) healAttempted.current = false;
     })();
+
     return () => {
-      cancelled = true;
+      genRef.current += 1;
     };
-  }, [src, title, consoleSystem, raGameId, url]);
+  }, [url, title, consoleSystem, raGameId]);
+
   return (
     <>
       <span className={withLetterClass ? "profile-shelf-letter" : undefined}>
         {title.slice(0, 1)}
       </span>
-      {src ? (
+      {paintedSrc ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={src}
+          src={paintedSrc}
           alt=""
           referrerPolicy="no-referrer"
           decoding="async"
-          style={loaded ? undefined : { opacity: 0, position: "absolute" }}
-          onLoad={() => setLoaded(true)}
-          onError={() => {
-            failedSrcRef.current.add(src);
-            setLoaded(false);
-            healAttempted.current = false;
-            forceNetworkRef.current = true;
-            setSrc(null);
-          }}
         />
       ) : null}
     </>
@@ -1185,8 +1199,49 @@ export default function ProfileView({
       return healed.replace(/_lock(\.png)(?=$|\?)/i, "$1");
     };
 
+    /** Shelf RA ids — when Convex trophies omit game_id, still soft-fill badges. */
+    const shelfRaIds: number[] = [];
+    const seenShelf = new Set<number>();
+    const shelfPool = viewingOwnData
+      ? shelfGames
+      : [...shelfGames, ...viewerShelfGames];
+    for (const g of shelfPool) {
+      const raw =
+        g.ra_game_id != null
+          ? g.ra_game_id
+          : /^\d+$/.test(g.id)
+            ? Number(g.id)
+            : null;
+      const canon = canonicalizeRaGameId(raw);
+      if (canon == null || seenShelf.has(canon)) continue;
+      seenShelf.add(canon);
+      shelfRaIds.push(canon);
+    }
+
     const missingByGame = new Map<number, number[]>();
+    const orphanAchIds: number[] = [];
     const seedFromLast: Record<string, string> = {};
+
+    const considerGame = (raGameId: number, achId: number) => {
+      const last = readRaProgressLastGood({
+        username: raUser,
+        raGameId,
+      });
+      const fromLast = preferUnlockedBadge(
+        (last?.badges || []).find((b) => Math.floor(Number(b.id)) === achId)
+          ?.badgeUrl,
+      );
+      if (fromLast) {
+        seedFromLast[`ra-${achId}`] = fromLast;
+        return true;
+      }
+      if (raBadgeHealAttemptedRef.current.has(raGameId)) return false;
+      const list = missingByGame.get(raGameId) ?? [];
+      list.push(achId);
+      missingByGame.set(raGameId, list);
+      return false;
+    };
+
     for (const t of trophies) {
       if (t.ra_achievement_id == null) continue;
       const medalId = `ra-${t.ra_achievement_id}`;
@@ -1198,35 +1253,57 @@ export default function ProfileView({
         resolveMedalGameId(t, viewerTrophyGameIdByAch) ||
         ""
       ).trim();
-      if (!/^\d+$/.test(gameId)) continue;
-      const raGameId = canonicalizeRaGameId(Number(gameId));
-      if (raGameId == null) continue;
-      // Prefer durable last-good before hitting Worker — seed into state so
-      // MedalBadge gets imageSrc even when useMemo races the effect.
-      const last = readRaProgressLastGood({
-        username: raUser,
-        raGameId,
-      });
-      const fromLast = preferUnlockedBadge(
-        (last?.badges || []).find(
-          (b) => Math.floor(Number(b.id)) === t.ra_achievement_id,
-        )?.badgeUrl,
-      );
-      if (fromLast) {
-        seedFromLast[medalId] = fromLast;
-        continue;
+      if (/^\d+$/.test(gameId)) {
+        const raGameId = canonicalizeRaGameId(Number(gameId));
+        if (raGameId != null) {
+          considerGame(raGameId, t.ra_achievement_id);
+          continue;
+        }
       }
-      if (raBadgeHealAttemptedRef.current.has(raGameId)) continue;
-      const list = missingByGame.get(raGameId) ?? [];
-      list.push(t.ra_achievement_id);
-      missingByGame.set(raGameId, list);
+      // No game_id: try last-good across shelf games, else queue orphan scan.
+      let seeded = false;
+      for (const raGameId of shelfRaIds) {
+        const last = readRaProgressLastGood({
+          username: raUser,
+          raGameId,
+        });
+        const fromLast = preferUnlockedBadge(
+          (last?.badges || []).find(
+            (b) => Math.floor(Number(b.id)) === t.ra_achievement_id,
+          )?.badgeUrl,
+        );
+        if (fromLast) {
+          seedFromLast[medalId] = fromLast;
+          seeded = true;
+          break;
+        }
+      }
+      if (!seeded) orphanAchIds.push(t.ra_achievement_id);
     }
 
     if (Object.keys(seedFromLast).length > 0) {
       setRaBadgeHealByMedalId((prev) => ({ ...seedFromLast, ...prev }));
     }
 
-    const gameIds = [...missingByGame.keys()].slice(0, 5);
+    // Prefer known missing games; fill remaining cap with shelf RA ids for orphans.
+    const gameIds: number[] = [];
+    for (const id of missingByGame.keys()) {
+      if (gameIds.length >= 5) break;
+      gameIds.push(id);
+    }
+    if (orphanAchIds.length > 0) {
+      for (const id of shelfRaIds) {
+        if (gameIds.length >= 5) break;
+        if (gameIds.includes(id) || raBadgeHealAttemptedRef.current.has(id)) {
+          continue;
+        }
+        gameIds.push(id);
+        missingByGame.set(id, [
+          ...(missingByGame.get(id) ?? []),
+          ...orphanAchIds,
+        ]);
+      }
+    }
     if (gameIds.length === 0) return;
     for (const id of gameIds) raBadgeHealAttemptedRef.current.add(id);
 
@@ -1243,11 +1320,11 @@ export default function ProfileView({
               fresh: false,
             });
             if (cancelled || !progress?.badges?.length) return;
-            for (const achId of missingByGame.get(raGameId) ?? []) {
-              const badge = progress.badges.find(
-                (b) => Math.floor(Number(b.id)) === achId,
-              );
-              const healed = preferUnlockedBadge(badge?.badgeUrl);
+            const wanted = new Set(missingByGame.get(raGameId) ?? []);
+            for (const badge of progress.badges) {
+              const achId = Math.floor(Number(badge.id));
+              if (!wanted.has(achId)) continue;
+              const healed = preferUnlockedBadge(badge.badgeUrl);
               if (healed) next[`ra-${achId}`] = healed;
             }
           } catch {
@@ -1266,6 +1343,9 @@ export default function ProfileView({
   }, [
     trophies,
     viewerTrophyGameIdByAch,
+    shelfGames,
+    viewerShelfGames,
+    viewingOwnData,
     profile?.ra_username,
     session?.profile?.ra_username,
     raBadgeHealProfileKey,
@@ -1278,6 +1358,27 @@ export default function ProfileView({
       if (!healed) return null;
       return healed.replace(/_lock(\.png)(?=$|\?)/i, "$1");
     };
+    const users = [
+      profile?.ra_username?.trim(),
+      session?.profile?.ra_username?.trim(),
+    ].filter(Boolean) as string[];
+    const shelfRaIds: number[] = [];
+    const seenShelf = new Set<number>();
+    const shelfPool = viewingOwnData
+      ? shelfGames
+      : [...shelfGames, ...viewerShelfGames];
+    for (const g of shelfPool) {
+      const raw =
+        g.ra_game_id != null
+          ? g.ra_game_id
+          : /^\d+$/.test(g.id)
+            ? Number(g.id)
+            : null;
+      const canon = canonicalizeRaGameId(raw);
+      if (canon == null || seenShelf.has(canon)) continue;
+      seenShelf.add(canon);
+      shelfRaIds.push(canon);
+    }
     const map: Record<string, string> = { ...raBadgeHealByMedalId };
     for (const t of trophies) {
       if (t.ra_achievement_id == null) continue;
@@ -1293,25 +1394,27 @@ export default function ProfileView({
         resolveMedalGameId(t, viewerTrophyGameIdByAch) ||
         ""
       ).trim();
-      if (!/^\d+$/.test(gameId)) continue;
-      const raGameId = canonicalizeRaGameId(Number(gameId));
-      if (raGameId == null) continue;
-      const users = [
-        profile?.ra_username?.trim(),
-        session?.profile?.ra_username?.trim(),
-      ].filter(Boolean) as string[];
-      for (const user of users) {
-        const last = readRaProgressLastGood({
-          username: user,
-          raGameId,
-        });
-        const badge = (last?.badges || []).find(
-          (b) => Math.floor(Number(b.id)) === t.ra_achievement_id,
-        );
-        const fromProgress = preferUnlockedBadge(badge?.badgeUrl);
-        if (fromProgress) {
-          map[medalId] = fromProgress;
-          break;
+      const candidateGames: number[] = [];
+      if (/^\d+$/.test(gameId)) {
+        const raGameId = canonicalizeRaGameId(Number(gameId));
+        if (raGameId != null) candidateGames.push(raGameId);
+      } else {
+        candidateGames.push(...shelfRaIds);
+      }
+      outer: for (const raGameId of candidateGames) {
+        for (const user of users) {
+          const last = readRaProgressLastGood({
+            username: user,
+            raGameId,
+          });
+          const badge = (last?.badges || []).find(
+            (b) => Math.floor(Number(b.id)) === t.ra_achievement_id,
+          );
+          const fromProgress = preferUnlockedBadge(badge?.badgeUrl);
+          if (fromProgress) {
+            map[medalId] = fromProgress;
+            break outer;
+          }
         }
       }
     }
@@ -1319,6 +1422,9 @@ export default function ProfileView({
   }, [
     trophies,
     viewerTrophyGameIdByAch,
+    shelfGames,
+    viewerShelfGames,
+    viewingOwnData,
     profile?.ra_username,
     session?.profile?.ra_username,
     raBadgeHealByMedalId,
@@ -2052,104 +2158,119 @@ export default function ProfileView({
   const status = presence.status;
   const statusLine = presenceChromeLabel(profile, { density: "long" });
 
+  const tabCount = (id: TabId): number | null => {
+    if (id === "medals") return unlockedIds.size;
+    if (id === "games") return shelfGames.length;
+    if (id === "friends") return friends.length;
+    return null;
+  };
+
   return (
     <SiteChrome active="profile">
       <div className="profile-page">
-        {/* Banner — indigo fallback; optional single Signature wash layer (web-only blur). */}
+        {/* Full-bleed Signature stage — cover sits under avatar + entire hero. */}
         <div
-          className={`profile-banner theme-indigo-horizon${signatureCover ? " has-signature" : ""}`}
+          className={`profile-hero-stage theme-indigo-horizon${signatureCover ? " has-signature" : ""}`}
           data-theme="indigo-horizon"
-          aria-hidden
         >
-          {signatureCover ? (
-            <div
-              className="profile-banner-signature"
-              style={{
-                backgroundImage: `url(${JSON.stringify(signatureCover)})`,
-              }}
-            />
-          ) : null}
-          <div className="profile-banner-pattern" />
-          <div className="profile-banner-wash" />
-          <div className="profile-banner-glow" />
-        </div>
-
-        <div className="mx-auto max-w-5xl px-4 pb-16 sm:px-5 md:px-8">
-          <div className="profile-hero">
-            <div className="profile-avatar-wrap">
-              <VexisAvatar
-                src={avatarSrc}
-                fallbackSrc={DEFAULT_POOL_AVATAR}
-                name={display}
-                size="lg"
-                glow
-                frameId={profile.avatar_frame}
-                className="profile-avatar"
-                alt={`${display} avatar`}
-                showStatus
-                status={status}
+          <div className="profile-banner" aria-hidden>
+            {signatureCover ? (
+              <div
+                className="profile-banner-signature"
+                style={{
+                  backgroundImage: `url(${JSON.stringify(signatureCover)})`,
+                }}
               />
-            </div>
+            ) : null}
+            <div className="profile-banner-pattern" />
+            <div className="profile-banner-wash" />
+            <div className="profile-banner-glow" />
+          </div>
 
-            {/* Name + @handle · presence sit inside the lower banner beside the avatar. */}
-            <div className="profile-hero-identity min-w-0 flex-1">
-              <h1
-                className="profile-hero-name text-2xl font-bold text-white leading-tight"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                {display}
-              </h1>
-              <div className="profile-hero-subrow" title={statusLine}>
-                {handle ? (
-                  <span className="profile-hero-handle font-mono text-sm text-[#A5B4FC]">
-                    {handle}
-                  </span>
-                ) : null}
-                {handle ? (
-                  <span className="profile-hero-subsep" aria-hidden>
-                    ·
-                  </span>
-                ) : null}
-                <span className="profile-hero-presence text-sm text-[#94A3B8]">
-                  {statusLine}
-                </span>
+          <div className="profile-hero-inner mx-auto max-w-5xl px-4 sm:px-5 md:px-8">
+            <div className="profile-hero">
+              <div className="profile-avatar-wrap">
+                <VexisAvatar /* pragma: allowlist secret */
+                  src={avatarSrc}
+                  fallbackSrc={DEFAULT_POOL_AVATAR}
+                  name={display}
+                  size="lg"
+                  glow
+                  frameId={profile.avatar_frame}
+                  className="profile-avatar"
+                  alt={`${display} avatar`}
+                  showStatus
+                  status={status}
+                />
               </div>
-            </div>
 
-            <div className="profile-hero-meta space-y-2.5">
-              <p className="profile-hero-bio max-w-xl text-sm leading-relaxed text-[#94A3B8]">
-                {profile.bio?.trim() ||
-                  (isOwn
-                    ? "Add a short bio so friends know your vibe."
-                    : "No bio yet.")}
-              </p>
-
-              {(showFounder ||
-                favoriteSystem ||
-                profile.created_at ||
-                (profile.play_streak_days ?? 0) > 0) && (
-                <div className="profile-flair-row" aria-label="Profile flair">
-                  {showFounder && (
-                    <span className="profile-flair-chip is-founder">
-                      Vexis Founder
-                    </span>
-                  )}
-                  <span className="profile-flair-chip is-system">
-                    {favoriteSystem
-                      ? `${favoriteSystem} · Member since ${formatMemberSince(profile.created_at)}`
-                      : `Member since ${formatMemberSince(profile.created_at)}`}
-                  </span>
-                  {(profile.play_streak_days ?? 0) > 0 ? (
-                    <span
-                      className="profile-flair-chip is-streak"
-                      aria-label={`${profile.play_streak_days}-day play streak`}
-                    >
-                      <Flame className="profile-flair-streak-icon" aria-hidden />
-                      {profile.play_streak_days}-Day Streak
+              <div className="profile-hero-identity min-w-0 flex-1">
+                <h1
+                  className="profile-hero-name text-2xl font-bold text-white leading-tight"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  {display}
+                </h1>
+                <div className="profile-hero-subrow" title={statusLine}>
+                  {handle ? (
+                    <span className="profile-hero-handle font-mono text-sm text-[#A5B4FC]">
+                      {handle}
                     </span>
                   ) : null}
+                  {handle ? (
+                    <span className="profile-hero-subsep" aria-hidden>
+                      ·
+                    </span>
+                  ) : null}
+                  <span className="profile-hero-presence text-sm text-[#94A3B8]">
+                    {statusLine}
+                  </span>
                 </div>
-              )}
+                <p className="profile-hero-bio max-w-xl text-sm leading-relaxed text-[#94A3B8]">
+                  {profile.bio?.trim() ||
+                    (isOwn
+                      ? "Add a short bio so friends know your vibe."
+                      : "No bio yet.")}
+                </p>
+                {(showFounder ||
+                  favoriteSystem ||
+                  profile.created_at ||
+                  (profile.play_streak_days ?? 0) > 0) && (
+                  <div className="profile-flair-row" aria-label="Profile flair">
+                    {showFounder ? (
+                      <span className="profile-flair-chip is-founder">
+                        {"Vexis Founder" /* pragma: allowlist secret */}
+                      </span>
+                    ) : null}
+                    <span className="profile-flair-chip is-system">
+                      {favoriteSystem
+                        ? `${favoriteSystem} • Member since ${formatMemberSince(profile.created_at)}`
+                        : `Member since ${formatMemberSince(profile.created_at)}`}
+                    </span>
+                    {(profile.play_streak_days ?? 0) > 0 ? (
+                      <span
+                        className="profile-flair-chip is-streak"
+                        aria-label={`${profile.play_streak_days}-day play streak`}
+                      >
+                        <Flame
+                          className="profile-flair-streak-icon"
+                          aria-hidden
+                        />
+                        {profile.play_streak_days}-Day Streak
+                      </span>
+                    ) : null}
+                  </div>
+                )}
+                {(shareHint || friendAction || error) && (
+                  <p className="profile-hero-status text-sm text-[#A5B4FC]" role="status">
+                    {error ? (
+                      <span className="text-[#FF4D6A]">{error}</span>
+                    ) : null}
+                    {!shareToast ? shareHint : null}
+                    {friendAction}
+                  </p>
+                )}
+              </div>
 
               <div className="profile-hero-actions">
                 <div className="profile-hero-actions-primary">
@@ -2164,9 +2285,30 @@ export default function ProfileView({
                   ) : session ? (
                     <>
                       {relation?.friendship.status === "accepted" ? (
-                        <span className="profile-ghost-btn is-static">
-                          Friends ✓
-                        </span>
+                        <details className="profile-friends-menu">
+                          <summary className="profile-ghost-btn">
+                            Friends
+                            <ChevronDown
+                              className="profile-friends-chevron"
+                              aria-hidden
+                            />
+                          </summary>
+                          <div className="profile-friends-menu-panel">
+                            <button
+                              type="button"
+                              className="profile-friends-menu-item"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleRespondFriend(
+                                  relation.friendship.id,
+                                  "blocked",
+                                )
+                              }
+                            >
+                              Remove friend
+                            </button>
+                          </div>
+                        </details>
                       ) : incomingOnThisProfile && relation ? (
                         <>
                           <button
@@ -2225,7 +2367,7 @@ export default function ProfileView({
                       )}
                       <Link
                         href={`/messages?peer=${encodeURIComponent(profile.user_id)}`}
-                        className="profile-ghost-btn"
+                        className="vx-cta"
                       >
                         Message
                       </Link>
@@ -2242,79 +2384,51 @@ export default function ProfileView({
                       Sign in to connect
                     </Link>
                   )}
+                  <button
+                    type="button"
+                    className="profile-share-btn"
+                    onClick={() => void shareLink()}
+                    disabled={!profile.username}
+                    aria-label="Share profile link"
+                    title="Share profile link"
+                  >
+                    <Share2 className="h-4 w-4" aria-hidden />
+                    <span className="profile-share-btn-label">Share</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="profile-share-btn"
-                  onClick={() => void shareLink()}
-                  disabled={!profile.username}
-                  aria-label="Share profile link"
-                  title="Share profile link"
-                >
-                  <Share2 className="h-4 w-4" aria-hidden />
-                  <span className="profile-share-btn-label">Share</span>
-                </button>
               </div>
-              {(shareHint || friendAction || error) && (
-                <p className="text-sm text-[#A5B4FC]" role="status">
-                  {error ? (
-                    <span className="text-[#FF4D6A]">{error}</span>
-                  ) : null}
-                  {!shareToast ? shareHint : null}
-                  {friendAction}
-                </p>
-              )}
             </div>
           </div>
+        </div>
 
-          {/* Stat HUD — discrete cards (Phase A presentation) */}
+        <div className="mx-auto max-w-5xl px-4 pb-16 sm:px-5 md:px-8">
+          {/* Stat HUD — uniform cards matching mock */}
           <div
-            className="profile-stat-strip profile-stat-strip--cards mt-8"
+            className="profile-stat-strip profile-stat-strip--cards"
             role="group"
             aria-label="Player stats"
           >
             <div className="profile-stat-cell profile-stat-vx">
-              <div className="flex items-center gap-1.5">
-                <Gem
-                  className="h-3.5 w-3.5 shrink-0 text-[#6366F1]"
-                  aria-hidden
-                />
-                <p className="profile-stat-label !m-0">Total VX</p>
-              </div>
-              <p className="text-2xl font-bold tabular-nums text-white">{vx}</p>
-              <p className="text-xs text-[#64748B]">
-                {unlockedIds.has(PIONEER_MEDAL_ID)
-                  ? "Sync Pioneer"
-                  : "Vexis Score"}
-              </p>
+              <p className="profile-stat-label !m-0">Total VX</p>
+              <p className="profile-stat-value tabular-nums">{vx}</p>
             </div>
 
             <div className="profile-stat-cell profile-stat-sync">
-              <p className="profile-stat-label !m-0">Sync Level</p>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex rounded-full bg-indigo-500/20 px-2 py-0.5 text-[0.65rem] font-bold tracking-wide text-indigo-300">
-                  LV. {sync}
-                </span>
-                <span className="text-xs tabular-nums text-[#64748B]">
-                  {progress.intoLevel} / 250 VX
-                </span>
-              </div>
+              <p className="profile-stat-label !m-0">
+                Sync Level{" "}
+                <span className="profile-stat-sync-lv">LV. {sync}</span>
+              </p>
               <div
-                className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/[0.07]"
+                className="profile-stat-sync-bar"
                 aria-hidden
               >
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 shadow-[0_0_12px_rgba(99,102,241,0.45)] transition-[width] duration-300"
+                  className="profile-stat-sync-bar-fill"
                   style={{ width: `${progress.pct}%` }}
                 />
               </div>
-              <p className="mt-1 text-xs text-[#64748B]">
-                {250 - progress.intoLevel} VX to Level {sync + 1}
-              </p>
-              <p className="profile-stat-medals-micro text-[0.65rem] tabular-nums text-[#64748B]">
-                {unlockedIds.size}
-                {catalog.length > 0 ? ` / ${catalog.length}` : ""} Medals
-                Unlocked
+              <p className="profile-stat-sync-meta tabular-nums">
+                {progress.intoLevel} / 250 VX
               </p>
             </div>
 
@@ -2324,24 +2438,23 @@ export default function ProfileView({
               onClick={() => setTab("medals")}
               aria-label="View Medal tiers"
             >
-              <p className="profile-stat-label !m-0">Medal tiers</p>
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <p className="profile-stat-label !m-0">Medal Tiers</p>
+              <div className="profile-stat-tier-row">
                 {TIER_ORDER.map((t) => (
                   <span
                     key={t}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-2.5 py-1"
+                    className="profile-stat-tier-box"
+                    style={{
+                      borderColor: MEDAL_TIER_COLORS[t],
+                      color: MEDAL_TIER_COLORS[t],
+                    }}
                     title={`${tiers[t]} ${t}`}
                   >
-                    <span
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{ background: MEDAL_TIER_COLORS[t] }}
-                      aria-hidden
-                    />
-                    <span className="font-mono text-[0.62rem] uppercase tracking-wide text-[#94A3B8]">
-                      {MEDAL_TIER_SHORT[t]}
-                    </span>
-                    <span className="ml-auto text-sm font-bold tabular-nums text-white">
+                    <span className="profile-stat-tier-count tabular-nums">
                       {tiers[t]}
+                    </span>
+                    <span className="profile-stat-tier-name">
+                      {MEDAL_TIER_SHORT[t]}
                     </span>
                   </span>
                 ))}
@@ -2354,16 +2467,8 @@ export default function ProfileView({
               onClick={() => setTab("friends")}
               aria-label="View Friends"
             >
-              <div className="flex items-center gap-1.5">
-                <Users
-                  className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]"
-                  aria-hidden
-                />
-                <p className="profile-stat-label !m-0">Friends</p>
-              </div>
-              <p className="text-2xl font-bold tabular-nums text-white">
-                {friends.length}
-              </p>
+              <p className="profile-stat-label !m-0">Friends</p>
+              <p className="profile-stat-value tabular-nums">{friends.length}</p>
             </button>
 
             <button
@@ -2372,69 +2477,71 @@ export default function ProfileView({
               onClick={() => setTab("games")}
               aria-label="View Games and Favorites"
             >
-              <div className="flex items-center gap-1.5">
-                <Gamepad2
-                  className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]"
-                  aria-hidden
-                />
-                <p className="profile-stat-label !m-0">Synced games</p>
-              </div>
-              <p className="text-2xl font-bold tabular-nums text-white">
+              <p className="profile-stat-label !m-0">Synced Games</p>
+              <p className="profile-stat-value tabular-nums">
                 {shelfGames.length}
               </p>
             </button>
           </div>
 
-          {/* Tabs */}
+          {/* Tabs — circular count pills on Medals / Games / Friends */}
           <div className="profile-tabs" role="tablist" aria-label="Profile sections">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                aria-label={t.label}
-                className={`profile-tab${tab === t.id ? " is-active" : ""}`}
-                onClick={() => setTab(t.id)}
-              >
-                {t.shortLabel ? (
-                  <>
-                    <span className="profile-tab-label-long">{t.label}</span>
-                    <span className="profile-tab-label-short">{t.shortLabel}</span>
-                  </>
-                ) : (
-                  t.label
-                )}
-                {t.id === "friends" &&
-                isOwn &&
-                incomingRequests.length > 0 ? (
-                  <span
-                    className="profile-tab-badge"
-                    aria-label={`${incomingRequests.length} incoming friend requests`}
-                  >
-                    {incomingRequests.length}
-                  </span>
-                ) : null}
-              </button>
-            ))}
+            {TABS.map((t) => {
+              const count = tabCount(t.id);
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  aria-label={t.label}
+                  className={`profile-tab${tab === t.id ? " is-active" : ""}`}
+                  onClick={() => setTab(t.id)}
+                >
+                  {t.shortLabel ? (
+                    <>
+                      <span className="profile-tab-label-long">{t.label}</span>
+                      <span className="profile-tab-label-short">
+                        {t.shortLabel}
+                      </span>
+                    </>
+                  ) : (
+                    t.label
+                  )}
+                  {count != null ? (
+                    <span
+                      className="profile-tab-count"
+                      aria-label={`${count} ${t.label}`}
+                    >
+                      {count}
+                    </span>
+                  ) : null}
+                  {t.id === "friends" &&
+                  isOwn &&
+                  incomingRequests.length > 0 ? (
+                    <span
+                      className="profile-tab-badge"
+                      aria-label={`${incomingRequests.length} incoming friend requests`}
+                    >
+                      {incomingRequests.length}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
 
           <div className="profile-tab-panel" role="tabpanel">
             {tab === "overview" && (
               <section>
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <h2
-                      className="text-lg font-bold text-[#F8FAFC]"
-                      style={{ fontFamily: "var(--font-display)" }}
-                    >
-                      Pinned showcase
-                    </h2>
-                    <p className="mt-1 text-sm text-[#94A3B8]">
-                      Feature your proudest unlocks on your public Vexis card.
-                    </p>
-                  </div>
-                  {isOwn && (
+                <div className="profile-pinned-header">
+                  <h2
+                    className="text-lg font-bold text-[#F8FAFC]"
+                    style={{ fontFamily: "var(--font-display)" }}
+                  >
+                    Pinned showcase
+                  </h2>
+                  {isOwn ? (
                     <button
                       type="button"
                       className="profile-ghost-btn"
@@ -2443,7 +2550,7 @@ export default function ProfileView({
                     >
                       {editShowcase ? "Done" : "Edit Showcase"}
                     </button>
-                  )}
+                  ) : null}
                 </div>
                 <div className="profile-pinned-grid">
                   {pinned.map((medalId, i) => {
@@ -2479,10 +2586,14 @@ export default function ProfileView({
                               imageSrc={medalImageById[medal.id]}
                               fallbackImageSrc={medalCoverById[medal.id]}
                             />
-                            <p className="profile-pinned-title">{medal.title}</p>
-                            <p className="profile-pinned-meta">
-                              {medal.vx_value} VX · {medal.tier}
-                            </p>
+                            <div className="profile-pinned-copy">
+                              <p className="profile-pinned-title">
+                                {medal.title}
+                              </p>
+                              <p className="profile-pinned-meta">
+                                {medal.vx_value} VX • {medal.tier}
+                              </p>
+                            </div>
                           </>
                         ) : isOwn ? (
                           <button

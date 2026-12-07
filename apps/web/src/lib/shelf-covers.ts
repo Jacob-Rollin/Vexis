@@ -6,6 +6,7 @@
 
 import {
   httpsArtUrl,
+  isMangledRaCoverUrl,
   upsertUserGame,
   type AppwriteClients,
   type UserGameShelfItem,
@@ -21,22 +22,30 @@ function shelfKey(item: UserGameShelfItem): string {
 async function lookupCoverUrl(
   item: UserGameShelfItem,
 ): Promise<string | null> {
+  const rawMangled = isMangledRaCoverUrl(item.cover_art_url);
   const existing = httpsArtUrl(item.cover_art_url);
   // httpsArtUrl rewrites mangled media…/NNNN.png → /Images/NNNN.png. Prefer
-  // healed URL when present; Worker soft-fill only when still empty.
-  if (existing) return existing;
+  // healed URL when the source was already a proper Images/ path; still
+  // soft-fill when empty or when Convex stored the 404 mangled shape.
+  if (existing && !rawMangled) {
+    return existing;
+  }
 
   const key = shelfKey(item);
   const pending = inflight.get(key);
   if (pending) return pending;
 
   const task = (async () => {
-    const meta = await fetchGameMetadata({
-      title: item.title,
-      system: item.console_system || undefined,
-      raGameId: item.ra_game_id ?? undefined,
-    });
-    return httpsArtUrl(meta.coverUrl);
+    const meta = await fetchGameMetadata(
+      {
+        title: item.title,
+        system: item.console_system || undefined,
+        raGameId: item.ra_game_id ?? undefined,
+      },
+      // Bust durable stickiness when Convex cover was empty/mangled.
+      !existing || rawMangled ? { bypassCache: true } : undefined,
+    );
+    return httpsArtUrl(meta.coverUrl) || existing;
   })().finally(() => {
     inflight.delete(key);
   });
@@ -61,7 +70,11 @@ export async function enrichShelfCovers(
 
   const next = items.slice();
   const missingIdx = next
-    .map((item, i) => (!httpsArtUrl(item.cover_art_url) ? i : -1))
+    .map((item, i) =>
+      !httpsArtUrl(item.cover_art_url) || isMangledRaCoverUrl(item.cover_art_url)
+        ? i
+        : -1,
+    )
     .filter((i) => i >= 0);
 
   if (missingIdx.length === 0) return next;
