@@ -22,6 +22,8 @@ async function lookupCoverUrl(
   item: UserGameShelfItem,
 ): Promise<string | null> {
   const existing = httpsArtUrl(item.cover_art_url);
+  // httpsArtUrl rewrites mangled media…/NNNN.png → /Images/NNNN.png. Prefer
+  // healed URL when present; Worker soft-fill only when still empty.
   if (existing) return existing;
 
   const key = shelfKey(item);

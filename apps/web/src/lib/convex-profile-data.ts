@@ -4,6 +4,7 @@
  */
 import {
   healRaBadgeArtUrl,
+  httpsArtUrl,
   mapConvexProfile,
   type ConvexPublicProfile,
   type FriendRow,
@@ -60,7 +61,8 @@ export function mapConvexShelfRow(row: {
     id: gameId,
     title: row.title || "Untitled",
     console_system: row.console_system || "ARCHIVE",
-    cover_art_url: row.cover_art_url,
+    // Heal mangled media…/001906.png → /Images/001906.png at the map boundary.
+    cover_art_url: httpsArtUrl(row.cover_art_url) ?? row.cover_art_url,
     ra_game_id: raNumeric,
     favorite: Boolean(row.is_favorite),
     last_played_at: row.last_played_at,

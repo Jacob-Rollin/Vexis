@@ -9,6 +9,11 @@ let client: ConvexReactClient | null | undefined;
 export function getConvexReactClient(): ConvexReactClient | null {
   if (client !== undefined) return client;
   const url = getConvexUrl()?.trim() ?? "";
-  client = url ? new ConvexReactClient(url) : null;
+  // Companion SPA navigates constantly; Convex's default beforeunload prompt
+  // ("Leave site? Changes you made may not be saved.") fires on in-flight
+  // mutations (presence heartbeat / shelf upsert) — disable for web.
+  client = url
+    ? new ConvexReactClient(url, { unsavedChangesWarning: false })
+    : null;
   return client;
 }

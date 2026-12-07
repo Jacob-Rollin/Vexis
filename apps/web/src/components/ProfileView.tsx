@@ -118,7 +118,10 @@ function ShelfCoverThumb({
 }) {
   const initial = httpsArtUrl(url);
   const [src, setSrc] = useState<string | null>(initial);
+  /** Only paint <img> after load — avoids letter + broken-image glyph flash. */
+  const [loaded, setLoaded] = useState(false);
   const healAttempted = useRef(false);
+  const failedSrcRef = useRef<string | null>(null);
   // Parent often passes an inline onCoverHealed — keep it off effect deps so
   // desktop re-renders (Convex/presence) cannot cancel soft-fill mid-flight
   // while healAttempted stays true (letter placeholders forever; mobile often
@@ -126,7 +129,14 @@ function ShelfCoverThumb({
   const onCoverHealedRef = useRef(onCoverHealed);
   onCoverHealedRef.current = onCoverHealed;
   useEffect(() => {
-    setSrc(httpsArtUrl(url));
+    const next = httpsArtUrl(url);
+    setLoaded(false);
+    // Skip a URL that already 404'd this mount (mangled media…/001906.png).
+    if (next && next === failedSrcRef.current) {
+      setSrc(null);
+    } else {
+      setSrc(next);
+    }
     healAttempted.current = false;
   }, [url, title, consoleSystem, raGameId]);
   useEffect(() => {
@@ -144,14 +154,17 @@ function ShelfCoverThumb({
         return;
       }
       const cover = httpsArtUrl(meta.coverUrl);
-      if (!cover) return;
+      if (!cover || cover === failedSrcRef.current) return;
+      setLoaded(false);
       setSrc(cover);
-      onCoverHealedRef.current?.(cover);
+      if (cover !== httpsArtUrl(url)) {
+        onCoverHealedRef.current?.(cover);
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [src, title, consoleSystem, raGameId]);
+  }, [src, title, consoleSystem, raGameId, url]);
   return (
     <>
       <span className={withLetterClass ? "profile-shelf-letter" : undefined}>
@@ -164,9 +177,11 @@ function ShelfCoverThumb({
           alt=""
           referrerPolicy="no-referrer"
           decoding="async"
-          onError={(e) => {
-            e.currentTarget.style.display = "none";
-            // Broken Convex / CDN URL → clear so soft-fill can replace once.
+          style={loaded ? undefined : { opacity: 0, position: "absolute" }}
+          onLoad={() => setLoaded(true)}
+          onError={() => {
+            failedSrcRef.current = src;
+            setLoaded(false);
             healAttempted.current = false;
             setSrc(null);
           }}
