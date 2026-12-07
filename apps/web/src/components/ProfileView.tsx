@@ -98,15 +98,12 @@ import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import SiteChrome from "./SiteChrome";
 
 /**
- * Letter fallback + healed https cover (RA-relative paths → media CDN).
+ * Shelf cover thumb — healed https art, Worker soft-fill, gamepad fallback.
  *
- * Desktop letter tiles after #283: aborted `Image()` preloads (Convex/presence
- * re-renders cancel the effect) fire `onerror` and permanently blacklisted the
- * good CDN URL in `failedSrcRef` — soft-fill then skipped the same URL forever.
- * Mobile often "worked" only because durable cache already had a painted hit.
- *
- * Fix: gen-guard preload callbacks (ignore abort onerror), don't blacklist on
- * cancel, and keep the last good paint across soft-fill retries.
+ * History: #283 Image()-preload + permanent blacklist turned aborted loads
+ * (Convex re-renders) into forever-gamepad tiles. Prefer painting a healed
+ * seed immediately (opacity 0 until onLoad); soft-fill on miss/error without
+ * permanent blacklist / abort poisoning.
  */
 function ShelfCoverThumb({
   url,
@@ -120,14 +117,17 @@ function ShelfCoverThumb({
   title: string;
   consoleSystem?: string | null;
   raGameId?: number | null;
-  /** Overview cards use `.profile-shelf-letter` under the image. */
+  /** Overview cards use `.profile-shelf-fallback` under the image. */
   withLetterClass?: boolean;
   /** Persist/replace shelf row when Worker soft-fill finds art. */
   onCoverHealed?: (coverUrl: string) => void;
 }) {
-  const [paintedSrc, setPaintedSrc] = useState<string | null>(null);
-  const confirmedBadRef = useRef<Set<string>>(new Set());
-  const genRef = useRef(0);
+  const seed = httpsArtUrl(url);
+  const [src, setSrc] = useState<string | null>(seed);
+  const [loaded, setLoaded] = useState(false);
+  const skippedRef = useRef<Set<string>>(new Set());
+  const softFillExhaustedRef = useRef(false);
+  const softFillGen = useRef(0);
   const onCoverHealedRef = useRef(onCoverHealed);
   onCoverHealedRef.current = onCoverHealed;
   const titleRef = useRef(title);
@@ -137,44 +137,43 @@ function ShelfCoverThumb({
   systemRef.current = consoleSystem;
   raGameIdRef.current = raGameId;
 
+  // Keep displayed src in sync when Convex/enrich updates the shelf URL.
   useEffect(() => {
-    const gen = ++genRef.current;
-    const seed = httpsArtUrl(url);
+    const next = httpsArtUrl(url);
+    softFillExhaustedRef.current = false;
+    if (next && next !== src && !skippedRef.current.has(next)) {
+      setLoaded(false);
+      setSrc(next);
+      return;
+    }
+    if (!next) {
+      // Empty / custom-scheme seed — clear a previously-skipped paint so soft-fill can run.
+      if (src && skippedRef.current.has(src)) {
+        setSrc(null);
+        setLoaded(false);
+      } else if (!src) {
+        setLoaded(false);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to url
+  }, [url]);
 
-    const preload = (candidate: string): Promise<boolean> =>
-      new Promise((resolve) => {
-        if (confirmedBadRef.current.has(candidate)) {
-          resolve(false);
-          return;
-        }
-        const img = new window.Image();
-        img.referrerPolicy = "no-referrer";
-        img.decoding = "async";
-        let settled = false;
-        const finish = (ok: boolean) => {
-          if (settled) return;
-          settled = true;
-          // Ignore abort/cancel from effect cleanup — do NOT blacklist.
-          if (genRef.current !== gen) {
-            resolve(false);
-            return;
-          }
-          if (!ok) confirmedBadRef.current.add(candidate);
-          resolve(ok);
-        };
-        img.onload = () => finish(true);
-        img.onerror = () => finish(false);
-        img.src = candidate;
-      });
+  useEffect(() => {
+    if (src && loaded) return;
+    if (src && !skippedRef.current.has(src)) return; // waiting onLoad/onError
+    if (softFillExhaustedRef.current) return;
+    const gen = ++softFillGen.current;
+    let cancelled = false;
 
     const tryMeta = async (opts: {
       withRaId: boolean;
+      system?: string;
       bypassCache: boolean;
     }) => {
       const meta = await fetchGameMetadata(
         {
           title: titleRef.current,
-          system: systemRef.current || undefined,
+          system: opts.system,
           raGameId: opts.withRaId
             ? (raGameIdRef.current ?? undefined)
             : undefined,
@@ -185,75 +184,72 @@ function ShelfCoverThumb({
     };
 
     void (async () => {
-      // 1) Try Convex/seed URL first — only mount <img> after preload succeeds.
-      if (seed && !confirmedBadRef.current.has(seed)) {
-        if (await preload(seed)) {
-          if (genRef.current !== gen) return;
-          setPaintedSrc(seed);
-          return;
-        }
-      }
-      if (genRef.current !== gen) return;
-
-      // 2) Soft-fill — title-only first (wrong raGameId / durable stickiness),
-      //    then raGameId; prefer cache-bust so desktop recovers after #283.
-      const attempts: Array<{ withRaId: boolean; bypassCache: boolean }> = [
-        { withRaId: false, bypassCache: true },
-        { withRaId: true, bypassCache: true },
-        { withRaId: true, bypassCache: false },
-        { withRaId: false, bypassCache: false },
+      const system = (systemRef.current || "").trim() || undefined;
+      const attempts: Array<{
+        withRaId: boolean;
+        system?: string;
+        bypassCache: boolean;
+      }> = [
+        { withRaId: false, system, bypassCache: true },
+        { withRaId: true, system, bypassCache: true },
+        // System label mismatches (Nintendo 64 vs N64) — retry bare title.
+        { withRaId: false, system: undefined, bypassCache: true },
+        { withRaId: true, system: undefined, bypassCache: true },
+        { withRaId: true, system, bypassCache: false },
+        { withRaId: false, system, bypassCache: false },
       ];
       for (const attempt of attempts) {
-        if (genRef.current !== gen) return;
+        if (cancelled || softFillGen.current !== gen) return;
         try {
           const cover = await tryMeta(attempt);
-          if (!cover || confirmedBadRef.current.has(cover)) continue;
-          if (!(await preload(cover))) continue;
-          if (genRef.current !== gen) return;
-          setPaintedSrc(cover);
-          if (cover !== seed) onCoverHealedRef.current?.(cover);
+          if (!cover || skippedRef.current.has(cover)) continue;
+          setLoaded(false);
+          setSrc(cover);
+          if (cover !== httpsArtUrl(url)) onCoverHealedRef.current?.(cover);
           return;
         } catch {
-          /* try next */
+          /* next */
         }
       }
-      if (genRef.current === gen) setPaintedSrc(null);
+      if (!cancelled && softFillGen.current === gen) {
+        softFillExhaustedRef.current = true;
+      }
     })();
 
     return () => {
-      genRef.current += 1;
+      cancelled = true;
     };
-    // Intentionally only re-run when the shelf cover URL changes. Title/system/
-    // raGameId are read from refs so Convex presence churn cannot cancel a
-    // successful soft-fill mid-flight (desktop letter-box bug after #283).
-  }, [url]);
+  }, [src, loaded, url]);
 
   return (
     <>
-      {!paintedSrc ? (
-        <span
-          className={
-            withLetterClass
-              ? "profile-shelf-fallback"
-              : "profile-shelf-fallback is-plain"
-          }
-          aria-hidden
-        >
-          <Gamepad2 className="profile-shelf-fallback-icon" />
-        </span>
-      ) : (
+      <span
+        className={
+          withLetterClass
+            ? "profile-shelf-fallback"
+            : "profile-shelf-fallback is-plain"
+        }
+        aria-hidden
+        style={loaded && src ? { opacity: 0 } : undefined}
+      >
+        <Gamepad2 className="profile-shelf-fallback-icon" />
+      </span>
+      {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={paintedSrc}
+          src={src}
           alt=""
           referrerPolicy="no-referrer"
           decoding="async"
+          style={loaded ? undefined : { opacity: 0 }}
+          onLoad={() => setLoaded(true)}
           onError={() => {
-            if (paintedSrc) confirmedBadRef.current.add(paintedSrc);
-            setPaintedSrc(null);
+            skippedRef.current.add(src);
+            setLoaded(false);
+            setSrc(null);
           }}
         />
-      )}
+      ) : null}
     </>
   );
 }
