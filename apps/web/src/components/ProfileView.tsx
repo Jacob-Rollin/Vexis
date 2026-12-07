@@ -99,8 +99,14 @@ import SiteChrome from "./SiteChrome";
 
 /**
  * Letter fallback + healed https cover (RA-relative paths → media CDN).
- * Preload via `Image()` so a 404 never mounts an `<img>` (Chrome still paints
- * broken-image glyphs through `opacity:0`). Soft-fill retries with cache bust.
+ *
+ * Desktop letter tiles after #283: aborted `Image()` preloads (Convex/presence
+ * re-renders cancel the effect) fire `onerror` and permanently blacklisted the
+ * good CDN URL in `failedSrcRef` — soft-fill then skipped the same URL forever.
+ * Mobile often "worked" only because durable cache already had a painted hit.
+ *
+ * Fix: gen-guard preload callbacks (ignore abort onerror), don't blacklist on
+ * cancel, and keep the last good paint across soft-fill retries.
  */
 function ShelfCoverThumb({
   url,
@@ -120,35 +126,44 @@ function ShelfCoverThumb({
   onCoverHealed?: (coverUrl: string) => void;
 }) {
   const [paintedSrc, setPaintedSrc] = useState<string | null>(null);
-  const healAttempted = useRef(false);
-  const failedSrcRef = useRef<Set<string>>(new Set());
-  const forceNetworkRef = useRef(false);
+  const confirmedBadRef = useRef<Set<string>>(new Set());
   const genRef = useRef(0);
-  // Parent often passes an inline onCoverHealed — keep it off effect deps so
-  // desktop re-renders (Convex/presence) cannot cancel soft-fill mid-flight
-  // while healAttempted stays true (letter placeholders forever).
   const onCoverHealedRef = useRef(onCoverHealed);
   onCoverHealedRef.current = onCoverHealed;
+  const titleRef = useRef(title);
+  const systemRef = useRef(consoleSystem);
+  const raGameIdRef = useRef(raGameId);
+  titleRef.current = title;
+  systemRef.current = consoleSystem;
+  raGameIdRef.current = raGameId;
 
   useEffect(() => {
     const gen = ++genRef.current;
-    setPaintedSrc(null);
-    healAttempted.current = false;
+    const seed = httpsArtUrl(url);
 
     const preload = (candidate: string): Promise<boolean> =>
       new Promise((resolve) => {
-        if (failedSrcRef.current.has(candidate)) {
+        if (confirmedBadRef.current.has(candidate)) {
           resolve(false);
           return;
         }
         const img = new window.Image();
         img.referrerPolicy = "no-referrer";
         img.decoding = "async";
-        img.onload = () => resolve(true);
-        img.onerror = () => {
-          failedSrcRef.current.add(candidate);
-          resolve(false);
+        let settled = false;
+        const finish = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          // Ignore abort/cancel from effect cleanup — do NOT blacklist.
+          if (genRef.current !== gen) {
+            resolve(false);
+            return;
+          }
+          if (!ok) confirmedBadRef.current.add(candidate);
+          resolve(ok);
         };
+        img.onload = () => finish(true);
+        img.onerror = () => finish(false);
         img.src = candidate;
       });
 
@@ -158,9 +173,11 @@ function ShelfCoverThumb({
     }) => {
       const meta = await fetchGameMetadata(
         {
-          title,
-          system: consoleSystem || undefined,
-          raGameId: opts.withRaId ? (raGameId ?? undefined) : undefined,
+          title: titleRef.current,
+          system: systemRef.current || undefined,
+          raGameId: opts.withRaId
+            ? (raGameIdRef.current ?? undefined)
+            : undefined,
         },
         opts.bypassCache ? { bypassCache: true } : undefined,
       );
@@ -168,55 +185,48 @@ function ShelfCoverThumb({
     };
 
     void (async () => {
-      const seed = httpsArtUrl(url);
-      if (seed && !failedSrcRef.current.has(seed)) {
+      // 1) Try Convex/seed URL first — only mount <img> after preload succeeds.
+      if (seed && !confirmedBadRef.current.has(seed)) {
         if (await preload(seed)) {
           if (genRef.current !== gen) return;
           setPaintedSrc(seed);
           return;
         }
-        forceNetworkRef.current = true;
       }
-      if (healAttempted.current) return;
-      healAttempted.current = true;
-      const bypass = forceNetworkRef.current || !seed;
-      forceNetworkRef.current = false;
-      // Prefer title+system when a prior src failed — wrong raGameId soft-fills
-      // can pin a durable 404 that leaves letter tiles forever.
-      const attempts: Array<{ withRaId: boolean; bypassCache: boolean }> = bypass
-        ? [
-            { withRaId: false, bypassCache: true },
-            { withRaId: true, bypassCache: true },
-          ]
-        : [
-            { withRaId: true, bypassCache: false },
-            { withRaId: false, bypassCache: false },
-            { withRaId: false, bypassCache: true },
-            { withRaId: true, bypassCache: true },
-          ];
+      if (genRef.current !== gen) return;
+
+      // 2) Soft-fill — title-only first (wrong raGameId / durable stickiness),
+      //    then raGameId; prefer cache-bust so desktop recovers after #283.
+      const attempts: Array<{ withRaId: boolean; bypassCache: boolean }> = [
+        { withRaId: false, bypassCache: true },
+        { withRaId: true, bypassCache: true },
+        { withRaId: true, bypassCache: false },
+        { withRaId: false, bypassCache: false },
+      ];
       for (const attempt of attempts) {
         if (genRef.current !== gen) return;
         try {
           const cover = await tryMeta(attempt);
-          if (!cover || failedSrcRef.current.has(cover)) continue;
+          if (!cover || confirmedBadRef.current.has(cover)) continue;
           if (!(await preload(cover))) continue;
           if (genRef.current !== gen) return;
           setPaintedSrc(cover);
-          if (cover !== httpsArtUrl(url)) {
-            onCoverHealedRef.current?.(cover);
-          }
+          if (cover !== seed) onCoverHealedRef.current?.(cover);
           return;
         } catch {
           /* try next */
         }
       }
-      if (genRef.current === gen) healAttempted.current = false;
+      if (genRef.current === gen) setPaintedSrc(null);
     })();
 
     return () => {
       genRef.current += 1;
     };
-  }, [url, title, consoleSystem, raGameId]);
+    // Intentionally only re-run when the shelf cover URL changes. Title/system/
+    // raGameId are read from refs so Convex presence churn cannot cancel a
+    // successful soft-fill mid-flight (desktop letter-box bug after #283).
+  }, [url]);
 
   return (
     <>
@@ -230,6 +240,10 @@ function ShelfCoverThumb({
           alt=""
           referrerPolicy="no-referrer"
           decoding="async"
+          onError={() => {
+            if (paintedSrc) confirmedBadRef.current.add(paintedSrc);
+            setPaintedSrc(null);
+          }}
         />
       ) : null}
     </>
