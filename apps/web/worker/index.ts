@@ -1560,8 +1560,9 @@ async function handleMedalsCatalogGet(
   }
   const { status, body } = await buildMedalsCatalogResponse(env);
   return jsonResponse(body, status, origin, {
+    // Static catalog snapshot — align with game-metadata (24h). Cron still refreshes D1.
     "Cache-Control":
-      status === 200 ? "public, max-age=300" : "no-store",
+      status === 200 ? `public, max-age=${CACHE_TTL_SECONDS}` : "no-store",
   });
 }
 
@@ -1753,8 +1754,9 @@ async function handleRaAchievementsGet(
     new URL(request.url),
   );
   return jsonResponse(body, status, origin, {
+    // Static game achievement definitions — 24h browser/edge Cache-Control.
     "Cache-Control":
-      status === 200 ? "public, max-age=300" : "no-store",
+      status === 200 ? `public, max-age=${CACHE_TTL_SECONDS}` : "no-store",
   });
 }
 

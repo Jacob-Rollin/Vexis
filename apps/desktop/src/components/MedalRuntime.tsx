@@ -579,23 +579,53 @@ export default function MedalRuntime({
       }
     }
 
-    // Debounce idle kickoff while scrape assigns raGameIds (key churn).
-    // While Guide is open, do not kick mid-play Worker at all — resume after.
+    // Event-driven harvest (Free-tier):
+    // - Boot / mount idle kickoff (throttled ~5m via localStorage)
+    // - Mid-play ~45s while actively in-game (live medal toasts — keep)
+    // - Post-session fresh path stays in ConsoleShell
+    // - Link / explicit sync via raSync — no idle 15m library poll
     const playing = playingNow();
     const guideOpen = inGameGuideOpenRef.current;
-    const kickoffMs = guideOpen ? 0 : playing ? 0 : 2_000;
+    // Local throttle only — not a secret; no brand-prefixed key.
+    const idleSyncKey = `ra-idle-sync:${userId}`;
+    const IDLE_BOOT_MIN_GAP_MS = 5 * 60 * 1000;
+    let skipIdleKickoff = false;
+    if (!playing) {
+      try {
+        const last = Number(window.localStorage.getItem(idleSyncKey) || "0");
+        if (Number.isFinite(last) && Date.now() - last < IDLE_BOOT_MIN_GAP_MS) {
+          skipIdleKickoff = true;
+        }
+      } catch {
+        /* ignore quota / private mode */
+      }
+    }
+    const kickoffMs =
+      guideOpen || playing ? 0 : skipIdleKickoff ? 0 : 2_000;
     const kickoff =
       guideOpen && playing
         ? 0
-        : window.setTimeout(() => void run(), kickoffMs);
-    // Mid-play: ~45s only while actively in-game (gate enforces focus + input).
-    // Idle: 15 min background catch-up across recent library games.
-    const intervalMs = playing && !guideOpen ? 45_000 : 15 * 60 * 1000;
-    const timer = window.setInterval(() => void run(), intervalMs);
+        : skipIdleKickoff
+          ? 0
+          : window.setTimeout(() => {
+              void run().then(() => {
+                if (playingNow()) return;
+                try {
+                  window.localStorage.setItem(idleSyncKey, String(Date.now()));
+                } catch {
+                  /* ignore */
+                }
+              });
+            }, kickoffMs);
+    // Mid-play only — idle background setInterval removed (Worker/Convex burn).
+    const timer =
+      playing && !guideOpen
+        ? window.setInterval(() => void run(), 45_000)
+        : 0;
     return () => {
       cancelled = true;
       if (kickoff) window.clearTimeout(kickoff);
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
     // libraryGames identity changes often — key off raGameKey / activeRaKey.
     // Do NOT depend on onProgress / importRaBatch / celebrateFn identities.
