@@ -42,18 +42,26 @@ export async function fetchGameMetadata(
     "gameMetadata",
     ...parts,
   );
-  if (cached && typeof cached === "object") {
-    return {
-      ...emptyGameMetadata(),
-      ...cached,
-      cached: true,
-      screenshots: Array.isArray(cached.screenshots) ? cached.screenshots : [],
-      sources: Array.isArray(cached.sources) ? cached.sources : [],
-    };
+  const cachedNormalized =
+    cached && typeof cached === "object"
+      ? {
+          ...emptyGameMetadata(),
+          ...cached,
+          cached: true,
+          screenshots: Array.isArray(cached.screenshots)
+            ? cached.screenshots
+            : [],
+          sources: Array.isArray(cached.sources) ? cached.sources : [],
+        }
+      : null;
+  // Cover-less durable hits used to stick for 365d and block web shelf soft-fill
+  // (letter placeholders while Worker now has art). Refetch when cover missing.
+  if (cachedNormalized?.coverUrl) {
+    return cachedNormalized;
   }
 
   const origin = workerOrigin();
-  if (!origin) return emptyGameMetadata();
+  if (!origin) return cachedNormalized ?? emptyGameMetadata();
   const url = gameMetadataUrl(origin, params);
   try {
     const res = await fetch(url, {
@@ -63,7 +71,7 @@ export async function fetchGameMetadata(
         ...(init?.headers || {}),
       },
     });
-    if (!res.ok) return emptyGameMetadata();
+    if (!res.ok) return cachedNormalized ?? emptyGameMetadata();
     const data = (await res.json()) as GameMetadataResponse;
     const normalized = {
       ...emptyGameMetadata(),
@@ -71,12 +79,13 @@ export async function fetchGameMetadata(
       screenshots: Array.isArray(data.screenshots) ? data.screenshots : [],
       sources: Array.isArray(data.sources) ? data.sources : [],
     };
-    if (normalized.enriched || normalized.coverUrl || normalized.title) {
+    // Only pin durable when we have a public cover — shelf soft-fill depends on it.
+    if (normalized.coverUrl) {
       writeDurableJson("gameMetadata", normalized, ...parts);
     }
     return normalized;
   } catch {
-    return emptyGameMetadata();
+    return cachedNormalized ?? emptyGameMetadata();
   }
 }
 

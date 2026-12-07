@@ -262,6 +262,9 @@ export function MedalsShowcase({
                           alt=""
                           draggable={false}
                           decoding="async"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                          }}
                         />
                       ) : null}
                       {gameTitle ? (

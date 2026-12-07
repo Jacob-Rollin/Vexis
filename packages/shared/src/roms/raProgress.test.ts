@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   emptyRaProgress,
+  healRaBadgeArtUrl,
   raBadgeUrl,
   raProgressQuery,
   raProgressUrl,
@@ -70,8 +71,29 @@ describe("raProgress helpers", () => {
       raBadgeUrl("https://media.retroachievements.org/Badge/x.png"),
       "https://media.retroachievements.org/Badge/x.png",
     );
+    assert.equal(
+      raBadgeUrl("https://retroachievements.org/Badge/x.png"),
+      "https://media.retroachievements.org/Badge/x.png",
+    );
     assert.equal(raBadgeUrl(""), null);
     assert.equal(raBadgeUrl(null), null);
+  });
+
+  it("healRaBadgeArtUrl fixes bare names and mangled httpsArtUrl paths", () => {
+    assert.equal(
+      healRaBadgeArtUrl("85541"),
+      "https://media.retroachievements.org/Badge/85541.png",
+    );
+    assert.equal(
+      healRaBadgeArtUrl("https://media.retroachievements.org/85541"),
+      "https://media.retroachievements.org/Badge/85541.png",
+    );
+    assert.equal(
+      healRaBadgeArtUrl("https://media.retroachievements.org/Badge/9.png"),
+      "https://media.retroachievements.org/Badge/9.png",
+    );
+    assert.equal(healRaBadgeArtUrl(""), null);
+    assert.equal(healRaBadgeArtUrl(null), null);
   });
 
   it("emptyRaProgress merges partials", () => {

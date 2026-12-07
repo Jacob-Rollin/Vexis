@@ -399,6 +399,27 @@ async function awardOne(
           unlocked_at: unlockedAt,
           is_hardcore: opts.raTrophy.hardcore !== false,
         });
+      } else {
+        // Backfill badge/game when an older import wrote the trophy without art.
+        const patch: {
+          badge_url?: string;
+          game_id?: string;
+        } = {};
+        const nextBadge = opts.raTrophy.badgeUrl
+          ? String(opts.raTrophy.badgeUrl).slice(0, 2048)
+          : null;
+        if (nextBadge && !existingTrophy.badge_url) {
+          patch.badge_url = nextBadge;
+        }
+        const nextGame = opts.raTrophy.gameId
+          ? String(opts.raTrophy.gameId).slice(0, 36)
+          : null;
+        if (nextGame && !existingTrophy.game_id) {
+          patch.game_id = nextGame;
+        }
+        if (Object.keys(patch).length > 0) {
+          await ctx.db.patch(existingTrophy._id, patch);
+        }
       }
     }
   }
@@ -743,8 +764,34 @@ async function runRaHardcoreBatch(
     else skipped += 1;
   }
 
-  // Diff-before-write: no new unlocks → return current scores with 0 DB writes
-  // (awardOne alreadyHad is read-only; skip catalog scan / VX heal / reactive patch).
+  // Paint heal: older imports sometimes stored user_trophies without badge_url.
+  // awardOne alreadyHad is read-only (defer), so backfill here with a hard cap
+  // to protect Free-tier write budget (≤25 patches per batch).
+  const BADGE_HEAL_CAP = 25;
+  let badgeHealed = 0;
+  for (const item of items) {
+    if (badgeHealed >= BADGE_HEAL_CAP) break;
+    const nextBadge = item.badgeUrl ? String(item.badgeUrl).slice(0, 2048) : "";
+    if (!nextBadge) continue;
+    const achId = Math.floor(Number(item.achievementId));
+    if (!Number.isFinite(achId) || achId <= 0) continue;
+    const trophy = await ctx.db
+      .query("user_trophies")
+      .withIndex("by_user_ra", (q) =>
+        q.eq("userId", userId).eq("ra_achievement_id", achId),
+      )
+      .unique();
+    if (!trophy) continue;
+    const patch: { badge_url?: string; game_id?: string } = {};
+    if (!trophy.badge_url) patch.badge_url = nextBadge;
+    const nextGame = item.gameId ? String(item.gameId).slice(0, 36) : "";
+    if (nextGame && !trophy.game_id) patch.game_id = nextGame;
+    if (Object.keys(patch).length === 0) continue;
+    await ctx.db.patch(trophy._id, patch);
+    badgeHealed += 1;
+  }
+
+  // Diff-before-write: no new unlocks → return current scores without VX recalc.
   if (awarded === 0) {
     const profile = await ctx.db
       .query("profiles")
