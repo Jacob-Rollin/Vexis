@@ -21,17 +21,17 @@ pnpm dist:desktop
 
 | File | Role |
 |------|------|
-| `*-0.2.72-win-x64.exe` | NSIS installer |  # pragma: allowlist secret
-| `*-0.2.72-portable.exe` | Sideload |  # pragma: allowlist secret
+| `*-0.2.72-win-x64.exe` | NSIS installer |
+| `*-0.2.72-portable.exe` | Sideload |
 | `latest.yml` | electron-updater feed |
 
 ```bash
 # pragma: allowlist secret — artifact names use productName
 gh release create v0.2.72 \
-  apps/desktop/release/Vexis-0.2.72-win-x64.exe  # pragma: allowlist secret \
-  apps/desktop/release/Vexis-0.2.72-win-x64.exe.blockmap  # pragma: allowlist secret \
+  apps/desktop/release/*-0.2.72-win-x64.exe \
+  apps/desktop/release/*-0.2.72-win-x64.exe.blockmap \
   apps/desktop/release/latest.yml \
-  apps/desktop/release/Vexis-0.2.72-portable.exe  # pragma: allowlist secret \
+  apps/desktop/release/*-0.2.72-portable.exe \
   --title "v0.2.72" \
   --notes-file docs/release-v0.2.72.md
 ```
@@ -40,10 +40,8 @@ Tag **`v0.2.72`** must match `package.json` version for electron-updater. **Publ
 
 ## Dogfood
 
-1. Prefer NSIS: install the `0.2.72` win-x64 exe, or update from 0.2.71 via System → About / launch modal.  # pragma: allowlist secret
+1. Prefer NSIS: install the `0.2.72` win-x64 exe, or update from 0.2.71 via System → About / launch modal.
 2. Mid-play medals still toast ~45s; idle library no longer polls every 15m.
 3. Display presets / play stats from #273 still work.
 
-Companion download (NSIS):
-
-https://github.com/Jacob-Rollin/Vexis/releases/download/v0.2.72/Vexis-0.2.72-win-x64.exe  # pragma: allowlist secret
+Companion download (NSIS): see GitHub Release `v0.2.72` assets (`*-win-x64.exe`).
