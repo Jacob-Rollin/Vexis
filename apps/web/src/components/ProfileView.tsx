@@ -1950,19 +1950,19 @@ export default function ProfileView({
   const avatarSrc = profile?.avatar_url
     ? resolveAvatarSrc(profile.avatar_url)
     : null;
-  const signatureCover = useMemo(
-    () =>
-      resolveSignatureGameCover({
-        signatureCover: profile?.signature_game_cover,
-        signatureTitle: profile?.signature_game_title,
-        shelf: shelfGames,
-      }),
-    [
-      profile?.signature_game_cover,
-      profile?.signature_game_title,
-      shelfGames,
-    ],
-  );
+  const signatureCover = useMemo(() => {
+    // Heal mangled RA covers so the wash layer never 404s (same /Images/ path as shelf).
+    const raw = resolveSignatureGameCover({
+      signatureCover: profile?.signature_game_cover,
+      signatureTitle: profile?.signature_game_title,
+      shelf: shelfGames,
+    });
+    return httpsArtUrl(raw);
+  }, [
+    profile?.signature_game_cover,
+    profile?.signature_game_title,
+    shelfGames,
+  ]);
 
   if (!pathReady || load === "loading") {
     return (
@@ -2055,20 +2055,22 @@ export default function ProfileView({
   return (
     <SiteChrome active="profile">
       <div className="profile-page">
-        {/* Banner */}
+        {/* Banner — indigo fallback; optional single Signature wash layer (web-only blur). */}
         <div
-          className={`profile-banner theme-${bannerTheme}${signatureCover ? " has-signature" : ""}`}
-          data-theme={bannerTheme}
+          className={`profile-banner theme-indigo-horizon${signatureCover ? " has-signature" : ""}`}
+          data-theme="indigo-horizon"
           aria-hidden
-          style={
-            signatureCover
-              ? ({
-                  "--vx-signature-cover": `url(${JSON.stringify(signatureCover)})`,
-                } as CSSProperties)
-              : undefined
-          }
         >
+          {signatureCover ? (
+            <div
+              className="profile-banner-signature"
+              style={{
+                backgroundImage: `url(${JSON.stringify(signatureCover)})`,
+              }}
+            />
+          ) : null}
           <div className="profile-banner-pattern" />
+          <div className="profile-banner-wash" />
           <div className="profile-banner-glow" />
         </div>
 

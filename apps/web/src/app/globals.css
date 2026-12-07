@@ -368,13 +368,54 @@ body {
   user-select: none;
 }
 
-.profile-banner.has-signature {
-  background-image:
-    linear-gradient(180deg, rgba(15, 23, 42, 0.55) 0%, rgba(15, 23, 42, 0.82) 55%, #0f172a 100%),
-    radial-gradient(ellipse at center, rgba(15, 23, 42, 0.45) 0%, rgba(15, 23, 42, 0.9) 70%, #0f172a 100%),
-    var(--vx-signature-cover);
+/*
+ * Signature Game hero (web-only, Phase B):
+ * One painted https layer + CSS blur/opacity. Indigo radials stay underneath.
+ * Do not port this blur into Electron Home/Library ambient.
+ */
+.profile-banner-signature {
+  position: absolute;
+  inset: -12%;
+  z-index: 0;
   background-size: cover;
   background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0.32;
+  filter: blur(18px);
+  transform: translateZ(0);
+  pointer-events: none;
+}
+.profile-banner-wash {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(11, 14, 20, 0.35) 0%,
+      rgba(11, 14, 20, 0.72) 55%,
+      #0b0e14 100%
+    ),
+    radial-gradient(
+      ellipse at 50% 40%,
+      rgba(99, 102, 241, 0.18) 0%,
+      transparent 62%
+    );
+}
+.profile-banner.has-signature {
+  background:
+    radial-gradient(ellipse at 18% 85%, rgba(99, 102, 241, 0.38), transparent 52%),
+    radial-gradient(ellipse at 88% 12%, rgba(49, 46, 129, 0.42), transparent 48%),
+    linear-gradient(125deg, #0b0e14 0%, #12162a 42%, #0b0e14 100%);
+}
+.profile-banner.has-signature .profile-banner-pattern,
+.profile-banner.has-signature .profile-banner-glow {
+  z-index: 1;
+}
+.profile-banner .profile-banner-pattern,
+.profile-banner .profile-banner-glow {
+  z-index: 1;
 }
 
 .profile-edit-frame-preview-web {
@@ -2106,7 +2147,8 @@ body {
   min-width: 0;
 }
 .profile-hero-actions .vx-cta,
-.profile-hero-actions .profile-ghost-btn {
+.profile-hero-actions .profile-ghost-btn,
+.profile-hero-actions a.vx-cta {
   max-width: 100%;
   border-radius: 999px;
 }
