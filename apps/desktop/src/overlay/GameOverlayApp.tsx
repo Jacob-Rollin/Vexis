@@ -521,9 +521,11 @@ export default function GameOverlayApp() {
 
   useEffect(() => {
     if (!medalToast) return;
-    const id = window.setTimeout(() => setMedalToast(null), 10000);
+    // Toast-only peek (Guide closed) hides with the main peek window (~8s).
+    const ms = guideOpen ? 10_000 : 8_000;
+    const id = window.setTimeout(() => setMedalToast(null), ms);
     return () => window.clearTimeout(id);
-  }, [medalToast]);
+  }, [medalToast, guideOpen]);
 
   const menuItems = buildMenuItems(state);
   const sortedFriends = useMemo(() => {
@@ -1319,6 +1321,40 @@ const activate = useCallback(
   );
 
   if (!state) {
+    // Toast-only peek can arrive before Guide session state — paint toast, not Loading.
+    if (medalToast) {
+      return (
+        <div className="game-overlay-root is-toast-peek">
+          <div
+            className="game-overlay-chat-toast game-overlay-medal-toast"
+            role="status"
+            aria-live="polite"
+            data-tier={medalToast.tier || "standard"}
+          >
+            <MedalBadge
+              medalId={medalToast.medalId}
+              iconName={medalToast.iconName}
+              tier={medalToast.tier || "standard"}
+              size={20}
+              className={`game-overlay-medal-toast-icon${
+                medalToast.tier === "apex" ? " is-apex" : ""
+              }`}
+            />
+            <div className="game-overlay-medal-toast-body">
+              <p className="game-overlay-chat-toast-kicker">MEDAL UNLOCKED</p>
+              <p className="game-overlay-medal-toast-vx-hero">
+                +{medalToast.vxValue} VX
+              </p>
+              <p className="game-overlay-chat-toast-title">
+                {medalToast.gameTitle
+                  ? `${medalToast.title} · ${medalToast.gameTitle}`
+                  : medalToast.title}
+              </p>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="game-overlay-root">
         <div className="game-overlay-scrim" />
@@ -1360,7 +1396,13 @@ const activate = useCallback(
   };
 
   return (
-    <div className="game-overlay-root">
+    <div
+      className={`game-overlay-root${
+        !guideOpen && medalToast ? " is-toast-peek" : ""
+      }`}
+    >
+      {guideOpen ? (
+        <>
       <button
         type="button"
         className="game-overlay-scrim"
@@ -1605,6 +1647,8 @@ const activate = useCallback(
           </span>
         </div>
       </div>
+        </>
+      ) : null}
 
       {chatToast ? (
         <div className="game-overlay-chat-toast" role="status" aria-live="polite">

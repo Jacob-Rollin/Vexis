@@ -1084,14 +1084,19 @@ function registerIpc() {
     (_e, payload: OverlayMedalToastPayload) => {
       if (!payload || typeof payload !== "object") return false;
       const overlayVisible = gameOverlay?.isVisible() ?? false;
+      // Always forward — Guide open paints toast; Guide closed still needs IPC
+      // before the click-through peek window appears.
       const forwarded = forwardOverlayMedalToast(
         gameOverlay?.getWindow(),
         payload,
       );
-      // Guide closed → OS toast over RetroArch (placards hidden in seamless cfg).
+      // Guide closed → OS toast + brief click-through overlay peek (no RA pause).
       // Guide open → overlay MedalToast hosts the banner; skip OS duplicate.
       if (!overlayVisible) {
         showOsMedalNotification(payload);
+        gameOverlay?.showMedalToastPeek({
+          gameWindowBounds: cachedRaWindow?.bounds ?? null,
+        });
       }
       return forwarded || !overlayVisible;
     },

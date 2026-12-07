@@ -116,12 +116,23 @@ export function consecutivePlayStreak(playDays: string[]): number {
   return streak;
 }
 
-export function medalIdsForPlayStats(stats: PlayStats): string[] {
+export function medalIdsForPlayStats(
+  stats: PlayStats,
+  cloudOrLocalStreakDays?: number,
+): string[] {
   const ids: string[] = [];
   if (stats.playSeconds >= 3600) ids.push("sys_playtime_1h");
   if (stats.playSeconds >= 36000) ids.push("sys_playtime_10h");
   if (stats.sessionCount >= 10) ids.push("sys_sessions_10");
-  if (consecutivePlayStreak(stats.playDays) >= 3) ids.push("sys_streak_3");
+  const streakDays =
+    typeof cloudOrLocalStreakDays === "number" &&
+    Number.isFinite(cloudOrLocalStreakDays)
+      ? Math.max(0, Math.floor(cloudOrLocalStreakDays))
+      : 0;
+  const streak = Math.max(consecutivePlayStreak(stats.playDays), streakDays);
+  if (streak >= 3) ids.push("sys_streak_3");
+  if (streak >= 7) ids.push("sys_streak_7");
+  if (streak >= 30) ids.push("sys_streak_30");
   return ids;
 }
 

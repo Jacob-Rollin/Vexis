@@ -459,11 +459,29 @@ export default function AccountScreen({
     return map;
   }, [trophies, games, medalCatalog, localProfile?.ra_username]);
 
-  const pinnedMedals = (localProfile?.pinned_medals ?? [])
-    .filter((id) => id && !isBountyCatalogMedal(id))
-    .map((id) => medalCatalog.find((m) => m.id === id) || medalById(id))
-    .filter(Boolean)
-    .slice(0, 3);
+  const pinnedMedals = [0, 1, 2].map((i) => {
+    const id = localProfile?.pinned_medals?.[i];
+    if (!id || isBountyCatalogMedal(id)) return null;
+    const known =
+      medalById(id) ?? medalCatalog.find((m) => m.id === id) ?? null;
+    if (known && !isBountyCatalogMedal(known.id)) return known;
+    if (isBountyCatalogMedal(id)) return null;
+    // Pin id present but not in catalog yet — still show the slot.
+    const stub: MedalCatalogEntry = {
+      id,
+      unlock_type: /^ra-\d+$/.test(id) ? "game" : "system",
+      game_id: null,
+      title: /^ra-\d+$/.test(id)
+        ? `Achievement ${id.slice(3)}`
+        : id.replace(/^sys_/, "").replace(/_/g, " "),
+      description: "",
+      tier: "standard",
+      vx_value: 0,
+      icon_name: /^ra-\d+$/.test(id) ? "ra" : "medal",
+      is_secret: false,
+    };
+    return stub;
+  });
 
   const displayStatus: DisplayStatus = (() => {
     const status = localProfile?.status ?? "offline";
@@ -1045,13 +1063,13 @@ export default function AccountScreen({
             <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
               Showcase
             </h2>
-            {pinnedMedals.length === 0 ? (
+            {pinnedMedals.every((m) => !m) ? (
               <p className="text-sm text-console-muted">
                 Pin up to 3 Medals from Edit Profile.
               </p>
             ) : (
               <ul className="account-pinned-medals account-pinned-medals--showcase">
-                {pinnedMedals.map((medal) =>
+                {pinnedMedals.map((medal, i) =>
                   medal ? (
                     <li
                       key={medal.id}
@@ -1080,7 +1098,15 @@ export default function AccountScreen({
                         </p>
                       </div>
                     </li>
-                  ) : null,
+                  ) : (
+                    <li
+                      key={`empty-${i}`}
+                      className="friend-profile-pinned-empty"
+                      aria-label={`Empty pinned medal slot ${i + 1}`}
+                    >
+                      Empty slot
+                    </li>
+                  ),
                 )}
               </ul>
             )}

@@ -66,6 +66,11 @@ export type GameOverlayController = {
    * so HWND / Chromium pad are ready immediately (ES-DE-style pre-warm).
    */
   prewarm: (opts?: GameOverlayShowOptions) => boolean;
+  /**
+   * Briefly show a click-through toast-only overlay without pausing RA /
+   * without opening Guide. No-op when Guide is already visible.
+   */
+  showMedalToastPeek: (opts?: GameOverlayShowOptions) => boolean;
   dispose: () => void;
 };
 
@@ -137,10 +142,35 @@ export function createGameOverlayController(options: {
 }): GameOverlayController {
   let win: BrowserWindow | null = null;
   let visible = false;
+  let toastPeekActive = false;
+  let toastPeekTimer: ReturnType<typeof setTimeout> | null = null;
   let state: GameOverlayState | null = null;
   let disposed = false;
   const focusTimers: ReturnType<typeof setTimeout>[] = [];
   let blurReclaimTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearToastPeekTimer = () => {
+    if (toastPeekTimer) {
+      clearTimeout(toastPeekTimer);
+      toastPeekTimer = null;
+    }
+  };
+
+  const hideMedalToastPeekInternal = () => {
+    clearToastPeekTimer();
+    if (!toastPeekActive) return;
+    toastPeekActive = false;
+    // Guide owns the window now — leave it alone.
+    if (visible) return;
+    if (!win || win.isDestroyed()) return;
+    try {
+      win.hide();
+      win.setAlwaysOnTop(false);
+      win.setIgnoreMouseEvents(false);
+    } catch {
+      /* ignore */
+    }
+  };
 
   const clearFocusTimers = () => {
     for (const t of focusTimers) clearTimeout(t);
@@ -240,6 +270,9 @@ export function createGameOverlayController(options: {
     next: GameOverlayState,
     opts?: GameOverlayShowOptions,
   ): boolean => {
+    // Guide open cancels toast-only peek.
+    clearToastPeekTimer();
+    toastPeekActive = false;
     state = next;
     const bounds = resolveOverlayBounds(opts?.gameWindowBounds ?? null);
     const w = ensureWindow(bounds);
@@ -303,6 +336,8 @@ export function createGameOverlayController(options: {
   const hideInternal = () => {
     const wasVisible = visible;
     visible = false;
+    clearToastPeekTimer();
+    toastPeekActive = false;
     clearFocusTimers();
     if (!win || win.isDestroyed()) {
       if (wasVisible) options.onHidden?.();
@@ -379,9 +414,48 @@ export function createGameOverlayController(options: {
       }
     },
 
+    showMedalToastPeek(opts) {
+      if (disposed) return false;
+      // Guide already up — toast IPC alone is enough.
+      if (visible && win && !win.isDestroyed() && win.isVisible()) {
+        return false;
+      }
+      const bounds = resolveOverlayBounds(opts?.gameWindowBounds ?? null);
+      const w = ensureWindow(bounds);
+      if (!w) return false;
+      try {
+        w.setBounds(bounds);
+        w.setAlwaysOnTop(true, "screen-saver");
+        // Click-through — do not steal pad / mouse from RetroArch.
+        w.setIgnoreMouseEvents(true, { forward: true });
+        try {
+          // Prefer inactive show so RA keeps focus (no pause path).
+          const inactive = (
+            w as BrowserWindow & { showInactive?: () => void }
+          ).showInactive;
+          if (typeof inactive === "function") inactive.call(w);
+          else w.show();
+        } catch {
+          w.show();
+        }
+        toastPeekActive = true;
+        clearToastPeekTimer();
+        toastPeekTimer = setTimeout(() => {
+          toastPeekTimer = null;
+          hideMedalToastPeekInternal();
+        }, 8_000);
+        return true;
+      } catch {
+        toastPeekActive = false;
+        return false;
+      }
+    },
+
     dispose() {
       disposed = true;
       visible = false;
+      toastPeekActive = false;
+      clearToastPeekTimer();
       state = null;
       clearFocusTimers();
       if (win && !win.isDestroyed()) {

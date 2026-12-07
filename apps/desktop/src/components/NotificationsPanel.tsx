@@ -3,6 +3,7 @@ import {
   formatSocialError,
   MedalBadge,
   medalById,
+  synthesizeRaMedalEntry,
 } from "@retro-gaming/shared";
 import { displayAvatarSrc } from "../lib/avatars";
 import { formatAbsolute, formatRelative } from "../lib/format";
@@ -214,16 +215,29 @@ export default function NotificationsPanel({
                   "?"
                 ).slice(0, 1);
                 const medalId = medalIdFromNotification(item);
-                const medal = medalId ? medalById(medalId) : undefined;
+                const medal =
+                  item.kind === "medal"
+                    ? medalId
+                      ? medalById(medalId) ??
+                        (/^ra-\d+$/i.test(medalId)
+                          ? synthesizeRaMedalEntry(medalId)
+                          : null)
+                      : null
+                    : medalId
+                      ? medalById(medalId)
+                      : undefined;
                 const absolute = formatAbsolute(item.createdAt);
                 return (
                   <li key={item.id} className="notifications-item">
                     <div className="notifications-item-main">
-                      {item.kind === "medal" && medal ? (
+                      {item.kind === "medal" ? (
                         <MedalBadge
-                          medalId={medal.id}
-                          iconName={medal.icon_name}
-                          tier={medal.tier}
+                          medalId={medal?.id ?? medalId ?? "medal"}
+                          iconName={
+                            medal?.icon_name ??
+                            (/^ra-\d+$/i.test(medalId ?? "") ? "ra" : "medal")
+                          }
+                          tier={medal?.tier ?? "standard"}
                           size={20}
                           className="notifications-item-medal"
                         />

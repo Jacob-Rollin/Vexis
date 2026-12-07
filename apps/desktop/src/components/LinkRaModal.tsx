@@ -16,6 +16,10 @@ import {
   toConsoleFocusTargets,
 } from "../lib/consoleFocus";
 import { useUpdatePromptBlocksPad } from "../lib/updatePromptPad";
+import { isOskField } from "./OnScreenKeyboard";
+
+/** Same event ConsoleShell listens for (brand-prefixed). */
+const OPEN_OSK_EVENT = "vexis:open-osk"; // pragma: allowlist secret
 
 type Props = {
   open: boolean;
@@ -148,8 +152,20 @@ export default function LinkRaModal({
     wrap: true,
     focusResetKey: open ? `link-ra-${linked}-${readyForInGame}` : null,
     initialFocusId,
-    onConfirm: () => {
+    onConfirm: (t) => {
       if (!confirmArmedRef.current) return false;
+      if (isOskField(t.element)) {
+        const el = t.element;
+        if (
+          el instanceof HTMLInputElement ||
+          el instanceof HTMLTextAreaElement
+        ) {
+          window.dispatchEvent(
+            new CustomEvent(OPEN_OSK_EVENT, { detail: el }),
+          );
+          return false;
+        }
+      }
     },
     onBack: () => {
       if (!backArmedRef.current) return false;

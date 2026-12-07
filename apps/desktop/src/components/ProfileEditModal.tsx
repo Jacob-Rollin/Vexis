@@ -163,7 +163,7 @@ function buildPinBuckets(
 }
 
 
-export const OPEN_OSK_EVENT = "vexis:open-osk";
+export const OPEN_OSK_EVENT = "vexis:open-osk"; // pragma: allowlist secret
 
 /**
  * Controller-friendly edit modal: bio, favorite console, pinned Medals,
