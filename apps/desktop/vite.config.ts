@@ -27,7 +27,11 @@ export default defineConfig({
           build: {
             outDir: "dist-electron",
             rollupOptions: {
-              external: ["electron", "electron-updater"],
+              external: [
+                "electron",
+                "electron-updater",
+                "@xhayper/discord-rpc",
+              ],
               output: {
                 entryFileNames: "main.js",
               },

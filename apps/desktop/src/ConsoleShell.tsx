@@ -43,6 +43,7 @@ import {
   padHintLabels,
   dedupeBinWhenCueExists,
   getProgressSnapshot,
+  httpsArtUrl,
   mapConvexProfile,
   MEDALS_FILTER_CHANGED_EVENT,
   GAME_DETAIL_RA_MEDALS_EVENT,
@@ -193,6 +194,9 @@ type NowPlaying = {
   netplay: boolean;
   /** epoch ms when play presence started — for `user_games.play_seconds`. */
   startedAt: number;
+  /** Discord Rich Presence party (Co-Op). */
+  partySize?: number;
+  partyMax?: number;
 };
 
 type SettingsCategory =
@@ -456,10 +460,70 @@ export default function ConsoleShell({
   >(null);
   const nowPlayingRef = useRef<NowPlaying | null>(null);
   nowPlayingRef.current = nowPlaying;
+  const discordBootStartedAtRef = useRef<number>(Date.now());
+  const activePrimaryTabLabelRef = useRef<string>("Home");
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const onSessionChangeRef = useRef(onSessionChange);
   onSessionChangeRef.current = onSessionChange;
+
+  const pushDiscordMenuPresence = useCallback((tabLabel: string) => {
+    void window.retroConsole?.discord?.setDiscordPresence?.({
+      kind: "menu",
+      tabLabel,
+      bootStartedAt: discordBootStartedAtRef.current,
+    });
+  }, []);
+
+  const pushDiscordGamePresence = useCallback(
+    (playing: {
+      game: LocalGame;
+      netplay: boolean;
+      startedAt: number;
+      partySize?: number;
+      partyMax?: number;
+    }) => {
+      const cover =
+        httpsArtUrl(playing.game.coverRemoteUrl) ||
+        httpsArtUrl(playing.game.coverArtUrl);
+      void window.retroConsole?.discord?.setDiscordPresence?.({
+        kind: "game",
+        title: playing.game.title,
+        consoleSystem: playing.game.consoleSystem || "Retro",
+        coOp: Boolean(playing.netplay),
+        coverUrl: cover,
+        partySize: playing.netplay
+          ? playing.partySize ?? 1
+          : undefined,
+        partyMax: playing.netplay
+          ? playing.partyMax ?? 2
+          : undefined,
+        startedAt: playing.startedAt,
+      });
+    },
+    [],
+  );
+
+  // Resolve Discord boot timestamp once (main owns the clock).
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const t = await window.retroConsole?.discord?.getBootStartedAt?.();
+        if (!cancelled && typeof t === "number" && t > 0) {
+          discordBootStartedAtRef.current = t;
+        }
+      } catch {
+        /* ignore */
+      }
+      if (!cancelled) {
+        pushDiscordMenuPresence(activePrimaryTabLabelRef.current);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pushDiscordMenuPresence]);
 
   useIdlePresence({
     userId: session.user.$id,
@@ -1332,13 +1396,17 @@ export default function ConsoleShell({
           ) ?? null;
 
         if (local) {
-          setNowPlaying({
+          const guestPlaying = {
             game: local,
             mode: "emulator",
             sessionId: playedGame.id,
             netplay: true,
             startedAt: Date.now(),
-          });
+            partySize: 2,
+            partyMax: 2,
+          };
+          setNowPlaying(guestPlaying);
+          pushDiscordGamePresence(guestPlaying);
           setSelected(local);
           void window.retroConsole?.overlay?.setSession?.({
             gameTitle: local.title,
@@ -1365,7 +1433,7 @@ export default function ConsoleShell({
         setBusy(false);
       }
     },
-    [session, notifications, onSessionChange],
+    [session, notifications, onSessionChange, pushDiscordGamePresence],
   );
 
   const respondSessionInvite = useCallback(
@@ -1758,6 +1826,7 @@ export default function ConsoleShell({
       setNowPlaying(null);
       nowPlayingRef.current = null;
       void window.retroConsole?.overlay?.setSession?.(null);
+      pushDiscordMenuPresence(activePrimaryTabLabelRef.current);
       if (opts?.hint !== null) {
         setHint(opts?.hint ?? "Presence cleared");
       }
@@ -2218,6 +2287,16 @@ export default function ConsoleShell({
     if (nav === "library") return "library";
     return "home";
   })();
+
+  const activePrimaryTabLabel =
+    PRIMARY_TABS.find((t) => t.id === activePrimaryTab)?.label ?? "Home";
+  activePrimaryTabLabelRef.current = activePrimaryTabLabel;
+
+  // Top-level tab switches → Discord menu presence (skip while in-game).
+  useEffect(() => {
+    if (nowPlayingRef.current) return;
+    pushDiscordMenuPresence(activePrimaryTabLabel);
+  }, [activePrimaryTabLabel, pushDiscordMenuPresence]);
 
   const goPrimaryTab = useCallback(
     (id: PrimaryTabId) => {
@@ -3353,13 +3432,18 @@ export default function ConsoleShell({
         }
       }
 
-      setNowPlaying({
+      const playStartedAt = Date.now();
+      const playingNext = {
         game: playedGame,
         mode: result.mode,
         sessionId,
         netplay: wantHost,
-        startedAt: Date.now(),
-      });
+        startedAt: playStartedAt,
+        partySize: wantHost ? 1 : undefined,
+        partyMax: wantHost ? 2 : undefined,
+      };
+      setNowPlaying(playingNext);
+      pushDiscordGamePresence(playingNext);
       if (result.mode === "emulator") {
         setEmulatorRunning(true);
         playUiSfx("launch");

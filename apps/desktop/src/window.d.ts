@@ -68,6 +68,8 @@ type DesktopSettings = {
   vexisOwnsGuide: boolean;
   displayShaderPreset?: string;
   displayAspectPreset?: string;
+  /** Discord Rich Presence — browsing / in-game. Default true. */
+  discordRpcEnabled?: boolean;
 };
 
 type LocalGame = {
@@ -505,6 +507,30 @@ type DialogApi = {
   >;
 };
 
+type DiscordPresencePayload =
+  | {
+      kind: "menu";
+      tabLabel: string;
+      bootStartedAt: number;
+    }
+  | {
+      kind: "game";
+      title: string;
+      consoleSystem: string;
+      coOp: boolean;
+      coverUrl?: string | null;
+      partySize?: number;
+      partyMax?: number;
+      startedAt: number;
+    }
+  | { kind: "clear" };
+
+type DiscordApi = {
+  setDiscordPresence: (payload: DiscordPresencePayload) => Promise<boolean>;
+  setDiscordRpcEnabled: (enabled: boolean) => Promise<boolean>;
+  getBootStartedAt: () => Promise<number>;
+};
+
 declare global {
   interface Window {
     retroConsole?: {
@@ -512,6 +538,7 @@ declare global {
       phase: number;
       display?: DisplayApi;
       settings?: SettingsApi;
+      discord?: DiscordApi;
       emulator?: EmulatorApi;
       shell?: ShellApi;
       overlay?: OverlayApi;

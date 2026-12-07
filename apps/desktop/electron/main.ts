@@ -69,6 +69,10 @@ import {
   type DesktopSettings,
 } from "./settings";
 import {
+  DiscordRpcService,
+  type DiscordPresencePayload,
+} from "./discordRpc";
+import {
   detectEmulators,
   RETROARCH_DOWNLOAD_URL,
   type DetectedEmulator,
@@ -210,6 +214,7 @@ const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
 let guideShortcutRegistered = false;
 let guideOwnership: ReturnType<typeof attachGuideOwnership> | null = null;
+let discordRpc: DiscordRpcService | null = null;
 let gameOverlay: GameOverlayController | null = null;
 /** Last play session meta for the in-game Guide overlay (from renderer). */
 let overlaySession: GameOverlayState | null = null;
@@ -941,6 +946,9 @@ function registerIpc() {
       if (typeof partial?.vexisOwnsGuide === "boolean") {
         guideOwnership?.setEnabled(next.vexisOwnsGuide);
       }
+      if (typeof partial?.discordRpcEnabled === "boolean") {
+        discordRpc?.setEnabled(next.discordRpcEnabled);
+      }
       if (partial?.libraryFolders) {
         syncLibraryFolderWatches(next.libraryFolders);
         const prevSet = new Set(
@@ -982,6 +990,36 @@ function registerIpc() {
 
   ipcMain.handle("settings:clear-setup", (): DesktopSettings => {
     return clearSetupSettings();
+  });
+
+  ipcMain.handle(
+    "discord:set-presence",
+    (_e, payload: DiscordPresencePayload): boolean => {
+      try {
+        if (!payload || typeof payload !== "object" || !("kind" in payload)) {
+          return false;
+        }
+        discordRpc?.setPresence(payload);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  );
+
+  ipcMain.handle("discord:set-enabled", (_e, enabled: unknown): boolean => {
+    try {
+      const next = Boolean(enabled);
+      const settings = saveSettings({ discordRpcEnabled: next });
+      discordRpc?.setEnabled(settings.discordRpcEnabled);
+      return settings.discordRpcEnabled;
+    } catch {
+      return false;
+    }
+  });
+
+  ipcMain.handle("discord:boot-started-at", (): number => {
+    return discordRpc?.getBootStartedAt() ?? Date.now();
   });
 
   ipcMain.handle("emulator:detect", (): DetectedEmulator[] => detectEmulators());
@@ -1467,6 +1505,11 @@ app.whenReady().then(() => {
     mainWindow.webContents.send("cores:progress", event);
   });
   registerIpc();
+  {
+    const enabled = loadSettings().discordRpcEnabled !== false;
+    discordRpc = new DiscordRpcService(enabled);
+    discordRpc.start();
+  }
   createWindow();
   setupAutoUpdater(() => mainWindow);
   registerGuideShortcut();
@@ -1572,6 +1615,8 @@ app.whenReady().then(() => {
 });
 
 app.on("will-quit", () => {
+  void discordRpc?.destroy();
+  discordRpc = null;
   stopLibraryFolderWatches();
   guideOwnership?.ignoreNextMinimize();
   guideOwnership?.dispose();
