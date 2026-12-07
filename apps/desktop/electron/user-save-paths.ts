@@ -72,7 +72,29 @@ export type StateSlotInfo = {
   exists: boolean;
   mtimeMs: number | null;
   path: string;
+  /** Absolute path to RA savestate thumbnail (.png) when present. */
+  thumbPath?: string | null;
 };
+
+/**
+ * RetroArch writes `<statefile>.png` beside the slot (e.g. `Game.state.png`,
+ * `Game.state1.png`). Soft-null when missing.
+ */
+export function resolveStateSlotThumbnail(statePath: string): string | null {
+  const p = (statePath || "").trim();
+  if (!p) return null;
+  const candidates = [`${p}.png`];
+  // Some builds use `.state.png` / `.stateN.png` already covered by `${p}.png`.
+  for (const file of candidates) {
+    try {
+      const st = fs.statSync(file);
+      if (st.isFile() && st.size > 0) return file;
+    } catch {
+      // missing
+    }
+  }
+  return null;
+}
 
 /**
  * Resolve a slot file under the states root. Prefers the flat libretro path;
@@ -142,6 +164,9 @@ export function listStateSlots(
       exists: found.exists,
       mtimeMs: found.mtimeMs,
       path: found.path,
+      thumbPath: found.exists
+        ? resolveStateSlotThumbnail(found.path)
+        : null,
     });
   }
   return out;

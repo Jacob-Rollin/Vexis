@@ -64,6 +64,8 @@ type Props = {
   raUsername?: string | null;
   onBack: () => void;
   onPlay: () => void;
+  /** Resume into Guide save slot 0–2 (A on Save States tile). */
+  onResumeSlot?: (slot: number) => void;
   /** Opt-in RetroArch netplay host (allowlisted systems only). */
   onHostParty?: () => void;
   onRemove: () => void;
@@ -118,6 +120,7 @@ export default function GameDetailScreen({
   raUsername = null,
   onBack,
   onPlay,
+  onResumeSlot,
   onHostParty,
   onRemove,
   onUninstall,
@@ -137,6 +140,68 @@ export default function GameDetailScreen({
   const [favorited, setFavorited] = useState(() =>
     userId ? isFavorite(userId, game.id) : false,
   );
+  const [saveSlots, setSaveSlots] = useState<
+    Array<{
+      slot: number;
+      exists: boolean;
+      mtimeMs: number | null;
+      thumbDataUrl?: string | null;
+    }>
+  >([]);
+  const [pendingResumeSlot, setPendingResumeSlot] = useState<number | null>(
+    null,
+  );
+  const [hardcoreArmed, setHardcoreArmed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const slots = await window.retroConsole?.library?.listStateSlots?.(
+        game.filePath,
+      );
+      if (!cancelled && slots) setSaveSlots(slots);
+      try {
+        const status = await window.retroConsole?.ra?.getStatus?.();
+        if (!cancelled) {
+          setHardcoreArmed(
+            Boolean(
+              status?.readyForInGame && status?.hardcoreEnabled !== false,
+            ),
+          );
+        }
+      } catch {
+        if (!cancelled) setHardcoreArmed(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [game.filePath, game.id, game.lastPlayedAt]);
+
+  function formatSlotStamp(mtimeMs: number | null): string {
+    if (mtimeMs == null) return "Ready";
+    try {
+      return new Date(mtimeMs).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+    } catch {
+      return "Saved";
+    }
+  }
+
+  function requestResume(slot: number) {
+    if (busy || !onResumeSlot) return;
+    const info = saveSlots.find((s) => s.slot === slot);
+    if (!info?.exists) return;
+    if (hardcoreArmed) {
+      setPendingResumeSlot(slot);
+      return;
+    }
+    onResumeSlot(slot);
+  }
   const [failedShots, setFailedShots] = useState<Set<string>>(() => new Set());
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
@@ -638,6 +703,88 @@ export default function GameDetailScreen({
                 {coverUrl ? "Change Cover" : "Set Cover"}
               </button>
             </div>
+
+            <div className="game-detail-save-states" aria-label="Save states">
+              <div className="game-detail-save-states-head">
+                <p className="game-detail-save-states-title">Save States</p>
+                <p className="game-detail-save-states-hint">
+                  A resumes into that slot
+                  {hardcoreArmed ? " · Hardcore demotes on load" : ""}
+                </p>
+              </div>
+              <div className="game-detail-save-states-row">
+                {([0, 1, 2] as const).map((slot) => {
+                  const info = saveSlots.find((s) => s.slot === slot);
+                  const filled = Boolean(info?.exists);
+                  return (
+                    <button
+                      key={`save-slot-${slot}`}
+                      type="button"
+                      className={`game-detail-save-slot${filled ? " is-filled" : " is-empty"}`}
+                      {...focusWhenOpen(`detail-save-slot-${slot}`)}
+                      disabled={busy || !filled || !onResumeSlot}
+                      onClick={() => requestResume(slot)}
+                      title={
+                        filled
+                          ? `Resume slot ${slot + 1}`
+                          : `Slot ${slot + 1} empty`
+                      }
+                    >
+                      <span className="game-detail-save-slot-thumb" aria-hidden>
+                        {filled && info?.thumbDataUrl ? (
+                          <img src={info.thumbDataUrl} alt="" />
+                        ) : (
+                          <span>{filled ? "Save" : "Empty"}</span>
+                        )}
+                      </span>
+                      <span className="game-detail-save-slot-label">
+                        Slot {slot + 1}
+                      </span>
+                      <span className="game-detail-save-slot-meta">
+                        {filled
+                          ? formatSlotStamp(info?.mtimeMs ?? null)
+                          : "No save"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {pendingResumeSlot != null ? (
+                <div
+                  className="game-detail-hardcore-warn"
+                  role="alertdialog"
+                  aria-label="Leave Hardcore?"
+                >
+                  <p>
+                    Loading slot {pendingResumeSlot + 1} demotes RetroAchievements
+                    Hardcore for this session.
+                  </p>
+                  <div className="game-detail-hardcore-warn-actions">
+                    <button
+                      type="button"
+                      className="console-cta"
+                      {...focusWhenOpen("detail-hardcore-yes")}
+                      onClick={() => {
+                        const slot = pendingResumeSlot;
+                        setPendingResumeSlot(null);
+                        if (slot != null) onResumeSlot?.(slot);
+                      }}
+                    >
+                      Resume anyway
+                    </button>
+                    <button
+                      type="button"
+                      className="console-ghost-btn"
+                      {...focusWhenOpen("detail-hardcore-no")}
+                      onClick={() => setPendingResumeSlot(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
 
             <p className="game-detail-ready" aria-live="polite">
               {(() => {

@@ -50,7 +50,8 @@ import {
   isEmulatorRunning,
   joinNetplaySession,
   launchGame,
-  listActiveStateSlots,
+  listActiveStateSlotsForUi,
+  listGameStateSlotsForUi,
   loadActiveStateSlot,
   quitActiveEmulator,
   saveActiveStateSlot,
@@ -1145,12 +1146,18 @@ function registerIpc() {
   );
 
   ipcMain.handle("overlay:list-state-slots", () => {
-    return listActiveStateSlots(3).map((s) => ({
-      slot: s.slot,
-      exists: s.exists,
-      mtimeMs: s.mtimeMs,
-    }));
+    return listActiveStateSlotsForUi(3);
   });
+
+  ipcMain.handle(
+    "library:list-state-slots",
+    (_e, romPath: string) => {
+      return listGameStateSlotsForUi(
+        typeof romPath === "string" ? romPath : "",
+        3,
+      );
+    },
+  );
 
   ipcMain.handle("overlay:save-state", async (_e, slot: number) => {
     return saveActiveStateSlot(typeof slot === "number" ? slot : 0);
@@ -1313,13 +1320,14 @@ function registerIpc() {
       _e,
       gameRef: string | LibraryGameRef,
       netplay?: LaunchNetplayOptions | null,
+      playOpts?: { resumeSlot?: number | null } | null,
     ) => {
       // RetroArch fullscreen often minimizes Vexis. Guide ownership would treat
       // that as Steam stealing Guide → open System (and wipe the game detail /
       // launch error). Suppress reclaim for the whole Play attempt + handoff.
       guideOwnership?.ignoreNextMinimize(180_000);
       try {
-        const result = await launchGame(gameRef, netplay ?? null);
+        const result = await launchGame(gameRef, netplay ?? null, playOpts ?? null);
         // Keep suppress briefly after return so stable-spawn focus settle is quiet.
         guideOwnership?.ignoreNextMinimize(result.ok ? 8_000 : 2_000);
         return result;

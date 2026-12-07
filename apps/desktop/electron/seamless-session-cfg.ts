@@ -52,6 +52,16 @@ export type SeamlessSessionCfgParts = {
    * without the user editing retroarch.cfg by hand.
    */
   cheevos?: SeamlessCheevosCreds | null;
+  /**
+   * Local display / shader / aspect appendconfig fragment (from display-preset).
+   * Appended with `extra` after base keys.
+   */
+  displayPresetBody?: string | null;
+  /**
+   * When set (0–2), enable savestate_auto_load into that slot for this launch
+   * (Game Details quick-resume). Omitted on normal Play.
+   */
+  resumeSlot?: number | null;
 };
 
 /**
@@ -165,6 +175,20 @@ savestate_auto_index = "false"
     if (stateDir) {
       body += `savestate_directory = "${esc(stateDir)}"\n`;
     }
+    // RA writes .state.png next to slot files for Guide / Details thumbs.
+    body += `savestate_thumbnail_enable = "true"\n`;
+  }
+
+  const resume =
+    typeof parts?.resumeSlot === "number" && Number.isFinite(parts.resumeSlot)
+      ? Math.max(0, Math.min(2, Math.floor(parts.resumeSlot)))
+      : null;
+  if (resume != null) {
+    body += `
+# Quick-resume into Guide slot ${resume + 1} (session only).
+state_slot = "${resume}"
+savestate_auto_load = "true"
+`;
   }
 
   if (parts?.cheevos?.username && parts.cheevos.token) {
@@ -189,6 +213,10 @@ cheevos_visibility_unlock = "false"
 cheevos_visibility_mastery = "false"
 cheevos_unlock_sound_enable = "false"
 `;
+  }
+
+  if (parts?.displayPresetBody) {
+    body += parts.displayPresetBody;
   }
 
   if (parts?.extra) {

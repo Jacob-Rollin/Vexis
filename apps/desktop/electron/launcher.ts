@@ -46,6 +46,8 @@ import {
   listStateSlots,
   type StateSlotInfo,
 } from "./user-save-paths";
+import { ensureUserSaveRoots } from "./user-save-paths-fs";
+import { getVexisUserId } from "./session-user"; // pragma: allowlist secret
 import {
   forceKillEmulatorTree,
   forceKillRetroArchByImage,
@@ -290,17 +292,55 @@ function slotDiskSize(info: StateSlotInfo | undefined): number {
   }
 }
 
-/** Map slot rows for the overlay renderer (no absolute paths). */
-function slotsForOverlay(slots: StateSlotInfo[]): Array<{
+/** Cap thumb embeds so Guide / Details IPC stays light. */
+const MAX_THUMB_BYTES = 350_000;
+
+function thumbDataUrlForSlot(info: StateSlotInfo): string | null {
+  const thumb = info.thumbPath;
+  if (!thumb || !info.exists) return null;
+  try {
+    const st = fs.statSync(thumb);
+    if (!st.isFile() || st.size <= 0 || st.size > MAX_THUMB_BYTES) return null;
+    const buf = fs.readFileSync(thumb);
+    return `data:image/png;base64,${buf.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
+export type OverlaySlotRow = {
   slot: number;
   exists: boolean;
   mtimeMs: number | null;
-}> {
+  thumbDataUrl?: string | null;
+};
+
+/** Map slot rows for the overlay renderer (no absolute paths). */
+function slotsForOverlay(slots: StateSlotInfo[]): OverlaySlotRow[] {
   return slots.map((s) => ({
     slot: s.slot,
     exists: s.exists,
     mtimeMs: s.mtimeMs,
+    thumbDataUrl: thumbDataUrlForSlot(s),
   }));
+}
+
+/** Overlay: serializable slot rows with optional RA thumbs. */
+export function listActiveStateSlotsForUi(count = 3): OverlaySlotRow[] {
+  return slotsForOverlay(listActiveStateSlots(count));
+}
+
+/**
+ * Game Details: probe per-user states for a library ROM (no active session).
+ */
+export function listGameStateSlotsForUi(
+  romPath: string,
+  count = 3,
+): OverlaySlotRow[] {
+  const base = contentBasenameFromRomPath(romPath || "");
+  if (!base) return [];
+  const roots = ensureUserSaveRoots(getVexisUserId()); // pragma: allowlist secret
+  return slotsForOverlay(listStateSlots(roots.states, base, count));
 }
 
 /** Guide overlay: SAVE_STATE_SLOT (0–2) then re-probe disk until the slot fills. */
@@ -656,9 +696,15 @@ function resolveNetplayOpts(
 }
 
 /** Launch via configured emulator with RetroArch-aware defaults. */
+export type LaunchPlayOptions = {
+  /** Resume into Guide save slot 0–2 after content load (savestate_auto_load). */
+  resumeSlot?: number | null;
+};
+
 export async function launchGame(
   gameRef: string | LibraryGameRef,
   netplay?: LaunchNetplayOptions | null,
+  playOpts?: LaunchPlayOptions | null,
 ): Promise<LaunchResult> {
   const game = resolveLibraryGameOrHeal(gameRef);
   if (!game) {
@@ -801,15 +847,21 @@ export async function launchGame(
     const contentBasename = contentBasenameFromRomPath(game.filePath);
     if (isRetroArchPath(emu)) {
       try {
-        const written = writeSeamlessAppendConfig(
-          netplayOpts
+        const resumeSlot =
+          typeof playOpts?.resumeSlot === "number" &&
+          Number.isFinite(playOpts.resumeSlot)
+            ? Math.max(0, Math.min(2, Math.floor(playOpts.resumeSlot)))
+            : null;
+        const written = writeSeamlessAppendConfig({
+          ...(netplayOpts
             ? {
                 netplay: netplayOpts,
                 consoleSystem: game.consoleSystem,
                 coreBasename: coreBasename(built.corePath),
               }
-            : undefined,
-        );
+            : {}),
+          resumeSlot,
+        });
         appendConfigPath = written.appendConfigPath;
         savestateDirectory = written.savestateDirectory;
         savefileDirectory = written.savefileDirectory;
