@@ -60,7 +60,15 @@ async function lookupCoverUrl(
         : undefined,
     );
     const found = httpsArtUrl(meta.coverUrl);
-    // Prefer RA Images; otherwise keep any Worker hit over a mangled seed.
+    const hasSystemOrRa =
+      !!(item.console_system && item.console_system.trim()) ||
+      item.ra_game_id != null;
+    // System/ra scoped lookups must land RA /Images/ — never persist SGDB
+    // title collisions (MK64 checkered remake, KI reboot, etc.).
+    if (hasSystemOrRa) {
+      if (found && isRaImagesCover(found)) return found;
+      return existing && isRaImagesCover(existing) ? existing : null;
+    }
     if (found && (isRaImagesCover(found) || !isRaImagesCover(existing))) {
       return found;
     }

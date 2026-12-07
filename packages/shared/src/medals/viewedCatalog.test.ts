@@ -64,6 +64,29 @@ describe("buildViewedUserMedalCatalog", () => {
     );
   });
 
+  it("omits weekly bounty medals from profile catalogs", () => {
+    const bounty: MedalCatalogEntry = {
+      id: "bounty-polygon-pioneer",
+      unlock_type: "system",
+      game_id: null,
+      title: "Polygon Pioneer",
+      description: "Weekly bounty",
+      tier: "enhanced",
+      vx_value: 40,
+      icon_name: "pioneer",
+      is_secret: false,
+    };
+    const unlocked = new Set(["sys_first_boot", "bounty-polygon-pioneer"]);
+    const catalog = buildViewedUserMedalCatalog(
+      [system, bounty],
+      unlocked,
+      [],
+      [system, bounty],
+    );
+    assert.equal(catalog.some((m) => m.id === "bounty-polygon-pioneer"), false);
+    assert.ok(catalog.some((m) => m.id === "sys_first_boot"));
+  });
+
   it("never treats ra-* as system even if unlock_type is wrong", () => {
     const mislabeled = { ...jacobRa, unlock_type: "system" as const };
     const catalog = buildViewedUserMedalCatalog([mislabeled], new Set());

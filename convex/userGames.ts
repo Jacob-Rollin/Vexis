@@ -186,3 +186,40 @@ export const upsert = mutation({
     return mapShelfRow(fresh as UserGameDoc);
   },
 });
+
+/**
+ * Allowlist heal for sticky SteamGridDB / non-RA shelf covers → known RA
+ * /Images/ box art (title+system). Used once after #286 title-only soft-fill
+ * poisoned Convex; safe to re-run. Confirm string avoids accidental calls.
+ */
+export const healStickyNonRaCoversAllowlist = mutation({
+  args: { confirm: v.literal("heal-sgdb-covers") },
+  returns: v.object({ scanned: v.number(), patched: v.number() }),
+  handler: async (ctx, args) => {
+    void args;
+    const RA = "https://media.retroachievements.org/Images";
+    // Proven Worker/system matches (2026-12-07 dogfood after #286).
+    const byTitleSystem: Record<string, string> = {
+      "mario kart 64|n64": `${RA}/155504.png`,
+      "killer instinct|snes": `${RA}/000169.png`,
+      "goldeneye 007|n64": `${RA}/066357.png`,
+      "mighty morphin power rangers|snes": `${RA}/001906.png`,
+    };
+    const rows = await ctx.db.query("user_games").take(500);
+    let patched = 0;
+    for (const row of rows) {
+      const cover = (row.cover_art_url || "").trim();
+      if (/media\.retroachievements\.org\/Images\//i.test(cover)) continue;
+      const key = `${(row.title || "").trim().toLowerCase()}|${(
+        row.console_system || ""
+      )
+        .trim()
+        .toLowerCase()}`;
+      const next = byTitleSystem[key];
+      if (!next || next === cover) continue;
+      await ctx.db.patch(row._id, { cover_art_url: next });
+      patched += 1;
+    }
+    return { scanned: rows.length, patched };
+  },
+});

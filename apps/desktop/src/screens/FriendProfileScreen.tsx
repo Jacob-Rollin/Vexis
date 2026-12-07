@@ -448,10 +448,11 @@ export default function FriendProfileScreen({
     const ids = profile?.pinned_medals ?? [];
     return [0, 1, 2].map((i) => {
       const id = ids[i];
-      if (!id) return null;
+      if (!id || isBountyCatalogMedal(id)) return null;
       const known =
         medalById(id) ?? catalog.find((c) => c.id === id) ?? null;
-      if (known) return known;
+      if (known && !isBountyCatalogMedal(known.id)) return known;
+      if (isBountyCatalogMedal(id)) return null;
       // Pin id present but not in viewer catalog yet — still show the slot.
       const stub: MedalCatalogEntry = {
         id,

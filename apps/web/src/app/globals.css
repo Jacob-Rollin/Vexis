@@ -2376,25 +2376,26 @@ body {
   border: 1px solid transparent;
   background: rgba(255, 255, 255, 0.03);
 }
+/* Match shared MEDAL_TIER_COLORS — STD slate / ENH blue / ELITE amber / APEX indigo */
 .profile-stat-tier-box.is-tier-standard {
-  border-color: rgba(56, 189, 248, 0.45); /* sky */
-  background: rgba(14, 165, 233, 0.12);
-  color: #7dd3fc;
+  border-color: color-mix(in srgb, #94a3b8 55%, transparent);
+  background: color-mix(in srgb, #94a3b8 14%, #0b0e14);
+  color: #cbd5e1;
 }
 .profile-stat-tier-box.is-tier-enhanced {
-  border-color: rgba(52, 211, 153, 0.45); /* emerald */
-  background: rgba(16, 185, 129, 0.12);
-  color: #6ee7b7;
+  border-color: color-mix(in srgb, #3b82f6 55%, transparent);
+  background: color-mix(in srgb, #3b82f6 14%, #0b0e14);
+  color: #93c5fd;
 }
 .profile-stat-tier-box.is-tier-elite {
-  border-color: rgba(251, 191, 36, 0.5); /* amber */
-  background: rgba(245, 158, 11, 0.14);
+  border-color: color-mix(in srgb, #f59e0b 55%, transparent);
+  background: color-mix(in srgb, #f59e0b 14%, #0b0e14);
   color: #fcd34d;
 }
 .profile-stat-tier-box.is-tier-apex {
-  border-color: rgba(251, 113, 133, 0.5); /* rose */
-  background: rgba(244, 63, 94, 0.14);
-  color: #fda4af;
+  border-color: color-mix(in srgb, #6366f1 55%, transparent);
+  background: color-mix(in srgb, #6366f1 14%, #0b0e14);
+  color: #a5b4fc;
 }
 .profile-stat-tier-name {
   font-family: var(--font-mono);

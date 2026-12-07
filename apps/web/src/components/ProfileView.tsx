@@ -34,6 +34,7 @@ import {
   FAVORITE_SYSTEM_OPTIONS,
   formatFriendTag,
   isVexisFounder,
+  isBountyCatalogMedal,
   SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
@@ -138,17 +139,17 @@ function ShelfCoverThumb({
   raGameIdRef.current = raGameId;
 
   // Keep displayed src in sync when Convex/enrich updates the shelf URL.
+  // Non-RA seeds (SGDB remakes) are treated as misses so soft-fill can replace.
   useEffect(() => {
     const next = httpsArtUrl(url);
     softFillExhaustedRef.current = false;
-    if (next && next !== src && !skippedRef.current.has(next)) {
+    if (next && isRaImagesCoverUrl(next) && next !== src && !skippedRef.current.has(next)) {
       setLoaded(false);
       setSrc(next);
       return;
     }
-    if (!next) {
-      // Empty / custom-scheme seed — clear a previously-skipped paint so soft-fill can run.
-      if (src && skippedRef.current.has(src)) {
+    if (!next || !isRaImagesCoverUrl(next)) {
+      if (src && (skippedRef.current.has(src) || !isRaImagesCoverUrl(src))) {
         setSrc(null);
         setLoaded(false);
       } else if (!src) {
@@ -159,8 +160,8 @@ function ShelfCoverThumb({
   }, [url]);
 
   useEffect(() => {
-    if (src && loaded) return;
-    if (src && !skippedRef.current.has(src)) return; // waiting onLoad/onError
+    if (src && loaded && isRaImagesCoverUrl(src)) return;
+    if (src && isRaImagesCoverUrl(src) && !skippedRef.current.has(src)) return;
     if (softFillExhaustedRef.current) return;
     const gen = ++softFillGen.current;
     let cancelled = false;
@@ -185,27 +186,50 @@ function ShelfCoverThumb({
 
     void (async () => {
       const system = (systemRef.current || "").trim() || undefined;
+      const hasRaId = raGameIdRef.current != null;
+      // Prefer hash/system-matched metadata. Title-only is last resort —
+      // #286 title-first soft-fill stuck SGDB remake art (MK64 / KI) in Convex.
       const attempts: Array<{
         withRaId: boolean;
         system?: string;
         bypassCache: boolean;
       }> = [
-        { withRaId: false, system, bypassCache: true },
-        { withRaId: true, system, bypassCache: true },
-        // System label mismatches (Nintendo 64 vs N64) — retry bare title.
-        { withRaId: false, system: undefined, bypassCache: true },
-        { withRaId: true, system: undefined, bypassCache: true },
-        { withRaId: true, system, bypassCache: false },
-        { withRaId: false, system, bypassCache: false },
+        ...(hasRaId
+          ? [
+              { withRaId: true, system, bypassCache: true },
+              { withRaId: true, system: undefined, bypassCache: true },
+            ]
+          : []),
+        ...(system
+          ? [
+              { withRaId: false, system, bypassCache: true },
+              { withRaId: false, system, bypassCache: false },
+            ]
+          : []),
+        // Bare title only when we have no system and no raGameId.
+        ...(!system && !hasRaId
+          ? [
+              { withRaId: false, system: undefined, bypassCache: true },
+              { withRaId: false, system: undefined, bypassCache: false },
+            ]
+          : []),
       ];
       for (const attempt of attempts) {
         if (cancelled || softFillGen.current !== gen) return;
         try {
           const cover = await tryMeta(attempt);
           if (!cover || skippedRef.current.has(cover)) continue;
+          // When system/ra id is known, only accept RA /Images/ — reject SGDB
+          // title collisions that painted wrong remake/reboot box art.
+          if ((system || hasRaId) && !isRaImagesCoverUrl(cover)) continue;
           setLoaded(false);
           setSrc(cover);
-          if (cover !== httpsArtUrl(url)) onCoverHealedRef.current?.(cover);
+          if (
+            cover !== httpsArtUrl(url) &&
+            isRaImagesCoverUrl(cover)
+          ) {
+            onCoverHealedRef.current?.(cover);
+          }
           return;
         } catch {
           /* next */
@@ -255,6 +279,24 @@ function ShelfCoverThumb({
 }
 
 const TIER_ORDER: MedalTier[] = ["standard", "enhanced", "elite", "apex"];
+
+/** Profile Medals omit weekly bounty seed rows (dropdown strip owns those). */
+const PROFILE_MEDALS_SEED = SYSTEM_MEDALS_SEED.filter(
+  (m) => !isBountyCatalogMedal(m.id),
+);
+
+function isRaImagesCoverUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    return (
+      /(^|\.)retroachievements\.org$/i.test(u.hostname) &&
+      /^\/Images\//i.test(u.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
 
 type TabId = "overview" | "medals" | "games" | "friends";
 
@@ -769,7 +811,7 @@ export default function ProfileView({
       catRaw.length ? catRaw : [],
       unlocked,
       peerTrophies,
-      SYSTEM_MEDALS_SEED,
+      PROFILE_MEDALS_SEED,
     );
     setCatalog(nextCatalog);
     setUserMedals(owned);
@@ -850,9 +892,13 @@ export default function ProfileView({
         const prev = before[i];
         const next = after[i];
         if (!prev || !next) continue;
-        if (httpsArtUrl(prev.cover_art_url)) continue;
         const cover = httpsArtUrl(next.cover_art_url);
-        if (!cover) continue;
+        if (!cover || !isRaImagesCoverUrl(cover)) continue;
+        const prevCover = httpsArtUrl(prev.cover_art_url);
+        // Skip only when Convex already holds the same RA /Images/ URL.
+        if (prevCover && isRaImagesCoverUrl(prevCover) && prevCover === cover) {
+          continue;
+        }
         void upsertShelfGame({
           gameId: next.id,
           title: next.title,
@@ -1397,16 +1443,17 @@ export default function ProfileView({
       seenShelf.add(canon);
       shelfRaIds.push(canon);
     }
+    // Soft-fill first; Convex trophy badge_url always wins (desktop parity).
     const map: Record<string, string> = { ...raBadgeHealByMedalId };
     for (const t of trophies) {
       if (t.ra_achievement_id == null) continue;
       const medalId = `ra-${t.ra_achievement_id}`;
-      if (map[medalId]) continue;
       const healed = preferUnlockedBadge(t.badge_url);
       if (healed) {
         map[medalId] = healed;
         continue;
       }
+      if (map[medalId]) continue;
       // Paint-only: last-good RA progress when Convex trophy lacks badge_url.
       const gameId = (
         resolveMedalGameId(t, viewerTrophyGameIdByAch) ||
@@ -2574,9 +2621,10 @@ export default function ProfileView({
                 </div>
                 <div className="profile-pinned-grid">
                   {pinned.map((medalId, i) => {
-                    const medal = medalId
-                      ? catalog.find((m) => m.id === medalId)
-                      : null;
+                    const medal =
+                      medalId && !isBountyCatalogMedal(medalId)
+                        ? catalog.find((m) => m.id === medalId)
+                        : null;
                     const empty = !medal;
                     const tierColor = medal
                       ? MEDAL_TIER_COLORS[medal.tier]

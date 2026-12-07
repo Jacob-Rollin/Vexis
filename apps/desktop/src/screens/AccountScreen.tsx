@@ -460,7 +460,8 @@ export default function AccountScreen({
   }, [trophies, games, medalCatalog, localProfile?.ra_username]);
 
   const pinnedMedals = (localProfile?.pinned_medals ?? [])
-    .map((id) => medalById(id))
+    .filter((id) => id && !isBountyCatalogMedal(id))
+    .map((id) => medalCatalog.find((m) => m.id === id) || medalById(id))
     .filter(Boolean)
     .slice(0, 3);
 
