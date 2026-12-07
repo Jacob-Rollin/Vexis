@@ -83,7 +83,8 @@ function mapCatalog(doc: Doc<"medals_catalog">) {
     title: doc.title,
     description: doc.description,
     tier: doc.tier,
-    vx_value: doc.vx_value,
+    // Always expose ladder VX for clients (ignore drifted catalog.vx_value).
+    vx_value: vxForTier(doc.tier),
     icon_name: doc.icon_name,
     is_secret: doc.is_secret,
   };
@@ -107,6 +108,18 @@ function tierForRaPoints(points: number): Doc<"medals_catalog">["tier"] {
   if (n >= 50) return "elite";
   if (n >= 25) return "enhanced";
   return "standard";
+}
+
+/** Shared MEDAL_TIER_VX — system/bounty/RA tiered medals use this ladder only. */
+const MEDAL_TIER_VX: Record<Doc<"medals_catalog">["tier"], number> = {
+  standard: 15,
+  enhanced: 30,
+  elite: 90,
+  apex: 250,
+};
+
+function vxForTier(tier: Doc<"medals_catalog">["tier"]): number {
+  return MEDAL_TIER_VX[tier] ?? MEDAL_TIER_VX.standard;
 }
 
 function syncLevel(vx: number) {
@@ -147,9 +160,22 @@ async function ensureRaCatalog(
     isSecret?: boolean;
   },
 ) {
-  const existing = await getCatalogByMedalId(ctx, medalId);
-  if (existing) return existing;
   const points = Math.max(0, Math.floor(Number(raTrophy.points) || 0));
+  const tier = tierForRaPoints(points);
+  const wantVx = vxForTier(tier);
+  const existing = await getCatalogByMedalId(ctx, medalId);
+  if (existing) {
+    // Lock RA rows to MEDAL_TIER_VX (heal pre-ladder inserts that stored raw points).
+    if (
+      existing.tier !== tier ||
+      Number(existing.vx_value) !== wantVx
+    ) {
+      await ctx.db.patch(existing._id, { tier, vx_value: wantVx });
+      const fresh = await ctx.db.get(existing._id);
+      if (fresh) return fresh;
+    }
+    return existing;
+  }
   const id = await ctx.db.insert("medals_catalog", {
     medalId,
     unlock_type: "game",
@@ -158,8 +184,9 @@ async function ensureRaCatalog(
     description: String(
       raTrophy.description || "RetroAchievements hardcore unlock",
     ).slice(0, 512),
-    tier: tierForRaPoints(points),
-    vx_value: points,
+    tier,
+    // Tier ladder VX (STD 15 / ENH 30 / ELITE 90 / APEX 250) — not raw RA points.
+    vx_value: wantVx,
     icon_name: "ra",
     is_secret: Boolean(raTrophy.isSecret),
   });
@@ -175,12 +202,20 @@ async function listOwned(ctx: MutationCtx, userId: Id<"users">) {
     .take(2000);
 }
 
-/** One catalog scan → Map; avoid N get-by-medalId during VX sum. */
+/**
+ * One catalog scan → Map; avoid N get-by-medalId during VX sum.
+ * Always score via MEDAL_TIER_VX[tier] so drifted catalog.vx_value cannot
+ * create Standard/Enhanced/Elite/Apex outliers on award or rescore.
+ */
 async function loadCatalogVxMap(ctx: MutationCtx) {
   const rows = await ctx.db.query("medals_catalog").take(2000);
   const map = new Map<string, number>();
   for (const doc of rows) {
-    map.set(doc.medalId, Number(doc.vx_value ?? 0));
+    map.set(doc.medalId, vxForTier(doc.tier));
+  }
+  // Seed rows may be missing from DB until seedCatalog runs — still ladder-score them.
+  for (const m of SYSTEM_MEDALS_SEED) {
+    if (!map.has(m.id)) map.set(m.id, vxForTier(m.tier));
   }
   return map;
 }
@@ -513,16 +548,35 @@ async function awardOne(
 
 /**
  * Idempotent seed of system + bounty catalog rows.
- * Insert-only for existing ids (no patch storm) — lean on Free-tier writes.
+ * Inserts missing ids; soft-patches tier/vx only when they drift from
+ * MEDAL_TIER_VX (keeps Free-tier writes bounded — skip when already aligned).
  */
 export const seedCatalog = mutation({
   args: {},
-  returns: v.object({ inserted: v.number(), total: v.number() }),
+  returns: v.object({
+    inserted: v.number(),
+    patched: v.number(),
+    total: v.number(),
+  }),
   handler: async (ctx) => {
     let inserted = 0;
+    let patched = 0;
     for (const m of SYSTEM_MEDALS_SEED) {
+      const wantVx = vxForTier(m.tier);
       const existing = await getCatalogByMedalId(ctx, m.id);
-      if (existing) continue;
+      if (existing) {
+        if (
+          existing.tier !== m.tier ||
+          Number(existing.vx_value) !== wantVx
+        ) {
+          await ctx.db.patch(existing._id, {
+            tier: m.tier,
+            vx_value: wantVx,
+          });
+          patched += 1;
+        }
+        continue;
+      }
       await ctx.db.insert("medals_catalog", {
         medalId: m.id,
         unlock_type: m.unlock_type,
@@ -530,13 +584,13 @@ export const seedCatalog = mutation({
         title: m.title,
         description: m.description,
         tier: m.tier,
-        vx_value: m.vx_value,
+        vx_value: wantVx,
         icon_name: m.icon_name,
         is_secret: m.is_secret,
       });
       inserted += 1;
     }
-    return { inserted, total: SYSTEM_MEDALS_SEED.length };
+    return { inserted, patched, total: SYSTEM_MEDALS_SEED.length };
   },
 });
 
@@ -563,7 +617,7 @@ export const listCatalog = query({
         title: m.title,
         description: m.description,
         tier: m.tier,
-        vx_value: m.vx_value,
+        vx_value: vxForTier(m.tier),
         icon_name: m.icon_name,
         is_secret: m.is_secret,
       });
@@ -893,5 +947,43 @@ export const importRaHardcoreBatchInternal = internalMutation({
   returns: raHardcoreBatchResult,
   handler: async (ctx, args) => {
     return await runRaHardcoreBatch(ctx, args.userId, args.items);
+  },
+});
+
+/**
+ * Align medals_catalog.vx_value to MEDAL_TIER_VX[tier] (system, bounty, RA),
+ * then rescore profiles from owned medals. Idempotent; confirm string required.
+ */
+export const healCatalogTierVx = mutation({
+  args: { confirm: v.literal("heal-tier-vx") },
+  returns: v.object({
+    catalogPatched: v.number(),
+    catalogScanned: v.number(),
+    profilesRescored: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    void args;
+    const rows = await ctx.db.query("medals_catalog").take(2000);
+    let catalogPatched = 0;
+    for (const row of rows) {
+      const want = vxForTier(row.tier);
+      if (Number(row.vx_value) === want) continue;
+      await ctx.db.patch(row._id, { vx_value: want });
+      catalogPatched += 1;
+    }
+    const vxMap = await loadCatalogVxMap(ctx);
+    const profiles = await ctx.db.query("profiles").take(500);
+    let profilesRescored = 0;
+    for (const profile of profiles) {
+      const owned = await listOwned(ctx, profile.userId);
+      if (owned.length === 0) continue;
+      await writeVx(ctx, profile.userId, owned, vxMap);
+      profilesRescored += 1;
+    }
+    return {
+      catalogPatched,
+      catalogScanned: rows.length,
+      profilesRescored,
+    };
   },
 });

@@ -13,6 +13,8 @@ export function matchesMedalsFilter(
   filter: MedalsFilter,
   unlockedIds: ReadonlySet<string>,
 ): boolean {
+  // Weekly bounties never appear on profile Medals (any filter).
+  if (medal.id.startsWith("bounty-")) return false;
   const owned = unlockedIds.has(medal.id);
   switch (filter) {
     case "unlocked":

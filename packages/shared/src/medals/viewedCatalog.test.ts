@@ -64,6 +64,29 @@ describe("buildViewedUserMedalCatalog", () => {
     );
   });
 
+  it("omits weekly bounty medals from profile catalogs", () => {
+    const bounty: MedalCatalogEntry = {
+      id: "bounty-polygon-pioneer",
+      unlock_type: "system",
+      game_id: null,
+      title: "Polygon Pioneer",
+      description: "Weekly bounty",
+      tier: "enhanced",
+      vx_value: 40,
+      icon_name: "pioneer",
+      is_secret: false,
+    };
+    const unlocked = new Set(["sys_first_boot", "bounty-polygon-pioneer"]);
+    const catalog = buildViewedUserMedalCatalog(
+      [system, bounty],
+      unlocked,
+      [],
+      [system, bounty],
+    );
+    assert.equal(catalog.some((m) => m.id === "bounty-polygon-pioneer"), false);
+    assert.ok(catalog.some((m) => m.id === "sys_first_boot"));
+  });
+
   it("never treats ra-* as system even if unlock_type is wrong", () => {
     const mislabeled = { ...jacobRa, unlock_type: "system" as const };
     const catalog = buildViewedUserMedalCatalog([mislabeled], new Set());
@@ -230,7 +253,7 @@ describe("synthesizeRaMedalEntry", () => {
     assert.equal(medal.id, "ra-8047");
     assert.equal(medal.unlock_type, "game");
     assert.equal(medal.title, "Mastodon");
-    assert.equal(medal.vx_value, 10);
+    assert.equal(medal.vx_value, 15);
     assert.equal(medal.tier, "standard");
     assert.equal(medal.icon_name, "ra");
     assert.equal(medal.game_id, "mmpr");
@@ -241,5 +264,17 @@ describe("synthesizeRaMedalEntry", () => {
     assert.equal(tierForRaPoints(25), "enhanced");
     assert.equal(tierForRaPoints(50), "elite");
     assert.equal(synthesizeRaMedalEntry("ra-1", { vx_value: 50 }).tier, "elite");
+  });
+
+  it("uses MEDAL_TIER_VX for RA medals (not raw points)", () => {
+    const std = synthesizeRaMedalEntry("ra-10", { vx_value: 10 });
+    assert.equal(std.tier, "standard");
+    assert.equal(std.vx_value, 15);
+    const enh = synthesizeRaMedalEntry("ra-25", { vx_value: 25 });
+    assert.equal(enh.tier, "enhanced");
+    assert.equal(enh.vx_value, 30);
+    const elite = synthesizeRaMedalEntry("ra-50", { vx_value: 50 });
+    assert.equal(elite.tier, "elite");
+    assert.equal(elite.vx_value, 90);
   });
 });

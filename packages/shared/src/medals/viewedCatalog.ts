@@ -6,12 +6,29 @@
 
 import type { MedalCatalogEntry, MedalTier, UserTrophy } from "../types";
 
+/** Mirror `isBountyCatalogMedal` — keep this file free of catalog value imports for strip-types tests. */
+function isBountyMedalId(id: string): boolean {
+  return id.startsWith("bounty-");
+}
+
 /** Match Convex `tierForRaPoints` so toast chrome matches awarded catalog rows. */
 export function tierForRaPoints(points: number): MedalTier {
   const n = Number(points) || 0;
   if (n >= 50) return "elite";
   if (n >= 25) return "enhanced";
   return "standard";
+}
+
+/** Shared MEDAL_TIER_VX ladder (avoid catalog value import for strip-types tests). */
+const TIER_VX: Record<MedalTier, number> = {
+  standard: 15,
+  enhanced: 30,
+  elite: 90,
+  apex: 250,
+};
+
+export function vxForMedalTier(tier: MedalTier): number {
+  return TIER_VX[tier] ?? TIER_VX.standard;
 }
 
 /**
@@ -24,12 +41,14 @@ export function synthesizeRaMedalEntry(
   opts?: {
     title?: string;
     description?: string;
+    /** RA achievement points — used only to pick tier; VX comes from tier ladder. */
     vx_value?: number;
     game_id?: string | null;
   },
 ): MedalCatalogEntry {
   const ach = id.replace(/^ra-/, "");
-  const vx = Math.max(0, Math.floor(Number(opts?.vx_value ?? 0) || 0));
+  const points = Math.max(0, Math.floor(Number(opts?.vx_value ?? 0) || 0));
+  const tier = tierForRaPoints(points);
   return {
     id,
     unlock_type: "game",
@@ -37,8 +56,8 @@ export function synthesizeRaMedalEntry(
     title: opts?.title || `Achievement ${ach}`,
     description:
       opts?.description || "RetroAchievements hardcore unlock",
-    tier: tierForRaPoints(vx),
-    vx_value: vx,
+    tier,
+    vx_value: vxForMedalTier(tier),
     icon_name: "ra",
     is_secret: false,
   };
@@ -84,8 +103,9 @@ export function withSystemMedalSeed(
 
 /**
  * Build a showcase catalog for one profile:
- * - All system / bounty seed rows (locked + unlocked) so LOCKED is never empty
+ * - System OS seed rows (locked + unlocked) so LOCKED is never empty
  *   when the player still has unearned OS medals
+ * - Weekly `bounty-*` medals are omitted — profile dropdown owns the active 3
  * - Non-`ra-*` game catalog rows (locked or unlocked) — canonical game defs
  * - Owned `ra-*` only (never dump other users' RetroAchievements from global DB)
  * - Synthesize missing owned `ra-*` stubs from unlocks + trophies
@@ -99,22 +119,24 @@ export function buildViewedUserMedalCatalog(
   const byId = new Map<string, MedalCatalogEntry>();
   const seedById = new Map<string, MedalCatalogEntry>();
   for (const m of systemSeed) {
-    if (!m?.id) continue;
+    if (!m?.id || isBountyMedalId(m.id)) continue;
     seedById.set(String(m.id), m);
   }
 
-  // 1) Full system/bounty seed first — LOCKED/System OS depend on these rows
+  // 1) System OS seed first — LOCKED/System OS depend on these rows
   // even when Convex `medals_catalog` is RA-only or mis-typed.
   for (const m of systemSeed) {
-    if (!m?.id) continue;
+    if (!m?.id || isBountyMedalId(m.id)) continue;
     byId.set(String(m.id), m);
   }
 
   // 2) Remote overlay. Seed ids keep system unlock_type (DB may mislabel).
   // Unowned global `ra-*` stay out; other game defs stay for LOCKED.
+  // Weekly bounties never enter profile Medals (dropdown strip owns those).
   for (const m of remote) {
     if (!m?.id) continue;
     const id = String(m.id);
+    if (isBountyMedalId(id)) continue;
     const seed = seedById.get(id);
     if (seed) {
       byId.set(id, {
@@ -176,7 +198,7 @@ export function buildViewedUserMedalCatalog(
   }
 
   for (const id of unlockedIds) {
-    if (byId.has(id)) continue;
+    if (byId.has(id) || isBountyMedalId(id)) continue;
     if (/^ra-\d+$/.test(id)) {
       byId.set(id, synthesizeRaMedalStub(id));
       continue;

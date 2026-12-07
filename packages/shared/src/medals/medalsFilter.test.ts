@@ -31,6 +31,17 @@ const ownedRa: MedalCatalogEntry = {
 };
 
 describe("matchesMedalsFilter", () => {
+  it("hides weekly bounty medals on every filter", () => {
+    const bounty = {
+      id: "bounty-polygon-pioneer",
+      unlock_type: "system" as const,
+    };
+    const unlocked = new Set(["bounty-polygon-pioneer"]);
+    for (const f of ["all", "unlocked", "locked", "system", "games"] as const) {
+      assert.equal(matchesMedalsFilter(bounty, f, unlocked), false);
+    }
+  });
+
   const unlocked = new Set(["ra-42"]);
 
   it("scopes Unlocked / Locked / All / System / Games", () => {

@@ -61,9 +61,9 @@ export async function fetchGameMetadata(
 ): Promise<GameMetadataResponse> {
   const { bypassCache, ...fetchInit } = init || {};
   const parts = metadataCacheParts(params);
-  // Namespace v2: bust desktop 365d stickiness that pinned cover-less / wrong
-  // CDN envelopes after #281–#283 (mobile often looked fine from older good hits).
-  const CACHE_NS = "gameMetadata.v2";
+  // Namespace v3: bust v2 stickiness that pinned SGDB remake covers after
+  // title-only soft-fill (#286) and cover-less envelopes after #281–#283.
+  const CACHE_NS = "gameMetadata.v3";
   const cached = bypassCache
     ? null
     : readDurableJson<GameMetadataResponse>(CACHE_NS, ...parts);
@@ -71,12 +71,19 @@ export async function fetchGameMetadata(
     cached && typeof cached === "object"
       ? normalizeMetadata(cached, true)
       : null;
-  // Cover-less or mangled durable hits used to stick for 365d and block web
-  // shelf soft-fill (letter placeholders while Worker now has art).
+  const cachedCover = cachedNormalized?.coverUrl || "";
+  const cachedIsRaImages =
+    /media\.retroachievements\.org\/Images\//i.test(cachedCover);
+  // When caller passed system or raGameId, reject sticky non-RA covers
+  // (title collisions → wrong remake/reboot box art).
+  const requireRa =
+    params.raGameId != null ||
+    !!(params.system && String(params.system).trim());
   const cachedCoverOk =
-    !!cachedNormalized?.coverUrl &&
+    !!cachedCover &&
     !isMangledRaCoverUrl(cached?.coverUrl) &&
-    !isMangledRaCoverUrl(cachedNormalized.coverUrl);
+    !isMangledRaCoverUrl(cachedCover) &&
+    (!requireRa || cachedIsRaImages);
   if (cachedCoverOk) {
     return cachedNormalized!;
   }
@@ -95,8 +102,15 @@ export async function fetchGameMetadata(
     if (!res.ok) return cachedNormalized ?? emptyGameMetadata();
     const data = (await res.json()) as GameMetadataResponse;
     const normalized = normalizeMetadata(data, false);
-    // Only pin durable when we have a public healed cover — shelf soft-fill depends on it.
-    if (normalized.coverUrl && !isMangledRaCoverUrl(normalized.coverUrl)) {
+    // Only pin durable when we have a public healed cover — and prefer RA
+    // Images whenever the request was system/ra scoped.
+    const cover = normalized.coverUrl || "";
+    const coverIsRa = /media\.retroachievements\.org\/Images\//i.test(cover);
+    if (
+      cover &&
+      !isMangledRaCoverUrl(cover) &&
+      (!requireRa || coverIsRa)
+    ) {
       writeDurableJson(CACHE_NS, normalized, ...parts);
     }
     return normalized;
