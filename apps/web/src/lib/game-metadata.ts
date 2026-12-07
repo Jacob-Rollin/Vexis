@@ -61,9 +61,12 @@ export async function fetchGameMetadata(
 ): Promise<GameMetadataResponse> {
   const { bypassCache, ...fetchInit } = init || {};
   const parts = metadataCacheParts(params);
+  // Namespace v2: bust desktop 365d stickiness that pinned cover-less / wrong
+  // CDN envelopes after #281–#283 (mobile often looked fine from older good hits).
+  const CACHE_NS = "gameMetadata.v2";
   const cached = bypassCache
     ? null
-    : readDurableJson<GameMetadataResponse>("gameMetadata", ...parts);
+    : readDurableJson<GameMetadataResponse>(CACHE_NS, ...parts);
   const cachedNormalized =
     cached && typeof cached === "object"
       ? normalizeMetadata(cached, true)
@@ -94,7 +97,7 @@ export async function fetchGameMetadata(
     const normalized = normalizeMetadata(data, false);
     // Only pin durable when we have a public healed cover — shelf soft-fill depends on it.
     if (normalized.coverUrl && !isMangledRaCoverUrl(normalized.coverUrl)) {
-      writeDurableJson("gameMetadata", normalized, ...parts);
+      writeDurableJson(CACHE_NS, normalized, ...parts);
     }
     return normalized;
   } catch {
