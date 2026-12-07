@@ -134,7 +134,11 @@ export default function ConvexMedalsHubView() {
     setSeedHint(null);
     try {
       const r = await seedCatalog({});
-      setSeedHint(`Catalog ready (${r.total} medals, ${r.inserted} new).`);
+      setSeedHint(
+        `Catalog ready (${r.total} medals, ${r.inserted} new${
+          r.patched ? `, ${r.patched} VX/tier patched` : ""
+        }).`,
+      );
     } catch (err) {
       setSeedHint(
         err instanceof Error ? err.message : "Could not seed catalog",
