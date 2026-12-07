@@ -1,11 +1,13 @@
 import type { MedalCatalogEntry } from "../types";
+import { DURABLE_BLOB_TTL_MS } from "../cache/staticBlobCache";
 import { clearTtlJson, readTtlJson, writeTtlJson } from "../cache/ttlStorage";
 
 /** Bust local catalog when this string changes (app / seed revision). */
-export const MEDALS_CATALOG_CACHE_VERSION = "0.2.29" as const;
+export const MEDALS_CATALOG_CACHE_VERSION = "0.2.72" as const;
 
-const STORAGE_KEY = "vexis.medals.catalog.v1";
-const TTL_MS = 24 * 60 * 60 * 1000;
+const STORAGE_KEY = "vexis.medals.catalog.v1"; // pragma: allowlist secret
+/** Align with Worker static catalog + durable medalCatalog path (~365d). */
+const TTL_MS = DURABLE_BLOB_TTL_MS;
 
 /** In-memory share across components in the same JS realm. */
 let memory: { appVersion: string; expiresAt: number; data: MedalCatalogEntry[] } | null =
