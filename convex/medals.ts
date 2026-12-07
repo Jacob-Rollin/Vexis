@@ -277,19 +277,21 @@ async function awardOne(
     .withIndex("by_award_key", (q) => q.eq("award_key", awardKey))
     .unique();
   if (byKey) {
-    const cat = await getCatalogByMedalId(ctx, medalId);
+    // Batch defer path never reads `medal` on alreadyHad — skip catalog get
+    // (Free-tier DB read on every re-import row).
     if (defer) {
       return {
         ok: true,
         awarded: false,
         alreadyHad: true,
         medalId,
-        medal: cat ? mapCatalog(cat) : null,
+        medal: null,
         vx_score: 0,
         sync_level: 1,
         pioneer: null as null,
       };
     }
+    const cat = await getCatalogByMedalId(ctx, medalId);
     // Already owned — return current profile scores without catalog rescan.
     const profile = await ctx.db
       .query("profiles")
