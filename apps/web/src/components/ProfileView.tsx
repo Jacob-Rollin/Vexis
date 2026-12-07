@@ -121,7 +121,8 @@ function ShelfCoverThumb({
   /** Only paint <img> after load — avoids letter + broken-image glyph flash. */
   const [loaded, setLoaded] = useState(false);
   const healAttempted = useRef(false);
-  const failedSrcRef = useRef<string | null>(null);
+  const failedSrcRef = useRef<Set<string>>(new Set());
+  const forceNetworkRef = useRef(false);
   // Parent often passes an inline onCoverHealed — keep it off effect deps so
   // desktop re-renders (Convex/presence) cannot cancel soft-fill mid-flight
   // while healAttempted stays true (letter placeholders forever; mobile often
@@ -132,7 +133,7 @@ function ShelfCoverThumb({
     const next = httpsArtUrl(url);
     setLoaded(false);
     // Skip a URL that already 404'd this mount (mangled media…/001906.png).
-    if (next && next === failedSrcRef.current) {
+    if (next && failedSrcRef.current.has(next)) {
       setSrc(null);
     } else {
       setSrc(next);
@@ -143,24 +144,54 @@ function ShelfCoverThumb({
     if (src || healAttempted.current) return;
     healAttempted.current = true;
     let cancelled = false;
-    void fetchGameMetadata({
-      title,
-      system: consoleSystem || undefined,
-      raGameId: raGameId ?? undefined,
-    }).then((meta) => {
-      if (cancelled) {
-        // Aborted by remount — allow a later effect to retry.
-        healAttempted.current = false;
-        return;
+    const bypass = forceNetworkRef.current;
+    forceNetworkRef.current = false;
+    void (async () => {
+      const tryMeta = async (opts: {
+        withRaId: boolean;
+        bypassCache: boolean;
+      }) => {
+        const meta = await fetchGameMetadata(
+          {
+            title,
+            system: consoleSystem || undefined,
+            raGameId: opts.withRaId ? (raGameId ?? undefined) : undefined,
+          },
+          opts.bypassCache ? { bypassCache: true } : undefined,
+        );
+        return httpsArtUrl(meta.coverUrl);
+      };
+      // Prefer title+system when a prior src failed — wrong raGameId soft-fills
+      // can pin a durable 404 that leaves letter tiles forever.
+      const attempts: Array<{ withRaId: boolean; bypassCache: boolean }> = bypass
+        ? [
+            { withRaId: false, bypassCache: true },
+            { withRaId: true, bypassCache: true },
+          ]
+        : [
+            { withRaId: true, bypassCache: false },
+            { withRaId: false, bypassCache: false },
+          ];
+      for (const attempt of attempts) {
+        if (cancelled) {
+          healAttempted.current = false;
+          return;
+        }
+        try {
+          const cover = await tryMeta(attempt);
+          if (!cover || failedSrcRef.current.has(cover)) continue;
+          setLoaded(false);
+          setSrc(cover);
+          if (cover !== httpsArtUrl(url)) {
+            onCoverHealedRef.current?.(cover);
+          }
+          return;
+        } catch {
+          /* try next */
+        }
       }
-      const cover = httpsArtUrl(meta.coverUrl);
-      if (!cover || cover === failedSrcRef.current) return;
-      setLoaded(false);
-      setSrc(cover);
-      if (cover !== httpsArtUrl(url)) {
-        onCoverHealedRef.current?.(cover);
-      }
-    });
+      if (cancelled) healAttempted.current = false;
+    })();
     return () => {
       cancelled = true;
     };
@@ -180,9 +211,10 @@ function ShelfCoverThumb({
           style={loaded ? undefined : { opacity: 0, position: "absolute" }}
           onLoad={() => setLoaded(true)}
           onError={() => {
-            failedSrcRef.current = src;
+            failedSrcRef.current.add(src);
             setLoaded(false);
             healAttempted.current = false;
+            forceNetworkRef.current = true;
             setSrc(null);
           }}
         />
@@ -1124,6 +1156,20 @@ export default function ProfileView({
     raBadgeHealAttemptedRef.current = new Set();
     setRaBadgeHealByMedalId({});
   }, [raBadgeHealProfileKey]);
+
+  /** Viewer trophy game_id by RA achievement — friend rows often omit game_id. */
+  const viewerTrophyGameIdByAch = useMemo(() => {
+    if (viewingOwnData) {
+      return buildViewerTrophyGameIdByAch(trophies);
+    }
+    const rows =
+      (myTrophiesQuery as Array<{
+        ra_achievement_id: number;
+        game_id: string | null;
+      }> | undefined) ?? [];
+    return buildViewerTrophyGameIdByAch(rows);
+  }, [viewingOwnData, trophies, myTrophiesQuery]);
+
   useEffect(() => {
     const raUser =
       profile?.ra_username?.trim() ||
@@ -1133,32 +1179,52 @@ export default function ProfileView({
     const origin = workerOrigin();
     if (!origin) return;
 
+    const preferUnlockedBadge = (raw: string | null | undefined) => {
+      const healed = healRaBadgeArtUrl(raw);
+      if (!healed) return null;
+      // Unlocked medals should paint the earned PNG, not the grey `_lock` art.
+      return healed.replace(/_lock(\.png)(?=$|\?)/i, "$1");
+    };
+
     const missingByGame = new Map<number, number[]>();
+    const seedFromLast: Record<string, string> = {};
     for (const t of trophies) {
       if (t.ra_achievement_id == null) continue;
       const medalId = `ra-${t.ra_achievement_id}`;
-      if (healRaBadgeArtUrl(t.badge_url) || raBadgeHealByMedalId[medalId]) {
+      if (preferUnlockedBadge(t.badge_url) || raBadgeHealByMedalId[medalId]) {
         continue;
       }
-      const gameId = (t.game_id || "").trim();
+      // Peer rows / older imports often omit game_id — join via viewer map.
+      const gameId = (
+        resolveMedalGameId(t, viewerTrophyGameIdByAch) ||
+        ""
+      ).trim();
       if (!/^\d+$/.test(gameId)) continue;
       const raGameId = canonicalizeRaGameId(Number(gameId));
       if (raGameId == null) continue;
-      // Prefer durable last-good before hitting Worker.
+      // Prefer durable last-good before hitting Worker — seed into state so
+      // MedalBadge gets imageSrc even when useMemo races the effect.
       const last = readRaProgressLastGood({
         username: raUser,
         raGameId,
       });
-      const fromLast = healRaBadgeArtUrl(
+      const fromLast = preferUnlockedBadge(
         (last?.badges || []).find(
           (b) => Math.floor(Number(b.id)) === t.ra_achievement_id,
         )?.badgeUrl,
       );
-      if (fromLast) continue;
+      if (fromLast) {
+        seedFromLast[medalId] = fromLast;
+        continue;
+      }
       if (raBadgeHealAttemptedRef.current.has(raGameId)) continue;
       const list = missingByGame.get(raGameId) ?? [];
       list.push(t.ra_achievement_id);
       missingByGame.set(raGameId, list);
+    }
+
+    if (Object.keys(seedFromLast).length > 0) {
+      setRaBadgeHealByMedalId((prev) => ({ ...seedFromLast, ...prev }));
     }
 
     const gameIds = [...missingByGame.keys()].slice(0, 5);
@@ -1182,7 +1248,7 @@ export default function ProfileView({
               const badge = progress.badges.find(
                 (b) => Math.floor(Number(b.id)) === achId,
               );
-              const healed = healRaBadgeArtUrl(badge?.badgeUrl);
+              const healed = preferUnlockedBadge(badge?.badgeUrl);
               if (healed) next[`ra-${achId}`] = healed;
             }
           } catch {
@@ -1200,6 +1266,7 @@ export default function ProfileView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     trophies,
+    viewerTrophyGameIdByAch,
     profile?.ra_username,
     session?.profile?.ra_username,
     raBadgeHealProfileKey,
@@ -1207,18 +1274,26 @@ export default function ProfileView({
 
   /** `ra-{id}` → RetroAchievements badge CDN URL (same map as desktop Profile). */
   const medalImageById = useMemo(() => {
+    const preferUnlockedBadge = (raw: string | null | undefined) => {
+      const healed = healRaBadgeArtUrl(raw);
+      if (!healed) return null;
+      return healed.replace(/_lock(\.png)(?=$|\?)/i, "$1");
+    };
     const map: Record<string, string> = { ...raBadgeHealByMedalId };
     for (const t of trophies) {
       if (t.ra_achievement_id == null) continue;
       const medalId = `ra-${t.ra_achievement_id}`;
       if (map[medalId]) continue;
-      const healed = healRaBadgeArtUrl(t.badge_url);
+      const healed = preferUnlockedBadge(t.badge_url);
       if (healed) {
         map[medalId] = healed;
         continue;
       }
       // Paint-only: last-good RA progress when Convex trophy lacks badge_url.
-      const gameId = (t.game_id || "").trim();
+      const gameId = (
+        resolveMedalGameId(t, viewerTrophyGameIdByAch) ||
+        ""
+      ).trim();
       if (!/^\d+$/.test(gameId)) continue;
       const raGameId = canonicalizeRaGameId(Number(gameId));
       if (raGameId == null) continue;
@@ -1234,7 +1309,7 @@ export default function ProfileView({
         const badge = (last?.badges || []).find(
           (b) => Math.floor(Number(b.id)) === t.ra_achievement_id,
         );
-        const fromProgress = healRaBadgeArtUrl(badge?.badgeUrl);
+        const fromProgress = preferUnlockedBadge(badge?.badgeUrl);
         if (fromProgress) {
           map[medalId] = fromProgress;
           break;
@@ -1244,23 +1319,11 @@ export default function ProfileView({
     return map;
   }, [
     trophies,
+    viewerTrophyGameIdByAch,
     profile?.ra_username,
     session?.profile?.ra_username,
     raBadgeHealByMedalId,
   ]);
-
-  /** Viewer trophy game_id by RA achievement — friend rows often omit game_id. */
-  const viewerTrophyGameIdByAch = useMemo(() => {
-    if (viewingOwnData) {
-      return buildViewerTrophyGameIdByAch(trophies);
-    }
-    const rows =
-      (myTrophiesQuery as Array<{
-        ra_achievement_id: number;
-        game_id: string | null;
-      }> | undefined) ?? [];
-    return buildViewerTrophyGameIdByAch(rows);
-  }, [viewingOwnData, trophies, myTrophiesQuery]);
 
   /** Peer shelf first, then viewer shelf — same join order as desktop friend Profile. */
   const medalBadgeShelves = useMemo(() => {

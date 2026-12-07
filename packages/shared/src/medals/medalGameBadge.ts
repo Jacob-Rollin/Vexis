@@ -37,16 +37,47 @@ function displayTitle(title: string): string {
   return `${article} ${body}`.replace(/\s+/g, " ").trim();
 }
 
-/** Accept https(s) only — local *-art:// never peer-paintable on web. */
+/**
+ * Accept browser-paintable https covers only.
+ * Must heal mangled `media…/NNNN.png` → `/Images/NNNN.png` (404 otherwise) —
+ * a plain https pass-through left medal game chips with broken-image glyphs
+ * after #280 while shelf thumbs used {@link httpsArtUrl}.
+ */
 function httpsOnly(path: string | null | undefined): string | null {
   if (!path || typeof path !== "string") return null;
   const p = path.trim();
   if (!p) return null;
-  if (/^https?:\/\//i.test(p)) return p.slice(0, 2048);
-  if (p.startsWith("/Images/") || p.startsWith("Images/")) {
-    const pathPart = p.startsWith("/") ? p : `/${p}`;
-    return `https://media.retroachievements.org${pathPart}`.slice(0, 2048);
+  // Local / custom schemes are never peer-paintable on web.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(p) && !/^https?:/i.test(p)) return null;
+  // Inline mirror of httpsArtUrl / raMediaUrl — this file stays free of
+  // relative value imports for Node strip-types tests.
+  const RA_MEDIA_HOST = "https://media.retroachievements.org";
+  const bareName = (name: string): string | null => {
+    const m = name.trim().match(/^(\d+)(\.png)?$/i);
+    return m ? `${m[1]}.png` : null;
+  };
+  if (/^https?:\/\//i.test(p) || p.startsWith("//")) {
+    try {
+      const u = new URL(p.startsWith("//") ? `https:${p}` : p);
+      if (/(^|\.)retroachievements\.org$/i.test(u.hostname)) {
+        if (/^\/Images\//i.test(u.pathname) || /^\/Badge\//i.test(u.pathname)) {
+          return `${RA_MEDIA_HOST}${u.pathname}${u.search}`.slice(0, 2048);
+        }
+        const bare = bareName(u.pathname.replace(/^\/+/, ""));
+        if (bare) {
+          return `${RA_MEDIA_HOST}/Images/${bare}${u.search}`.slice(0, 2048);
+        }
+      }
+      return u.toString().slice(0, 2048);
+    } catch {
+      return (p.startsWith("//") ? `https:${p}` : p).slice(0, 2048);
+    }
   }
+  if (/^\/?Images\//i.test(p)) {
+    return `${RA_MEDIA_HOST}${p.startsWith("/") ? "" : "/"}${p}`.slice(0, 2048);
+  }
+  const bare = bareName(p.replace(/^\/+/, ""));
+  if (bare) return `${RA_MEDIA_HOST}/Images/${bare}`.slice(0, 2048);
   return null;
 }
 

@@ -7,6 +7,8 @@
 import {
   emptyGameMetadata,
   gameMetadataUrl,
+  httpsArtUrl,
+  isMangledRaCoverUrl,
   type GameMetadataRequest,
   type GameMetadataResponse,
 } from "@retro-gaming/shared/roms/gameMetadata";
@@ -33,31 +35,47 @@ function metadataCacheParts(params: GameMetadataRequest): string[] {
   ];
 }
 
+/** Heal cover/banner on every metadata envelope so callers never paint mangled CDN paths. */
+function normalizeMetadata(
+  data: Partial<GameMetadataResponse> | null | undefined,
+  cached = false,
+): GameMetadataResponse {
+  const base = {
+    ...emptyGameMetadata(),
+    ...(data || {}),
+    cached,
+    screenshots: Array.isArray(data?.screenshots) ? data!.screenshots : [],
+    sources: Array.isArray(data?.sources) ? data!.sources : [],
+  };
+  return {
+    ...base,
+    coverUrl: httpsArtUrl(base.coverUrl) ?? null,
+    bannerUrl: httpsArtUrl(base.bannerUrl) ?? null,
+    titleScreenUrl: httpsArtUrl(base.titleScreenUrl) ?? null,
+  };
+}
+
 export async function fetchGameMetadata(
   params: GameMetadataRequest,
-  init?: RequestInit,
+  init?: RequestInit & { bypassCache?: boolean },
 ): Promise<GameMetadataResponse> {
+  const { bypassCache, ...fetchInit } = init || {};
   const parts = metadataCacheParts(params);
-  const cached = readDurableJson<GameMetadataResponse>(
-    "gameMetadata",
-    ...parts,
-  );
+  const cached = bypassCache
+    ? null
+    : readDurableJson<GameMetadataResponse>("gameMetadata", ...parts);
   const cachedNormalized =
     cached && typeof cached === "object"
-      ? {
-          ...emptyGameMetadata(),
-          ...cached,
-          cached: true,
-          screenshots: Array.isArray(cached.screenshots)
-            ? cached.screenshots
-            : [],
-          sources: Array.isArray(cached.sources) ? cached.sources : [],
-        }
+      ? normalizeMetadata(cached, true)
       : null;
-  // Cover-less durable hits used to stick for 365d and block web shelf soft-fill
-  // (letter placeholders while Worker now has art). Refetch when cover missing.
-  if (cachedNormalized?.coverUrl) {
-    return cachedNormalized;
+  // Cover-less or mangled durable hits used to stick for 365d and block web
+  // shelf soft-fill (letter placeholders while Worker now has art).
+  const cachedCoverOk =
+    !!cachedNormalized?.coverUrl &&
+    !isMangledRaCoverUrl(cached?.coverUrl) &&
+    !isMangledRaCoverUrl(cachedNormalized.coverUrl);
+  if (cachedCoverOk) {
+    return cachedNormalized!;
   }
 
   const origin = workerOrigin();
@@ -65,22 +83,17 @@ export async function fetchGameMetadata(
   const url = gameMetadataUrl(origin, params);
   try {
     const res = await fetch(url, {
-      ...init,
+      ...fetchInit,
       headers: {
         Accept: "application/json",
-        ...(init?.headers || {}),
+        ...(fetchInit.headers || {}),
       },
     });
     if (!res.ok) return cachedNormalized ?? emptyGameMetadata();
     const data = (await res.json()) as GameMetadataResponse;
-    const normalized = {
-      ...emptyGameMetadata(),
-      ...data,
-      screenshots: Array.isArray(data.screenshots) ? data.screenshots : [],
-      sources: Array.isArray(data.sources) ? data.sources : [],
-    };
-    // Only pin durable when we have a public cover — shelf soft-fill depends on it.
-    if (normalized.coverUrl) {
+    const normalized = normalizeMetadata(data, false);
+    // Only pin durable when we have a public healed cover — shelf soft-fill depends on it.
+    if (normalized.coverUrl && !isMangledRaCoverUrl(normalized.coverUrl)) {
       writeDurableJson("gameMetadata", normalized, ...parts);
     }
     return normalized;
