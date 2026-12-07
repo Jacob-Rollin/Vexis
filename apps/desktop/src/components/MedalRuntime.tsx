@@ -77,13 +77,19 @@ export type MedalCelebrateOpts = {
   vx_score?: number;
   sync_level?: number;
   medal?: MedalCatalogEntry | null;
+  gameTitle?: string | null;
 };
 
 function notifyMedal(
   userId: string,
   medalId: string,
   medal?: MedalCatalogEntry | null,
-  opts?: { vx_score?: number; sync_level?: number; inGame?: boolean },
+  opts?: {
+    vx_score?: number;
+    sync_level?: number;
+    inGame?: boolean;
+    gameTitle?: string | null;
+  },
 ) {
   const resolved =
     medal ??
@@ -102,11 +108,12 @@ function notifyMedal(
     notifyInGameMedalUnlock({
       medalId: resolved.id,
       title: resolved.title,
-      description: resolved.description,
       vxValue: resolved.vx_value,
       tier: resolved.tier,
       vxScore: opts.vx_score,
       syncLevel: opts.sync_level,
+      gameTitle: opts.gameTitle ?? undefined,
+      iconName: resolved.icon_name,
     });
   }
 }
@@ -560,15 +567,18 @@ export default function MedalRuntime({
         const medal = batchItem
           ? medalEntryFromRaHardcoreItem(batchItem)
           : synthesizeRaMedalEntry(medalId);
+        const gameTitle = activeRaTargetRef.current?.title ?? null;
         celebrateFnRef.current(medalId, {
           vx_score: sync.vx_score,
           sync_level: sync.sync_level,
           medal,
+          gameTitle,
         });
         notifyMedal(userId, medalId, medal, {
           vx_score: sync.vx_score,
           sync_level: sync.sync_level,
           inGame: playing === true,
+          gameTitle,
         });
         persistLocalUnlockedMedal(userId, medalId);
       }
@@ -764,6 +774,7 @@ export default function MedalRuntime({
             medal={medals.currentToast.medal}
             vxScore={medals.currentToast.vx_score}
             syncLevel={medals.currentToast.sync_level}
+            gameTitle={medals.currentToast.gameTitle}
             onDismiss={medals.dismissToast}
             durationMs={10000}
             /* In-game: overlay / OS owns the chime — shell toast sits behind RA. */

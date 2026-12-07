@@ -434,6 +434,8 @@ contextBridge.exposeInMainWorld("retroConsole", {
       tier?: string;
       vxScore?: number;
       syncLevel?: number;
+      gameTitle?: string;
+      iconName?: string;
     }) =>
       ipcRenderer.invoke("overlay:notify-medal", payload) as Promise<boolean>,
     onMedalToast: (
@@ -445,6 +447,8 @@ contextBridge.exposeInMainWorld("retroConsole", {
         tier?: string;
         vxScore?: number;
         syncLevel?: number;
+        gameTitle?: string;
+        iconName?: string;
       }) => void,
     ) => {
       const listener = (
@@ -457,6 +461,8 @@ contextBridge.exposeInMainWorld("retroConsole", {
           tier?: string;
           vxScore?: number;
           syncLevel?: number;
+          gameTitle?: string;
+          iconName?: string;
         },
       ) => cb(payload);
       ipcRenderer.on("overlay:medal-toast", listener);

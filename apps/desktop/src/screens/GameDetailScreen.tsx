@@ -24,6 +24,10 @@ import { getAppwrite } from "../lib/appwrite";
 import { isFavorite, toggleFavoriteAndSync } from "../lib/favorites";
 import { displayCoverUrl, isStoreLibraryGame } from "../lib/gameCover";
 import {
+  formatGamePlayHours,
+  getGamePlaySeconds,
+} from "../lib/gamePlaytimeLocal";
+import {
   readGameStaticCache,
   writeGameStaticCache,
 } from "../lib/gameStaticCache";
@@ -1008,6 +1012,22 @@ export default function GameDetailScreen({
                   <span className="game-detail-meta-label">Last Played</span>
                   <span>{formatRelative(game.lastPlayedAt)}</span>
                 </li>
+                {userId
+                  ? (() => {
+                      const hoursLabel = formatGamePlayHours(
+                        getGamePlaySeconds(userId, game),
+                      );
+                      if (!hoursLabel) return null;
+                      return (
+                        <li className="game-detail-meta-span">
+                          <span className="game-detail-meta-label">
+                            Time Played
+                          </span>
+                          <span>{hoursLabel}</span>
+                        </li>
+                      );
+                    })()
+                  : null}
               </ul>
             </section>
 

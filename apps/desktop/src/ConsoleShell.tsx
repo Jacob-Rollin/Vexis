@@ -76,6 +76,7 @@ import {
   medalIdsForPlayStats,
   recordPlaySession,
 } from "./lib/medalProgressLocal";
+import { recordGamePlaySession } from "./lib/gamePlaytimeLocal";
 import {
   bumpLocalPlayStreak,
   playStreakCloudPatchIfNeeded,
@@ -144,9 +145,11 @@ import SettingsScreen, {
 } from "./screens/SettingsScreen";
 import SetupWizard from "./screens/SetupWizard";
 import { useIdlePresence } from "./hooks/useIdlePresence";
+import { useAttractMode } from "./hooks/useAttractMode";
 import { useConvexPresenceHeartbeat } from "./hooks/useConvexPresenceHeartbeat";
 import { useNotifications } from "./hooks/useNotifications";
 import { isConvexConfigured } from "@retro-gaming/shared";
+import AttractModeOverlay from "./components/AttractModeOverlay";
 
 type LocalGame = {
   id: string;
@@ -1769,6 +1772,11 @@ export default function ConsoleShell({
         for (const id of medalIdsForPlayStats(stats)) {
           medalUnlockRef.current?.(id);
         }
+        // Per-game hours for Attract / Game Details — local map only
+        // (stable content/RA/library key; never Convex session writes).
+        if (elapsedSec > 0) {
+          recordGamePlaySession(authUserId, playing.game, elapsedSec);
+        }
         // Weekly playtime / handheld / marathon bounties — local only.
         if (elapsedSec > 0) {
           const ms = elapsedSec * 1000;
@@ -2327,6 +2335,22 @@ export default function ConsoleShell({
     !settingsOpen &&
     !guideMenuOpen &&
     !menuOpen;
+
+  // Attract: Home-only, 3 min idle, no emulator / modals / Guide / picker.
+  // Independent of 5 min Away presence — dismiss must not force Online.
+  const attractEnabled =
+    homeActive &&
+    !emulatorRunning &&
+    !wizardOpen &&
+    !oskTarget &&
+    !menuOpen &&
+    !systemOpen &&
+    !settingsOpen &&
+    !guideMenuOpen &&
+    !peerProfile &&
+    !portalPadLock &&
+    !updateBlocksPad;
+  const attract = useAttractMode({ enabled: attractEnabled });
 
   const libraryActive =
     nav === "library" &&
@@ -4162,6 +4186,14 @@ export default function ConsoleShell({
           onMedalUnlock={awardMedal}
         />
       )}
+
+      <AttractModeOverlay
+        open={attract.active}
+        userId={session.user.$id}
+        games={games}
+        clock={clock}
+        onDismiss={attract.dismiss}
+      />
     </div>
   );
 }

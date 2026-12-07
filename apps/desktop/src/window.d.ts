@@ -302,6 +302,8 @@ type OverlayApi = {
     tier?: string;
     vxScore?: number;
     syncLevel?: number;
+    gameTitle?: string;
+    iconName?: string;
   }) => Promise<boolean>;
   /** Overlay window receives medal toast while Guide is open. */
   onMedalToast?: (
@@ -313,6 +315,8 @@ type OverlayApi = {
       tier?: string;
       vxScore?: number;
       syncLevel?: number;
+      gameTitle?: string;
+      iconName?: string;
     }) => void,
   ) => () => void;
 };

@@ -321,28 +321,25 @@ body {
   color: #a5b4fc;
   font-family: var(--font-mono);
 }
-.medal-toast-title { margin: 0.2rem 0 0; font-size: 1.1rem; font-weight: 650; }
-.medal-toast-desc { margin: 0.25rem 0 0; font-size: 0.82rem; color: #cbd5e1; }
-.medal-toast-meta-row {
-  margin: 0.5rem 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  align-items: center;
+.medal-toast-vx {
+  margin: 0.15rem 0 0;
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #fff;
 }
-.medal-toast-vx-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.18rem 0.55rem;
-  border-radius: 999px;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 650;
-  color: #eef2ff;
-  background: color-mix(in srgb, var(--medal-indigo) 55%, #0f172a);
-  border: 1px solid color-mix(in srgb, var(--medal-indigo) 70%, transparent);
+.medal-toast-title {
+  margin: 0.28rem 0 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #94a3b8;
 }
-.medal-toast-meta { margin: 0; font-size: 0.7rem; color: var(--medal-indigo); font-family: var(--font-mono); }
+.medal-toast-desc,
+.medal-toast-meta-row,
+.medal-toast-vx-pill,
+.medal-toast-meta {
+  display: none;
+}
 .medal-toast-dismiss { border: 0; background: transparent; color: #94a3b8; font-size: 1.25rem; cursor: pointer; }
 
 .vx-profile-header {

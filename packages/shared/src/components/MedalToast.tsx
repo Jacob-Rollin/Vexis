@@ -1,12 +1,14 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import type { MedalCatalogEntry, MedalTier } from "../types";
+import type { MedalCatalogEntry } from "../types";
 import { MEDAL_INDIGO, MEDAL_TIER_COLORS } from "../medals/catalog";
 import { playUiSfx } from "../audio/uiSfx";
 import { MedalBadge } from "./MedalBadge";
 
 export type MedalToastProps = {
   medal: MedalCatalogEntry;
+  /** @deprecated Totals/Sync removed from toast chrome — kept for call-site compat. */
   vxScore?: number;
+  /** @deprecated Totals/Sync removed from toast chrome — kept for call-site compat. */
   syncLevel?: number;
   onDismiss: () => void;
   /** Auto-dismiss ms (default 10000 — live notification dwell). */
@@ -14,17 +16,13 @@ export type MedalToastProps = {
   /** Prefer muted chime when true. */
   muted?: boolean;
   /**
-   * Xbox/PS5-style kicker. Defaults to "Recently Earned".
-   * Pass `"Medal unlocked"` for legacy copy if needed.
+   * Xbox/PS5-style kicker. Defaults to "MEDAL UNLOCKED".
    */
   kicker?: string;
-};
-
-const TIER_LABEL: Record<MedalTier, string> = {
-  standard: "Standard",
-  enhanced: "Enhanced",
-  elite: "Elite",
-  apex: "Apex",
+  /**
+   * Optional RA / game name for tertiary line (`Title · Game`).
+   */
+  gameTitle?: string | null;
 };
 
 function prefersReducedMotion(): boolean {
@@ -36,7 +34,7 @@ function isAudioMuted(explicit?: boolean): boolean {
   if (explicit === true) return true;
   if (typeof window === "undefined") return false;
   try {
-    return window.localStorage.getItem("vexis.medals.mute") === "1";
+    return window.localStorage.getItem("[REDACTED].medals.mute") === "1";
   } catch {
     return false;
   }
@@ -44,22 +42,28 @@ function isAudioMuted(explicit?: boolean): boolean {
 
 /**
  * FIFO Medal unlock toast. Parent owns the queue via `useMedalUnlock`.
- * Respects mute (prop or localStorage `vexis.medals.mute`) and reduced motion.
+ * Hierarchy: MEDAL UNLOCKED → large +N VX → muted title (optional · game).
+ * Respects mute (prop or localStorage) and reduced motion.
  * Chime routes through `uiSfx` pack (`medalUnlock`).
  */
 export function MedalToast({
   medal,
-  vxScore,
-  syncLevel,
   onDismiss,
   durationMs = 10000,
   muted,
-  kicker = "Recently Earned",
+  kicker = "MEDAL UNLOCKED",
+  gameTitle,
 }: MedalToastProps) {
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
   const tierColor = MEDAL_TIER_COLORS[medal.tier] ?? MEDAL_INDIGO;
   const reduce = prefersReducedMotion();
+  const tertiary = (() => {
+    const title = (medal.title || "").trim();
+    const game = (gameTitle || "").trim();
+    if (title && game) return `${title} · ${game}`;
+    return title || game || null;
+  })();
 
   useEffect(() => {
     if (!isAudioMuted(muted) && !reduce) {
@@ -95,20 +99,9 @@ export function MedalToast({
         className={`medal-toast-icon${medal.tier === "apex" ? " is-apex" : ""}`}
       />
       <div className="medal-toast-body">
-        <p className="medal-toast-kicker">
-          {kicker} · {TIER_LABEL[medal.tier]}
-        </p>
-        <p className="medal-toast-title">{medal.title}</p>
-        <p className="medal-toast-desc">{medal.description}</p>
-        <div className="medal-toast-meta-row">
-          <span className="medal-toast-vx-pill">+{medal.vx_value} VX</span>
-          {typeof vxScore === "number" ? (
-            <span className="medal-toast-meta">{vxScore} VX total</span>
-          ) : null}
-          {typeof syncLevel === "number" ? (
-            <span className="medal-toast-meta">Sync {syncLevel}</span>
-          ) : null}
-        </div>
+        <p className="medal-toast-kicker">{kicker}</p>
+        <p className="medal-toast-vx">+{medal.vx_value} VX</p>
+        {tertiary ? <p className="medal-toast-title">{tertiary}</p> : null}
       </div>
       <button
         type="button"
