@@ -6,9 +6,6 @@ import { playBootSfx, preloadBootSfx, stopBootSfx } from "../lib/bootSfx";
 /** Full CRT settle duration (Anim D). Reduced-motion uses SHORT_MS. */
 export const BOOT_SPLASH_MS = 5200;
 const SHORT_MS = 700;
-/** Linger on held lockup before Who's Playing handoff. */
-const POST_SETTLE_HOLD_MS = 600;
-const POST_SETTLE_HOLD_REDUCED_MS = 120;
 
 type Props = {
   /** When true, skip Sound A only — splash always plays. */
@@ -46,8 +43,7 @@ export default function BootSplash({
 
   useEffect(() => {
     let cancelled = false;
-    let settleTimer = 0;
-    let holdTimer = 0;
+    let timer = 0;
 
     void (async () => {
       if (!mutedRef.current) await preloadBootSfx();
@@ -61,17 +57,13 @@ export default function BootSplash({
           void playBootSfx(mutedRef.current || reduced);
 
           const dur = reduced ? SHORT_MS : BOOT_SPLASH_MS;
-          settleTimer = window.setTimeout(() => {
+          timer = window.setTimeout(() => {
             if (cancelled) return;
             setPhase("held");
-            const hold = reduced
-              ? POST_SETTLE_HOLD_REDUCED_MS
-              : POST_SETTLE_HOLD_MS;
-            holdTimer = window.setTimeout(() => {
-              if (cancelled || doneRef.current) return;
+            if (!doneRef.current) {
               doneRef.current = true;
               onCompleteRef.current?.();
-            }, hold);
+            }
           }, dur);
         });
       });
@@ -79,8 +71,7 @@ export default function BootSplash({
 
     return () => {
       cancelled = true;
-      window.clearTimeout(settleTimer);
-      window.clearTimeout(holdTimer);
+      window.clearTimeout(timer);
       stopBootSfx();
     };
     // Cold-open once per mount — do not restart when mute preference arrives late.

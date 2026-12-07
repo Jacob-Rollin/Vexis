@@ -21,6 +21,7 @@ import {
   playUiSfx,
   raAwardKeyForAchievement,
   raMedalIdForAchievement,
+  readLocalPlayStreak,
   synthesizeRaMedalEntry,
   readLocalAmbientPadPack,
   readLocalUiSfxPack,
@@ -43,6 +44,7 @@ import {
   padHintLabels,
   dedupeBinWhenCueExists,
   getProgressSnapshot,
+  httpsArtUrl,
   mapConvexProfile,
   MEDALS_FILTER_CHANGED_EVENT,
   GAME_DETAIL_RA_MEDALS_EVENT,
@@ -193,6 +195,9 @@ type NowPlaying = {
   netplay: boolean;
   /** epoch ms when play presence started — for `user_games.play_seconds`. */
   startedAt: number;
+  /** Discord Rich Presence party (Co-Op). */
+  partySize?: number;
+  partyMax?: number;
 };
 
 type SettingsCategory =
@@ -275,6 +280,10 @@ export default function ConsoleShell({
   const [detailShotLeaveOffFocusId, setDetailShotLeaveOffFocusId] = useState<
     string | null
   >(null);
+  /** Hardcore resume warn — snap pad to Yes (harvest dep). */
+  const [detailHardcoreWarnFocus, setDetailHardcoreWarnFocus] = useState<{
+    nonce: number;
+  } | null>(null);
   const [storeFilterId, setStoreFilterId] =
     useState<StoreConsoleFilter>("all");
   const [storeQuickInstallNonce, setStoreQuickInstallNonce] = useState(0);
@@ -456,10 +465,70 @@ export default function ConsoleShell({
   >(null);
   const nowPlayingRef = useRef<NowPlaying | null>(null);
   nowPlayingRef.current = nowPlaying;
+  const discordBootStartedAtRef = useRef<number>(Date.now());
+  const activePrimaryTabLabelRef = useRef<string>("Home");
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const onSessionChangeRef = useRef(onSessionChange);
   onSessionChangeRef.current = onSessionChange;
+
+  const pushDiscordMenuPresence = useCallback((tabLabel: string) => {
+    void window.retroConsole?.discord?.setDiscordPresence?.({
+      kind: "menu",
+      tabLabel,
+      bootStartedAt: discordBootStartedAtRef.current,
+    });
+  }, []);
+
+  const pushDiscordGamePresence = useCallback(
+    (playing: {
+      game: LocalGame;
+      netplay: boolean;
+      startedAt: number;
+      partySize?: number;
+      partyMax?: number;
+    }) => {
+      const cover =
+        httpsArtUrl(playing.game.coverRemoteUrl) ||
+        httpsArtUrl(playing.game.coverArtUrl);
+      void window.retroConsole?.discord?.setDiscordPresence?.({
+        kind: "game",
+        title: playing.game.title,
+        consoleSystem: playing.game.consoleSystem || "Retro",
+        coOp: Boolean(playing.netplay),
+        coverUrl: cover,
+        partySize: playing.netplay
+          ? playing.partySize ?? 1
+          : undefined,
+        partyMax: playing.netplay
+          ? playing.partyMax ?? 2
+          : undefined,
+        startedAt: playing.startedAt,
+      });
+    },
+    [],
+  );
+
+  // Resolve Discord boot timestamp once (main owns the clock).
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const t = await window.retroConsole?.discord?.getBootStartedAt?.();
+        if (!cancelled && typeof t === "number" && t > 0) {
+          discordBootStartedAtRef.current = t;
+        }
+      } catch {
+        /* ignore */
+      }
+      if (!cancelled) {
+        pushDiscordMenuPresence(activePrimaryTabLabelRef.current);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pushDiscordMenuPresence]);
 
   useIdlePresence({
     userId: session.user.$id,
@@ -1200,6 +1269,8 @@ export default function ConsoleShell({
     // Highlights lightbox open/close must re-harvest (MO off). Without this, B
     // leaves detached detail-shot-close/prev/next → pad dead until leave/reopen.
     shotLightboxOpen,
+    // Hardcore resume warn open/close swaps Yes/No nodes (MO off).
+    detailHardcoreWarnFocus?.nonce,
     systemOpen,
     // System → About / Check for updates swaps focus nodes with MO off — nonce
     // from onPreferredFocus must re-harvest or pad stays on detached rows.
@@ -1332,13 +1403,17 @@ export default function ConsoleShell({
           ) ?? null;
 
         if (local) {
-          setNowPlaying({
+          const guestPlaying = {
             game: local,
             mode: "emulator",
             sessionId: playedGame.id,
             netplay: true,
             startedAt: Date.now(),
-          });
+            partySize: 2,
+            partyMax: 2,
+          };
+          setNowPlaying(guestPlaying);
+          pushDiscordGamePresence(guestPlaying);
           setSelected(local);
           void window.retroConsole?.overlay?.setSession?.({
             gameTitle: local.title,
@@ -1365,7 +1440,7 @@ export default function ConsoleShell({
         setBusy(false);
       }
     },
-    [session, notifications, onSessionChange],
+    [session, notifications, onSessionChange, pushDiscordGamePresence],
   );
 
   const respondSessionInvite = useCallback(
@@ -1758,6 +1833,7 @@ export default function ConsoleShell({
       setNowPlaying(null);
       nowPlayingRef.current = null;
       void window.retroConsole?.overlay?.setSession?.(null);
+      pushDiscordMenuPresence(activePrimaryTabLabelRef.current);
       if (opts?.hint !== null) {
         setHint(opts?.hint ?? "Presence cleared");
       }
@@ -1769,7 +1845,11 @@ export default function ConsoleShell({
         );
         // Local Medal counters always — works offline before cloud sync.
         const stats = recordPlaySession(authUserId, elapsedSec);
-        for (const id of medalIdsForPlayStats(stats)) {
+        const streakDays = Math.max(
+          readLocalPlayStreak(authUserId)?.play_streak_days ?? 0,
+          sessionRef.current.profile?.play_streak_days ?? 0,
+        );
+        for (const id of medalIdsForPlayStats(stats, streakDays)) {
           medalUnlockRef.current?.(id);
         }
         // Per-game hours for Attract / Game Details — local map only
@@ -2069,6 +2149,7 @@ export default function ConsoleShell({
     }
     setShotLightboxOpen(false);
     setDetailShotLeaveOffFocusId(null);
+    setDetailHardcoreWarnFocus(null);
     setSelected(null);
   }, []);
 
@@ -2083,6 +2164,17 @@ export default function ConsoleShell({
     },
     [],
   );
+
+  /** Hardcore resume warn — re-harvest + land on Yes. */
+  const onHardcoreWarnChange = useCallback((open: boolean) => {
+    if (open) {
+      setDetailHardcoreWarnFocus((prev) => ({
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+    } else {
+      setDetailHardcoreWarnFocus(null);
+    }
+  }, []);
 
   /** Close Store Game Details and land pad focus on the opened card. */
   const closeSelectedStoreEntry = useCallback(() => {
@@ -2218,6 +2310,16 @@ export default function ConsoleShell({
     if (nav === "library") return "library";
     return "home";
   })();
+
+  const activePrimaryTabLabel =
+    PRIMARY_TABS.find((t) => t.id === activePrimaryTab)?.label ?? "Home";
+  activePrimaryTabLabelRef.current = activePrimaryTabLabel;
+
+  // Top-level tab switches → Discord menu presence (skip while in-game).
+  useEffect(() => {
+    if (nowPlayingRef.current) return;
+    pushDiscordMenuPresence(activePrimaryTabLabel);
+  }, [activePrimaryTabLabel, pushDiscordMenuPresence]);
 
   const goPrimaryTab = useCallback(
     (id: PrimaryTabId) => {
@@ -2518,11 +2620,13 @@ export default function ConsoleShell({
                     "friends"
                   : selected && shotLightboxOpen
                     ? `detail-lightbox:${selected.id}`
-                    : selected
-                      ? `detail:${selected.id}`
-                      : selectedStoreEntry
-                        ? `store-detail:${selectedStoreEntry.id}`
-                        : `shell-${activePrimaryTab}`,
+                    : selected && detailHardcoreWarnFocus
+                      ? `detail-hardcore:${selected.id}:${detailHardcoreWarnFocus.nonce}`
+                      : selected
+                        ? `detail:${selected.id}`
+                        : selectedStoreEntry
+                          ? `store-detail:${selectedStoreEntry.id}`
+                          : `shell-${activePrimaryTab}`,
     // When Guide flyout opens, land on a menu item — never keep detail-play
     // (which is filtered out of targets and left the pad with nowhere to go).
     // Profile Edit / Avatar picker keep shell focusResetKey stable so
@@ -2550,17 +2654,19 @@ export default function ConsoleShell({
                 ? friendsLeaveOff.focusId
                 : selected && shotLightboxOpen
                   ? "detail-shot-close"
-                  : selected
-                    ? detailShotLeaveOffFocusId ?? "detail-play"
-                    : selectedStoreEntry
-                      ? "store-detail-primary"
-                      : homeLeaveOffFocusId && homeActive
-                        ? homeLeaveOffFocusId
-                        : libraryLeaveOffFocusId && libraryActive
-                          ? libraryLeaveOffFocusId
-                          : storeLeaveOffFocusId && storeActive
-                            ? storeLeaveOffFocusId
-                            : null,
+                  : selected && detailHardcoreWarnFocus
+                    ? "detail-hardcore-yes"
+                    : selected
+                      ? detailShotLeaveOffFocusId ?? "detail-play"
+                      : selectedStoreEntry
+                        ? "store-detail-primary"
+                        : homeLeaveOffFocusId && homeActive
+                          ? homeLeaveOffFocusId
+                          : libraryLeaveOffFocusId && libraryActive
+                            ? libraryLeaveOffFocusId
+                            : storeLeaveOffFocusId && storeActive
+                              ? storeLeaveOffFocusId
+                              : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // Home/Library → Details: block residual A from clicking Play.
@@ -3353,13 +3459,18 @@ export default function ConsoleShell({
         }
       }
 
-      setNowPlaying({
+      const playStartedAt = Date.now();
+      const playingNext = {
         game: playedGame,
         mode: result.mode,
         sessionId,
         netplay: wantHost,
-        startedAt: Date.now(),
-      });
+        startedAt: playStartedAt,
+        partySize: wantHost ? 1 : undefined,
+        partyMax: wantHost ? 2 : undefined,
+      };
+      setNowPlaying(playingNext);
+      pushDiscordGamePresence(playingNext);
       if (result.mode === "emulator") {
         setEmulatorRunning(true);
         playUiSfx("launch");
@@ -3839,6 +3950,7 @@ export default function ConsoleShell({
               }}
               onMedalUnlock={awardMedal}
               onShotLightboxChange={onShotLightboxChange}
+              onHardcoreWarnChange={onHardcoreWarnChange}
               unlockedMedalIds={(() => {
                 try {
                   const raw = window.localStorage.getItem(

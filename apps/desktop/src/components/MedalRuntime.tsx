@@ -13,11 +13,14 @@ import {
   isNightOwlLocalHour,
   isProgressServerHydrated,
   markAwardedThisSession,
+  GAME_DETAIL_RA_MEDALS_EVENT,
   medalById,
   medalEntryFromRaHardcoreItem,
   persistLocalUnlockedMedal,
   raAwardKeyForAchievement,
   raMedalIdForAchievement,
+  readLocalPlayStreak,
+  readLocalUnlockedMedals,
   seedProgressFromLocalCache,
   subscribeProgress,
   synthesizeRaMedalEntry,
@@ -37,6 +40,38 @@ import {
   medalIdsForPlayStats,
 } from "../lib/medalProgressLocal";
 import { pushLocalNotification } from "../lib/notifications";
+
+function countHardcoreTrophies(userId: string): number {
+  const local = readLocalUnlockedMedals(userId);
+  const snap = getProgressSnapshot();
+  const ids = new Set<string>(local);
+  if (snap?.userId === userId) {
+    for (const id of snap.unlockedIds) ids.add(id);
+  }
+  let n = 0;
+  for (const id of ids) {
+    if (/^ra-\d+$/i.test(id)) n += 1;
+  }
+  return n;
+}
+
+function medalIdsForHardcoreCount(count: number): string[] {
+  const ids: string[] = [];
+  if (count >= 1) ids.push("sys_ra_first_blood");
+  if (count >= 10) ids.push("sys_ra_hunter_10");
+  if (count >= 50) ids.push("sys_ra_hunter_50");
+  return ids;
+}
+
+function medalIdsForPins(pinned: string[] | null | undefined): string[] {
+  const pins = (pinned ?? []).filter(
+    (id) => Boolean(id) && !String(id).startsWith("bounty-"),
+  );
+  const ids: string[] = [];
+  if (pins.length >= 1) ids.push("sys_pin_first");
+  if (pins.length >= 3) ids.push("sys_showcase_full");
+  return ids;
+}
 
 function toAwardResult(raw: {
   ok: boolean;
@@ -209,6 +244,7 @@ export default function MedalRuntime({
   const libraryKeyFired = useRef<string>("");
   const friendsFired = useRef(false);
   const playStatsFired = useRef(false);
+  const raHunterFired = useRef(false);
   const konamiIdx = useRef(0);
   const progressReadyRef = useRef(isProgressServerHydrated(userId));
   const [ready, setReady] = useState(() => progressReadyRef.current);
@@ -582,6 +618,16 @@ export default function MedalRuntime({
         });
         persistLocalUnlockedMedal(userId, medalId);
       }
+      if ((sync.awardedMedalIds ?? []).length > 0) {
+        for (const id of medalIdsForHardcoreCount(
+          countHardcoreTrophies(userId),
+        )) {
+          unlockRef.current?.(id);
+        }
+        if (playing === true) {
+          window.dispatchEvent(new Event(GAME_DETAIL_RA_MEDALS_EVENT));
+        }
+      }
       // Apply only when the batch actually awarded — alreadyHad/empty returns
       // can include deferred placeholders; Convex getMyProfile remains SoT.
       if (sync.awarded > 0 && onProgressRef.current && sync.vx_score > 0) {
@@ -591,7 +637,7 @@ export default function MedalRuntime({
 
     // Event-driven harvest (Free-tier):
     // - Boot / mount idle kickoff (throttled ~5m via localStorage)
-    // - Mid-play ~45s while actively in-game (live medal toasts — keep)
+    // - Mid-play ~30s while actively in-game (live medal toasts — keep)
     // - Post-session fresh path stays in ConsoleShell
     // - Link / explicit sync via raSync — no idle 15m library poll
     const playing = playingNow();
@@ -630,7 +676,7 @@ export default function MedalRuntime({
     // Mid-play only — idle background setInterval removed (Worker/Convex burn).
     const timer =
       playing && !guideOpen
-        ? window.setInterval(() => void run(), 45_000)
+        ? window.setInterval(() => void run(), 30_000)
         : 0;
     return () => {
       cancelled = true;
@@ -679,12 +725,34 @@ export default function MedalRuntime({
     }
   }, [ready, friendsCount, unlock]);
 
-  // Playtime / sessions / streaks from local counters
+  // Playtime / sessions / streaks from local counters + cloud/local streak days
   useEffect(() => {
     if (!ready || playStatsFired.current) return;
     playStatsFired.current = true;
-    for (const id of medalIdsForPlayStats(getPlayStats(userId))) unlock(id);
+    const localStreak = readLocalPlayStreak(userId)?.play_streak_days ?? 0;
+    const cloudStreak = session.profile?.play_streak_days ?? 0;
+    const streakDays = Math.max(localStreak, cloudStreak);
+    for (const id of medalIdsForPlayStats(getPlayStats(userId), streakDays)) {
+      unlock(id);
+    }
+  }, [ready, userId, unlock, session.profile?.play_streak_days]);
+
+  // RA hardcore ladder (First Blood / Hunter) — sign-in + progress backfill
+  useEffect(() => {
+    if (!ready || raHunterFired.current) return;
+    const count = countHardcoreTrophies(userId);
+    if (count < 1) return;
+    raHunterFired.current = true;
+    for (const id of medalIdsForHardcoreCount(count)) unlock(id);
   }, [ready, userId, unlock]);
+
+  // Showcase pins — first pin / full showcase (re-check when pins change)
+  useEffect(() => {
+    if (!ready) return;
+    for (const id of medalIdsForPins(session.profile?.pinned_medals)) {
+      unlock(id);
+    }
+  }, [ready, session.profile?.pinned_medals, unlock]);
 
   // Dual pads — once only (was setInterval + RAF every frame → Function storm).
   useEffect(() => {

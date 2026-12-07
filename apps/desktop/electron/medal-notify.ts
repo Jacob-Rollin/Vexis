@@ -1,7 +1,8 @@
 /**
  * In-game medal / RA unlock notifications.
  * RetroArch cheevos placards are hidden in seamless cfg — the shell shows
- * Guide-overlay MedalToast (when open) + OS Notification (when Guide closed).
+ * Guide-overlay MedalToast (when open). When Guide is closed: OS Notification
+ * plus a brief click-through overlay toast peek (no RA pause).
  */
 
 import { Notification } from "electron";

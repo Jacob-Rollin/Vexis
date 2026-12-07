@@ -1074,21 +1074,22 @@ html.pad-active * {
 .home-console-art--photo {
   top: 0;
   right: 0;
-  left: 22%;
+  left: auto;
+  bottom: auto;
   inset: unset;
-  width: auto;
-  height: min(78%, 38rem);
+  width: min(70vw, 58rem);
+  height: min(72vh, 40rem);
   object-fit: cover;
-  object-position: center 22%;
+  object-position: right top;
   background: transparent;
   filter: none;
   transform: none;
   -webkit-mask-image:
-    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
-    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
   mask-image:
-    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
-    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
@@ -4588,14 +4589,33 @@ html.pad-active * {
   transition: opacity 320ms var(--console-ease), background-image 320ms var(--console-ease);
 }
 
-/* Single local banner <img> — no blur, no dual-decode, no https. */
+/* Single local banner <img> — top-right signature crop + fade (match Home). */
 .library-bpm-ambient--photo {
+  inset: unset;
+  top: 0;
+  right: 0;
+  left: auto;
+  bottom: auto;
+  width: min(70vw, 58rem);
+  height: min(72vh, 40rem);
   object-fit: cover;
-  object-position: center;
-  background-color: #0c0e14;
+  object-position: right top;
+  background-color: transparent;
   filter: none;
-  opacity: 0.42;
+  opacity: 1;
   transform: none;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  mask-image:
+    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
 }
 
 .library-bpm-scrim {
@@ -4603,8 +4623,14 @@ html.pad-active * {
   inset: 0;
   z-index: 0;
   background:
-    linear-gradient(180deg, rgba(9, 9, 11, 0.55), rgba(9, 9, 11, 0.88)),
-    radial-gradient(ellipse 60% 50% at 50% 0%, rgba(99, 102, 241, 0.12), transparent 55%);
+    linear-gradient(
+      90deg,
+      #09090b 0%,
+      rgba(9, 9, 11, 0.92) 28%,
+      rgba(9, 9, 11, 0.45) 58%,
+      rgba(9, 9, 11, 0.2) 100%
+    ),
+    linear-gradient(180deg, rgba(9, 9, 11, 0.2), rgba(9, 9, 11, 0.88));
   pointer-events: none;
 }
 
@@ -11188,6 +11214,11 @@ html:has(.game-overlay-body),
 }
 
 
+.game-overlay-root.is-toast-peek {
+  pointer-events: none;
+  background: transparent;
+}
+
 .game-overlay-medal-toast {
   display: flex;
   gap: 0.75rem;
@@ -11195,6 +11226,10 @@ html:has(.game-overlay-body),
   border-color: color-mix(in srgb, #6366f1 50%, transparent);
   top: 1.25rem;
   right: 1.25rem;
+}
+
+.game-overlay-root.is-toast-peek .game-overlay-medal-toast {
+  pointer-events: none;
 }
 
 /* Stack under chat toast when both fire. */

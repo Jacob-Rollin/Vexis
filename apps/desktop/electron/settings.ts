@@ -56,6 +56,11 @@ export type DesktopSettings = {
    * Aspect preset for session appendconfig: `original` | `widescreen`.
    */
   displayAspectPreset: string;
+  /**
+   * Show browsing / in-game activity in Discord Rich Presence.
+   * Requires the Discord desktop app on this PC. Default on.
+   */
+  discordRpcEnabled: boolean;
 };
 
 const DEFAULTS: DesktopSettings = {
@@ -72,6 +77,7 @@ const DEFAULTS: DesktopSettings = {
   vexisOwnsGuide: true,
   displayShaderPreset: "sharp",
   displayAspectPreset: "original",
+  discordRpcEnabled: true,
 };
 
 function settingsPath(): string {
@@ -147,6 +153,10 @@ export function loadSettings(): DesktopSettings {
         parsed.displayAspectPreset.trim()
           ? parsed.displayAspectPreset.trim()
           : DEFAULTS.displayAspectPreset,
+      discordRpcEnabled:
+        typeof parsed.discordRpcEnabled === "boolean"
+          ? parsed.discordRpcEnabled
+          : DEFAULTS.discordRpcEnabled,
     };
   } catch {
     return { ...DEFAULTS };
@@ -195,6 +205,9 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
     !next.displayAspectPreset.trim()
   ) {
     next.displayAspectPreset = DEFAULTS.displayAspectPreset;
+  }
+  if (typeof next.discordRpcEnabled !== "boolean") {
+    next.discordRpcEnabled = DEFAULTS.discordRpcEnabled;
   }
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
   fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2), "utf8");

@@ -91,6 +91,8 @@ type Props = {
    * shot leave-off so B returns pad to the thumb, not a dead lightbox target.
    */
   onShotLightboxChange?: (open: boolean, shotFocusId: string | null) => void;
+  /** Hardcore resume warn open/close — shell snaps pad to Yes. */
+  onHardcoreWarnChange?: (open: boolean) => void;
 };
 
 function readUnlockedIds(userId: string): string[] {
@@ -137,6 +139,7 @@ export default function GameDetailScreen({
   status,
   coreProgress = null,
   onShotLightboxChange,
+  onHardcoreWarnChange,
 }: Props) {
   const [coverBusy, setCoverBusy] = useState(false);
   const coverUrl = displayCoverUrl(game);
@@ -203,9 +206,15 @@ export default function GameDetailScreen({
     if (!info?.exists) return;
     if (hardcoreArmed) {
       setPendingResumeSlot(slot);
+      onHardcoreWarnChange?.(true);
       return;
     }
     onResumeSlot(slot);
+  }
+
+  function clearPendingResume() {
+    setPendingResumeSlot(null);
+    onHardcoreWarnChange?.(false);
   }
   const [failedShots, setFailedShots] = useState<Set<string>>(() => new Set());
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -402,13 +411,52 @@ export default function GameDetailScreen({
     // closure; do not re-fetch when scrape patches those fields.
   }, [raUsername, game.raGameId, game.id, game.lastPlayedAt, userId]);
 
+  // Mid-play RA awards (MedalRuntime) — refresh badge grid while Details is open.
+  const [raRefreshNonce, setRaRefreshNonce] = useState(0);
+  useEffect(() => {
+    const onAward = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ harvestOnly?: boolean }>).detail;
+      if (detail?.harvestOnly) return;
+      setRaRefreshNonce((n) => n + 1);
+    };
+    window.addEventListener(GAME_DETAIL_RA_MEDALS_EVENT, onAward);
+    return () =>
+      window.removeEventListener(GAME_DETAIL_RA_MEDALS_EVENT, onAward);
+  }, []);
+
+  // Re-fetch when mid-play awards bump the refresh nonce (keep last-good paint).
+  useEffect(() => {
+    if (!raRefreshNonce) return;
+    const user = (raUsername || "").trim();
+    const raIdRaw = game.raGameId;
+    const raId =
+      typeof raIdRaw === "number" ? raIdRaw : Number(raIdRaw);
+    if (!user || !Number.isFinite(raId) || raId <= 0) return;
+    let cancelled = false;
+    void (async () => {
+      const data = await fetchRaProgressCached(
+        DEFAULT_GAME_METADATA_WORKER_ORIGIN,
+        { username: user, raGameId: raId, fresh: true },
+      ).catch(() => null);
+      if (!cancelled && data) setRaProgress(data);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [raRefreshNonce, raUsername, game.raGameId]);
+
   // Async RA badge grid — force pad/mouse harvest (shell MO is off).
   useEffect(() => {
     if (!raProgress?.badges?.length) return;
     let cancelled = false;
     const kick = () => {
       if (cancelled) return;
-      window.dispatchEvent(new Event(GAME_DETAIL_RA_MEDALS_EVENT));
+      // Harvest-only — avoid re-entering the refresh listener loop.
+      window.dispatchEvent(
+        new CustomEvent(GAME_DETAIL_RA_MEDALS_EVENT, {
+          detail: { harvestOnly: true },
+        }),
+      );
     };
     requestAnimationFrame(() => requestAnimationFrame(kick));
     return () => {
@@ -776,7 +824,7 @@ export default function GameDetailScreen({
                       {...focusWhenOpen("detail-hardcore-yes")}
                       onClick={() => {
                         const slot = pendingResumeSlot;
-                        setPendingResumeSlot(null);
+                        clearPendingResume();
                         if (slot != null) onResumeSlot?.(slot);
                       }}
                     >
@@ -786,7 +834,7 @@ export default function GameDetailScreen({
                       type="button"
                       className="console-ghost-btn"
                       {...focusWhenOpen("detail-hardcore-no")}
-                      onClick={() => setPendingResumeSlot(null)}
+                      onClick={() => clearPendingResume()}
                     >
                       Cancel
                     </button>

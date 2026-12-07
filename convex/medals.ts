@@ -258,11 +258,25 @@ async function writeVx(
   return { vx_score: nextVx, sync_level: nextSync };
 }
 
+/** Catalog-only medals (e.g. DJ Mode) — excluded from Pioneer denominator. */
+const CATALOG_ONLY_MEDAL_IDS = new Set(["sys_dj_mode"]);
+
+const APEX_SYSTEM_MEDAL_IDS = new Set(
+  SYSTEM_MEDALS_SEED.filter((m) => m.tier === "apex").map((m) => m.id),
+);
+
 function countSystemUnlocked(owned: Doc<"user_medals">[]) {
   const seen = new Set<string>();
   for (const d of owned) {
     const id = d.medal_id;
-    if (!id || id === PIONEER_MEDAL_ID || isBountyMedal(id) || isRaMedal(id)) {
+    if (
+      !id ||
+      id === PIONEER_MEDAL_ID ||
+      APEX_SYSTEM_MEDAL_IDS.has(id) ||
+      isBountyMedal(id) ||
+      isRaMedal(id) ||
+      CATALOG_ONLY_MEDAL_IDS.has(id)
+    ) {
       continue;
     }
     seen.add(id);
@@ -278,7 +292,8 @@ async function countNonApexSystemNeeded(ctx: MutationCtx) {
       doc.unlock_type === "system" &&
       doc.medalId !== PIONEER_MEDAL_ID &&
       doc.tier !== "apex" &&
-      !isBountyMedal(doc.medalId)
+      !isBountyMedal(doc.medalId) &&
+      !CATALOG_ONLY_MEDAL_IDS.has(doc.medalId)
     ) {
       n += 1;
     }
