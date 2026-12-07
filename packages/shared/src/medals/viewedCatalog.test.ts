@@ -253,7 +253,7 @@ describe("synthesizeRaMedalEntry", () => {
     assert.equal(medal.id, "ra-8047");
     assert.equal(medal.unlock_type, "game");
     assert.equal(medal.title, "Mastodon");
-    assert.equal(medal.vx_value, 10);
+    assert.equal(medal.vx_value, 15);
     assert.equal(medal.tier, "standard");
     assert.equal(medal.icon_name, "ra");
     assert.equal(medal.game_id, "mmpr");
@@ -264,5 +264,17 @@ describe("synthesizeRaMedalEntry", () => {
     assert.equal(tierForRaPoints(25), "enhanced");
     assert.equal(tierForRaPoints(50), "elite");
     assert.equal(synthesizeRaMedalEntry("ra-1", { vx_value: 50 }).tier, "elite");
+  });
+
+  it("uses MEDAL_TIER_VX for RA medals (not raw points)", () => {
+    const std = synthesizeRaMedalEntry("ra-10", { vx_value: 10 });
+    assert.equal(std.tier, "standard");
+    assert.equal(std.vx_value, 15);
+    const enh = synthesizeRaMedalEntry("ra-25", { vx_value: 25 });
+    assert.equal(enh.tier, "enhanced");
+    assert.equal(enh.vx_value, 30);
+    const elite = synthesizeRaMedalEntry("ra-50", { vx_value: 50 });
+    assert.equal(elite.tier, "elite");
+    assert.equal(elite.vx_value, 90);
   });
 });

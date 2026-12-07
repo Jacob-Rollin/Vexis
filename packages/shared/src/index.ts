@@ -244,6 +244,7 @@ export {
   tierForRaPoints,
   unlockIdsFromMedalsAndTrophies,
   synthesizeRaMedalStub,
+  vxForMedalTier,
   withSystemMedalSeed,
 } from "./medals/viewedCatalog";
 export {

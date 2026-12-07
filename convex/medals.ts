@@ -109,6 +109,18 @@ function tierForRaPoints(points: number): Doc<"medals_catalog">["tier"] {
   return "standard";
 }
 
+/** Shared MEDAL_TIER_VX — system/bounty/RA tiered medals use this ladder only. */
+const MEDAL_TIER_VX: Record<Doc<"medals_catalog">["tier"], number> = {
+  standard: 15,
+  enhanced: 30,
+  elite: 90,
+  apex: 250,
+};
+
+function vxForTier(tier: Doc<"medals_catalog">["tier"]): number {
+  return MEDAL_TIER_VX[tier] ?? MEDAL_TIER_VX.standard;
+}
+
 function syncLevel(vx: number) {
   return Math.floor(Math.max(0, vx) / 250) + 1;
 }
@@ -150,6 +162,7 @@ async function ensureRaCatalog(
   const existing = await getCatalogByMedalId(ctx, medalId);
   if (existing) return existing;
   const points = Math.max(0, Math.floor(Number(raTrophy.points) || 0));
+  const tier = tierForRaPoints(points);
   const id = await ctx.db.insert("medals_catalog", {
     medalId,
     unlock_type: "game",
@@ -158,8 +171,9 @@ async function ensureRaCatalog(
     description: String(
       raTrophy.description || "RetroAchievements hardcore unlock",
     ).slice(0, 512),
-    tier: tierForRaPoints(points),
-    vx_value: points,
+    tier,
+    // Tier ladder VX (STD 15 / ENH 30 / ELITE 90) — not raw RA points.
+    vx_value: vxForTier(tier),
     icon_name: "ra",
     is_secret: Boolean(raTrophy.isSecret),
   });
@@ -893,5 +907,43 @@ export const importRaHardcoreBatchInternal = internalMutation({
   returns: raHardcoreBatchResult,
   handler: async (ctx, args) => {
     return await runRaHardcoreBatch(ctx, args.userId, args.items);
+  },
+});
+
+/**
+ * Align medals_catalog.vx_value to MEDAL_TIER_VX[tier] (system, bounty, RA),
+ * then rescore profiles from owned medals. Idempotent; confirm string required.
+ */
+export const healCatalogTierVx = mutation({
+  args: { confirm: v.literal("heal-tier-vx") },
+  returns: v.object({
+    catalogPatched: v.number(),
+    catalogScanned: v.number(),
+    profilesRescored: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    void args;
+    const rows = await ctx.db.query("medals_catalog").take(2000);
+    let catalogPatched = 0;
+    for (const row of rows) {
+      const want = vxForTier(row.tier);
+      if (Number(row.vx_value) === want) continue;
+      await ctx.db.patch(row._id, { vx_value: want });
+      catalogPatched += 1;
+    }
+    const vxMap = await loadCatalogVxMap(ctx);
+    const profiles = await ctx.db.query("profiles").take(500);
+    let profilesRescored = 0;
+    for (const profile of profiles) {
+      const owned = await listOwned(ctx, profile.userId);
+      if (owned.length === 0) continue;
+      await writeVx(ctx, profile.userId, owned, vxMap);
+      profilesRescored += 1;
+    }
+    return {
+      catalogPatched,
+      catalogScanned: rows.length,
+      profilesRescored,
+    };
   },
 });

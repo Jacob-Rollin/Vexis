@@ -19,6 +19,18 @@ export function tierForRaPoints(points: number): MedalTier {
   return "standard";
 }
 
+/** Shared MEDAL_TIER_VX ladder (avoid catalog value import for strip-types tests). */
+const TIER_VX: Record<MedalTier, number> = {
+  standard: 15,
+  enhanced: 30,
+  elite: 90,
+  apex: 250,
+};
+
+export function vxForMedalTier(tier: MedalTier): number {
+  return TIER_VX[tier] ?? TIER_VX.standard;
+}
+
 /**
  * Build a toast/showcase catalog row for `ra-{id}` when SYSTEM_MEDALS_SEED
  * and the progress store do not yet have the Convex upsert.
@@ -29,12 +41,14 @@ export function synthesizeRaMedalEntry(
   opts?: {
     title?: string;
     description?: string;
+    /** RA achievement points — used only to pick tier; VX comes from tier ladder. */
     vx_value?: number;
     game_id?: string | null;
   },
 ): MedalCatalogEntry {
   const ach = id.replace(/^ra-/, "");
-  const vx = Math.max(0, Math.floor(Number(opts?.vx_value ?? 0) || 0));
+  const points = Math.max(0, Math.floor(Number(opts?.vx_value ?? 0) || 0));
+  const tier = tierForRaPoints(points);
   return {
     id,
     unlock_type: "game",
@@ -42,8 +56,8 @@ export function synthesizeRaMedalEntry(
     title: opts?.title || `Achievement ${ach}`,
     description:
       opts?.description || "RetroAchievements hardcore unlock",
-    tier: tierForRaPoints(vx),
-    vx_value: vx,
+    tier,
+    vx_value: vxForMedalTier(tier),
     icon_name: "ra",
     is_secret: false,
   };
