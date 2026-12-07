@@ -81,7 +81,7 @@ import {
   type UserMedal,
   type UserTrophy,
 } from "@retro-gaming/shared";
-import { ChevronDown, Flame, Share2 } from "lucide-react";
+import { ChevronDown, Flame, Gamepad2, Share2 } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
 import { enrichShelfCovers } from "../lib/shelf-covers";
@@ -230,10 +230,18 @@ function ShelfCoverThumb({
 
   return (
     <>
-      <span className={withLetterClass ? "profile-shelf-letter" : undefined}>
-        {title.slice(0, 1)}
-      </span>
-      {paintedSrc ? (
+      {!paintedSrc ? (
+        <span
+          className={
+            withLetterClass
+              ? "profile-shelf-fallback"
+              : "profile-shelf-fallback is-plain"
+          }
+          aria-hidden
+        >
+          <Gamepad2 className="profile-shelf-fallback-icon" />
+        </span>
+      ) : (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={paintedSrc}
@@ -245,7 +253,7 @@ function ShelfCoverThumb({
             setPaintedSrc(null);
           }}
         />
-      ) : null}
+      )}
     </>
   );
 }
@@ -2204,18 +2212,21 @@ export default function ProfileView({
           <div className="profile-hero-inner mx-auto max-w-5xl px-4 sm:px-5 md:px-8">
             <div className="profile-hero">
               <div className="profile-avatar-wrap">
-                <VexisAvatar /* pragma: allowlist secret */
-                  src={avatarSrc}
-                  fallbackSrc={DEFAULT_POOL_AVATAR}
-                  name={display}
-                  size="lg"
-                  glow
-                  frameId={profile.avatar_frame}
-                  className="profile-avatar"
-                  alt={`${display} avatar`}
-                  showStatus
-                  status={status}
-                />
+                {/* Tight circle for status perimeter — glow lives on the wrap. */}
+                <div className="profile-avatar-core">
+                  <VexisAvatar /* pragma: allowlist secret */
+                    src={avatarSrc}
+                    fallbackSrc={DEFAULT_POOL_AVATAR}
+                    name={display}
+                    size="lg"
+                    glow
+                    frameId={profile.avatar_frame}
+                    className="profile-avatar"
+                    alt={`${display} avatar`}
+                    showStatus
+                    status={status}
+                  />
+                </div>
               </div>
 
               <div className="profile-hero-identity min-w-0 flex-1">
@@ -2432,10 +2443,7 @@ export default function ProfileView({
                 Sync Level{" "}
                 <span className="profile-stat-sync-lv">LV. {sync}</span>
               </p>
-              <div
-                className="profile-stat-sync-bar"
-                aria-hidden
-              >
+              <div className="profile-stat-sync-bar" aria-hidden>
                 <div
                   className="profile-stat-sync-bar-fill"
                   style={{ width: `${progress.pct}%` }}
@@ -2457,18 +2465,14 @@ export default function ProfileView({
                 {TIER_ORDER.map((t) => (
                   <span
                     key={t}
-                    className="profile-stat-tier-box"
-                    style={{
-                      borderColor: MEDAL_TIER_COLORS[t],
-                      color: MEDAL_TIER_COLORS[t],
-                    }}
+                    className={`profile-stat-tier-box is-tier-${t}`}
                     title={`${tiers[t]} ${t}`}
                   >
-                    <span className="profile-stat-tier-count tabular-nums">
-                      {tiers[t]}
-                    </span>
                     <span className="profile-stat-tier-name">
                       {MEDAL_TIER_SHORT[t]}
+                    </span>
+                    <span className="profile-stat-tier-count tabular-nums">
+                      {tiers[t]}
                     </span>
                   </span>
                 ))}
@@ -2498,8 +2502,13 @@ export default function ProfileView({
             </button>
           </div>
 
-          {/* Tabs — circular count pills on Medals / Games / Friends */}
-          <div className="profile-tabs" role="tablist" aria-label="Profile sections">
+          {/* Tabs — shared track + raised active pill */}
+          <div className="profile-tabs-track">
+            <div
+              className="profile-tabs"
+              role="tablist"
+              aria-label="Profile sections"
+            >
             {TABS.map((t) => {
               const count = tabCount(t.id);
               return (
@@ -2543,6 +2552,7 @@ export default function ProfileView({
                 </button>
               );
             })}
+            </div>
           </div>
 
           <div className="profile-tab-panel" role="tabpanel">
@@ -2660,9 +2670,6 @@ export default function ProfileView({
                       >
                         Games & Favorites
                       </h2>
-                      <p className="mt-1 text-sm text-[#94A3B8]">
-                        Favorites first, then recent plays synced from desktop.
-                      </p>
                     </div>
                     {isOwn && (
                       <button
