@@ -3,6 +3,7 @@
  * so chrome/JSX stays unchanged.
  */
 import {
+  healRaBadgeArtUrl,
   mapConvexProfile,
   type ConvexPublicProfile,
   type FriendRow,
@@ -103,7 +104,9 @@ export function mapConvexTrophy(row: {
     ra_achievement_id: row.ra_achievement_id,
     title: row.title,
     description: row.description,
-    badge_url: row.badge_url,
+    // Heal bare BadgeName / mangled media…/85541 so Profile paints CDN
+    // `/Badge/<id>.png` without depending on device last-good RA progress.
+    badge_url: healRaBadgeArtUrl(row.badge_url) ?? row.badge_url,
     points: row.points,
     unlocked_at: row.unlocked_at,
     is_hardcore: row.is_hardcore,

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   emptyRaProgress,
   healRaBadgeArtUrl,
+  isMangledRaBadgeUrl,
   raBadgeUrl,
   raProgressQuery,
   raProgressUrl,
@@ -94,6 +95,15 @@ describe("raProgress helpers", () => {
     );
     assert.equal(healRaBadgeArtUrl(""), null);
     assert.equal(healRaBadgeArtUrl(null), null);
+    assert.equal(isMangledRaBadgeUrl("85541"), true);
+    assert.equal(
+      isMangledRaBadgeUrl("https://media.retroachievements.org/85541"),
+      true,
+    );
+    assert.equal(
+      isMangledRaBadgeUrl("https://media.retroachievements.org/Badge/9.png"),
+      false,
+    );
   });
 
   it("emptyRaProgress merges partials", () => {

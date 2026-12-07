@@ -275,11 +275,16 @@ export {
   displayPresenceStatus,
   isPresenceActive,
   presenceStatusLabel,
+  formatPresenceRelativeAge,
+  canShowPresenceLastOnline,
+  presenceChromeLabel,
 } from "./presence";
 export type {
   ResolvedPresence,
   DisplayPresenceStatus,
   PresenceProfileFields,
+  PresenceRelativeDensity,
+  PresenceChromeOptions,
 } from "./presence";
 
 export {
@@ -587,6 +592,7 @@ export {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   emptyRaProgress,
   healRaBadgeArtUrl,
+  isMangledRaBadgeUrl,
   raBadgeUrl,
   raProgressQuery,
   raProgressUrl,

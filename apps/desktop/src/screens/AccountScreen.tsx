@@ -23,6 +23,7 @@ import {
   listUserTrophies,
   medalById,
   mapConvexProfile,
+  presenceChromeLabel,
   readLocalUnlockedMedals,
   readRaProgressLastGood,
   subscribeProgress,
@@ -33,6 +34,7 @@ import {
   VexisAvatar,
   type AuthSession,
   type ConvexPublicProfile,
+  type DisplayPresenceStatus,
   type MedalCatalogEntry,
   type MedalTier,
   type ProfileStatus,
@@ -64,18 +66,6 @@ function formatLocalPlayHours(playSeconds: number): string {
   if (hours < 0.1) return "<0.1h";
   if (hours < 10) return `${hours.toFixed(1)}h`;
   return `${Math.round(hours)}h`;
-}
-
-function statusPillLabel(
-  status: DisplayStatus,
-  gameTitle: string | null | undefined,
-): string {
-  if (status === "in_game") {
-    return gameTitle ? `Playing ${gameTitle}` : "Playing";
-  }
-  if (status === "online") return "Online";
-  if (status === "away") return "Away";
-  return "Offline";
 }
 
 /** 3:4 contain over cheap wash — never dual-decode + filter:blur. */
@@ -483,10 +473,20 @@ export default function AccountScreen({
     if (choice === "offline") return "offline";
     return "online";
   })();
-  const presenceLabel = statusPillLabel(
-    displayStatus,
-    localProfile?.current_game_title,
-  );
+  const presenceLabel = localProfile
+    ? presenceChromeLabel(
+        {
+          status: localProfile.status ?? "offline",
+          current_game_title: localProfile.current_game_title ?? null,
+          current_console: localProfile.current_console ?? null,
+          updated_at: localProfile.updated_at,
+        },
+        {
+          density: "long",
+          statusOverride: displayStatus as DisplayPresenceStatus,
+        },
+      )
+    : "Offline";
 
   const shelfGames = useMemo(() => {
     const favIds = new Set(listFavorites(user.$id));

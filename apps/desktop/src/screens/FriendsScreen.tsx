@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   AVATAR_SILHOUETTE_SRC,
   formatSocialError,
-  presenceStatusLabel,
+  presenceChromeLabel,
   resolvePresence,
   trackBountyFriendInvite,
   type AuthSession,
@@ -308,10 +308,9 @@ function FriendCard({
         stale: false,
       };
   const status = presence.status;
-  const statusLabel =
-    status === "in_game" && presence.current_game_title
-      ? `In Game · ${presence.current_game_title}`
-      : presenceStatusLabel(status);
+  const statusLabel = row.peer
+    ? presenceChromeLabel(row.peer, { density: "compact" })
+    : "Offline";
   const src = friendAvatarSrc(row.peer?.avatar_url);
   return (
     <div className="friend-row">
@@ -336,9 +335,6 @@ function FriendCard({
           <span className={`friend-status-pill status-${status}`}>
             {statusLabel}
           </span>
-          {presence.status === "in_game" && presence.current_game_title
-            ? ` · ${presence.current_game_title}`
-            : ""}
         </p>
       </div>
       {trailing}

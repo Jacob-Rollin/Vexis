@@ -7,6 +7,7 @@ import {
   VexisAvatar,
   formatSocialError,
   mapConvexProfile,
+  presenceChromeLabel,
   resolveAvatarSrc,
   resolvePresence,
   type ConvexPublicProfile,
@@ -15,13 +16,6 @@ import {
 import { api } from "../../../../convex/_generated/api";
 import { useConvexFriends } from "../hooks/useConvexFriends";
 import SiteChrome from "./SiteChrome";
-
-const STATUS_LABEL = {
-  online: "Online",
-  away: "Away",
-  in_game: "In Game",
-  offline: "Offline",
-} as const;
 
 type Props = {
   /** Public /profile/[username] handle. Empty = own card. */
@@ -257,7 +251,7 @@ export default function ConvexProfileView({
                     <span
                       className={`friends-chat-status-pill status-${presence.status}`}
                     >
-                      {STATUS_LABEL[presence.status]}
+                      {presenceChromeLabel(profile, { density: "long" })}
                     </span>
                     {" · "}
                     {profile.vx_score} VX
@@ -554,7 +548,11 @@ export default function ConvexProfileView({
                                 {label}
                               </span>
                               <span className="friends-chat-peer-status">
-                                {STATUS_LABEL[p.status]}
+                                {row.peer
+                                  ? presenceChromeLabel(row.peer, {
+                                      density: "compact",
+                                    })
+                                  : "Offline"}
                               </span>
                             </span>
                           </Link>

@@ -147,6 +147,32 @@ export function raBadgeUrl(
 }
 
 /**
+ * True when a stored badge URL is the bare-name httpsArtUrl mangling
+ * (`media.retroachievements.org/85541`) that 404s / ORB-blocks in browsers.
+ */
+export function isMangledRaBadgeUrl(
+  badgeUrl: string | undefined | null,
+): boolean {
+  if (!badgeUrl || typeof badgeUrl !== "string") return false;
+  const raw = badgeUrl.trim();
+  if (!raw) return false;
+  try {
+    const absolute = raw.startsWith("//") ? `https:${raw}` : raw;
+    if (!/^https?:\/\//i.test(absolute)) {
+      // Bare BadgeName digits — not yet absolute, but not a usable img src.
+      return /^\d+(_lock)?(\.png)?$/i.test(raw);
+    }
+    const u = new URL(absolute);
+    return (
+      /(^|\.)retroachievements\.org$/i.test(u.hostname) &&
+      /^\/\d+(_lock)?(\.png)?$/i.test(u.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Heal trophy `badge_url` for `<img>` paint.
  * `httpsArtUrl` mangles bare BadgeNames (`85541` → media host `/85541` 404);
  * always prefer {@link raBadgeUrl}. Also rewrites already-mangled absolute paths.
