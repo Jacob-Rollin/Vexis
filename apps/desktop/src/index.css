@@ -10961,6 +10961,47 @@ html:has(.game-overlay-body),
   color: var(--console-brand-bright);
 }
 
+.game-overlay-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.game-overlay-slot-thumb {
+  flex: 0 0 auto;
+  width: 3.4rem;
+  height: 2.55rem;
+  border-radius: 0.4rem;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #12151c;
+  display: grid;
+  place-items: center;
+}
+
+.game-overlay-slot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.game-overlay-slot-thumb-empty {
+  font-family: var(--console-font-mono);
+  font-size: 0.55rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+}
+
+.game-overlay-slot-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
 .game-overlay-game-meta {
   min-width: 0;
   flex: 1 1 auto;
@@ -12168,4 +12209,135 @@ html:has(.game-overlay-body),
     margin-left: 0;
     align-self: stretch;
   }
+}
+
+
+/* Game Details — visual quick-resume save slots */
+.game-detail-save-states {
+  margin-top: 0.85rem;
+  width: min(100%, 36rem);
+}
+
+.game-detail-save-states-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  margin-bottom: 0.45rem;
+}
+
+.game-detail-save-states-title {
+  margin: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--console-text-muted);
+}
+
+.game-detail-save-states-hint {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--console-text-dim);
+}
+
+.game-detail-save-states-row {
+  display: flex;
+  gap: 0.55rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+}
+
+.game-detail-save-slot {
+  flex: 0 0 auto;
+  width: 7.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.4rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(16, 18, 24, 0.72);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.game-detail-save-slot.is-empty {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.game-detail-save-slot:disabled {
+  cursor: default;
+}
+
+.game-detail-save-slot.is-focused,
+.game-detail-save-slot:focus-visible {
+  outline: none;
+  border-color: var(--console-brand);
+  box-shadow: 0 0 0 2px rgba(184, 77, 255, 0.45);
+}
+
+.game-detail-save-slot-thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 0.4rem;
+  overflow: hidden;
+  background: #0e1016;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.game-detail-save-slot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.game-detail-save-slot-thumb span {
+  font-family: var(--console-font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+}
+
+.game-detail-save-slot-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.game-detail-save-slot-meta {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  color: var(--console-text-muted);
+}
+
+.game-detail-hardcore-warn {
+  margin-top: 0.65rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  background: rgba(40, 16, 16, 0.72);
+}
+
+.game-detail-hardcore-warn p {
+  margin: 0 0 0.55rem;
+  font-size: 0.82rem;
+  color: #fecaca;
+}
+
+.game-detail-hardcore-warn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.account-local-play-strip {
+  margin-top: 0.45rem;
 }

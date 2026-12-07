@@ -7,6 +7,7 @@ import {
   buildUserSaveRoots,
   contentBasenameFromRomPath,
   listStateSlots,
+  resolveStateSlotThumbnail,
   sanitizeUserScopeId,
   stateFileNameForSlot,
   stateFilePath,
@@ -97,6 +98,23 @@ describe("listStateSlots", () => {
       assert.equal(slots[1]?.exists, true);
       assert.ok(slots[1]?.path.includes("Mupen64Plus-Next"));
       assert.equal(slots[2]?.exists, false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("resolveStateSlotThumbnail", () => {
+  it("finds sibling .png for a state file", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rc-thumb-"));
+    try {
+      const state = path.join(dir, "Demo.state");
+      const thumb = `${state}.png`;
+      fs.writeFileSync(state, "x");
+      fs.writeFileSync(thumb, "png");
+      assert.equal(resolveStateSlotThumbnail(state), thumb);
+      const slots = listStateSlots(dir, "Demo", 1);
+      assert.equal(slots[0]?.thumbPath, thumb);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

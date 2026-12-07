@@ -54,8 +54,17 @@ import { getAppwrite } from "../lib/appwrite";
 import { listFavorites } from "../lib/favorites";
 import { copyText, formatGamertag } from "../lib/identity";
 import { getPresencePreference } from "../lib/presencePreference";
+import { getPlayStats } from "../lib/medalProgressLocal";
 
 type DisplayStatus = ProfileStatus | "away";
+
+function formatLocalPlayHours(playSeconds: number): string {
+  const hours = Math.max(0, playSeconds) / 3600;
+  if (hours <= 0) return "0h";
+  if (hours < 0.1) return "<0.1h";
+  if (hours < 10) return `${hours.toFixed(1)}h`;
+  return `${Math.round(hours)}h`;
+}
 
 function statusPillLabel(
   status: DisplayStatus,
@@ -804,6 +813,22 @@ export default function AccountScreen({
     return best;
   }, [localProfile?.favorite_system, games, favIdSet, shelfGames]);
 
+  const localPlay = useMemo(() => getPlayStats(user.$id), [user.$id, games]);
+  const localHoursLabel = formatLocalPlayHours(localPlay.playSeconds);
+  const systemsPlayed = useMemo(() => {
+    const set = new Set(
+      games
+        .map((g) =>
+          displayConsoleSystem({
+            extension: "",
+            consoleSystem: g.consoleSystem,
+          }),
+        )
+        .filter((label) => label && label !== "Unknown"),
+    );
+    return set.size;
+  }, [games]);
+
   return (
     <div
       className="screen-pad animate-fade-up account-profile-screen"
@@ -977,6 +1002,39 @@ export default function AccountScreen({
             </span>
             <span className="account-profile-summary-item">
               Favorite Console <strong>{favoriteConsole}</strong>
+            </span>
+          </div>
+
+          <div
+            className="account-profile-summary-strip account-local-play-strip"
+            aria-label="Local play stats"
+          >
+            <span className="account-profile-summary-item">
+              <strong>{localHoursLabel}</strong> Played
+            </span>
+            <span className="account-profile-summary-sep" aria-hidden>
+              •
+            </span>
+            <span className="account-profile-summary-item">
+              Favorite <strong>{favoriteConsole}</strong>
+            </span>
+            <span className="account-profile-summary-sep" aria-hidden>
+              •
+            </span>
+            <span className="account-profile-summary-item">
+              <strong>{localPlay.sessionCount}</strong> Sessions
+            </span>
+            <span className="account-profile-summary-sep" aria-hidden>
+              •
+            </span>
+            <span className="account-profile-summary-item">
+              <strong>{games.length}</strong> Games
+              {systemsPlayed > 0 ? (
+                <>
+                  {" "}
+                  · <strong>{systemsPlayed}</strong> Systems
+                </>
+              ) : null}
             </span>
           </div>
         </div>

@@ -18,6 +18,8 @@ import {
   loadRaCredentialsForSession,
   tryImportCheevosFromRetroArch,
 } from "./ra-credentials";
+import { buildDisplayPresetAppendBody } from "./display-preset";
+import { loadSettings } from "./settings";
 import { getVexisUserId } from "./session-user";
 import { ensureUserSaveRoots } from "./user-save-paths-fs";
 
@@ -48,6 +50,8 @@ export type SeamlessAppendOptions = {
   consoleSystem?: string | null;
   /** Libretro core basename without extension (e.g. mupen64plus_next_libretro). */
   coreBasename?: string | null;
+  /** Game Details quick-resume into Guide slot 0–2 (auto-load this session). */
+  resumeSlot?: number | null;
   /**
    * Override signed-in user for save/state dirs. Defaults to the id pushed via
    * `session:set-vexis-user` (or guest `local`).
@@ -104,11 +108,20 @@ export function writeSeamlessAppendConfig(
     cheevos = loadRaCredentialsForSession();
   }
 
+  const settings = loadSettings();
+  const display = buildDisplayPresetAppendBody({
+    shader: settings.displayShaderPreset,
+    aspect: settings.displayAspectPreset,
+    emulatorPath: settings.emulatorPath,
+  });
+
   const body = buildSeamlessSessionCfgBody({
     extra: extra || undefined,
     platform: process.platform,
     savefileDirectory: roots.saves,
     savestateDirectory: roots.states,
+    displayPresetBody: display.body,
+    resumeSlot: opts?.resumeSlot ?? null,
     cheevos: cheevos
       ? {
           username: cheevos.username,

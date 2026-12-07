@@ -3171,7 +3171,7 @@ export default function ConsoleShell({
    */
   async function playGame(
     game: LocalGame,
-    opts?: { hostNetplay?: boolean },
+    opts?: { hostNetplay?: boolean; resumeSlot?: number | null },
   ) {
     setBusy(true);
     setLaunchStatus(null);
@@ -3204,6 +3204,9 @@ export default function ConsoleShell({
               mode: "relay",
               password: netplayPassword,
             }
+          : null,
+        typeof opts?.resumeSlot === "number"
+          ? { resumeSlot: opts.resumeSlot }
           : null,
       );
       if (!result) {
@@ -3787,6 +3790,9 @@ export default function ConsoleShell({
               raUsername={session.profile?.ra_username ?? null}
               onBack={closeSelectedGame}
               onPlay={() => void playGame(selected)}
+              onResumeSlot={(slot) =>
+                void playGame(selected, { resumeSlot: slot })
+              }
               onHostParty={
                 isNetplayAllowlistedSystem(selected.consoleSystem)
                   ? () => void playGame(selected, { hostNetplay: true })

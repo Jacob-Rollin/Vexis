@@ -27,6 +27,14 @@ import { useConvexFriends } from "../hooks/useConvexFriends";
 import { loadQuickChatSlots } from "../lib/quickChat";
 import OnScreenKeyboard, { type OskTarget } from "../components/OnScreenKeyboard";
 import QuickChatRadial from "../components/QuickChatRadial";
+import {
+  DISPLAY_ASPECT_PRESETS,
+  DISPLAY_SHADER_PRESETS,
+  normalizeDisplayAspectPreset,
+  normalizeDisplayShaderPreset,
+  type DisplayAspectPresetId,
+  type DisplayShaderPresetId,
+} from "../lib/displayPresets";
 
 type OverlayState = {
   gameTitle: string;
@@ -50,6 +58,7 @@ type StateSlot = {
   slot: number;
   exists: boolean;
   mtimeMs: number | null;
+  thumbDataUrl?: string | null;
 };
 
 type InboxPeek = {
@@ -66,6 +75,8 @@ type View =
   | "save"
   | "load"
   | "save-overwrite"
+  | "load-hardcore-warn"
+  | "display"
   | "friends"
   | "friend-dm"
   | "invite";
@@ -124,6 +135,11 @@ export default function GameOverlayApp() {
   const [focusIdx, setFocusIdx] = useState(0);
   /** Slot pending Yes/No overwrite confirm (controller-friendly). */
   const [overwriteSlot, setOverwriteSlot] = useState<number | null>(null);
+  const [pendingLoadSlot, setPendingLoadSlot] = useState<number | null>(null);
+  const [hardcoreArmed, setHardcoreArmed] = useState(false);
+  const [shaderPreset, setShaderPreset] = useState<DisplayShaderPresetId>("sharp");
+  const [aspectPreset, setAspectPreset] = useState<DisplayAspectPresetId>("original");
+
   /** In-flight save — keep pad responsive, show progress, block double-save. */
   const [savingSlot, setSavingSlot] = useState<number | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
@@ -234,6 +250,32 @@ export default function GameOverlayApp() {
       setSlots([]);
     }
   }, []);
+
+  const refreshDisplaySettings = useCallback(async () => {
+    try {
+      const s = await window.retroConsole?.settings?.get?.();
+      setShaderPreset(
+        normalizeDisplayShaderPreset(s?.displayShaderPreset),
+      );
+      setAspectPreset(
+        normalizeDisplayAspectPreset(s?.displayAspectPreset),
+      );
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const refreshHardcoreArmed = useCallback(async () => {
+    try {
+      const status = await window.retroConsole?.ra?.getStatus?.();
+      setHardcoreArmed(
+        Boolean(status?.readyForInGame && status?.hardcoreEnabled !== false),
+      );
+    } catch {
+      setHardcoreArmed(false);
+    }
+  }, []);
+
 
   useEffect(() => {
     const unsub = window.retroConsole?.overlay?.onState?.((next) => {
@@ -371,8 +413,12 @@ export default function GameOverlayApp() {
   }, []);
 
   useEffect(() => {
-    if (view === "save" || view === "load") void refreshSlots();
-  }, [view, refreshSlots]);
+    if (view === "save" || view === "load" || view === "load-hardcore-warn") {
+      void refreshSlots();
+    }
+    if (view === "display") void refreshDisplaySettings();
+    if (view === "load" || view === "load-hardcore-warn") void refreshHardcoreArmed();
+  }, [view, refreshSlots, refreshDisplaySettings, refreshHardcoreArmed]);
 
   // Stick DM log to bottom when the reactive thread grows.
   useEffect(() => {
@@ -449,6 +495,12 @@ export default function GameOverlayApp() {
   }, []);
 
   useEffect(() => {
+    if (!guideOpen) return;
+    void refreshDisplaySettings();
+    void refreshHardcoreArmed();
+  }, [guideOpen, refreshDisplaySettings, refreshHardcoreArmed]);
+
+  useEffect(() => {
     if (!medalToast) return;
     const id = window.setTimeout(() => setMedalToast(null), 10000);
     return () => window.clearTimeout(id);
@@ -486,7 +538,10 @@ export default function GameOverlayApp() {
   const focusCount = (() => {
     if (view === "menu") return Math.max(menuItems.length, 1);
     if (view === "save" || view === "load") return SLOT_COUNT;
-    if (view === "save-overwrite") return 2; /* Yes · No */
+    if (view === "save-overwrite" || view === "load-hardcore-warn") return 2;
+    if (view === "display") {
+      return DISPLAY_SHADER_PRESETS.length + DISPLAY_ASPECT_PRESETS.length;
+    }
     if (view === "invite") return Math.max(sortedFriends.length, 1);
     if (view === "friends") return Math.max(friendsFocusCount, 1);
     if (view === "friend-dm") return Math.max(friendDmFocusCount, 1);
@@ -498,7 +553,13 @@ export default function GameOverlayApp() {
   useEffect(() => {
     setFocusIdx(0);
     // Snap DOM focus to the top row when entering Save / Load / overwrite.
-    if (view === "save" || view === "load" || view === "save-overwrite") {
+    if (
+      view === "save" ||
+      view === "load" ||
+      view === "save-overwrite" ||
+      view === "load-hardcore-warn" ||
+      view === "display"
+    ) {
       requestAnimationFrame(() => {
         const el = listRef.current?.querySelectorAll<HTMLElement>(
           "[data-console-focus]",
@@ -515,6 +576,11 @@ export default function GameOverlayApp() {
     if (view === "save-overwrite") {
       setOverwriteSlot(null);
       setView("save");
+      return;
+    }
+    if (view === "load-hardcore-warn") {
+      setPendingLoadSlot(null);
+      setView("load");
       return;
     }
     if (view === "friend-dm") {
@@ -542,7 +608,8 @@ export default function GameOverlayApp() {
       view === "invite" ||
       view === "friends" ||
       view === "save" ||
-      view === "load"
+      view === "load" ||
+      view === "display"
     ) {
       setView("menu");
       return;
@@ -621,7 +688,23 @@ export default function GameOverlayApp() {
     [refreshSlots, view],
   );
 
-  const activate = useCallback(
+  
+  const runLoad = useCallback(
+    async (idx: number) => {
+      playUiSfx("confirm");
+      const result = await window.retroConsole?.overlay?.loadState?.(idx);
+      setStatus(result?.message ?? "Load sent.");
+      if (result?.slots?.length) setSlots(result.slots);
+      else void refreshSlots();
+      if (result?.ok) playUiSfx("launch");
+      else playUiSfx("back");
+      setPendingLoadSlot(null);
+      if (view === "load-hardcore-warn") setView("load");
+    },
+    [refreshSlots, view],
+  );
+
+const activate = useCallback(
     async (idx: number) => {
       if (view === "save-overwrite") {
         if (idx === 0 && overwriteSlot != null) {
@@ -649,6 +732,17 @@ export default function GameOverlayApp() {
         return;
       }
 
+      if (view === "load-hardcore-warn") {
+        if (idx === 0 && pendingLoadSlot != null) {
+          await runLoad(pendingLoadSlot);
+          return;
+        }
+        playUiSfx("back");
+        setPendingLoadSlot(null);
+        setView("load");
+        return;
+      }
+
       if (view === "load") {
         if (idx >= SLOT_COUNT) return;
         const slot = slots.find((s) => s.slot === idx) ?? {
@@ -661,13 +755,37 @@ export default function GameOverlayApp() {
           playUiSfx("back");
           return;
         }
+        if (hardcoreArmed) {
+          playUiSfx("confirm");
+          setPendingLoadSlot(idx);
+          setView("load-hardcore-warn");
+          setStatus(null);
+          return;
+        }
+        await runLoad(idx);
+        return;
+      }
+
+      if (view === "display") {
+        const shaderCount = DISPLAY_SHADER_PRESETS.length;
+        if (idx < shaderCount) {
+          const pack = DISPLAY_SHADER_PRESETS[idx]!;
+          setShaderPreset(pack.id);
+          await window.retroConsole?.settings?.set?.({
+            displayShaderPreset: pack.id,
+          });
+          playUiSfx("confirm");
+          setStatus(`${pack.label} · applies next Play`);
+          return;
+        }
+        const aspect = DISPLAY_ASPECT_PRESETS[idx - shaderCount];
+        if (!aspect) return;
+        setAspectPreset(aspect.id);
+        await window.retroConsole?.settings?.set?.({
+          displayAspectPreset: aspect.id,
+        });
         playUiSfx("confirm");
-        const result = await window.retroConsole?.overlay?.loadState?.(idx);
-        setStatus(result?.message ?? "Load sent.");
-        if (result?.slots?.length) setSlots(result.slots);
-        else void refreshSlots();
-        if (result?.ok) playUiSfx("launch");
-        else playUiSfx("back");
+        setStatus(`${aspect.label} · applies next Play`);
         return;
       }
 
@@ -778,6 +896,13 @@ export default function GameOverlayApp() {
         void refreshSlots();
         return;
       }
+      if (item.id === "display") {
+        setView("display");
+        setStatus(null);
+        setFocusIdx(0);
+        void refreshDisplaySettings();
+        return;
+      }
       if (item.id === "friends") {
         setView("friends");
         setStatus(null);
@@ -819,7 +944,11 @@ export default function GameOverlayApp() {
       openComposeWithOsk,
       openQuickChat,
       refreshSlots,
+      refreshDisplaySettings,
       runSave,
+      runLoad,
+      hardcoreArmed,
+      pendingLoadSlot,
       isAuthenticated,
       sendSessionInviteMut,
       resumeGame,
@@ -1207,6 +1336,8 @@ export default function GameOverlayApp() {
     sendCustomDraft,
     activate,
     setFocusIdx,
+    shaderPreset,
+    aspectPreset,
   };
 
   return (
@@ -1558,6 +1689,8 @@ function viewTitle(
   if (view === "save") return "Save state";
   if (view === "save-overwrite") return "Overwrite save?";
   if (view === "load") return "Load state";
+  if (view === "load-hardcore-warn") return "Leave Hardcore?";
+  if (view === "display") return "Display";
   if (view === "friends") return "Friends";
   if (view === "friend-dm") return dmPeer?.label || "Message";
   if (view === "invite") return "Invite Co-Op";
@@ -1575,7 +1708,11 @@ function viewSubtitle(
     const n = (overwriteSlot ?? 0) + 1;
     return `Slot ${n} already has a save · replace it?`;
   }
+  if (view === "load-hardcore-warn") {
+    return "Loading a save demotes RetroAchievements Hardcore for this session";
+  }
   if (view === "load") return "Restore a slot for this game";
+  if (view === "display") return "Applies on next Play · soft-fails to Sharp if shaders missing";
   if (view === "friends") {
     return `${onlineCount} online · recent messages · Quick Chat`;
   }
@@ -1673,6 +1810,8 @@ function renderList(args: {
   sendCustomDraft: () => void | Promise<void>;
   activate: (idx: number) => void | Promise<void>;
   setFocusIdx: (i: number) => void;
+  shaderPreset: DisplayShaderPresetId;
+  aspectPreset: DisplayAspectPresetId;
 }) {
   const {
     view,
@@ -1693,6 +1832,8 @@ function renderList(args: {
     sendCustomDraft,
     activate,
     setFocusIdx,
+    shaderPreset,
+    aspectPreset,
   } = args;
 
   if (view === "menu") {
@@ -1761,6 +1902,90 @@ function renderList(args: {
     ];
   }
 
+  if (view === "load-hardcore-warn") {
+    return [
+      <button
+        key="hardcore-yes"
+        type="button"
+        className={`system-power-item console-focusable${
+          focusIdx === 0 ? " is-focused" : ""
+        }`}
+        data-console-focus="overlay-hardcore-yes"
+        tabIndex={0}
+        onClick={() => void activate(0)}
+        onFocus={() => setFocusIdx(0)}
+      >
+        <span className="system-power-item-label">Load anyway</span>
+        <span className="system-power-item-meta">
+          Leave Hardcore for this session
+        </span>
+      </button>,
+      <button
+        key="hardcore-no"
+        type="button"
+        className={`system-power-item console-focusable${
+          focusIdx === 1 ? " is-focused" : ""
+        }`}
+        data-console-focus="overlay-hardcore-no"
+        tabIndex={0}
+        onClick={() => void activate(1)}
+        onFocus={() => setFocusIdx(1)}
+      >
+        <span className="system-power-item-label">Cancel</span>
+        <span className="system-power-item-meta">Keep Hardcore · stay here</span>
+      </button>,
+    ];
+  }
+
+  if (view === "display") {
+    const items: ReactNode[] = [];
+    DISPLAY_SHADER_PRESETS.forEach((pack, i) => {
+      const active = shaderPreset === pack.id;
+      items.push(
+        <button
+          key={`shader-${pack.id}`}
+          type="button"
+          className={`system-power-item console-focusable${
+            i === focusIdx ? " is-focused" : ""
+          }${active ? " is-active" : ""}`}
+          data-console-focus={`overlay-display-shader-${pack.id}`}
+          tabIndex={0}
+          onClick={() => void activate(i)}
+          onFocus={() => setFocusIdx(i)}
+        >
+          <span className="system-power-item-label">{pack.label}</span>
+          <span className="system-power-item-meta">
+            {active ? "Selected · next Play" : pack.description}
+          </span>
+        </button>,
+      );
+    });
+    const base = DISPLAY_SHADER_PRESETS.length;
+    DISPLAY_ASPECT_PRESETS.forEach((pack, i) => {
+      const idx = base + i;
+      const active = aspectPreset === pack.id;
+      items.push(
+        <button
+          key={`aspect-${pack.id}`}
+          type="button"
+          className={`system-power-item console-focusable${
+            idx === focusIdx ? " is-focused" : ""
+          }${active ? " is-active" : ""}`}
+          data-console-focus={`overlay-display-aspect-${pack.id}`}
+          tabIndex={0}
+          onClick={() => void activate(idx)}
+          onFocus={() => setFocusIdx(idx)}
+        >
+          <span className="system-power-item-label">{pack.label}</span>
+          <span className="system-power-item-meta">
+            {active ? "Selected · next Play" : pack.description}
+          </span>
+        </button>,
+      );
+    });
+    return items;
+  }
+
   if (view === "save" || view === "load") {
     const items = [];
     for (let i = 0; i < SLOT_COUNT; i++) {
@@ -1769,7 +1994,7 @@ function renderList(args: {
         <button
           key={`slot-${i}`}
           type="button"
-          className={`system-power-item console-focusable${
+          className={`system-power-item console-focusable game-overlay-slot-row${
             i === focusIdx ? " is-focused" : ""
           }`}
           data-console-focus={`overlay-${view}-slot-${i}`}
@@ -1778,9 +2003,20 @@ function renderList(args: {
           onClick={() => void activate(i)}
           onFocus={() => setFocusIdx(i)}
         >
-          <span className="system-power-item-label">Slot {i + 1}</span>
-          <span className="system-power-item-meta">
-            {formatSlotMeta(slot, view, savingSlot)}
+          <span className="game-overlay-slot-thumb" aria-hidden>
+            {slot?.exists && slot.thumbDataUrl ? (
+              <img src={slot.thumbDataUrl} alt="" />
+            ) : (
+              <span className="game-overlay-slot-thumb-empty">
+                {slot?.exists ? "Save" : "Empty"}
+              </span>
+            )}
+          </span>
+          <span className="game-overlay-slot-copy">
+            <span className="system-power-item-label">Slot {i + 1}</span>
+            <span className="system-power-item-meta">
+              {formatSlotMeta(slot, view, savingSlot)}
+            </span>
           </span>
         </button>,
       );
@@ -2002,6 +2238,11 @@ function buildMenuItems(state: OverlayState | null) {
       },
     );
   }
+  items.push({
+    id: "display",
+    label: "Display",
+    meta: "Shader + aspect · applies next Play",
+  });
   items.push({
     id: "friends",
     label: "Friends",

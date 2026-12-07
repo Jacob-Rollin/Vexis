@@ -47,6 +47,15 @@ export type DesktopSettings = {
    * Controllers → Vexis owns Guide.
    */
   vexisOwnsGuide: boolean;
+  /**
+   * RetroArch display shader preset for session appendconfig:
+   * `sharp` | `crt` | `lcd`. Soft-fails to sharp when shader pack is missing.
+   */
+  displayShaderPreset: string;
+  /**
+   * Aspect preset for session appendconfig: `original` | `widescreen`.
+   */
+  displayAspectPreset: string;
 };
 
 const DEFAULTS: DesktopSettings = {
@@ -61,6 +70,8 @@ const DEFAULTS: DesktopSettings = {
   uiSfxPack: "indigo",
   ambientPadPack: "cartridge-wave",
   vexisOwnsGuide: true,
+  displayShaderPreset: "sharp",
+  displayAspectPreset: "original",
 };
 
 function settingsPath(): string {
@@ -126,6 +137,16 @@ export function loadSettings(): DesktopSettings {
         typeof parsed.vexisOwnsGuide === "boolean"
           ? parsed.vexisOwnsGuide
           : DEFAULTS.vexisOwnsGuide,
+      displayShaderPreset:
+        typeof parsed.displayShaderPreset === "string" &&
+        parsed.displayShaderPreset.trim()
+          ? parsed.displayShaderPreset.trim()
+          : DEFAULTS.displayShaderPreset,
+      displayAspectPreset:
+        typeof parsed.displayAspectPreset === "string" &&
+        parsed.displayAspectPreset.trim()
+          ? parsed.displayAspectPreset.trim()
+          : DEFAULTS.displayAspectPreset,
     };
   } catch {
     return { ...DEFAULTS };
@@ -162,6 +183,18 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
   }
   if (typeof next.vexisOwnsGuide !== "boolean") {
     next.vexisOwnsGuide = DEFAULTS.vexisOwnsGuide;
+  }
+  if (
+    typeof next.displayShaderPreset !== "string" ||
+    !next.displayShaderPreset.trim()
+  ) {
+    next.displayShaderPreset = DEFAULTS.displayShaderPreset;
+  }
+  if (
+    typeof next.displayAspectPreset !== "string" ||
+    !next.displayAspectPreset.trim()
+  ) {
+    next.displayAspectPreset = DEFAULTS.displayAspectPreset;
   }
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
   fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2), "utf8");

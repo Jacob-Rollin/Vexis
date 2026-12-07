@@ -127,6 +127,28 @@ describe("seamless session appendconfig", () => {
     assert.doesNotMatch(body, /cheevos_enable/);
     assert.doesNotMatch(body, /cheevos_token/);
   });
+
+  it("enables savestate thumbnails when state dirs are scoped", () => {
+    const body = buildSeamlessSessionCfgBody({
+      savestateDirectory: "C:/states",
+    });
+    assert.match(body, /savestate_thumbnail_enable = "true"/);
+  });
+
+  it("auto-loads a resume slot when provided", () => {
+    const body = buildSeamlessSessionCfgBody({
+      resumeSlot: 1,
+    });
+    assert.match(body, /state_slot = "1"/);
+    assert.match(body, /savestate_auto_load = "true"/);
+  });
+
+  it("appends display preset body when provided", () => {
+    const body = buildSeamlessSessionCfgBody({
+      displayPresetBody: '\n# display\nvideo_shader_enable = "false"\n',
+    });
+    assert.match(body, /video_shader_enable = "false"/);
+  });
 });
 
 describe("stripExclusiveFullscreenFlags", () => {

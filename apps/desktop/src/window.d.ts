@@ -66,6 +66,8 @@ type DesktopSettings = {
   ambientPadPack?: "cartridge-wave" | "glass-pad" | "chip-hush" | "off";
   /** Best-effort: Vexis owns Xbox Guide while the shell is open. */
   vexisOwnsGuide: boolean;
+  displayShaderPreset?: string;
+  displayAspectPreset?: string;
 };
 
 type LocalGame = {
@@ -266,6 +268,7 @@ type OverlayStateSlot = {
   slot: number;
   exists: boolean;
   mtimeMs: number | null;
+  thumbDataUrl?: string | null;
 };
 
 type OverlaySaveLoadResult = {
@@ -463,9 +466,11 @@ type LibraryApi = {
       >
     >,
   ) => Promise<LocalGame | null>;
+  listStateSlots?: (romPath: string) => Promise<OverlayStateSlot[]>;
   launch: (
     gameRef: string | LibraryGameRef,
     netplay?: LaunchNetplayOptions | null,
+    playOpts?: { resumeSlot?: number | null } | null,
   ) => Promise<LaunchResult>;
   joinNetplay?: (input: JoinNetplaySessionInput) => Promise<LaunchResult>;
   enrichCover: (gameRef: string | LibraryGameRef) => Promise<LocalGame | null>;

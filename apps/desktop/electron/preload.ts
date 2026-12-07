@@ -57,6 +57,10 @@ export type DesktopSettings = {
    * (reclaim focus from Steam/Game Bar, open Quick Access).
    */
   vexisOwnsGuide: boolean;
+  /** RetroArch display shader: sharp | crt | lcd */
+  displayShaderPreset?: string;
+  /** Aspect: original | widescreen */
+  displayAspectPreset?: string;
 };
 
 export type LocalGame = {
@@ -365,7 +369,12 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("overlay:close-game") as Promise<boolean>,
     listStateSlots: () =>
       ipcRenderer.invoke("overlay:list-state-slots") as Promise<
-        Array<{ slot: number; exists: boolean; mtimeMs: number | null }>
+        Array<{
+          slot: number;
+          exists: boolean;
+          mtimeMs: number | null;
+          thumbDataUrl?: string | null;
+        }>
       >,
     saveState: (slot: number) =>
       ipcRenderer.invoke("overlay:save-state", slot) as Promise<{
@@ -375,6 +384,7 @@ contextBridge.exposeInMainWorld("retroConsole", {
           slot: number;
           exists: boolean;
           mtimeMs: number | null;
+          thumbDataUrl?: string | null;
         }>;
       }>,
     loadState: (slot: number) =>
@@ -385,6 +395,7 @@ contextBridge.exposeInMainWorld("retroConsole", {
           slot: number;
           exists: boolean;
           mtimeMs: number | null;
+          thumbDataUrl?: string | null;
         }>;
       }>,
     onState: (cb: (state: GameOverlayStatePayload) => void) => {
@@ -592,14 +603,28 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("library:patch-meta", gameId, patch) as Promise<
         LocalGame | null
       >,
+    listStateSlots: (romPath: string) =>
+      ipcRenderer.invoke(
+        "library:list-state-slots",
+        romPath,
+      ) as Promise<
+        Array<{
+          slot: number;
+          exists: boolean;
+          mtimeMs: number | null;
+          thumbDataUrl?: string | null;
+        }>
+      >,
     launch: (
       gameRef: string | LibraryGameRef,
       netplay?: LaunchNetplayOptions | null,
+      playOpts?: { resumeSlot?: number | null } | null,
     ) =>
       ipcRenderer.invoke(
         "library:launch",
         gameRef,
         netplay ?? null,
+        playOpts ?? null,
       ) as Promise<LaunchResult>,
     joinNetplay: (input: JoinNetplaySessionInput) =>
       ipcRenderer.invoke("library:join-netplay", input) as Promise<LaunchResult>,
