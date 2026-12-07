@@ -671,6 +671,8 @@ const raBatchItem = v.object({
  * Import hardcore RA unlocks with award_key `ra:{id}:hc`.
  * Efficiency: deferVxRecalc on each row → one catalog map + one profile patch.
  * Recalc-safe on re-import (award_key unique → alreadyHad, 0 VX writes mid-loop).
+ * When awarded===0 (all alreadyHad/skipped): early return — no catalog scan,
+ * no profile patch, no reactive invalidation (Free-tier diff-before-write).
  */
 const raHardcoreBatchResult = v.object({
   scanned: v.number(),
@@ -739,19 +741,35 @@ async function runRaHardcoreBatch(
     else skipped += 1;
   }
 
-  // Single VX heal: one catalog scan + one profile patch.
+  // Diff-before-write: no new unlocks → return current scores with 0 DB writes
+  // (awardOne alreadyHad is read-only; skip catalog scan / VX heal / reactive patch).
+  if (awarded === 0) {
+    const profile = await ctx.db
+      .query("profiles")
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .unique();
+    return {
+      scanned: items.length,
+      awarded: 0,
+      alreadyHad,
+      skipped,
+      vx_score: profile?.vx_score ?? 0,
+      sync_level: profile?.sync_level ?? 1,
+      awardedMedalIds,
+    };
+  }
+
+  // Single VX heal: one catalog scan + one profile patch (writeVx no-ops if unchanged).
   const vxMap = await loadCatalogVxMap(ctx);
   const owned = await listOwned(ctx, userId);
   let scores = await writeVx(ctx, userId, owned, vxMap);
 
-  if (awarded + alreadyHad > 0) {
-    await awardOne(ctx, userId, "sys_ra_linked", {
-      skipPioneerCheck: true,
-      deferVxRecalc: true,
-    });
-    const owned2 = await listOwned(ctx, userId);
-    scores = await writeVx(ctx, userId, owned2, vxMap);
-  }
+  await awardOne(ctx, userId, "sys_ra_linked", {
+    skipPioneerCheck: true,
+    deferVxRecalc: true,
+  });
+  const owned2 = await listOwned(ctx, userId);
+  scores = await writeVx(ctx, userId, owned2, vxMap);
 
   return {
     scanned: items.length,
