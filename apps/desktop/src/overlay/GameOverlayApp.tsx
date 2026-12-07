@@ -14,10 +14,12 @@ import {
   detectPadFamily,
   formatSocialError,
   mapConvexProfile,
+  MedalBadge,
   playUiSfx,
   resolvePresence,
   type AuthSession,
   type ConvexPublicProfile,
+  type MedalTier,
   type Message,
   type PadFamily,
 } from "@retro-gaming/shared";
@@ -98,11 +100,10 @@ type OverlayMedalToast = {
   id: string;
   medalId: string;
   title: string;
-  description?: string;
   vxValue: number;
-  tier?: string;
-  vxScore?: number;
-  syncLevel?: number;
+  tier?: MedalTier;
+  gameTitle?: string;
+  iconName?: string;
 };
 
 /** Vertical-only friend-DM focus (no chip grid). */
@@ -477,15 +478,21 @@ export default function GameOverlayApp() {
   useEffect(() => {
     const unsub = window.retroConsole?.overlay?.onMedalToast?.((payload) => {
       if (!payload?.medalId || !payload.title) return;
+      const tierRaw = (payload.tier || "standard").toLowerCase();
+      const tier: MedalTier =
+        tierRaw === "enhanced" ||
+        tierRaw === "elite" ||
+        tierRaw === "apex"
+          ? tierRaw
+          : "standard";
       setMedalToast({
         id: `${payload.medalId}-${Date.now()}`,
         medalId: payload.medalId,
         title: payload.title,
-        description: payload.description,
         vxValue: payload.vxValue ?? 0,
-        tier: payload.tier,
-        vxScore: payload.vxScore,
-        syncLevel: payload.syncLevel,
+        tier,
+        gameTitle: payload.gameTitle,
+        iconName: payload.iconName,
       });
       playUiSfx("medalUnlock");
     });
@@ -1610,19 +1617,26 @@ const activate = useCallback(
           aria-live="polite"
           data-tier={medalToast.tier || "standard"}
         >
-          <p className="game-overlay-chat-toast-kicker">Recently Earned</p>
-          <p className="game-overlay-chat-toast-title">{medalToast.title}</p>
-          {medalToast.description ? (
-            <p className="game-overlay-chat-toast-body">{medalToast.description}</p>
-          ) : null}
-          <p className="game-overlay-medal-toast-meta">
-            <span className="game-overlay-medal-toast-vx">
+          <MedalBadge
+            medalId={medalToast.medalId}
+            iconName={medalToast.iconName}
+            tier={medalToast.tier || "standard"}
+            size={20}
+            className={`game-overlay-medal-toast-icon${
+              medalToast.tier === "apex" ? " is-apex" : ""
+            }`}
+          />
+          <div className="game-overlay-medal-toast-body">
+            <p className="game-overlay-chat-toast-kicker">MEDAL UNLOCKED</p>
+            <p className="game-overlay-medal-toast-vx-hero">
               +{medalToast.vxValue} VX
-            </span>
-            {typeof medalToast.vxScore === "number" ? (
-              <span>{medalToast.vxScore} VX total</span>
-            ) : null}
-          </p>
+            </p>
+            <p className="game-overlay-chat-toast-title">
+              {medalToast.gameTitle
+                ? `${medalToast.title} · ${medalToast.gameTitle}`
+                : medalToast.title}
+            </p>
+          </div>
           <button
             type="button"
             className="game-overlay-chat-toast-dismiss"

@@ -20,6 +20,7 @@ import ConvexSessionBootstrap from "./ConvexSessionBootstrap";
 import { getAppwrite } from "./lib/appwrite";
 import { VEXIS_BRAND_BASE as BRAND_BASE } from "./lib/assets"; // pragma: allowlist secret
 import { getSavedAvatarId, syncLocalPoolFromAvatarUrl } from "./lib/avatars";
+import { preloadBootSfx } from "./lib/bootSfx";
 import ConvexSignOutCapture from "./lib/ConvexSignOutCapture";
 import {
   pruneLegacyAppwriteProfiles,
@@ -98,6 +99,19 @@ export default function App() {
       window.clearTimeout(fallback);
     };
   }, []);
+
+  // Prefetch PNG + WAV during mute-gate (#09090b) so first CRT frame is clean.
+  useEffect(() => {
+    if (muteBoot === null) {
+      void preloadBootSfx();
+      try {
+        const img = new Image();
+        img.src = `${BRAND_BASE}/vexis-dark-full.png`; // pragma: allowlist secret
+      } catch {
+        // ignore
+      }
+    }
+  }, [muteBoot]);
 
   useEffect(() => {
     let cancelled = false;

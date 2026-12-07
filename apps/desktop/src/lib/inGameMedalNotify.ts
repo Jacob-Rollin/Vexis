@@ -12,6 +12,8 @@ export type InGameMedalToastPayload = {
   tier?: string;
   vxScore?: number;
   syncLevel?: number;
+  gameTitle?: string;
+  iconName?: string;
 };
 
 export function notifyInGameMedalUnlock(

@@ -15,6 +15,9 @@ export type OverlayMedalToastPayload = {
   tier?: string;
   vxScore?: number;
   syncLevel?: number;
+  /** Optional RA / library game name for tertiary toast line. */
+  gameTitle?: string;
+  iconName?: string;
 };
 
 export function forwardOverlayMedalToast(
@@ -39,12 +42,13 @@ export function showOsMedalNotification(
   if (!Notification.isSupported()) return false;
   try {
     const bodyParts = [
-      payload.title?.trim() || "Medal unlocked",
       typeof payload.vxValue === "number" ? `+${payload.vxValue} VX` : null,
+      payload.title?.trim() || null,
+      payload.gameTitle?.trim() || null,
     ].filter(Boolean);
     const note = new Notification({
-      title: "Recently Earned",
-      body: bodyParts.join(" · "),
+      title: "MEDAL UNLOCKED",
+      body: bodyParts.join(" · ") || "Medal unlocked",
       silent: false,
     });
     note.show();

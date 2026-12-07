@@ -34,6 +34,8 @@ export type MedalToastItem = {
   medal: MedalCatalogEntry;
   vx_score: number;
   sync_level: number;
+  /** Optional RA / library game name for tertiary toast line. */
+  gameTitle?: string | null;
 };
 
 export type UseMedalUnlockOptions = {
@@ -68,6 +70,7 @@ export type UseMedalUnlockResult = {
       vx_score?: number;
       sync_level?: number;
       medal?: MedalCatalogEntry | null;
+      gameTitle?: string | null;
     },
   ) => void;
   refresh: () => Promise<void>;
@@ -157,6 +160,7 @@ export function useMedalUnlock(
         vx_score?: number;
         sync_level?: number;
         medal?: MedalCatalogEntry | null;
+        gameTitle?: string | null;
       },
     ) => {
       // RA rows live in Convex medals_catalog, not SYSTEM_MEDALS_SEED —
@@ -184,6 +188,7 @@ export function useMedalUnlock(
         medal,
         vx_score: opts?.vx_score ?? medal.vx_value,
         sync_level: opts?.sync_level ?? 1,
+        gameTitle: opts?.gameTitle ?? null,
       });
     },
     [catalog, enqueue, userId],

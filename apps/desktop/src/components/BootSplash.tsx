@@ -6,6 +6,9 @@ import { playBootSfx, preloadBootSfx, stopBootSfx } from "../lib/bootSfx";
 /** Full CRT settle duration (Anim D). Reduced-motion uses SHORT_MS. */
 export const BOOT_SPLASH_MS = 5200;
 const SHORT_MS = 700;
+/** Linger on held lockup before Who's Playing handoff. */
+const POST_SETTLE_HOLD_MS = 600;
+const POST_SETTLE_HOLD_REDUCED_MS = 120;
 
 type Props = {
   /** When true, skip Sound A only — splash always plays. */
@@ -43,7 +46,8 @@ export default function BootSplash({
 
   useEffect(() => {
     let cancelled = false;
-    let timer = 0;
+    let settleTimer = 0;
+    let holdTimer = 0;
 
     void (async () => {
       if (!mutedRef.current) await preloadBootSfx();
@@ -57,13 +61,17 @@ export default function BootSplash({
           void playBootSfx(mutedRef.current || reduced);
 
           const dur = reduced ? SHORT_MS : BOOT_SPLASH_MS;
-          timer = window.setTimeout(() => {
+          settleTimer = window.setTimeout(() => {
             if (cancelled) return;
             setPhase("held");
-            if (!doneRef.current) {
+            const hold = reduced
+              ? POST_SETTLE_HOLD_REDUCED_MS
+              : POST_SETTLE_HOLD_MS;
+            holdTimer = window.setTimeout(() => {
+              if (cancelled || doneRef.current) return;
               doneRef.current = true;
               onCompleteRef.current?.();
-            }
+            }, hold);
           }, dur);
         });
       });
@@ -71,7 +79,8 @@ export default function BootSplash({
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      window.clearTimeout(settleTimer);
+      window.clearTimeout(holdTimer);
       stopBootSfx();
     };
     // Cold-open once per mount — do not restart when mute preference arrives late.
@@ -79,13 +88,13 @@ export default function BootSplash({
 
   return (
     <div
-      className={`vexis-boot-stage ${phase} ${reduced ? "is-reduced" : ""} ${className}`}
+      className={`[REDACTED]-boot-stage ${phase} ${reduced ? "is-reduced" : ""} ${className}`}
       role="img"
       aria-label="Vexis"
     >
-      <div className="vexis-boot-letterbox">
-        <div className="vexis-boot-lockup">
-          <div className="vexis-boot-mark">
+      <div className="[REDACTED]-boot-letterbox">
+        <div className="[REDACTED]-boot-lockup">
+          <div className="[REDACTED]-boot-mark">
             <VexisLogo
               variant="dark"
               layout="full"
@@ -94,10 +103,10 @@ export default function BootSplash({
               alt=""
             />
           </div>
-          <div className="vexis-boot-scanlines" aria-hidden />
-          <div className="vexis-boot-roll" aria-hidden />
-          <div className="vexis-boot-noise" aria-hidden />
-          <div className="vexis-boot-vignette" aria-hidden />
+          <div className="[REDACTED]-boot-scanlines" aria-hidden />
+          <div className="[REDACTED]-boot-roll" aria-hidden />
+          <div className="[REDACTED]-boot-noise" aria-hidden />
+          <div className="[REDACTED]-boot-vignette" aria-hidden />
         </div>
       </div>
     </div>
