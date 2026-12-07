@@ -642,13 +642,9 @@ body {
   margin: 0;
   padding: 0;
   display: grid;
+  /* ~3 wider cards (desktop parity) — 4/row was too cramped for game badges. */
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
-}
-@media (min-width: 1024px) {
-  .medals-showcase-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
 }
 /* Mobile / narrow profile: one medal per row (not cramped 2-col). */
 @media (max-width: 820px) {

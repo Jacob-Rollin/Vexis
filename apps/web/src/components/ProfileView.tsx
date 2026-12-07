@@ -45,6 +45,7 @@ import {
   canonicalPoolAvatarSrc,
   resolveAvatarSrc,
   httpsArtUrl,
+  healRaBadgeArtUrl,
   resolvePresence,
   displayPresenceStatus,
   resolveSignatureGameCover,
@@ -83,6 +84,7 @@ import { Gamepad2, Gem, Share2, Users } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
 import { enrichShelfCovers } from "../lib/shelf-covers";
+import { fetchGameMetadata } from "../lib/game-metadata";
 import { enrichMedalGameBadgeMeta } from "../lib/medalGameBadge";
 import {
   mapConvexFriendRow,
@@ -98,14 +100,46 @@ import SiteChrome from "./SiteChrome";
 function ShelfCoverThumb({
   url,
   title,
+  consoleSystem,
+  raGameId,
   withLetterClass,
+  onCoverHealed,
 }: {
   url: string | null | undefined;
   title: string;
+  consoleSystem?: string | null;
+  raGameId?: number | null;
   /** Overview cards use `.profile-shelf-letter` under the image. */
   withLetterClass?: boolean;
+  /** Persist/replace shelf row when Worker soft-fill finds art. */
+  onCoverHealed?: (coverUrl: string) => void;
 }) {
-  const src = httpsArtUrl(url);
+  const initial = httpsArtUrl(url);
+  const [src, setSrc] = useState<string | null>(initial);
+  const healAttempted = useRef(false);
+  useEffect(() => {
+    setSrc(httpsArtUrl(url));
+    healAttempted.current = false;
+  }, [url]);
+  useEffect(() => {
+    if (src || healAttempted.current) return;
+    healAttempted.current = true;
+    let cancelled = false;
+    void fetchGameMetadata({
+      title,
+      system: consoleSystem || undefined,
+      raGameId: raGameId ?? undefined,
+    }).then((meta) => {
+      if (cancelled) return;
+      const cover = httpsArtUrl(meta.coverUrl);
+      if (!cover) return;
+      setSrc(cover);
+      onCoverHealed?.(cover);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [src, title, consoleSystem, raGameId, onCoverHealed]);
   return (
     <>
       <span className={withLetterClass ? "profile-shelf-letter" : undefined}>
@@ -118,6 +152,10 @@ function ShelfCoverThumb({
           alt=""
           onError={(e) => {
             e.currentTarget.style.display = "none";
+            // Broken Convex URL → clear and let the soft-fill effect retry once.
+            if (!healAttempted.current) {
+              setSrc(null);
+            }
           }}
         />
       ) : null}
@@ -369,6 +407,7 @@ export default function ProfileView({
   const awardMedal = useMutation(api.medals.awardMedal);
   // Explicit seed only (RA link) — listCatalog already unions SYSTEM_MEDALS_SEED.
   const seedCatalog = useMutation(api.medals.seedCatalog);
+  const upsertShelfGame = useMutation(api.userGames.upsert);
 
   const liveMe = useQuery(
     api.profiles.getMyProfile,
@@ -721,6 +760,29 @@ export default function ProfileView({
         mapConvexShelfRow,
       );
 
+    const persistOwnCovers = (
+      before: UserGameShelfItem[],
+      after: UserGameShelfItem[],
+    ) => {
+      if (!viewingOwnData || !ownUserId) return;
+      for (let i = 0; i < after.length; i++) {
+        const prev = before[i];
+        const next = after[i];
+        if (!prev || !next) continue;
+        if (httpsArtUrl(prev.cover_art_url)) continue;
+        const cover = httpsArtUrl(next.cover_art_url);
+        if (!cover) continue;
+        void upsertShelfGame({
+          gameId: next.id,
+          title: next.title,
+          consoleSystem: next.console_system,
+          coverArtUrl: cover,
+        }).catch(() => {
+          /* display still works; Convex write is best-effort */
+        });
+      }
+    };
+
     if (viewingOwnData) {
       if (shelfMineQuery === undefined) return;
       const shelf = mapRows(shelfMineQuery);
@@ -731,7 +793,9 @@ export default function ProfileView({
         userId: ownUserId,
         persist: false,
       }).then((filled) => {
-        if (!cancelled) setShelfGames(filled);
+        if (cancelled) return;
+        setShelfGames(filled);
+        persistOwnCovers(shelf, filled);
       });
     } else {
       if (shelfPeerQuery === undefined) return;
@@ -752,7 +816,9 @@ export default function ProfileView({
           userId: ownUserId,
           persist: false,
         }).then((filled) => {
-          if (!cancelled) setViewerShelfGames(filled);
+          if (cancelled) return;
+          setViewerShelfGames(filled);
+          persistOwnCovers(mine, filled);
         });
       }
     }
@@ -766,6 +832,7 @@ export default function ProfileView({
     ownUserId,
     shelfMineQuery,
     shelfPeerQuery,
+    upsertShelfGame,
   ]);
 
   // Head-to-head: reuse live mine count (no imperative listMine).
@@ -1027,12 +1094,39 @@ export default function ProfileView({
   const medalImageById = useMemo(() => {
     const map: Record<string, string> = {};
     for (const t of trophies) {
-      if (t.ra_achievement_id == null || !t.badge_url) continue;
-      const healed = httpsArtUrl(t.badge_url) || t.badge_url.trim();
-      if (healed) map[`ra-${t.ra_achievement_id}`] = healed;
+      if (t.ra_achievement_id == null) continue;
+      const medalId = `ra-${t.ra_achievement_id}`;
+      const healed = healRaBadgeArtUrl(t.badge_url);
+      if (healed) {
+        map[medalId] = healed;
+        continue;
+      }
+      // Paint-only: last-good RA progress when Convex trophy lacks badge_url.
+      const gameId = (t.game_id || "").trim();
+      if (!/^\d+$/.test(gameId)) continue;
+      const raGameId = canonicalizeRaGameId(Number(gameId));
+      if (raGameId == null) continue;
+      const users = [
+        profile?.ra_username?.trim(),
+        session?.profile?.ra_username?.trim(),
+      ].filter(Boolean) as string[];
+      for (const user of users) {
+        const last = readRaProgressLastGood({
+          username: user,
+          raGameId,
+        });
+        const badge = (last?.badges || []).find(
+          (b) => Math.floor(Number(b.id)) === t.ra_achievement_id,
+        );
+        const fromProgress = healRaBadgeArtUrl(badge?.badgeUrl);
+        if (fromProgress) {
+          map[medalId] = fromProgress;
+          break;
+        }
+      }
     }
     return map;
-  }, [trophies]);
+  }, [trophies, profile?.ra_username, session?.profile?.ra_username]);
 
   /** Viewer trophy game_id by RA achievement — friend rows often omit game_id. */
   const viewerTrophyGameIdByAch = useMemo(() => {
@@ -2300,7 +2394,26 @@ export default function ProfileView({
                               <ShelfCoverThumb
                                 url={g.cover_art_url}
                                 title={g.title}
+                                consoleSystem={g.console_system}
+                                raGameId={g.ra_game_id}
                                 withLetterClass
+                                onCoverHealed={(cover) => {
+                                  setShelfGames((prev) =>
+                                    prev.map((row) =>
+                                      row.id === g.id
+                                        ? { ...row, cover_art_url: cover }
+                                        : row,
+                                    ),
+                                  );
+                                  if (isOwn) {
+                                    void upsertShelfGame({
+                                      gameId: g.id,
+                                      title: g.title,
+                                      consoleSystem: g.console_system,
+                                      coverArtUrl: cover,
+                                    }).catch(() => undefined);
+                                  }
+                                }}
                               />
                               <span className="profile-shelf-console">
                                 {shortConsoleBadge(g.console_system)}
@@ -2552,6 +2665,25 @@ export default function ProfileView({
                                 <ShelfCoverThumb
                                   url={g.cover_art_url}
                                   title={g.title}
+                                  consoleSystem={g.console_system}
+                                  raGameId={g.ra_game_id}
+                                  onCoverHealed={(cover) => {
+                                    setShelfGames((prev) =>
+                                      prev.map((row) =>
+                                        row.id === g.id
+                                          ? { ...row, cover_art_url: cover }
+                                          : row,
+                                      ),
+                                    );
+                                    if (isOwn) {
+                                      void upsertShelfGame({
+                                        gameId: g.id,
+                                        title: g.title,
+                                        consoleSystem: g.console_system,
+                                        coverArtUrl: cover,
+                                      }).catch(() => undefined);
+                                    }
+                                  }}
                                 />
                               </div>
                               <div>
@@ -2592,6 +2724,25 @@ export default function ProfileView({
                                 <ShelfCoverThumb
                                   url={g.cover_art_url}
                                   title={g.title}
+                                  consoleSystem={g.console_system}
+                                  raGameId={g.ra_game_id}
+                                  onCoverHealed={(cover) => {
+                                    setShelfGames((prev) =>
+                                      prev.map((row) =>
+                                        row.id === g.id
+                                          ? { ...row, cover_art_url: cover }
+                                          : row,
+                                      ),
+                                    );
+                                    if (isOwn) {
+                                      void upsertShelfGame({
+                                        gameId: g.id,
+                                        title: g.title,
+                                        consoleSystem: g.console_system,
+                                        coverArtUrl: cover,
+                                      }).catch(() => undefined);
+                                    }
+                                  }}
                                 />
                               </div>
                               <div>

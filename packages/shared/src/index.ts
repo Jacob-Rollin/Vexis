@@ -586,6 +586,7 @@ export type {
 export {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   emptyRaProgress,
+  healRaBadgeArtUrl,
   raBadgeUrl,
   raProgressQuery,
   raProgressUrl,

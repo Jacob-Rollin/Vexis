@@ -120,8 +120,21 @@ export function raBadgeUrl(
   if (!badgeName || typeof badgeName !== "string") return null;
   const raw = badgeName.trim();
   if (!raw) return null;
-  if (/^https?:\/\//i.test(raw)) return raw;
-  if (raw.startsWith("//")) return `https:${raw}`;
+  if (/^https?:\/\//i.test(raw) || raw.startsWith("//")) {
+    try {
+      const u = new URL(raw.startsWith("//") ? `https:${raw}` : raw);
+      // Prefer media CDN for Badge art (site host also 200s, but keep one shape).
+      if (
+        /(^|\.)retroachievements\.org$/i.test(u.hostname) &&
+        /^\/Badge\//i.test(u.pathname)
+      ) {
+        return `https://media.retroachievements.org${u.pathname}${u.search}`;
+      }
+      return u.toString();
+    } catch {
+      return raw.startsWith("//") ? `https:${raw}` : raw;
+    }
+  }
   // Already a /Badge/… path
   if (/^\/?Badge\//i.test(raw)) {
     const path = raw.startsWith("/") ? raw : `/${raw}`;
@@ -131,4 +144,34 @@ export function raBadgeUrl(
   if (!id) return null;
   const suffix = opts?.locked ? "_lock" : "";
   return `https://media.retroachievements.org/Badge/${id}${suffix}.png`;
+}
+
+/**
+ * Heal trophy `badge_url` for `<img>` paint.
+ * `httpsArtUrl` mangles bare BadgeNames (`85541` → media host `/85541` 404);
+ * always prefer {@link raBadgeUrl}. Also rewrites already-mangled absolute paths.
+ */
+export function healRaBadgeArtUrl(
+  badgeUrl: string | undefined | null,
+): string | null {
+  if (!badgeUrl || typeof badgeUrl !== "string") return null;
+  const raw = badgeUrl.trim();
+  if (!raw) return null;
+  try {
+    const absolute = raw.startsWith("//") ? `https:${raw}` : raw;
+    if (/^https?:\/\//i.test(absolute)) {
+      const u = new URL(absolute);
+      // httpsArtUrl bare-name bug: media.retroachievements.org/85541
+      if (
+        /(^|\.)retroachievements\.org$/i.test(u.hostname) &&
+        /^\/\d+(_lock)?(\.png)?$/i.test(u.pathname)
+      ) {
+        const id = u.pathname.replace(/^\/+/, "").replace(/\.png$/i, "");
+        return raBadgeUrl(id);
+      }
+    }
+  } catch {
+    /* fall through */
+  }
+  return raBadgeUrl(raw);
 }

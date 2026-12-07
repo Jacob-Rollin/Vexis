@@ -15,6 +15,7 @@ import {
   gameDisplayTitle,
   canonicalizeRaGameId,
   getProgressSnapshot,
+  healRaBadgeArtUrl,
   httpsArtUrl,
   isBountyCatalogMedal,
   peekRaProgressTitleByGameId,
@@ -499,8 +500,9 @@ export default function FriendProfileScreen({
   const medalImageById = useMemo(() => {
     const map: Record<string, string> = {};
     for (const t of trophies) {
-      if (t.ra_achievement_id == null || !t.badge_url) continue;
-      map[`ra-${t.ra_achievement_id}`] = t.badge_url;
+      if (t.ra_achievement_id == null) continue;
+      const healed = healRaBadgeArtUrl(t.badge_url);
+      if (healed) map[`ra-${t.ra_achievement_id}`] = healed;
     }
     return map;
   }, [trophies]);

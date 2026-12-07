@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
-  httpsArtUrl,
+  healRaBadgeArtUrl,
   MedalBadge,
   MEDAL_TIER_COLORS,
   MEDAL_TIER_VX,
@@ -106,8 +106,8 @@ export default function ConvexMedalsHubView() {
       ra_achievement_id?: number | null;
       badge_url?: string | null;
     }>) {
-      if (t.ra_achievement_id == null || !t.badge_url) continue;
-      const healed = httpsArtUrl(t.badge_url) || t.badge_url.trim();
+      if (t.ra_achievement_id == null) continue;
+      const healed = healRaBadgeArtUrl(t.badge_url);
       if (healed) map[`ra-${t.ra_achievement_id}`] = healed;
     }
     return map;

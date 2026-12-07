@@ -17,7 +17,7 @@ import {
   displayConsoleSystem,
   ensureProgressLoaded,
   getProgressSnapshot,
-  httpsArtUrl,
+  healRaBadgeArtUrl,
   isBountyCatalogMedal,
   listMedalsCatalog,
   listUserTrophies,
@@ -413,8 +413,8 @@ export default function AccountScreen({
   const medalImageById = useMemo(() => {
     const map: Record<string, string> = {};
     for (const t of trophies) {
-      if (t.ra_achievement_id == null || !t.badge_url) continue;
-      const healed = httpsArtUrl(t.badge_url) || t.badge_url.trim();
+      if (t.ra_achievement_id == null) continue;
+      const healed = healRaBadgeArtUrl(t.badge_url);
       if (healed) map[`ra-${t.ra_achievement_id}`] = healed;
     }
     return map;
