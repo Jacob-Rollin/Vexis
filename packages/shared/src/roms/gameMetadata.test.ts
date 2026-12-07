@@ -5,6 +5,7 @@ import {
   gameMetadataQuery,
   gameMetadataUrl,
   httpsArtUrl,
+  isMangledRaCoverUrl,
   isPublicHttpsUrl,
   normalizeMediaUrls,
   orderGameDetailShots,
@@ -96,6 +97,15 @@ describe("gameMetadata helpers", () => {
       httpsArtUrl("https://media.retroachievements.org/Images/000169.png"),
       "https://media.retroachievements.org/Images/000169.png",
     );
+    assert.equal(
+      isMangledRaCoverUrl("https://media.retroachievements.org/001906.png"),
+      true,
+    );
+    assert.equal(
+      isMangledRaCoverUrl("https://media.retroachievements.org/Images/001906.png"),
+      false,
+    );
+    assert.equal(isMangledRaCoverUrl("001906.png"), true);
   });
 
   it("normalizeMediaUrls dedupes and heals", () => {

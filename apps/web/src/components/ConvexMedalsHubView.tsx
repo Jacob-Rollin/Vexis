@@ -107,7 +107,10 @@ export default function ConvexMedalsHubView() {
       badge_url?: string | null;
     }>) {
       if (t.ra_achievement_id == null) continue;
-      const healed = healRaBadgeArtUrl(t.badge_url);
+      const healed = healRaBadgeArtUrl(t.badge_url)?.replace(
+        /_lock(\.png)(?=$|\?)/i,
+        "$1",
+      );
       if (healed) map[`ra-${t.ra_achievement_id}`] = healed;
     }
     return map;

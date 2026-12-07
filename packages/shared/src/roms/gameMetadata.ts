@@ -172,6 +172,33 @@ export function isPublicHttpsUrl(path: string | undefined | null): boolean {
 }
 
 /**
+ * True when a stored cover looks like the pre-heal mangled CDN shape
+ * (`media…/001906.png` without `/Images/`) that 404s in browsers.
+ * Durable client caches can pin this shape for 365d — treat as a miss.
+ */
+export function isMangledRaCoverUrl(
+  path: string | undefined | null,
+): boolean {
+  if (!path || typeof path !== "string") return false;
+  const raw = path.trim();
+  if (!raw) return false;
+  // Bare numeric box-art id (not yet absolute).
+  if (/^\d+(\.png)?$/i.test(raw.replace(/^\/+/, ""))) return true;
+  try {
+    const absolute = raw.startsWith("//") ? `https:${raw}` : raw;
+    if (!/^https?:\/\//i.test(absolute)) return false;
+    const u = new URL(absolute);
+    if (!/(^|\.)retroachievements\.org$/i.test(u.hostname)) return false;
+    if (/^\/Images\//i.test(u.pathname) || /^\/Badge\//i.test(u.pathname)) {
+      return false;
+    }
+    return raImageIdFilename(u.pathname.replace(/^\/+/, "")) != null;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * True title-screen / title asset URLs for Game Details TITLE badges.
  * Libretro Named_Titles counts by path. RetroAchievements ImageTitle must be
  * passed via titleHints (same CDN path as ImageIngame). SteamGridDB heroes

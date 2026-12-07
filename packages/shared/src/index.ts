@@ -572,6 +572,7 @@ export {
   gameMetadataQuery,
   gameMetadataUrl,
   httpsArtUrl,
+  isMangledRaCoverUrl,
   isPublicHttpsUrl,
   isTitleScreenAssetUrl,
   normalizeMediaUrls,

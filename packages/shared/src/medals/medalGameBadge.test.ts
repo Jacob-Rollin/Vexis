@@ -100,6 +100,36 @@ describe("medalGameBadge", () => {
     assert.deepEqual(maps.missingRaGameIds, []);
   });
 
+  it("heals mangled RA cover URLs for medal game chips", () => {
+    const trophies: UserTrophy[] = [
+      trophy({
+        id: "t1",
+        ra_achievement_id: 8047,
+        game_id: "1034",
+        title: "Downtown Angel Grove",
+      }),
+    ];
+    const shelves = [
+      shelf({
+        id: "lib_pr",
+        title: "Mighty Morphin Power Rangers",
+        ra_game_id: 1034,
+        // Pre-#280 Convex shape — 404 without /Images/
+        cover_art_url: "https://media.retroachievements.org/001906.png",
+      }),
+    ];
+    const maps = buildMedalGameBadgeMaps({
+      trophies,
+      catalog: [],
+      shelves,
+      viewerTrophyGameIdByAch: new Map(),
+    });
+    assert.equal(
+      maps.coverByMedalId["ra-8047"],
+      "https://media.retroachievements.org/Images/001906.png",
+    );
+  });
+
   it("lists missing RA game ids when shelf has no join", () => {
     const maps = buildMedalGameBadgeMaps({
       trophies: [
