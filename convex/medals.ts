@@ -149,6 +149,51 @@ async function getCatalogByMedalId(ctx: MutationCtx, medalId: string) {
     .unique();
 }
 
+/**
+ * Insert/heal a SYSTEM_MEDALS_SEED row so new ladder medals (e.g. sys_streak_3
+ * Iron Calendar) can award before an explicit seedCatalog run.
+ */
+async function ensureSystemCatalog(
+  ctx: MutationCtx,
+  medalId: string,
+) {
+  const seed = SYSTEM_MEDALS_SEED.find((m) => m.id === medalId);
+  if (!seed) return null;
+  const wantVx = vxForTier(seed.tier);
+  const existing = await getCatalogByMedalId(ctx, medalId);
+  if (existing) {
+    const needsHeal =
+      existing.tier !== seed.tier ||
+      Number(existing.vx_value) !== wantVx ||
+      existing.title !== seed.title ||
+      existing.description !== seed.description;
+    if (needsHeal) {
+      await ctx.db.patch(existing._id, {
+        tier: seed.tier,
+        vx_value: wantVx,
+        title: seed.title,
+        description: seed.description,
+        icon_name: seed.icon_name,
+        is_secret: seed.is_secret,
+      });
+      return (await ctx.db.get(existing._id)) ?? existing;
+    }
+    return existing;
+  }
+  const id = await ctx.db.insert("medals_catalog", {
+    medalId: seed.id,
+    unlock_type: seed.unlock_type,
+    game_id: seed.game_id,
+    title: seed.title,
+    description: seed.description,
+    tier: seed.tier,
+    vx_value: wantVx,
+    icon_name: seed.icon_name,
+    is_secret: seed.is_secret,
+  });
+  return await ctx.db.get(id);
+}
+
 async function ensureRaCatalog(
   ctx: MutationCtx,
   medalId: string,
@@ -383,6 +428,11 @@ async function awardOne(
   if (!catalog && isRaMedal(medalId) && opts.raTrophy) {
     catalog = await ensureRaCatalog(ctx, medalId, opts.raTrophy);
   }
+  // System seed rows (streak ladder, etc.) — insert on first award if seed
+  // catalog was never run after a release that added the id.
+  if (!catalog) {
+    catalog = await ensureSystemCatalog(ctx, medalId);
+  }
   if (!catalog) {
     return {
       ok: false,
@@ -582,11 +632,18 @@ export const seedCatalog = mutation({
       if (existing) {
         if (
           existing.tier !== m.tier ||
-          Number(existing.vx_value) !== wantVx
+          Number(existing.vx_value) !== wantVx ||
+          existing.title !== m.title ||
+          existing.description !== m.description ||
+          existing.icon_name !== m.icon_name
         ) {
           await ctx.db.patch(existing._id, {
             tier: m.tier,
             vx_value: wantVx,
+            title: m.title,
+            description: m.description,
+            icon_name: m.icon_name,
+            is_secret: m.is_secret,
           });
           patched += 1;
         }
@@ -623,8 +680,9 @@ export const listCatalog = query({
     }
     // Always union system seed — RA-only DB rows previously made clients treat
     // the catalog as complete and skip seed, so Profile UNLOCKED hid sys_*.
+    // Prefer seed title/tier/vx for system ids so ladder renames (Iron Calendar)
+    // win over drifted DB rows until seedCatalog heals them.
     for (const m of SYSTEM_MEDALS_SEED) {
-      if (byId.has(m.id)) continue;
       byId.set(m.id, {
         id: m.id,
         unlock_type: m.unlock_type,

@@ -278,7 +278,9 @@ export function attachGuideOwnership(options: {
     try {
       if (win.isMinimized()) win.restore();
       const wantFullscreen = loadSettings().fullscreenOnLaunch !== false;
-      if (wantFullscreen && !win.isFullScreen()) {
+      if (wantFullscreen) {
+        // Always poke setFullScreen(true) — Windows can silently exit FS after
+        // Guide Select / taskbar while isFullScreen() still flaps.
         win.setFullScreen(true);
         win.setMenuBarVisibility(false);
         win.setAutoHideMenuBar(true);
@@ -362,6 +364,10 @@ export function attachGuideOwnership(options: {
       options.onGuideWhileEmulating?.("steal");
       return;
     }
+    // Only reclaim when minimize follows a Guide edge (Steam / Game Bar).
+    // Plain taskbar icon click must not fight restore or open Guide — that
+    // races exclusive-fullscreen and leaves a white compositor frame.
+    if (Date.now() > guideEdgeUntil) return;
     reclaimShell("minimize");
   };
 

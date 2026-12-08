@@ -11,6 +11,7 @@ import {
   avatarFrameUnlockShortLabel,
   avatarFrameUnlocked,
   httpsArtUrl,
+  isBountyCatalogMedal,
   mapConvexProfile,
   normalizeAvatarFrame,
   padHintLabels,
@@ -106,7 +107,8 @@ function sanitizePinned(
   const out: string[] = [];
   for (const raw of ids) {
     const id = typeof raw === "string" ? raw.trim() : "";
-    if (!id || out.includes(id)) continue;
+    // Weekly bounty medals stay off Showcase (same as profile Medals list).
+    if (!id || out.includes(id) || isBountyCatalogMedal(id)) continue;
     const ok =
       SYSTEM_MEDAL_IDS.has(id) ||
       (allowedIds ? allowedIds.has(id) : false);
@@ -268,10 +270,15 @@ export default function ProfileEditModal({
   }, [medalCatalog]);
 
   const pinAllowedIds = useMemo(() => {
-    const allowed = new Set<string>(SYSTEM_MEDAL_IDS);
-    for (const id of unlockedIds) allowed.add(id);
+    const allowed = new Set<string>();
+    for (const id of SYSTEM_MEDAL_IDS) {
+      if (!isBountyCatalogMedal(id)) allowed.add(id);
+    }
+    for (const id of unlockedIds) {
+      if (!isBountyCatalogMedal(id)) allowed.add(id);
+    }
     for (const m of medalCatalog) {
-      if (!m?.id) continue;
+      if (!m?.id || isBountyCatalogMedal(m.id)) continue;
       if (isSystemMedal(m) || unlockedIds.has(m.id)) allowed.add(m.id);
     }
     return allowed;
@@ -306,18 +313,19 @@ export default function ProfileEditModal({
   const pinCandidates = useMemo(() => {
     const byId = new Map<string, MedalCatalogEntry>();
     for (const m of SYSTEM_MEDALS_SEED) {
+      if (isBountyCatalogMedal(m.id)) continue;
       if (unlockedIds.has(m.id) || pinned.includes(m.id)) byId.set(m.id, m);
     }
     for (const m of medalCatalog) {
-      if (!m?.id) continue;
+      if (!m?.id || isBountyCatalogMedal(m.id)) continue;
       if (unlockedIds.has(m.id) || pinned.includes(m.id)) {
         byId.set(m.id, m);
       }
     }
     for (const id of pinned) {
-      if (byId.has(id)) continue;
+      if (isBountyCatalogMedal(id) || byId.has(id)) continue;
       const fromCat = catalogById.get(id);
-      if (fromCat) byId.set(id, fromCat);
+      if (fromCat && !isBountyCatalogMedal(fromCat.id)) byId.set(id, fromCat);
     }
     return Array.from(byId.values());
   }, [medalCatalog, unlockedIds, pinned, catalogById]);
@@ -355,9 +363,14 @@ export default function ProfileEditModal({
           (id) =>
             catalogById.get(id) || pinCandidates.find((m) => m.id === id),
         )
-        .filter((m): m is MedalCatalogEntry => Boolean(m));
+        .filter(
+          (m): m is MedalCatalogEntry =>
+            m != null && !isBountyCatalogMedal(m.id),
+        );
     }
-    return activePinBucket?.medals ?? [];
+    return (activePinBucket?.medals ?? []).filter(
+      (m) => !isBountyCatalogMedal(m.id),
+    );
   }, [
     pinsBrowseLocked,
     pinned,

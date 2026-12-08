@@ -357,6 +357,12 @@ function setFullscreen(win: BrowserWindow, value: boolean) {
   win.setMenuBarVisibility(!value);
   if (value) {
     win.setAutoHideMenuBar(true);
+    try {
+      // Keep OS chrome suppressed while living-room FS is the policy.
+      win.setMenuBarVisibility(false);
+    } catch {
+      /* ignore */
+    }
   }
 }
 
@@ -377,6 +383,225 @@ function applyFullscreenOnLaunch(win: BrowserWindow, want: boolean) {
   // Second pass after the first paint / compositor settle.
   setTimeout(apply, 50);
   setTimeout(apply, 250);
+}
+
+/** Last shell blur — gates taskbar re-activate recover (not Guide soft-hold). */
+let shellBlurredAt = 0;
+/** Accidental leave-full-screen (Guide / taskbar) — widen recover window. */
+let shellLeftFullscreenAt = 0;
+/** F11 intentional toggle — do not auto re-enter FS. */
+let intentionalFsToggleAt = 0;
+/**
+ * Sticky living-room FS hold. Guide Select / taskbar focus can exit Electron
+ * fullscreen repeatedly; while armed, leave-full-screen immediately re-enters.
+ */
+let livingRoomFsHoldUntil = 0;
+/** Brief window for intentional FS off→on paint kick (ignore leave handler). */
+let fsPaintKickUntil = 0;
+let lastShellRecoverAt = 0;
+let shellPaintRecoverInFlight = false;
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function wantLivingRoomFullscreen(): boolean {
+  return loadSettings().fullscreenOnLaunch !== false;
+}
+
+function armLivingRoomFsHold(ms = 5_000): void {
+  livingRoomFsHoldUntil = Math.max(livingRoomFsHoldUntil, Date.now() + ms);
+}
+
+/**
+ * Re-assert exclusive fullscreen and arm a sticky hold burst.
+ * Jacob: F11 restores UI but taskbar keeps returning — single setFullScreen
+ * is not enough after Guide/taskbar focus loss.
+ */
+function reassertLivingRoomFullscreen(win: BrowserWindow): void {
+  if (win.isDestroyed()) return;
+  if (!wantLivingRoomFullscreen()) return;
+  armLivingRoomFsHold(5_000);
+  if (!win.isFullScreen()) {
+    setFullscreen(win, true);
+  } else {
+    // Already FS — poke again so Windows keeps exclusive mode.
+    try {
+      win.setFullScreen(true);
+    } catch {
+      /* ignore */
+    }
+  }
+  // Burst delays (ms) — keep exclusive FS after Guide/taskbar focus flaps.
+  const holdBurstMs = [40, 120, 280, 600, 1200, 2400, 4500] as const; // pragma: allowlist secret
+  for (const ms of holdBurstMs) {
+    setTimeout(() => {
+      if (win.isDestroyed()) return;
+      if (Date.now() - intentionalFsToggleAt < 600) return;
+      if (!wantLivingRoomFullscreen()) return;
+      if (!win.isFullScreen()) setFullscreen(win, true);
+    }, ms);
+  }
+}
+
+/**
+ * Probe renderer main-thread responsiveness.
+ * Busy-cursor white frames mean executeJavaScript never settles — not CSS.
+ */
+async function probeShellRendererAlive(
+  win: BrowserWindow,
+  timeoutMs = 800,
+): Promise<boolean> {
+  if (win.isDestroyed() || win.webContents.isDestroyed()) return false;
+  try {
+    await Promise.race([
+      win.webContents.executeJavaScript("1", true),
+      sleepMs(timeoutMs).then(() => {
+        throw new Error("renderer-probe-timeout");
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Soft compositor kick — only helps when the renderer is still responsive.
+ */
+function kickShellCompositor(win: BrowserWindow): void {
+  try {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+    void win.webContents.executeJavaScript(
+      `(() => {
+        const root = document.documentElement;
+        root.style.transform = "translateZ(0)";
+        void root.offsetHeight;
+        requestAnimationFrame(() => {
+          root.style.transform = "";
+        });
+      })()`,
+      true,
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * F11-style fullscreen off→on kick. Jacob: after white/busy-cursor frames, F11
+ * restores the UI — hide/show is weaker and can leave windowed chrome stuck.
+ */
+async function blinkShellForGpuCompositor(win: BrowserWindow): Promise<void> {
+  if (win.isDestroyed()) return;
+  if (!wantLivingRoomFullscreen()) {
+    kickShellCompositor(win);
+    claimShellFocusForPad("boot");
+    return;
+  }
+  fsPaintKickUntil = Date.now() + 400;
+  armLivingRoomFsHold(6_000);
+  try {
+    setFullscreen(win, false);
+  } catch {
+    /* ignore */
+  }
+  await sleepMs(60);
+  if (win.isDestroyed()) return;
+  try {
+    win.show();
+    setFullscreen(win, true);
+  } catch {
+    /* ignore */
+  }
+  reassertLivingRoomFullscreen(win);
+  claimShellFocusForPad("boot");
+}
+
+function reloadShellContents(win: BrowserWindow): void {
+  if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+  win.webContents.once("did-finish-load", () => {
+    if (win.isDestroyed()) return;
+    reassertLivingRoomFullscreen(win);
+    claimShellFocusForPad("boot");
+  });
+  if (isDev && process.env.VITE_DEV_SERVER_URL) {
+    void win.loadURL(process.env.VITE_DEV_SERVER_URL);
+  } else if (isDev) {
+    void win.loadURL("http://localhost:5173");
+  } else {
+    void win.loadFile(path.join(__dirname, "../dist/index.html"));
+  }
+}
+
+/**
+ * Hard recovery when the renderer is frozen (busy cursor on white).
+ * Reload keeps disk session; in-memory shell state resets — better than stuck.
+ */
+function hardReloadShellRenderer(win: BrowserWindow): void {
+  if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+  try {
+    reloadShellContents(win);
+  } catch {
+    try {
+      win.webContents.forcefullyCrashRenderer();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/**
+ * Recover shell paint + pad focus after taskbar minimize/unminimize, Guide
+ * Select focus-loss, or second activate while living-room fullscreen.
+ * Treats busy-cursor white frames as hung renderer / GPU — not blank CSS.
+ * Never opens Guide.
+ */
+function recoverShellAfterTaskbarActivate(
+  reason: "restore" | "focus" | "leave-fs" | "guide-close",
+): void {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return;
+  if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+  if (win.isMinimized()) return;
+
+  const now = Date.now();
+  if (reason === "focus") {
+    const recentBlur = now - shellBlurredAt <= 8_000;
+    const recentLeaveFs = now - shellLeftFullscreenAt <= 12_000;
+    if (!recentBlur && !recentLeaveFs) return;
+  }
+  if (now - lastShellRecoverAt < 350) return;
+  lastShellRecoverAt = now;
+  if (shellPaintRecoverInFlight) return;
+  shellPaintRecoverInFlight = true;
+
+  void (async () => {
+    try {
+      try {
+        win.show();
+      } catch {
+        /* ignore */
+      }
+      reassertLivingRoomFullscreen(win);
+      claimShellFocusForPad(
+        reason === "guide-close" || reason === "leave-fs" ? "guide" : "boot",
+      );
+      kickShellCompositor(win);
+
+      // Responsive → done. Hung (busy cursor) → blink GPU, then hard reload.
+      if (await probeShellRendererAlive(win, 700)) return;
+
+      await blinkShellForGpuCompositor(win);
+      await sleepMs(120);
+      if (win.isDestroyed()) return;
+      if (await probeShellRendererAlive(win, 900)) return;
+
+      hardReloadShellRenderer(win);
+    } finally {
+      shellPaintRecoverInFlight = false;
+    }
+  })();
 }
 
 /**
@@ -407,8 +632,8 @@ function claimShellFocusForPad(
       /* ignore */
     }
     // Electron FS before Win32 FG — never SW_RESTORE (taskbar flash).
-    if (wantFullscreen && !win.isFullScreen()) {
-      applyFullscreenOnLaunch(win, true);
+    if (wantFullscreen) {
+      reassertLivingRoomFullscreen(win);
     }
     forceForegroundWindow(win, {
       alwaysOnTop: false,
@@ -541,7 +766,7 @@ function setShellGuideMenuHold(open: boolean): void {
   if (!win || win.isDestroyed()) return;
 
   void applyOsGuideSuppressors();
-  guideOwnership?.ignoreNextMinimize(open ? 2_500 : 900);
+  guideOwnership?.ignoreNextMinimize(open ? 2_500 : 2_000);
 
   if (open) {
     softHoldThenDismissShellStealers();
@@ -557,8 +782,11 @@ function setShellGuideMenuHold(open: boolean): void {
     return;
   }
 
-  // Close: soft-hold before clearing AOT so the clear cannot paint taskbar.
+  // Close (Y Guide → Select): soft-hold BEFORE clearing AOT. AOT clear is the
+  // #180 taskbar flash; burst FS + paint recover so Select cannot leave a
+  // windowed white/busy-cursor frame.
   restoreVexisShellSoft(); // pragma: allowlist secret
+  reassertLivingRoomFullscreen(win);
   if (shellGuideMenuAotHeld) {
     try {
       win.setAlwaysOnTop(false);
@@ -568,6 +796,18 @@ function setShellGuideMenuHold(open: boolean): void {
     shellGuideMenuAotHeld = false;
   }
   softHoldThenDismissShellStealers();
+  shellLeftFullscreenAt = Date.now();
+  for (const ms of [0, 60, 180, 450, 900] as const) {
+    setTimeout(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+      reassertLivingRoomFullscreen(mainWindow);
+      restoreVexisShellSoft(); // pragma: allowlist secret
+    }, ms);
+  }
+  setTimeout(() => {
+    recoverShellAfterTaskbarActivate("guide-close");
+  }, 120);
 }
 
 /**
@@ -889,6 +1129,52 @@ function createWindow() {
 
   mainWindow.on("leave-full-screen", () => {
     mainWindow?.webContents.send("display:fullscreen-changed", false);
+    shellLeftFullscreenAt = Date.now();
+    // Mid paint-kick (F11-style off→on) — ignore.
+    if (Date.now() < fsPaintKickUntil) return;
+    // Accidental leave (Guide Select / Game Bar / taskbar) — reclaim FS unless
+    // the user just hit F11 to leave. Sticky hold covers repeated exits.
+    if (Date.now() - intentionalFsToggleAt < 600) return;
+    if (!wantLivingRoomFullscreen()) return;
+    if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+    const sticky = Date.now() < livingRoomFsHoldUntil;
+    setTimeout(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (mainWindow.isFullScreen()) return;
+      reassertLivingRoomFullscreen(mainWindow);
+      if (!sticky) recoverShellAfterTaskbarActivate("leave-fs");
+    }, 0);
+  });
+
+  // Taskbar icon / Guide focus-loss: Win32 minimize→restore can freeze the
+  // Chromium compositor (white frame + busy cursor). Probe + blink + reload.
+  mainWindow.on("blur", () => {
+    shellBlurredAt = Date.now();
+  });
+  mainWindow.on("restore", () => {
+    recoverShellAfterTaskbarActivate("restore");
+  });
+  mainWindow.on("focus", () => {
+    recoverShellAfterTaskbarActivate("focus");
+  });
+  mainWindow.on("show", () => {
+    if (Date.now() - shellLeftFullscreenAt > 12_000) return;
+    recoverShellAfterTaskbarActivate("restore");
+  });
+
+  mainWindow.webContents.on("render-process-gone", (_e, details) => {
+    if (details.reason === "clean-exit") return;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    try {
+      reloadShellContents(mainWindow);
+    } catch {
+      /* ignore */
+    }
+  });
+
+  mainWindow.webContents.on("unresponsive", () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    recoverShellAfterTaskbarActivate("restore");
   });
 
   mainWindow.webContents.on("before-input-event", (event, input) => {
@@ -899,7 +1185,11 @@ function createWindow() {
     // Escape must NOT leave fullscreen — Back is handled in the renderer UI.
     if (input.key === "F11") {
       event.preventDefault();
-      setFullscreen(mainWindow, !mainWindow.isFullScreen());
+      intentionalFsToggleAt = Date.now();
+      const entering = !mainWindow.isFullScreen();
+      setFullscreen(mainWindow, entering);
+      // Entering FS after white/taskbar — keep it sticky so chrome cannot bounce.
+      if (entering) armLivingRoomFsHold(6_000);
     }
   });
 

@@ -243,7 +243,8 @@ export default function MedalRuntime({
   const raLinkedFired = useRef(false);
   const libraryKeyFired = useRef<string>("");
   const friendsFired = useRef(false);
-  const playStatsFired = useRef(false);
+  /** Keyed streak/playtime backfill — must re-run when cloud streak arrives late. */
+  const playStatsKeyFired = useRef<string>("");
   const raHunterFired = useRef(false);
   const konamiIdx = useRef(0);
   const progressReadyRef = useRef(isProgressServerHydrated(userId));
@@ -725,14 +726,19 @@ export default function MedalRuntime({
     }
   }, [ready, friendsCount, unlock]);
 
-  // Playtime / sessions / streaks from local counters + cloud/local streak days
+  // Playtime / sessions / streaks from local counters + cloud/local streak days.
+  // Keyed (not fire-once): profile play_streak_days often hydrates after ready,
+  // and Unknown-medal awards must retry after seedCatalog inserts sys_streak_*.
   useEffect(() => {
-    if (!ready || playStatsFired.current) return;
-    playStatsFired.current = true;
+    if (!ready) return;
     const localStreak = readLocalPlayStreak(userId)?.play_streak_days ?? 0;
     const cloudStreak = session.profile?.play_streak_days ?? 0;
     const streakDays = Math.max(localStreak, cloudStreak);
-    for (const id of medalIdsForPlayStats(getPlayStats(userId), streakDays)) {
+    const stats = getPlayStats(userId);
+    const key = `${userId}:${stats.playSeconds}:${stats.sessionCount}:${streakDays}:${stats.playDays.join(",")}`;
+    if (playStatsKeyFired.current === key) return;
+    playStatsKeyFired.current = key;
+    for (const id of medalIdsForPlayStats(stats, streakDays)) {
       unlock(id);
     }
   }, [ready, userId, unlock, session.profile?.play_streak_days]);
