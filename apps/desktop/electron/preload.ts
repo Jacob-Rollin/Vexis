@@ -61,8 +61,6 @@ export type DesktopSettings = {
   displayShaderPreset?: string;
   /** Aspect: original | widescreen */
   displayAspectPreset?: string;
-  /** Discord Rich Presence — browsing / in-game. Default true. */
-  discordRpcEnabled?: boolean;
 };
 
 export type LocalGame = {
@@ -243,23 +241,6 @@ export type DetectedEmulator = {
   exists: boolean;
 };
 
-export type DiscordPresencePayload =
-  | {
-      kind: "menu";
-      tabLabel: string;
-      bootStartedAt: number;
-    }
-  | {
-      kind: "game";
-      title: string;
-      consoleSystem: string;
-      coOp: boolean;
-      coverUrl?: string | null;
-      partySize?: number;
-      partyMax?: number;
-      startedAt: number;
-    }
-  | { kind: "clear" };
 
 contextBridge.exposeInMainWorld("retroConsole", {
   platform: process.platform,
@@ -285,14 +266,6 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.invoke("settings:set", partial) as Promise<DesktopSettings>,
     clearSetup: () =>
       ipcRenderer.invoke("settings:clear-setup") as Promise<DesktopSettings>,
-  },
-  discord: {
-    setDiscordPresence: (payload: DiscordPresencePayload) =>
-      ipcRenderer.invoke("discord:set-presence", payload) as Promise<boolean>,
-    setDiscordRpcEnabled: (enabled: boolean) =>
-      ipcRenderer.invoke("discord:set-enabled", enabled) as Promise<boolean>,
-    getBootStartedAt: () =>
-      ipcRenderer.invoke("discord:boot-started-at") as Promise<number>,
   },
   emulator: {
     detect: () =>

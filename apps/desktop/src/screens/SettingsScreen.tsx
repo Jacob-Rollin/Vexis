@@ -144,7 +144,6 @@ type DesktopSettings = {
   vexisOwnsGuide: boolean;
   displayShaderPreset?: string;
   displayAspectPreset?: string;
-  discordRpcEnabled?: boolean;
 };
 
 type DetectedEmulator = {
@@ -508,24 +507,6 @@ export default function SettingsScreen({
                     Now: {fullscreen ? "Fullscreen" : "Windowed"}
                   </span>
                 </div>
-                <label
-                  className="settings-toggle mt-6"
-                  data-console-focus="settings-discord-rpc"
-                >
-                  <input
-                    type="checkbox"
-                    checked={settings.discordRpcEnabled !== false}
-                    disabled={busy}
-                    onChange={(e) =>
-                      void patch({ discordRpcEnabled: e.target.checked })
-                    }
-                  />
-                  <span>Discord Rich Presence</span>
-                </label>
-                <p className="mt-2 text-xs text-console-dim">
-                  Show what you&apos;re browsing and playing in Discord (like
-                  RetroArch). Needs the Discord desktop app on this PC.
-                </p>
                 <label className="console-field mt-6">
                   <span>UI zoom ({Math.round(settings.zoomFactor * 100)}%)</span>
                   <input

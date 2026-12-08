@@ -27,7 +27,6 @@ import {
   VexisAvatar,
   avatarFrameUnlockShortLabel,
   avatarFrameUnlocked,
-  bumpPlayStreak,
   computeSyncLevel,
   computeVxFromMedals,
   copyText,
@@ -51,6 +50,7 @@ import {
   presenceChromeLabel,
   resolveSignatureGameCover,
   formatSocialError,
+  reconcilePlayStreakWithCloud,
   shouldSyncPlayStreak,
   writeLocalPlayStreak,
   authSessionFromConvexProfile,
@@ -807,6 +807,9 @@ export default function ProfileView({
       owned.map((m) => m.medal_id),
       peerTrophies,
     );
+    for (const id of [...unlocked]) {
+      if (isBountyCatalogMedal(id)) unlocked.delete(id);
+    }
     const nextCatalog = buildViewedUserMedalCatalog(
       catRaw.length ? catRaw : [],
       unlocked,
@@ -1752,17 +1755,25 @@ export default function ProfileView({
     }
   }
 
-  // Own profile: bump local streak on visit; sync ≤1/day when cloud is stale.
+  // Own profile: reconcile local with cloud first (never flash 1 over cloud 5),
+  // then bump; sync ≤1/day when cloud is stale or local is ahead.
   useEffect(() => {
     if (!isOwn || !session?.user?.$id || !profile) return;
-    const local = bumpPlayStreak(
-      readLocalPlayStreak(session.user.$id) ?? {
-        play_streak_days: profile.play_streak_days ?? 0,
-        last_active_date: profile.last_active_date ?? "",
-      },
+    const local = reconcilePlayStreakWithCloud(
+      readLocalPlayStreak(session.user.$id),
+      profile,
     );
     writeLocalPlayStreak(session.user.$id, local);
-    if (!shouldSyncPlayStreak(profile.last_active_date, local.last_active_date)) {
+    const cloudDays = Math.max(0, Math.floor(Number(profile.play_streak_days ?? 0)));
+    const needsDateSync = shouldSyncPlayStreak(
+      profile.last_active_date,
+      local.last_active_date,
+    );
+    const needsLift = local.play_streak_days > cloudDays;
+    if (!needsDateSync && !needsLift) {
+      return;
+    }
+    if (local.play_streak_days < cloudDays) {
       return;
     }
     let cancelled = false;
@@ -1783,8 +1794,15 @@ export default function ProfileView({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per own profile load
-  }, [isOwn, session?.user?.$id, profile?.user_id]);
+    // Re-run when cloud streak hydrates so cold local cannot stick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isOwn,
+    session?.user?.$id,
+    profile?.user_id,
+    profile?.play_streak_days,
+    profile?.last_active_date,
+  ]);
 
   // Light hardcore re-sync so web-only linkers pick up new unlocks without re-Link.
   useEffect(() => {

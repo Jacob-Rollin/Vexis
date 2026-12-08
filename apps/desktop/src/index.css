@@ -1070,16 +1070,18 @@ html.pad-active * {
 }
 
 /* Local cached banner — one photographic <img> layer, soft-masked into charcoal.
-   object-fit (not CSS background-image) so *-art:// matches cover-tile loads. */
+   Top + far-right (~70%) with fade left/down. Explicit width required: <img>
+   ignores left+right stretch when height is set (intrinsic width → left crop). */
 .home-console-art--photo {
   top: 0;
   right: 0;
-  left: 22%;
+  left: auto;
+  bottom: auto;
   inset: unset;
-  width: auto;
+  width: min(70vw, 58rem);
   height: min(78%, 38rem);
   object-fit: cover;
-  object-position: center 22%;
+  object-position: right top;
   background: transparent;
   filter: none;
   transform: none;
@@ -4588,14 +4590,34 @@ html.pad-active * {
   transition: opacity 320ms var(--console-ease), background-image 320ms var(--console-ease);
 }
 
-/* Single local banner <img> — no blur, no dual-decode, no https. */
+/* Single local banner <img> — no blur, no dual-decode, no https.
+   Match Home: top + far-right, fade left/down (not full-bleed center crop). */
 .library-bpm-ambient--photo {
+  inset: unset;
+  top: 0;
+  right: 0;
+  left: auto;
+  bottom: auto;
+  width: min(70vw, 58rem);
+  height: min(72vh, 40rem);
   object-fit: cover;
-  object-position: center;
-  background-color: #0c0e14;
+  object-position: right top;
+  background-color: transparent;
   filter: none;
-  opacity: 0.42;
+  opacity: 1;
   transform: none;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+  mask-image:
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
 }
 
 .library-bpm-scrim {
