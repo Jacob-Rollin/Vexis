@@ -379,6 +379,67 @@ function applyFullscreenOnLaunch(win: BrowserWindow, want: boolean) {
   setTimeout(apply, 250);
 }
 
+/** Last shell blur — gates taskbar re-activate recover (not Guide soft-hold). */
+let shellBlurredAt = 0;
+let lastShellRecoverAt = 0;
+
+/**
+ * Nudge Chromium after Win32 restore from exclusive-fullscreen minimize.
+ * Without this, taskbar icon toggle can stick on a white compositor frame.
+ */
+function kickShellCompositor(win: BrowserWindow): void {
+  try {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+    void win.webContents.executeJavaScript(
+      `(() => {
+        const root = document.documentElement;
+        root.style.transform = "translateZ(0)";
+        void root.offsetHeight;
+        requestAnimationFrame(() => {
+          root.style.transform = "";
+        });
+      })()`,
+      true,
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Recover shell paint + pad focus after taskbar minimize/unminimize (or second
+ * activate) while living-room fullscreen. Never opens Guide.
+ */
+function recoverShellAfterTaskbarActivate(
+  reason: "restore" | "focus",
+): void {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return;
+  if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+  if (win.isMinimized()) return;
+
+  const now = Date.now();
+  if (reason === "focus" && now - shellBlurredAt > 2_500) return;
+  if (now - lastShellRecoverAt < 350) return;
+  lastShellRecoverAt = now;
+
+  const wantFullscreen = loadSettings().fullscreenOnLaunch !== false;
+  try {
+    win.show();
+  } catch {
+    /* ignore */
+  }
+  if (wantFullscreen && !win.isFullScreen()) {
+    applyFullscreenOnLaunch(win, true);
+  }
+  claimShellFocusForPad("boot");
+  kickShellCompositor(win);
+  setTimeout(() => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    kickShellCompositor(mainWindow);
+  }, 100);
+}
+
 /**
  * Soft OS + webContents focus so Chromium Gamepad works without a mouse click.
  * Used on cold launch (fullscreen settle steals focus) and boot → Who's Playing.
@@ -889,6 +950,18 @@ function createWindow() {
 
   mainWindow.on("leave-full-screen", () => {
     mainWindow?.webContents.send("display:fullscreen-changed", false);
+  });
+
+  // Taskbar icon while exclusive-fullscreen: Win32 minimize → restore can leave
+  // a white Chromium frame. Recover paint + soft pad focus without opening Guide.
+  mainWindow.on("blur", () => {
+    shellBlurredAt = Date.now();
+  });
+  mainWindow.on("restore", () => {
+    recoverShellAfterTaskbarActivate("restore");
+  });
+  mainWindow.on("focus", () => {
+    recoverShellAfterTaskbarActivate("focus");
   });
 
   mainWindow.webContents.on("before-input-event", (event, input) => {

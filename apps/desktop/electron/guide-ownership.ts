@@ -362,6 +362,10 @@ export function attachGuideOwnership(options: {
       options.onGuideWhileEmulating?.("steal");
       return;
     }
+    // Only reclaim when minimize follows a Guide edge (Steam / Game Bar).
+    // Plain taskbar icon click must not fight restore or open Guide — that
+    // races exclusive-fullscreen and leaves a white compositor frame.
+    if (Date.now() > guideEdgeUntil) return;
     reclaimShell("minimize");
   };
 

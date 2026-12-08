@@ -1074,22 +1074,21 @@ html.pad-active * {
 .home-console-art--photo {
   top: 0;
   right: 0;
-  left: auto;
-  bottom: auto;
+  left: 22%;
   inset: unset;
-  width: min(70vw, 58rem);
-  height: min(72vh, 40rem);
+  width: auto;
+  height: min(78%, 38rem);
   object-fit: cover;
-  object-position: right top;
+  object-position: center 22%;
   background: transparent;
   filter: none;
   transform: none;
   -webkit-mask-image:
-    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
-    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
   mask-image:
-    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
-    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
@@ -4589,33 +4588,14 @@ html.pad-active * {
   transition: opacity 320ms var(--console-ease), background-image 320ms var(--console-ease);
 }
 
-/* Single local banner <img> — top-right signature crop + fade (match Home). */
+/* Single local banner <img> — no blur, no dual-decode, no https. */
 .library-bpm-ambient--photo {
-  inset: unset;
-  top: 0;
-  right: 0;
-  left: auto;
-  bottom: auto;
-  width: min(70vw, 58rem);
-  height: min(72vh, 40rem);
   object-fit: cover;
-  object-position: right top;
-  background-color: transparent;
+  object-position: center;
+  background-color: #0c0e14;
   filter: none;
-  opacity: 1;
+  opacity: 0.42;
   transform: none;
-  -webkit-mask-image:
-    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
-    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
-  mask-image:
-    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
-    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
 }
 
 .library-bpm-scrim {
@@ -4623,14 +4603,8 @@ html.pad-active * {
   inset: 0;
   z-index: 0;
   background:
-    linear-gradient(
-      90deg,
-      #09090b 0%,
-      rgba(9, 9, 11, 0.92) 28%,
-      rgba(9, 9, 11, 0.45) 58%,
-      rgba(9, 9, 11, 0.2) 100%
-    ),
-    linear-gradient(180deg, rgba(9, 9, 11, 0.2), rgba(9, 9, 11, 0.88));
+    linear-gradient(180deg, rgba(9, 9, 11, 0.55), rgba(9, 9, 11, 0.88)),
+    radial-gradient(ellipse 60% 50% at 50% 0%, rgba(99, 102, 241, 0.12), transparent 55%);
   pointer-events: none;
 }
 

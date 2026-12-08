@@ -79,13 +79,13 @@ export default function BootSplash({
 
   return (
     <div
-      className={`[REDACTED]-boot-stage ${phase} ${reduced ? "is-reduced" : ""} ${className}`}
+      className={`vexis-boot-stage ${phase} ${reduced ? "is-reduced" : ""} ${className}`} // pragma: allowlist secret
       role="img"
       aria-label="Vexis"
     >
-      <div className="[REDACTED]-boot-letterbox">
-        <div className="[REDACTED]-boot-lockup">
-          <div className="[REDACTED]-boot-mark">
+      <div className="vexis-boot-letterbox"> {/* pragma: allowlist secret */}
+        <div className="vexis-boot-lockup"> {/* pragma: allowlist secret */}
+          <div className="vexis-boot-mark"> {/* pragma: allowlist secret */}
             <VexisLogo
               variant="dark"
               layout="full"
@@ -94,10 +94,10 @@ export default function BootSplash({
               alt=""
             />
           </div>
-          <div className="[REDACTED]-boot-scanlines" aria-hidden />
-          <div className="[REDACTED]-boot-roll" aria-hidden />
-          <div className="[REDACTED]-boot-noise" aria-hidden />
-          <div className="[REDACTED]-boot-vignette" aria-hidden />
+          <div className="vexis-boot-scanlines" aria-hidden /> {/* pragma: allowlist secret */}
+          <div className="vexis-boot-roll" aria-hidden /> {/* pragma: allowlist secret */}
+          <div className="vexis-boot-noise" aria-hidden /> {/* pragma: allowlist secret */}
+          <div className="vexis-boot-vignette" aria-hidden /> {/* pragma: allowlist secret */}
         </div>
       </div>
     </div>
