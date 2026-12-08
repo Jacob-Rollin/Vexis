@@ -93,7 +93,10 @@ export default function ConvexMedalsHubView() {
 
   const unlockedIds = useMemo(() => {
     const set = new Set<string>();
-    for (const row of (mine ?? []) as Array<{ medal_id: string }>) {
+    // null = auth not ready; undefined = still loading — leave empty until ready
+    // without writing that flash into durable state.
+    if (mine === undefined || mine === null) return set;
+    for (const row of mine as Array<{ medal_id: string }>) {
       set.add(row.medal_id);
     }
     return set;
@@ -102,7 +105,8 @@ export default function ConvexMedalsHubView() {
   /** `ra-{achievementId}` → RetroAchievements badge CDN (ProfileView parity). */
   const medalImageById = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const t of (trophies ?? []) as Array<{
+    if (trophies === undefined || trophies === null) return map;
+    for (const t of trophies as Array<{
       ra_achievement_id?: number | null;
       badge_url?: string | null;
     }>) {

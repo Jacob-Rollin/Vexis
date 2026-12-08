@@ -231,6 +231,7 @@ export default function MedalRuntime({
   const awardMedalMutation = useMutation(api.medals.awardMedal);
   const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
   const userId = session.user.$id;
+  const localCloudSyncFired = useRef(false);
   const bootFired = useRef(false);
   const padNavFired = useRef(false);
   const dualPadsFired = useRef(false);
@@ -296,6 +297,48 @@ export default function MedalRuntime({
   useEffect(() => {
     seedProgressFromLocalCache(userId);
   }, [userId]);
+
+  // Once per session: push local system unlock ids into Convex `user_medals`
+  // via existing awardMedal (idempotent). Local short-circuits used to skip
+  // cloud writes so web Profile painted locked for desktop-owned medals.
+  useEffect(() => {
+    if (!isAuthenticated || localCloudSyncFired.current) return;
+    const local = readLocalUnlockedMedals(userId);
+    const snap = getProgressSnapshot();
+    const ids = new Set<string>();
+    for (const id of local) {
+      if (id && !id.startsWith("bounty-") && !/^ra-\d+$/i.test(id)) ids.add(id);
+    }
+    if (snap?.userId === userId) {
+      for (const id of snap.unlockedIds) {
+        if (id && !id.startsWith("bounty-") && !/^ra-\d+$/i.test(id)) {
+          ids.add(id);
+        }
+      }
+    }
+    localCloudSyncFired.current = true;
+    if (ids.size === 0) return;
+    let cancelled = false;
+    void (async () => {
+      // Serial + capped — Free-tier write budget; system seed is small.
+      let n = 0;
+      for (const medalId of ids) {
+        if (cancelled || n >= 40) break;
+        n += 1;
+        try {
+          const raw = await awardMedalMutation({ medalId });
+          if (raw.awarded || raw.alreadyHad) {
+            persistLocalUnlockedMedal(userId, medalId);
+          }
+        } catch {
+          /* best-effort cloud backfill */
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, userId, awardMedalMutation]);
 
   useEffect(() => {
     unlockRef.current = unlock;

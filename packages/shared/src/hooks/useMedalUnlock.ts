@@ -251,6 +251,12 @@ export function useMedalUnlock(
           markAwardedThisSession(userId, medalId);
           optimisticUnlockMedal(userId, medalId);
         }
+        // Local alreadyHad must still ensure Convex `user_medals` — otherwise
+        // web Profile paints locked for medals desktop only has in localStorage.
+        const remoteAward = awardFnRef.current;
+        if (remoteAward && enabled && userId) {
+          void remoteAward(medalId).catch(() => undefined);
+        }
         return {
           ok: true,
           awarded: false,

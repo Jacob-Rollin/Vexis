@@ -37,6 +37,7 @@ import {
   SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
+  withSystemMedalSeed,
   normalizeAvatarFrame,
   normalizeBannerTheme,
   resolvePersistedAvatarFrame,
@@ -584,9 +585,11 @@ export default function ProfileView({
     api.medals.listCatalog,
     isAuthenticated ? {} : "skip",
   );
+  // Always subscribe while signed in — avoid viewingOwnData race on
+  // `/profile/{self}` that skipped listMine and painted empty SWR unlocks.
   const myMedalsQuery = useQuery(
     api.medals.listMine,
-    isAuthenticated && (viewingOwnData || compareOpen) ? {} : "skip",
+    isAuthenticated ? {} : "skip",
   );
   const peerMedalsQuery = useQuery(
     api.medals.listForUser,
@@ -776,11 +779,15 @@ export default function ProfileView({
       trophies: UserTrophy[];
     }>(ownUserId);
     if (medalsCached?.catalog?.length) {
-      const unlocked = new Set(medalsCached.unlocked ?? []);
+      // Prefer catalog paint from SWR; only apply unlock ids when non-empty so
+      // a prior auth-race empty write cannot flash every Medal as locked.
       setCatalog(medalsCached.catalog);
-      setUnlockedIds(unlocked);
-      setUserMedals(medalsCached.medals ?? []);
-      setTrophies(medalsCached.trophies ?? []);
+      const unlocked = new Set(medalsCached.unlocked ?? []);
+      if (unlocked.size > 0) {
+        setUnlockedIds(unlocked);
+        setUserMedals(medalsCached.medals ?? []);
+        setTrophies(medalsCached.trophies ?? []);
+      }
     } else {
       const durableCat = readDurableJson<MedalCatalogEntry[]>("medalCatalog");
       if (durableCat?.length) setCatalog(durableCat);
@@ -788,6 +795,7 @@ export default function ProfileView({
   }, [ownUserId, viewingOwnData, profile]);
 
   // Live medals/catalog from mount-scoped useQuery (overwrites SWR).
+  // null = Convex auth not ready — never paint that as zero unlocks.
   useEffect(() => {
     if (!isAuthenticated || !profileQueriesReady) return;
     const catRaw =
@@ -796,7 +804,14 @@ export default function ProfileView({
       [];
     const ownedRaw = viewingOwnData ? myMedalsQuery : peerMedalsQuery;
     const trophyRaw = viewingOwnData ? myTrophiesQuery : peerTrophiesQuery;
-    if (ownedRaw === undefined || trophyRaw === undefined) return;
+    if (
+      ownedRaw === undefined ||
+      ownedRaw === null ||
+      trophyRaw === undefined ||
+      trophyRaw === null
+    ) {
+      return;
+    }
     const owned = (
       ownedRaw as Array<Parameters<typeof mapConvexUserMedal>[0]>
     ).map(mapConvexUserMedal);
@@ -810,12 +825,28 @@ export default function ProfileView({
     for (const id of [...unlocked]) {
       if (isBountyCatalogMedal(id)) unlocked.delete(id);
     }
-    const nextCatalog = buildViewedUserMedalCatalog(
+    // Same catalog union as desktop AccountScreen — system OS rows never drop
+    // out of Unlocked/Locked when Convex medals_catalog is RA-heavy.
+    const base = withSystemMedalSeed(
       catRaw.length ? catRaw : [],
+      PROFILE_MEDALS_SEED,
+    );
+    const nextCatalog = buildViewedUserMedalCatalog(
+      base,
       unlocked,
       peerTrophies,
       PROFILE_MEDALS_SEED,
     );
+    const vx = Number(
+      (liveMe as { vx_score?: number } | null | undefined)?.vx_score ?? 0,
+    );
+    // Auth flake / empty listMine while profile still has VX — keep prior unlock
+    // paint and skip empty SWR write (never flash cloud awards as locked).
+    if (unlocked.size === 0 && vx > 0) {
+      setCatalog(nextCatalog);
+      setTrophies(peerTrophies);
+      return;
+    }
     setCatalog(nextCatalog);
     setUserMedals(owned);
     setTrophies(peerTrophies);
@@ -838,6 +869,7 @@ export default function ProfileView({
     peerMedalsQuery,
     myTrophiesQuery,
     peerTrophiesQuery,
+    liveMe,
   ]);
 
   // Live friends / requests — Convex subscription only (no local durable cache).
@@ -971,8 +1003,8 @@ export default function ProfileView({
       if (isOwn) setMyMedalCount(unlockedIds.size);
       return;
     }
-    if (myMedalsQuery === undefined) {
-      // Temporarily subscribe via unlocked size from SWR / leave null until open own.
+    if (myMedalsQuery === undefined || myMedalsQuery === null) {
+      // Auth not ready — leave null rather than flash 0.
       setMyMedalCount(null);
       return;
     }

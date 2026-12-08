@@ -78,4 +78,16 @@ describe("matchesMedalsFilter", () => {
     assert.equal(locked.length, 1);
     assert.equal(locked[0]!.id, "sys_first_boot");
   });
+
+  it("Unlocked keeps owned system medals (does not drop cloud awards)", () => {
+    const ownedSystem = new Set(["sys_first_boot", "ra-42"]);
+    const catalog = [systemLocked, ownedRa];
+    const shown = catalog.filter((m) =>
+      matchesMedalsFilter(m, "unlocked", ownedSystem),
+    );
+    assert.deepEqual(
+      shown.map((m) => m.id).sort(),
+      ["ra-42", "sys_first_boot"],
+    );
+  });
 });

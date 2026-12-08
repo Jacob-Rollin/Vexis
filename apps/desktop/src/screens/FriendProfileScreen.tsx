@@ -334,21 +334,31 @@ export default function FriendProfileScreen({
 
   const viewerUnlockedIds = useMemo(() => {
     const progress = getProgressSnapshot();
-    const owned = ((viewerMedalsQuery as Array<{ medal_id: string }> | undefined) ??
-      []).map((m) => m.medal_id);
+    // null = auth not ready — do not coerce to [] (would drop alsoOwned paint).
+    const medalsReady =
+      viewerMedalsQuery !== undefined && viewerMedalsQuery !== null;
+    const trophiesReady =
+      viewerTrophiesQuery !== undefined && viewerTrophiesQuery !== null;
+    const owned = (
+      medalsReady
+        ? (viewerMedalsQuery as Array<{ medal_id: string }>)
+        : []
+    ).map((m) => m.medal_id);
     const viewerTrophies = (
-      (viewerTrophiesQuery as Array<{
-        ra_achievement_id: number;
-        title: string;
-        description: string | null;
-        badge_url: string | null;
-        points: number;
-        game_id: string | null;
-        unlocked_at: string;
-        is_hardcore: boolean;
-        id: string;
-        user_id: string;
-      }> | undefined) ?? []
+      (trophiesReady
+        ? (viewerTrophiesQuery as Array<{
+            ra_achievement_id: number;
+            title: string;
+            description: string | null;
+            badge_url: string | null;
+            points: number;
+            game_id: string | null;
+            unlocked_at: string;
+            is_hardcore: boolean;
+            id: string;
+            user_id: string;
+          }>)
+        : []) ?? []
     ).map(
       (t): UserTrophy => ({
         id: String(t.id),

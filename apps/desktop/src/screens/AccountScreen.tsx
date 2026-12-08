@@ -269,7 +269,15 @@ export default function AccountScreen({
   // Convex is source of truth for Profile Medals (Appwrite hard-cut).
   useEffect(() => {
     if (!isAuthenticated) return;
-    if (myMedalsQuery === undefined || myTrophiesQuery === undefined) return;
+    // null = auth token not ready — keep prior/local paint, never stomp to 0.
+    if (
+      myMedalsQuery === undefined ||
+      myMedalsQuery === null ||
+      myTrophiesQuery === undefined ||
+      myTrophiesQuery === null
+    ) {
+      return;
+    }
     const catRaw = (catalogQuery as MedalCatalogEntry[] | undefined) ?? [];
     const owned = (
       myMedalsQuery as Array<{ medal_id: string }>

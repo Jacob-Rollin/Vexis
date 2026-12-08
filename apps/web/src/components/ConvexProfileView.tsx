@@ -410,7 +410,7 @@ export default function ConvexProfileView({
             <section className="hub-section">
               <h2>Medals &amp; trophies</h2>
               <p className="hub-lede">
-                {medalRows === undefined
+                {medalRows === undefined || medalRows === null
                   ? "Loading unlocks…"
                   : `${medalRows.length} medal unlocks on Convex`}
                 {isOwn && myTrophies
