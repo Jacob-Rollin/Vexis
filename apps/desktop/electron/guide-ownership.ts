@@ -278,7 +278,9 @@ export function attachGuideOwnership(options: {
     try {
       if (win.isMinimized()) win.restore();
       const wantFullscreen = loadSettings().fullscreenOnLaunch !== false;
-      if (wantFullscreen && !win.isFullScreen()) {
+      if (wantFullscreen) {
+        // Always poke setFullScreen(true) — Windows can silently exit FS after
+        // Guide Select / taskbar while isFullScreen() still flaps.
         win.setFullScreen(true);
         win.setMenuBarVisibility(false);
         win.setAutoHideMenuBar(true);
