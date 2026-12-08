@@ -69,10 +69,6 @@ import {
   type DesktopSettings,
 } from "./settings";
 import {
-  DiscordRpcService,
-  type DiscordPresencePayload,
-} from "./discordRpc";
-import {
   detectEmulators,
   RETROARCH_DOWNLOAD_URL,
   type DetectedEmulator,
@@ -214,7 +210,6 @@ const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
 let guideShortcutRegistered = false;
 let guideOwnership: ReturnType<typeof attachGuideOwnership> | null = null;
-let discordRpc: DiscordRpcService | null = null;
 let gameOverlay: GameOverlayController | null = null;
 /** Last play session meta for the in-game Guide overlay (from renderer). */
 let overlaySession: GameOverlayState | null = null;
@@ -400,6 +395,9 @@ let livingRoomFsHoldUntil = 0;
 let fsPaintKickUntil = 0;
 let lastShellRecoverAt = 0;
 let shellPaintRecoverInFlight = false;
+/** Coalesced sticky-FS burst timers — never stack bursts on every focus retry. */
+let livingRoomFsBurstTimers: ReturnType<typeof setTimeout>[] = [];
+let livingRoomFsBurstArmedUntil = 0;
 
 function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -413,34 +411,50 @@ function armLivingRoomFsHold(ms = 5_000): void {
   livingRoomFsHoldUntil = Math.max(livingRoomFsHoldUntil, Date.now() + ms);
 }
 
+function clearLivingRoomFsBurst(): void {
+  for (const t of livingRoomFsBurstTimers) clearTimeout(t);
+  livingRoomFsBurstTimers = [];
+}
+
 /**
- * Re-assert exclusive fullscreen and arm a sticky hold burst.
+ * Soft FS assert — only enter when not already fullscreen.
+ * Used on pad focus retries so we do not thrash setFullScreen / taskbar.
+ */
+function ensureLivingRoomFullscreen(win: BrowserWindow): void {
+  if (win.isDestroyed()) return;
+  if (!wantLivingRoomFullscreen()) return;
+  if (win.isFullScreen()) return;
+  setFullscreen(win, true);
+}
+
+/**
+ * Re-assert exclusive fullscreen and arm a sticky hold burst (coalesced).
  * Jacob: F11 restores UI but taskbar keeps returning — single setFullScreen
- * is not enough after Guide/taskbar focus loss.
+ * is not enough after Guide/taskbar focus loss. Must NOT be called on every
+ * claimShellFocusForPad retry (that lagged menus + dropped pad).
  */
 function reassertLivingRoomFullscreen(win: BrowserWindow): void {
   if (win.isDestroyed()) return;
   if (!wantLivingRoomFullscreen()) return;
   armLivingRoomFsHold(5_000);
-  if (!win.isFullScreen()) {
-    setFullscreen(win, true);
-  } else {
-    // Already FS — poke again so Windows keeps exclusive mode.
-    try {
-      win.setFullScreen(true);
-    } catch {
-      /* ignore */
-    }
-  }
-  // Burst delays (ms) — keep exclusive FS after Guide/taskbar focus flaps.
+  ensureLivingRoomFullscreen(win);
+
+  // One coalesced burst at a time — restacking 7×N timers per focus storm
+  // was the 0.2.76 lag / slow-A / controller-drop regression.
+  const now = Date.now();
+  if (now < livingRoomFsBurstArmedUntil) return;
+  livingRoomFsBurstArmedUntil = now + 4_800;
+  clearLivingRoomFsBurst();
   const holdBurstMs = [40, 120, 280, 600, 1200, 2400, 4500] as const; // pragma: allowlist secret
   for (const ms of holdBurstMs) {
-    setTimeout(() => {
-      if (win.isDestroyed()) return;
-      if (Date.now() - intentionalFsToggleAt < 600) return;
-      if (!wantLivingRoomFullscreen()) return;
-      if (!win.isFullScreen()) setFullscreen(win, true);
-    }, ms);
+    livingRoomFsBurstTimers.push(
+      setTimeout(() => {
+        if (win.isDestroyed()) return;
+        if (Date.now() - intentionalFsToggleAt < 600) return;
+        if (!wantLivingRoomFullscreen()) return;
+        ensureLivingRoomFullscreen(win);
+      }, ms),
+    );
   }
 }
 
@@ -553,9 +567,10 @@ function hardReloadShellRenderer(win: BrowserWindow): void {
 
 /**
  * Recover shell paint + pad focus after taskbar minimize/unminimize, Guide
- * Select focus-loss, or second activate while living-room fullscreen.
+ * Select focus-loss, or accidental leave-fullscreen.
  * Treats busy-cursor white frames as hung renderer / GPU — not blank CSS.
- * Never opens Guide.
+ * Never opens Guide. Focus path stays soft — heavy blink/reload only when
+ * restore / leave-fs / guide-close / unresponsive evidence exists.
  */
 function recoverShellAfterTaskbarActivate(
   reason: "restore" | "focus" | "leave-fs" | "guide-close",
@@ -570,6 +585,26 @@ function recoverShellAfterTaskbarActivate(
     const recentBlur = now - shellBlurredAt <= 8_000;
     const recentLeaveFs = now - shellLeftFullscreenAt <= 12_000;
     if (!recentBlur && !recentLeaveFs) return;
+    // Soft path only: keep FS + FG without executeJavaScript / blink storms.
+    // Heavy recover on every focus was lagging A presses and dropping pad.
+    if (now - lastShellRecoverAt < 350) return;
+    lastShellRecoverAt = now;
+    try {
+      win.show();
+    } catch {
+      /* ignore */
+    }
+    ensureLivingRoomFullscreen(win);
+    forceForegroundWindow(win, {
+      alwaysOnTop: false,
+      restoreIfMinimized: false,
+    });
+    try {
+      if (!win.webContents.isDestroyed()) win.webContents.focus();
+    } catch {
+      /* ignore */
+    }
+    return;
   }
   if (now - lastShellRecoverAt < 350) return;
   lastShellRecoverAt = now;
@@ -616,6 +651,7 @@ function claimShellFocusForPad(
   if (!win || win.isDestroyed()) return;
 
   const wantFullscreen = loadSettings().fullscreenOnLaunch !== false;
+  let focusRestoredSent = false;
 
   const assertForeground = () => {
     if (win.isDestroyed()) return;
@@ -631,9 +667,9 @@ function claimShellFocusForPad(
     } catch {
       /* ignore */
     }
-    // Electron FS before Win32 FG — never SW_RESTORE (taskbar flash).
+    // Soft FS only when missing — never sticky-burst here (pre-Discord feel).
     if (wantFullscreen) {
-      reassertLivingRoomFullscreen(win);
+      ensureLivingRoomFullscreen(win);
     }
     forceForegroundWindow(win, {
       alwaysOnTop: false,
@@ -642,7 +678,11 @@ function claimShellFocusForPad(
     try {
       if (!win.webContents.isDestroyed()) {
         win.webContents.focus();
-        win.webContents.send("shell:focus-restored", { reason });
+        // One wake event — retry storms were re-dispatching Gamepad harvest.
+        if (!focusRestoredSent) {
+          focusRestoredSent = true;
+          win.webContents.send("shell:focus-restored", { reason });
+        }
       }
     } catch {
       /* ignore */
@@ -783,8 +823,7 @@ function setShellGuideMenuHold(open: boolean): void {
   }
 
   // Close (Y Guide → Select): soft-hold BEFORE clearing AOT. AOT clear is the
-  // #180 taskbar flash; burst FS + paint recover so Select cannot leave a
-  // windowed white/busy-cursor frame.
+  // #180 taskbar flash. One sticky FS arm + soft FG — not N× claimShell storms.
   restoreVexisShellSoft(); // pragma: allowlist secret
   reassertLivingRoomFullscreen(win);
   if (shellGuideMenuAotHeld) {
@@ -797,12 +836,15 @@ function setShellGuideMenuHold(open: boolean): void {
   }
   softHoldThenDismissShellStealers();
   shellLeftFullscreenAt = Date.now();
-  for (const ms of [0, 60, 180, 450, 900] as const) {
+  for (const ms of [60, 280, 900] as const) {
     setTimeout(() => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       if (isEmulatorRunning() && !isEmulatorQuitting()) return;
-      reassertLivingRoomFullscreen(mainWindow);
-      restoreVexisShellSoft(); // pragma: allowlist secret
+      ensureLivingRoomFullscreen(mainWindow);
+      forceForegroundWindow(mainWindow, {
+        alwaysOnTop: false,
+        restoreIfMinimized: false,
+      });
     }, ms);
   }
   setTimeout(() => {
@@ -1236,9 +1278,6 @@ function registerIpc() {
       if (typeof partial?.vexisOwnsGuide === "boolean") {
         guideOwnership?.setEnabled(next.vexisOwnsGuide);
       }
-      if (typeof partial?.discordRpcEnabled === "boolean") {
-        discordRpc?.setEnabled(next.discordRpcEnabled);
-      }
       if (partial?.libraryFolders) {
         syncLibraryFolderWatches(next.libraryFolders);
         const prevSet = new Set(
@@ -1280,36 +1319,6 @@ function registerIpc() {
 
   ipcMain.handle("settings:clear-setup", (): DesktopSettings => {
     return clearSetupSettings();
-  });
-
-  ipcMain.handle(
-    "discord:set-presence",
-    (_e, payload: DiscordPresencePayload): boolean => {
-      try {
-        if (!payload || typeof payload !== "object" || !("kind" in payload)) {
-          return false;
-        }
-        discordRpc?.setPresence(payload);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-  );
-
-  ipcMain.handle("discord:set-enabled", (_e, enabled: unknown): boolean => {
-    try {
-      const next = Boolean(enabled);
-      const settings = saveSettings({ discordRpcEnabled: next });
-      discordRpc?.setEnabled(settings.discordRpcEnabled);
-      return settings.discordRpcEnabled;
-    } catch {
-      return false;
-    }
-  });
-
-  ipcMain.handle("discord:boot-started-at", (): number => {
-    return discordRpc?.getBootStartedAt() ?? Date.now();
   });
 
   ipcMain.handle("emulator:detect", (): DetectedEmulator[] => detectEmulators());
@@ -1800,11 +1809,6 @@ app.whenReady().then(() => {
     mainWindow.webContents.send("cores:progress", event);
   });
   registerIpc();
-  {
-    const enabled = loadSettings().discordRpcEnabled !== false;
-    discordRpc = new DiscordRpcService(enabled);
-    discordRpc.start();
-  }
   createWindow();
   setupAutoUpdater(() => mainWindow);
   registerGuideShortcut();
@@ -1910,8 +1914,6 @@ app.whenReady().then(() => {
 });
 
 app.on("will-quit", () => {
-  void discordRpc?.destroy();
-  discordRpc = null;
   stopLibraryFolderWatches();
   guideOwnership?.ignoreNextMinimize();
   guideOwnership?.dispose();

@@ -30,7 +30,6 @@ export default defineConfig({
               external: [
                 "electron",
                 "electron-updater",
-                "@xhayper/discord-rpc",
               ],
               output: {
                 entryFileNames: "main.js",

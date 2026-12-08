@@ -285,9 +285,10 @@ export const updateMine = mutation({
       patch.signature_game_cover = cover ? cover.slice(0, 512) : null;
     }
     if (args.playStreakDays !== undefined) {
+      // Never let a cold client regress cloud streak (local 1 over cloud 5).
       patch.play_streak_days = Math.max(
-        0,
-        Math.min(3650, Math.floor(args.playStreakDays)),
+        doc.play_streak_days ?? 0,
+        Math.max(0, Math.min(3650, Math.floor(args.playStreakDays))),
       );
     }
     if (args.lastActiveDate !== undefined) {

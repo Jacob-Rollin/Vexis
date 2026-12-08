@@ -313,11 +313,15 @@ export {
   calendarDayDiff,
   bumpPlayStreak,
   shouldSyncPlayStreak,
+  reconcilePlayStreakWithCloud,
   streakStorageKey,
   readLocalPlayStreak,
   writeLocalPlayStreak,
 } from "./profile/playStreak";
-export type { PlayStreakState } from "./profile/playStreak";
+export type {
+  PlayStreakState,
+  PlayStreakCloudFields,
+} from "./profile/playStreak";
 
 export {
   localHour,

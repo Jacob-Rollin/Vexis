@@ -301,18 +301,14 @@ export default function AccountScreen({
         is_hardcore: t.is_hardcore,
       }),
     );
-    // Convex listMine + trophies are the earned SoT; local/progress only fill gaps.
+    // Match web ProfileView: Convex listMine + trophies are earned SoT.
+    // No optimistic first_boot / first_friend chrome (MedalRuntime awards those).
+    // Exclude weekly bounty-* from Profile Medals (dropdown strip owns those).
     const unlocked = unlockIdsFromMedalsAndTrophies(owned, peerTrophies);
-    for (const id of readLocalUnlockedMedals(user.$id)) unlocked.add(id);
-    const snap = getProgressSnapshot();
-    if (snap?.userId === user.$id) {
-      for (const id of snap.unlockedIds) unlocked.add(id);
+    for (const id of [...unlocked]) {
+      if (isBountyCatalogMedal(id)) unlocked.delete(id);
     }
-    // Linked Up: accepted friend count is authoritative for chrome until Convex
-    // award row lands (MedalRuntime also backfills sys_first_friend).
-    if (friendsCount >= 1) unlocked.add("sys_first_friend");
-    // First Light: own Profile always boots the console to see this screen.
-    unlocked.add("sys_first_boot");
+    const snap = getProgressSnapshot();
     const remote =
       catRaw.length > 0
         ? catRaw
@@ -336,7 +332,6 @@ export default function AccountScreen({
     catalogQuery,
     myMedalsQuery,
     myTrophiesQuery,
-    friendsCount,
   ]);
 
   // Live RA awards while Profile is open — merge progress-store unlocks into Games.
