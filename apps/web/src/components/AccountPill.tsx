@@ -38,7 +38,7 @@ type Props = {
 /**
  * Circular avatar + name + VX badge. Click opens dark glass menu:
  * Profile → /profile/{username}, Medals & VX, Messages, Admin (admins), Sign Out.
- * VX matches profile Total VX (medal-sum when catalog is loaded).
+ * VX uses Convex profiles.vx_score when authenticated (same as Profile Total VX).
  */
 export default function AccountPill({
   session,

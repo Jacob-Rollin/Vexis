@@ -28,7 +28,6 @@ import {
   avatarFrameUnlockShortLabel,
   avatarFrameUnlocked,
   computeSyncLevel,
-  computeVxFromMedals,
   copyText,
   FAVORITE_SYSTEM_OPTIONS,
   formatFriendTag,
@@ -126,11 +125,14 @@ function ShelfCoverThumb({
   onCoverHealed?: (coverUrl: string) => void;
 }) {
   const seed = httpsArtUrl(url);
-  const [src, setSrc] = useState<string | null>(seed);
+  const [src, setSrc] = useState<string | null>(
+    seed && isRaImagesCoverUrl(seed) ? seed : null,
+  );
   const [loaded, setLoaded] = useState(false);
   const skippedRef = useRef<Set<string>>(new Set());
   const softFillExhaustedRef = useRef(false);
   const softFillGen = useRef(0);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const onCoverHealedRef = useRef(onCoverHealed);
   onCoverHealedRef.current = onCoverHealed;
   const titleRef = useRef(title);
@@ -140,12 +142,25 @@ function ShelfCoverThumb({
   systemRef.current = consoleSystem;
   raGameIdRef.current = raGameId;
 
+  // Cached images often fire load before React attaches onLoad — paint them.
+  const markLoadedIfComplete = useCallback((node: HTMLImageElement | null) => {
+    imgRef.current = node;
+    if (node && node.complete && node.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, []);
+
   // Keep displayed src in sync when Convex/enrich updates the shelf URL.
   // Non-RA seeds (SGDB remakes) are treated as misses so soft-fill can replace.
   useEffect(() => {
     const next = httpsArtUrl(url);
     softFillExhaustedRef.current = false;
-    if (next && isRaImagesCoverUrl(next) && next !== src && !skippedRef.current.has(next)) {
+    if (
+      next &&
+      isRaImagesCoverUrl(next) &&
+      next !== src &&
+      !skippedRef.current.has(next)
+    ) {
       setLoaded(false);
       setSrc(next);
       return;
@@ -161,9 +176,18 @@ function ShelfCoverThumb({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to url
   }, [url]);
 
+  // Soft-fill missing / non-RA covers. Keep running while Overview is mounted
+  // even when src is already an RA URL that has not painted yet (opacity race).
   useEffect(() => {
     if (src && loaded && isRaImagesCoverUrl(src)) return;
-    if (src && isRaImagesCoverUrl(src) && !skippedRef.current.has(src)) return;
+    // Have an RA candidate waiting onLoad — do not start another Worker fetch.
+    if (src && isRaImagesCoverUrl(src) && !skippedRef.current.has(src)) {
+      const node = imgRef.current;
+      if (node && node.complete && node.naturalWidth > 0) {
+        setLoaded(true);
+      }
+      return;
+    }
     if (softFillExhaustedRef.current) return;
     const gen = ++softFillGen.current;
     let cancelled = false;
@@ -191,6 +215,8 @@ function ShelfCoverThumb({
       const hasRaId = raGameIdRef.current != null;
       // Prefer hash/system-matched metadata. Title-only is last resort —
       // #286 title-first soft-fill stuck SGDB remake art (MK64 / KI) in Convex.
+      // Prefer durable cache first (bypassCache: false) so Overview first paint
+      // reuses CF/D1 snapshots without storming; bypass only on miss.
       const attempts: Array<{
         withRaId: boolean;
         system?: string;
@@ -198,21 +224,23 @@ function ShelfCoverThumb({
       }> = [
         ...(hasRaId
           ? [
+              { withRaId: true, system, bypassCache: false },
               { withRaId: true, system, bypassCache: true },
+              { withRaId: true, system: undefined, bypassCache: false },
               { withRaId: true, system: undefined, bypassCache: true },
             ]
           : []),
         ...(system
           ? [
-              { withRaId: false, system, bypassCache: true },
               { withRaId: false, system, bypassCache: false },
+              { withRaId: false, system, bypassCache: true },
             ]
           : []),
         // Bare title only when we have no system and no raGameId.
         ...(!system && !hasRaId
           ? [
-              { withRaId: false, system: undefined, bypassCache: true },
               { withRaId: false, system: undefined, bypassCache: false },
+              { withRaId: false, system: undefined, bypassCache: true },
             ]
           : []),
       ];
@@ -263,6 +291,8 @@ function ShelfCoverThumb({
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          ref={markLoadedIfComplete}
+          key={src}
           src={src}
           alt=""
           referrerPolicy="no-referrer"
@@ -946,10 +976,35 @@ export default function ProfileView({
       }
     };
 
+    /** Keep Overview soft-filled RA covers across Convex shelf re-emits. */
+    const mergeKeptCovers = (
+      incoming: UserGameShelfItem[],
+      prev: UserGameShelfItem[],
+    ) => {
+      if (!prev.length) return incoming;
+      const kept = new Map(
+        prev
+          .map((g) => {
+            const cover = httpsArtUrl(g.cover_art_url);
+            return cover && isRaImagesCoverUrl(cover)
+              ? ([g.id, cover] as const)
+              : null;
+          })
+          .filter((row): row is readonly [string, string] => row != null),
+      );
+      if (!kept.size) return incoming;
+      return incoming.map((g) => {
+        const fresh = httpsArtUrl(g.cover_art_url);
+        if (fresh && isRaImagesCoverUrl(fresh)) return g;
+        const prior = kept.get(g.id);
+        return prior ? { ...g, cover_art_url: prior } : g;
+      });
+    };
+
     if (viewingOwnData) {
       if (shelfMineQuery === undefined) return;
       const shelf = mapRows(shelfMineQuery);
-      setShelfGames(shelf);
+      setShelfGames((prev) => mergeKeptCovers(shelf, prev));
       setViewerShelfGames([]);
       void enrichShelfCovers(shelf, {
         clients: null,
@@ -957,30 +1012,30 @@ export default function ProfileView({
         persist: false,
       }).then((filled) => {
         if (cancelled) return;
-        setShelfGames(filled);
+        setShelfGames((prev) => mergeKeptCovers(filled, prev));
         persistOwnCovers(shelf, filled);
       });
     } else {
       if (shelfPeerQuery === undefined) return;
       const peerShelf = mapRows(shelfPeerQuery);
-      setShelfGames(peerShelf);
+      setShelfGames((prev) => mergeKeptCovers(peerShelf, prev));
       void enrichShelfCovers(peerShelf, {
         clients: null,
         userId: null,
         persist: false,
       }).then((filled) => {
-        if (!cancelled) setShelfGames(filled);
+        if (!cancelled) setShelfGames((prev) => mergeKeptCovers(filled, prev));
       });
       if (shelfMineQuery !== undefined) {
         const mine = mapRows(shelfMineQuery);
-        setViewerShelfGames(mine);
+        setViewerShelfGames((prev) => mergeKeptCovers(mine, prev));
         void enrichShelfCovers(mine, {
           clients: null,
           userId: ownUserId,
           persist: false,
         }).then((filled) => {
           if (cancelled) return;
-          setViewerShelfGames(filled);
+          setViewerShelfGames((prev) => mergeKeptCovers(filled, prev));
           persistOwnCovers(mine, filled);
         });
       }
@@ -1106,14 +1161,28 @@ export default function ProfileView({
     profile?.display_name || profile?.username || session?.user.name || "Player";
   const handle = profile?.username ? `@${profile.username}` : null;
 
-  // Prefer sum of unlocked medal VX so TOTAL VX + Sync match Recent Activity
-  // even when profiles.vx_score is stale.
-  const vxFromMedals = useMemo(() => {
-    if (!catalog.length) return null;
-    return computeVxFromMedals(catalog, unlockedIds);
-  }, [catalog, unlockedIds]);
-  const vx = vxFromMedals ?? profile?.vx_score ?? 0;
-  const sync = computeSyncLevel(vx);
+  // Convex profiles.vx_score is SoT (includes bounty awards). Do not recompute
+  // from Profile Medals — that set strips bounty-* and drifted under the navbar.
+  const vx = Math.max(
+    0,
+    Number(
+      (isOwn
+        ? (liveMe as { vx_score?: number } | null | undefined)?.vx_score
+        : (livePeer as { vx_score?: number } | null | undefined)?.vx_score) ??
+        profile?.vx_score ??
+        0,
+    ),
+  );
+  const sync = Math.max(
+    1,
+    Number(
+      (isOwn
+        ? (liveMe as { sync_level?: number } | null | undefined)?.sync_level
+        : (livePeer as { sync_level?: number } | null | undefined)?.sync_level) ??
+        profile?.sync_level ??
+        computeSyncLevel(vx),
+    ),
+  );
   const progress = syncProgress(vx);
 
   const tiers = useMemo(
@@ -2312,7 +2381,7 @@ export default function ProfileView({
                     src={avatarSrc}
                     fallbackSrc={DEFAULT_POOL_AVATAR}
                     name={display}
-                    size="lg"
+                    size={96}
                     glow
                     frameId={profile.avatar_frame}
                     className="profile-avatar"
