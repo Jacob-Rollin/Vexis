@@ -34,6 +34,7 @@ import {
   formatFriendTag,
   isVexisFounder,
   isBountyCatalogMedal,
+  isRetiredSystemMedal,
   SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
@@ -281,9 +282,9 @@ function ShelfCoverThumb({
 
 const TIER_ORDER: MedalTier[] = ["standard", "enhanced", "elite", "apex"];
 
-/** Profile Medals omit weekly bounty seed rows (dropdown strip owns those). */
+/** Profile Medals omit weekly bounties + retired/unshipped system rows. */
 const PROFILE_MEDALS_SEED = SYSTEM_MEDALS_SEED.filter(
-  (m) => !isBountyCatalogMedal(m.id),
+  (m) => !isBountyCatalogMedal(m.id) && !isRetiredSystemMedal(m.id),
 );
 
 function isRaImagesCoverUrl(url: string | null | undefined): boolean {

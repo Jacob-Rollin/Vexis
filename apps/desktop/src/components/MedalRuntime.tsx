@@ -16,6 +16,7 @@ import {
   GAME_DETAIL_RA_MEDALS_EVENT,
   medalById,
   medalEntryFromRaHardcoreItem,
+  isRetiredSystemMedal,
   persistLocalUnlockedMedal,
   raAwardKeyForAchievement,
   raMedalIdForAchievement,
@@ -213,15 +214,19 @@ const localCloudBackfilledUsers = new Set<string>();
 
 function collectLocalSystemMedalIds(userId: string): string[] {
   const ids = new Set<string>();
+  const keep = (id: string) =>
+    Boolean(id) &&
+    !id.startsWith("bounty-") &&
+    !/^ra-\d+$/i.test(id) &&
+    // Never cloud-backfill retired/unshipped medals (e.g. DJ Mode).
+    !isRetiredSystemMedal(id);
   for (const id of readLocalUnlockedMedals(userId)) {
-    if (id && !id.startsWith("bounty-") && !/^ra-\d+$/i.test(id)) ids.add(id);
+    if (keep(id)) ids.add(id);
   }
   const snap = getProgressSnapshot();
   if (snap?.userId === userId) {
     for (const id of snap.unlockedIds) {
-      if (id && !id.startsWith("bounty-") && !/^ra-\d+$/i.test(id)) {
-        ids.add(id);
-      }
+      if (keep(id)) ids.add(id);
     }
   }
   return [...ids];

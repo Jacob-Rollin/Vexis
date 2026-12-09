@@ -19,6 +19,7 @@ import {
   getProgressSnapshot,
   healRaBadgeArtUrl,
   isBountyCatalogMedal,
+  isRetiredSystemMedal,
   listMedalsCatalog,
   listUserTrophies,
   medalById,
@@ -111,9 +112,9 @@ type LocalGame = {
   raGameId?: number | null;
 };
 
-/** Profile Medals omit weekly bounty seed rows (dropdown strip owns those). */
+/** Profile Medals omit weekly bounties + retired/unshipped system rows. */
 const PROFILE_MEDALS_SEED = SYSTEM_MEDALS_SEED.filter(
-  (m) => !isBountyCatalogMedal(m.id),
+  (m) => !isBountyCatalogMedal(m.id) && !isRetiredSystemMedal(m.id),
 );
 
 function resolveLocalGameForTrophy(

@@ -16,7 +16,11 @@ import {
   wasAwardedThisSession,
   type AwardMedalResult,
 } from "../medals/api";
-import { medalById, SYSTEM_MEDALS_SEED } from "../medals/catalog";
+import {
+  isRetiredSystemMedal,
+  medalById,
+  SYSTEM_MEDALS_SEED,
+} from "../medals/catalog";
 import { readLocalUnlockedMedals } from "../medals/localUnlocked";
 import {
   applyAwardedProgress,
@@ -237,6 +241,8 @@ export function useMedalUnlock(
   const unlock = useCallback(
     async (medalId: string): Promise<AwardMedalResult | null> => {
       if (!medalId) return null;
+      // Retired / never-shipped (DJ Mode, etc.) — no award path, no cloud push.
+      if (isRetiredSystemMedal(medalId)) return null;
       if (userId) {
         for (const id of readLocalUnlockedMedals(userId)) {
           unlockedRef.current.add(id);

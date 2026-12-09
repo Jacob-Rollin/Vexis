@@ -303,7 +303,7 @@ async function writeVx(
   return { vx_score: nextVx, sync_level: nextSync };
 }
 
-/** Catalog-only medals (e.g. DJ Mode) — excluded from Pioneer denominator. */
+/** Retired / never-shipped medals — excluded from Pioneer denominator. */
 const CATALOG_ONLY_MEDAL_IDS = new Set(["sys_dj_mode"]);
 
 const APEX_SYSTEM_MEDAL_IDS = new Set(
@@ -384,6 +384,29 @@ async function awardOne(
     deferVxRecalc?: boolean;
   } = {},
 ): Promise<AwardOneResult> {
+  // Retired / never-shipped — no new awards (alreadyHad path still no-ops below).
+  if (CATALOG_ONLY_MEDAL_IDS.has(medalId)) {
+    const byRetiredKey = await ctx.db
+      .query("user_medals")
+      .withIndex("by_award_key", (q) =>
+        q.eq("award_key", sanitizeAwardKey(opts.awardKey, userId, medalId)),
+      )
+      .unique();
+    if (!byRetiredKey) {
+      return {
+        ok: false,
+        awarded: false,
+        alreadyHad: false,
+        medalId,
+        medal: null,
+        vx_score: 0,
+        sync_level: 1,
+        pioneer: null,
+        error: `Retired medal: ${medalId}`,
+      };
+    }
+  }
+
   const awardKey = sanitizeAwardKey(opts.awardKey, userId, medalId);
   const defer = Boolean(opts.deferVxRecalc);
 
