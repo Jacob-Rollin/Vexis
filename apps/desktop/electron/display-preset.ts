@@ -172,13 +172,12 @@ export function buildDisplayPresetAppendBody(opts: {
     lines.push(`video_shader = "${escCfgPath(shaderPath)}"`);
   }
 
-  // Never force integer scale — 0.2.72 "Aspect Original" did, and black-booted
-  // mupen64plus-next / beetle-psx while snes9x still painted (Jacob 0.2.78).
-  lines.push('video_scale_integer = "false"');
   if (aspectId === "widescreen") {
     lines.push(`aspect_ratio_index = "${ASPECT_FULL}"`);
+    lines.push('video_scale_integer = "false"');
   } else {
     lines.push(`aspect_ratio_index = "${ASPECT_CORE}"`);
+    lines.push('video_scale_integer = "true"');
   }
 
   lines.push("");

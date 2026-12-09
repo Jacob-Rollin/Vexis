@@ -94,15 +94,6 @@ menu_show_start_screen = "false"
 config_save_on_exit = "false"
 notification_show_autoconfig = "false"
 
-# Neutralize legacy Display presets (0.2.72–0.2.77). Default "Aspect Original"
-# injected video_scale_integer=true — that blacks mupen64plus-next / beetle-psx
-# (HIRES / non-integer FB) while snes9x (Power Rangers) still paints. Force
-# Sharp + integer OFF; never re-inject CRT/widescreen shader packs.
-video_smooth = "false"
-video_shader_enable = "false"
-video_shader = ""
-video_scale_integer = "false"
-
 # Prevent core/content/game overrides from wiping this session cfg after
 # content load (otherwise audio_mute / fullscreen from appendconfig are lost).
 auto_overrides_enable = "false"

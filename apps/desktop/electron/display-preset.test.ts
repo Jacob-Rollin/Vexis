@@ -30,12 +30,11 @@ describe("buildDisplayPresetAppendBody", () => {
     assert.match(result.body, /video_smooth = "false"/);
     assert.match(result.body, /video_shader_enable = "false"/);
     assert.match(result.body, /aspect_ratio_index = "22"/);
-    // Integer scale must stay false — blacks mupen / beetle-psx (0.2.72 trap).
-    assert.match(result.body, /video_scale_integer = "false"/);
+    assert.match(result.body, /video_scale_integer = "true"/);
     assert.doesNotMatch(result.body, /video_shader = "/);
   });
 
-  it("widescreen fill uses full aspect and keeps integer scale off", () => {
+  it("widescreen fill disables integer scale and uses full aspect", () => {
     const result = buildDisplayPresetAppendBody({
       shader: "sharp",
       aspect: "widescreen",
