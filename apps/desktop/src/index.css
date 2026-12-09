@@ -1069,19 +1069,20 @@ html.pad-active * {
   opacity: 0.9;
 }
 
-/* Local cached banner — one photographic <img> layer, soft-masked into charcoal.
-   Top + far-right (~70%) with fade left/down. Explicit width required: <img>
-   ignores left+right stretch when height is set (intrinsic width → left crop). */
+/* Local cached banner — large hero behind Home title (parity with Library).
+   #293 far-right 70vw + object-position:right top collapsed portrait banners
+   (Killer Instinct) into a small floating tile beside the title.
+   Restore #291 stretch (left 22% → right) + Library-scale vh height. */
 .home-console-art--photo {
   top: 0;
   right: 0;
-  left: auto;
+  left: 22%;
   bottom: auto;
   inset: unset;
-  width: min(70vw, 58rem);
-  height: min(78%, 38rem);
+  width: auto;
+  height: min(72vh, 40rem);
   object-fit: cover;
-  object-position: right top;
+  object-position: center 22%;
   background: transparent;
   filter: none;
   transform: none;
@@ -4590,8 +4591,8 @@ html.pad-active * {
   transition: opacity 320ms var(--console-ease), background-image 320ms var(--console-ease);
 }
 
-/* Single local banner <img> — no blur, no dual-decode, no https.
-   Match Home: top + far-right, fade left/down (not full-bleed center crop). */
+/* Single local banner <img> — large ambient hero (Jacob dogfood reference).
+   Keep vh-scaled cover fill; leave Home's title-hero crop separate. */
 .library-bpm-ambient--photo {
   inset: unset;
   top: 0;

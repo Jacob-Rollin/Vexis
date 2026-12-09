@@ -31,15 +31,6 @@ import { useConvexFriends } from "../hooks/useConvexFriends";
 import { loadQuickChatSlots } from "../lib/quickChat";
 import OnScreenKeyboard, { type OskTarget } from "../components/OnScreenKeyboard";
 import QuickChatRadial from "../components/QuickChatRadial";
-import {
-  DISPLAY_ASPECT_PRESETS,
-  DISPLAY_SHADER_PRESETS,
-  normalizeDisplayAspectPreset,
-  normalizeDisplayShaderPreset,
-  type DisplayAspectPresetId,
-  type DisplayShaderPresetId,
-} from "../lib/displayPresets";
-
 type OverlayState = {
   gameTitle: string;
   netplay: boolean;
@@ -82,7 +73,6 @@ type View =
   | "load"
   | "save-overwrite"
   | "load-hardcore-warn"
-  | "display"
   | "friends"
   | "friend-dm"
   | "invite";
@@ -142,8 +132,6 @@ export default function GameOverlayApp() {
   const [overwriteSlot, setOverwriteSlot] = useState<number | null>(null);
   const [pendingLoadSlot, setPendingLoadSlot] = useState<number | null>(null);
   const [hardcoreArmed, setHardcoreArmed] = useState(false);
-  const [shaderPreset, setShaderPreset] = useState<DisplayShaderPresetId>("sharp");
-  const [aspectPreset, setAspectPreset] = useState<DisplayAspectPresetId>("original");
 
   /** In-flight save — keep pad responsive, show progress, block double-save. */
   const [savingSlot, setSavingSlot] = useState<number | null>(null);
@@ -253,20 +241,6 @@ export default function GameOverlayApp() {
       setSlots(Array.isArray(next) ? next : []);
     } catch {
       setSlots([]);
-    }
-  }, []);
-
-  const refreshDisplaySettings = useCallback(async () => {
-    try {
-      const s = await window.retroConsole?.settings?.get?.();
-      setShaderPreset(
-        normalizeDisplayShaderPreset(s?.displayShaderPreset),
-      );
-      setAspectPreset(
-        normalizeDisplayAspectPreset(s?.displayAspectPreset),
-      );
-    } catch {
-      // ignore
     }
   }, []);
 
@@ -429,9 +403,8 @@ export default function GameOverlayApp() {
     if (view === "save" || view === "load" || view === "load-hardcore-warn") {
       void refreshSlots();
     }
-    if (view === "display") void refreshDisplaySettings();
     if (view === "load" || view === "load-hardcore-warn") void refreshHardcoreArmed();
-  }, [view, refreshSlots, refreshDisplaySettings, refreshHardcoreArmed]);
+  }, [view, refreshSlots, refreshHardcoreArmed]);
 
   // Stick DM log to bottom when the reactive thread grows.
   useEffect(() => {
@@ -515,9 +488,8 @@ export default function GameOverlayApp() {
 
   useEffect(() => {
     if (!guideOpen) return;
-    void refreshDisplaySettings();
     void refreshHardcoreArmed();
-  }, [guideOpen, refreshDisplaySettings, refreshHardcoreArmed]);
+  }, [guideOpen, refreshHardcoreArmed]);
 
   useEffect(() => {
     if (!medalToast) return;
@@ -560,9 +532,6 @@ export default function GameOverlayApp() {
     if (view === "menu") return Math.max(menuItems.length, 1);
     if (view === "save" || view === "load") return SLOT_COUNT;
     if (view === "save-overwrite" || view === "load-hardcore-warn") return 2;
-    if (view === "display") {
-      return DISPLAY_SHADER_PRESETS.length + DISPLAY_ASPECT_PRESETS.length;
-    }
     if (view === "invite") return Math.max(sortedFriends.length, 1);
     if (view === "friends") return Math.max(friendsFocusCount, 1);
     if (view === "friend-dm") return Math.max(friendDmFocusCount, 1);
@@ -578,8 +547,7 @@ export default function GameOverlayApp() {
       view === "save" ||
       view === "load" ||
       view === "save-overwrite" ||
-      view === "load-hardcore-warn" ||
-      view === "display"
+      view === "load-hardcore-warn"
     ) {
       requestAnimationFrame(() => {
         const el = listRef.current?.querySelectorAll<HTMLElement>(
@@ -629,8 +597,7 @@ export default function GameOverlayApp() {
       view === "invite" ||
       view === "friends" ||
       view === "save" ||
-      view === "load" ||
-      view === "display"
+      view === "load"
     ) {
       setView("menu");
       return;
@@ -787,29 +754,6 @@ const activate = useCallback(
         return;
       }
 
-      if (view === "display") {
-        const shaderCount = DISPLAY_SHADER_PRESETS.length;
-        if (idx < shaderCount) {
-          const pack = DISPLAY_SHADER_PRESETS[idx]!;
-          setShaderPreset(pack.id);
-          await window.retroConsole?.settings?.set?.({
-            displayShaderPreset: pack.id,
-          });
-          playUiSfx("confirm");
-          setStatus(`${pack.label} · applies next Play`);
-          return;
-        }
-        const aspect = DISPLAY_ASPECT_PRESETS[idx - shaderCount];
-        if (!aspect) return;
-        setAspectPreset(aspect.id);
-        await window.retroConsole?.settings?.set?.({
-          displayAspectPreset: aspect.id,
-        });
-        playUiSfx("confirm");
-        setStatus(`${aspect.label} · applies next Play`);
-        return;
-      }
-
       if (view === "friends") {
         if (idx < inbox.length) {
           const peek = inbox[idx];
@@ -917,13 +861,6 @@ const activate = useCallback(
         void refreshSlots();
         return;
       }
-      if (item.id === "display") {
-        setView("display");
-        setStatus(null);
-        setFocusIdx(0);
-        void refreshDisplaySettings();
-        return;
-      }
       if (item.id === "friends") {
         setView("friends");
         setStatus(null);
@@ -965,7 +902,6 @@ const activate = useCallback(
       openComposeWithOsk,
       openQuickChat,
       refreshSlots,
-      refreshDisplaySettings,
       runSave,
       runLoad,
       hardcoreArmed,
@@ -1391,8 +1327,6 @@ const activate = useCallback(
     sendCustomDraft,
     activate,
     setFocusIdx,
-    shaderPreset,
-    aspectPreset,
   };
 
   return (
@@ -1760,7 +1694,6 @@ function viewTitle(
   if (view === "save-overwrite") return "Overwrite save?";
   if (view === "load") return "Load state";
   if (view === "load-hardcore-warn") return "Leave Hardcore?";
-  if (view === "display") return "Display";
   if (view === "friends") return "Friends";
   if (view === "friend-dm") return dmPeer?.label || "Message";
   if (view === "invite") return "Invite Co-Op";
@@ -1782,7 +1715,6 @@ function viewSubtitle(
     return "Loading a save demotes RetroAchievements Hardcore for this session";
   }
   if (view === "load") return "Restore a slot for this game";
-  if (view === "display") return "Applies on next Play · soft-fails to Sharp if shaders missing";
   if (view === "friends") {
     return `${onlineCount} online · recent messages · Quick Chat`;
   }
@@ -1883,8 +1815,6 @@ function renderList(args: {
   sendCustomDraft: () => void | Promise<void>;
   activate: (idx: number) => void | Promise<void>;
   setFocusIdx: (i: number) => void;
-  shaderPreset: DisplayShaderPresetId;
-  aspectPreset: DisplayAspectPresetId;
 }) {
   const {
     view,
@@ -1905,8 +1835,6 @@ function renderList(args: {
     sendCustomDraft,
     activate,
     setFocusIdx,
-    shaderPreset,
-    aspectPreset,
   } = args;
 
   if (view === "menu") {
@@ -2008,55 +1936,6 @@ function renderList(args: {
         <span className="system-power-item-meta">Keep Hardcore · stay here</span>
       </button>,
     ];
-  }
-
-  if (view === "display") {
-    const items: ReactNode[] = [];
-    DISPLAY_SHADER_PRESETS.forEach((pack, i) => {
-      const active = shaderPreset === pack.id;
-      items.push(
-        <button
-          key={`shader-${pack.id}`}
-          type="button"
-          className={`system-power-item console-focusable${
-            i === focusIdx ? " is-focused" : ""
-          }${active ? " is-active" : ""}`}
-          data-console-focus={`overlay-display-shader-${pack.id}`}
-          tabIndex={0}
-          onClick={() => void activate(i)}
-          onFocus={() => setFocusIdx(i)}
-        >
-          <span className="system-power-item-label">{pack.label}</span>
-          <span className="system-power-item-meta">
-            {active ? "Selected · next Play" : pack.description}
-          </span>
-        </button>,
-      );
-    });
-    const base = DISPLAY_SHADER_PRESETS.length;
-    DISPLAY_ASPECT_PRESETS.forEach((pack, i) => {
-      const idx = base + i;
-      const active = aspectPreset === pack.id;
-      items.push(
-        <button
-          key={`aspect-${pack.id}`}
-          type="button"
-          className={`system-power-item console-focusable${
-            idx === focusIdx ? " is-focused" : ""
-          }${active ? " is-active" : ""}`}
-          data-console-focus={`overlay-display-aspect-${pack.id}`}
-          tabIndex={0}
-          onClick={() => void activate(idx)}
-          onFocus={() => setFocusIdx(idx)}
-        >
-          <span className="system-power-item-label">{pack.label}</span>
-          <span className="system-power-item-meta">
-            {active ? "Selected · next Play" : pack.description}
-          </span>
-        </button>,
-      );
-    });
-    return items;
   }
 
   if (view === "save" || view === "load") {
@@ -2311,11 +2190,6 @@ function buildMenuItems(state: OverlayState | null) {
       },
     );
   }
-  items.push({
-    id: "display",
-    label: "Display",
-    meta: "Shader + aspect · applies next Play",
-  });
   items.push({
     id: "friends",
     label: "Friends",

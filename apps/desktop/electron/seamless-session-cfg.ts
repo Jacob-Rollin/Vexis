@@ -53,11 +53,6 @@ export type SeamlessSessionCfgParts = {
    */
   cheevos?: SeamlessCheevosCreds | null;
   /**
-   * Local display / shader / aspect appendconfig fragment (from display-preset).
-   * Appended with `extra` after base keys.
-   */
-  displayPresetBody?: string | null;
-  /**
    * When set (0–2), enable savestate_auto_load into that slot for this launch
    * (Game Details quick-resume). Omitted on normal Play.
    */
@@ -213,10 +208,6 @@ cheevos_visibility_unlock = "false"
 cheevos_visibility_mastery = "false"
 cheevos_unlock_sound_enable = "false"
 `;
-  }
-
-  if (parts?.displayPresetBody) {
-    body += parts.displayPresetBody;
   }
 
   if (parts?.extra) {

@@ -18,8 +18,6 @@ import {
   loadRaCredentialsForSession,
   tryImportCheevosFromRetroArch,
 } from "./ra-credentials";
-import { buildDisplayPresetAppendBody } from "./display-preset";
-import { loadSettings } from "./settings";
 import { getVexisUserId } from "./session-user";
 import { ensureUserSaveRoots } from "./user-save-paths-fs";
 
@@ -108,19 +106,14 @@ export function writeSeamlessAppendConfig(
     cheevos = loadRaCredentialsForSession();
   }
 
-  const settings = loadSettings();
-  const display = buildDisplayPresetAppendBody({
-    shader: settings.displayShaderPreset,
-    aspect: settings.displayAspectPreset,
-    emulatorPath: settings.emulatorPath,
-  });
-
+  // Display shader/aspect presets removed (Jacob 2026-12-08) — session uses the
+  // single pre-options appendconfig only. Changing CRT/widescreen mid-dogfood
+  // left RetroArch black on quit→relaunch while the Guide overlay still worked.
   const body = buildSeamlessSessionCfgBody({
     extra: extra || undefined,
     platform: process.platform,
     savefileDirectory: roots.saves,
     savestateDirectory: roots.states,
-    displayPresetBody: display.body,
     resumeSlot: opts?.resumeSlot ?? null,
     cheevos: cheevos
       ? {

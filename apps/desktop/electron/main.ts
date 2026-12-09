@@ -428,16 +428,42 @@ function ensureLivingRoomFullscreen(win: BrowserWindow): void {
 }
 
 /**
+ * Force exclusive FS even when Electron already reports isFullScreen().
+ * On Windows, borderless/work-area FS can leave the taskbar visible while
+ * isFullScreen() stays true — a silent no-op leave. Poke setFullScreen(true)
+ * again (pre-#293 / 0.2.76 behavior) without stacking claimShell bursts.
+ */
+function pokeLivingRoomFullscreen(win: BrowserWindow): void {
+  if (win.isDestroyed()) return;
+  if (!wantLivingRoomFullscreen()) return;
+  try {
+    win.setFullScreen(true);
+    win.setMenuBarVisibility(false);
+    win.setAutoHideMenuBar(true);
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
  * Re-assert exclusive fullscreen and arm a sticky hold burst (coalesced).
  * Jacob: F11 restores UI but taskbar keeps returning — single setFullScreen
  * is not enough after Guide/taskbar focus loss. Must NOT be called on every
  * claimShellFocusForPad retry (that lagged menus + dropped pad).
+ *
+ * #293 coalesce regression: ensure-only skipped the Windows poke when
+ * isFullScreen() was already true, so boot/Guide could keep the taskbar.
+ * Restore the poke + coalesced burst; keep soft ensure on pad retries.
  */
 function reassertLivingRoomFullscreen(win: BrowserWindow): void {
   if (win.isDestroyed()) return;
   if (!wantLivingRoomFullscreen()) return;
   armLivingRoomFsHold(5_000);
-  ensureLivingRoomFullscreen(win);
+  if (!win.isFullScreen()) {
+    setFullscreen(win, true);
+  } else {
+    pokeLivingRoomFullscreen(win);
+  }
 
   // One coalesced burst at a time — restacking 7×N timers per focus storm
   // was the 0.2.76 lag / slow-A / controller-drop regression.
@@ -452,7 +478,12 @@ function reassertLivingRoomFullscreen(win: BrowserWindow): void {
         if (win.isDestroyed()) return;
         if (Date.now() - intentionalFsToggleAt < 600) return;
         if (!wantLivingRoomFullscreen()) return;
-        ensureLivingRoomFullscreen(win);
+        if (!win.isFullScreen()) {
+          setFullscreen(win, true);
+        } else {
+          // Keep exclusive mode alive after Guide/taskbar flaps.
+          pokeLivingRoomFullscreen(win);
+        }
       }, ms),
     );
   }
@@ -745,8 +776,13 @@ function restoreVexisShell(): void {
     }
     // Re-assert exclusive fullscreen so OS Guide / Game Bar cannot leave a
     // taskbar flash after reclaim (Guide-from-Home pad dies without focus).
-    if (wantFullscreen && !win.isFullScreen()) {
-      applyFullscreenOnLaunch(win, true);
+    // Poke even when isFullScreen() — Windows can show the taskbar anyway.
+    if (wantFullscreen) {
+      if (!win.isFullScreen()) {
+        applyFullscreenOnLaunch(win, true);
+      } else {
+        pokeLivingRoomFullscreen(win);
+      }
     }
   };
 
@@ -840,7 +876,8 @@ function setShellGuideMenuHold(open: boolean): void {
     setTimeout(() => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       if (isEmulatorRunning() && !isEmulatorQuitting()) return;
-      ensureLivingRoomFullscreen(mainWindow);
+      // Poke exclusive FS — ensure-only left taskbar after Guide Select (#293).
+      pokeLivingRoomFullscreen(mainWindow);
       forceForegroundWindow(mainWindow, {
         alwaysOnTop: false,
         restoreIfMinimized: false,
@@ -1160,6 +1197,11 @@ function createWindow() {
     // Show first, then force fullscreen — Windows needs a visible BrowserWindow.
     mainWindow.show();
     applyFullscreenOnLaunch(mainWindow, wantFullscreen);
+    // One sticky FS arm + Windows poke on boot (not inside claimShell retries —
+    // #293 coalesce). Soft pad focus stays ensure-only.
+    if (wantFullscreen) {
+      reassertLivingRoomFullscreen(mainWindow);
+    }
     // Fullscreen settle can leave Chromium unfocused → Gamepad dead until a
     // mouse click (Jacob 0.2.58). Soft reclaim without always-on-top thrash.
     claimShellFocusForPad("launch");
@@ -1528,6 +1570,10 @@ function registerIpc() {
   });
 
   ipcMain.handle("shell:claim-focus", () => {
+    // Post-BootSplash: one sticky poke (Windows can flap FS during splash).
+    if (mainWindow && !mainWindow.isDestroyed() && wantLivingRoomFullscreen()) {
+      reassertLivingRoomFullscreen(mainWindow);
+    }
     claimShellFocusForPad("boot");
     return true;
   });

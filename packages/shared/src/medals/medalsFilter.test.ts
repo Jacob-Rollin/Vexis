@@ -42,6 +42,16 @@ describe("matchesMedalsFilter", () => {
     }
   });
 
+  it("hides retired system medals when locked (DJ Mode)", () => {
+    const dj = { id: "sys_dj_mode", unlock_type: "system" as const };
+    assert.equal(matchesMedalsFilter(dj, "locked", new Set()), false);
+    assert.equal(matchesMedalsFilter(dj, "all", new Set()), false);
+    assert.equal(
+      matchesMedalsFilter(dj, "unlocked", new Set(["sys_dj_mode"])),
+      true,
+    );
+  });
+
   const unlocked = new Set(["ra-42"]);
 
   it("scopes Unlocked / Locked / All / System / Games", () => {

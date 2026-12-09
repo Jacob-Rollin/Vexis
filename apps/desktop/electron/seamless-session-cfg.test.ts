@@ -143,12 +143,6 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /savestate_auto_load = "true"/);
   });
 
-  it("appends display preset body when provided", () => {
-    const body = buildSeamlessSessionCfgBody({
-      displayPresetBody: '\n# display\nvideo_shader_enable = "false"\n',
-    });
-    assert.match(body, /video_shader_enable = "false"/);
-  });
 });
 
 describe("stripExclusiveFullscreenFlags", () => {

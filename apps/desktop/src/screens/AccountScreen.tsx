@@ -19,6 +19,7 @@ import {
   getProgressSnapshot,
   healRaBadgeArtUrl,
   isBountyCatalogMedal,
+  isRetiredSystemMedal,
   listMedalsCatalog,
   listUserTrophies,
   medalById,
@@ -111,9 +112,9 @@ type LocalGame = {
   raGameId?: number | null;
 };
 
-/** Profile Medals omit weekly bounty seed rows (dropdown strip owns those). */
+/** Profile Medals omit weekly bounties + retired/unshipped system rows. */
 const PROFILE_MEDALS_SEED = SYSTEM_MEDALS_SEED.filter(
-  (m) => !isBountyCatalogMedal(m.id),
+  (m) => !isBountyCatalogMedal(m.id) && !isRetiredSystemMedal(m.id),
 );
 
 function resolveLocalGameForTrophy(
@@ -376,6 +377,10 @@ export default function AccountScreen({
     })();
     const unsub = subscribeProgress((snap) => {
       if (!snap || snap.userId !== user.$id) return;
+      // Convex listMine owns Profile unlock paint while authenticated.
+      // Merging localStorage here made desktop show First Light / Pad Pilot /
+      // etc. as earned while web (Convex-only) still showed them locked.
+      if (isAuthenticated) return;
       setUnlockedIds((prev) => {
         const next = new Set(prev);
         for (const id of snap.unlockedIds) next.add(id);

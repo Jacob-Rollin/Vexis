@@ -11,6 +11,13 @@ function isBountyMedalId(id: string): boolean {
   return id.startsWith("bounty-");
 }
 
+/** Mirror retired ids — avoid importing catalog values (strip-types / cycle). */
+const RETIRED_SYSTEM_IDS = new Set(["sys_dj_mode"]);
+
+function isRetiredMedalId(id: string): boolean {
+  return RETIRED_SYSTEM_IDS.has(id);
+}
+
 /** Match Convex `tierForRaPoints` so toast chrome matches awarded catalog rows. */
 export function tierForRaPoints(points: number): MedalTier {
   const n = Number(points) || 0;
@@ -87,16 +94,20 @@ export function withSystemMedalSeed(
   systemSeed: ReadonlyArray<MedalCatalogEntry>,
 ): MedalCatalogEntry[] {
   if (!systemSeed.length) {
-    return remote.map((m) => m);
+    return remote
+      .filter((m) => m?.id && !isRetiredMedalId(String(m.id)))
+      .map((m) => m);
   }
   const byId = new Map<string, MedalCatalogEntry>();
   for (const m of systemSeed) {
-    if (!m?.id) continue;
+    if (!m?.id || isRetiredMedalId(m.id)) continue;
     byId.set(String(m.id), m);
   }
   for (const m of remote) {
     if (!m?.id) continue;
-    byId.set(String(m.id), m);
+    const id = String(m.id);
+    if (isRetiredMedalId(id)) continue;
+    byId.set(id, m);
   }
   return Array.from(byId.values());
 }
@@ -127,6 +138,7 @@ export function buildViewedUserMedalCatalog(
   // even when Convex `medals_catalog` is RA-only or mis-typed.
   for (const m of systemSeed) {
     if (!m?.id || isBountyMedalId(m.id)) continue;
+    if (isRetiredMedalId(m.id) && !unlockedIds.has(m.id)) continue;
     byId.set(String(m.id), m);
   }
 
@@ -137,6 +149,7 @@ export function buildViewedUserMedalCatalog(
     if (!m?.id) continue;
     const id = String(m.id);
     if (isBountyMedalId(id)) continue;
+    if (isRetiredMedalId(id) && !unlockedIds.has(id)) continue;
     const seed = seedById.get(id);
     if (seed) {
       byId.set(id, {

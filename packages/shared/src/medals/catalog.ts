@@ -155,17 +155,6 @@ export const SYSTEM_MEDALS_SEED: readonly MedalCatalogEntry[] = [
     is_secret: true,
   },
   {
-    id: "sys_dj_mode",
-    unlock_type: "system",
-    game_id: null,
-    title: "DJ Mode",
-    description: "Connect Spotify and run DJ Mode while you play.",
-    tier: "enhanced",
-    vx_value: 30,
-    icon_name: "music",
-    is_secret: false,
-  },
-  {
     id: "sys_party_host",
     unlock_type: "system",
     game_id: null,
@@ -513,8 +502,42 @@ export function isBountyCatalogMedal(id: string): boolean {
   return id.startsWith("bounty-");
 }
 
+/**
+ * Removed / never-shipped system medals — not in active `SYSTEM_MEDALS_SEED`.
+ * Kept for id lookup + Pioneer exclusion. Profile LOCKED must not advertise them.
+ * (No display-preset medal ever existed; Display UI strip did not add one.)
+ */
+export const RETIRED_SYSTEM_MEDALS: readonly MedalCatalogEntry[] = [
+  {
+    id: "sys_dj_mode",
+    unlock_type: "system",
+    game_id: null,
+    title: "DJ Mode",
+    description: "Connect Spotify and run DJ Mode while you play.",
+    tier: "enhanced",
+    vx_value: 30,
+    icon_name: "music",
+    is_secret: false,
+  },
+];
+
+export const RETIRED_SYSTEM_MEDAL_IDS = RETIRED_SYSTEM_MEDALS.map(
+  (m) => m.id,
+) as readonly string[];
+
+/** @deprecated Prefer RETIRED_SYSTEM_MEDAL_IDS — same set. */
+export const CATALOG_ONLY_MEDAL_IDS = RETIRED_SYSTEM_MEDAL_IDS;
+
+export function isRetiredSystemMedal(medalId: string): boolean {
+  const id = String(medalId || "").trim();
+  if (!id) return false;
+  return RETIRED_SYSTEM_MEDAL_IDS.includes(id);
+}
+
 export function medalById(id: string): MedalCatalogEntry | undefined {
-  return SYSTEM_MEDALS_SEED.find((m) => m.id === id);
+  const active = SYSTEM_MEDALS_SEED.find((m) => m.id === id);
+  if (active) return active;
+  return RETIRED_SYSTEM_MEDALS.find((m) => m.id === id);
 }
 
 export function computeSyncLevel(vxScore: number): number {
@@ -544,6 +567,3 @@ export function computeVxFromMedals(
   }
   return total;
 }
-
-/** Medals that are catalog-only until product features exist. */
-export const CATALOG_ONLY_MEDAL_IDS = ["sys_dj_mode"] as const;

@@ -16,6 +16,7 @@ import {
   GAME_DETAIL_RA_MEDALS_EVENT,
   medalById,
   medalEntryFromRaHardcoreItem,
+  isRetiredSystemMedal,
   persistLocalUnlockedMedal,
   raAwardKeyForAchievement,
   raMedalIdForAchievement,
@@ -205,6 +206,33 @@ const KONAMI = [
 ] as const;
 
 /**
+ * Session-process gate for local→Convex system medal backfill.
+ * Module-level so React Strict Mode remounts cannot mark "fired" then cancel
+ * the in-flight awards (that left web Profile locked for desktop-only unlocks).
+ */
+const localCloudBackfilledUsers = new Set<string>();
+
+function collectLocalSystemMedalIds(userId: string): string[] {
+  const ids = new Set<string>();
+  const keep = (id: string) =>
+    Boolean(id) &&
+    !id.startsWith("bounty-") &&
+    !/^ra-\d+$/i.test(id) &&
+    // Never cloud-backfill retired/unshipped medals (e.g. DJ Mode).
+    !isRetiredSystemMedal(id);
+  for (const id of readLocalUnlockedMedals(userId)) {
+    if (keep(id)) ids.add(id);
+  }
+  const snap = getProgressSnapshot();
+  if (snap?.userId === userId) {
+    for (const id of snap.unlockedIds) {
+      if (keep(id)) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+/**
  * Owns Medal toast FIFO + detectable unlock triggers for the desktop shell.
  *
  * Free-tier guardrails (Dec 2026 Appwrite spike + Convex cutover):
@@ -231,7 +259,6 @@ export default function MedalRuntime({
   const awardMedalMutation = useMutation(api.medals.awardMedal);
   const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
   const userId = session.user.$id;
-  const localCloudSyncFired = useRef(false);
   const bootFired = useRef(false);
   const padNavFired = useRef(false);
   const dualPadsFired = useRef(false);
@@ -298,45 +325,68 @@ export default function MedalRuntime({
     seedProgressFromLocalCache(userId);
   }, [userId]);
 
-  // Once per session: push local system unlock ids into Convex `user_medals`
-  // via existing awardMedal (idempotent). Local short-circuits used to skip
-  // cloud writes so web Profile painted locked for desktop-owned medals.
+  // One-shot per user process: push local system unlock ids into Convex
+  // `user_medals` via awardMedal (idempotent). #294 marked a ref fired before
+  // awards finished; Strict Mode cleanup cancelled the loop → web stayed locked.
   useEffect(() => {
-    if (!isAuthenticated || localCloudSyncFired.current) return;
-    const local = readLocalUnlockedMedals(userId);
-    const snap = getProgressSnapshot();
-    const ids = new Set<string>();
-    for (const id of local) {
-      if (id && !id.startsWith("bounty-") && !/^ra-\d+$/i.test(id)) ids.add(id);
-    }
-    if (snap?.userId === userId) {
-      for (const id of snap.unlockedIds) {
-        if (id && !id.startsWith("bounty-") && !/^ra-\d+$/i.test(id)) {
-          ids.add(id);
-        }
-      }
-    }
-    localCloudSyncFired.current = true;
-    if (ids.size === 0) return;
+    if (!isAuthenticated) return;
+    if (localCloudBackfilledUsers.has(userId)) return;
+
     let cancelled = false;
-    void (async () => {
-      // Serial + capped — Free-tier write budget; system seed is small.
-      let n = 0;
-      for (const medalId of ids) {
-        if (cancelled || n >= 40) break;
-        n += 1;
-        try {
-          const raw = await awardMedalMutation({ medalId });
-          if (raw.awarded || raw.alreadyHad) {
-            persistLocalUnlockedMedal(userId, medalId);
+    let delayTimer: ReturnType<typeof setTimeout> | null = null;
+    let inFlight = false;
+
+    const pushIds = async (medalIds: string[]) => {
+      if (inFlight || medalIds.length === 0) return;
+      inFlight = true;
+      try {
+        // Serial + capped — Free-tier write budget; system seed is small.
+        let n = 0;
+        for (const medalId of medalIds) {
+          if (cancelled || n >= 40) break;
+          n += 1;
+          try {
+            const raw = await awardMedalMutation({ medalId });
+            if (raw.awarded || raw.alreadyHad) {
+              persistLocalUnlockedMedal(userId, medalId);
+            }
+          } catch {
+            /* best-effort cloud backfill */
           }
-        } catch {
-          /* best-effort cloud backfill */
         }
+        if (!cancelled) localCloudBackfilledUsers.add(userId);
+      } finally {
+        inFlight = false;
       }
+    };
+
+    void (async () => {
+      let ids = collectLocalSystemMedalIds(userId);
+      // Detectors / localStorage can land a beat after Convex auth.
+      if (ids.length === 0) {
+        await new Promise<void>((resolve) => {
+          delayTimer = setTimeout(resolve, 900);
+        });
+        if (cancelled) return;
+        ids = collectLocalSystemMedalIds(userId);
+      }
+      if (ids.length === 0) return;
+      await pushIds(ids);
     })();
+
+    // Late local unlocks (pad/boot detectors) before the one-shot completes.
+    const unsub = subscribeProgress((snap) => {
+      if (cancelled || localCloudBackfilledUsers.has(userId)) return;
+      if (!snap || snap.userId !== userId) return;
+      const late = collectLocalSystemMedalIds(userId);
+      if (late.length === 0) return;
+      void pushIds(late);
+    });
+
     return () => {
       cancelled = true;
+      if (delayTimer) clearTimeout(delayTimer);
+      unsub();
     };
   }, [isAuthenticated, userId, awardMedalMutation]);
 
