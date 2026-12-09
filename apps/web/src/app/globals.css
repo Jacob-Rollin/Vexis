@@ -2044,22 +2044,26 @@ body {
 }
 .profile-avatar-core {
   position: relative;
-  width: 6rem; /* w-24 */
+  width: 6rem; /* matches hero avatar size={96} */
   height: 6rem;
   border-radius: 999px;
   overflow: visible;
 }
-/* Status on the circle perimeter — not the outer glow bbox. */
+/*
+ * Xbox-style presence: sit on the SE rim of the painted circle.
+ * Percentages are relative to the avatar box (not the glow padding wrap).
+ * Prior rem offsets + size="lg"(112) vs 6rem core floated the dot off-ring.
+ */
 .profile-avatar-core [class$="-avatar-status"],
 .profile-avatar-core .profile-avatar [class$="-avatar-status"] {
-  right: 0.125rem; /* right-0.5 */
-  bottom: 0.125rem; /* bottom-0.5 */
-  width: 1rem; /* w-4 */
-  height: 1rem;
-  min-width: 1rem;
-  min-height: 1rem;
-  max-width: 1rem;
-  max-height: 1rem;
+  right: -6%;
+  bottom: -6%;
+  width: 22%;
+  height: 22%;
+  min-width: 0.85rem;
+  min-height: 0.85rem;
+  max-width: 1.05rem;
+  max-height: 1.05rem;
   border-width: 3px;
   border-color: #0b0e14;
   transform: none;
@@ -2073,6 +2077,7 @@ body {
   min-height: 6rem !important;
   aspect-ratio: 1 / 1;
   overflow: visible;
+  position: relative;
 }
 .profile-avatar-core .profile-avatar [class$="-avatar-img"] {
   width: 100% !important;
@@ -2540,7 +2545,7 @@ body {
     align-self: flex-start;
   }
   .profile-avatar-core {
-    width: 5rem;
+    width: 5rem; /* 80px — keep in sync with hero avatar on small screens */
     height: 5rem;
   }
   .profile-avatar-core .profile-avatar[class*="-avatar"],
@@ -2549,6 +2554,11 @@ body {
     height: 5rem !important;
     min-width: 5rem !important;
     min-height: 5rem !important;
+  }
+  .profile-avatar-core [class$="-avatar-status"],
+  .profile-avatar-core .profile-avatar [class$="-avatar-status"] {
+    right: -6%;
+    bottom: -6%;
   }
   .profile-hero-identity {
     flex: 1;

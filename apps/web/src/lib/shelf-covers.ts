@@ -48,29 +48,36 @@ async function lookupCoverUrl(
   if (pending) return pending;
 
   const task = (async () => {
-    const meta = await fetchGameMetadata(
-      {
-        title: item.title,
-        system: item.console_system || undefined,
-        raGameId: item.ra_game_id ?? undefined,
-      },
-      // Bust durable stickiness when Convex cover was empty/mangled/non-RA.
-      !existing || rawMangled || !isRaImagesCover(existing)
-        ? { bypassCache: true }
-        : undefined,
-    );
-    const found = httpsArtUrl(meta.coverUrl);
     const hasSystemOrRa =
       !!(item.console_system && item.console_system.trim()) ||
       item.ra_game_id != null;
-    // System/ra scoped lookups must land RA /Images/ — never persist SGDB
-    // title collisions (MK64 checkered remake, KI reboot, etc.).
-    if (hasSystemOrRa) {
-      if (found && isRaImagesCover(found)) return found;
+    const accept = (found: string | null) => {
+      if (!found) return null;
+      if (hasSystemOrRa) {
+        return isRaImagesCover(found) ? found : null;
+      }
+      return found;
+    };
+    const req = {
+      title: item.title,
+      system: item.console_system || undefined,
+      raGameId: item.ra_game_id ?? undefined,
+    };
+    // Cache first (CF/D1 snapshot via Worker durable client cache) so Overview
+    // first paint does not storm bypassCache; only miss → live fetch.
+    const needsLive =
+      !existing || rawMangled || !isRaImagesCover(existing);
+    const cachedMeta = await fetchGameMetadata(req);
+    const cachedFound = accept(httpsArtUrl(cachedMeta.coverUrl));
+    if (cachedFound) return cachedFound;
+    if (!needsLive) {
       return existing && isRaImagesCover(existing) ? existing : null;
     }
-    if (found && (isRaImagesCover(found) || !isRaImagesCover(existing))) {
-      return found;
+    const liveMeta = await fetchGameMetadata(req, { bypassCache: true });
+    const found = accept(httpsArtUrl(liveMeta.coverUrl));
+    if (found) return found;
+    if (hasSystemOrRa) {
+      return existing && isRaImagesCover(existing) ? existing : null;
     }
     return existing && !rawMangled ? existing : found;
   })().finally(() => {
