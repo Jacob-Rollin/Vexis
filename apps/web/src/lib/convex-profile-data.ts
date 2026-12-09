@@ -57,10 +57,15 @@ export function mapConvexShelfRow(row: {
   // id, expose it so medal game badges can join trophy.game_id → shelf cover.
   const raNumeric =
     /^\d+$/.test(gameId) && Number(gameId) > 0 ? Number(gameId) : null;
+  const consoleSystem =
+    typeof row.console_system === "string" && row.console_system.trim()
+      ? row.console_system.trim()
+      : "ARCHIVE";
   return {
     id: gameId,
     title: row.title || "Untitled",
-    console_system: row.console_system || "ARCHIVE",
+    // Always a non-empty string — Overview `shortConsoleBadge` must never see null.
+    console_system: consoleSystem,
     // Heal mangled media…/001906.png → /Images/001906.png at the map boundary.
     // Never pass through an unhealable raw URL (broken-image glyph source).
     cover_art_url: httpsArtUrl(row.cover_art_url),
