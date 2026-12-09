@@ -1,9 +1,9 @@
 /**
- * Local RetroArch display / shader presets for session `--appendconfig`.
- * Pure helpers — no Electron imports so Node unit tests stay light.
+ * Legacy display / shader preset helpers (UI + session wiring removed
+ * 2026-12-08 after quit→relaunch black screens). Kept for unit tests /
+ * possible restore — launch path no longer calls these.
  *
  * Soft-fail: missing shader packs fall back to Sharp Pixels (no shader).
- * Preset choice is local chrome only — never uploaded.
  */
 
 import fs from "node:fs";

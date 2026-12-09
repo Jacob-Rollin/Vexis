@@ -48,13 +48,10 @@ export type DesktopSettings = {
    */
   vexisOwnsGuide: boolean;
   /**
-   * RetroArch display shader preset for session appendconfig:
-   * `sharp` | `crt` | `lcd`. Soft-fails to sharp when shader pack is missing.
+   * Legacy local keys (display presets UI removed 2026-12-08). Kept so older
+   * settings JSON still loads; launch no longer reads these.
    */
   displayShaderPreset: string;
-  /**
-   * Aspect preset for session appendconfig: `original` | `widescreen`.
-   */
   displayAspectPreset: string;
 };
 

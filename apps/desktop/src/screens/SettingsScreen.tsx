@@ -25,14 +25,6 @@ import {
   QUICK_CHAT_SLOT_COUNT,
 } from "../lib/quickChat";
 import ControllersPanel from "../components/ControllersPanel";
-import {
-  DISPLAY_ASPECT_PRESETS,
-  DISPLAY_SHADER_PRESETS,
-  normalizeDisplayAspectPreset,
-  normalizeDisplayShaderPreset,
-  type DisplayAspectPresetId,
-  type DisplayShaderPresetId,
-} from "../lib/displayPresets";
 
 /**
  * Settings category swap / settings JSON load mounts new
@@ -142,8 +134,6 @@ type DesktopSettings = {
   uiSfxPack?: UiSfxPackId;
   ambientPadPack?: AmbientPadPackId;
   vexisOwnsGuide: boolean;
-  displayShaderPreset?: string;
-  displayAspectPreset?: string;
 };
 
 type DetectedEmulator = {
@@ -222,8 +212,6 @@ export default function SettingsScreen({
   const [ambientPack, setAmbientPack] = useState<AmbientPadPackId>(() =>
     readLocalAmbientPadPack(session.user.$id),
   );
-  const [shaderPreset, setShaderPreset] = useState<DisplayShaderPresetId>("sharp");
-  const [aspectPreset, setAspectPreset] = useState<DisplayAspectPresetId>("original");
   const syncLevel = session.profile?.sync_level ?? 1;
 
   const selectCategory = (next: Category) => {
@@ -250,16 +238,6 @@ export default function SettingsScreen({
           : readLocalAmbientPadPack(session.user.$id);
       setAmbientPack(amb);
       setAmbientPadPack(amb);
-      setShaderPreset(
-        normalizeDisplayShaderPreset(
-          (s as DesktopSettings | null)?.displayShaderPreset,
-        ),
-      );
-      setAspectPreset(
-        normalizeDisplayAspectPreset(
-          (s as DesktopSettings | null)?.displayAspectPreset,
-        ),
-      );
       // Settings JSON arrived → Account/General/… controls mount. Force harvest
       // so Select/Right can enter the pane (MO is off).
       window.dispatchEvent(new Event(SETTINGS_CONTENT_CHANGED_EVENT));
@@ -522,84 +500,6 @@ export default function SettingsScreen({
                     }
                   />
                 </label>
-                <div className="mt-6">
-                  <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
-                    Display shader
-                  </p>
-                  <ul className="settings-sfx-packs">
-                    {DISPLAY_SHADER_PRESETS.map((pack) => {
-                      const active = shaderPreset === pack.id;
-                      return (
-                        <li key={pack.id}>
-                          <button
-                            type="button"
-                            className={`settings-sfx-pack${active ? " is-active" : ""}`}
-                            data-console-focus={`settings-display-shader-${pack.id}`}
-                            disabled={busy}
-                            onClick={() => {
-                              setShaderPreset(pack.id);
-                              void patch({
-                                displayShaderPreset: pack.id,
-                              } as Partial<DesktopSettings>);
-                              playUiSfx("confirm");
-                              setNotice(
-                                `${pack.label} · applies on next Play`,
-                              );
-                            }}
-                          >
-                            <span className="settings-sfx-pack-label">
-                              {pack.label}
-                            </span>
-                            <span className="settings-sfx-pack-meta">
-                              {active ? "Selected · next Play" : pack.description}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-                <div className="mt-5">
-                  <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-console-muted">
-                    Aspect
-                  </p>
-                  <ul className="settings-sfx-packs">
-                    {DISPLAY_ASPECT_PRESETS.map((pack) => {
-                      const active = aspectPreset === pack.id;
-                      return (
-                        <li key={pack.id}>
-                          <button
-                            type="button"
-                            className={`settings-sfx-pack${active ? " is-active" : ""}`}
-                            data-console-focus={`settings-display-aspect-${pack.id}`}
-                            disabled={busy}
-                            onClick={() => {
-                              setAspectPreset(pack.id);
-                              void patch({
-                                displayAspectPreset: pack.id,
-                              } as Partial<DesktopSettings>);
-                              playUiSfx("confirm");
-                              setNotice(
-                                `${pack.label} · applies on next Play`,
-                              );
-                            }}
-                          >
-                            <span className="settings-sfx-pack-label">
-                              {pack.label}
-                            </span>
-                            <span className="settings-sfx-pack-meta">
-                              {active ? "Selected · next Play" : pack.description}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  <p className="mt-2 text-xs text-console-dim">
-                    CRT / LCD soft-fall back to Sharp Pixels when the RetroArch
-                    shader pack is not installed beside your emulator.
-                  </p>
-                </div>
               </section>
             ) : category === "audio" ? (
               <section className="settings-block">
@@ -764,6 +664,12 @@ export default function SettingsScreen({
                   <code className="setup-code">cores</code> or Vexis cache).
                   Placeholders: {"{rom}"}, {"{core}"}. Vexis does not bundle
                   RetroArch or copyrighted game files.
+                </p>
+                <p className="mb-3 text-sm text-console-muted">
+                  PS1 / PlayStation games need a BIOS dump you place in your
+                  RetroArch system folder. We never bundle, download, or link
+                  BIOS files — if RetroArch shows “No PlayStation BIOS file
+                  found,” add your own dump there, then relaunch.
                 </p>
 
                 {detected.length > 0 && (
