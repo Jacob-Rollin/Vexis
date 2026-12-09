@@ -124,15 +124,13 @@ function ShelfCoverThumb({
   /** Persist/replace shelf row when Worker soft-fill finds art. */
   onCoverHealed?: (coverUrl: string) => void;
 }) {
+  // Restore pre-#297 known-good paint path (no setState-in-ref / img.complete).
   const seed = httpsArtUrl(url);
-  const [src, setSrc] = useState<string | null>(
-    seed && isRaImagesCoverUrl(seed) ? seed : null,
-  );
+  const [src, setSrc] = useState<string | null>(seed);
   const [loaded, setLoaded] = useState(false);
   const skippedRef = useRef<Set<string>>(new Set());
   const softFillExhaustedRef = useRef(false);
   const softFillGen = useRef(0);
-  const imgRef = useRef<HTMLImageElement | null>(null);
   const onCoverHealedRef = useRef(onCoverHealed);
   onCoverHealedRef.current = onCoverHealed;
   const titleRef = useRef(title);
@@ -141,14 +139,6 @@ function ShelfCoverThumb({
   titleRef.current = title;
   systemRef.current = consoleSystem;
   raGameIdRef.current = raGameId;
-
-  // Cached images often fire load before React attaches onLoad — paint them.
-  const markLoadedIfComplete = useCallback((node: HTMLImageElement | null) => {
-    imgRef.current = node;
-    if (node && node.complete && node.naturalWidth > 0) {
-      setLoaded(true);
-    }
-  }, []);
 
   // Keep displayed src in sync when Convex/enrich updates the shelf URL.
   // Non-RA seeds (SGDB remakes) are treated as misses so soft-fill can replace.
@@ -176,18 +166,9 @@ function ShelfCoverThumb({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to url
   }, [url]);
 
-  // Soft-fill missing / non-RA covers. Keep running while Overview is mounted
-  // even when src is already an RA URL that has not painted yet (opacity race).
   useEffect(() => {
     if (src && loaded && isRaImagesCoverUrl(src)) return;
-    // Have an RA candidate waiting onLoad — do not start another Worker fetch.
-    if (src && isRaImagesCoverUrl(src) && !skippedRef.current.has(src)) {
-      const node = imgRef.current;
-      if (node && node.complete && node.naturalWidth > 0) {
-        setLoaded(true);
-      }
-      return;
-    }
+    if (src && isRaImagesCoverUrl(src) && !skippedRef.current.has(src)) return;
     if (softFillExhaustedRef.current) return;
     const gen = ++softFillGen.current;
     let cancelled = false;
@@ -215,8 +196,6 @@ function ShelfCoverThumb({
       const hasRaId = raGameIdRef.current != null;
       // Prefer hash/system-matched metadata. Title-only is last resort —
       // #286 title-first soft-fill stuck SGDB remake art (MK64 / KI) in Convex.
-      // Prefer durable cache first (bypassCache: false) so Overview first paint
-      // reuses CF/D1 snapshots without storming; bypass only on miss.
       const attempts: Array<{
         withRaId: boolean;
         system?: string;
@@ -224,23 +203,21 @@ function ShelfCoverThumb({
       }> = [
         ...(hasRaId
           ? [
-              { withRaId: true, system, bypassCache: false },
               { withRaId: true, system, bypassCache: true },
-              { withRaId: true, system: undefined, bypassCache: false },
               { withRaId: true, system: undefined, bypassCache: true },
             ]
           : []),
         ...(system
           ? [
-              { withRaId: false, system, bypassCache: false },
               { withRaId: false, system, bypassCache: true },
+              { withRaId: false, system, bypassCache: false },
             ]
           : []),
         // Bare title only when we have no system and no raGameId.
         ...(!system && !hasRaId
           ? [
-              { withRaId: false, system: undefined, bypassCache: false },
               { withRaId: false, system: undefined, bypassCache: true },
+              { withRaId: false, system: undefined, bypassCache: false },
             ]
           : []),
       ];
@@ -291,8 +268,6 @@ function ShelfCoverThumb({
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          ref={markLoadedIfComplete}
-          key={src}
           src={src}
           alt=""
           referrerPolicy="no-referrer"
@@ -459,8 +434,9 @@ function formatLastPlayed(iso: string | null): string | null {
   }
 }
 
-function shortConsoleBadge(system: string): string {
-  const s = system.trim();
+function shortConsoleBadge(system: string | null | undefined): string {
+  // Overview shelf can hit this on first paint — never throw on null/non-string.
+  const s = typeof system === "string" ? system.trim() : "";
   if (!s) return "SYS";
   if (s.length <= 8) return s.toUpperCase();
   return s
@@ -976,35 +952,11 @@ export default function ProfileView({
       }
     };
 
-    /** Keep Overview soft-filled RA covers across Convex shelf re-emits. */
-    const mergeKeptCovers = (
-      incoming: UserGameShelfItem[],
-      prev: UserGameShelfItem[],
-    ) => {
-      if (!prev.length) return incoming;
-      const kept = new Map(
-        prev
-          .map((g) => {
-            const cover = httpsArtUrl(g.cover_art_url);
-            return cover && isRaImagesCoverUrl(cover)
-              ? ([g.id, cover] as const)
-              : null;
-          })
-          .filter((row): row is readonly [string, string] => row != null),
-      );
-      if (!kept.size) return incoming;
-      return incoming.map((g) => {
-        const fresh = httpsArtUrl(g.cover_art_url);
-        if (fresh && isRaImagesCoverUrl(fresh)) return g;
-        const prior = kept.get(g.id);
-        return prior ? { ...g, cover_art_url: prior } : g;
-      });
-    };
-
+    // Pre-#297 shelf apply — replace, do not mergeKeptCovers invent.
     if (viewingOwnData) {
       if (shelfMineQuery === undefined) return;
       const shelf = mapRows(shelfMineQuery);
-      setShelfGames((prev) => mergeKeptCovers(shelf, prev));
+      setShelfGames(shelf);
       setViewerShelfGames([]);
       void enrichShelfCovers(shelf, {
         clients: null,
@@ -1012,30 +964,30 @@ export default function ProfileView({
         persist: false,
       }).then((filled) => {
         if (cancelled) return;
-        setShelfGames((prev) => mergeKeptCovers(filled, prev));
+        setShelfGames(filled);
         persistOwnCovers(shelf, filled);
       });
     } else {
       if (shelfPeerQuery === undefined) return;
       const peerShelf = mapRows(shelfPeerQuery);
-      setShelfGames((prev) => mergeKeptCovers(peerShelf, prev));
+      setShelfGames(peerShelf);
       void enrichShelfCovers(peerShelf, {
         clients: null,
         userId: null,
         persist: false,
       }).then((filled) => {
-        if (!cancelled) setShelfGames((prev) => mergeKeptCovers(filled, prev));
+        if (!cancelled) setShelfGames(filled);
       });
       if (shelfMineQuery !== undefined) {
         const mine = mapRows(shelfMineQuery);
-        setViewerShelfGames((prev) => mergeKeptCovers(mine, prev));
+        setViewerShelfGames(mine);
         void enrichShelfCovers(mine, {
           clients: null,
           userId: ownUserId,
           persist: false,
         }).then((filled) => {
           if (cancelled) return;
-          setViewerShelfGames((prev) => mergeKeptCovers(filled, prev));
+          setViewerShelfGames(filled);
           persistOwnCovers(mine, filled);
         });
       }
