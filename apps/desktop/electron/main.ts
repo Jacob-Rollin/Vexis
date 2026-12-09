@@ -384,13 +384,19 @@ function applyFullscreenOnLaunch(win: BrowserWindow, want: boolean) {
 let shellBlurredAt = 0;
 /** Accidental leave-full-screen (Guide / taskbar) — widen recover window. */
 let shellLeftFullscreenAt = 0;
-/** F11 intentional toggle — do not auto re-enter FS. */
+/** F11 / Settings intentional toggle — short grace for leave-full-screen. */
 let intentionalFsToggleAt = 0;
 /**
  * Sticky living-room FS hold. Guide Select / taskbar focus can exit Electron
  * fullscreen repeatedly; while armed, leave-full-screen immediately re-enters.
  */
 let livingRoomFsHoldUntil = 0;
+/**
+ * User chose windowed (F11 or Settings Exit fullscreen). Sticky hold / poke /
+ * leave-fs reclaim must stay off until they re-enter — otherwise F11 "tries to
+ * stay full screen" via burst timers after the 600ms intentional grace.
+ */
+let livingRoomFsUserWindowed = false;
 /** Brief window for intentional FS off→on paint kick (ignore leave handler). */
 let fsPaintKickUntil = 0;
 let lastShellRecoverAt = 0;
@@ -404,6 +410,7 @@ function sleepMs(ms: number): Promise<void> {
 }
 
 function wantLivingRoomFullscreen(): boolean {
+  if (livingRoomFsUserWindowed) return false;
   return loadSettings().fullscreenOnLaunch !== false;
 }
 
@@ -414,6 +421,37 @@ function armLivingRoomFsHold(ms = 5_000): void {
 function clearLivingRoomFsBurst(): void {
   for (const t of livingRoomFsBurstTimers) clearTimeout(t);
   livingRoomFsBurstTimers = [];
+}
+
+/**
+ * Drop sticky living-room FS hold + poke burst (F11 windowed, or Play so the
+ * shell stops fighting RetroArch for the display).
+ */
+function releaseLivingRoomFsHold(): void {
+  livingRoomFsHoldUntil = 0;
+  livingRoomFsBurstArmedUntil = 0;
+  clearLivingRoomFsBurst();
+}
+
+/**
+ * F11 / Settings fullscreen toggle. Exiting clears sticky hold + poke burst so
+ * living-room reclaim cannot fight the user back into exclusive FS.
+ */
+function applyIntentionalFullscreenToggle(
+  win: BrowserWindow,
+  entering: boolean,
+): void {
+  if (win.isDestroyed()) return;
+  intentionalFsToggleAt = Date.now();
+  if (entering) {
+    livingRoomFsUserWindowed = false;
+    setFullscreen(win, true);
+    armLivingRoomFsHold(6_000);
+    return;
+  }
+  livingRoomFsUserWindowed = true;
+  releaseLivingRoomFsHold();
+  setFullscreen(win, false);
 }
 
 /**
@@ -476,6 +514,12 @@ function reassertLivingRoomFullscreen(win: BrowserWindow): void {
     livingRoomFsBurstTimers.push(
       setTimeout(() => {
         if (win.isDestroyed()) return;
+        // Never poke the shell while RetroArch owns the display — quit→Play
+        // within the 4.5s burst was stealing focus from N64/PS1 (black RA,
+        // Guide overlay still worked; SNES often painted before the storm).
+        if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+        // Honor F11 / Settings windowed for the whole burst (not just 600ms).
+        if (livingRoomFsUserWindowed) return;
         if (Date.now() - intentionalFsToggleAt < 600) return;
         if (!wantLivingRoomFullscreen()) return;
         if (!win.isFullScreen()) {
@@ -749,11 +793,10 @@ function restoreVexisShell(): void {
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
 
-  const settings = loadSettings();
-  const wantFullscreen = settings.fullscreenOnLaunch !== false;
-
   const assertForeground = () => {
     if (win.isDestroyed()) return;
+    // Quit→Play race: user already launched again — do not steal RA's display.
+    if (isEmulatorRunning() && !isEmulatorQuitting()) return;
     // Reject minimize-to-Steam when possible (BPM often minimizes the prior app).
     if (win.isMinimized()) {
       try {
@@ -777,7 +820,7 @@ function restoreVexisShell(): void {
     // Re-assert exclusive fullscreen so OS Guide / Game Bar cannot leave a
     // taskbar flash after reclaim (Guide-from-Home pad dies without focus).
     // Poke even when isFullScreen() — Windows can show the taskbar anyway.
-    if (wantFullscreen) {
+    if (wantLivingRoomFullscreen()) {
       if (!win.isFullScreen()) {
         applyFullscreenOnLaunch(win, true);
       } else {
@@ -791,6 +834,15 @@ function restoreVexisShell(): void {
     win.setAlwaysOnTop(true, "screen-saver");
     setTimeout(() => {
       if (win.isDestroyed()) return;
+      // Play may have started during the AOT window — never clear into a steal.
+      if (isEmulatorRunning() && !isEmulatorQuitting()) {
+        try {
+          win.setAlwaysOnTop(false);
+        } catch {
+          /* ignore */
+        }
+        return;
+      }
       win.setAlwaysOnTop(false);
       // Clearing always-on-top can briefly yield OS chrome — reclaim immediately.
       assertForeground();
@@ -845,7 +897,11 @@ function setShellGuideMenuHold(open: boolean): void {
   guideOwnership?.ignoreNextMinimize(open ? 2_500 : 2_000);
 
   if (open) {
+    // #295 poked Guide *close* only. Open / Select still soft-ensure'd while
+    // Windows reported isFullScreen() with the taskbar visible — Jacob 0.2.78
+    // Guide → Settings still showed chrome under the shell.
     softHoldThenDismissShellStealers();
+    reassertLivingRoomFullscreen(win);
     try {
       win.setIgnoreMouseEvents(false);
       win.setFocusable(true);
@@ -854,7 +910,20 @@ function setShellGuideMenuHold(open: boolean): void {
     } catch {
       /* best-effort */
     }
+    pokeLivingRoomFullscreen(win);
     restoreVexisShellSoft(); // pragma: allowlist secret
+    for (const ms of [80, 240, 700] as const) {
+      setTimeout(() => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+        if (livingRoomFsUserWindowed) return;
+        pokeLivingRoomFullscreen(mainWindow);
+        forceForegroundWindow(mainWindow, {
+          alwaysOnTop: false,
+          restoreIfMinimized: false,
+        });
+      }, ms);
+    }
     return;
   }
 
@@ -895,6 +964,9 @@ function setShellGuideMenuHold(open: boolean): void {
  */
 function requestOpenGuide(): void {
   softHoldThenDismissShellStealers();
+  if (mainWindow && !mainWindow.isDestroyed() && wantLivingRoomFullscreen()) {
+    reassertLivingRoomFullscreen(mainWindow);
+  }
   mainWindow?.webContents.send("emulator:session", { type: "open-guide" });
 }
 
@@ -1120,6 +1192,17 @@ function unregisterGuideShortcut(): void {
 
 function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
   if (event.type === "started") {
+    // Play owns the display — cancel living-room poke/AOT storms from a prior
+    // Guide close or Close-game reclaim so N64/PS1 can finish video init.
+    releaseLivingRoomFsHold();
+    if (mainWindow && !mainWindow.isDestroyed() && shellGuideMenuAotHeld) {
+      try {
+        mainWindow.setAlwaysOnTop(false);
+      } catch {
+        /* ignore */
+      }
+      shellGuideMenuAotHeld = false;
+    }
     mainWindow?.webContents.send("emulator:session", event);
     // Boot activity so mid-play harvest can run before the first PAD edge.
     noteMidPlayPadActivity();
@@ -1129,6 +1212,9 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
     void (async () => {
       // RA window can take a beat after process start to map the HWND.
       await new Promise((r) => setTimeout(r, 400));
+      if (!isEmulatorRunning()) return;
+      // Soft FG for RA — do not poke shell FS here.
+      focusProcessWindows(event.pid);
       await refreshRaWindowCache(event.pid);
       prewarmGuideOverlay();
       // Practice dismiss once HWND exists — keeps worker hot + caches EnumWindows.
@@ -1138,6 +1224,7 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
       // Second pass once borderless fullscreen settles.
       await new Promise((r) => setTimeout(r, 1200));
       if (!isEmulatorRunning()) return;
+      focusProcessWindows(event.pid);
       await refreshRaWindowCache(event.pid);
       prewarmGuideOverlay();
       prewarmOsGuideStealers();
@@ -1154,6 +1241,14 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
     gameOverlay?.hide();
     overlaySession = null;
     restoreVexisShell();
+    // Sticky FS after Close game — covers taskbar without waiting for Guide.
+    if (
+      mainWindow &&
+      !mainWindow.isDestroyed() &&
+      wantLivingRoomFullscreen()
+    ) {
+      reassertLivingRoomFullscreen(mainWindow);
+    }
     mainWindow?.webContents.send("emulator:session", {
       ...event,
       openGuide: event.reason === "guide",
@@ -1217,13 +1312,16 @@ function createWindow() {
     // Mid paint-kick (F11-style off→on) — ignore.
     if (Date.now() < fsPaintKickUntil) return;
     // Accidental leave (Guide Select / Game Bar / taskbar) — reclaim FS unless
-    // the user just hit F11 to leave. Sticky hold covers repeated exits.
+    // the user intentionally windowed (F11 / Settings). Sticky hold covers
+    // repeated exits; do not fight F11 after the short intentional grace.
+    if (livingRoomFsUserWindowed) return;
     if (Date.now() - intentionalFsToggleAt < 600) return;
     if (!wantLivingRoomFullscreen()) return;
     if (isEmulatorRunning() && !isEmulatorQuitting()) return;
     const sticky = Date.now() < livingRoomFsHoldUntil;
     setTimeout(() => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (livingRoomFsUserWindowed) return;
       if (mainWindow.isFullScreen()) return;
       reassertLivingRoomFullscreen(mainWindow);
       if (!sticky) recoverShellAfterTaskbarActivate("leave-fs");
@@ -1269,11 +1367,10 @@ function createWindow() {
     // Escape must NOT leave fullscreen — Back is handled in the renderer UI.
     if (input.key === "F11") {
       event.preventDefault();
-      intentionalFsToggleAt = Date.now();
-      const entering = !mainWindow.isFullScreen();
-      setFullscreen(mainWindow, entering);
-      // Entering FS after white/taskbar — keep it sticky so chrome cannot bounce.
-      if (entering) armLivingRoomFsHold(6_000);
+      applyIntentionalFullscreenToggle(
+        mainWindow,
+        !mainWindow.isFullScreen(),
+      );
     }
   });
 
@@ -1297,13 +1394,16 @@ function registerIpc() {
 
   ipcMain.handle("display:set-fullscreen", (_e, value: boolean) => {
     if (!mainWindow) return false;
-    setFullscreen(mainWindow, Boolean(value));
+    applyIntentionalFullscreenToggle(mainWindow, Boolean(value));
     return mainWindow.isFullScreen();
   });
 
   ipcMain.handle("display:toggle-fullscreen", () => {
     if (!mainWindow) return false;
-    setFullscreen(mainWindow, !mainWindow.isFullScreen());
+    applyIntentionalFullscreenToggle(
+      mainWindow,
+      !mainWindow.isFullScreen(),
+    );
     return mainWindow.isFullScreen();
   });
 
@@ -1314,6 +1414,18 @@ function registerIpc() {
     (_e, partial: Partial<DesktopSettings>): DesktopSettings => {
       const prev = loadSettings();
       const next = saveSettings(partial ?? {});
+      if (
+        mainWindow &&
+        !mainWindow.isDestroyed() &&
+        typeof partial?.fullscreenOnLaunch === "boolean" &&
+        partial.fullscreenOnLaunch !== prev.fullscreenOnLaunch
+      ) {
+        // Settings Living Room toggle — same intentional path as F11.
+        applyIntentionalFullscreenToggle(
+          mainWindow,
+          Boolean(next.fullscreenOnLaunch),
+        );
+      }
       if (mainWindow && typeof partial?.zoomFactor === "number") {
         applyZoom(mainWindow, next.zoomFactor);
       }
@@ -1714,6 +1826,18 @@ function registerIpc() {
       // that as Steam stealing Guide → open System (and wipe the game detail /
       // launch error). Suppress reclaim for the whole Play attempt + handoff.
       guideOwnership?.ignoreNextMinimize(180_000);
+      // Stop shell FS poke / AOT before spawn — otherwise the Close-game
+      // reclaim burst keeps setFullScreen(true) on the shell while RetroArch
+      // initializes video (heavy cores go black; light cores often win).
+      releaseLivingRoomFsHold();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try {
+          mainWindow.setAlwaysOnTop(false);
+        } catch {
+          /* ignore */
+        }
+        shellGuideMenuAotHeld = false;
+      }
       try {
         const result = await launchGame(gameRef, netplay ?? null, playOpts ?? null);
         // Keep suppress briefly after return so stable-spawn focus settle is quiet.
@@ -1730,6 +1854,15 @@ function registerIpc() {
     "library:join-netplay",
     async (_e, input: JoinNetplaySessionInput) => {
       guideOwnership?.ignoreNextMinimize(180_000);
+      releaseLivingRoomFsHold();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try {
+          mainWindow.setAlwaysOnTop(false);
+        } catch {
+          /* ignore */
+        }
+        shellGuideMenuAotHeld = false;
+      }
       try {
         const result = await joinNetplaySession(input);
         guideOwnership?.ignoreNextMinimize(result.ok ? 8_000 : 2_000);
@@ -1936,9 +2069,14 @@ app.whenReady().then(() => {
   guideOwnership.setOverlayHwndProvider(() => overlayHwndForStealers());
 
   // Global F11 as backup when window focus quirks on some hosts.
+  // Must share intentional-windowed state with before-input-event — bare
+  // setFullScreen left sticky poke bursts fighting the user back into FS.
   globalShortcut.register("F11", () => {
-    if (!mainWindow) return;
-    setFullscreen(mainWindow, !mainWindow.isFullScreen());
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    applyIntentionalFullscreenToggle(
+      mainWindow,
+      !mainWindow.isFullScreen(),
+    );
   });
 
   // Cold-start deep link: vexis://join/{sessionId} on argv.

@@ -94,6 +94,15 @@ menu_show_start_screen = "false"
 config_save_on_exit = "false"
 notification_show_autoconfig = "false"
 
+# Neutralize legacy Display preset modes (CRT/widescreen) that left some
+# cores black on quit→relaunch while Guide still worked. Session always
+# Sharp + Core aspect — never injects shader packs from Settings.
+video_smooth = "false"
+video_shader_enable = "false"
+video_shader = ""
+aspect_ratio_index = "22"
+video_scale_integer = "true"
+
 # Prevent core/content/game overrides from wiping this session cfg after
 # content load (otherwise audio_mute / fullscreen from appendconfig are lost).
 auto_overrides_enable = "false"

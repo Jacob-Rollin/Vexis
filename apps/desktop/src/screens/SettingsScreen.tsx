@@ -666,10 +666,18 @@ export default function SettingsScreen({
                   RetroArch or copyrighted game files.
                 </p>
                 <p className="mb-3 text-sm text-console-muted">
-                  PS1 / PlayStation games need a BIOS dump you place in your
-                  RetroArch system folder. We never bundle, download, or link
-                  BIOS files — if RetroArch shows “No PlayStation BIOS file
-                  found,” add your own dump there, then relaunch.
+                  PS1 / PlayStation (and some other systems) need firmware you
+                  place yourself in RetroArch’s{" "}
+                  <code className="setup-code">system</code> folder — usually{" "}
+                  <code className="setup-code">
+                    &lt;RetroArch&gt;/system
+                  </code>{" "}
+                  next to the{" "}
+                  <code className="setup-code">retroarch.exe</code> you linked
+                  for Core Linked. We never bundle, download, or link BIOS
+                  files. If RetroArch shows “No PlayStation BIOS file found,”
+                  add your own dump there, then Play again (yellow notice on
+                  black is expected until the dump is present).
                 </p>
 
                 {detected.length > 0 && (

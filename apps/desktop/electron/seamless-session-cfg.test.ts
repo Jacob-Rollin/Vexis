@@ -30,6 +30,17 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /video_windowed_fullscreen = "true"/);
   });
 
+  it("forces Sharp + Core aspect so legacy Display presets cannot black-screen", () => {
+    const body = buildSeamlessSessionCfgBody();
+    assert.match(body, /video_shader_enable = "false"/);
+    assert.match(body, /video_shader = ""/);
+    assert.match(body, /aspect_ratio_index = "22"/);
+    assert.match(body, /video_scale_integer = "true"/);
+    assert.match(body, /video_smooth = "false"/);
+    assert.doesNotMatch(body, /video_shader_enable = "true"/);
+    assert.doesNotMatch(body, /aspect_ratio_index = "24"/);
+  });
+
   it("enables localhost network_cmd and unbinds Select+Start exit", () => {
     const body = buildSeamlessSessionCfgBody();
     assert.match(body, /network_cmd_enable = "true"/);

@@ -1069,29 +1069,30 @@ html.pad-active * {
   opacity: 0.9;
 }
 
-/* Local cached banner — large hero behind Home title (parity with Library).
-   #293 far-right 70vw + object-position:right top collapsed portrait banners
-   (Killer Instinct) into a small floating tile beside the title.
-   Restore #291 stretch (left 22% → right) + Library-scale vh height. */
+/* Local cached banner — large hero flush to the far-right of Home featured.
+   <img> with height set ignores left+right stretch when width:auto (intrinsic
+   aspect) — #291/#295 left that black gap on the right for Mario Kart 64.
+   Explicit calc width pins right:0 Library-quality; cover crop fills the box. */
 .home-console-art--photo {
   top: 0;
   right: 0;
   left: 22%;
   bottom: auto;
   inset: unset;
-  width: auto;
+  width: calc(100% - 22%);
+  max-width: none;
   height: min(72vh, 40rem);
   object-fit: cover;
-  object-position: center 22%;
+  object-position: right 22%;
   background: transparent;
   filter: none;
   transform: none;
   -webkit-mask-image:
-    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
-    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
   mask-image:
-    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
-    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
