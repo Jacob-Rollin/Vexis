@@ -1069,12 +1069,11 @@ html.pad-active * {
   opacity: 0.9;
 }
 
-/* Local cached banner — large hero flush to the far-right of Home featured.
-   <img> with height set ignores left+right stretch when width:auto (intrinsic
-   aspect) — #291/#298 left that black gap on the right for Mario Kart 64.
-   Explicit calc width pins right:0 Library-quality; cover crop fills the box.
-   Known-good pixel intent: 86d04e8 (rolled back by #298 exact-#291 restore).
-   object-fit (not CSS background-image) so *-art:// matches cover-tile loads. */
+/* Local cached banner — v0.2.60 / v0.2.69 placement on <img> photo layer.
+   Jacob: hover banner position correct on v0.2.60. Keep <img> + *-art:// (later
+   UI) but restore box geometry: left 22%, height min(78%, 38rem), center 22%,
+   mask fade at 28%. width:calc stretches the img box (CSS bg left+right equiv;
+   bare width:auto left a charcoal gap on intrinsic heroes). */
 .home-console-art--photo {
   top: 0;
   right: 0;
@@ -1083,18 +1082,18 @@ html.pad-active * {
   inset: unset;
   width: calc(100% - 22%);
   max-width: none;
-  height: min(72vh, 40rem);
+  height: min(78%, 38rem);
   object-fit: cover;
-  object-position: right 22%;
+  object-position: center 22%;
   background: transparent;
   filter: none;
   transform: none;
   -webkit-mask-image:
-    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
-    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
   mask-image:
-    linear-gradient(90deg, transparent 0%, #000 22%, #000 100%),
-    linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 28%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
