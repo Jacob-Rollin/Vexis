@@ -539,6 +539,35 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.send("guide:shell-menu", Boolean(open));
     },
   },
+  system: {
+    /**
+     * Live Game Bar nexus status (HKCU UseNexusForGameBarEnabled).
+     * claimed = DWORD 0; ownershipOn mirrors the owns-Guide setting.
+     */
+    getGameBarGuideHook: () =>
+      ipcRenderer.invoke("system:get-gamebar-guide-hook") as Promise<{
+        useNexus: number | null;
+        claimed: boolean;
+        sessionApplied: boolean;
+        platform: NodeJS.Platform;
+        ownershipOn: boolean;
+      }>,
+    /**
+     * Claim (true) / release (false) Guide from Xbox Game Bar - sets
+     * owns-Guide and applies or restores HKCU suppressors (no UAC).
+     */
+    setGameBarGuideHook: (enabled: boolean) =>
+      ipcRenderer.invoke(
+        "system:set-gamebar-guide-hook",
+        Boolean(enabled),
+      ) as Promise<{
+        useNexus: number | null;
+        claimed: boolean;
+        sessionApplied: boolean;
+        platform: NodeJS.Platform;
+        ownershipOn: boolean;
+      }>,
+  },
   cores: {
     onProgress: (cb: (payload: CoreDownloadProgressPayload) => void) => {
       const listener = (

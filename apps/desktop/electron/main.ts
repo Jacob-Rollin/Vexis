@@ -129,8 +129,10 @@ import {
   dismissOsGuideStealersBurst,
   dismissOsGuideStealersOnce,
   dismissSteamBigPictureWindows,
+  getGameBarGuideHookStatus,
   prewarmOsGuideStealers,
   stopOsGuideStealersWorker,
+  type GameBarGuideHookStatus,
 } from "./game-bar-suppress";
 import { rectsEqual } from "./display-match";
 
@@ -1453,6 +1455,40 @@ function registerIpc() {
   ipcMain.handle("settings:clear-setup", (): DesktopSettings => {
     return clearSetupSettings();
   });
+
+  /**
+   * Live HKCU UseNexusForGameBarEnabled + ownership (Settings -> Controllers).
+   * No UAC -- HKCU only. Does not change dual-mon blur / setKiosk rules.
+   */
+  ipcMain.handle(
+    "system:get-gamebar-guide-hook",
+    async (): Promise<
+      GameBarGuideHookStatus & { ownershipOn: boolean }
+    > => {
+      const status = await getGameBarGuideHookStatus();
+      const ownershipOn = loadSettings().vexisOwnsGuide !== false; // pragma: allowlist secret
+      return { ...status, ownershipOn };
+    },
+  );
+
+  /**
+   * Claim / release Guide from Xbox Game Bar.
+   * enabled === true: ownership on (nexus DWORD 0 + XInput poll).
+   * enabled === false: restore prior nexus / stop ownership.
+   * Wired through the existing owns-Guide settings key - not a parallel registry-only path.
+   */
+  ipcMain.handle(
+    "system:set-gamebar-guide-hook",
+    async (
+      _e,
+      enabled: boolean,
+    ): Promise<GameBarGuideHookStatus & { ownershipOn: boolean }> => {
+      const next = saveSettings({ vexisOwnsGuide: Boolean(enabled) }); // pragma: allowlist secret
+      guideOwnership?.setEnabled(next.vexisOwnsGuide); // pragma: allowlist secret
+      const status = await getGameBarGuideHookStatus();
+      return { ...status, ownershipOn: next.vexisOwnsGuide !== false }; // pragma: allowlist secret
+    },
+  );
 
   ipcMain.handle("emulator:detect", (): DetectedEmulator[] => detectEmulators());
 

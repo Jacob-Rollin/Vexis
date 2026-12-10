@@ -198,6 +198,43 @@ export async function restoreOsGuideSuppressors(): Promise<void> {
   ]);
 }
 
+/**
+ * Live HKCU Game Bar nexus DWORD (null = missing / non-Windows).
+ * `0` = controller cannot open Game Bar (claimed); `1` = Game Bar owns Guide.
+ * Documented Win11 Settings → Gaming → Game Bar → "Allow your controller to open Game Bar"
+ * ([MS reference](https://learn.microsoft.com/en-us/windows/apps/develop/settings/settings-windows-11)).
+ */
+export async function queryGameBarNexusValue(): Promise<number | null> {
+  if (process.platform !== "win32") return null;
+  return queryDword(GAME_BAR_KEY, NEXUS_VALUE);
+}
+
+/** True when this process currently applied nexus suppress (restore memory set). */
+export function isGameBarNexusSessionApplied(): boolean {
+  return Boolean(restoreState?.applied);
+}
+
+export type GameBarGuideHookStatus = {
+  /** Live UseNexusForGameBarEnabled, or null if absent / non-Windows. */
+  useNexus: number | null;
+  /** DWORD is 0 — controller→Game Bar nexus off. */
+  claimed: boolean;
+  /** This session wrote/held the suppressor. */
+  sessionApplied: boolean;
+  platform: NodeJS.Platform;
+};
+
+/** Status snapshot for Settings → Controllers live claim readout. */
+export async function getGameBarGuideHookStatus(): Promise<GameBarGuideHookStatus> {
+  const useNexus = await queryGameBarNexusValue();
+  return {
+    useNexus,
+    claimed: useNexus === 0,
+    sessionApplied: isGameBarNexusSessionApplied(),
+    platform: process.platform,
+  };
+}
+
 /** Combined Game Bar close + Steam BPM minimize C# (shared by worker + oneshot). */
 const STEALER_CSHARP = `
 using System;

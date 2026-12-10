@@ -252,6 +252,24 @@ type GuideApi = {
   setShellMenuOpen?: (open: boolean) => void;
 };
 
+type GameBarGuideHookStatus = {
+  useNexus: number | null;
+  claimed: boolean;
+  sessionApplied: boolean;
+  platform: string;
+  ownershipOn: boolean;
+};
+
+type SystemApi = {
+  /** Live HKCU Game Bar controller-to-nexus status. */
+  getGameBarGuideHook?: () => Promise<GameBarGuideHookStatus>;
+  /**
+   * Claim (true) / release (false) Guide from Xbox Game Bar via
+   * ownership setting + HKCU UseNexusForGameBarEnabled (no UAC).
+   */
+  setGameBarGuideHook?: (enabled: boolean) => Promise<GameBarGuideHookStatus>;
+};
+
 type GameOverlayStatePayload = {
   gameTitle: string;
   netplay: boolean;
@@ -519,6 +537,7 @@ declare global {
       session?: SessionApi;
       ra?: RaApi;
       guide?: GuideApi;
+      system?: SystemApi;
       cores?: CoresApi;
       store?: StoreApi;
       library?: LibraryApi;

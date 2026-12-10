@@ -4,6 +4,8 @@ import {
   _resetGameBarSuppressForTests,
   _stealerBurstTestState,
   dismissOsGuideStealersBurst,
+  getGameBarGuideHookStatus,
+  isGameBarNexusSessionApplied,
   parseRegDword,
   prewarmOsGuideStealers,
   stopOsGuideStealersWorker,
@@ -65,5 +67,19 @@ describe("prewarmOsGuideStealers", () => {
       prewarmOsGuideStealers();
       stopOsGuideStealersWorker();
     });
+  });
+});
+
+describe("getGameBarGuideHookStatus", () => {
+  it("reports sessionApplied false after reset", async () => {
+    _resetGameBarSuppressForTests();
+    assert.equal(isGameBarNexusSessionApplied(), false);
+    const status = await getGameBarGuideHookStatus();
+    assert.equal(status.sessionApplied, false);
+    assert.equal(status.platform, process.platform);
+    if (process.platform !== "win32") {
+      assert.equal(status.useNexus, null);
+      assert.equal(status.claimed, false);
+    }
   });
 });

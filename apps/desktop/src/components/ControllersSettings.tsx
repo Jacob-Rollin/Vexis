@@ -53,6 +53,12 @@ export default function ControllersSettings({
   const [lastInput, setLastInput] = useState<string>("—");
   const [vibrateHint, setVibrateHint] = useState<string | null>(null);
   const [localOwnsGuide, setLocalOwnsGuide] = useState(true);
+  const [hookStatus, setHookStatus] = useState<{
+    claimed: boolean;
+    useNexus: number | null;
+    ownershipOn: boolean;
+    platform: string;
+  } | null>(null);
   const [labelPref, setLabelPref] = useState<LabelPref>(() => {
     try {
       const v = localStorage.getItem(LABEL_PREF_KEY);
@@ -76,6 +82,26 @@ export default function ControllersSettings({
       }
     });
   }, [vexisOwnsGuideProp]);
+
+  const refreshHookStatus = useCallback(() => {
+    const api = window.retroConsole?.system?.getGameBarGuideHook;
+    if (!api) {
+      setHookStatus(null);
+      return;
+    }
+    void api().then((s) => {
+      setHookStatus({
+        claimed: Boolean(s.claimed),
+        useNexus: s.useNexus,
+        ownershipOn: Boolean(s.ownershipOn),
+        platform: s.platform,
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    refreshHookStatus();
+  }, [vexisOwnsGuide, refreshHookStatus]); // pragma: allowlist secret
 
   useEffect(() => {
     let raf = 0;
@@ -430,21 +456,51 @@ export default function ControllersSettings({
             disabled={guideBusy}
             onChange={(e) => {
               const next = e.target.checked;
-              if (onOwnsGuideChange) {
-                onOwnsGuideChange(next);
-              } else {
+              const apply = async () => {
+                if (onOwnsGuideChange) {
+                  // SettingsScreen patch → settings:set already applies suppressors.
+                  onOwnsGuideChange(next);
+                  // Brief delay so main can write HKCU before we re-query.
+                  await new Promise((r) => setTimeout(r, 80));
+                  refreshHookStatus();
+                  return;
+                }
                 setLocalOwnsGuide(next);
+                const setHook = window.retroConsole?.system?.setGameBarGuideHook;
+                if (setHook) {
+                  const status = await setHook(next);
+                  setHookStatus({
+                    claimed: Boolean(status.claimed),
+                    useNexus: status.useNexus,
+                    ownershipOn: Boolean(status.ownershipOn),
+                    platform: status.platform,
+                  });
+                  return;
+                }
                 void window.retroConsole?.settings?.set({
-                  vexisOwnsGuide: next,
+                  vexisOwnsGuide: next, // pragma: allowlist secret
                 });
-              }
+                refreshHookStatus();
+              };
+              void apply();
             }}
           />
-          <span>Vexis Guide Button</span>
+          <span>Claim Guide Button from Xbox Game Bar</span>
         </label>
         <p className="cmap-guide-tip">
-          When on, Xbox Guide / PS primary opens System (shell) and the in-game
-          overlay. Start+Select is the fallback if Guide is OS-swallowed.
+          Turns off Windows &quot;Allow your controller to open Game Bar&quot;
+          (HKCU UseNexusForGameBarEnabled=0, no admin). Xbox Guide / PS primary
+          opens System and the in-game overlay; Start+Select remains the
+          fallback if Guide is OS-swallowed.
+        </p>
+        <p className="cmap-guide-tip" role="status" data-console-focus="settings-guide-hook-status">
+          {hookStatus == null
+            ? "Game Bar hook status: unavailable"
+            : hookStatus.platform !== "win32"
+              ? "Game Bar hook: Windows only (no-op here)"
+              : hookStatus.claimed
+                ? `Game Bar hook: claimed (UseNexus=${hookStatus.useNexus ?? 0})`
+                : `Game Bar hook: available to Xbox Game Bar (UseNexus=${hookStatus.useNexus ?? "missing"})`}
         </p>
       </div>
 
