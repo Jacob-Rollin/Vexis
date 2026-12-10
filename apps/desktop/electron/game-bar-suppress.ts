@@ -238,8 +238,12 @@ public static class VexisStealers {
         || string.Equals(pn, "steamwebhelper", StringComparison.OrdinalIgnoreCase);
   }
   public static void CloseGameBar() {
+    // StartMenuExperienceHost / SearchHost: when Game Bar nexus is off, Xbox
+    // Guide often opens Win11 Start (esp. dual-monitor) and the pad drives
+    // Start instead of shell System / Guide (Jacob 0.2.69 dogfood).
     string[] names = new string[] {
-      "GameBar", "XboxGameBar", "XboxGamingOverlay", "GameBarFTServer"
+      "GameBar", "XboxGameBar", "XboxGamingOverlay", "GameBarFTServer",
+      "StartMenuExperienceHost", "SearchHost", "ShellExperienceHost"
     };
     EnumWindows((h, _) => {
       if (!IsWindowVisible(h)) return true;

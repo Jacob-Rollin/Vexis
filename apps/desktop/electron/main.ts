@@ -754,6 +754,32 @@ function softHoldThenDismissShellStealers(): void {
 }
 
 /**
+ * Cold-boot exclusive FS soft-ensure after external FG steal (updater toast,
+ * Grok Build, taskbar blink, other apps). Boot-only setFullScreen re-assert
+ * when Electron already reports FS but Windows chrome is still visible.
+ */
+function settleBootLivingRoomFs(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+  if (!wantLivingRoomFullscreen()) return;
+  softHoldThenDismissShellStealers();
+  ensureLivingRoomFullscreen(mainWindow);
+  try {
+    if (mainWindow.isFullScreen()) {
+      mainWindow.setFullScreen(true);
+      mainWindow.setMenuBarVisibility(false);
+      mainWindow.setAutoHideMenuBar(true);
+    }
+  } catch {
+    /* ignore */
+  }
+  forceForegroundWindow(mainWindow, {
+    alwaysOnTop: false,
+    restoreIfMinimized: false,
+  });
+}
+
+/**
  * While the left Guide Menu flyout is open, keep exclusive FS foreground with
  * a sticky always-on-top hold (clear only on close — mid-open AOT clear was
  * the #180 taskbar flash). setIgnoreMouseEvents(false) so pad/mouse stay live.
@@ -1153,6 +1179,17 @@ function createWindow() {
     mainWindow.show();
     applyFullscreenOnLaunch(mainWindow, wantFullscreen);
     claimShellFocusForPad("launch");
+    // Boot exclusive-FS race (Jacob v0.2.69 retest): taskbar-visible until
+    // updater toast cancel → click shell, or until GB→shell click — any FG
+    // steal (updater / toast / other app / GB), not GB-only. Soft settle +
+    // boot-only FS re-assert; not sticky leave-fs reclaim. Extra ~4.5s tick
+    // covers quiet updater check (~2.5s) + dismiss.
+    if (wantFullscreen) {
+      settleBootLivingRoomFs();
+      for (const ms of [350, 1100, 2400, 4500] as const) {
+        setTimeout(() => settleBootLivingRoomFs(), ms);
+      }
+    }
   });
 
   mainWindow.on("enter-full-screen", () => {
@@ -1816,7 +1853,7 @@ app.whenReady().then(() => {
   });
   registerIpc();
   createWindow();
-  setupAutoUpdater(() => mainWindow);
+  setupAutoUpdater(() => mainWindow, () => settleBootLivingRoomFs());
   registerGuideShortcut();
   syncLibraryFolderWatches();
   // Auto-scan watched folders on boot (first-run / userData migrate) so the
