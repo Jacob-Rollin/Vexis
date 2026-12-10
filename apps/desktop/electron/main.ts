@@ -1153,6 +1153,36 @@ function createWindow() {
     mainWindow.show();
     applyFullscreenOnLaunch(mainWindow, wantFullscreen);
     claimShellFocusForPad("launch");
+    // Boot FS/taskbar race (Jacob): exclusive FS often looks windowed-with-taskbar
+    // until another app (Grok Build) then the shell are clicked — external FG
+    // steal. Settle with soft-hold + dismiss + FG; one boot-only poke if we
+    // already report FS but chrome is still visible. Not sticky leave-fs reclaim.
+    if (wantFullscreen) {
+      softHoldThenDismissShellStealers();
+      for (const ms of [350, 1100, 2400] as const) {
+        setTimeout(() => {
+          if (!mainWindow || mainWindow.isDestroyed()) return;
+          if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+          if (!wantLivingRoomFullscreen()) return;
+          softHoldThenDismissShellStealers();
+          ensureLivingRoomFullscreen(mainWindow);
+          // Boot-only: re-assert setFullScreen when already FS (taskbar chrome).
+          try {
+            if (mainWindow.isFullScreen()) {
+              mainWindow.setFullScreen(true);
+              mainWindow.setMenuBarVisibility(false);
+              mainWindow.setAutoHideMenuBar(true);
+            }
+          } catch {
+            /* ignore */
+          }
+          forceForegroundWindow(mainWindow, {
+            alwaysOnTop: false,
+            restoreIfMinimized: false,
+          });
+        }, ms);
+      }
+    }
   });
 
   mainWindow.on("enter-full-screen", () => {
