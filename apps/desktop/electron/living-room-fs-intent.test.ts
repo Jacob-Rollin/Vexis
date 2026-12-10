@@ -3,6 +3,7 @@ import { describe, it, beforeEach } from "node:test";
 import {
   _resetLivingRoomFsUserIntentForTests,
   didUserLeaveLivingRoomFs,
+  isUserWindowed,
   noteLivingRoomFsUserIntent,
   shouldEnsureLivingRoomFullscreen,
 } from "./living-room-fs-intent.ts";
@@ -35,6 +36,7 @@ describe("living-room-fs-intent", () => {
   it("skips soft-ensure after intentional F11 leave", () => {
     noteLivingRoomFsUserIntent(false);
     assert.equal(didUserLeaveLivingRoomFs(), true);
+    assert.equal(isUserWindowed(), true);
     assert.equal(
       shouldEnsureLivingRoomFullscreen({
         wantLivingRoom: true,
