@@ -246,6 +246,9 @@ public static class VexisFocusPid {
   [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);
   const int SW_RESTORE = 9;
   const int ASFW_ANY = -1;
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
   public static bool Focus(uint pid) {
     IntPtr found = IntPtr.Zero;
     int bestArea = -1;
@@ -260,10 +263,18 @@ public static class VexisFocusPid {
       return true;
     }, IntPtr.Zero);
     if (found == IntPtr.Zero) return false;
+    // Survive focus steal from taskbar blinks / notifications / other apps
+    // (Cursor Cloud Agent, toast centers) — AttachThreadInput + ASFW_ANY.
     AllowSetForegroundWindow(ASFW_ANY);
     if (IsIconic(found)) ShowWindow(found, SW_RESTORE);
+    IntPtr fg = GetForegroundWindow();
+    uint fgPid; uint fgTid = GetWindowThreadProcessId(fg, out fgPid);
+    uint our = GetCurrentThreadId();
+    if (fgTid != 0 && fgTid != our) AttachThreadInput(our, fgTid, true);
     BringWindowToTop(found);
-    return SetForegroundWindow(found);
+    bool ok = SetForegroundWindow(found);
+    if (fgTid != 0 && fgTid != our) AttachThreadInput(our, fgTid, false);
+    return ok;
   }
 }
 "@

@@ -111,8 +111,9 @@ function findInstalledCore(
 export function resolveInstalledCore(
   emulatorPath: string,
   romExtension: string,
+  consoleSystem?: string | null,
 ): string | null {
-  const names = expectedCoreNames(romExtension);
+  const names = expectedCoreNames(romExtension, consoleSystem);
   if (names.length === 0) return null;
   const dirs = [coresDirectory(emulatorPath), managedCoresDirectory()];
   for (const name of names) {
@@ -330,9 +331,10 @@ async function downloadOneCore(
 export async function ensureCoreForRom(
   emulatorPath: string,
   romExtension: string,
+  consoleSystem?: string | null,
 ): Promise<EnsureCoreResult> {
   const ext = normalizeRomExt(romExtension);
-  const names = expectedCoreNames(ext);
+  const names = expectedCoreNames(ext, consoleSystem);
 
   if (names.length === 0) {
     return {
@@ -351,7 +353,7 @@ export async function ensureCoreForRom(
     message: "Checking emulator core…",
   });
 
-  const existing = resolveInstalledCore(emulatorPath, ext);
+  const existing = resolveInstalledCore(emulatorPath, ext, consoleSystem);
   if (existing) {
     return { ok: true, corePath: path.resolve(existing), downloaded: false };
   }

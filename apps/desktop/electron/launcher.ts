@@ -11,6 +11,7 @@ import {
   expectedCoreNames,
   isRetroArchPath,
   LEGACY_DEFAULT_ARGS,
+  preferPs1CueContent,
   resolveCoreForRom,
 } from "./cores";
 import {
@@ -566,6 +567,7 @@ export function buildArgv(
   romPath: string,
   romExt: string,
   template: string,
+  consoleSystem?: string | null,
 ):
   | {
       ok: true;
@@ -588,14 +590,19 @@ export function buildArgv(
   let corePath: string | null = null;
   if (autoCore || wantsCoreToken) {
     corePath = absoluteExistingPath(
-      resolveInstalledCore(emulatorPath, romExt) ??
-        resolveCoreForRom(emulatorPath, romExt, coreSearchDirs),
+      resolveInstalledCore(emulatorPath, romExt, consoleSystem) ??
+        resolveCoreForRom(
+          emulatorPath,
+          romExt,
+          coreSearchDirs,
+          consoleSystem,
+        ),
     );
   }
 
   if (isRetroArchPath(emulatorPath) && isLegacyDefaultArgs(template)) {
     if (!corePath) {
-      const names = expectedCoreNames(romExt);
+      const names = expectedCoreNames(romExt, consoleSystem);
       const hint =
         names.length > 0
           ? `Vexis will try to download one of: ${names.join(", ")}. Press Play again to retry.`
@@ -741,6 +748,16 @@ export async function launchGame(
   }
 
   if (emu && fs.existsSync(emu)) {
+    // Crash / PS1: launch .cue when a sibling exists so we don't feed raw .bin
+    // into Genesis-first core candidates.
+    const content = preferPs1CueContent(
+      game.filePath,
+      game.extension,
+      game.consoleSystem,
+    );
+    const launchPath = content.filePath;
+    const launchExt = content.extension;
+
     let ensuredCorePath: string | null = null;
     // Drop ROM → play: silently fetch a preferred core when RetroArch + auto args.
     if (
@@ -748,7 +765,11 @@ export async function launchGame(
       (isLegacyDefaultArgs(settings.emulatorArgs) ||
         settings.emulatorArgs.includes("{core}"))
     ) {
-      const ensured = await ensureCoreForRom(emu, game.extension);
+      const ensured = await ensureCoreForRom(
+        emu,
+        launchExt,
+        game.consoleSystem,
+      );
       if (!ensured.ok) {
         return {
           ok: false,
@@ -774,9 +795,10 @@ export async function launchGame(
 
     const built = buildArgv(
       emu,
-      game.filePath,
-      game.extension,
+      launchPath,
+      launchExt,
       settings.emulatorArgs,
+      game.consoleSystem,
     );
     if (!built.ok) {
       return {
@@ -799,11 +821,11 @@ export async function launchGame(
       if (built.usedAutoCore) {
         built.args = buildAutoCoreArgv(
           ensuredCorePath,
-          path.resolve(game.filePath),
+          path.resolve(launchPath),
         );
       } else if (settings.emulatorArgs.includes("{core}")) {
         built.args = expandArgs(settings.emulatorArgs, {
-          rom: path.resolve(game.filePath),
+          rom: path.resolve(launchPath),
           core: ensuredCorePath,
         });
       }

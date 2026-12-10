@@ -42,21 +42,25 @@ export const CORE_CANDIDATES: Record<string, string[]> = {
   ".sms": ["genesis_plus_gx_libretro", "picodrive_libretro"],
   ".gg": ["genesis_plus_gx_libretro"],
   ".pce": ["mednafen_pce_fast_libretro", "mednafen_pce_libretro"],
+  // Disc: prefer SwanStation / Beetle HW before pcsx_rearmed — rearmed often
+  // black-boots desktop PS1 (Crash) when BIOS/softgpu timing races; MK64/N64
+  // unaffected. pcsx_rearmed stays as fallback.
   ".iso": [
-    "pcsx_rearmed_libretro",
     "swanstation_libretro",
     "mednafen_psx_hw_libretro",
+    "pcsx_rearmed_libretro",
     "ppsspp_libretro",
     "flycast_libretro",
   ],
   ".cue": [
-    "pcsx_rearmed_libretro",
     "swanstation_libretro",
     "mednafen_psx_hw_libretro",
+    "pcsx_rearmed_libretro",
   ],
   ".chd": [
-    "pcsx_rearmed_libretro",
     "swanstation_libretro",
+    "mednafen_psx_hw_libretro",
+    "pcsx_rearmed_libretro",
     "flycast_libretro",
   ],
   ".pbp": ["ppsspp_libretro", "pcsx_rearmed_libretro"],
@@ -96,6 +100,70 @@ export function coresDirectory(emulatorPath: string): string {
   return path.join(path.dirname(path.resolve(emulatorPath)), "cores");
 }
 
+/** Preferred PS1 cores — used for disc + PS1-labeled `.bin` (not Genesis). */
+export const PS1_CORE_CANDIDATES = [
+  "swanstation_libretro",
+  "mednafen_psx_hw_libretro",
+  "pcsx_rearmed_libretro",
+] as const;
+
+export function isPs1ConsoleSystem(consoleSystem?: string | null): boolean {
+  const key = (consoleSystem || "").trim().toLowerCase();
+  if (!key) return false;
+  return (
+    key === "ps1" ||
+    key === "psx" ||
+    key === "playstation" ||
+    key === "playstation 1" ||
+    key === "sony playstation"
+  );
+}
+
+/**
+ * PS1 Crash-style dumps: prefer sibling `.cue` over raw `.bin` so the disc
+ * index loads (and PS1 cores win). No-op for non-PS1 / missing cue.
+ */
+export function preferPs1CueContent(
+  filePath: string,
+  extension: string,
+  consoleSystem?: string | null,
+): { filePath: string; extension: string } {
+  if (!isPs1ConsoleSystem(consoleSystem)) {
+    return { filePath, extension };
+  }
+  const ext = normalizeRomExt(extension);
+  if (ext !== ".bin" && ext !== ".img") {
+    return { filePath, extension: ext || extension };
+  }
+  try {
+    const abs = path.resolve(filePath);
+    const cue = abs.replace(/\.[^.]+$/i, ".cue");
+    if (cue !== abs && fs.existsSync(cue)) {
+      return { filePath: cue, extension: ".cue" };
+    }
+  } catch {
+    /* keep bin */
+  }
+  return { filePath, extension: ext || extension };
+}
+
+/**
+ * Core basenames for this ROM, optionally biased by library console label.
+ * `.bin` alone prefers Genesis — Crash dumps labeled PS1 must not get genesis_plus.
+ */
+export function expectedCoreNames(
+  romExtension: string,
+  consoleSystem?: string | null,
+): string[] {
+  const ext = normalizeRomExt(romExtension);
+  if (isPs1ConsoleSystem(consoleSystem)) {
+    if (ext === ".bin" || ext === ".iso" || ext === ".cue" || ext === ".chd" || ext === ".pbp") {
+      return [...PS1_CORE_CANDIDATES];
+    }
+  }
+  return CORE_CANDIDATES[ext] ?? [];
+}
+
 /**
  * Resolve an installed libretro core for this ROM extension.
  * Searches `searchDirs` when provided; otherwise RetroArch's `cores/` only.
@@ -104,14 +172,14 @@ export function resolveCoreForRom(
   emulatorPath: string,
   romExtension: string,
   searchDirs?: string[],
+  consoleSystem?: string | null,
 ): string | null {
-  const ext = normalizeRomExt(romExtension);
   const dirs =
     searchDirs && searchDirs.length > 0
       ? searchDirs
       : [coresDirectory(emulatorPath)];
 
-  const preferred = CORE_CANDIDATES[ext] ?? [];
+  const preferred = expectedCoreNames(romExtension, consoleSystem);
   for (const name of preferred) {
     for (const dir of dirs) {
       if (!fs.existsSync(dir)) continue;
@@ -124,12 +192,6 @@ export function resolveCoreForRom(
 
   // Ambiguous archives / unknown: do not guess a random core.
   return null;
-}
-
-/** Human-readable list of cores we look for (for error messages / download). */
-export function expectedCoreNames(romExtension: string): string[] {
-  const ext = normalizeRomExt(romExtension);
-  return CORE_CANDIDATES[ext] ?? [];
 }
 
 /**

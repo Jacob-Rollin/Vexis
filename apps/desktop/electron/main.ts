@@ -107,6 +107,7 @@ import {
   forceForegroundWindow,
   getProcessWindowBounds,
   hwndFromNativeHandle,
+  isProcessForeground,
 } from "./overlay-focus";
 import {
   evaluateMidPlayRaHarvestGate,
@@ -1026,6 +1027,8 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
   if (event.type === "started") {
     // Play owns the display — drop shell Guide AOT so RA can take the foreground.
     releaseLivingRoomFsHold();
+    // Suppress shell minimize→Guide reclaim while we yield to RetroArch.
+    guideOwnership?.ignoreNextMinimize(20_000);
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (shellGuideMenuAotHeld) {
         try {
@@ -1037,6 +1040,8 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
       }
       // Quit-via-Guide → Play: shell was reclaimed FS/FG and RA stayed behind
       // the taskbar (broken since ≤0.2.60). Yield the shell so RA can paint.
+      // Also survives external focus steal (other apps / toasts blinking the
+      // taskbar) — we keep re-claiming RA FG below, not blame-only env.
       try {
         mainWindow.setAlwaysOnTop(false);
       } catch {
@@ -1055,29 +1060,41 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
     prewarmOsGuideStealers();
     // Pre-warm overlay HWND + cache RA bounds before first Guide (P0-5).
     void (async () => {
-      // Focus RA early and often — quit→Play left RA behind taskbar until click.
-      const focusPasses = [
-        { wait: 0, cache: false, dismiss: false, stealer: false },
-        { wait: 120, cache: false, dismiss: false, stealer: false },
-        { wait: 280, cache: true, dismiss: true, stealer: false },
-        { wait: 500, cache: false, dismiss: false, stealer: false },
-        { wait: 700, cache: true, dismiss: false, stealer: true },
+      // Robust RA reclaim: dense focus + FG probe. External apps (Cursor Cloud
+      // Agent / Grok Build / Windows toasts) can steal FG mid-handoff — keep
+      // retrying until RetroArch owns foreground or the session ends.
+      const schedule = [
+        { at: 0, cache: false, dismiss: true },
+        { at: 150, cache: false, dismiss: false },
+        { at: 400, cache: true, dismiss: true },
+        { at: 900, cache: false, dismiss: false },
+        { at: 1600, cache: true, dismiss: true },
+        { at: 2800, cache: false, dismiss: false },
+        { at: 4500, cache: false, dismiss: true },
       ] as const;
-      for (const pass of focusPasses) {
-        if (pass.wait) await new Promise((r) => setTimeout(r, pass.wait));
-        if (!isEmulatorRunning()) return;
-        focusProcessWindows(event.pid);
-        if (pass.cache) {
-          await refreshRaWindowCache(event.pid);
-          prewarmGuideOverlay();
-        }
+      let elapsed = 0;
+      for (const pass of schedule) {
+        const wait = pass.at - elapsed;
+        if (wait > 0) await sleepMs(wait);
+        elapsed = pass.at;
+        if (!isEmulatorRunning() || isEmulatorQuitting()) return;
+        dismissSteamBigPictureWindows({ refocusHwnd: null });
         if (pass.dismiss) {
           dismissOsGuideStealersOnce({
             overlayHwnd: () => overlayHwndForStealers(),
           });
         }
-        if (pass.stealer) prewarmOsGuideStealers();
+        focusProcessWindows(event.pid);
+        if (pass.cache) {
+          await refreshRaWindowCache(event.pid);
+          prewarmGuideOverlay();
+        }
+        // If something else still owns FG, poke RA again immediately.
+        if (!(await isProcessForeground(event.pid))) {
+          focusProcessWindows(event.pid);
+        }
       }
+      prewarmOsGuideStealers();
     })();
     return;
   }
