@@ -1069,17 +1069,19 @@ html.pad-active * {
   opacity: 0.9;
 }
 
-/* Local cached banner — v0.2.60 / v0.2.69 placement on <img> photo layer.
+/* Local cached banner — v0.2.60 placement on <img> photo layer.
    Jacob: hover banner position correct on v0.2.60. Keep <img> + *-art:// (later
    UI) but restore box geometry: left 22%, height min(78%, 38rem), center 22%,
    mask fade at 28%. width:calc stretches the img box (CSS bg left+right equiv;
-   bare width:auto left a charcoal gap on intrinsic heroes). */
+   bare width:auto left a charcoal gap on intrinsic heroes).
+   Do NOT put `inset: unset` after top/right/left — that clears the box and
+   parks the hero at static left:0 (MK64 charcoal gap on the right). Longhands
+   alone override .home-console-art's wash `inset`. */
 .home-console-art--photo {
   top: 0;
   right: 0;
   left: 22%;
   bottom: auto;
-  inset: unset;
   width: calc(100% - 22%);
   max-width: none;
   height: min(78%, 38rem);

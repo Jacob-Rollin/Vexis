@@ -11,6 +11,11 @@ import {
 import fs from "node:fs";
 import path from "node:path";
 import { setupAutoUpdater } from "./updater";
+import {
+  didUserLeaveLivingRoomFs,
+  noteLivingRoomFsUserIntent,
+  shouldEnsureLivingRoomFullscreen,
+} from "./living-room-fs-intent";
 import { applyWindowsProcessNames } from "./windows-process-names";
 import {
   installCoverArtProtocol,
@@ -411,12 +416,35 @@ function releaseLivingRoomFsHold(): void {
 /**
  * Soft FS assert — only enter when not already fullscreen.
  * Matches v0.2.69 claimShell / soft shell reclaim (never poke when already FS).
+ * Skips after intentional F11 / Settings / IPC windowed leave (#304 settle
+ * ticks were re-asserting FS and snapping F11 back).
  */
 function ensureLivingRoomFullscreen(win: BrowserWindow): void {
   if (win.isDestroyed()) return;
-  if (!wantLivingRoomFullscreen()) return;
-  if (win.isFullScreen()) return;
+  if (
+    !shouldEnsureLivingRoomFullscreen({
+      wantLivingRoom: wantLivingRoomFullscreen(),
+      alreadyFullscreen: win.isFullScreen(),
+    })
+  ) {
+    return;
+  }
   applyFullscreenOnLaunch(win, true);
+}
+
+/**
+ * Updater toast dismiss — one soft FG reclaim (v0.2.69-class claimShell).
+ * No boot settle tick storm (#304 F11 fight / taskbar flash).
+ */
+function reclaimShellAfterUpdaterDismiss(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+  if (didUserLeaveLivingRoomFs()) {
+    claimShellFocusForPad("boot");
+    return;
+  }
+  ensureLivingRoomFullscreen(mainWindow);
+  claimShellFocusForPad("boot");
 }
 
 /** @deprecated alias — poke/sticky removed; soft ensure only (v0.2.69-class). */
@@ -751,32 +779,6 @@ function softHoldThenDismissShellStealers(): void {
     noShow: true,
   });
   restoreVexisShellSoft(); // pragma: allowlist secret
-}
-
-/**
- * Cold-boot exclusive FS soft-ensure after external FG steal (updater toast,
- * Grok Build, taskbar blink, other apps). Boot-only setFullScreen re-assert
- * when Electron already reports FS but Windows chrome is still visible.
- */
-function settleBootLivingRoomFs(): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (isEmulatorRunning() && !isEmulatorQuitting()) return;
-  if (!wantLivingRoomFullscreen()) return;
-  softHoldThenDismissShellStealers();
-  ensureLivingRoomFullscreen(mainWindow);
-  try {
-    if (mainWindow.isFullScreen()) {
-      mainWindow.setFullScreen(true);
-      mainWindow.setMenuBarVisibility(false);
-      mainWindow.setAutoHideMenuBar(true);
-    }
-  } catch {
-    /* ignore */
-  }
-  forceForegroundWindow(mainWindow, {
-    alwaysOnTop: false,
-    restoreIfMinimized: false,
-  });
 }
 
 /**
@@ -1176,20 +1178,12 @@ function createWindow() {
     if (!mainWindow) return;
     applyZoom(mainWindow, settings.zoomFactor);
     // Show first, then force fullscreen — Windows needs a visible BrowserWindow.
+    // v0.2.69 / #303: no boot settle tick storm (#304 F11 snap-back + taskbar
+    // flash with other-monitor Firefox). Boot may still need a click after
+    // updater/GB steal — accepted at the FS known-good tag.
     mainWindow.show();
     applyFullscreenOnLaunch(mainWindow, wantFullscreen);
     claimShellFocusForPad("launch");
-    // Boot exclusive-FS race (Jacob v0.2.69 retest): taskbar-visible until
-    // updater toast cancel → click shell, or until GB→shell click — any FG
-    // steal (updater / toast / other app / GB), not GB-only. Soft settle +
-    // boot-only FS re-assert; not sticky leave-fs reclaim. Extra ~4.5s tick
-    // covers quiet updater check (~2.5s) + dismiss.
-    if (wantFullscreen) {
-      settleBootLivingRoomFs();
-      for (const ms of [350, 1100, 2400, 4500] as const) {
-        setTimeout(() => settleBootLivingRoomFs(), ms);
-      }
-    }
   });
 
   mainWindow.on("enter-full-screen", () => {
@@ -1243,8 +1237,10 @@ function createWindow() {
     // Escape must NOT leave fullscreen — Back is handled in the renderer UI.
     if (input.key === "F11") {
       event.preventDefault();
-      // v0.2.69-class bare toggle — no sticky hold / userWindowed reclaim.
-      setFullscreen(mainWindow, !mainWindow.isFullScreen());
+      // v0.2.69-class bare toggle — gate soft-ensure so windowed sticks.
+      const next = !mainWindow.isFullScreen();
+      noteLivingRoomFsUserIntent(next);
+      setFullscreen(mainWindow, next);
     }
   });
 
@@ -1268,13 +1264,17 @@ function registerIpc() {
 
   ipcMain.handle("display:set-fullscreen", (_e, value: boolean) => {
     if (!mainWindow) return false;
-    setFullscreen(mainWindow, Boolean(value));
+    const next = Boolean(value);
+    noteLivingRoomFsUserIntent(next);
+    setFullscreen(mainWindow, next);
     return mainWindow.isFullScreen();
   });
 
   ipcMain.handle("display:toggle-fullscreen", () => {
     if (!mainWindow) return false;
-    setFullscreen(mainWindow, !mainWindow.isFullScreen());
+    const next = !mainWindow.isFullScreen();
+    noteLivingRoomFsUserIntent(next);
+    setFullscreen(mainWindow, next);
     return mainWindow.isFullScreen();
   });
 
@@ -1292,6 +1292,7 @@ function registerIpc() {
         partial.fullscreenOnLaunch !== prev.fullscreenOnLaunch
       ) {
         // Settings Living Room toggle — bare setFullscreen (v0.2.69-class).
+        noteLivingRoomFsUserIntent(Boolean(next.fullscreenOnLaunch));
         setFullscreen(mainWindow, Boolean(next.fullscreenOnLaunch));
       }
       if (mainWindow && typeof partial?.zoomFactor === "number") {
@@ -1853,7 +1854,7 @@ app.whenReady().then(() => {
   });
   registerIpc();
   createWindow();
-  setupAutoUpdater(() => mainWindow, () => settleBootLivingRoomFs());
+  setupAutoUpdater(() => mainWindow, () => reclaimShellAfterUpdaterDismiss());
   registerGuideShortcut();
   syncLibraryFolderWatches();
   // Auto-scan watched folders on boot (first-run / userData migrate) so the
@@ -1935,7 +1936,9 @@ app.whenReady().then(() => {
   // Global F11 as backup when window focus quirks on some hosts.
   globalShortcut.register("F11", () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    setFullscreen(mainWindow, !mainWindow.isFullScreen());
+    const next = !mainWindow.isFullScreen();
+    noteLivingRoomFsUserIntent(next);
+    setFullscreen(mainWindow, next);
   });
 
   // Cold-start deep link: vexis://join/{sessionId} on argv.
