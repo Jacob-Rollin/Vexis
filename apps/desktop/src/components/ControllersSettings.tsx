@@ -79,6 +79,8 @@ export default function ControllersSettings({
 
   useEffect(() => {
     let raf = 0;
+    /** Avoid flooding React while idle — only setState on pad.timestamp / press change. */
+    let lastSig = "";
     const refresh = () => {
       const list = navigator.getGamepads?.() ?? [];
       const next: PadInfo[] = [];
@@ -86,9 +88,13 @@ export default function ControllersSettings({
       const nextAxes: AxisMap = {};
       const nextValues: ValueMap = {};
       let hit: string | null = null;
+      const tsParts: string[] = [];
 
       Array.from(list).forEach((pad, index) => {
         if (!pad) return;
+        tsParts.push(
+          `${index}:${typeof pad.timestamp === "number" ? pad.timestamp : 0}`,
+        );
         next.push({
           index,
           id: pad.id,
@@ -112,11 +118,16 @@ export default function ControllersSettings({
         });
       });
 
-      setPads(next);
-      setPressed(press);
-      setAxes(nextAxes);
-      setValues(nextValues);
-      if (hit) setLastInput(hit);
+      const pressKey = Object.keys(press).sort().join(",");
+      const sig = `${tsParts.join("|")}|${pressKey}|${hit ?? ""}`;
+      if (sig !== lastSig) {
+        lastSig = sig;
+        setPads(next);
+        setPressed(press);
+        setAxes(nextAxes);
+        setValues(nextValues);
+        if (hit) setLastInput(hit);
+      }
       raf = window.requestAnimationFrame(refresh);
     };
 

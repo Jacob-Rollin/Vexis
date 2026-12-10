@@ -775,11 +775,25 @@ export function useGamepadNavigation(
       return navigator.getGamepads?.() ?? [];
     };
 
+    /** Skip React churn when Chromium reports the same Gamepad.timestamp. */
+    let lastPadTimestamp = -1;
+    let lastPadIndex: number | null = null;
+    let lastConnected: boolean | null = null;
+    let lastFamily: ReturnType<typeof detectPadFamily> | null = null;
+
     const adoptPad = (preferred: number | null = padIndexRef.current) => {
       const { pad, index } = resolveGamepadSlot(snapshotPads(), preferred);
       padIndexRef.current = index;
-      setConnected(pad != null);
-      setPadFamily(detectPadFamily(pad));
+      const nextConnected = pad != null;
+      const nextFamily = detectPadFamily(pad);
+      if (nextConnected !== lastConnected) {
+        lastConnected = nextConnected;
+        setConnected(nextConnected);
+      }
+      if (nextFamily !== lastFamily) {
+        lastFamily = nextFamily;
+        setPadFamily(nextFamily);
+      }
       return pad;
     };
 
@@ -957,6 +971,26 @@ export function useGamepadNavigation(
       const pad = adoptPad(padIndexRef.current);
 
       if (pad) {
+        // Change-only: same slot + timestamp → no new hardware edges.
+        // Still rAF; and still tick while a D-pad/stick direction is held so
+        // REPEAT_MS keep-alive works (timestamp often freezes during hold).
+        const ts = typeof pad.timestamp === "number" ? pad.timestamp : -1;
+        if (
+          pad.index === lastPadIndex &&
+          ts >= 0 &&
+          ts === lastPadTimestamp
+        ) {
+          const prev = prevRef.current;
+          const holdingNav = prev.up || prev.down || prev.left || prev.right;
+          if (!holdingNav) {
+            raf = window.requestAnimationFrame(tick);
+            return;
+          }
+        } else {
+          lastPadIndex = pad.index;
+          lastPadTimestamp = ts;
+        }
+
         const state = readPad(pad);
 
         // Start+Select is the Vexis Guide chord — consume it before D-pad /
@@ -1093,8 +1127,13 @@ export function useGamepadNavigation(
 
         prevRef.current = state;
       } else {
+        lastPadIndex = null;
+        lastPadTimestamp = -1;
         prevRef.current = emptyPad();
-        setPadFamily("generic");
+        if (lastFamily !== "generic") {
+          lastFamily = "generic";
+          setPadFamily("generic");
+        }
       }
 
       raf = window.requestAnimationFrame(tick);
