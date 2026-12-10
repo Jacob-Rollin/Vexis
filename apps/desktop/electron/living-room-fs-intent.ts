@@ -18,6 +18,11 @@ export function didUserLeaveLivingRoomFs(): boolean {
   return userLeftLivingRoomFs;
 }
 
+/** Alias — intentional F11 / Settings windowed leave this session. */
+export function isUserWindowed(): boolean {
+  return userLeftLivingRoomFs;
+}
+
 /** Soft-ensure may enter FS only when living-room wants it and user has not left. */
 export function shouldEnsureLivingRoomFullscreen(opts: {
   wantLivingRoom: boolean;

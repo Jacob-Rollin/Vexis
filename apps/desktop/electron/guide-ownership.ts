@@ -42,6 +42,7 @@ import {
   forceForegroundWindow,
   hwndFromNativeHandle,
 } from "./overlay-focus";
+import { shouldEnsureLivingRoomFullscreen } from "./living-room-fs-intent";
 import { loadSettings } from "./settings";
 
 export { resolveGuideStealerRefocusHwnd } from "./guide-stealer-refocus";
@@ -267,9 +268,13 @@ export function attachGuideOwnership(options: {
   };
 
   /**
-   * Soft shell focus — Electron restore + setFullScreen first, then Win32
+   * Soft shell focus — Electron restore + soft FS ensure, then Win32
    * SetForeground without SW_RESTORE / AOT thrash. Order matters: SW_RESTORE
    * or stealer-before-hold flashes the taskbar out of exclusive fullscreen.
+   *
+   * Never unconditional setFullScreen(true) — that leave/enter flap painted
+   * the taskbar on Settings / System soft-hold (0.2.83 dogfood). Honor
+   * living-room-fs-intent so F11 windowed sticks.
    */
   const holdShellFocus = () => {
     if (options.isEmulatorRunning?.()) return;
@@ -277,10 +282,12 @@ export function attachGuideOwnership(options: {
     if (!win || win.isDestroyed()) return;
     try {
       if (win.isMinimized()) win.restore();
-      const wantFullscreen = loadSettings().fullscreenOnLaunch !== false;
-      if (wantFullscreen) {
-        // Always poke setFullScreen(true) — Windows can silently exit FS after
-        // Guide Select / taskbar while isFullScreen() still flaps.
+      if (
+        shouldEnsureLivingRoomFullscreen({
+          wantLivingRoom: loadSettings().fullscreenOnLaunch !== false,
+          alreadyFullscreen: win.isFullScreen(),
+        })
+      ) {
         win.setFullScreen(true);
         win.setMenuBarVisibility(false);
         win.setAutoHideMenuBar(true);
@@ -373,30 +380,24 @@ export function attachGuideOwnership(options: {
 
   const onBlur = () => {
     if (!enabled || disposed) return;
-    // Only fight focus steals that follow a Guide edge — never Alt-Tab.
+    // Yield shell AOT so second-monitor apps (Cursor / Grok Build) keep
+    // Z-order. Never reclaim FG / show / AOT on blur — that dual-mon fight
+    // flashed the taskbar after 0.2.83. Guide chords still soft-hold on press.
+    const win = options.getWindow();
+    if (win && !win.isDestroyed()) {
+      try {
+        win.setAlwaysOnTop(false);
+      } catch {
+        /* ignore */
+      }
+    }
     if (Date.now() > guideEdgeUntil) return;
     if (Date.now() < ignoreMinimizeUntil) return;
-    // Never yank focus to the shell during a game — that leaks to other apps
-    // (often on another monitor) and changes shell LB/RB tabs. Reassert
-    // overlay instead of toggling it closed when Game Bar steals focus.
+    // In-game only: reassert overlay stealer dismiss — never yank the shell.
     if (options.isEmulatorRunning?.()) {
       fightOsGuideStealers();
       options.onGuideWhileEmulating?.("steal");
-      return;
     }
-    // Immediate soft-hold — do not wait 100ms while taskbar can paint.
-    holdShellFocus();
-    setTimeout(() => {
-      if (disposed || !enabled) return;
-      const win = options.getWindow();
-      if (!win || win.isDestroyed()) return;
-      if (win.isFocused() && win.isFullScreen()) return;
-      if (win.isFocused()) {
-        holdShellFocus();
-        return;
-      }
-      reclaimShell("blur-after-guide");
-    }, 100);
   };
 
   const bindWindow = (win: BrowserWindow | null) => {

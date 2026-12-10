@@ -13,6 +13,7 @@ import path from "node:path";
 import { setupAutoUpdater } from "./updater";
 import {
   didUserLeaveLivingRoomFs,
+  isUserWindowed,
   noteLivingRoomFsUserIntent,
   shouldEnsureLivingRoomFullscreen,
 } from "./living-room-fs-intent";
@@ -137,11 +138,15 @@ import { rectsEqual } from "./display-match";
 const RESUME_FOCUS_DELAY_MS = 220;
 
 /**
- * Shell Guide Menu hold — AOT stays on for the whole flyout so Game Bar /
- * Steam cannot paint the taskbar mid-open. Cleared only on close (soft-hold
- * first). Never used while RetroArch is running (overlay owns that path).
+ * Last windowed shell bounds (saved before intentional enter-FS).
+ * Prefer restoreBounds over hardcoding 1280×720 on F11 leave.
  */
-let shellGuideMenuAotHeld = false;
+let shellWindowedBounds: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} | null = null;
 
 /** Tell the shell Guide overlay is up/down so mid-play RA harvest can pause. */
 function broadcastInGameGuideVisibility(open: boolean): void {
@@ -379,6 +384,105 @@ function setFullscreen(win: BrowserWindow, value: boolean) {
     } catch {
       /* ignore */
     }
+  }
+}
+
+function clearShellAlwaysOnTop(win: BrowserWindow | null | undefined): void {
+  if (!win || win.isDestroyed()) return;
+  try {
+    win.setAlwaysOnTop(false);
+  } catch {
+    /* ignore */
+  }
+}
+
+function rememberWindowedBounds(win: BrowserWindow): void {
+  if (win.isDestroyed() || win.isFullScreen()) return;
+  try {
+    if (win.isMaximized()) return;
+    shellWindowedBounds = win.getBounds();
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Clean windowed layout after intentional leave-FS.
+ * Prefer restoreBounds; never minimize (F11 used to fight AOT and shrink).
+ */
+function applyWindowedShellLayout(win: BrowserWindow): void {
+  if (win.isDestroyed()) return;
+  clearShellAlwaysOnTop(win);
+  try {
+    if (win.isMinimized()) win.restore();
+  } catch {
+    /* ignore */
+  }
+  try {
+    if (shellWindowedBounds) {
+      win.setBounds(shellWindowedBounds);
+    } else {
+      win.setSize(1280, 800);
+      win.center();
+    }
+  } catch {
+    try {
+      win.setSize(1280, 800);
+      win.center();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/**
+ * Intentional FS toggle (F11 / display IPC / Settings).
+ * Leave: AOT false, setFullScreen false, restoreBounds + center, never minimize.
+ * Enter: clear windowed intent, setFullScreen true. Soft-ensure elsewhere
+ * honors living-room-fs-intent so background handlers cannot re-FS.
+ */
+function setUserFullscreen(win: BrowserWindow, want: boolean): void {
+  noteLivingRoomFsUserIntent(want);
+  if (want) {
+    rememberWindowedBounds(win);
+    clearShellAlwaysOnTop(win);
+    setFullscreen(win, true);
+    return;
+  }
+  clearShellAlwaysOnTop(win);
+  setFullscreen(win, false);
+  applyWindowedShellLayout(win);
+  // Windows leave-FS settles asynchronously — re-apply bounds, never minimize.
+  setTimeout(() => {
+    if (win.isDestroyed() || win.isFullScreen()) return;
+    applyWindowedShellLayout(win);
+  }, 50);
+}
+
+/**
+ * One-shot screen-saver AOT pulse — boot ready-to-show + child game exit ONLY.
+ * Never on blur / Guide soft-hold / Settings (dual-mon Z-order fight).
+ */
+function pulseShellAlwaysOnTop(
+  win: BrowserWindow,
+  clearMs = 900,
+  afterClear?: () => void,
+): void {
+  if (win.isDestroyed()) return;
+  try {
+    win.setAlwaysOnTop(true, "screen-saver");
+    setTimeout(() => {
+      if (win.isDestroyed()) return;
+      // Play may have started during the AOT window — never clear into a steal.
+      if (isEmulatorRunning() && !isEmulatorQuitting()) {
+        clearShellAlwaysOnTop(win);
+        return;
+      }
+      clearShellAlwaysOnTop(win);
+      afterClear?.();
+    }, clearMs);
+  } catch {
+    /* Some hosts reject always-on-top levels — callers still show/focus. */
   }
 }
 
@@ -633,8 +737,8 @@ function recoverShellAfterTaskbarActivate(
 
 /**
  * Soft OS + webContents focus so Chromium Gamepad works without a mouse click.
- * Used on cold launch (fullscreen settle steals focus) and boot → Who's Playing.
- * No always-on-top — AOT clear flashed the taskbar and left pad dead (#180).
+ * Guide soft-hold / updater / paint recover — no AOT, no app.focus steal.
+ * AOT + stealAppFocus are boot pulse + game-exit hard reclaim only (0.2.83+).
  */
 function claimShellFocusForPad(
   reason: "launch" | "boot" | "guide" = "guide",
@@ -643,11 +747,20 @@ function claimShellFocusForPad(
   if (!win || win.isDestroyed()) return;
   // Never yank the shell over RetroArch (quit→Play minimize handoff).
   if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+  // Intentional F11 / Settings windowed — do not re-FS or FG-storm dual-mon.
+  if (isUserWindowed()) {
+    forceForegroundWindow(win, {
+      alwaysOnTop: false,
+      restoreIfMinimized: false,
+    });
+    return;
+  }
 
   let focusRestoredSent = false;
 
   const assertForeground = () => {
     if (win.isDestroyed()) return;
+    if (isUserWindowed()) return;
     if (win.isMinimized()) {
       try {
         win.restore();
@@ -661,15 +774,11 @@ function claimShellFocusForPad(
       /* ignore */
     }
     // Soft FS only when missing — never sticky-burst here (0.2.76 lag).
-    // Guide open / boot arm reassert separately for the Windows poke.
-    if (wantLivingRoomFullscreen()) {
-      ensureLivingRoomFullscreen(win);
-    }
+    ensureLivingRoomFullscreen(win);
     forceForegroundWindow(win, {
       alwaysOnTop: false,
       restoreIfMinimized: false,
     });
-    stealAppFocus();
     try {
       if (!win.webContents.isDestroyed()) {
         win.webContents.focus();
@@ -685,11 +794,10 @@ function claimShellFocusForPad(
   };
 
   assertForeground();
-  // Launch / boot: short settle after fullscreen. Guide: Game Bar paints late.
+  // Guide: short settle vs late Game Bar. Boot/launch: one settle only —
+  // long stealAppFocus / AOT retry storms fought dual-mon Cursor (0.2.83).
   const retries =
-    reason === "guide"
-      ? ([40, 120, 280, 600, 1100] as const)
-      : ([50, 180, 400] as const);
+    reason === "guide" ? ([40, 120, 280, 600] as const) : ([80] as const);
   for (const ms of retries) {
     setTimeout(assertForeground, ms);
   }
@@ -723,10 +831,9 @@ function restoreVexisShellSoft(): void { // pragma: allowlist secret
 }
 
 /**
- * Hard reclaim after RetroArch exits — always-on-top burst vs Steam BPM.
- * Do NOT use for shell Guide (taskbar flash / dead pad).
- * AOT clear stays ~900ms (0.2.69/0.2.82-class) — not 150ms; late Steam/Game Bar
- * steals still need the pulse window while FG retries run out to 1400ms.
+ * Hard reclaim after RetroArch exits — one AOT screen-saver pulse vs Steam BPM.
+ * Do NOT use for shell Guide / blur (taskbar flash / dual-mon fight).
+ * AOT clear stays ~900ms (0.2.69/0.2.82-class). Honors F11 windowed intent.
  */
 function restoreVexisShell(): void {
   const win = mainWindow;
@@ -757,33 +864,15 @@ function restoreVexisShell(): void {
     } catch {
       /* ignore */
     }
-    // Soft ensure only when missing FS — v0.2.69-class (no poke when already FS).
-    if (wantLivingRoomFullscreen() && !win.isFullScreen()) {
-      applyFullscreenOnLaunch(win, true);
+    // Soft ensure only when missing FS — never fight intentional F11 windowed.
+    if (!isUserWindowed()) {
+      ensureLivingRoomFullscreen(win);
     }
   };
 
   assertForeground();
-  try {
-    win.setAlwaysOnTop(true, "screen-saver");
-    setTimeout(() => {
-      if (win.isDestroyed()) return;
-      // Play may have started during the AOT window — never clear into a steal.
-      if (isEmulatorRunning() && !isEmulatorQuitting()) {
-        try {
-          win.setAlwaysOnTop(false);
-        } catch {
-          /* ignore */
-        }
-        return;
-      }
-      win.setAlwaysOnTop(false);
-      // Clearing always-on-top can briefly yield OS chrome — reclaim immediately.
-      assertForeground();
-    }, 900);
-  } catch {
-    // Some hosts reject always-on-top levels — focus/show still help.
-  }
+  // One AOT pulse on game exit only (paired with ready-to-show boot pulse).
+  pulseShellAlwaysOnTop(win, 900, assertForeground);
 
   // Steam / Game Bar can steal focus a beat after the first restore.
   for (const ms of [80, 220, 500, 900, 1400] as const) {
@@ -807,20 +896,22 @@ function shellMainHwnd(): string | null {
 function softHoldThenDismissShellStealers(): void {
   void applyOsGuideSuppressors();
   guideOwnership?.ignoreNextMinimize(2_000);
-  restoreVexisShellSoft(); // pragma: allowlist secret
   const hwnd = shellMainHwnd();
   dismissSteamBigPictureWindows({ refocusHwnd: hwnd });
   dismissOsGuideStealersBurst({
     overlayHwnd: shellMainHwnd,
     noShow: true,
   });
+  // One soft FG after stealer dismiss — double restore used to stack claimShell
+  // retries and tug dual-mon Cursor/Grok Build (0.2.83).
   restoreVexisShellSoft(); // pragma: allowlist secret
 }
 
 /**
- * While the left Guide Menu flyout is open, keep exclusive FS foreground with
- * a sticky always-on-top hold (clear only on close — mid-open AOT clear was
- * the #180 taskbar flash). setIgnoreMouseEvents(false) so pad/mouse stay live.
+ * While the left Guide Menu flyout is open: soft FG + stealer dismiss only.
+ * No sticky AOT — that fought dual-mon Cursor/Grok Build Z-order (0.2.83).
+ * AOT pulse remains boot + game-exit only. setIgnoreMouseEvents(false) so
+ * pad/mouse stay live.
  */
 function setShellGuideMenuHold(open: boolean): void {
   if (isEmulatorRunning() && !isEmulatorQuitting()) return;
@@ -828,7 +919,7 @@ function setShellGuideMenuHold(open: boolean): void {
   if (!win || win.isDestroyed()) return;
 
   void applyOsGuideSuppressors();
-  // v0.2.69-class Guide Menu hold — AOT soft-hold, no FS poke/reassert bursts.
+  // Soft FG only — no AOT / no unconditional FS poke (Settings taskbar peek).
   guideOwnership?.ignoreNextMinimize(open ? 2_500 : 900);
 
   if (open) {
@@ -836,8 +927,6 @@ function setShellGuideMenuHold(open: boolean): void {
     try {
       win.setIgnoreMouseEvents(false);
       win.setFocusable(true);
-      win.setAlwaysOnTop(true, "screen-saver");
-      shellGuideMenuAotHeld = true;
     } catch {
       /* best-effort */
     }
@@ -845,16 +934,8 @@ function setShellGuideMenuHold(open: boolean): void {
     return;
   }
 
-  // Close: soft-hold before clearing AOT so the clear cannot paint taskbar.
   restoreVexisShellSoft(); // pragma: allowlist secret
-  if (shellGuideMenuAotHeld) {
-    try {
-      win.setAlwaysOnTop(false);
-    } catch {
-      /* ignore */
-    }
-    shellGuideMenuAotHeld = false;
-  }
+  clearShellAlwaysOnTop(win);
   softHoldThenDismissShellStealers();
 }
 
@@ -1094,23 +1175,11 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
     // Suppress shell minimize→Guide reclaim while we yield to RetroArch.
     guideOwnership?.ignoreNextMinimize(20_000);
     if (mainWindow && !mainWindow.isDestroyed()) {
-      if (shellGuideMenuAotHeld) {
-        try {
-          mainWindow.setAlwaysOnTop(false);
-        } catch {
-          /* ignore */
-        }
-        shellGuideMenuAotHeld = false;
-      }
       // Quit-via-Guide → Play: shell was reclaimed FS/FG and RA stayed behind
       // the taskbar (broken since ≤0.2.60). Yield the shell so RA can paint.
       // Also survives external focus steal (other apps / toasts blinking the
       // taskbar) — we keep re-claiming RA FG below, not blame-only env.
-      try {
-        mainWindow.setAlwaysOnTop(false);
-      } catch {
-        /* ignore */
-      }
+      clearShellAlwaysOnTop(mainWindow);
       try {
         if (!mainWindow.isMinimized()) mainWindow.minimize();
       } catch {
@@ -1214,14 +1283,25 @@ function createWindow() {
     if (!mainWindow) return;
     applyZoom(mainWindow, settings.zoomFactor);
     // Show first, then force fullscreen — Windows needs a visible BrowserWindow.
-    // v0.2.69 / #303: no boot settle tick storm (#304 F11 snap-back + taskbar
-    // flash with other-monitor Firefox). Boot may still need a click after
-    // updater/GB steal — accepted at the FS known-good tag.
+    // One AOT pulse + one FG steal on boot only (no claimShell retry storm /
+    // no blur reclaim — dual-mon Cursor fight after 0.2.83).
     mainWindow.show();
     applyFullscreenOnLaunch(mainWindow, wantFullscreen);
-    claimShellFocusForPad("launch");
-    // App-level FG nudge after show+FS (pairs with Win32 reclaim above).
+    forceForegroundWindow(mainWindow, {
+      alwaysOnTop: false,
+      restoreIfMinimized: false,
+    });
     stealAppFocus();
+    pulseShellAlwaysOnTop(mainWindow);
+    try {
+      if (!mainWindow.webContents.isDestroyed()) {
+        mainWindow.webContents.send("shell:focus-restored", {
+          reason: "launch",
+        });
+      }
+    } catch {
+      /* ignore */
+    }
   });
 
   mainWindow.on("enter-full-screen", () => {
@@ -1236,19 +1316,16 @@ function createWindow() {
     if (Date.now() < fsPaintKickUntil) return;
   });
 
-  // Taskbar icon / Guide focus-loss: Win32 minimize→restore can freeze the
-  // Chromium compositor (white frame + busy cursor). Probe + blink + reload.
+  // Blur: yield AOT so second-monitor apps keep Z-order. Never reclaim
+  // focus / show / AOT here (taskbar flash fight with Cursor / Grok Build).
   mainWindow.on("blur", () => {
     shellBlurredAt = Date.now();
+    clearShellAlwaysOnTop(mainWindow);
   });
+  // Minimize→restore can freeze Chromium (white + busy cursor). Recover paint
+  // only on restore/unresponsive — not on every focus flap (dual-mon).
   mainWindow.on("restore", () => {
-    recoverShellAfterTaskbarActivate("restore");
-  });
-  mainWindow.on("focus", () => {
-    recoverShellAfterTaskbarActivate("focus");
-  });
-  mainWindow.on("show", () => {
-    if (Date.now() - shellLeftFullscreenAt > 12_000) return;
+    if (isUserWindowed()) return;
     recoverShellAfterTaskbarActivate("restore");
   });
 
@@ -1264,6 +1341,7 @@ function createWindow() {
 
   mainWindow.webContents.on("unresponsive", () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (isUserWindowed()) return;
     recoverShellAfterTaskbarActivate("restore");
   });
 
@@ -1275,10 +1353,8 @@ function createWindow() {
     // Escape must NOT leave fullscreen — Back is handled in the renderer UI.
     if (input.key === "F11") {
       event.preventDefault();
-      // v0.2.69-class bare toggle — gate soft-ensure so windowed sticks.
-      const next = !mainWindow.isFullScreen();
-      noteLivingRoomFsUserIntent(next);
-      setFullscreen(mainWindow, next);
+      // Leave: AOT false + restoreBounds + never minimize. Enter: clear windowed.
+      setUserFullscreen(mainWindow, !mainWindow.isFullScreen());
     }
   });
 
@@ -1302,17 +1378,13 @@ function registerIpc() {
 
   ipcMain.handle("display:set-fullscreen", (_e, value: boolean) => {
     if (!mainWindow) return false;
-    const next = Boolean(value);
-    noteLivingRoomFsUserIntent(next);
-    setFullscreen(mainWindow, next);
+    setUserFullscreen(mainWindow, Boolean(value));
     return mainWindow.isFullScreen();
   });
 
   ipcMain.handle("display:toggle-fullscreen", () => {
     if (!mainWindow) return false;
-    const next = !mainWindow.isFullScreen();
-    noteLivingRoomFsUserIntent(next);
-    setFullscreen(mainWindow, next);
+    setUserFullscreen(mainWindow, !mainWindow.isFullScreen());
     return mainWindow.isFullScreen();
   });
 
@@ -1329,9 +1401,9 @@ function registerIpc() {
         typeof partial?.fullscreenOnLaunch === "boolean" &&
         partial.fullscreenOnLaunch !== prev.fullscreenOnLaunch
       ) {
-        // Settings Living Room toggle — bare setFullscreen (v0.2.69-class).
-        noteLivingRoomFsUserIntent(Boolean(next.fullscreenOnLaunch));
-        setFullscreen(mainWindow, Boolean(next.fullscreenOnLaunch));
+        // Settings Living Room toggle — same leave/enter path as F11 (bounds,
+        // never minimize; soft-ensure honors intent afterward).
+        setUserFullscreen(mainWindow, Boolean(next.fullscreenOnLaunch));
       }
       if (mainWindow && typeof partial?.zoomFactor === "number") {
         applyZoom(mainWindow, next.zoomFactor);
@@ -1733,14 +1805,7 @@ function registerIpc() {
       // reclaim burst keeps setFullScreen(true) on the shell while RetroArch
       // initializes video (heavy cores go black; light cores often win).
       releaseLivingRoomFsHold();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        try {
-          mainWindow.setAlwaysOnTop(false);
-        } catch {
-          /* ignore */
-        }
-        shellGuideMenuAotHeld = false;
-      }
+      clearShellAlwaysOnTop(mainWindow);
       try {
         const result = await launchGame(gameRef, netplay ?? null, playOpts ?? null);
         // Keep suppress briefly after return so stable-spawn focus settle is quiet.
@@ -1758,14 +1823,7 @@ function registerIpc() {
     async (_e, input: JoinNetplaySessionInput) => {
       guideOwnership?.ignoreNextMinimize(180_000);
       releaseLivingRoomFsHold();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        try {
-          mainWindow.setAlwaysOnTop(false);
-        } catch {
-          /* ignore */
-        }
-        shellGuideMenuAotHeld = false;
-      }
+      clearShellAlwaysOnTop(mainWindow);
       try {
         const result = await joinNetplaySession(input);
         guideOwnership?.ignoreNextMinimize(result.ok ? 8_000 : 2_000);
@@ -1974,9 +2032,7 @@ app.whenReady().then(() => {
   // Global F11 as backup when window focus quirks on some hosts.
   globalShortcut.register("F11", () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    const next = !mainWindow.isFullScreen();
-    noteLivingRoomFsUserIntent(next);
-    setFullscreen(mainWindow, next);
+    setUserFullscreen(mainWindow, !mainWindow.isFullScreen());
   });
 
   // Cold-start deep link: vexis://join/{sessionId} on argv.
