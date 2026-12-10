@@ -25,6 +25,7 @@ let forcePending = false;
 function registerStubHandlers(
   getMainWindow: () => BrowserWindow | null,
   reason: string,
+  onDismiss?: () => void,
 ) {
   ipcMain.handle("updater:check", () => {
     const win = getMainWindow();
@@ -35,7 +36,14 @@ function registerStubHandlers(
   });
   ipcMain.handle("updater:download", async () => false);
   ipcMain.handle("updater:install", () => false);
-  ipcMain.handle("updater:dismiss", () => true);
+  ipcMain.handle("updater:dismiss", () => {
+    try {
+      onDismiss?.();
+    } catch {
+      /* best-effort */
+    }
+    return true;
+  });
   ipcMain.handle("updater:get-info", () => ({
     version: app.getVersion(),
     portable: isPortableBuild(),
@@ -63,7 +71,11 @@ function registerStubHandlers(
  *   on failure it falls back to a full download of the same latest installer.
  * - Portable builds do not follow this path.
  */
-export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
+export function setupAutoUpdater(
+  getMainWindow: () => BrowserWindow | null,
+  /** Soft-ensure exclusive FS after toast dismiss (boot FG race). */
+  onDismiss?: () => void,
+) {
   // Single updater instance — main must not call this twice.
   if (updaterStarted) return;
   updaterStarted = true;
@@ -72,6 +84,7 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
     registerStubHandlers(
       getMainWindow,
       "Update checks run only in packaged NSIS installs (not portable / not `pnpm dev`).",
+      onDismiss,
     );
     return;
   }
@@ -80,6 +93,7 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
     registerStubHandlers(
       getMainWindow,
       "Portable builds do not auto-update. Install the NSIS build (Vexis-*-win-x64.exe) and quit this portable copy so only one Vexis hits Appwrite.",
+      onDismiss,
     );
     return;
   }
@@ -182,6 +196,12 @@ export function setupAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   ipcMain.handle("updater:dismiss", () => {
     // Below dogfood floor — refuse soft-dismiss so old clients keep thrashing.
     if (forcePending) return false;
+    // Jacob: cancel updater toast often leaves taskbar chrome until shell click.
+    try {
+      onDismiss?.();
+    } catch {
+      /* best-effort */
+    }
     return true;
   });
 

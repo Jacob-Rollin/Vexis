@@ -7,7 +7,8 @@ Desktop version is `0.2.81` in `apps/desktop/package.json`. Auto-update reads **
 ## What’s in 0.2.81
 
 1. **F11 / Living Room** — bare toggle + leave-fs notify-only (v0.2.69-class); Guide Menu AOT soft-hold without poke bursts.
-2. **Boot taskbar / FG race** — after show: soft-hold + dismiss stealers + delayed FG/ensure (and boot-only FS re-assert) so Windows taskbar chrome from Grok Build / other toasts is less sticky.
+2. **Boot taskbar / FG race** — after show: soft-hold + dismiss stealers + delayed FG/ensure (ticks through ~4.5s, covering quiet updater check) + soft-ensure again on updater toast dismiss. Jacob v0.2.69: taskbar until updater cancel→click shell, or GB→shell — any FG steal, not GB-only.
+2b. **Guide → Win11 Start (dual-monitor)** — stealer dismiss also closes `StartMenuExperienceHost` / `SearchHost` / `ShellExperienceHost` (Xbox Guide with Game Bar nexus off often opens Start on the other screen; pad then drives Start instead of System).
 3. **Home banner** — `.home-console-art--photo` geometry matched to v0.2.60 (`height: min(78%, 38rem)`, `object-position: center 22%`, mask 28%) with calc width for img stretch.
 4. **Crash / PS1 Play** — prefer SwanStation/Beetle over pcsx_rearmed; PS1-labeled `.bin` skips Genesis; sibling `.cue` preferred when present.
 5. **Quit→Play reclaim** — minimize shell, AttachThreadInput FG, FG-probe retries ~4.5s while RA starts.
@@ -42,7 +43,7 @@ Tag **`v0.2.81`** must match `package.json` version for electron-updater. **Publ
 ## Dogfood
 
 1. Prefer NSIS: install the `0.2.81` win-x64 exe, or update from 0.2.80 via System → About / launch modal.
-2. Cold boot Living Room FS — taskbar should clear without clicking Grok Build then the shell (retry if a toast steals mid-boot).
+2. Cold boot Living Room FS — taskbar should clear without GB→shell or updater-cancel→shell click (retry if another FG steals mid-boot).
 3. F11 → windowed and **stays** windowed; F11 again re-enters FS.
 4. Home hover banners — featured art position (v0.2.60-class).
 5. Play Crash Bandicoot (PS1) + Mario Kart 64 — RA paints (not black / toast-only).
