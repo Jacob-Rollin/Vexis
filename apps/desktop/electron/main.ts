@@ -209,6 +209,21 @@ app.setName("Vexis"); // pragma: allowlist secret
 // Full GPU/Renderer/Utility apply runs after single-instance lock in whenReady.
 applyWindowsProcessNames();
 
+/**
+ * Keep Chromium from throttling the shell renderer when briefly occluded /
+ * backgrounded (Win11 taskbar flash, updater toast, dual-mon steal). Gamepad
+ * poll + ambient still need a live rAF. Must run before app ready.
+ * Does not replace HWND FG reclaim — Chromium still needs a focused window
+ * for Gamepad API (electron#32998).
+ */
+try {
+  app.commandLine.appendSwitch("disable-renderer-backgrounding");
+  app.commandLine.appendSwitch("disable-background-timer-throttling");
+  app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
+} catch {
+  /* ignore — switches are best-effort */
+}
+
 // Custom cover protocol must be registered before ready.
 registerCoverArtScheme();
 
@@ -654,6 +669,7 @@ function claimShellFocusForPad(
       alwaysOnTop: false,
       restoreIfMinimized: false,
     });
+    stealAppFocus();
     try {
       if (!win.webContents.isDestroyed()) {
         win.webContents.focus();
@@ -680,6 +696,23 @@ function claimShellFocusForPad(
 }
 
 /**
+ * Best-effort app-level FG nudge. `steal` is macOS-documented; on Windows
+ * Electron still focuses the first window. Pair with AOT / Win32 reclaim —
+ * never a substitute for forceForegroundWindow.
+ */
+function stealAppFocus(): void {
+  try {
+    app.focus({ steal: true });
+  } catch {
+    try {
+      app.focus();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/**
  * Soft shell reclaim for Guide-from-Home / Menu flyout.
  * Win32 SetForeground + webContents focus, no always-on-top thrash — AOT
  * clear was flashing the Windows taskbar and leaving Chromium Gamepad dead
@@ -692,6 +725,8 @@ function restoreVexisShellSoft(): void { // pragma: allowlist secret
 /**
  * Hard reclaim after RetroArch exits — always-on-top burst vs Steam BPM.
  * Do NOT use for shell Guide (taskbar flash / dead pad).
+ * AOT clear stays ~900ms (0.2.69/0.2.82-class) — not 150ms; late Steam/Game Bar
+ * steals still need the pulse window while FG retries run out to 1400ms.
  */
 function restoreVexisShell(): void {
   const win = mainWindow;
@@ -716,6 +751,7 @@ function restoreVexisShell(): void {
       /* ignore */
     }
     win.focus();
+    stealAppFocus();
     try {
       if (!win.webContents.isDestroyed()) win.webContents.focus();
     } catch {
@@ -1184,6 +1220,8 @@ function createWindow() {
     mainWindow.show();
     applyFullscreenOnLaunch(mainWindow, wantFullscreen);
     claimShellFocusForPad("launch");
+    // App-level FG nudge after show+FS (pairs with Win32 reclaim above).
+    stealAppFocus();
   });
 
   mainWindow.on("enter-full-screen", () => {
