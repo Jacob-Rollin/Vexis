@@ -1573,6 +1573,31 @@ export default function ConsoleShell({
     setHint("Menu");
   }, []);
 
+  /** Same Account flyout as the top profile badge (View alone / chip click). */
+  const toggleAccountMenu = useCallback(() => {
+    setMenuOpen((v) => {
+      const next = !v;
+      // Seed pad land on My profile before harvest so
+      // focusResetKey + initialFocusId agree on first open.
+      if (next) {
+        setAccountMenuFocus((prev) => ({
+          id: "account-profile",
+          nonce: (prev?.nonce ?? 0) + 1,
+        }));
+      } else {
+        setAccountMenuFocus(null);
+      }
+      playUiSfx(next ? "modalOpen" : "modalClose");
+      return next;
+    });
+    setSystemOpen((wasOpen) => {
+      if (wasOpen) playUiSfx("guideClose");
+      return false;
+    });
+    setGuideMenuOpen(false);
+    setFriendsPanelOpen(false);
+  }, []);
+
   const closeGuideMenu = useCallback(() => {
     setGuideMenuFocusId(null);
     friendsFromGuideRef.current = false;
@@ -3113,6 +3138,13 @@ export default function ConsoleShell({
       // Never auto-open System — that is a Menu item (Y Menu → System).
       openGuideMenu();
     },
+    onSelect: () => {
+      // View alone → Account (same as profile badge). View+Menu stays Guide.
+      if (wizardOpen || oskTarget || emulatorRunning || busy) return;
+      const opening = !menuOpen;
+      toggleAccountMenu();
+      setHint(opening ? "Account" : "Closed account menu");
+    },
     onShoulderLeft: () => {
       if (!primaryTabsActive) return;
       cyclePrimaryTabs(-1);
@@ -3825,27 +3857,7 @@ export default function ConsoleShell({
               aria-label="Account"
               aria-expanded={menuOpen}
               onClick={() => {
-                setMenuOpen((v) => {
-                  const next = !v;
-                  // Seed pad land on My profile before harvest so
-                  // focusResetKey + initialFocusId agree on first open.
-                  if (next) {
-                    setAccountMenuFocus((prev) => ({
-                      id: "account-profile",
-                      nonce: (prev?.nonce ?? 0) + 1,
-                    }));
-                  } else {
-                    setAccountMenuFocus(null);
-                  }
-                  playUiSfx(next ? "modalOpen" : "modalClose");
-                  return next;
-                });
-                setSystemOpen((wasOpen) => {
-                  if (wasOpen) playUiSfx("guideClose");
-                  return false;
-                });
-                setGuideMenuOpen(false);
-                setFriendsPanelOpen(false);
+                toggleAccountMenu();
               }}
             >
               <span className="console-avatar is-circle is-sm">

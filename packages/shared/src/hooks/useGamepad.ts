@@ -181,7 +181,8 @@ export type GamepadAction =
   | "triggerRight"
   | "faceWest"
   | "faceNorth"
-  | "start";
+  | "start"
+  | "select";
 
 export type UseGamepadNavigationOptions = {
   targets?: GamepadFocusTarget[];
@@ -227,6 +228,11 @@ export type UseGamepadNavigationOptions = {
    * Keyboard Enter is handled by the caller when needed.
    */
   onStart?: () => void;
+  /**
+   * Select / Back / View — Gamepad API button 8, alone (not View+Menu chord).
+   * Fires on release when Start was never held with Select (chord stays Guide).
+   */
+  onSelect?: () => void;
   /** Wrap focus at row ends (default true). Index mode only. */
   wrap?: boolean;
   /** Columns for 2D grid navigation (default 1 = vertical list). Index mode only. */
@@ -419,6 +425,8 @@ export function padHintLabels(family: PadFamily): {
   confirm: string;
   back: string;
   guide: string;
+  /** Select / View (Xbox) · Create/Share (PlayStation). */
+  view: string;
   shoulderLeft: string;
   shoulderRight: string;
   shoulders: string;
@@ -435,6 +443,8 @@ export function padHintLabels(family: PadFamily): {
       confirm: "×",
       back: "○",
       guide: "PS / △",
+      // DualSense Create / DualShock Share — text mark, no trademark SVG.
+      view: "Create",
       shoulderLeft: "L1",
       shoulderRight: "R1",
       shoulders: "L1/R1",
@@ -451,6 +461,8 @@ export function padHintLabels(family: PadFamily): {
     confirm: "A",
     back: "B",
     guide: "Guide / Y",
+    // Geometric twin-square mark (View) — not Xbox trademark art.
+    view: "⧉",
     shoulderLeft: "LB",
     shoulderRight: "RB",
     shoulders: "LB/RB",
@@ -504,6 +516,7 @@ export function useGamepadNavigation(
     onFaceWest,
     onFaceNorth,
     onStart,
+    onSelect,
     wrap = true,
     columns = 1,
     mode = "spatial",
@@ -531,7 +544,10 @@ export function useGamepadNavigation(
   const onFaceWestRef = useRef(onFaceWest);
   const onFaceNorthRef = useRef(onFaceNorth);
   const onStartRef = useRef(onStart);
+  const onSelectRef = useRef(onSelect);
   const onDirectionRef = useRef(onDirection);
+  /** Select was held with Start this press → View+Menu chord, not Account. */
+  const selectChordArmedRef = useRef(false);
   const activeIndexRef = useRef(activeIndex);
   const prevRef = useRef<PadButtons>(emptyPad());
   const lastFireRef = useRef<Record<string, number>>({});
@@ -554,6 +570,7 @@ export function useGamepadNavigation(
   onFaceWestRef.current = onFaceWest;
   onFaceNorthRef.current = onFaceNorth;
   onStartRef.current = onStart;
+  onSelectRef.current = onSelect;
   onDirectionRef.current = onDirection;
   activeIndexRef.current = activeIndex;
   modeRef.current = mode;
@@ -993,6 +1010,14 @@ export function useGamepadNavigation(
 
         const state = readPad(pad);
 
+        // Track Select press lifecycle for alone vs View+Menu chord.
+        if (state.select && !prevRef.current.select) {
+          selectChordArmedRef.current = false;
+        }
+        if (state.select && state.start) {
+          selectChordArmedRef.current = true;
+        }
+
         // View+Menu (Select+Start) — same pure React Guide toggle as Y / △.
         // Do NOT notifyPressed: that raced Steam/Z-order on focused shell and
         // flashed the taskbar; main XInput still marks edge if focus was stolen.
@@ -1001,6 +1026,7 @@ export function useGamepadNavigation(
           state.start &&
           !(prevRef.current.select && prevRef.current.start);
         if (comboGuide) {
+          selectChordArmedRef.current = true;
           noteAction("guide");
           onGuideRef.current?.();
           prevRef.current = state;
@@ -1011,6 +1037,15 @@ export function useGamepadNavigation(
           prevRef.current = state;
           raf = window.requestAnimationFrame(tick);
           return;
+        }
+
+        // View alone (Select release, never paired with Start) → Account menu.
+        // Shell owns open/close SFX (same as profile badge) — no confirm here.
+        if (!state.select && prevRef.current.select) {
+          if (!selectChordArmedRef.current && !state.start) {
+            noteAction("select");
+            onSelectRef.current?.();
+          }
         }
 
         // Rapid Y/Guide open-close can leave activeElement on body / a

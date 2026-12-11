@@ -22,6 +22,8 @@ export type PromptScreen =
 type Prompt = {
   glyph: string;
   label: string;
+  /** Optional glyph family for CSS (view / guide marks). */
+  kind?: "view" | "guide";
 };
 
 type Props = {
@@ -33,8 +35,8 @@ type Props = {
 };
 
 /**
- * Persistent BPM-style prompt bar: Guide/MENU left, brand mark center,
- * face buttons right. Mark is branding only (not interactive).
+ * Persistent BPM-style prompt bar: View Account + Guide/Menu left, brand
+ * mark center, face buttons right. Mark is branding only (not interactive).
  * Labels must match real shell bindings — never invent actions.
  */
 export default function ButtonPromptFooter({
@@ -54,7 +56,11 @@ export default function ButtonPromptFooter({
         <div className="button-prompt-cluster is-left">
           {left.map((p) => (
             <span key={`${p.glyph}-${p.label}`} className="button-prompt-item">
-              <kbd className="button-prompt-glyph" data-pad={padFamily}>
+              <kbd
+                className="button-prompt-glyph"
+                data-pad={padFamily}
+                data-glyph={p.kind ?? undefined}
+              >
                 {p.glyph}
               </kbd>
               <span className="button-prompt-label">{p.label}</span>
@@ -73,7 +79,11 @@ export default function ButtonPromptFooter({
         <div className="button-prompt-cluster is-right">
           {right.map((p) => (
             <span key={`${p.glyph}-${p.label}`} className="button-prompt-item">
-              <kbd className="button-prompt-glyph" data-pad={padFamily}>
+              <kbd
+                className="button-prompt-glyph"
+                data-pad={padFamily}
+                data-glyph={p.kind ?? undefined}
+              >
                 {p.glyph}
               </kbd>
               <span className="button-prompt-label">{p.label}</span>
@@ -94,14 +104,17 @@ function promptsForScreen(
   screen: PromptScreen,
   keys: ReturnType<typeof padHintLabels>,
 ): { left: Prompt[]; right: Prompt[] } {
-  const menu: Prompt = { glyph: keys.guide, label: "Menu" };
+  // View (Select) alone → Account; View+Menu chord → Guide (same as Y).
+  const view: Prompt = { glyph: keys.view, label: "Account", kind: "view" };
+  const menu: Prompt = { glyph: keys.guide, label: "Menu", kind: "guide" };
+  const chromeLeft = [view, menu];
 
   switch (screen) {
     case "detail":
       // Favorite + Host Co-Op are on-screen CTAs on Game Details (A Select).
       // Y falls through to Menu; X is not a Host Co-Op chord.
       return {
-        left: [menu],
+        left: chromeLeft,
         right: [
           { glyph: keys.confirm, label: "Launch" },
           { glyph: keys.back, label: "Back" },
@@ -110,7 +123,7 @@ function promptsForScreen(
     case "store":
       return {
         left: [
-          menu,
+          ...chromeLeft,
           { glyph: keys.shoulders, label: "Tabs" },
           { glyph: keys.triggers, label: "Filter" },
         ],
@@ -122,7 +135,7 @@ function promptsForScreen(
       };
     case "storeDetail":
       return {
-        left: [menu],
+        left: chromeLeft,
         right: [
           { glyph: keys.confirm, label: "Select" },
           { glyph: keys.back, label: "Back" },
@@ -132,7 +145,7 @@ function promptsForScreen(
       // Filters = LT/RT only; X = Sort By; Y falls through to Menu (left).
       return {
         left: [
-          menu,
+          ...chromeLeft,
           { glyph: keys.shoulders, label: "Tabs" },
           { glyph: keys.triggers, label: "Filter" },
         ],
@@ -144,7 +157,7 @@ function promptsForScreen(
       };
     case "system":
       return {
-        left: [menu],
+        left: chromeLeft,
         right: [
           { glyph: keys.confirm, label: "Select" },
           { glyph: keys.back, label: "Cancel" },
@@ -153,7 +166,7 @@ function promptsForScreen(
     case "guide":
     case "notifications":
       return {
-        left: [menu],
+        left: chromeLeft,
         right: [
           { glyph: keys.confirm, label: "Select" },
           { glyph: keys.back, label: "Back" },
@@ -164,7 +177,7 @@ function promptsForScreen(
       // (highlight previews the thread and switches footer to `chat`).
       return {
         left: [
-          menu,
+          ...chromeLeft,
           { glyph: keys.shoulders, label: "Tabs" },
           { glyph: keys.triggers, label: "Sections" },
         ],
@@ -177,7 +190,7 @@ function promptsForScreen(
     case "settings":
       // Left nav previews on focus; A (Select) / X / Right enter the right pane.
       return {
-        left: [menu],
+        left: chromeLeft,
         right: [
           { glyph: keys.confirm, label: "Select" },
           { glyph: keys.faceWest, label: "Enter" },
@@ -189,7 +202,7 @@ function promptsForScreen(
       // DM open: A Message/OSK · Y Quick Chat · RS Scroll (highlight history) · X Options
       return {
         left: [
-          menu,
+          ...chromeLeft,
           { glyph: keys.shoulders, label: "Tabs" },
           { glyph: keys.triggers, label: "Sections" },
         ],
@@ -203,7 +216,7 @@ function promptsForScreen(
       };
     case "account":
       return {
-        left: [menu],
+        left: chromeLeft,
         right: [
           { glyph: keys.confirm, label: "Select" },
           { glyph: keys.back, label: "Back" },
@@ -211,9 +224,9 @@ function promptsForScreen(
       };
     case "playing":
       return {
-        left: [menu],
+        left: chromeLeft,
         right: [
-          { glyph: keys.guide, label: "Guide" },
+          { glyph: keys.guide, label: "Guide", kind: "guide" },
           { glyph: "Start+Select", label: "Fallback" },
           { glyph: "Ctrl+Shift+G", label: "Guide" },
         ],
@@ -242,9 +255,9 @@ function promptsForScreen(
       };
     case "home":
       // Resume CTA launches; Jump Back In tiles open Details.
-      // Y / Guide → Menu (left). Favorite / Host Co-Op live on Details CTAs.
+      // View → Account; Y / Guide → Menu. Favorite / Host Co-Op on Details.
       return {
-        left: [menu],
+        left: chromeLeft,
         right: [
           { glyph: keys.confirm, label: "Select" },
           { glyph: keys.back, label: "Back" },
@@ -252,7 +265,7 @@ function promptsForScreen(
       };
     default:
       return {
-        left: [menu, { glyph: keys.shoulders, label: "Tabs" }],
+        left: [...chromeLeft, { glyph: keys.shoulders, label: "Tabs" }],
         right: [
           { glyph: keys.confirm, label: "Select" },
           { glyph: keys.back, label: "Back" },
