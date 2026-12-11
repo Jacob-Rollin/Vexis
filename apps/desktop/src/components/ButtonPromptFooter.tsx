@@ -112,11 +112,11 @@ function promptsForScreen(
         left: [
           menu,
           { glyph: keys.shoulders, label: "Tabs" },
-          { glyph: keys.triggers, label: "Filter Console" },
+          { glyph: keys.triggers, label: "Filter" },
         ],
         right: [
-          { glyph: keys.confirm, label: "Confirm" },
-          { glyph: keys.faceWest, label: "Quick Install" },
+          { glyph: keys.confirm, label: "Install/Play" },
+          { glyph: keys.faceWest, label: "Details" },
           { glyph: keys.back, label: "Back" },
         ],
       };

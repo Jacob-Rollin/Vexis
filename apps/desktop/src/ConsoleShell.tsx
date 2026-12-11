@@ -285,6 +285,7 @@ export default function ConsoleShell({
   const [storeFilterId, setStoreFilterId] =
     useState<StoreConsoleFilter>("all");
   const [storeQuickInstallNonce, setStoreQuickInstallNonce] = useState(0);
+  const [storeOpenDetailsNonce, setStoreOpenDetailsNonce] = useState(0);
   const [storeInstallProgress, setStoreInstallProgress] = useState<{
     catalogId: string;
     phase: string;
@@ -3251,10 +3252,10 @@ export default function ConsoleShell({
         );
         return;
       }
-      // Store: X = Quick Install (stay on grid) — not Open Page.
+      // Store: X = Details (A Install/Play via focused card/hero click).
       if (storeActive) {
-        setStoreQuickInstallNonce((n) => n + 1);
-        setHint("Quick Install");
+        setStoreOpenDetailsNonce((n) => n + 1);
+        setHint("Details");
         return;
       }
       if (busy) return;
@@ -4057,6 +4058,7 @@ export default function ConsoleShell({
               filterId={storeFilterId}
               onFilterIdChange={setStoreFilterId}
               quickInstallNonce={storeQuickInstallNonce}
+              openDetailsNonce={storeOpenDetailsNonce}
             />
           ) : nav === "library" ? (
             <LibraryScreen
