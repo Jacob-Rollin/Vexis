@@ -440,21 +440,42 @@ export default function FriendProfileScreen({
     : "Offline";
 
   /** https-only wash — never paint vexis-art:// from a peer profile row. */
-  const signatureCover = useMemo(
-    () =>
-      resolveSignatureGameCover({
-        signatureCover: profile?.signature_game_cover,
-        signatureTitle: profile?.signature_game_title,
-        shelf: shelfGames,
-        localGames,
-      }),
-    [
-      profile?.signature_game_cover,
-      profile?.signature_game_title,
-      shelfGames,
+  /**
+   * Signature wash: https first, then viewer-local cached cover for the same
+   * title (Electron art protocol). Avoid has-signature without a paintable URL
+   * (solid black). Single CSS layer — no blur dual-decode.
+   */
+  const signatureCover = useMemo(() => {
+    const https = resolveSignatureGameCover({
+      signatureCover: profile?.signature_game_cover,
+      signatureTitle: profile?.signature_game_title,
+      shelf: shelfGames,
       localGames,
-    ],
-  );
+    });
+    if (https) return https;
+
+    const title = (profile?.signature_game_title || "").trim();
+    if (!title) return null;
+
+    const local = findLocalGameByTitle(title, localGames);
+    const localUrl = (local?.coverRemoteUrl || local?.coverArtUrl || "").trim();
+    if (localUrl) return localUrl;
+
+    const key = normalizeTitleKey(title);
+    if (!key) return null;
+    for (const g of shelfGames) {
+      if (normalizeTitleKey(g.title) !== key) continue;
+      const shelf = httpsArtUrl(g.cover_art_url);
+      if (shelf) return shelf;
+    }
+
+    return null;
+  }, [
+    profile?.signature_game_cover,
+    profile?.signature_game_title,
+    shelfGames,
+    localGames,
+  ]);
 
   const pinnedSlots = useMemo(() => {
     const ids = profile?.pinned_medals ?? [];
@@ -736,9 +757,7 @@ export default function FriendProfileScreen({
         <div className="account-profile-hub-left">
           <header
             className={`account-gamer-identity${
-              signatureCover || profile?.signature_game_title
-                ? " has-signature"
-                : ""
+              signatureCover ? " has-signature" : ""
             }`}
             style={
               signatureCover
