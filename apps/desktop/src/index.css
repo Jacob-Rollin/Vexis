@@ -1083,8 +1083,8 @@ html.pad-active * {
    Do NOT put `inset: unset` after top/right/left — that clears the box and
    parks the hero at static left:0 (MK64 charcoal gap on the right). Longhands
    alone override .home-console-art's wash `inset`.
-   Ambiance (RGU-455 / dogfood 2026-12-11): photo is color/shape wash only —
-   lower opacity + charcoal scrim + slight scale + edge mask. Never filter:blur,
+   Ambiance (RGU-456): strong charcoal opacity overlay does the wash — drop
+   scale tricks. Keep soft left mask for title clearance. Never filter:blur,
    backdrop-filter, or a second blurred decode. */
 .home-console-art--photo {
   top: 0;
@@ -1098,38 +1098,29 @@ html.pad-active * {
   object-position: center 22%;
   background: transparent;
   filter: none;
-  /* Soft crop — static scale only (no continuous transform / dual-decode). */
-  transform: scale(1.12);
-  transform-origin: 70% 28%;
-  -webkit-mask-image:
-    linear-gradient(
-      90deg,
-      transparent 0%,
-      #000 28%,
-      #000 72%,
-      transparent 100%
-    ),
-    linear-gradient(180deg, #000 0%, #000 36%, transparent 100%);
-  mask-image:
-    linear-gradient(
-      90deg,
-      transparent 0%,
-      #000 28%,
-      #000 72%,
-      transparent 100%
-    ),
-    linear-gradient(180deg, #000 0%, #000 36%, transparent 100%);
+  transform: none;
+  /* Soft left fade into title column (v0.2.60 geometry). */
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 28%,
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 28%,
+    #000 100%
+  );
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
 }
 
 .home-console-art--photo.is-active {
-  /* Color/shape wash — faces/logos must not read as sharp cover art. */
-  opacity: 0.16;
+  /* Photo under heavy scrim — color tint only, not readable cover. */
+  opacity: 0.28;
 }
 
 /* Wash when no local banner — same base as .home-console-art. */
@@ -1141,24 +1132,20 @@ html.pad-active * {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  /* RGU-456: one strong charcoal overlay — art is a faint wash only. */
   background:
-    /* Left-to-right: title + CTAs stay solid; art never fully uncovered */
     linear-gradient(
       90deg,
       #09090b 0%,
-      rgba(9, 9, 11, 0.98) 18%,
-      rgba(9, 9, 11, 0.94) 34%,
-      rgba(9, 9, 11, 0.84) 48%,
-      rgba(9, 9, 11, 0.72) 66%,
-      rgba(9, 9, 11, 0.64) 100%
+      rgba(9, 9, 11, 0.98) 20%,
+      rgba(9, 9, 11, 0.94) 48%,
+      rgba(9, 9, 11, 0.9) 100%
     ),
-    /* Top-to-bottom: charcoal veil over banner; soft settle into Jump Back In */
     linear-gradient(
       180deg,
-      rgba(9, 9, 11, 0.55) 0%,
-      rgba(9, 9, 11, 0.58) 24%,
-      rgba(9, 9, 11, 0.78) 50%,
-      rgba(9, 9, 11, 0.95) 74%,
+      rgba(9, 9, 11, 0.82) 0%,
+      rgba(9, 9, 11, 0.86) 28%,
+      rgba(9, 9, 11, 0.94) 58%,
       #09090b 100%
     );
 }
@@ -4885,8 +4872,8 @@ html.pad-active * {
 
 /* Single local banner <img> — large ambient hero (Jacob dogfood reference).
    Keep vh-scaled cover fill; leave Home's title-hero crop separate.
-   Match Home ambiance: low opacity + charcoal scrim + soft scale/mask
-   (no filter:blur / dual-decode). */
+   Match Home: photo under strong charcoal opacity overlay (no scale tricks;
+   no filter:blur / dual-decode). */
 .library-bpm-ambient--photo {
   inset: unset;
   top: 0;
@@ -4899,33 +4886,24 @@ html.pad-active * {
   object-position: right top;
   background-color: transparent;
   filter: none;
-  opacity: 0.16;
-  transform: scale(1.12);
-  transform-origin: 78% 22%;
-  -webkit-mask-image:
-    linear-gradient(
-      90deg,
-      transparent 0%,
-      #000 28%,
-      #000 72%,
-      transparent 100%
-    ),
-    linear-gradient(180deg, #000 0%, #000 36%, transparent 100%);
-  mask-image:
-    linear-gradient(
-      90deg,
-      transparent 0%,
-      #000 28%,
-      #000 72%,
-      transparent 100%
-    ),
-    linear-gradient(180deg, #000 0%, #000 36%, transparent 100%);
+  opacity: 0.28;
+  transform: none;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 28%,
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 28%,
+    #000 100%
+  );
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
 }
 
 .library-bpm-scrim {
@@ -4935,16 +4913,15 @@ html.pad-active * {
   background:
     linear-gradient(
       180deg,
-      rgba(9, 9, 11, 0.82),
-      rgba(9, 9, 11, 0.95)
+      rgba(9, 9, 11, 0.88),
+      rgba(9, 9, 11, 0.96)
     ),
     linear-gradient(
       90deg,
-      rgba(9, 9, 11, 0.92) 0%,
-      rgba(9, 9, 11, 0.72) 42%,
-      rgba(9, 9, 11, 0.64) 100%
-    ),
-    radial-gradient(ellipse 60% 50% at 50% 0%, rgba(99, 102, 241, 0.06), transparent 55%);
+      rgba(9, 9, 11, 0.96) 0%,
+      rgba(9, 9, 11, 0.92) 42%,
+      rgba(9, 9, 11, 0.9) 100%
+    );
   pointer-events: none;
 }
 
@@ -5405,8 +5382,8 @@ html.pad-active * {
   object-fit: cover;
   object-position: center;
   background-color: #09090b;
-  /* Match Home/Library ambient wash — color only, not readable cover. */
-  opacity: 0.16;
+  /* Match Home/Library — photo under strong charcoal overlay. */
+  opacity: 0.28;
   pointer-events: none;
   z-index: 0;
   /* No continuous transform — compositing thrash during decode/open cycle. */
@@ -5436,11 +5413,12 @@ html.pad-active * {
   height: 440px;
   pointer-events: none;
   z-index: 0;
+  /* Strong charcoal overlay — faint wash only (match Home RGU-456). */
   background: linear-gradient(
     to top,
     #09090b 0%,
-    rgba(9, 9, 11, 0.85) 48%,
-    rgba(9, 9, 11, 0.62) 100%
+    rgba(9, 9, 11, 0.94) 48%,
+    rgba(9, 9, 11, 0.88) 100%
   );
 }
 
@@ -5453,11 +5431,11 @@ html.pad-active * {
     linear-gradient(
       90deg,
       #09090b 0%,
-      rgba(9, 9, 11, 0.88) 22%,
-      rgba(9, 9, 11, 0.58) 48%,
-      rgba(9, 9, 11, 0.48) 100%
+      rgba(9, 9, 11, 0.94) 22%,
+      rgba(9, 9, 11, 0.9) 55%,
+      rgba(9, 9, 11, 0.88) 100%
     ),
-    linear-gradient(to top, #09090b 0%, rgba(9, 9, 11, 0.42) 48%, transparent 72%);
+    linear-gradient(to top, #09090b 0%, rgba(9, 9, 11, 0.7) 48%, rgba(9, 9, 11, 0.4) 72%);
 }
 
 .game-hero-content {
@@ -5885,9 +5863,9 @@ html.pad-active * {
   inset: 0;
   background: linear-gradient(
     110deg,
-    rgba(9, 9, 11, 0.72) 10%,
-    rgba(9, 9, 11, 0.28) 55%,
-    rgba(9, 9, 11, 0.55) 100%
+    rgba(9, 9, 11, 0.92) 10%,
+    rgba(9, 9, 11, 0.88) 55%,
+    rgba(9, 9, 11, 0.9) 100%
   );
 }
 
