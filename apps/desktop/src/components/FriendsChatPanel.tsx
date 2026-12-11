@@ -27,9 +27,12 @@ import { useConvexFriends } from "../hooks/useConvexFriends";
 import { displayAvatarSrc, friendAvatarSrc } from "../lib/avatars";
 import {
   formatAbsolute,
+  formatBubbleClock,
   formatChatDivider,
   formatRelative,
+  formatTimeCluster,
   shouldShowChatDivider,
+  shouldShowTimeCluster,
 } from "../lib/format";
 import { loadQuickChatSlots } from "../lib/quickChat";
 import { resolveMedalNotificationImageSrc } from "../lib/medalNotificationArt";
@@ -1237,25 +1240,47 @@ export default function FriendsChatPanel({
                       const mine = m.sender_id === userId;
                       const prev = messages[i - 1];
                       const when = m.created_at ?? null;
-                      const showDivider = shouldShowChatDivider(
+                      const prevWhen = prev?.created_at ?? null;
+                      const showDayDivider = shouldShowChatDivider(
                         when,
-                        prev?.created_at ?? null,
+                        prevWhen,
                       );
+                      const showTimeCluster =
+                        !showDayDivider &&
+                        shouldShowTimeCluster(when, prevWhen);
                       const clusterStart =
-                        showDivider ||
+                        showDayDivider ||
+                        showTimeCluster ||
                         !prev ||
                         prev.sender_id !== m.sender_id;
                       const showAvatar = !mine && clusterStart;
-                      const dividerLabel = showDivider
+                      const dayLabel = showDayDivider
                         ? formatChatDivider(when)
                         : "";
+                      const clusterLabel = showTimeCluster
+                        ? formatTimeCluster(when)
+                        : "";
                       const absolute = formatAbsolute(when);
+                      const softClock = formatBubbleClock(when);
                       return (
                         <div key={m.id} className="chat-cluster-slot">
-                          {showDivider && dividerLabel ? (
-                            <div className="chat-time-divider" role="separator">
+                          {showDayDivider && dayLabel ? (
+                            <div
+                              className="chat-time-divider is-day"
+                              role="separator"
+                            >
                               <span className="chat-time-divider-pill">
-                                {dividerLabel}
+                                {dayLabel}
+                              </span>
+                            </div>
+                          ) : null}
+                          {showTimeCluster && clusterLabel ? (
+                            <div
+                              className="chat-time-divider is-cluster"
+                              role="separator"
+                            >
+                              <span className="chat-time-divider-pill">
+                                {clusterLabel}
                               </span>
                             </div>
                           ) : null}
@@ -1282,11 +1307,23 @@ export default function FriendsChatPanel({
                                 </div>
                               ) : null}
                             </div>
-                            <div
-                              className={`chat-bubble ${mine ? "is-mine" : ""} ${clusterStart ? "" : "is-tight"}`}
-                              title={absolute || undefined}
-                            >
-                              <span className="chat-bubble-body">{m.body}</span>
+                            <div className="chat-row-stack">
+                              <div
+                                className={`chat-bubble ${mine ? "is-mine" : ""} ${clusterStart ? "" : "is-tight"}`}
+                                title={absolute || undefined}
+                              >
+                                <span className="chat-bubble-body">
+                                  {m.body}
+                                </span>
+                              </div>
+                              {softClock ? (
+                                <time
+                                  className="chat-bubble-soft-time"
+                                  dateTime={when ?? undefined}
+                                >
+                                  {softClock}
+                                </time>
+                              ) : null}
                             </div>
                           </div>
                         </div>

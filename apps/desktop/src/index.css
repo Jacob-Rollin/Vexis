@@ -2157,6 +2157,8 @@ html.pad-active * {
 .friends-bpm-list {
   display: flex;
   flex-direction: column;
+  /* Stretch to chat column bottom so both borders align (h-full / flex). */
+  align-self: stretch;
   height: 100%;
   min-height: 0;
   overflow: auto;
@@ -2182,6 +2184,7 @@ html.pad-active * {
 .friends-bpm-chat {
   display: flex;
   flex-direction: column;
+  align-self: stretch;
   height: 100%;
   min-height: 0;
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -2346,13 +2349,13 @@ html.pad-active * {
   transition: box-shadow var(--console-duration) var(--console-ease);
 }
 
-/* Chat bubbles — sent purple accent / received charcoal slate. */
+/* Chat bubbles — 10-foot readable: text-sm / leading-relaxed / px-4 py-2.5 / rounded-2xl. */
 .friends-bpm-chat-bubbles .chat-bubble {
-  font-size: 1.02rem;
-  line-height: 1.45;
-  padding: 0.78rem 1.05rem;
+  font-size: 0.875rem; /* text-sm */
+  line-height: 1.625; /* leading-relaxed */
+  padding: 0.625rem 1rem; /* py-2.5 px-4 */
   max-width: min(34rem, 84%);
-  border-radius: 1.15rem;
+  border-radius: 1rem; /* rounded-2xl */
   background: rgba(40, 44, 54, 0.88);
   border-color: rgba(148, 163, 184, 0.16);
 }
@@ -2626,12 +2629,27 @@ html.pad-active * {
   border-radius: 0;
   background: transparent;
   border: 0;
+  color: var(--console-text-muted);
+  font-family: var(--console-font-body);
+  font-size: 0.6875rem; /* ~11px */
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+/* Quieter day rules for older calendar spans. */
+.chat-time-divider.is-day .chat-time-divider-pill {
   color: var(--console-text-dim);
   font-family: var(--console-font-mono);
   font-size: 0.58rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  white-space: nowrap;
+}
+
+.chat-time-divider.is-cluster .chat-time-divider-pill {
+  color: var(--console-text-muted);
+  opacity: 0.85;
 }
 
 .chat-row {
@@ -2639,6 +2657,38 @@ html.pad-active * {
   align-items: flex-end;
   gap: 0.5rem;
   max-width: 100%;
+}
+
+.chat-row-stack {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.45rem;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.chat-row.is-mine .chat-row-stack {
+  flex-direction: row-reverse;
+}
+
+.chat-bubble-soft-time {
+  flex: 0 0 auto;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  color: var(--console-text-dim);
+  opacity: 0;
+  transform: translateY(1px);
+  transition: opacity 140ms var(--console-ease);
+  pointer-events: none;
+  white-space: nowrap;
+  padding-bottom: 0.35rem;
+}
+
+.chat-row:hover .chat-bubble-soft-time,
+.friends-bpm-chat-bubbles.is-focused .chat-bubble-soft-time,
+.friends-bpm-chat-bubbles:focus-visible .chat-bubble-soft-time {
+  opacity: 0.72;
 }
 
 .chat-row.is-mine {
@@ -6441,21 +6491,21 @@ html.pad-active * {
   gap: 0.2rem;
   width: fit-content;
   max-width: min(28rem, 78%); /* max-w-md, room for avatar gutter */
-  padding: 0.55rem 0.8rem;
-  border-radius: 1rem;
+  padding: 0.625rem 1rem; /* py-2.5 px-4 */
+  border-radius: 1rem; /* rounded-2xl */
   /* Incoming — dark elevated (Xbox / Discord) */
   background: rgba(24, 28, 38, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
-  font-size: 0.9rem;
-  line-height: 1.4;
+  font-size: 0.875rem; /* text-sm */
+  line-height: 1.625; /* leading-relaxed */
 }
 
 .chat-bubble.is-tight {
   margin-top: 0;
   gap: 0.1rem;
-  padding-top: 0.4rem;
-  padding-bottom: 0.4rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
 }
 
 .chat-bubble.is-mine {
