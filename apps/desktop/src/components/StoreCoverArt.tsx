@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import CoverArtImage from "./CoverArtImage";
 
 type Props = {
   title: string;
@@ -53,8 +54,8 @@ export function StoreCoverFallback({
 }
 
 /**
- * Landscape-safe 3:4 cover: soft letterbox tint + single object-contain image.
- * Falls back to stylized console box-art on missing/broken art.
+ * Landscape-safe 3:4 cover: aspect-aware fit + freeze-safe letterbox bleed.
+ * Tall art fills the frame; wide/square keep full logos over sampled bleed.
  * Never dual-decode the cover (backgroundImage + img) or CSS filter:blur —
  * that hung Store→Details after art painted (~1s black freeze).
  */
@@ -78,16 +79,12 @@ export default function StoreCoverArt({
   return (
     <span className={className || undefined}>
       {showImg ? (
-        <>
-          <span className={blurClassName} aria-hidden />
-          <img
-            className={imgClassName || undefined}
-            src={coverUrl!}
-            alt=""
-            decoding="async"
-            onError={() => setFailed(true)}
-          />
-        </>
+        <CoverArtImage
+          src={coverUrl!}
+          bleedClassName={blurClassName}
+          imgClassName={imgClassName}
+          onError={() => setFailed(true)}
+        />
       ) : (
         <StoreCoverFallback
           title={title}

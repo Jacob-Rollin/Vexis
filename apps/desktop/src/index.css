@@ -1519,7 +1519,8 @@ html.pad-active * {
  * Freeze-safe letterbox bleed behind object-fit: contain covers.
  * Soft tint/wash only — never second <img> decode + filter:blur (Electron freeze).
  * Shared by Home / Library / Profile / Game Details / Store cover frames.
- * Must read as visible fill in N64/SNES letterbox bands (not charcoal voids).
+ * --cover-bleed (optional, from CoverArtImage sample) tints bands from the art.
+ * Tall art uses object-cover instead (no bleed layer).
  */
 .cover-letterbox-bleed {
   position: absolute;
@@ -1527,31 +1528,94 @@ html.pad-active * {
   z-index: 0;
   pointer-events: none;
   background:
-    /* Top/bottom bands — landscape covers leave these empty under contain. */
+    /* Top/bottom bands — landscape / square covers leave these empty under contain. */
     linear-gradient(
       180deg,
-      rgba(148, 120, 210, 0.58) 0%,
-      rgba(100, 110, 160, 0.28) 22%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(148, 120, 210)) 78%,
+          transparent
+        )
+        0%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(100, 110, 160)) 38%,
+          transparent
+        )
+        22%,
       transparent 38%,
       transparent 62%,
-      rgba(100, 110, 160, 0.28) 78%,
-      rgba(148, 120, 210, 0.58) 100%
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(100, 110, 160)) 38%,
+          transparent
+        )
+        78%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(148, 120, 210)) 78%,
+          transparent
+        )
+        100%
     ),
-    /* Side wash for portrait / odd-ratio art. */
+    /* Side wash for odd-ratio art. */
     linear-gradient(
       90deg,
-      rgba(78, 88, 130, 0.42) 0%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(78, 88, 130)) 48%,
+          transparent
+        )
+        0%,
       transparent 26%,
       transparent 74%,
-      rgba(78, 88, 130, 0.42) 100%
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(78, 88, 130)) 48%,
+          transparent
+        )
+        100%
     ),
     radial-gradient(
       ellipse 92% 76% at 50% 48%,
-      rgba(176, 148, 230, 0.52) 0%,
-      rgba(96, 104, 150, 0.68) 48%,
-      rgba(42, 48, 72, 0.9) 100%
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(176, 148, 230)) 70%,
+          rgb(176, 148, 230)
+        )
+        0%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(96, 104, 150)) 75%,
+          rgb(96, 104, 150)
+        )
+        48%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(42, 48, 72)) 88%,
+          rgb(42, 48, 72)
+        )
+        100%
     );
   opacity: 1;
+}
+
+/* Absolute img inside fixed 3:4 frames — intrinsic size must not expand grids. */
+.cover-art-img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-position: center;
+}
+
+.cover-art-img--cover {
+  object-fit: cover;
+}
+
+.cover-art-img--contain {
+  object-fit: contain;
 }
 
 .home-tile-art {
@@ -1590,13 +1654,12 @@ html.pad-active * {
 }
 
 .home-tile-art img {
-  position: relative;
+  /* CoverArtImage positions absolutely; keep legacy selectors safe. */
+  position: absolute;
+  inset: 0;
   z-index: 1;
   width: 100%;
   height: 100%;
-  /* Contain: full box art (SNES/N64 banners, GBC side logos) — no crop.
-   * Console pill (upper-left) overlays platform id — see .home-tile-console-pill. */
-  object-fit: contain;
   object-position: center;
 }
 
@@ -5093,12 +5156,11 @@ html.pad-active * {
 }
 
 .library-card-art img {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 1;
   width: 100%;
   height: 100%;
-  /* Contain: full box art fits; Library grid boxes stay large via column width. */
-  object-fit: contain;
   object-position: center;
 }
 
@@ -5454,7 +5516,9 @@ html.pad-active * {
 
 .game-detail--hub {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(14rem, 17.5rem);
+  /* Fixed cover track — custom square/wide art must never expand `auto` and
+   * collapse the title column to letter-by-letter stacking. */
+  grid-template-columns: 17.5rem minmax(0, 1fr) minmax(14rem, 17.5rem);
   gap: 1.5rem 1.75rem;
   align-items: start;
   width: 100%;
@@ -5462,7 +5526,7 @@ html.pad-active * {
 
 @media (max-width: 1100px) {
   .game-detail--hub {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: 17.5rem minmax(0, 1fr);
   }
 
   .game-detail-hub-side {
@@ -5490,7 +5554,8 @@ html.pad-active * {
 
 .game-detail-art {
   position: relative;
-  width: min(100%, 17.5rem);
+  width: 17.5rem;
+  max-width: 100%;
   aspect-ratio: 3 / 4;
   border-radius: var(--console-radius-lg);
   overflow: hidden;
@@ -5500,6 +5565,9 @@ html.pad-active * {
     linear-gradient(320deg, rgba(99, 102, 241, 0.2), transparent 48%),
     #252a3c;
   flex-shrink: 0;
+  justify-self: start;
+  /* Intrinsic cover pixels must not contribute to grid max-content. */
+  min-width: 0;
   box-shadow:
     0 28px 56px rgba(0, 0, 0, 0.5),
     var(--console-shadow-panel);
@@ -5524,25 +5592,27 @@ html.pad-active * {
 }
 
 .game-detail-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* Horizontal / odd-ratio box art: contain over soft letterbox tint
-   (.cover-letterbox-bleed) — never second decode + filter:blur. */
-.game-detail-art-blur {
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  object-position: center;
+  /* Fit comes from .cover-art-img--cover / --contain (aspect-aware). */
+}
+
+/* Letterbox wash fills the fixed 3:4 frame under contain (no black void). */
+.game-detail-art-blur {
+  /* Keep shared .cover-letterbox-bleed inset (-14%); do not force inset:0. */
+  width: auto;
+  height: auto;
 }
 
 .game-detail-art-contain {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 1;
   width: 100%;
   height: 100%;
-  object-fit: contain;
   background: transparent;
 }
 
@@ -12359,11 +12429,11 @@ html:has(.game-overlay-body),
 }
 
 .store-card-art img {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 1;
   width: 100%;
   height: 100%;
-  object-fit: contain;
   object-position: center;
 }
 
