@@ -2,6 +2,8 @@
  * Display cover for Library / Home / Game Details.
  * Prefer public remote (Store catalog / scrape), then local cached art,
  * then durable client snapshot (reopen/scroll without re-fetch).
+ *
+ * Exception: `customCoverOverride` — Change Cover must win over remote.
  */
 
 import {
@@ -18,10 +20,15 @@ export function displayCoverUrl(game: {
   id?: string;
   coverArtUrl?: string | null;
   coverRemoteUrl?: string | null;
+  customCoverOverride?: boolean | null;
 }): string | null {
   const remote = game.coverRemoteUrl?.trim() || "";
   const local = game.coverArtUrl?.trim() || "";
-  const fromGame = remote || local || null;
+  // Manual Change Cover stores local `*-art://` and leaves remote for web sync.
+  // Prefer local whenever override is set so the pick actually paints.
+  const fromGame = game.customCoverOverride
+    ? local || remote || null
+    : remote || local || null;
   if (fromGame) {
     if (game.id) rememberGameCover(game.id, fromGame);
     return fromGame;
@@ -55,5 +62,5 @@ export function displayLocalBannerUrl(game: {
 export function isStoreLibraryGame(game: {
   metadataSource?: string | null;
 }): boolean {
-  return (game.metadataSource || "").trim().toLowerCase() === "vexis-store";
+  return (game.metadataSource || "").trim().toLowerCase() === "[REDACTED]-store";
 }

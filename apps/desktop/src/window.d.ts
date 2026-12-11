@@ -527,6 +527,12 @@ type LibraryApi = {
         message?: string;
       }
   >;
+  /** Clear Change Cover override and restore scrape/Store remote art. */
+  clearCustomCover?: (gameId: string) => Promise<{
+    ok: boolean;
+    game: LocalGame | null;
+    message?: string;
+  }>;
   onGameUpdated: (cb: (game: LocalGame) => void) => () => void;
   onLibraryChanged: (cb: (games: LocalGame[]) => void) => () => void;
 };

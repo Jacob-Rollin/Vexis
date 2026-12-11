@@ -711,6 +711,12 @@ contextBridge.exposeInMainWorld("retroConsole", {
             message?: string;
           }
       >,
+    clearCustomCover: (gameId: string) =>
+      ipcRenderer.invoke("library:clear-custom-cover", gameId) as Promise<{
+        ok: boolean;
+        game: LocalGame | null;
+        message?: string;
+      }>,
     onGameUpdated: (cb: (game: LocalGame) => void) => {
       const handler = (_: Electron.IpcRendererEvent, game: LocalGame) => {
         cb(game);

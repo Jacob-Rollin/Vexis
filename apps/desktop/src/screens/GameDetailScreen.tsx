@@ -33,6 +33,7 @@ import {
   getGamePlaySeconds,
 } from "../lib/gamePlaytimeLocal";
 import {
+  forgetGameCover,
   readGameStaticCache,
   writeGameStaticCache,
 } from "../lib/gameStaticCache";
@@ -597,6 +598,21 @@ export default function GameDetailScreen({
     }
   }
 
+  async function resetCover() {
+    if (!game.customCoverOverride) return;
+    setCoverBusy(true);
+    try {
+      const result =
+        await window.retroConsole?.library?.clearCustomCover?.(game.id);
+      if (result?.ok && result.game) {
+        forgetGameCover(game.id);
+        onCoverChange?.(result.game);
+      }
+    } finally {
+      setCoverBusy(false);
+    }
+  }
+
   function onShotError(url: string, el: HTMLImageElement) {
     hideBrokenImage(el);
     setFailedShots((prev) => {
@@ -693,6 +709,7 @@ export default function GameDetailScreen({
                 {/* Soft letterbox bleed — CSS tint only, never blur dual-decode. */}
                 <span className="game-detail-art-blur cover-letterbox-bleed" aria-hidden />
                 <img
+                  key={coverUrl}
                   className="game-detail-art-contain"
                   src={coverUrl}
                   alt=""
@@ -790,10 +807,22 @@ export default function GameDetailScreen({
                 type="button"
                 className="game-detail-cta game-detail-cta-pill h-11 px-5 rounded-xl bg-[#16161D]/90 border border-white/15 text-xs font-semibold text-slate-200"
                 {...focusWhenOpen("detail-cover")}
-                onClick={() => void setCover()}
+                onClick={() => {
+                  if (game.customCoverOverride) void resetCover();
+                  else void setCover();
+                }}
                 disabled={busy || coverBusy}
+                title={
+                  game.customCoverOverride
+                    ? "Clear custom cover and restore scrape / Store art"
+                    : undefined
+                }
               >
-                {coverUrl ? "Change Cover" : "Set Cover"}
+                {game.customCoverOverride
+                  ? "Clear Cover"
+                  : coverUrl
+                    ? "Change Cover"
+                    : "Set Cover"}
               </button>
             </div>
 

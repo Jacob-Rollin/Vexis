@@ -135,10 +135,20 @@ export function storeCoverImage(
   clearArtForGame(coversRoot(), gameId);
   const dest = path.join(coversRoot(), `${gameId}${safeExt}`);
   fs.copyFileSync(sourcePath, dest);
+  // Cache-bust: same `*-art://local/<id>` path would otherwise keep the old
+  // Chromium image after Change Cover replaces the file on disk.
+  const bust = Date.now();
   return {
-    coverArtUrl: artUrl("local", gameId),
+    coverArtUrl: `${artUrl("local", gameId)}?v=${bust}`,
     filePath: dest,
   };
+}
+
+/** Delete cached cover file(s) for a library game (Clear Cover). */
+export function clearStoredCover(gameId: string): void {
+  const id = String(gameId || "").trim();
+  if (!id) return;
+  clearArtForGame(coversRoot(), id);
 }
 
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"]);
