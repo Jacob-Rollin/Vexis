@@ -672,7 +672,7 @@ export default function GameDetailScreen({
     <div className="game-hero game-hero--cinematic">
       {heroUrl ? (
         <img
-          className="game-hero-bg absolute inset-x-0 top-0 h-[440px] w-full object-cover object-center opacity-45"
+          className="game-hero-bg absolute inset-x-0 top-0 h-[440px] w-full object-cover object-center"
           src={heroUrl}
           alt=""
           aria-hidden
@@ -685,7 +685,7 @@ export default function GameDetailScreen({
         />
       )}
       <div
-        className="game-hero-scrim absolute inset-x-0 top-0 h-[440px] bg-gradient-to-t from-[#09090B] via-[#09090B]/60 to-[#09090B]/25"
+        className="game-hero-scrim absolute inset-x-0 top-0 h-[440px]"
         aria-hidden
       />
       <div className="game-hero-vignette" aria-hidden />

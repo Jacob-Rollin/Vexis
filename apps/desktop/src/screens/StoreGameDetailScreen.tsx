@@ -239,7 +239,7 @@ export default function StoreGameDetailScreen({
         aria-hidden
       />
       <div
-        className="game-hero-scrim absolute inset-x-0 top-0 h-[440px] bg-gradient-to-t from-[#09090B] via-[#09090B]/60 to-[#09090B]/25"
+        className="game-hero-scrim absolute inset-x-0 top-0 h-[440px]"
         aria-hidden
       />
       <div className="game-hero-vignette" aria-hidden />
