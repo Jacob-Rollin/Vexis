@@ -8847,14 +8847,10 @@ html.pad-active * {
   overflow: hidden;
   border-radius: var(--console-radius-md, 12px);
   padding: 1rem 1.1rem;
+  /* Quieter pre-0.2.91 wash — white signature text stays readable. */
   background:
-    linear-gradient(
-      180deg,
-      rgba(8, 10, 16, 0.28) 0%,
-      rgba(8, 10, 16, 0.55) 42%,
-      rgba(8, 10, 16, 0.88) 78%,
-      #080a10 100%
-    ),
+    linear-gradient(180deg, rgba(8, 10, 16, 0.55) 0%, rgba(8, 10, 16, 0.82) 55%, #080a10 100%),
+    radial-gradient(ellipse at center, rgba(8, 10, 16, 0.45) 0%, rgba(8, 10, 16, 0.92) 70%, #080a10 100%),
     var(--vx-signature-cover) center / cover no-repeat;
 }
 
@@ -8998,15 +8994,10 @@ html.pad-active * {
   overflow: hidden;
   border-radius: var(--console-radius-md, 12px);
   padding: 1rem 1.1rem;
-  /* ~25% more cover visibility; charcoal fade keeps text sharp — no blur dual-decode. */
+  /* Quieter pre-0.2.91 wash — white signature text stays readable. */
   background:
-    linear-gradient(
-      180deg,
-      rgba(8, 10, 16, 0.28) 0%,
-      rgba(8, 10, 16, 0.55) 42%,
-      rgba(8, 10, 16, 0.88) 78%,
-      #080a10 100%
-    ),
+    linear-gradient(180deg, rgba(8, 10, 16, 0.55) 0%, rgba(8, 10, 16, 0.82) 55%, #080a10 100%),
+    radial-gradient(ellipse at center, rgba(8, 10, 16, 0.45) 0%, rgba(8, 10, 16, 0.92) 70%, #080a10 100%),
     var(--vx-signature-cover) center / cover no-repeat;
 }
 
@@ -9265,13 +9256,13 @@ html.pad-active * {
 /* Full-width console HUD under Profile actions / friend CTAs. */
 .account-profile-hud-strip {
   grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.4rem 0.65rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0;
   width: 100%;
   margin-top: 0.15rem;
-  padding: 0.7rem 1rem;
+  padding: 0;
   border-radius: var(--console-radius-md);
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: linear-gradient(
@@ -9283,18 +9274,42 @@ html.pad-active * {
   font-size: 0.78rem;
   letter-spacing: 0.05em;
   color: var(--console-text-muted);
+  overflow: hidden;
+}
+
+.account-profile-hud-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.65rem 0.55rem;
+  text-align: center;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.account-profile-hud-item:last-child {
+  border-right: 0;
 }
 
 .account-profile-hud-item strong {
   color: #f1f5f9;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  font-size: 0.92rem;
+  line-height: 1.15;
 }
 
-.account-profile-hud-sep {
+.account-profile-hud-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--console-text-dim);
-  user-select: none;
-  opacity: 0.75;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .account-profile-hub-right {
@@ -11012,10 +11027,8 @@ html.pad-active * {
   min-width: 12rem;
   padding: 0.7rem 0.85rem;
   border-radius: var(--console-radius-md);
-  border: 1px solid color-mix(in srgb, var(--console-brand) 35%, transparent);
-  /* Tier accents: Standard #94A3B8 · Enhanced #3B82F6 · Elite #F59E0B · Apex #6366F1 */
-  border-left: 3px solid var(--medal-tier, #94a3b8);
-  border-top: 2px solid var(--medal-tier, #94a3b8);
+  /* Full 4-side thin tier border (not top+left L-shape). */
+  border: 1px solid var(--medal-tier, #94a3b8);
   background: color-mix(in srgb, var(--console-brand) 10%, transparent);
 }
 
