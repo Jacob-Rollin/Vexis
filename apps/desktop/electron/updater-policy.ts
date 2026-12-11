@@ -6,7 +6,7 @@
  * that build refuse dismiss for anyone still below the new floor *once they
  * already run a build that includes this gate*.
  */
-export const DOGFOOD_MIN_VERSION = "0.2.94";
+export const DOGFOOD_MIN_VERSION = "0.2.95";
 
 /** Parse leading `major.minor.patch` (ignores prerelease / build metadata). */
 export function parseSemver(
