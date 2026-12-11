@@ -107,6 +107,12 @@ export type ForceForegroundOptions = {
    * stays on Electron restore() + setFullScreen first.
    */
   restoreIfMinimized?: boolean;
+  /**
+   * When true, skip Electron `win.show()` — already-visible exclusive FS
+   * + show storms briefly yield the desktop (Firefox/taskbar flash under
+   * living-room FS). Win32 SetForeground + webContents.focus still run.
+   */
+  skipElectronShow?: boolean;
 };
 
 /**
@@ -126,6 +132,7 @@ export function forceForegroundWindow(
 
   const useAlwaysOnTop = opts?.alwaysOnTop !== false;
   const restoreIfMinimized = opts?.restoreIfMinimized !== false;
+  const skipElectronShow = opts?.skipElectronShow === true;
 
   try {
     win.setIgnoreMouseEvents(false);
@@ -134,7 +141,10 @@ export function forceForegroundWindow(
       win.setAlwaysOnTop(true, "screen-saver");
     }
     win.moveTop();
-    win.show();
+    // Visible exclusive-FS shell: show() flaps the desktop under the shell.
+    if (!skipElectronShow) {
+      win.show(); // pragma: allowlist secret
+    }
     win.focus();
     if (!win.webContents.isDestroyed()) {
       win.webContents.focus();

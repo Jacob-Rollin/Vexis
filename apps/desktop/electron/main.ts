@@ -740,6 +740,33 @@ function recoverShellAfterTaskbarActivate(
 }
 
 /**
+ * Quiet Chromium Gamepad wake — webContents.focus + shell:focus-restored only.
+ * No win.show / setFullScreen / stealer dismiss / AOT (those flap exclusive FS
+ * → Firefox peek + taskbar under living-room shell; dogfood 0.2.85 Y/Guide).
+ */
+function nudgeShellPadFocus(
+  reason: "guide" | "guide-menu-open" | "guide-menu-close" = "guide",
+): void {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return;
+  if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+  try {
+    win.setIgnoreMouseEvents(false);
+    win.setFocusable(true);
+  } catch {
+    /* best-effort */
+  }
+  try {
+    if (!win.webContents.isDestroyed()) {
+      win.webContents.focus();
+      win.webContents.send("shell:focus-restored", { reason });
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
  * Soft OS + webContents focus so Chromium Gamepad works without a mouse click.
  * Guide soft-hold / updater / paint recover — no AOT, no app.focus steal.
  * AOT + stealAppFocus are boot pulse + game-exit hard reclaim only (0.2.83+).
@@ -772,16 +799,22 @@ function claimShellFocusForPad(
         /* ignore */
       }
     }
-    try {
-      win.show();
-    } catch {
-      /* ignore */
+    const alreadySealed =
+      win.isVisible() && win.isFullScreen() && !win.isMinimized();
+    // Already exclusive FS: skip Electron show() — it flaps the desktop.
+    if (!alreadySealed) {
+      try {
+        win.show();
+      } catch {
+        /* ignore */
+      }
     }
     // Soft FS only when missing — never sticky-burst here (0.2.76 lag).
     ensureLivingRoomFullscreen(win);
     forceForegroundWindow(win, {
       alwaysOnTop: false,
       restoreIfMinimized: false,
+      skipElectronShow: alreadySealed || win.isFullScreen(),
     });
     try {
       if (!win.webContents.isDestroyed()) {
@@ -915,9 +948,10 @@ function softHoldThenDismissShellStealers(): void {
  * While the left Guide Menu flyout is open: soft FG + stealer dismiss only
  * when focus was already lost (Steam / Game Bar). No sticky AOT (#309).
  *
- * Focused shell + no game: pure no-op — Y/Guide left drawer is React-only.
- * Calling show/focus/setFullScreen/stealerDismiss here briefly drops exclusive
- * FS and peeks apps beneath the shell / taskbar (dogfood 2026-12-11). // pragma: allowlist secret
+ * Focused shell + no game: quiet pad claim + soft FS seal only — no
+ * show/stealerDismiss storms (those peek Firefox/taskbar under exclusive FS).
+ * Skipping webContents.focus left Y/Guide Menu dead until a mouse click
+ * (dogfood 0.2.85). // pragma: allowlist secret
  */
 function setShellGuideMenuHold(open: boolean): void {
   if (isEmulatorRunning() && !isEmulatorQuitting()) return;
@@ -926,15 +960,15 @@ function setShellGuideMenuHold(open: boolean): void {
 
   const shellAlreadyOwnsFocus = win.isFocused() && !win.isMinimized();
 
-  // In-shell Menu toggle: do NOT touch BrowserWindow / stealers / FS.
+  // In-shell Menu toggle: pad wake + FS seal, never show/stealer storms.
   if (shellAlreadyOwnsFocus) {
     guideOwnership?.ignoreNextMinimize(open ? 900 : 400);
     if (!open) clearShellAlwaysOnTop(win);
-    try {
-      win.setIgnoreMouseEvents(false);
-      win.setFocusable(true);
-    } catch {
-      /* best-effort */
+    nudgeShellPadFocus(open ? "guide-menu-open" : "guide-menu-close");
+    // Select into submenu / close: re-seal living-room FS if Steam/Guide
+    // dropped exclusive mode (taskbar stayed visible after Menu item).
+    if (!isUserWindowed()) {
+      ensureLivingRoomFullscreen(win);
     }
     return;
   }
@@ -963,9 +997,18 @@ function setShellGuideMenuHold(open: boolean): void {
 /**
  * Shell Guide reclaim: soft OS focus + ensure the left Guide Menu flyout.
  * Renderer maps `open-guide` → GuideMenuFlyout (not SystemPowerMenu).
+ * Focused shell: quiet pad nudge only (no show/FS storm).
  */
 function requestOpenGuide(): void {
-  softHoldThenDismissShellStealers();
+  const win = mainWindow;
+  const focused =
+    win && !win.isDestroyed() && win.isFocused() && !win.isMinimized();
+  if (focused) {
+    nudgeShellPadFocus("guide");
+    if (!isUserWindowed()) ensureLivingRoomFullscreen(win);
+  } else {
+    softHoldThenDismissShellStealers();
+  }
   mainWindow?.webContents.send("emulator:session", { type: "open-guide" });
 }
 

@@ -289,6 +289,8 @@ export function attachGuideOwnership(options: {
    * Never unconditional setFullScreen(true) — that leave/enter flap painted
    * the taskbar on Settings / System soft-hold (0.2.83 dogfood). Honor
    * living-room-fs-intent so F11 windowed sticks.
+   *
+   * Already-visible exclusive FS: skip Electron show() (Firefox/taskbar flap).
    */
   const holdShellFocus = () => {
     if (options.isEmulatorRunning?.()) return;
@@ -306,9 +308,12 @@ export function attachGuideOwnership(options: {
         win.setMenuBarVisibility(false);
         win.setAutoHideMenuBar(true);
       }
+      const sealed =
+        win.isVisible() && win.isFullScreen() && !win.isMinimized();
       forceForegroundWindow(win, {
         alwaysOnTop: false,
         restoreIfMinimized: false,
+        skipElectronShow: sealed,
       });
     } catch {
       /* best-effort */
@@ -472,9 +477,10 @@ export function attachGuideOwnership(options: {
   bindWindow(options.getWindow());
 
   /**
-   * Renderer already toggled Guide Menu for buttons[16] / Y (shell only).
+   * Renderer already toggled Guide Menu for buttons[16] / Y / View+Menu.
    * Only reclaim focus if Steam/Game Bar already stole it — never during play.
-   * Focused shell: mark edge only (no stealer/show/FS) — drawer is React-only.
+   * Focused shell: mark edge only — zero window Z-order (match Y pure React
+   * DOM toggle). Pad wake + soft FS seal live in main setShellGuideMenuHold.
    */
   const onRendererGuide = () => {
     if (!enabled || disposed) return;
@@ -491,8 +497,8 @@ export function attachGuideOwnership(options: {
       reclaimShell("renderer-guide-stolen");
       return;
     }
-    // Already focused: pure DOM Menu toggle. Soft-hold / stealer dismiss here
-    // flashes Firefox + taskbar under exclusive FS (Y dogfood 2026-12-11).
+    // Already focused: pure DOM Menu toggle. Stealer dismiss / show / FS here
+    // flashes Firefox + taskbar under exclusive FS (Y/View+Menu dogfood).
   };
 
   ipcMain.on("guide:pressed", onRendererGuide);
@@ -532,12 +538,13 @@ export function attachGuideOwnership(options: {
     }
 
     // Shell path: reclaim only when focus already lost. Focused → renderer
-    // owns Menu toggle — no stealer/show/FS (Y/Guide Firefox flash under FS).
+    // owns Menu toggle (Y + View+Menu / SELECT_START) — zero window Z-order.
     const win = options.getWindow();
     const focused =
       win && !win.isDestroyed() && win.isFocused() && !win.isMinimized();
     if (focused) {
       // markGuideEdge already set — blur within 1.5s still fights Steam steal.
+      // No stealer/show/FS: matches Y pure React DOM (taskbar-free chord).
       return;
     }
 
