@@ -33,7 +33,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import {
   applyOsGuideSuppressors,
   dismissOsGuideStealersBurst,
+  isSteamRunningCached,
   prewarmOsGuideStealers,
+  querySteamRunning,
   restoreOsGuideSuppressors,
 } from "./game-bar-suppress";
 import { resolveGuideStealerRefocusHwnd } from "./guide-stealer-refocus";
@@ -73,7 +75,14 @@ type OpenGuideFn = () => void;
 const RECLAIM_COOLDOWN_MS = 900;
 const FOCUS_BURST_MS = [0, 80, 200, 450, 900] as const;
 const XINPUT_FOCUS_GRACE_MS = 60;
-const GUIDE_EDGE_MS = 900;
+/**
+ * Guide-scoped reclaim window (blur → stealer fight / optional AOT pulse).
+ * Matches the soft-hold ignoreMinimize window so Steam taskbar steal after
+ * Guide is still fought — #309 general blur reclaim stays off outside this.
+ */
+const GUIDE_EDGE_MS = 1500;
+/** One-shot screen-saver AOT clear after Guide-scoped residual Steam steal. */
+const GUIDE_SCOPED_AOT_MS = 150;
 /** Debounce duplicate GUIDE + SELECT_START edges from the same physical press. */
 const CHORD_DEBOUNCE_MS = 360;
 
@@ -250,10 +259,15 @@ export function attachGuideOwnership(options: {
   let guideEdgeUntil = 0;
   let lastChordAt = 0;
   let guideButtonSeen = false;
+  /** One brief AOT pulse per Guide edge (Steam residual only). */
+  let guideScopedAotUsed = false;
   let overlayHwndProvider: (() => string | null) | null = null;
 
   const markGuideEdge = () => {
     guideEdgeUntil = Date.now() + GUIDE_EDGE_MS;
+    guideScopedAotUsed = false;
+    // Warm Steam-running cache for Controllers + AOT gate (TTL, not spam).
+    void querySteamRunning();
   };
 
   /** Main-window HWND for shell Guide stealer dismiss (exclusive fullscreen hold). */
@@ -298,6 +312,40 @@ export function attachGuideOwnership(options: {
       });
     } catch {
       /* best-effort */
+    }
+  };
+
+  /**
+   * Last-resort cover when Steam still taskbar-activates after dismiss.
+   * Hard gates: inside GUIDE_EDGE_MS, shell only, Steam known running,
+   * once per Guide edge. Never on ordinary blur / alt-tab / Settings.
+   * Clears AOT in ~150ms — not sticky (#309 dual-mon).
+   */
+  const maybeGuideScopedAotPulse = () => {
+    if (guideScopedAotUsed) return;
+    if (Date.now() > guideEdgeUntil) return;
+    if (options.isEmulatorRunning?.()) return;
+    if (!isSteamRunningCached()) return;
+    const win = options.getWindow();
+    if (!win || win.isDestroyed()) return;
+    guideScopedAotUsed = true;
+    try {
+      win.setAlwaysOnTop(true, "screen-saver");
+      holdShellFocus();
+      setTimeout(() => {
+        if (disposed) return;
+        const w = options.getWindow();
+        if (!w || w.isDestroyed()) return;
+        try {
+          w.setAlwaysOnTop(false);
+        } catch {
+          /* ignore */
+        }
+        if (options.isEmulatorRunning?.()) return;
+        holdShellFocus();
+      }, GUIDE_SCOPED_AOT_MS);
+    } catch {
+      /* Some hosts reject always-on-top levels — soft-hold still ran. */
     }
   };
 
@@ -380,24 +428,30 @@ export function attachGuideOwnership(options: {
 
   const onBlur = () => {
     if (!enabled || disposed) return;
-    // Yield shell AOT so second-monitor apps (Cursor / Grok Build) keep
-    // Z-order. Never reclaim FG / show / AOT on blur — that dual-mon fight
-    // flashed the taskbar after 0.2.83. Guide chords still soft-hold on press.
-    const win = options.getWindow();
-    if (win && !win.isDestroyed()) {
-      try {
-        win.setAlwaysOnTop(false);
-      } catch {
-        /* ignore */
+    // Outside Guide-scoped window: yield AOT only — never reclaim FG / show /
+    // sticky AOT (#309 dual-mon). ignoreMinimizeUntil is for onMinimize only;
+    // do NOT early-return here — that let Steam keep FG after Guide (0.2.84).
+    if (Date.now() > guideEdgeUntil) {
+      const win = options.getWindow();
+      if (win && !win.isDestroyed()) {
+        try {
+          win.setAlwaysOnTop(false);
+        } catch {
+          /* ignore */
+        }
       }
+      return;
     }
-    if (Date.now() > guideEdgeUntil) return;
-    if (Date.now() < ignoreMinimizeUntil) return;
-    // In-game only: reassert overlay stealer dismiss — never yank the shell.
+    // Guide-scoped blur (≤1.5s): Steam / Game Bar stole after Guide press.
     if (options.isEmulatorRunning?.()) {
       fightOsGuideStealers();
       options.onGuideWhileEmulating?.("steal");
+      return;
     }
+    fightOsGuideStealers();
+    holdShellFocus();
+    // Residual Steam taskbar activate — brief AOT pulse only when Steam is up.
+    maybeGuideScopedAotPulse();
   };
 
   const bindWindow = (win: BrowserWindow | null) => {
@@ -420,7 +474,7 @@ export function attachGuideOwnership(options: {
   /**
    * Renderer already toggled Guide Menu for buttons[16] / Y (shell only).
    * Only reclaim focus if Steam/Game Bar already stole it — never during play.
-   * Reclaim must open Guide Menu (ensure), never the System power modal.
+   * Focused shell: mark edge only (no stealer/show/FS) — drawer is React-only.
    */
   const onRendererGuide = () => {
     if (!enabled || disposed) return;
@@ -437,16 +491,8 @@ export function attachGuideOwnership(options: {
       reclaimShell("renderer-guide-stolen");
       return;
     }
-    // Soft-hold (FS + FG) before stealer dismiss so CloseGameBar cannot land
-    // on desktop / taskbar paint. Burst re-holds after Game Bar's late flash.
-    softHoldThenFightStealers();
-    for (const ms of [40, 120, 320, 700, 1200] as const) {
-      setTimeout(() => {
-        if (disposed || !enabled) return;
-        if (options.isEmulatorRunning?.()) return;
-        holdShellFocus();
-      }, ms);
-    }
+    // Already focused: pure DOM Menu toggle. Soft-hold / stealer dismiss here
+    // flashes Firefox + taskbar under exclusive FS (Y dogfood 2026-12-11).
   };
 
   ipcMain.on("guide:pressed", onRendererGuide);
@@ -485,13 +531,19 @@ export function attachGuideOwnership(options: {
       return;
     }
 
-    // Shell: soft-hold FS+FG first, then stealer dismiss (NOSHOW). Order stops
-    // CloseGameBar from painting the taskbar before we re-foreground.
+    // Shell path: reclaim only when focus already lost. Focused → renderer
+    // owns Menu toggle — no stealer/show/FS (Y/Guide Firefox flash under FS).
+    const win = options.getWindow();
+    const focused =
+      win && !win.isDestroyed() && win.isFocused() && !win.isMinimized();
+    if (focused) {
+      // markGuideEdge already set — blur within 1.5s still fights Steam steal.
+      return;
+    }
+
+    // Stolen: soft-hold FS+FG first, then stealer dismiss (NOSHOW).
     softHoldThenFightStealers();
 
-    // Shell path: both chords use the same reclaim-if-stolen policy.
-    // When focused, Chromium Gamepad (Guide / Start+Select / Y) owns toggle
-    // of the left Menu flyout — never force-open System from main.
     const holdShellAfterChord = () => {
       holdShellFocus();
       for (const ms of [40, 120, 320, 700, 1200] as const) {
@@ -520,7 +572,6 @@ export function attachGuideOwnership(options: {
       }
       reclaimShellIfStolen("xinput-guide-delayed");
       holdShellFocus();
-      // Still focused → renderer Gamepad path owns the toggle.
     }, XINPUT_FOCUS_GRACE_MS);
   };
 

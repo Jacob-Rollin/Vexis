@@ -122,6 +122,8 @@ export default function GameOverlayApp() {
   const [state, setState] = useState<OverlayState | null>(null);
   /** True while Guide blade is shown — drop social subs when Resume hides it. */
   const [guideOpen, setGuideOpen] = useState(false);
+  const guideOpenRef = useRef(false);
+  guideOpenRef.current = guideOpen;
   const [view, setView] = useState<View>("menu");
   const [status, setStatus] = useState<string | null>(null);
   const [dmPeer, setDmPeer] = useState<FriendRow | null>(null);
@@ -275,8 +277,17 @@ export default function GameOverlayApp() {
       setState(next);
       setGuideOpen(true);
       reassertFocus();
-    });    const unsubFocus = window.retroConsole?.overlay?.onFocusCapture?.(() => {
+    });
+    const unsubFocus = window.retroConsole?.overlay?.onFocusCapture?.(() => {
       reassertFocus();
+    });
+    // Chord/toggle hide must clear guideOpen — otherwise medal toast peek
+    // re-shows the full Guide "Paused" chrome without a Guide press.
+    const unsubClosed = window.retroConsole?.overlay?.onClosed?.(() => {
+      setGuideOpen(false);
+      setQuickChatOpen(false);
+      setOskTarget(null);
+      setComposeOpen(false);
     });
     void window.retroConsole?.overlay?.getState?.().then((s) => {
       if (s) setState(s);
@@ -288,6 +299,7 @@ export default function GameOverlayApp() {
       unsub?.();
       unsubSync?.();
       unsubFocus?.();
+      unsubClosed?.();
       window.removeEventListener("focus", onWinFocus);
     };
   }, [focusFirstAction, reassertFocus, refreshSlots]);
@@ -459,7 +471,7 @@ export default function GameOverlayApp() {
     return () => window.clearTimeout(id);
   }, [chatToast]);
 
-  // RA / medal unlocks from shell MedalRuntime while Guide overlay is open.
+  // RA / medal unlocks — toast only; never force Guide open / pause.
   useEffect(() => {
     const unsub = window.retroConsole?.overlay?.onMedalToast?.((payload) => {
       if (!payload?.medalId || !payload.title) return;
@@ -470,6 +482,7 @@ export default function GameOverlayApp() {
         tierRaw === "apex"
           ? tierRaw
           : "standard";
+      // Peek path sends overlay:closed first; keep guideOpen false for toast-only.
       setMedalToast({
         id: `${payload.medalId}-${Date.now()}`,
         medalId: payload.medalId,
@@ -1102,10 +1115,13 @@ const activate = useCallback(
         }
 
         if ((guide && !prevGuide) || (combo && !prevCombo)) {
-          // Main owns Guide / Start+Select toggle (debounced vs XInput) —
-          // never call resume here or toggle can bounce-reopen after hide.
-          playUiSfx("guideClose");
-          void window.retroConsole?.overlay?.toggleGuide?.();
+          // Only while Guide is open — toast-peek must not call toggleGuide
+          // (that would open full Guide + pause on a medal award edge).
+          // Intentional Guide while peeking is owned by main XInput.
+          if (guideOpenRef.current) {
+            playUiSfx("guideClose");
+            void window.retroConsole?.overlay?.toggleGuide?.();
+          }
           prevCombo = combo;
           prevGuide = guide;
           prevA = a;
@@ -1256,8 +1272,8 @@ const activate = useCallback(
     state?.netplay && state.canInvite && state.sessionId,
   );
 
-  if (!state) {
-    // Toast-only peek can arrive before Guide session state — paint toast, not Loading.
+  if (!guideOpen) {
+    // Toast peek / prewarm: never show Guide "Paused" chrome (medal dogfood).
     if (medalToast) {
       return (
         <div className="game-overlay-root is-toast-peek">
@@ -1291,6 +1307,12 @@ const activate = useCallback(
         </div>
       );
     }
+    return (
+      <div className="game-overlay-root is-toast-peek" aria-hidden />
+    );
+  }
+
+  if (!state) {
     return (
       <div className="game-overlay-root">
         <div className="game-overlay-scrim" />

@@ -439,6 +439,12 @@ contextBridge.exposeInMainWorld("retroConsole", {
       iconName?: string;
     }) =>
       ipcRenderer.invoke("overlay:notify-medal", payload) as Promise<boolean>,
+    /** Main hid the overlay (Guide chord close) — clear guideOpen. */
+    onClosed: (cb: () => void) => {
+      const listener = () => cb();
+      ipcRenderer.on("overlay:closed", listener);
+      return () => ipcRenderer.removeListener("overlay:closed", listener);
+    },
     onMedalToast: (
       cb: (payload: {
         medalId: string;
@@ -538,6 +544,45 @@ contextBridge.exposeInMainWorld("retroConsole", {
     setShellMenuOpen: (open: boolean) => {
       ipcRenderer.send("guide:shell-menu", Boolean(open));
     },
+  },
+  system: {
+    /**
+     * Live Game Bar nexus status (HKCU UseNexusForGameBarEnabled).
+     * claimed = DWORD 0; ownershipOn mirrors the owns-Guide setting.
+     */
+    getGameBarGuideHook: () =>
+      ipcRenderer.invoke("system:get-gamebar-guide-hook") as Promise<{
+        useNexus: number | null;
+        claimed: boolean;
+        sessionApplied: boolean;
+        platform: NodeJS.Platform;
+        ownershipOn: boolean;
+      }>,
+    /**
+     * Claim (true) / release (false) Guide from Xbox Game Bar - sets
+     * owns-Guide and applies or restores HKCU suppressors (no UAC).
+     */
+    setGameBarGuideHook: (enabled: boolean) =>
+      ipcRenderer.invoke(
+        "system:set-gamebar-guide-hook",
+        Boolean(enabled),
+      ) as Promise<{
+        useNexus: number | null;
+        claimed: boolean;
+        sessionApplied: boolean;
+        platform: NodeJS.Platform;
+        ownershipOn: boolean;
+      }>,
+    /**
+     * Steam conflict readout for Controllers (TTL-cached steam.exe check).
+     */
+    getGuideConflicts: () =>
+      ipcRenderer.invoke("system:get-guide-conflicts") as Promise<{
+        steamRunning: boolean;
+        steamGuideSuppressApplied: boolean;
+        steamGuideDword: number | null;
+        platform: NodeJS.Platform;
+      }>,
   },
   cores: {
     onProgress: (cb: (payload: CoreDownloadProgressPayload) => void) => {

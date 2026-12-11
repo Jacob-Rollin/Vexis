@@ -252,6 +252,33 @@ type GuideApi = {
   setShellMenuOpen?: (open: boolean) => void;
 };
 
+type GameBarGuideHookStatus = {
+  useNexus: number | null;
+  claimed: boolean;
+  sessionApplied: boolean;
+  platform: string;
+  ownershipOn: boolean;
+};
+
+type GuideConflictsStatus = {
+  steamRunning: boolean;
+  steamGuideSuppressApplied: boolean;
+  steamGuideDword: number | null;
+  platform: string;
+};
+
+type SystemApi = {
+  /** Live HKCU Game Bar controller-to-nexus status. */
+  getGameBarGuideHook?: () => Promise<GameBarGuideHookStatus>;
+  /**
+   * Claim (true) / release (false) Guide from Xbox Game Bar via
+   * ownership setting + HKCU UseNexusForGameBarEnabled (no UAC).
+   */
+  setGameBarGuideHook?: (enabled: boolean) => Promise<GameBarGuideHookStatus>;
+  /** Steam running + Guide suppress conflict readout (Controllers badge). */
+  getGuideConflicts?: () => Promise<GuideConflictsStatus>;
+};
+
 type GameOverlayStatePayload = {
   gameTitle: string;
   netplay: boolean;
@@ -293,6 +320,8 @@ type OverlayApi = {
   onSync?: (cb: (state: GameOverlayStatePayload) => void) => () => void;
   /** Fired when main steals OS focus onto the overlay window. */
   onFocusCapture?: (cb: () => void) => () => void;
+  /** Main hid overlay (Guide chord close) — clear guideOpen so medal peek stays toast-only. */
+  onClosed?: (cb: () => void) => () => void;
   /** Forward RA/medal unlock toast to Guide overlay + OS notification. */
   notifyMedal?: (payload: {
     medalId: string;
@@ -519,6 +548,7 @@ declare global {
       session?: SessionApi;
       ra?: RaApi;
       guide?: GuideApi;
+      system?: SystemApi;
       cores?: CoresApi;
       store?: StoreApi;
       library?: LibraryApi;

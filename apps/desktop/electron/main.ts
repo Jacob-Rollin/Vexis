@@ -129,8 +129,12 @@ import {
   dismissOsGuideStealersBurst,
   dismissOsGuideStealersOnce,
   dismissSteamBigPictureWindows,
+  getGameBarGuideHookStatus,
+  getGuideConflictsStatus,
   prewarmOsGuideStealers,
   stopOsGuideStealersWorker,
+  type GameBarGuideHookStatus,
+  type GuideConflictsStatus,
 } from "./game-bar-suppress";
 import { rectsEqual } from "./display-match";
 
@@ -908,15 +912,32 @@ function softHoldThenDismissShellStealers(): void {
 }
 
 /**
- * While the left Guide Menu flyout is open: soft FG + stealer dismiss only.
- * No sticky AOT — that fought dual-mon Cursor/Grok Build Z-order (0.2.83).
- * AOT pulse remains boot + game-exit only. setIgnoreMouseEvents(false) so
- * pad/mouse stay live.
+ * While the left Guide Menu flyout is open: soft FG + stealer dismiss only
+ * when focus was already lost (Steam / Game Bar). No sticky AOT (#309).
+ *
+ * Focused shell + no game: pure no-op — Y/Guide left drawer is React-only.
+ * Calling show/focus/setFullScreen/stealerDismiss here briefly drops exclusive
+ * FS and peeks apps beneath the shell / taskbar (dogfood 2026-12-11). // pragma: allowlist secret
  */
 function setShellGuideMenuHold(open: boolean): void {
   if (isEmulatorRunning() && !isEmulatorQuitting()) return;
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
+
+  const shellAlreadyOwnsFocus = win.isFocused() && !win.isMinimized();
+
+  // In-shell Menu toggle: do NOT touch BrowserWindow / stealers / FS.
+  if (shellAlreadyOwnsFocus) {
+    guideOwnership?.ignoreNextMinimize(open ? 900 : 400);
+    if (!open) clearShellAlwaysOnTop(win);
+    try {
+      win.setIgnoreMouseEvents(false);
+      win.setFocusable(true);
+    } catch {
+      /* best-effort */
+    }
+    return;
+  }
 
   void applyOsGuideSuppressors();
   // Soft FG only — no AOT / no unconditional FS poke (Settings taskbar peek).
@@ -1454,6 +1475,49 @@ function registerIpc() {
     return clearSetupSettings();
   });
 
+  /**
+   * Live HKCU UseNexusForGameBarEnabled + ownership (Settings -> Controllers).
+   * No UAC -- HKCU only. Does not change dual-mon blur / setKiosk rules.
+   */
+  ipcMain.handle(
+    "system:get-gamebar-guide-hook",
+    async (): Promise<
+      GameBarGuideHookStatus & { ownershipOn: boolean }
+    > => {
+      const status = await getGameBarGuideHookStatus();
+      const ownershipOn = loadSettings().vexisOwnsGuide !== false; // pragma: allowlist secret
+      return { ...status, ownershipOn };
+    },
+  );
+
+  /**
+   * Claim / release Guide from Xbox Game Bar.
+   * enabled === true: ownership on (nexus DWORD 0 + XInput poll).
+   * enabled === false: restore prior nexus / stop ownership.
+   * Wired through the existing owns-Guide settings key - not a parallel registry-only path.
+   */
+  ipcMain.handle(
+    "system:set-gamebar-guide-hook",
+    async (
+      _e,
+      enabled: boolean,
+    ): Promise<GameBarGuideHookStatus & { ownershipOn: boolean }> => {
+      const next = saveSettings({ vexisOwnsGuide: Boolean(enabled) }); // pragma: allowlist secret
+      guideOwnership?.setEnabled(next.vexisOwnsGuide); // pragma: allowlist secret
+      const status = await getGameBarGuideHookStatus();
+      return { ...status, ownershipOn: next.vexisOwnsGuide !== false }; // pragma: allowlist secret
+    },
+  );
+
+  /**
+   * Controllers conflict badge — steam.exe running + HKCU Guide suppress.
+   * TTL-cached tasklist (not a hot poll). No dual-mon / setKiosk changes.
+   */
+  ipcMain.handle(
+    "system:get-guide-conflicts",
+    async (): Promise<GuideConflictsStatus> => getGuideConflictsStatus(),
+  );
+
   ipcMain.handle("emulator:detect", (): DetectedEmulator[] => detectEmulators());
 
   ipcMain.handle("emulator:is-running", () => isEmulatorRunning());
@@ -1516,21 +1580,22 @@ function registerIpc() {
     (_e, payload: OverlayMedalToastPayload) => {
       if (!payload || typeof payload !== "object") return false;
       const overlayVisible = gameOverlay?.isVisible() ?? false;
-      // Always forward — Guide open paints toast; Guide closed still needs IPC
-      // before the click-through peek window appears.
-      const forwarded = forwardOverlayMedalToast(
-        gameOverlay?.getWindow(),
-        payload,
-      );
-      // Guide closed → OS toast + brief click-through overlay peek (no RA pause).
-      // Guide open → overlay MedalToast hosts the banner; skip OS duplicate.
-      if (!overlayVisible) {
-        showOsMedalNotification(payload);
+      // Guide open → toast IPC only (no peek / no OS notification duplicate).
+      if (overlayVisible) {
+        return forwardOverlayMedalToast(gameOverlay?.getWindow(), payload);
+      }
+      // Guide closed mid-play: toast-only peek (no RA pause, no Guide chrome).
+      // Skip OS Notification while emulating — it steals FG / flashes taskbar
+      // and made medal awards feel like a Guide open (dogfood 2026-12-11).
+      const peekOk =
         gameOverlay?.showMedalToastPeek({
           gameWindowBounds: cachedRaWindow?.bounds ?? null,
-        });
+          medal: payload,
+        }) ?? false;
+      if (!peekOk && !isEmulatorRunning()) {
+        showOsMedalNotification(payload);
       }
-      return forwarded || !overlayVisible;
+      return peekOk || forwardOverlayMedalToast(gameOverlay?.getWindow(), payload);
     },
   );
 

@@ -3,6 +3,7 @@ import {
   formatSocialError,
   MedalBadge,
   medalById,
+  raBadgeUrl,
   synthesizeRaMedalEntry,
 } from "@retro-gaming/shared";
 import { displayAvatarSrc } from "../lib/avatars";
@@ -234,12 +235,20 @@ export default function NotificationsPanel({
                         <MedalBadge
                           medalId={medal?.id ?? medalId ?? "medal"}
                           iconName={
+                            item.iconName ??
                             medal?.icon_name ??
                             (/^ra-\d+$/i.test(medalId ?? "") ? "ra" : "medal")
                           }
                           tier={medal?.tier ?? "standard"}
                           size={20}
                           className="notifications-item-medal"
+                          imageSrc={
+                            item.badgeUrl
+                              ? raBadgeUrl(item.badgeUrl)
+                              : /^ra-\d+$/i.test(medalId ?? "")
+                                ? raBadgeUrl(medalId!.replace(/^ra-/i, ""))
+                                : null
+                          }
                         />
                       ) : showSender ? (
                         <div

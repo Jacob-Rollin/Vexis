@@ -45,6 +45,21 @@ export type GameOverlayShowOptions = {
   focusMode?: GameOverlayFocusMode;
 };
 
+/** Optional medal payload delivered with toast-only peek (after load). */
+export type MedalToastPeekOptions = GameOverlayShowOptions & {
+  medal?: {
+    medalId: string;
+    title: string;
+    description?: string;
+    vxValue: number;
+    tier?: string;
+    vxScore?: number;
+    syncLevel?: number;
+    gameTitle?: string;
+    iconName?: string;
+  } | null;
+};
+
 /** Fresh open — short burst; long tails used to spawn PS storms on N64. */
 const FULL_FOCUS_BURST_MS = [40, 180, 500] as const;
 /** Steal/ensure while visible — do not restart a full burst every frame. */
@@ -70,7 +85,9 @@ export type GameOverlayController = {
    * Briefly show a click-through toast-only overlay without pausing RA /
    * without opening Guide. No-op when Guide is already visible.
    */
-  showMedalToastPeek: (opts?: GameOverlayShowOptions) => boolean;
+  showMedalToastPeek: (opts?: MedalToastPeekOptions) => boolean;
+  /** True while toast-only peek is up (Guide not open). */
+  isToastPeekActive: () => boolean;
   dispose: () => void;
 };
 
@@ -167,6 +184,7 @@ export function createGameOverlayController(options: {
       win.hide();
       win.setAlwaysOnTop(false);
       win.setIgnoreMouseEvents(false);
+      win.setFocusable(true);
     } catch {
       /* ignore */
     }
@@ -285,6 +303,11 @@ export function createGameOverlayController(options: {
       w.setBounds(bounds);
       w.setAlwaysOnTop(true, "screen-saver");
       w.setIgnoreMouseEvents(false);
+      try {
+        w.setFocusable(true);
+      } catch {
+        /* ignore */
+      }
       // Explicit show before focus — fail-closed callers key off isVisible().
       try {
         w.show();
@@ -344,8 +367,19 @@ export function createGameOverlayController(options: {
       return;
     }
     try {
+      // Tell renderer Guide closed — chord/toggle hide used to leave
+      // guideOpen=true so the next medal toast peek painted full Guide UI.
+      if (!win.webContents.isDestroyed()) {
+        win.webContents.send("overlay:closed");
+      }
+    } catch {
+      /* ignore */
+    }
+    try {
       win.hide();
       win.setAlwaysOnTop(false);
+      win.setFocusable(true);
+      win.setIgnoreMouseEvents(false);
     } catch {
       // ignore
     }
@@ -416,7 +450,7 @@ export function createGameOverlayController(options: {
 
     showMedalToastPeek(opts) {
       if (disposed) return false;
-      // Guide already up — toast IPC alone is enough.
+      // Guide already up — toast IPC alone is enough (caller already forwarded).
       if (visible && win && !win.isDestroyed() && win.isVisible()) {
         return false;
       }
@@ -426,17 +460,64 @@ export function createGameOverlayController(options: {
       try {
         w.setBounds(bounds);
         w.setAlwaysOnTop(true, "screen-saver");
-        // Click-through — do not steal pad / mouse from RetroArch.
+        // Click-through + non-focusable — never steal pad / open Guide chrome.
         w.setIgnoreMouseEvents(true, { forward: true });
         try {
-          // Prefer inactive show so RA keeps focus (no pause path).
+          w.setFocusable(false);
+        } catch {
+          /* ignore */
+        }
+        // Clear any stale guideOpen left from a prior chord-close hide.
+        try {
+          if (!w.webContents.isDestroyed()) {
+            w.webContents.send("overlay:closed");
+          }
+        } catch {
+          /* ignore */
+        }
+        const medal = opts?.medal ?? null;
+        const deliverMedal = () => {
+          if (!medal || !win || win.isDestroyed() || win.webContents.isDestroyed()) {
+            return;
+          }
+          try {
+            win.webContents.send("overlay:medal-toast", medal);
+          } catch {
+            /* ignore */
+          }
+        };
+        if (medal) {
+          let loading = false;
+          try {
+            loading = w.webContents.isLoading();
+          } catch {
+            loading = false;
+          }
+          if (loading) {
+            w.webContents.once("did-finish-load", () => deliverMedal());
+          } else {
+            deliverMedal();
+          }
+        }
+        try {
+          // Never w.show() — focusing the overlay opens Guide chrome + pad steal
+          // (medal dogfood: toast + full Guide / feels paused).
           const inactive = (
             w as BrowserWindow & { showInactive?: () => void }
           ).showInactive;
-          if (typeof inactive === "function") inactive.call(w);
-          else w.show();
+          if (typeof inactive === "function") {
+            inactive.call(w);
+          } else {
+            // Last resort: show but keep non-focusable / click-through.
+            w.show();
+          }
         } catch {
-          w.show();
+          try {
+            w.show();
+          } catch {
+            toastPeekActive = false;
+            return false;
+          }
         }
         toastPeekActive = true;
         clearToastPeekTimer();
@@ -449,6 +530,12 @@ export function createGameOverlayController(options: {
         toastPeekActive = false;
         return false;
       }
+    },
+
+    isToastPeekActive() {
+      return Boolean(
+        toastPeekActive && win && !win.isDestroyed() && win.isVisible(),
+      );
     },
 
     dispose() {

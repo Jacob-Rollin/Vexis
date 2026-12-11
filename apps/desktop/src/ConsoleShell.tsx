@@ -1574,8 +1574,8 @@ export default function ConsoleShell({
     setHint("Closed menu");
   }, []);
 
-  // Sticky AOT + soft-hold for the whole Menu open (Guide-from-Home taskbar).
-  // Sync from state so every setGuideMenuOpen(false) path clears the hold.
+  // Notify main of Menu open/close. Focused shell → main early-returns (pure
+  // React drawer; no show/focus/FS/stealer). Stolen focus → soft-hold reclaim.
   // Skip the initial false so cold shell mount does not soft-hold/dismiss.
   const guideMenuHoldArmedRef = useRef(false);
   useEffect(() => {
@@ -2793,7 +2793,7 @@ export default function ConsoleShell({
             bubbles.scrollTop + bubbles.clientHeight >=
             bubbles.scrollHeight - 12;
           if (direction === "up") {
-            if (atTop) return "friends-chat-start-voice";
+            if (atTop) return "friends-chat-invite-header";
             bubbles.scrollBy({ top: -step, behavior: "smooth" });
             return false;
           }
@@ -2824,8 +2824,7 @@ export default function ConsoleShell({
       }
       if (
         direction === "down" &&
-        (from.id === "friends-chat-start-voice" ||
-          from.id === "friends-chat-invite-header" ||
+        (from.id === "friends-chat-invite-header" ||
           from.id === "friends-chat-view-profile")
       ) {
         return "friends-chat-messages";

@@ -187,7 +187,12 @@ export async function restoreSteamGuideSuppress(): Promise<void> {
 
 /** Apply both Game Bar + Steam Guide suppressors for a ownership session. */
 export async function applyOsGuideSuppressors(): Promise<void> {
-  await Promise.all([applyGameBarNexusSuppress(), applySteamGuideSuppress()]);
+  await Promise.all([
+    applyGameBarNexusSuppress(),
+    applySteamGuideSuppress(),
+    // Refresh Steam-running cache while ownership is on (Controllers + AOT gate).
+    querySteamRunning(),
+  ]);
 }
 
 /** Restore both Game Bar + Steam Guide suppressors. */
@@ -196,6 +201,149 @@ export async function restoreOsGuideSuppressors(): Promise<void> {
     restoreGameBarNexusSuppress(),
     restoreSteamGuideSuppress(),
   ]);
+}
+
+/**
+ * Live HKCU Game Bar nexus DWORD (null = missing / non-Windows).
+ * `0` = controller cannot open Game Bar (claimed); `1` = Game Bar owns Guide.
+ * Documented Win11 Settings → Gaming → Game Bar → "Allow your controller to open Game Bar"
+ * ([MS reference](https://learn.microsoft.com/en-us/windows/apps/develop/settings/settings-windows-11)).
+ */
+export async function queryGameBarNexusValue(): Promise<number | null> {
+  if (process.platform !== "win32") return null;
+  return queryDword(GAME_BAR_KEY, NEXUS_VALUE);
+}
+
+/** True when this process currently applied nexus suppress (restore memory set). */
+export function isGameBarNexusSessionApplied(): boolean {
+  return Boolean(restoreState?.applied);
+}
+
+/** True when this process currently applied Steam Guide suppress. */
+export function isSteamGuideSessionApplied(): boolean {
+  return Boolean(steamGuideRestore?.applied);
+}
+
+export type GameBarGuideHookStatus = {
+  /** Live UseNexusForGameBarEnabled, or null if absent / non-Windows. */
+  useNexus: number | null;
+  /** DWORD is 0 — controller→Game Bar nexus off. */
+  claimed: boolean;
+  /** This session wrote/held the suppressor. */
+  sessionApplied: boolean;
+  platform: NodeJS.Platform;
+};
+
+/** Status snapshot for Settings → Controllers live claim readout. */
+export async function getGameBarGuideHookStatus(): Promise<GameBarGuideHookStatus> {
+  const useNexus = await queryGameBarNexusValue();
+  return {
+    useNexus,
+    claimed: useNexus === 0,
+    sessionApplied: isGameBarNexusSessionApplied(),
+    platform: process.platform,
+  };
+}
+
+/**
+ * Cached steam.exe presence for Controllers conflict badge + Guide-scoped AOT.
+ * Avoids tasklist spam — TTL refresh only.
+ */
+const STEAM_RUNNING_TTL_MS = 8_000;
+let steamRunningCache: { value: boolean; at: number } | null = null;
+let steamRunningInFlight: Promise<boolean> | null = null;
+
+function tasklistHasSteam(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (process.platform !== "win32") {
+      resolve(false);
+      return;
+    }
+    const child = spawn(
+      "tasklist.exe",
+      ["/FI", "IMAGENAME eq steam.exe", "/NH"],
+      { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] },
+    );
+    let stdout = "";
+    const finish = (value: boolean) => {
+      steamRunningCache = { value, at: Date.now() };
+      resolve(value);
+    };
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        /* ignore */
+      }
+      finish(steamRunningCache?.value ?? false);
+    }, 900);
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.on("error", () => {
+      clearTimeout(timer);
+      finish(false);
+    });
+    child.on("close", () => {
+      clearTimeout(timer);
+      finish(/steam\.exe/i.test(stdout));
+    });
+  });
+}
+
+/**
+ * Best-effort: is steam.exe running? Cached ~8s. Sync peek uses last sample.
+ */
+export async function querySteamRunning(
+  opts?: { force?: boolean },
+): Promise<boolean> {
+  if (process.platform !== "win32") return false;
+  const now = Date.now();
+  if (
+    !opts?.force &&
+    steamRunningCache &&
+    now - steamRunningCache.at < STEAM_RUNNING_TTL_MS
+  ) {
+    return steamRunningCache.value;
+  }
+  if (!opts?.force && steamRunningInFlight) return steamRunningInFlight;
+  steamRunningInFlight = tasklistHasSteam().finally(() => {
+    steamRunningInFlight = null;
+  });
+  return steamRunningInFlight;
+}
+
+/** Last cached Steam-running sample (false if never checked). */
+export function isSteamRunningCached(): boolean {
+  return Boolean(steamRunningCache?.value);
+}
+
+export type GuideConflictsStatus = {
+  steamRunning: boolean;
+  steamGuideSuppressApplied: boolean;
+  /** Live bUseXboxGuideButton, or null if absent / non-Windows. */
+  steamGuideDword: number | null;
+  platform: NodeJS.Platform;
+};
+
+/**
+ * Controllers conflict readout — Steam running + HKCU Guide suppress state.
+ * One tasklist sample (TTL-cached); not a hot poll.
+ */
+export async function getGuideConflictsStatus(): Promise<GuideConflictsStatus> {
+  const [steamRunning, steamGuideDword] = await Promise.all([
+    querySteamRunning(),
+    process.platform === "win32"
+      ? queryDword(STEAM_KEY, STEAM_GUIDE_VALUE)
+      : Promise.resolve(null),
+  ]);
+  return {
+    steamRunning,
+    steamGuideSuppressApplied: isSteamGuideSessionApplied(),
+    steamGuideDword,
+    platform: process.platform,
+  };
 }
 
 /** Combined Game Bar close + Steam BPM minimize C# (shared by worker + oneshot). */
@@ -228,14 +376,29 @@ public static class VexisStealers {
     if (t.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0) return true;
     if (t.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0) return true;
     if (t.IndexOf("Steam Big Picture", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-    if (w >= 640 && h >= 480) return true;
-    if (t.IndexOf("Steam", StringComparison.OrdinalIgnoreCase) >= 0 && w >= 400 && h >= 300)
+    // Guide-focuses-Steam often restores a modest main client (not BPM chrome).
+    if (w >= 320 && h >= 240) return true;
+    if (t.IndexOf("Steam", StringComparison.OrdinalIgnoreCase) >= 0 && w >= 200 && h >= 160)
       return true;
     return false;
   }
   static bool IsSteamProcess(string pn) {
     return string.Equals(pn, "steam", StringComparison.OrdinalIgnoreCase)
         || string.Equals(pn, "steamwebhelper", StringComparison.OrdinalIgnoreCase);
+  }
+  static bool IsGameBarProcess(string pn) {
+    return string.Equals(pn, "GameBar", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(pn, "XboxGameBar", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(pn, "XboxGamingOverlay", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(pn, "GameBarFTServer", StringComparison.OrdinalIgnoreCase);
+  }
+  static void MinimizeSteamHwnd(IntPtr h, string title, bool forceHide) {
+    ShowWindow(h, SW_SHOWMINNOACTIVE);
+    bool bpm =
+      forceHide
+      || title.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0
+      || title.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0;
+    if (bpm) ShowWindow(h, SW_HIDE);
   }
   public static void CloseGameBar() {
     // StartMenuExperienceHost / SearchHost: when Game Bar nexus is off, Xbox
@@ -263,6 +426,9 @@ public static class VexisStealers {
   }
   public static void MinimizeSteam(long refocusHwnd, bool noShow) {
     IntPtr fg = GetForegroundWindow();
+    // Pass 1: any visible/iconic Steam HWND, or FG Steam — not only BPM-sized.
+    // Dogfood 0.2.84: Guide still taskbar-activates Steam after bUseXboxGuideButton=0;
+    // title/size heuristics alone missed the focused main client.
     EnumWindows((h, _) => {
       if (!IsWindowVisible(h) && !IsIconic(h)) return true;
       uint pid; GetWindowThreadProcessId(h, out pid);
@@ -276,18 +442,32 @@ public static class VexisStealers {
         int w = Math.Abs(r.R - r.L);
         int ht = Math.Abs(r.B - r.T);
         var title = sb.ToString();
+        bool visible = IsWindowVisible(h);
         bool steal = LooksLikeGuideSteal(title, w, ht);
         if (!steal && h == fg) steal = true;
+        // Guide-focuses-Steam: activate any visible Steam top-level (tray flash).
+        if (!steal && visible) steal = true;
         if (!steal) return true;
-        ShowWindow(h, SW_SHOWMINNOACTIVE);
-        bool bpm =
-          title.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0
-          || title.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0
-          || h == fg;
-        if (bpm) ShowWindow(h, SW_HIDE);
+        MinimizeSteamHwnd(h, title, h == fg);
       } catch { }
       return true;
     }, IntPtr.Zero);
+    // Pass 2: if FG is still Steam/Game Bar after pass 1, minimize that HWND.
+    fg = GetForegroundWindow();
+    if (fg != IntPtr.Zero) {
+      uint fgPid; GetWindowThreadProcessId(fg, out fgPid);
+      try {
+        var fp = System.Diagnostics.Process.GetProcessById((int)fgPid);
+        var fpn = fp.ProcessName ?? "";
+        if (IsSteamProcess(fpn)) {
+          var sb = new StringBuilder(512);
+          GetWindowText(fg, sb, sb.Capacity);
+          MinimizeSteamHwnd(fg, sb.ToString(), true);
+        } else if (IsGameBarProcess(fpn)) {
+          PostMessage(fg, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+        }
+      } catch { }
+    }
     if (refocusHwnd != 0) {
       IntPtr overlay = new IntPtr(refocusHwnd);
       AllowSetForegroundWindow(ASFW_ANY);
@@ -594,6 +774,8 @@ export function _resetGameBarSuppressForTests(): void {
   stealerBurstGeneration = 0;
   lastStealerBurstAt = 0;
   stealerBurstTimerCount = 0;
+  steamRunningCache = null;
+  steamRunningInFlight = null;
   clearStealerWorker();
 }
 

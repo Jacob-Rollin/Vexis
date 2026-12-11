@@ -6938,6 +6938,10 @@ html.pad-active * {
   color: var(--console-text-dim);
 }
 
+.cmap-guide-steam.is-warn {
+  color: #d97706;
+}
+
 .cmap-bottom-bar {
   display: flex;
   flex-wrap: wrap;

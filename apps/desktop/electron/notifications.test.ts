@@ -24,6 +24,16 @@ describe("medalIdFromNotification", () => {
     );
   });
 
+  it("parses ra-${achievementId} medal notification ids", () => {
+    assert.equal(
+      medalIdFromNotification({
+        kind: "medal",
+        id: "medal-ra-85541-1733000000000",
+      }),
+      "ra-85541",
+    );
+  });
+
   it("returns null for non-medal kinds", () => {
     assert.equal(
       medalIdFromNotification({

@@ -125,12 +125,17 @@ function notifyMedal(
     sync_level?: number;
     inGame?: boolean;
     gameTitle?: string | null;
+    /** RA CDN badge URL / BadgeName — Friends Notifications icon. */
+    badgeUrl?: string | null;
   },
 ) {
   const resolved =
     medal ??
     medalById(medalId) ??
     (/^ra-\d+$/i.test(medalId) ? synthesizeRaMedalEntry(medalId) : null);
+  const iconName =
+    resolved?.icon_name ??
+    (/^ra-\d+$/i.test(medalId) ? "ra" : "medal");
   pushLocalNotification(userId, {
     id: `medal-${medalId}-${Date.now()}`,
     kind: "medal",
@@ -138,6 +143,8 @@ function notifyMedal(
     body:
       resolved?.title ?? medalId.replace(/^sys_/, "").replace(/_/g, " "),
     medalId,
+    iconName,
+    badgeUrl: opts?.badgeUrl?.trim() || null,
   });
   window.dispatchEvent(new Event("vexis:notifications"));
   if (opts?.inGame && resolved) {
@@ -709,6 +716,7 @@ export default function MedalRuntime({
           sync_level: sync.sync_level,
           inGame: playing === true,
           gameTitle,
+          badgeUrl: batchItem?.badgeUrl ?? null,
         });
         persistLocalUnlockedMedal(userId, medalId);
       }

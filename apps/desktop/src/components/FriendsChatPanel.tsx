@@ -14,7 +14,9 @@ import {
   MedalBadge,
   medalById,
   presenceChromeLabel,
+  raBadgeUrl,
   resolvePresence,
+  synthesizeRaMedalEntry,
   trackBountyFriendInvite,
   trackBountySquadChat,
   type AuthSession,
@@ -1194,20 +1196,7 @@ export default function FriendsChatPanel({
                   </div>
                 </div>
                 <div className="friends-bpm-chat-head-actions">
-                  <button
-                    type="button"
-                    className="friends-chat-head-action console-focusable"
-                    data-console-focus="friends-chat-start-voice"
-                    tabIndex={0}
-                    title="Voice chat coming soon"
-                    onClick={() => {
-                      setNotice("Voice chat coming soon");
-                      setError(null);
-                    }}
-                    onFocus={() => setChatFocused(true)}
-                  >
-                    Start Voice
-                  </button>
+                  {/* Start Voice hidden until voice is ready (Jacob dogfood). */}
                   <button
                     type="button"
                     className="friends-chat-head-action console-focusable"
@@ -1456,7 +1445,12 @@ function NotificationsBody({
             item.kind === "friendship" ||
             item.kind === "invite");
         const medalId = medalIdFromNotification(item);
-        const medal = medalId ? medalById(medalId) : undefined;
+        const medal = medalId
+          ? medalById(medalId) ??
+            (/^ra-\d+$/i.test(medalId)
+              ? synthesizeRaMedalEntry(medalId)
+              : undefined)
+          : undefined;
         const openPeerChat = () => {
           if (!item.fromUserId) return;
           onOpenChat?.(item.fromUserId, item.fromName || item.title);
@@ -1489,13 +1483,24 @@ function NotificationsBody({
                 Accept/Deny. Only interactive controls enter the spatial graph.
               */}
               <div className="friends-chat-notify-main">
-                {item.kind === "medal" && medal ? (
+                {item.kind === "medal" ? (
                   <MedalBadge
-                    medalId={medal.id}
-                    iconName={medal.icon_name}
-                    tier={medal.tier}
+                    medalId={medal?.id ?? medalId ?? "medal"}
+                    iconName={
+                      item.iconName ??
+                      medal?.icon_name ??
+                      (/^ra-\d+$/i.test(medalId ?? "") ? "ra" : "medal")
+                    }
+                    tier={medal?.tier ?? "standard"}
                     size={22}
                     className="friends-chat-notify-medal"
+                    imageSrc={
+                      item.badgeUrl
+                        ? raBadgeUrl(item.badgeUrl)
+                        : /^ra-\d+$/i.test(medalId ?? "")
+                          ? raBadgeUrl(medalId!.replace(/^ra-/i, ""))
+                          : null
+                    }
                   />
                 ) : showSender ? (
                   <div

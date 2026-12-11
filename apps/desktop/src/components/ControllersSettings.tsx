@@ -53,6 +53,18 @@ export default function ControllersSettings({
   const [lastInput, setLastInput] = useState<string>("—");
   const [vibrateHint, setVibrateHint] = useState<string | null>(null);
   const [localOwnsGuide, setLocalOwnsGuide] = useState(true);
+  const [hookStatus, setHookStatus] = useState<{
+    claimed: boolean;
+    useNexus: number | null;
+    ownershipOn: boolean;
+    platform: string;
+  } | null>(null);
+  const [steamConflict, setSteamConflict] = useState<{
+    steamRunning: boolean;
+    steamGuideSuppressApplied: boolean;
+    steamGuideDword: number | null;
+    platform: string;
+  } | null>(null);
   const [labelPref, setLabelPref] = useState<LabelPref>(() => {
     try {
       const v = localStorage.getItem(LABEL_PREF_KEY);
@@ -76,6 +88,43 @@ export default function ControllersSettings({
       }
     });
   }, [vexisOwnsGuideProp]);
+
+  const refreshHookStatus = useCallback(() => {
+    const api = window.retroConsole?.system?.getGameBarGuideHook;
+    if (!api) {
+      setHookStatus(null);
+      return;
+    }
+    void api().then((s) => {
+      setHookStatus({
+        claimed: Boolean(s.claimed),
+        useNexus: s.useNexus,
+        ownershipOn: Boolean(s.ownershipOn),
+        platform: s.platform,
+      });
+    });
+  }, []);
+
+  const refreshSteamConflict = useCallback(() => {
+    const api = window.retroConsole?.system?.getGuideConflicts;
+    if (!api) {
+      setSteamConflict(null);
+      return;
+    }
+    void api().then((s) => {
+      setSteamConflict({
+        steamRunning: Boolean(s.steamRunning),
+        steamGuideSuppressApplied: Boolean(s.steamGuideSuppressApplied),
+        steamGuideDword: s.steamGuideDword,
+        platform: s.platform,
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    refreshHookStatus();
+    refreshSteamConflict();
+  }, [vexisOwnsGuide, refreshHookStatus, refreshSteamConflict]); // pragma: allowlist secret
 
   useEffect(() => {
     let raf = 0;
@@ -430,21 +479,68 @@ export default function ControllersSettings({
             disabled={guideBusy}
             onChange={(e) => {
               const next = e.target.checked;
-              if (onOwnsGuideChange) {
-                onOwnsGuideChange(next);
-              } else {
+              const apply = async () => {
+                if (onOwnsGuideChange) {
+                  // SettingsScreen patch → settings:set already applies suppressors.
+                  onOwnsGuideChange(next);
+                  // Brief delay so main can write HKCU before we re-query.
+                  await new Promise((r) => setTimeout(r, 80));
+                  refreshHookStatus();
+                  refreshSteamConflict();
+                  return;
+                }
                 setLocalOwnsGuide(next);
+                const setHook = window.retroConsole?.system?.setGameBarGuideHook;
+                if (setHook) {
+                  const status = await setHook(next);
+                  setHookStatus({
+                    claimed: Boolean(status.claimed),
+                    useNexus: status.useNexus,
+                    ownershipOn: Boolean(status.ownershipOn),
+                    platform: status.platform,
+                  });
+                  return;
+                }
                 void window.retroConsole?.settings?.set({
-                  vexisOwnsGuide: next,
+                  vexisOwnsGuide: next, // pragma: allowlist secret
                 });
-              }
+                refreshHookStatus();
+              };
+              void apply();
             }}
           />
-          <span>Vexis Guide Button</span>
+          <span>Claim Guide Button from Xbox Game Bar</span>
         </label>
         <p className="cmap-guide-tip">
-          When on, Xbox Guide / PS primary opens System (shell) and the in-game
-          overlay. Start+Select is the fallback if Guide is OS-swallowed.
+          Turns off Windows &quot;Allow your controller to open Game Bar&quot;
+          (HKCU UseNexusForGameBarEnabled=0, no admin) and best-effort Steam
+          Guide (bUseXboxGuideButton=0). Xbox Guide / PS opens the left Menu
+          and in-game overlay; Start+Select remains the fallback if Guide is
+          OS-swallowed. Y / △ opens Menu without touching Steam.
+        </p>
+        <p className="cmap-guide-tip" role="status" data-console-focus="settings-guide-hook-status">
+          {hookStatus == null
+            ? "Game Bar hook status: unavailable"
+            : hookStatus.platform !== "win32"
+              ? "Game Bar hook: Windows only (no-op here)"
+              : hookStatus.claimed
+                ? `Game Bar hook: claimed (UseNexus=${hookStatus.useNexus ?? 0})`
+                : `Game Bar hook: available to Xbox Game Bar (UseNexus=${hookStatus.useNexus ?? "missing"})`}
+        </p>
+        <p
+          className={`cmap-guide-tip cmap-guide-steam${
+            steamConflict?.steamRunning ? " is-warn" : ""
+          }`}
+          role="status"
+          data-console-focus="settings-guide-steam-status"
+        >
+          {steamConflict == null
+            ? "Steam conflict: unavailable"
+            : steamConflict.platform !== "win32"
+              ? "Steam conflict: Windows only (no-op here)"
+              : steamConflict.steamRunning
+                ? "Steam detected — disable “Guide button focuses Steam” in Steam → Settings → Controller (Big Picture). Registry suppress is best-effort while Steam is running."
+                : "No Steam conflict ✓"}
         </p>
       </div>
 
