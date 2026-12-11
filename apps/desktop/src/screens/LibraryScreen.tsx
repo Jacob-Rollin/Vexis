@@ -580,6 +580,9 @@ const LibraryCard = memo(
           ) : (
             <StoreCoverFallback title={title} consoleLabel={consoleLabel} />
           )}
+          {consoleLabel && showCover ? (
+            <span className="library-card-console-pill">{consoleLabel}</span>
+          ) : null}
           {favorited ? (
             <span className="library-card-favorite" title="Favorite">
               ★

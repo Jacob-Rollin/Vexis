@@ -1500,6 +1500,11 @@ html.pad-active * {
   width: 12rem; /* w-48 */
 }
 
+.home-tile-xl {
+  /* Home Library row — larger boxes by design; Jump Back In stays lg. */
+  width: 15.5rem;
+}
+
 .home-tile-md {
   width: 12rem;
 }
@@ -1509,15 +1514,20 @@ html.pad-active * {
   width: 12rem;
 }
 
+.home-tile-cell .home-tile-xl {
+  width: 15.5rem;
+}
+
 .home-tile-art {
   position: relative;
   display: block;
   width: 100%;
+  /* Portrait frame matched to common Named_Boxarts; contain keeps banners/logos. */
   aspect-ratio: 3 / 4;
   border-radius: 12px;
   background:
-    linear-gradient(135deg, rgba(99, 102, 241, 0.35), transparent 55%),
-    linear-gradient(225deg, rgba(61, 158, 255, 0.2), transparent 50%),
+    linear-gradient(135deg, rgba(184, 77, 255, 0.22), transparent 55%),
+    linear-gradient(225deg, rgba(99, 102, 241, 0.16), transparent 50%),
     #12151c;
   overflow: hidden;
 }
@@ -1565,10 +1575,30 @@ html.pad-active * {
   z-index: 1;
   width: 100%;
   height: 100%;
-  /* Cover + top: kill charcoal letterbox gap on wide N64/SNES/PS packs.
-   * Platform logos baked into box tops stay visible; no separate overlay. */
-  object-fit: cover;
-  object-position: top center;
+  /* Contain: full box art (SNES/N64 banners, GBC side logos) — no crop.
+   * Console pill (upper-left) overlays platform id — see .home-tile-console-pill. */
+  object-fit: contain;
+  object-position: center;
+}
+
+.home-tile-console-pill {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  z-index: 3;
+  padding: 0.18rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(9, 9, 11, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--console-font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #e2e8f0;
+  pointer-events: none;
+  line-height: 1.2;
 }
 
 .home-tile-fallback {
@@ -3338,6 +3368,11 @@ html.pad-active * {
     width: 10.5rem;
   }
 
+  .home-tile-xl,
+  .home-tile-cell .home-tile-xl {
+    width: 13.25rem;
+  }
+
   .console-primary-tabs {
     max-width: min(100%, 22rem);
   }
@@ -4744,15 +4779,36 @@ html.pad-active * {
 }
 
 .library-card-favorite {
+  /* Top-right — console pill owns upper-left on cover art. */
   position: absolute;
   top: 0.4rem;
   right: 0.4rem;
-  z-index: 2;
+  z-index: 3;
   font-size: 0.95rem;
   line-height: 1;
   color: #f5c542;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
   pointer-events: none;
+}
+
+.library-card-console-pill {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  z-index: 3;
+  padding: 0.18rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(9, 9, 11, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--console-font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #e2e8f0;
+  pointer-events: none;
+  line-height: 1.2;
 }
 
 .library-card {
@@ -4818,8 +4874,8 @@ html.pad-active * {
   flex: 0 0 auto;
   aspect-ratio: 3 / 4;
   background:
-    linear-gradient(160deg, rgba(99, 102, 241, 0.2), transparent 50%),
-    linear-gradient(20deg, rgba(61, 158, 255, 0.12), transparent 45%),
+    linear-gradient(160deg, rgba(184, 77, 255, 0.18), transparent 50%),
+    linear-gradient(20deg, rgba(99, 102, 241, 0.12), transparent 45%),
     var(--console-bg-deep);
   overflow: hidden;
 }
@@ -4852,9 +4908,9 @@ html.pad-active * {
   z-index: 1;
   width: 100%;
   height: 100%;
-  /* Match Home Jump Back In — flush fill, no top letterbox band. */
-  object-fit: cover;
-  object-position: top center;
+  /* Contain: full box art fits; Library grid boxes stay large via column width. */
+  object-fit: contain;
+  object-position: center;
 }
 
 .library-meta-strip {
