@@ -9,8 +9,8 @@ import {
 } from "./updater-policy.ts";
 
 describe("updater dogfood policy", () => {
-  it("DOGFOOD_MIN_VERSION tracks 0.2.91 floor (#323 cover/Friends/Profile/Audio)", () => {
-    assert.equal(DOGFOOD_MIN_VERSION, "0.2.91");
+  it("DOGFOOD_MIN_VERSION tracks 0.2.92 floor (#325 Change Cover + Profile/Home polish)", () => {
+    assert.equal(DOGFOOD_MIN_VERSION, "0.2.92");
   });
 
   it("compareSemver orders patch releases", () => {
@@ -19,24 +19,24 @@ describe("updater dogfood policy", () => {
     assert.equal(compareSemver("0.2.79", "0.2.78"), 1);
   });
 
-  it("isBelowDogfoodMin flags pre-0.2.91 installs", () => {
+  it("isBelowDogfoodMin flags pre-0.2.92 installs", () => {
     assert.equal(isBelowDogfoodMin("0.2.69"), true);
-    assert.equal(isBelowDogfoodMin("0.2.90"), true);
-    assert.equal(isBelowDogfoodMin("0.2.91"), false);
+    assert.equal(isBelowDogfoodMin("0.2.91"), true);
+    assert.equal(isBelowDogfoodMin("0.2.92"), false);
   });
 
   it("shouldForceUpdate only when below floor and feed is newer", () => {
     assert.equal(
       shouldForceUpdate({
-        currentVersion: "0.2.90",
-        availableVersion: "0.2.91",
+        currentVersion: "0.2.91",
+        availableVersion: "0.2.92",
       }),
       true,
     );
     assert.equal(
       shouldForceUpdate({
-        currentVersion: "0.2.91",
-        availableVersion: "0.2.91",
+        currentVersion: "0.2.92",
+        availableVersion: "0.2.92",
       }),
       false,
     );
