@@ -96,7 +96,10 @@ import {
   linkRaCredentials,
   tryImportCheevosFromRetroArch,
 } from "./ra-credentials";
-import { attachGuideOwnership } from "./guide-ownership";
+import {
+  attachGuideOwnership,
+  resolveGuideStealerRefocusHwnd,
+} from "./guide-ownership";
 import { passControllerToPeer } from "./pass-controller";
 import {
   createGameOverlayController,
@@ -171,6 +174,26 @@ type CachedRaWindow = {
   bounds: { x: number; y: number; width: number; height: number };
 };
 let cachedRaWindow: CachedRaWindow | null = null;
+
+/**
+ * Play IPC → activeLaunch settle window. Guide during this span must not open
+ * shell Menu or leave Start/Explorer FG on another monitor (0.2.87 dogfood).
+ */
+let playHandoffUntil = 0;
+
+function armPlayHandoff(ms = 180_000): void {
+  const until = Date.now() + Math.max(0, ms);
+  if (until > playHandoffUntil) playHandoffUntil = until;
+}
+
+function clearPlayHandoff(): void {
+  playHandoffUntil = 0;
+}
+
+function isPlayHandoffActive(): boolean {
+  return Date.now() < playHandoffUntil;
+}
+
 
 async function refreshRaWindowCache(
   pid?: number | null,
@@ -974,7 +997,13 @@ function softHoldThenDismissShellStealers(): void {
  * Stolen focus: soft FG + NOSHOW stealer dismiss. No sticky AOT (#309).
  */
 function setShellGuideMenuHold(open: boolean): void {
-  if (isEmulatorRunning() && !isEmulatorQuitting()) return;
+  // Play / in-game: never soft-hold shell Menu (#309 + 0.2.87 handoff).
+  if (
+    (isEmulatorRunning() && !isEmulatorQuitting()) ||
+    isPlayHandoffActive()
+  ) {
+    return;
+  }
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
 
@@ -1026,6 +1055,14 @@ function setShellGuideMenuHold(open: boolean): void {
  * Focused shell: zero Z-order + IPC pad wake (match Y).
  */
 function requestOpenGuide(): void {
+  // In-game / Play handoff: overlay path only — never shell left Menu.
+  if (
+    (isEmulatorRunning() && !isEmulatorQuitting()) ||
+    isPlayHandoffActive()
+  ) {
+    void openInGameGuideAsync("toggle");
+    return;
+  }
   const win = mainWindow;
   const focused =
     win && !win.isDestroyed() && win.isFocused() && !win.isMinimized();
@@ -1081,8 +1118,16 @@ function fightGuideStealers(): void {
   // Live provider so later burst ticks still refocus after prewarm/show.
   // Coalesced inside dismissOsGuideStealersBurst — safe to call from XInput
   // + open + onShown without forking overlapping PowerShell storms.
+  // Prefer overlay HWND; fall back to RA so Start dismiss does not leave
+  // Explorer/desktop FG on a second monitor (0.2.87).
   dismissOsGuideStealersBurst({
-    overlayHwnd: () => overlayHwndForStealers(),
+    overlayHwnd: () =>
+      resolveGuideStealerRefocusHwnd({
+        emulating: true,
+        overlayHwnd: overlayHwndForStealers(),
+        shellHwnd: null,
+        raHwnd: cachedRaWindow?.hwnd ?? null,
+      }),
   });
 }
 
@@ -1150,6 +1195,13 @@ async function openInGameGuideAsync(
   if (isEmulatorQuitting()) return;
 
   if (!isEmulatorRunning()) {
+    // Launch handoff / kill race: fight Start stealers only — never shell Menu.
+    if (isPlayHandoffActive() || isEmulatorQuitting()) {
+      fightGuideStealers();
+      const pid = getActiveEmulatorSession()?.pid;
+      if (pid) focusProcessWindows(pid);
+      return;
+    }
     requestOpenGuide();
     return;
   }
@@ -1245,8 +1297,8 @@ function registerGuideShortcut(): void {
   if (guideShortcutRegistered) return;
   const ok = globalShortcut.register(GUIDE_EXIT.electronAccelerator, () => {
     if (isEmulatorQuitting()) return;
-    if (isEmulatorRunning()) {
-      // Overlay over borderless RA — do not quit the session.
+    if (isEmulatorRunning() || isPlayHandoffActive()) {
+      // Overlay / handoff — never shell Menu (0.2.87).
       openInGameGuide();
       return;
     }
@@ -1267,6 +1319,8 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
     releaseLivingRoomFsHold();
     // Suppress shell minimize→Guide reclaim while we yield to RetroArch.
     guideOwnership?.ignoreNextMinimize(20_000);
+    // Keep handoff gate until RA FG settle finishes (Guide → Start race).
+    armPlayHandoff(12_000);
     if (mainWindow && !mainWindow.isDestroyed()) {
       // Quit-via-Guide → Play: shell was reclaimed FS/FG and RA stayed behind
       // the taskbar (broken since ≤0.2.60). Yield the shell so RA can paint.
@@ -1307,7 +1361,13 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
         dismissSteamBigPictureWindows({ refocusHwnd: null });
         if (pass.dismiss) {
           dismissOsGuideStealersOnce({
-            overlayHwnd: () => overlayHwndForStealers(),
+            overlayHwnd: () =>
+              resolveGuideStealerRefocusHwnd({
+                emulating: true,
+                overlayHwnd: overlayHwndForStealers(),
+                shellHwnd: null,
+                raHwnd: cachedRaWindow?.hwnd ?? null,
+              }),
           });
         }
         focusProcessWindows(event.pid);
@@ -1321,6 +1381,7 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
         }
       }
       prewarmOsGuideStealers();
+      clearPlayHandoff();
     })();
     return;
   }
@@ -1335,9 +1396,11 @@ function onEmulatorSessionEvent(event: EmulatorSessionEvent): void {
     overlaySession = null;
     // v0.2.69-class: hard shell reclaim only — no sticky FS poke after Close.
     restoreVexisShell();
+    clearPlayHandoff();
+    // Close/Quit returns to game detail without shell Guide Menu (0.2.87).
     mainWindow?.webContents.send("emulator:session", {
       ...event,
-      openGuide: event.reason === "guide",
+      openGuide: false,
     });
   }
 }
@@ -1674,6 +1737,10 @@ function registerIpc() {
 
   ipcMain.handle("overlay:show", async () => {
     if (!isEmulatorRunning()) {
+      if (isPlayHandoffActive() || isEmulatorQuitting()) {
+        fightGuideStealers();
+        return false;
+      }
       requestOpenGuide();
       return false;
     }
@@ -1938,6 +2005,7 @@ function registerIpc() {
       // that as Steam stealing Guide → open System (and wipe the game detail /
       // launch error). Suppress reclaim for the whole Play attempt + handoff.
       guideOwnership?.ignoreNextMinimize(180_000);
+      armPlayHandoff(180_000);
       // Stop shell FS poke / AOT before spawn — otherwise the Close-game
       // reclaim burst keeps setFullScreen(true) on the shell while RetroArch
       // initializes video (heavy cores go black; light cores often win).
@@ -1947,9 +2015,12 @@ function registerIpc() {
         const result = await launchGame(gameRef, netplay ?? null, playOpts ?? null);
         // Keep suppress briefly after return so stable-spawn focus settle is quiet.
         guideOwnership?.ignoreNextMinimize(result.ok ? 8_000 : 2_000);
+        if (result.ok) armPlayHandoff(12_000);
+        else clearPlayHandoff();
         return result;
       } catch (err) {
         guideOwnership?.ignoreNextMinimize(2_000);
+        clearPlayHandoff();
         throw err;
       }
     },
@@ -1959,14 +2030,18 @@ function registerIpc() {
     "library:join-netplay",
     async (_e, input: JoinNetplaySessionInput) => {
       guideOwnership?.ignoreNextMinimize(180_000);
+      armPlayHandoff(180_000);
       releaseLivingRoomFsHold();
       clearShellAlwaysOnTop(mainWindow);
       try {
         const result = await joinNetplaySession(input);
         guideOwnership?.ignoreNextMinimize(result.ok ? 8_000 : 2_000);
+        if (result.ok) armPlayHandoff(12_000);
+        else clearPlayHandoff();
         return result;
       } catch (err) {
         guideOwnership?.ignoreNextMinimize(2_000);
+        clearPlayHandoff();
         throw err;
       }
     },
@@ -2158,6 +2233,8 @@ app.whenReady().then(() => {
     restoreShell: restoreVexisShellSoft,
     openGuide: requestOpenGuide,
     isEmulatorRunning: () => isEmulatorRunning() && !isEmulatorQuitting(),
+    isPlayHandoff: () => isPlayHandoffActive(),
+    raHwndProvider: () => cachedRaWindow?.hwnd ?? null,
     onGuideWhileEmulating: (reason) => {
       if (isEmulatorQuitting()) return;
       // Overlay only — never restoreShell / open-guide on the main window.

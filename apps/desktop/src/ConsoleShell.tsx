@@ -2005,6 +2005,8 @@ export default function ConsoleShell({
       if (payload.type === "started") {
         setEmulatorRunning(true);
         setInGameGuideOpen(false);
+        // Play handoff: never carry a pre-launch / mid-launch shell Menu.
+        setGuideMenuOpen(false);
         setHint(`Playing ${payload.title}`);
         return;
       }
@@ -2015,15 +2017,18 @@ export default function ConsoleShell({
           void window.retroConsole?.overlay?.show?.();
           return;
         }
+        // Play launch / core download: Guide must not open shell Menu (0.2.87).
+        if (busyRef.current) return;
         // Main reclaim / Start+Select / Ctrl+Shift+G → Guide flyout (ensure),
         // never the System power modal (that was the Guide→System leak).
-        if (busyRef.current) return;
         openGuideMenu();
         return;
       }
       if (payload.type === "exited") {
         setEmulatorRunning(false);
         setInGameGuideOpen(false);
+        // Quit/Close → game detail without left Menu drawer (0.2.87 dogfood).
+        setGuideMenuOpen(false);
         setExitTip(null);
         // Wake Chromium Gamepad after hard reclaim (main sends shell:focus-restored).
         try {
@@ -2033,16 +2038,14 @@ export default function ConsoleShell({
         }
         window.dispatchEvent(new Event("vexis:shell-focus-restored"));
         // End lobby + clear in_game; never leave sticky Now Playing / tip.
+        // Never reopen shell Guide Menu after in-game Close/Quit.
         void (async () => {
           await clearPresenceRef.current({ hint: null });
           setHint(
             payload.reason === "guide"
-              ? "Guide — returned from game"
+              ? "Returned from game"
               : `Left ${payload.title}`,
           );
-          if (payload.openGuide || payload.reason === "guide") {
-            openGuideMenu();
-          }
         })();
       }
     });
@@ -3088,6 +3091,8 @@ export default function ConsoleShell({
         void window.retroConsole?.overlay?.show?.();
         return;
       }
+      // Play → RA handoff: Guide must not open shell Menu (stays leaked after Quit).
+      if (busy) return;
       if (systemOpen) {
         // Guide while System is up → close power modal (back to page).
         playUiSfx("guideClose");
@@ -3329,6 +3334,8 @@ export default function ConsoleShell({
     // Stay on this game while launching — show progress/errors here, never About.
     setSelected(game);
     setSystemOpen(false);
+    // Drop shell Guide drawer before handoff — in-game Guide is overlay-only.
+    setGuideMenuOpen(false);
     const wantHost =
       Boolean(opts?.hostNetplay) &&
       isNetplayAllowlistedSystem(game.consoleSystem);
