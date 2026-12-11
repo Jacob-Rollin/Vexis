@@ -19,6 +19,7 @@ import {
   type RaProgressResponse,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
+import CoverArtImage from "../components/CoverArtImage";
 import { formatBytes, formatRelative } from "../lib/format";
 import { getAppwrite } from "../lib/appwrite";
 import { isFavorite, toggleFavoriteAndSync } from "../lib/favorites";
@@ -705,17 +706,11 @@ export default function GameDetailScreen({
         <div className="game-detail game-detail--hub">
           <div className="game-detail-art" aria-hidden>
             {coverUrl ? (
-              <>
-                {/* Soft letterbox bleed — CSS tint only, never blur dual-decode. */}
-                <span className="game-detail-art-blur cover-letterbox-bleed" aria-hidden />
-                <img
-                  key={coverUrl}
-                  className="game-detail-art-contain"
-                  src={coverUrl}
-                  alt=""
-                  decoding="async"
-                />
-              </>
+              <CoverArtImage
+                src={coverUrl}
+                bleedClassName="game-detail-art-blur cover-letterbox-bleed"
+                imgClassName="game-detail-art-contain"
+              />
             ) : (
               <div className="game-detail-placeholder">
                 <span>{game.extension.toUpperCase()}</span>

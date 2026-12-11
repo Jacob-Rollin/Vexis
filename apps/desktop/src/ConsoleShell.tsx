@@ -285,6 +285,7 @@ export default function ConsoleShell({
   const [storeFilterId, setStoreFilterId] =
     useState<StoreConsoleFilter>("all");
   const [storeQuickInstallNonce, setStoreQuickInstallNonce] = useState(0);
+  const [storeOpenDetailsNonce, setStoreOpenDetailsNonce] = useState(0);
   const [storeInstallProgress, setStoreInstallProgress] = useState<{
     catalogId: string;
     phase: string;
@@ -1570,6 +1571,31 @@ export default function ConsoleShell({
       return true;
     });
     setHint("Menu");
+  }, []);
+
+  /** Same Account flyout as the top profile badge (View alone / chip click). */
+  const toggleAccountMenu = useCallback(() => {
+    setMenuOpen((v) => {
+      const next = !v;
+      // Seed pad land on My profile before harvest so
+      // focusResetKey + initialFocusId agree on first open.
+      if (next) {
+        setAccountMenuFocus((prev) => ({
+          id: "account-profile",
+          nonce: (prev?.nonce ?? 0) + 1,
+        }));
+      } else {
+        setAccountMenuFocus(null);
+      }
+      playUiSfx(next ? "modalOpen" : "modalClose");
+      return next;
+    });
+    setSystemOpen((wasOpen) => {
+      if (wasOpen) playUiSfx("guideClose");
+      return false;
+    });
+    setGuideMenuOpen(false);
+    setFriendsPanelOpen(false);
   }, []);
 
   const closeGuideMenu = useCallback(() => {
@@ -3112,6 +3138,13 @@ export default function ConsoleShell({
       // Never auto-open System — that is a Menu item (Y Menu → System).
       openGuideMenu();
     },
+    onSelect: () => {
+      // View alone → Account (same as profile badge). View+Menu stays Guide.
+      if (wizardOpen || oskTarget || emulatorRunning || busy) return;
+      const opening = !menuOpen;
+      toggleAccountMenu();
+      setHint(opening ? "Account" : "Closed account menu");
+    },
     onShoulderLeft: () => {
       if (!primaryTabsActive) return;
       cyclePrimaryTabs(-1);
@@ -3251,10 +3284,10 @@ export default function ConsoleShell({
         );
         return;
       }
-      // Store: X = Quick Install (stay on grid) — not Open Page.
+      // Store: X = Details (A Install/Play via focused card/hero click).
       if (storeActive) {
-        setStoreQuickInstallNonce((n) => n + 1);
-        setHint("Quick Install");
+        setStoreOpenDetailsNonce((n) => n + 1);
+        setHint("Details");
         return;
       }
       if (busy) return;
@@ -3824,27 +3857,7 @@ export default function ConsoleShell({
               aria-label="Account"
               aria-expanded={menuOpen}
               onClick={() => {
-                setMenuOpen((v) => {
-                  const next = !v;
-                  // Seed pad land on My profile before harvest so
-                  // focusResetKey + initialFocusId agree on first open.
-                  if (next) {
-                    setAccountMenuFocus((prev) => ({
-                      id: "account-profile",
-                      nonce: (prev?.nonce ?? 0) + 1,
-                    }));
-                  } else {
-                    setAccountMenuFocus(null);
-                  }
-                  playUiSfx(next ? "modalOpen" : "modalClose");
-                  return next;
-                });
-                setSystemOpen((wasOpen) => {
-                  if (wasOpen) playUiSfx("guideClose");
-                  return false;
-                });
-                setGuideMenuOpen(false);
-                setFriendsPanelOpen(false);
+                toggleAccountMenu();
               }}
             >
               <span className="console-avatar is-circle is-sm">
@@ -4057,6 +4070,7 @@ export default function ConsoleShell({
               filterId={storeFilterId}
               onFilterIdChange={setStoreFilterId}
               quickInstallNonce={storeQuickInstallNonce}
+              openDetailsNonce={storeOpenDetailsNonce}
             />
           ) : nav === "library" ? (
             <LibraryScreen

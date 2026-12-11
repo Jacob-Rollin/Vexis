@@ -70,8 +70,10 @@ type Props = {
   busy?: boolean;
   filterId?: StoreConsoleFilter;
   onFilterIdChange?: (id: StoreConsoleFilter) => void;
-  /** Shell increments to trigger X Quick Install on focused card / hero. */
+  /** Shell increments to trigger A Install/Play on focused card / hero. */
   quickInstallNonce?: number;
+  /** Shell increments to open Details for the focused card / hero (X). */
+  openDetailsNonce?: number;
 };
 
 const CONSOLE_LABEL: Record<string, string> = {
@@ -227,6 +229,7 @@ export default function StoreScreen({
   filterId,
   onFilterIdChange,
   quickInstallNonce = 0,
+  openDetailsNonce = 0,
 }: Props) {
   const [catalog, setCatalog] = useState<StoreCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -245,6 +248,7 @@ export default function StoreScreen({
   const [toast, setToast] = useState<InstallToast | null>(null);
   const toastTimer = useRef<number | null>(null);
   const lastQuickNonce = useRef(0);
+  const lastDetailsNonce = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -371,6 +375,12 @@ export default function StoreScreen({
   const featuredCover = featured
     ? resolveCoverUrl(featured, featuredInstalled)
     : null;
+  /** Cinematic backdrop: SGDB hero / screenshot first, then box art. */
+  const featuredBackdrop =
+    (featured?.bannerUrl || "").trim() ||
+    (featured?.screenshotUrls?.[0] || "").trim() ||
+    (featured?.screenshotUrl || "").trim() ||
+    featuredCover;
   const featuredSummary = featured ? storeSummary(featured) : "";
 
   function pinHero(entryId: string) {
@@ -436,14 +446,7 @@ export default function StoreScreen({
     }
   }
 
-  // X Quick Install — shell bumps nonce when Store owns the pad.
-  useEffect(() => {
-    if (!quickInstallNonce || quickInstallNonce === lastQuickNonce.current) {
-      return;
-    }
-    lastQuickNonce.current = quickInstallNonce;
-    if (busy || installingId) return;
-
+  function resolveFocusedStoreEntry(): StoreCatalogEntry | null {
     const focused = document.querySelector<HTMLElement>(
       '.store-bpm [data-console-focus].is-focused, .store-bpm [data-console-focus]:focus-visible',
     );
@@ -461,12 +464,34 @@ export default function StoreScreen({
     } else {
       entryId = featured?.id ?? null;
     }
-    if (!entryId) return;
-    const entry = phase1.find((g) => g.id === entryId);
+    if (!entryId) return null;
+    return phase1.find((g) => g.id === entryId) ?? null;
+  }
+
+  // A Install/Play — shell bumps nonce when Store owns the pad.
+  useEffect(() => {
+    if (!quickInstallNonce || quickInstallNonce === lastQuickNonce.current) {
+      return;
+    }
+    lastQuickNonce.current = quickInstallNonce;
+    if (busy || installingId) return;
+    const entry = resolveFocusedStoreEntry();
     if (!entry) return;
     void quickInstall(entry);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional nonce trigger
   }, [quickInstallNonce]);
+
+  // X Details — shell bumps nonce when Store owns the pad.
+  useEffect(() => {
+    if (!openDetailsNonce || openDetailsNonce === lastDetailsNonce.current) {
+      return;
+    }
+    lastDetailsNonce.current = openDetailsNonce;
+    const entry = resolveFocusedStoreEntry();
+    if (!entry) return;
+    onOpenDetails(entry);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional nonce trigger
+  }, [openDetailsNonce]);
 
   const heroProgress =
     featured && progress?.catalogId === featured.id ? progress : null;
@@ -516,10 +541,18 @@ export default function StoreScreen({
                 }}
               >
                 <div className="store-hero-bg" aria-hidden>
-                  {/* Gradient wash only — never url()+filter:blur (main-thread thrash). */}
-                  <div
-                    className={`store-hero-art-wash is-active${featuredCover ? "" : " store-hero-art-wash--empty"}`}
-                  />
+                  {/* Single painted art layer — never dual-decode + filter:blur. */}
+                  {featuredBackdrop ? (
+                    <img
+                      key={featuredBackdrop}
+                      className="store-hero-backdrop"
+                      src={featuredBackdrop}
+                      alt=""
+                      decoding="async"
+                    />
+                  ) : (
+                    <div className="store-hero-art-wash is-active store-hero-art-wash--empty" />
+                  )}
                   <div className="store-hero-scrim" />
                 </div>
 
@@ -564,12 +597,12 @@ export default function StoreScreen({
                       onClick={() => void quickInstall(featured)}
                     >
                       {featuredInstalled
-                        ? "Launch"
+                        ? "Play"
                         : installingId === featured.id
                           ? heroProgress?.percent != null
                             ? `Installing ${heroProgress.percent}%`
                             : "Installing…"
-                          : "Install Free"}
+                          : "Install"}
                     </button>
                     <button
                       type="button"
@@ -678,13 +711,19 @@ export default function StoreScreen({
                       }`}
                       data-console-focus={`store-card-${entry.id}`}
                       data-store-entry-id={entry.id}
-                      onFocus={() => pinHero(entry.id)}
-                      onMouseEnter={() => pinHero(entry.id)}
+                      onFocus={() => {
+                        setFocusedId(entry.id);
+                        pinHero(entry.id);
+                      }}
+                      onMouseEnter={() => {
+                        setFocusedId(entry.id);
+                        pinHero(entry.id);
+                      }}
                       onMouseLeave={() => {
                         if (!installingId) resumeHeroRotation();
                       }}
-                      onClick={() => onOpenDetails(entry)}
-                      disabled={busy}
+                      onClick={() => void quickInstall(entry)}
+                      disabled={busy || installing}
                     >
                       <span className="store-card-art" aria-hidden>
                         <StoreCoverArt

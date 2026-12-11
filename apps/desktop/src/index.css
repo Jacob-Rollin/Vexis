@@ -910,6 +910,12 @@ html.pad-active * {
   border-radius: 999px;
 }
 
+/* Geometric View mark (⧉) — slightly larger so it reads as a glyph. */
+.button-prompt-glyph[data-glyph="view"] {
+  font-size: 0.92rem;
+  letter-spacing: 0;
+}
+
 .button-prompt-label {
   color: rgba(226, 232, 240, 0.86);
   font-size: 0.74rem;
@@ -1519,7 +1525,8 @@ html.pad-active * {
  * Freeze-safe letterbox bleed behind object-fit: contain covers.
  * Soft tint/wash only — never second <img> decode + filter:blur (Electron freeze).
  * Shared by Home / Library / Profile / Game Details / Store cover frames.
- * Must read as visible fill in N64/SNES letterbox bands (not charcoal voids).
+ * --cover-bleed (optional, from CoverArtImage sample) tints bands from the art.
+ * Tall art uses object-cover instead (no bleed layer).
  */
 .cover-letterbox-bleed {
   position: absolute;
@@ -1527,31 +1534,94 @@ html.pad-active * {
   z-index: 0;
   pointer-events: none;
   background:
-    /* Top/bottom bands — landscape covers leave these empty under contain. */
+    /* Top/bottom bands — landscape / square covers leave these empty under contain. */
     linear-gradient(
       180deg,
-      rgba(148, 120, 210, 0.58) 0%,
-      rgba(100, 110, 160, 0.28) 22%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(148, 120, 210)) 78%,
+          transparent
+        )
+        0%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(100, 110, 160)) 38%,
+          transparent
+        )
+        22%,
       transparent 38%,
       transparent 62%,
-      rgba(100, 110, 160, 0.28) 78%,
-      rgba(148, 120, 210, 0.58) 100%
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(100, 110, 160)) 38%,
+          transparent
+        )
+        78%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(148, 120, 210)) 78%,
+          transparent
+        )
+        100%
     ),
-    /* Side wash for portrait / odd-ratio art. */
+    /* Side wash for odd-ratio art. */
     linear-gradient(
       90deg,
-      rgba(78, 88, 130, 0.42) 0%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(78, 88, 130)) 48%,
+          transparent
+        )
+        0%,
       transparent 26%,
       transparent 74%,
-      rgba(78, 88, 130, 0.42) 100%
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(78, 88, 130)) 48%,
+          transparent
+        )
+        100%
     ),
     radial-gradient(
       ellipse 92% 76% at 50% 48%,
-      rgba(176, 148, 230, 0.52) 0%,
-      rgba(96, 104, 150, 0.68) 48%,
-      rgba(42, 48, 72, 0.9) 100%
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(176, 148, 230)) 70%,
+          rgb(176, 148, 230)
+        )
+        0%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(96, 104, 150)) 75%,
+          rgb(96, 104, 150)
+        )
+        48%,
+      color-mix(
+          in srgb,
+          var(--cover-bleed, rgb(42, 48, 72)) 88%,
+          rgb(42, 48, 72)
+        )
+        100%
     );
   opacity: 1;
+}
+
+/* Absolute img inside fixed 3:4 frames — intrinsic size must not expand grids. */
+.cover-art-img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-position: center;
+}
+
+.cover-art-img--cover {
+  object-fit: cover;
+}
+
+.cover-art-img--contain {
+  object-fit: contain;
 }
 
 .home-tile-art {
@@ -1590,13 +1660,12 @@ html.pad-active * {
 }
 
 .home-tile-art img {
-  position: relative;
+  /* CoverArtImage positions absolutely; keep legacy selectors safe. */
+  position: absolute;
+  inset: 0;
   z-index: 1;
   width: 100%;
   height: 100%;
-  /* Contain: full box art (SNES/N64 banners, GBC side logos) — no crop.
-   * Console pill (upper-left) overlays platform id — see .home-tile-console-pill. */
-  object-fit: contain;
   object-position: center;
 }
 
@@ -5093,12 +5162,11 @@ html.pad-active * {
 }
 
 .library-card-art img {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 1;
   width: 100%;
   height: 100%;
-  /* Contain: full box art fits; Library grid boxes stay large via column width. */
-  object-fit: contain;
   object-position: center;
 }
 
@@ -5454,7 +5522,9 @@ html.pad-active * {
 
 .game-detail--hub {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(14rem, 17.5rem);
+  /* Fixed cover track — custom square/wide art must never expand `auto` and
+   * collapse the title column to letter-by-letter stacking. */
+  grid-template-columns: 17.5rem minmax(0, 1fr) minmax(14rem, 17.5rem);
   gap: 1.5rem 1.75rem;
   align-items: start;
   width: 100%;
@@ -5462,7 +5532,7 @@ html.pad-active * {
 
 @media (max-width: 1100px) {
   .game-detail--hub {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: 17.5rem minmax(0, 1fr);
   }
 
   .game-detail-hub-side {
@@ -5490,7 +5560,8 @@ html.pad-active * {
 
 .game-detail-art {
   position: relative;
-  width: min(100%, 17.5rem);
+  width: 17.5rem;
+  max-width: 100%;
   aspect-ratio: 3 / 4;
   border-radius: var(--console-radius-lg);
   overflow: hidden;
@@ -5500,6 +5571,9 @@ html.pad-active * {
     linear-gradient(320deg, rgba(99, 102, 241, 0.2), transparent 48%),
     #252a3c;
   flex-shrink: 0;
+  justify-self: start;
+  /* Intrinsic cover pixels must not contribute to grid max-content. */
+  min-width: 0;
   box-shadow:
     0 28px 56px rgba(0, 0, 0, 0.5),
     var(--console-shadow-panel);
@@ -5524,25 +5598,27 @@ html.pad-active * {
 }
 
 .game-detail-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* Horizontal / odd-ratio box art: contain over soft letterbox tint
-   (.cover-letterbox-bleed) — never second decode + filter:blur. */
-.game-detail-art-blur {
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  object-position: center;
+  /* Fit comes from .cover-art-img--cover / --contain (aspect-aware). */
+}
+
+/* Letterbox wash fills the fixed 3:4 frame under contain (no black void). */
+.game-detail-art-blur {
+  /* Keep shared .cover-letterbox-bleed inset (-14%); do not force inset:0. */
+  width: auto;
+  height: auto;
 }
 
 .game-detail-art-contain {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 1;
   width: 100%;
   height: 100%;
-  object-fit: contain;
   background: transparent;
 }
 
@@ -9652,9 +9728,9 @@ html.pad-active * {
   padding: 1rem; /* p-4 */
   border-radius: 1rem; /* rounded-2xl */
   background: var(--medal-elevated);
-  border: 1px solid var(--console-border);
-  /* Tier accent — Standard #94A3B8 · Enhanced #3B82F6 · Elite #F59E0B · Apex #6366F1 */
-  border-left: 3px solid var(--medal-tier, #94a3b8);
+  /* Full 4-side tier border — same as Profile Showcase / account-pinned-medal
+     (Standard #94A3B8 · Enhanced #3B82F6 · Elite #F59E0B · Apex #6366F1). */
+  border: 1px solid var(--medal-tier, #94a3b8);
   scroll-margin: 1.35rem;
   /* Locked + unlocked tiles must stay pointer/pad hittable when visible. */
   pointer-events: auto;
@@ -9693,7 +9769,8 @@ html.pad-active * {
 }
 
 .medals-showcase-card.is-unlocked {
-  border-color: color-mix(in srgb, var(--medal-tier, var(--medal-indigo)) 50%, transparent);
+  /* Keep solid tier edge on unlocked tiles (own + friend Profile grids). */
+  border-color: var(--medal-tier, #94a3b8);
 }
 
 /* Dim only — never skip pad/mouse focus (Locked filter + locked tiles in All/System/Games). */
@@ -11252,7 +11329,8 @@ html.pad-active * {
 }
 
 .medals-showcase-card.is-also-owned {
-  border-color: color-mix(in srgb, var(--medal-indigo, #6366f1) 42%, transparent);
+  /* Also-owned badge stays; tier border remains the medal's own tier. */
+  border-color: var(--medal-tier, #94a3b8);
 }
 
 /* —— Steam-style in-game Guide overlay — floating frosted blade —— */
@@ -11956,14 +12034,26 @@ html:has(.game-overlay-body),
 }
 
 /* Right ~65% hero wash + L→R dark vignette (Home style) */
+/* Single featured art plane — object-cover, no blur dual-decode. */
+.store-hero-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .store-hero-art-wash {
   position: absolute;
   top: -8%;
   right: -4%;
   left: 28%;
   bottom: -12%;
-  /* Cheap atmospheric wash — never backgroundImage + filter:blur (Store open
-     decoded featured art twice; Details open then paid another cover blur). */
+  /* Fallback wash only when no featured art URL — never filter:blur. */
   background:
     radial-gradient(
       ellipse 55% 65% at 68% 38%,
@@ -11994,6 +12084,7 @@ html:has(.game-overlay-body),
 .store-hero-scrim {
   position: absolute;
   inset: 0;
+  z-index: 1;
   background:
     linear-gradient(
       90deg,
@@ -12015,7 +12106,7 @@ html:has(.game-overlay-body),
 
 .store-hero-copy {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   max-width: min(36rem, 58%);
 }
 
@@ -12202,28 +12293,42 @@ html:has(.game-overlay-body),
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.55rem;
+  margin: 0.85rem 0 0.65rem;
 }
 
 .store-filter-hint {
+  flex-shrink: 0;
   font-family: var(--console-font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.12em;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--console-text-dim);
+  padding: 0.35rem 0.45rem;
+  border-radius: var(--console-radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
   user-select: none;
 }
 
+/* Library-like console filter pills (LT/RT). */
 .store-filter-chip {
-  padding: 0.4rem 0.85rem;
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 0.5rem 0.95rem;
+  border-radius: var(--console-radius-pill);
   border: 1px solid var(--console-border);
   background: rgba(18, 20, 28, 0.65);
   color: var(--console-text-muted);
-  font-family: var(--console-font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
+  font-family: var(--console-font-body);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 /* Active filter = solid indigo fill only (LT/RT / click; no pad ring). */
@@ -12359,11 +12464,11 @@ html:has(.game-overlay-body),
 }
 
 .store-card-art img {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 1;
   width: 100%;
   height: 100%;
-  object-fit: contain;
   object-position: center;
 }
 

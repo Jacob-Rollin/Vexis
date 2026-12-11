@@ -32,6 +32,8 @@ export type StoreCatalogEntry = {
   extractRomPath?: string | null;
   redistributionAllowed: boolean;
   coverUrl?: string | null;
+  /** Optional wide hero (e.g. SGDB 1920×620) for Store featured backdrop. */
+  bannerUrl?: string | null;
   featured?: boolean;
   genre?: string | null;
   blurb?: string | null;

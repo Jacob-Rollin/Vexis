@@ -11,6 +11,7 @@ import {
   displayConsoleSystem,
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
+import CoverArtImage from "../components/CoverArtImage";
 import { displayCoverUrl, displayLocalBannerUrl } from "../lib/gameCover";
 import { writeGameStaticCache } from "../lib/gameStaticCache";
 import { usePaintedLocalBanner } from "../lib/usePaintedLocalBanner";
@@ -570,17 +571,11 @@ const LibraryCard = memo(
       >
         <span className="library-card-art" aria-hidden>
           {showCover ? (
-            <>
-              {/* Soft letterbox bleed — CSS tint only, never blur dual-decode. */}
-              <span className="library-card-art-blur cover-letterbox-bleed" aria-hidden />
-              <img
-                key={cover!}
-                src={cover!}
-                alt=""
-                decoding="async"
-                onError={() => setCoverBroken(true)}
-              />
-            </>
+            <CoverArtImage
+              src={cover!}
+              bleedClassName="library-card-art-blur cover-letterbox-bleed"
+              onError={() => setCoverBroken(true)}
+            />
           ) : (
             <StoreCoverFallback title={title} consoleLabel={consoleLabel} />
           )}

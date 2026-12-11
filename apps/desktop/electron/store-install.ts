@@ -56,6 +56,7 @@ export type StoreCatalogEntry = {
   accompanyingNotice?: string | null;
   coverUrl?: string | null;
   coverAttribution?: string | null;
+  bannerUrl?: string | null;
   featured?: boolean;
   blurb?: string | null;
   confidence: string;
