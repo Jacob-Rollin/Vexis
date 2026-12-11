@@ -1129,7 +1129,7 @@ html.pad-active * {
 
 .home-console-art--photo.is-active {
   /* Color/shape wash — faces/logos must not read as sharp cover art. */
-  opacity: 0.22;
+  opacity: 0.16;
 }
 
 /* Wash when no local banner — same base as .home-console-art. */
@@ -1147,18 +1147,18 @@ html.pad-active * {
       90deg,
       #09090b 0%,
       rgba(9, 9, 11, 0.98) 18%,
-      rgba(9, 9, 11, 0.92) 34%,
-      rgba(9, 9, 11, 0.8) 48%,
-      rgba(9, 9, 11, 0.68) 66%,
-      rgba(9, 9, 11, 0.58) 100%
+      rgba(9, 9, 11, 0.94) 34%,
+      rgba(9, 9, 11, 0.84) 48%,
+      rgba(9, 9, 11, 0.72) 66%,
+      rgba(9, 9, 11, 0.64) 100%
     ),
     /* Top-to-bottom: charcoal veil over banner; soft settle into Jump Back In */
     linear-gradient(
       180deg,
-      rgba(9, 9, 11, 0.5) 0%,
-      rgba(9, 9, 11, 0.55) 24%,
-      rgba(9, 9, 11, 0.75) 50%,
-      rgba(9, 9, 11, 0.94) 74%,
+      rgba(9, 9, 11, 0.55) 0%,
+      rgba(9, 9, 11, 0.58) 24%,
+      rgba(9, 9, 11, 0.78) 50%,
+      rgba(9, 9, 11, 0.95) 74%,
       #09090b 100%
     );
 }
@@ -4899,7 +4899,7 @@ html.pad-active * {
   object-position: right top;
   background-color: transparent;
   filter: none;
-  opacity: 0.22;
+  opacity: 0.16;
   transform: scale(1.12);
   transform-origin: 78% 22%;
   -webkit-mask-image:
@@ -4935,14 +4935,14 @@ html.pad-active * {
   background:
     linear-gradient(
       180deg,
-      rgba(9, 9, 11, 0.78),
-      rgba(9, 9, 11, 0.94)
+      rgba(9, 9, 11, 0.82),
+      rgba(9, 9, 11, 0.95)
     ),
     linear-gradient(
       90deg,
-      rgba(9, 9, 11, 0.9) 0%,
-      rgba(9, 9, 11, 0.68) 42%,
-      rgba(9, 9, 11, 0.58) 100%
+      rgba(9, 9, 11, 0.92) 0%,
+      rgba(9, 9, 11, 0.72) 42%,
+      rgba(9, 9, 11, 0.64) 100%
     ),
     radial-gradient(ellipse 60% 50% at 50% 0%, rgba(99, 102, 241, 0.06), transparent 55%);
   pointer-events: none;
@@ -5406,7 +5406,7 @@ html.pad-active * {
   object-position: center;
   background-color: #09090b;
   /* Match Home/Library ambient wash — color only, not readable cover. */
-  opacity: 0.22;
+  opacity: 0.16;
   pointer-events: none;
   z-index: 0;
   /* No continuous transform — compositing thrash during decode/open cycle. */
