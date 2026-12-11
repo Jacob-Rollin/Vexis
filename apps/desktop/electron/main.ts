@@ -1580,21 +1580,22 @@ function registerIpc() {
     (_e, payload: OverlayMedalToastPayload) => {
       if (!payload || typeof payload !== "object") return false;
       const overlayVisible = gameOverlay?.isVisible() ?? false;
-      // Always forward — Guide open paints toast; Guide closed still needs IPC
-      // before the click-through peek window appears.
-      const forwarded = forwardOverlayMedalToast(
-        gameOverlay?.getWindow(),
-        payload,
-      );
-      // Guide closed → OS toast + brief click-through overlay peek (no RA pause).
-      // Guide open → overlay MedalToast hosts the banner; skip OS duplicate.
-      if (!overlayVisible) {
-        showOsMedalNotification(payload);
+      // Guide open → toast IPC only (no peek / no OS notification duplicate).
+      if (overlayVisible) {
+        return forwardOverlayMedalToast(gameOverlay?.getWindow(), payload);
+      }
+      // Guide closed mid-play: toast-only peek (no RA pause, no Guide chrome).
+      // Skip OS Notification while emulating — it steals FG / flashes taskbar
+      // and made medal awards feel like a Guide open (dogfood 2026-12-11).
+      const peekOk =
         gameOverlay?.showMedalToastPeek({
           gameWindowBounds: cachedRaWindow?.bounds ?? null,
-        });
+          medal: payload,
+        }) ?? false;
+      if (!peekOk && !isEmulatorRunning()) {
+        showOsMedalNotification(payload);
       }
-      return forwarded || !overlayVisible;
+      return peekOk || forwardOverlayMedalToast(gameOverlay?.getWindow(), payload);
     },
   );
 

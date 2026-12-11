@@ -439,6 +439,12 @@ contextBridge.exposeInMainWorld("retroConsole", {
       iconName?: string;
     }) =>
       ipcRenderer.invoke("overlay:notify-medal", payload) as Promise<boolean>,
+    /** Main hid the overlay (Guide chord close) — clear guideOpen. */
+    onClosed: (cb: () => void) => {
+      const listener = () => cb();
+      ipcRenderer.on("overlay:closed", listener);
+      return () => ipcRenderer.removeListener("overlay:closed", listener);
+    },
     onMedalToast: (
       cb: (payload: {
         medalId: string;

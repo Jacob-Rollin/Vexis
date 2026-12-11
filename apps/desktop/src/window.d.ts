@@ -320,6 +320,8 @@ type OverlayApi = {
   onSync?: (cb: (state: GameOverlayStatePayload) => void) => () => void;
   /** Fired when main steals OS focus onto the overlay window. */
   onFocusCapture?: (cb: () => void) => () => void;
+  /** Main hid overlay (Guide chord close) — clear guideOpen so medal peek stays toast-only. */
+  onClosed?: (cb: () => void) => () => void;
   /** Forward RA/medal unlock toast to Guide overlay + OS notification. */
   notifyMedal?: (payload: {
     medalId: string;
