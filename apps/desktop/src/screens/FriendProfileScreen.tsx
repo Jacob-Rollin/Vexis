@@ -42,6 +42,7 @@ import {
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import ProfileStatsHud from "../components/ProfileStatsHud";
 import { friendAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
 
@@ -497,6 +498,39 @@ export default function FriendProfileScreen({
     return ranked.slice(0, 8);
   }, [shelfGames]);
 
+  /** Friend-only HUD — never bleed viewer local play stats. */
+  const friendHoursLabel = useMemo(() => {
+    let seconds = 0;
+    let any = false;
+    for (const g of shelfGames) {
+      if (g.play_seconds != null && g.play_seconds > 0) {
+        seconds += g.play_seconds;
+        any = true;
+      }
+    }
+    return any ? formatPlayHours(seconds) : null;
+  }, [shelfGames]);
+
+  const friendSystemsPlayed = useMemo(() => {
+    const set = new Set(
+      shelfGames
+        .map((g) =>
+          displayConsoleSystem({
+            extension: "",
+            consoleSystem: g.console_system || "",
+          }),
+        )
+        .filter((label) => label && label !== "Unknown"),
+    );
+    return set.size;
+  }, [shelfGames]);
+
+  const friendMedalsUnlocked = unlockedIds.size;
+  const friendMedalsTotal =
+    catalog.length > 0
+      ? Math.max(catalog.length, friendMedalsUnlocked)
+      : null;
+
   const medalImageById = useMemo(() => {
     const map: Record<string, string> = {};
     for (const t of trophies) {
@@ -944,6 +978,21 @@ export default function FriendProfileScreen({
             )}
           </section>
         </div>
+
+        {!loading ? (
+          <ProfileStatsHud
+            label={`${display} profile stats`}
+            hoursLabel={friendHoursLabel}
+            medalsUnlocked={
+              friendMedalsTotal != null ? friendMedalsUnlocked : null
+            }
+            medalsTotal={friendMedalsTotal}
+            gameCount={shelfGames.length > 0 ? shelfGames.length : null}
+            systemCount={
+              friendSystemsPlayed > 0 ? friendSystemsPlayed : null
+            }
+          />
+        ) : null}
       </div>
 
       {!loading && catalog.length > 0 ? (
@@ -952,6 +1001,7 @@ export default function FriendProfileScreen({
             catalog={catalog}
             unlockedIds={unlockedIds}
             alsoOwnedIds={viewerUnlockedIds}
+            hideUnlockSummary
             initialFilter="unlocked"
             imageByMedalId={medalImageById}
             coverByMedalId={medalCoverById}

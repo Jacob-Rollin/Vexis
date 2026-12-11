@@ -38,6 +38,11 @@ export type MedalsShowcaseProps = {
    * Prefer omitting on Profile / Friend showcase (confusing “N unlocked”).
    */
   unlockCountsByMedalId?: ReadonlyMap<string, number> | Record<string, number>;
+  /**
+   * Hide the far-right `{n} / {total} unlocked` beside the Medals header.
+   * Profile HUD strip owns that count on desktop Account / Friend screens.
+   */
+  hideUnlockSummary?: boolean;
 };
 
 function lookupArt(
@@ -113,6 +118,7 @@ export function MedalsShowcase({
   coverByMedalId,
   gameTitleByMedalId,
   unlockCountsByMedalId,
+  hideUnlockSummary = false,
 }: MedalsShowcaseProps) {
   const [filter, setFilter] = useState<MedalsFilter>(initialFilter);
   /** Filters visited this mount — union keeps already-painted cards alive. */
@@ -194,9 +200,11 @@ export function MedalsShowcase({
     >
       <header className="medals-showcase-head">
         <h2 className="medals-showcase-title">Medals</h2>
-        <p className="medals-showcase-sub">
-          {unlockedCount} / {catalogTotal} unlocked
-        </p>
+        {hideUnlockSummary ? null : (
+          <p className="medals-showcase-sub">
+            {unlockedCount} / {catalogTotal} unlocked
+          </p>
+        )}
       </header>
 
       <div className="medals-showcase-tabs" role="tablist" aria-label="Filter Medals">
@@ -226,6 +234,7 @@ export function MedalsShowcase({
             <li
               key={medal.id}
               className={`medals-showcase-card${owned ? " is-unlocked" : " is-locked"}${medal.tier === "apex" ? " is-apex" : ""}${alsoOwned ? " is-also-owned" : ""}${visible ? "" : " is-filter-hidden"}`}
+              data-tier={medal.tier}
               style={{ "--medal-tier": color } as CSSProperties}
               data-console-focus={visible ? `medal-${medal.id}` : undefined}
               hidden={!visible}

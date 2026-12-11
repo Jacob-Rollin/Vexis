@@ -8848,8 +8848,13 @@ html.pad-active * {
   border-radius: var(--console-radius-md, 12px);
   padding: 1rem 1.1rem;
   background:
-    linear-gradient(180deg, rgba(8, 10, 16, 0.55) 0%, rgba(8, 10, 16, 0.82) 55%, #080a10 100%),
-    radial-gradient(ellipse at center, rgba(8, 10, 16, 0.45) 0%, rgba(8, 10, 16, 0.92) 70%, #080a10 100%),
+    linear-gradient(
+      180deg,
+      rgba(8, 10, 16, 0.28) 0%,
+      rgba(8, 10, 16, 0.55) 42%,
+      rgba(8, 10, 16, 0.88) 78%,
+      #080a10 100%
+    ),
     var(--vx-signature-cover) center / cover no-repeat;
 }
 
@@ -8993,9 +8998,15 @@ html.pad-active * {
   overflow: hidden;
   border-radius: var(--console-radius-md, 12px);
   padding: 1rem 1.1rem;
+  /* ~25% more cover visibility; charcoal fade keeps text sharp — no blur dual-decode. */
   background:
-    linear-gradient(180deg, rgba(8, 10, 16, 0.55) 0%, rgba(8, 10, 16, 0.82) 55%, #080a10 100%),
-    radial-gradient(ellipse at center, rgba(8, 10, 16, 0.45) 0%, rgba(8, 10, 16, 0.92) 70%, #080a10 100%),
+    linear-gradient(
+      180deg,
+      rgba(8, 10, 16, 0.28) 0%,
+      rgba(8, 10, 16, 0.55) 42%,
+      rgba(8, 10, 16, 0.88) 78%,
+      #080a10 100%
+    ),
     var(--vx-signature-cover) center / cover no-repeat;
 }
 
@@ -9223,6 +9234,7 @@ html.pad-active * {
   z-index: 2;
 }
 
+/* Legacy compact strips — kept for any residual chrome; HUD owns Profile stats. */
 .account-profile-summary-strip {
   display: flex;
   flex-wrap: wrap;
@@ -9248,6 +9260,41 @@ html.pad-active * {
 .account-profile-summary-sep {
   color: var(--console-text-dim);
   user-select: none;
+}
+
+/* Full-width console HUD under Profile actions / friend CTAs. */
+.account-profile-hud-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.65rem;
+  width: 100%;
+  margin-top: 0.15rem;
+  padding: 0.7rem 1rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(
+    180deg,
+    rgba(18, 20, 28, 0.72),
+    rgba(10, 12, 16, 0.88)
+  );
+  font-family: var(--console-font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+  color: var(--console-text-muted);
+}
+
+.account-profile-hud-item strong {
+  color: #f1f5f9;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-profile-hud-sep {
+  color: var(--console-text-dim);
+  user-select: none;
+  opacity: 0.75;
 }
 
 .account-profile-hub-right {
@@ -9563,11 +9610,26 @@ html.pad-active * {
   border-radius: 1rem; /* rounded-2xl */
   background: var(--medal-elevated);
   border: 1px solid var(--console-border);
+  /* Tier accent — Standard #94A3B8 · Enhanced #3B82F6 · Elite #F59E0B · Apex #6366F1 */
+  border-left: 3px solid var(--medal-tier, #94a3b8);
   scroll-margin: 1.35rem;
   /* Locked + unlocked tiles must stay pointer/pad hittable when visible. */
   pointer-events: auto;
   content-visibility: auto;
   contain-intrinsic-size: auto 108px;
+}
+
+.medals-showcase-card[data-tier="standard"] {
+  --medal-tier: #94a3b8;
+}
+.medals-showcase-card[data-tier="enhanced"] {
+  --medal-tier: #3b82f6;
+}
+.medals-showcase-card[data-tier="elite"] {
+  --medal-tier: #f59e0b;
+}
+.medals-showcase-card[data-tier="apex"] {
+  --medal-tier: #6366f1;
 }
 
 /* Keep mounted across LT/RT filter tabs — hide without unmount (All freeze). */
@@ -10951,7 +11013,8 @@ html.pad-active * {
   padding: 0.7rem 0.85rem;
   border-radius: var(--console-radius-md);
   border: 1px solid color-mix(in srgb, var(--console-brand) 35%, transparent);
-  /* Tier top border: Elite #F59E0B · Enhanced #3B82F6 · Standard #94A3B8 · Apex #6366F1 */
+  /* Tier accents: Standard #94A3B8 · Enhanced #3B82F6 · Elite #F59E0B · Apex #6366F1 */
+  border-left: 3px solid var(--medal-tier, #94a3b8);
   border-top: 2px solid var(--medal-tier, #94a3b8);
   background: color-mix(in srgb, var(--console-brand) 10%, transparent);
 }

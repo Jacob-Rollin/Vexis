@@ -96,6 +96,40 @@ function isGenericPs1OrLegacy(label: string, legacy: boolean): boolean {
 }
 
 /**
+ * Canonical display names — PS1/psx/PlayStation never paint as PlayStation 2.
+ */
+export function normalizeConsoleDisplayName(raw: string): string {
+  const key = raw.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (!key) return raw.trim();
+  if (
+    key === "ps1" ||
+    key === "psx" ||
+    key === "playstation" ||
+    key === "playstation 1" ||
+    key === "sony playstation" ||
+    key === "sony playstation 1"
+  ) {
+    return "PS1";
+  }
+  if (
+    key === "ps2" ||
+    key === "playstation 2" ||
+    key === "playstation2" ||
+    key === "sony playstation 2"
+  ) {
+    return "PS2";
+  }
+  if (
+    key === "psp" ||
+    key === "playstation portable" ||
+    key === "playstationportable"
+  ) {
+    return "PSP";
+  }
+  return raw.trim();
+}
+
+/**
  * Map raw dump extensions / legacy "BINARY" / "DISC IMAGE" pills → console names.
  * Optional `filePath` heals PS2 (and other disc) shelves that were tagged PS1.
  */
@@ -111,19 +145,20 @@ export function displayConsoleSystem(game: {
     AMBIGUOUS_DISC.has(ext) || legacy ? discPathHint(game.filePath) : null;
 
   // Path-aware heal: stored PS1 (or legacy disc) under a PS2 shelf → PS2.
+  // Never promote a PS1/psx shelf path to PS2.
   if (pathHint && isGenericPs1OrLegacy(label, legacy)) {
-    return pathHint;
+    return normalizeConsoleDisplayName(pathHint);
   }
 
   if (!legacy && label && !/^disc/i.test(label) && !/^binary/i.test(label)) {
-    return label;
+    return normalizeConsoleDisplayName(label);
   }
 
   if (ext === ".cso") return "PSP";
   if (ext === ".pbp") return "PSP / PS1";
   if (ext === ".chd" || ext === ".iso" || ext === ".cue" || ext === ".bin") {
-    return pathHint || "PS1";
+    return normalizeConsoleDisplayName(pathHint || "PS1");
   }
-  if (legacy) return pathHint || "PS1";
-  return label || "Unknown";
+  if (legacy) return normalizeConsoleDisplayName(pathHint || "PS1");
+  return normalizeConsoleDisplayName(label || "Unknown");
 }
