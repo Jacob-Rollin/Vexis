@@ -128,6 +128,8 @@ type Props = {
   onOpenProfile?: (peerUserId: string, label: string) => void;
   onFriendsCount?: (count: number) => void;
   notifications: ShellNotification[];
+  /** Unread / not-yet-seen inbox count for Notifications (N) tab. */
+  notificationsUnread?: number;
   onNotificationsOpened?: () => void;
   onNotificationsRefresh?: () => void;
   onNotificationsClearAll?: () => void;
@@ -176,6 +178,7 @@ export default function FriendsChatPanel({
   onOpenProfile,
   onFriendsCount,
   notifications,
+  notificationsUnread = 0,
   onNotificationsOpened,
   onNotificationsRefresh,
   onNotificationsClearAll,
@@ -882,13 +885,16 @@ export default function FriendsChatPanel({
 
       <nav className="friends-bpm-tabs" aria-label="Friends sections">
         {FRIENDS_SUB_TABS.map((t) => {
+          // Friends (N) = online only; Notifications (N) = unread/unseen only.
+          // Parties & Groups stays unlabeled — no misleading all-count.
           const count =
             t.id === "friends"
-              ? accepted.length
+              ? onlineFriends.length
               : t.id === "notifications"
-                ? notifications.length
+                ? notificationsUnread
                 : 0;
-          const showCount = t.id === "friends" || t.id === "notifications";
+          const showCount =
+            t.id === "friends" || (t.id === "notifications" && count > 0);
           return (
             <button
               key={t.id}

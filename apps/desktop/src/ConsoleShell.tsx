@@ -4136,6 +4136,7 @@ export default function ConsoleShell({
               }}
               onFriendsCount={setFriendsCount}
               notifications={notifications.items}
+              notificationsUnread={notifications.unread}
               onNotificationsOpened={onFriendsNotificationsOpened}
               onNotificationsRefresh={onFriendsNotificationsRefresh}
               onNotificationsClearAll={onFriendsNotificationsClearAll}
