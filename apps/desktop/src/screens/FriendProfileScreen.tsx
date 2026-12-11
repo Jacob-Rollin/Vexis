@@ -914,7 +914,7 @@ export default function FriendProfileScreen({
             <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
               Showcase
             </h2>
-            <ul className="friend-profile-pinned-slots">
+            <ul className="account-pinned-medals account-pinned-medals--showcase">
               {pinnedSlots.map((medal, i) =>
                 medal ? (
                   <li
