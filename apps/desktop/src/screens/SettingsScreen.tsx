@@ -293,6 +293,29 @@ export default function SettingsScreen({
     }
   }
 
+  /**
+   * Audio mute / volume / ambient / SFX packs — no `busy` gate.
+   * `patch()` flips busy→disabled on the focused row; disabled nodes drop out of
+   * pad harvest and native focus escapes to the left Settings nav (`onFocus`
+   * category preview), so Up/Down leaves the Audio pane (Jacob dogfood).
+   */
+  async function patchAudio(partial: Partial<DesktopSettings>) {
+    try {
+      const next = await window.retroConsole?.settings?.set(partial);
+      if (next) {
+        setSettings(next);
+        if (typeof next.muteBootSound === "boolean") {
+          setUiSfxMuted(next.muteBootSound);
+        }
+        if (typeof next.uiVolume === "number") {
+          setUiVolume(next.uiVolume);
+        }
+      }
+    } catch {
+      setNotice("Could not save audio setting.");
+    }
+  }
+
   async function pickEmulator() {
     setBusy(true);
     try {
@@ -387,7 +410,18 @@ export default function SettingsScreen({
                 className={`settings-cat ${category === c.id ? "is-active" : ""}`}
                 data-console-focus={`settings-cat-${c.id}`}
                 // Focus / hover preview — right pane switches without A/X.
-                onFocus={() => selectCategory(c.id)}
+                // Ignore focus that escaped a disabled content control (Audio
+                // pack save used to busy→disable the row and land here).
+                onFocus={(e) => {
+                  const from = e.relatedTarget;
+                  if (
+                    from instanceof HTMLElement &&
+                    from.closest(".settings-content")
+                  ) {
+                    return;
+                  }
+                  selectCategory(c.id);
+                }}
                 onMouseEnter={() => selectCategory(c.id)}
                 onClick={() => selectCategory(c.id)}
               >
@@ -511,9 +545,8 @@ export default function SettingsScreen({
                   <input
                     type="checkbox"
                     checked={settings.muteBootSound}
-                    disabled={busy}
                     onChange={(e) =>
-                      void patch({ muteBootSound: e.target.checked })
+                      void patchAudio({ muteBootSound: e.target.checked })
                     }
                   />
                   <span>Mute UI sounds</span>
@@ -521,8 +554,8 @@ export default function SettingsScreen({
                 <div
                   className="settings-volume mt-4"
                   data-console-focus="settings-ui-volume"
-                  tabIndex={busy || settings.muteBootSound ? -1 : 0}
-                  aria-disabled={busy || settings.muteBootSound ? true : undefined}
+                  tabIndex={settings.muteBootSound ? -1 : 0}
+                  aria-disabled={settings.muteBootSound ? true : undefined}
                   aria-label={`UI volume ${Math.round((settings.uiVolume ?? 1) * 100)}%`}
                 >
                   <div className="settings-volume-head">
@@ -539,7 +572,7 @@ export default function SettingsScreen({
                     min={0}
                     max={100}
                     step={1}
-                    disabled={busy || settings.muteBootSound}
+                    disabled={settings.muteBootSound}
                     value={Math.round((settings.uiVolume ?? 1) * 100)}
                     aria-label="UI volume"
                     tabIndex={-1}
@@ -551,7 +584,7 @@ export default function SettingsScreen({
                       );
                       // Persist on every change so pad Left/Right sticks
                       // (pointer drag + key + prototype-setter nudge).
-                      void patch({ uiVolume: v });
+                      void patchAudio({ uiVolume: v });
                     }}
                   />
                 </div>
@@ -572,7 +605,6 @@ export default function SettingsScreen({
                             type="button"
                             className={`settings-sfx-pack${active ? " is-active" : ""}`}
                             data-console-focus={`settings-ambient-${pack.id}`}
-                            disabled={busy}
                             onClick={() => {
                               setAmbientPack(pack.id);
                               setAmbientPadPack(pack.id, { preview: true });
@@ -580,7 +612,7 @@ export default function SettingsScreen({
                                 pack.id,
                                 session.user.$id,
                               );
-                              void patch({
+                              void patchAudio({
                                 ambientPadPack: pack.id,
                               } as Partial<DesktopSettings>);
                               playUiSfx("confirm");
@@ -617,7 +649,6 @@ export default function SettingsScreen({
                             type="button"
                             className={`settings-sfx-pack${active ? " is-active" : ""}${!unlocked ? " is-locked" : ""}`}
                             data-console-focus={`settings-sfx-${pack.id}`}
-                            disabled={busy}
                             onClick={() => {
                               if (!unlocked) {
                                 playUiSfx("back");
@@ -629,7 +660,7 @@ export default function SettingsScreen({
                               setSfxPack(pack.id);
                               setUiSfxPack(pack.id);
                               writeLocalUiSfxPack(pack.id, session.user.$id);
-                              void patch({
+                              void patchAudio({
                                 uiSfxPack: pack.id,
                               } as Partial<DesktopSettings>);
                               playUiSfx("confirm");
