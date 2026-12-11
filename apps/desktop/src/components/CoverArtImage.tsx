@@ -1,23 +1,24 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import {
-  coverObjectFit,
-  sampleCoverBleedColor,
-  type CoverObjectFit,
-} from "../lib/coverArtFit";
+import { useEffect, useState } from "react";
+import { coverObjectFit, type CoverObjectFit } from "../lib/coverArtFit";
 
 type Props = {
   src: string;
-  /** Extra classes on the freeze-safe bleed wash (contain mode only). */
+  /**
+   * Wrapper for the freeze-safe fill layer (contain mode only).
+   * Defaults to shared `.cover-letterbox-bleed`.
+   */
   bleedClassName?: string;
-  /** Extra classes on the img (fit modifier is applied automatically). */
+  /** Extra classes on the sharp img (fit modifier is applied automatically). */
   imgClassName?: string;
   onError?: () => void;
 };
 
 /**
- * Single-decode cover for fixed 3:4 frames.
- * Tall art → object-cover (fills card). Wide/square → object-contain +
- * sampled-color letterbox bleed (no dual blur-xl).
+ * Aspect-aware cover for fixed 3:4 frames.
+ * Tall art → object-cover (fills card).
+ * Wide/square → object-contain over a **scaled cover fill** (same URL,
+ * object-fit:cover, slightly zoomed) + soft darken scrim — never
+ * `filter:blur` / backdrop-filter (Electron GPU freeze).
  */
 export default function CoverArtImage({
   src,
@@ -26,22 +27,27 @@ export default function CoverArtImage({
   onError,
 }: Props) {
   const [fit, setFit] = useState<CoverObjectFit>("contain");
-  const [bleed, setBleed] = useState<string | undefined>();
 
   useEffect(() => {
     setFit("contain");
-    setBleed(undefined);
   }, [src]);
 
   const showBleed = fit === "contain";
-  const bleedStyle = bleed
-    ? ({ ["--cover-bleed"]: bleed } as CSSProperties)
-    : undefined;
 
   return (
     <>
       {showBleed ? (
-        <span className={bleedClassName} style={bleedStyle} aria-hidden />
+        <span className={bleedClassName} aria-hidden>
+          {/* Same decoded URL as sharp layer — browser cache; no filter:blur. */}
+          <img
+            className="cover-art-fill"
+            src={src}
+            alt=""
+            decoding="async"
+            draggable={false}
+          />
+          <span className="cover-art-fill-scrim" />
+        </span>
       ) : null}
       <img
         key={src}
@@ -49,17 +55,11 @@ export default function CoverArtImage({
         src={src}
         alt=""
         decoding="async"
+        draggable={false}
         onError={onError}
         onLoad={(e) => {
           const img = e.currentTarget;
-          const next = coverObjectFit(img.naturalWidth, img.naturalHeight);
-          setFit(next);
-          if (next === "contain") {
-            const color = sampleCoverBleedColor(img);
-            setBleed(color ?? undefined);
-          } else {
-            setBleed(undefined);
-          }
+          setFit(coverObjectFit(img.naturalWidth, img.naturalHeight));
         }}
       />
     </>

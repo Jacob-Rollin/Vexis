@@ -42,6 +42,7 @@ import {
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import CoverArtImage from "../components/CoverArtImage";
 import ProfileStatsHud from "../components/ProfileStatsHud";
 import { friendAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
@@ -86,7 +87,7 @@ function formatPlayHours(playSeconds: number | null): string | null {
   return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)}h`;
 }
 
-/** 3:4 contain over cheap wash — never dual-decode + filter:blur. */
+/** 3:4 aspect-aware cover — scaled fill + sharp contain; never filter:blur. */
 function ShelfCoverArt({
   cover,
   title,
@@ -101,16 +102,12 @@ function ShelfCoverArt({
   return (
     <span className="account-games-cover-art" aria-hidden>
       {showCover ? (
-        <>
-          <span className="account-games-cover-blur cover-letterbox-bleed" aria-hidden />
-          <img
-            className="account-games-cover-contain"
-            src={cover!}
-            alt=""
-            decoding="async"
-            onError={() => setFailed(true)}
-          />
-        </>
+        <CoverArtImage
+          src={cover!}
+          bleedClassName="account-games-cover-blur cover-letterbox-bleed"
+          imgClassName="account-games-cover-contain"
+          onError={() => setFailed(true)}
+        />
       ) : (
         <span className="account-games-cover-fallback">
           {title.slice(0, 1)}
