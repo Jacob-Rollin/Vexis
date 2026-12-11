@@ -75,6 +75,15 @@ export function rememberGameCover(
   writeGameStaticCache({ gameId, coverUrl: url });
 }
 
+/** Drop cached cover (Clear Cover) so stale Change Cover art does not linger. */
+export function forgetGameCover(gameId: string): void {
+  const id = String(gameId || "").trim();
+  if (!id) return;
+  const prev = readGameStaticCache(id);
+  if (!prev) return;
+  writeDurableJson(NS, { ...prev, gameId: id, coverUrl: null }, id);
+}
+
 export function cachedCoverUrl(gameId: string): string | null {
   return readGameStaticCache(gameId)?.coverUrl?.trim() || null;
 }

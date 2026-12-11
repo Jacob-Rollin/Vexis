@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /**
- * Console-style Profile HUD strip — one quiet bar under profile actions.
+ * Console-style Profile HUD strip — equal-width cells across full width.
  * Omit segments when data is missing (friend views) rather than painting
  * viewer zeros.
  */
@@ -12,14 +12,17 @@ export type ProfileStatsHudProps = {
   medalsTotal?: number | null;
   gameCount?: number | null;
   systemCount?: number | null;
+  /** Favorite console label (Edit Profile pick or inferred). */
+  favoriteConsole?: string | null;
   /** Accessible name for the strip. */
   label?: string;
 };
 
-function sep() {
+function cell(key: string, value: ReactNode, caption: string) {
   return (
-    <span className="account-profile-hud-sep" aria-hidden>
-      •
+    <span key={key} className="account-profile-hud-item">
+      <strong>{value}</strong>
+      <span className="account-profile-hud-label">{caption}</span>
     </span>
   );
 }
@@ -30,16 +33,13 @@ export default function ProfileStatsHud({
   medalsTotal,
   gameCount,
   systemCount,
+  favoriteConsole,
   label = "Profile stats",
 }: ProfileStatsHudProps) {
   const parts: ReactNode[] = [];
 
   if (hoursLabel) {
-    parts.push(
-      <span key="hours" className="account-profile-hud-item">
-        <strong>{hoursLabel}</strong> Played
-      </span>,
-    );
+    parts.push(cell("hours", hoursLabel, "Played"));
   }
 
   if (
@@ -54,42 +54,28 @@ export default function ProfileStatsHud({
       Math.round((Math.max(0, medalsUnlocked) / medalsTotal) * 100),
     );
     parts.push(
-      <span key="medals" className="account-profile-hud-item">
-        <strong>
-          {medalsUnlocked}/{medalsTotal}
-        </strong>{" "}
-        Medals ({pct}%)
-      </span>,
+      cell("medals", `${medalsUnlocked}/${medalsTotal} (${pct}%)`, "Medals"),
     );
   }
 
   if (gameCount != null && Number.isFinite(gameCount)) {
-    parts.push(
-      <span key="games" className="account-profile-hud-item">
-        <strong>{gameCount}</strong> Games
-      </span>,
-    );
+    parts.push(cell("games", gameCount, "Games"));
   }
 
   if (systemCount != null && Number.isFinite(systemCount)) {
-    parts.push(
-      <span key="systems" className="account-profile-hud-item">
-        <strong>{systemCount}</strong> Systems
-      </span>,
-    );
+    parts.push(cell("systems", systemCount, "Systems"));
+  }
+
+  const fav = (favoriteConsole || "").trim();
+  if (fav && fav !== "—") {
+    parts.push(cell("favorite", fav, "Favorite"));
   }
 
   if (parts.length === 0) return null;
 
-  const row: ReactNode[] = [];
-  parts.forEach((node, i) => {
-    if (i > 0) row.push(<span key={`sep-${i}`}>{sep()}</span>);
-    row.push(node);
-  });
-
   return (
     <div className="account-profile-hud-strip" aria-label={label}>
-      {row}
+      {parts}
     </div>
   );
 }

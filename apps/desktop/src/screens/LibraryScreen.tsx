@@ -28,6 +28,7 @@ type LocalGame = {
   remoteGameId: string | null;
   coverArtUrl: string | null;
   coverRemoteUrl?: string | null;
+  customCoverOverride?: boolean;
   bannerArtUrl?: string | null;
   bannerRemoteUrl?: string | null;
   raGameId?: number | null;
@@ -551,6 +552,10 @@ const LibraryCard = memo(
   }) {
     const [coverBroken, setCoverBroken] = useState(false);
     const cover = displayCoverUrl(game);
+    // Broken remote must not hide a later Change Cover local URL.
+    useEffect(() => {
+      setCoverBroken(false);
+    }, [cover]);
     const showCover = Boolean(cover) && !coverBroken;
     const title = gameDisplayTitle(game.title);
     const consoleLabel = displayConsoleSystem(game);
@@ -569,6 +574,7 @@ const LibraryCard = memo(
               {/* Soft letterbox bleed — CSS tint only, never blur dual-decode. */}
               <span className="library-card-art-blur cover-letterbox-bleed" aria-hidden />
               <img
+                key={cover!}
                 src={cover!}
                 alt=""
                 decoding="async"
@@ -608,6 +614,7 @@ const LibraryCard = memo(
     prev.game.title === next.game.title &&
     prev.game.coverArtUrl === next.game.coverArtUrl &&
     prev.game.coverRemoteUrl === next.game.coverRemoteUrl &&
+    prev.game.customCoverOverride === next.game.customCoverOverride &&
     prev.game.consoleSystem === next.game.consoleSystem &&
     prev.game.extension === next.game.extension &&
     prev.game.fileSize === next.game.fileSize &&

@@ -40,6 +40,7 @@ import {
   removeGame,
   ROM_EXTENSIONS,
   scanRomFolder,
+  clearCustomCover,
   setCoverFromFile,
   type LibraryGameRef,
   type LocalGame,
@@ -2116,6 +2117,22 @@ function registerIpc() {
       };
     }
     return { cancelled: false as const, ok: true as const, game };
+  });
+
+  ipcMain.handle("library:clear-custom-cover", (_e, gameId: string) => {
+    const game = clearCustomCover(gameId);
+    if (!game) {
+      return {
+        ok: false as const,
+        message: "Could not clear cover.",
+        game: null,
+      };
+    }
+    // Soft re-scrape when no remote remains so default art can return.
+    if (!(game.coverRemoteUrl || "").trim()) {
+      enqueueGameScrape(game.id);
+    }
+    return { ok: true as const, game };
   });
 
   ipcMain.handle("dialog:pick-emulator", async () => {

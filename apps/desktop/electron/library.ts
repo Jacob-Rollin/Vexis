@@ -22,6 +22,7 @@ import {
 import {
   cacheRemoteBanner,
   cacheRemoteCover,
+  clearStoredCover,
   hashRomFile,
   localBannerArtUrlIfCached,
   storeCoverImage,
@@ -1134,9 +1135,27 @@ export function setCoverFromFile(
   const stored = storeCoverImage(gameId, imagePath);
   return patchGameMeta(gameId, {
     coverArtUrl: stored.coverArtUrl,
-    // Manual cover wins forever until the user changes cover again.
+    // Manual cover wins forever until the user changes or resets cover.
     customCoverOverride: true,
     // Local file is not a public URL — leave remote alone so web keeps last public art.
+  });
+}
+
+/**
+ * Clear Change Cover override and local cached file.
+ * Display falls back to `coverRemoteUrl` (scrape/Store) when present.
+ */
+export function clearCustomCover(gameId: string): LocalGame | null {
+  const id = String(gameId || "").trim();
+  if (!id) return null;
+  const game = loadLibrary().find((g) => g.id === id);
+  if (!game) return null;
+  clearStoredCover(id);
+  const remote = (game.coverRemoteUrl || "").trim();
+  return patchGameMeta(id, {
+    customCoverOverride: false,
+    // Drop local art URL so displayCoverUrl uses remote / re-scrape.
+    coverArtUrl: remote || null,
   });
 }
 

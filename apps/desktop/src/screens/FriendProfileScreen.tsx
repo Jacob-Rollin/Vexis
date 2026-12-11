@@ -52,6 +52,8 @@ type LocalCoverGame = {
   id: string;
   title: string;
   consoleSystem: string;
+  extension?: string;
+  filePath?: string;
   coverArtUrl: string | null;
   coverRemoteUrl?: string | null;
   remoteGameId?: string | null;
@@ -533,18 +535,55 @@ export default function FriendProfileScreen({
   }, [shelfGames]);
 
   const friendSystemsPlayed = useMemo(() => {
+    // Canonical labels keep PS1 and PS2 distinct (never collapse to one).
     const set = new Set(
       shelfGames
-        .map((g) =>
-          displayConsoleSystem({
-            extension: "",
-            consoleSystem: g.console_system || "",
-          }),
-        )
+        .map((g) => {
+          const titleKey = normalizeTitleKey(g.title);
+          const local = titleKey
+            ? localGames.find((lg) => normalizeTitleKey(lg.title) === titleKey)
+            : undefined;
+          return displayConsoleSystem({
+            extension: local?.extension || "",
+            consoleSystem: g.console_system || local?.consoleSystem || "",
+            filePath: local?.filePath,
+          });
+        })
         .filter((label) => label && label !== "Unknown"),
     );
     return set.size;
-  }, [shelfGames]);
+  }, [shelfGames, localGames]);
+
+  const friendFavoriteConsole = useMemo(() => {
+    const picked = profile?.favorite_system?.trim();
+    if (picked) return picked;
+    if (shelfGames.length === 0) return null;
+    const counts = new Map<string, number>();
+    for (const g of shelfGames) {
+      const titleKey = normalizeTitleKey(g.title);
+      const local = titleKey
+        ? localGames.find((lg) => normalizeTitleKey(lg.title) === titleKey)
+        : undefined;
+      const label = displayConsoleSystem({
+        extension: local?.extension || "",
+        consoleSystem: g.console_system || local?.consoleSystem || "",
+        filePath: local?.filePath,
+      });
+      if (!label || label === "Unknown") continue;
+      // Weight favorites higher when inferring peer favorite console.
+      const weight = g.favorite ? 3 : 1;
+      counts.set(label, (counts.get(label) ?? 0) + weight);
+    }
+    let best: string | null = null;
+    let bestN = 0;
+    for (const [label, n] of counts) {
+      if (n > bestN) {
+        best = label;
+        bestN = n;
+      }
+    }
+    return best;
+  }, [profile?.favorite_system, shelfGames, localGames]);
 
   const friendMedalsUnlocked = unlockedIds.size;
   const friendMedalsTotal =
@@ -1010,6 +1049,7 @@ export default function FriendProfileScreen({
             systemCount={
               friendSystemsPlayed > 0 ? friendSystemsPlayed : null
             }
+            favoriteConsole={friendFavoriteConsole}
           />
         ) : null}
       </div>

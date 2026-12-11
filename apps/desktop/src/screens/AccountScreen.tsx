@@ -109,6 +109,8 @@ type LocalGame = {
   coverArtUrl: string | null;
   coverRemoteUrl?: string | null;
   consoleSystem: string;
+  extension?: string;
+  filePath?: string;
   remoteGameId?: string | null;
   raGameId?: number | null;
 };
@@ -810,15 +812,45 @@ export default function AccountScreen({
   );
   const medalsUnlocked = unlockedIds.size;
   const medalsTotal = Math.max(medalCatalog.length, PROFILE_MEDALS_SEED.length);
+  const favoriteConsole = useMemo(() => {
+    // Explicit Edit Profile pick wins; otherwise infer from favorites / shelf.
+    const picked = localProfile?.favorite_system?.trim();
+    if (picked) return picked;
+    const favGames = games.filter((g) => favIdSet.has(g.id));
+    const pool = favGames.length > 0 ? favGames : shelfGames;
+    if (pool.length === 0) return null;
+    const counts = new Map<string, number>();
+    for (const g of pool) {
+      const label = displayConsoleSystem({
+        extension: g.extension || "",
+        consoleSystem: g.consoleSystem,
+        filePath: g.filePath,
+      });
+      if (!label || label === "Unknown") continue;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    let best: string | null = null;
+    let bestN = 0;
+    for (const [label, n] of counts) {
+      if (n > bestN) {
+        best = label;
+        bestN = n;
+      }
+    }
+    return best;
+  }, [localProfile?.favorite_system, games, favIdSet, shelfGames]);
+
   const localPlay = useMemo(() => getPlayStats(user.$id), [user.$id, games]);
   const localHoursLabel = formatLocalPlayHours(localPlay.playSeconds);
   const systemsPlayed = useMemo(() => {
+    // Path-aware labels so PS1 and PS2 stay distinct (never collapse to one).
     const set = new Set(
       games
         .map((g) =>
           displayConsoleSystem({
-            extension: "",
+            extension: g.extension || "",
             consoleSystem: g.consoleSystem,
+            filePath: g.filePath,
           }),
         )
         .filter((label) => label && label !== "Unknown"),
@@ -1078,6 +1110,7 @@ export default function AccountScreen({
           medalsTotal={medalsTotal}
           gameCount={games.length}
           systemCount={systemsPlayed}
+          favoriteConsole={favoriteConsole}
         />
       </div>
 
