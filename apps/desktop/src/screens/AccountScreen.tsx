@@ -45,6 +45,7 @@ import { api } from "../../../../convex/_generated/api";
 import AvatarPickerModal from "../components/AvatarPickerModal";
 import LinkRaModal from "../components/LinkRaModal";
 import ProfileEditModal from "../components/ProfileEditModal";
+import ProfileStatsHud from "../components/ProfileStatsHud";
 import {
   avatarById,
   displayAvatarSrc,
@@ -83,7 +84,7 @@ function ShelfCoverArt({
     <span className="account-games-cover-art" aria-hidden>
       {showCover ? (
         <>
-          <span className="account-games-cover-blur" aria-hidden />
+          <span className="account-games-cover-blur cover-letterbox-bleed" aria-hidden />
           <img
             className="account-games-cover-contain"
             src={cover!}
@@ -809,37 +810,6 @@ export default function AccountScreen({
   );
   const medalsUnlocked = unlockedIds.size;
   const medalsTotal = Math.max(medalCatalog.length, PROFILE_MEDALS_SEED.length);
-  const completionPct =
-    medalsTotal > 0
-      ? Math.min(100, Math.round((medalsUnlocked / medalsTotal) * 100))
-      : 0;
-  const favoriteConsole = useMemo(() => {
-    // Explicit Edit Profile pick wins; otherwise infer from favorites / shelf.
-    const picked = localProfile?.favorite_system?.trim();
-    if (picked) return picked;
-    const favGames = games.filter((g) => favIdSet.has(g.id));
-    const pool = favGames.length > 0 ? favGames : shelfGames;
-    if (pool.length === 0) return "—";
-    const counts = new Map<string, number>();
-    for (const g of pool) {
-      const label = displayConsoleSystem({
-        extension: "",
-        consoleSystem: g.consoleSystem,
-      });
-      if (!label || label === "Unknown") continue;
-      counts.set(label, (counts.get(label) ?? 0) + 1);
-    }
-    let best = "—";
-    let bestN = 0;
-    for (const [label, n] of counts) {
-      if (n > bestN) {
-        best = label;
-        bestN = n;
-      }
-    }
-    return best;
-  }, [localProfile?.favorite_system, games, favIdSet, shelfGames]);
-
   const localPlay = useMemo(() => getPlayStats(user.$id), [user.$id, games]);
   const localHoursLabel = formatLocalPlayHours(localPlay.playSeconds);
   const systemsPlayed = useMemo(() => {
@@ -1011,59 +981,6 @@ export default function AccountScreen({
             </button>
           </div>
 
-          <div
-            className="account-profile-summary-strip"
-            aria-label="Profile summary"
-          >
-            <span className="account-profile-summary-item">
-              <strong>{medalsUnlocked}</strong> Medals Unlocked
-            </span>
-            <span className="account-profile-summary-sep" aria-hidden>
-              •
-            </span>
-            <span className="account-profile-summary-item">
-              <strong>{completionPct}%</strong> Completion
-            </span>
-            <span className="account-profile-summary-sep" aria-hidden>
-              •
-            </span>
-            <span className="account-profile-summary-item">
-              Favorite Console <strong>{favoriteConsole}</strong>
-            </span>
-          </div>
-
-          <div
-            className="account-profile-summary-strip account-local-play-strip"
-            aria-label="Local play stats"
-          >
-            <span className="account-profile-summary-item">
-              <strong>{localHoursLabel}</strong> Played
-            </span>
-            <span className="account-profile-summary-sep" aria-hidden>
-              •
-            </span>
-            <span className="account-profile-summary-item">
-              Favorite <strong>{favoriteConsole}</strong>
-            </span>
-            <span className="account-profile-summary-sep" aria-hidden>
-              •
-            </span>
-            <span className="account-profile-summary-item">
-              <strong>{localPlay.sessionCount}</strong> Sessions
-            </span>
-            <span className="account-profile-summary-sep" aria-hidden>
-              •
-            </span>
-            <span className="account-profile-summary-item">
-              <strong>{games.length}</strong> Games
-              {systemsPlayed > 0 ? (
-                <>
-                  {" "}
-                  · <strong>{systemsPlayed}</strong> Systems
-                </>
-              ) : null}
-            </span>
-          </div>
         </div>
 
         <div className="account-profile-hub-right">
@@ -1154,12 +1071,21 @@ export default function AccountScreen({
             )}
           </section>
         </div>
+
+        <ProfileStatsHud
+          hoursLabel={localHoursLabel}
+          medalsUnlocked={medalsUnlocked}
+          medalsTotal={medalsTotal}
+          gameCount={games.length}
+          systemCount={systemsPlayed}
+        />
       </div>
 
       <div className="mt-10">
         <MedalsShowcase
           catalog={medalCatalog}
           unlockedIds={unlockedIds}
+          hideUnlockSummary
           imageByMedalId={medalImageById}
           coverByMedalId={medalCoverById}
           gameTitleByMedalId={medalGameTitleById}

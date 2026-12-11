@@ -48,6 +48,7 @@ export const FAVORITE_SYSTEM_OPTIONS = [
   "Nintendo DS",
   "Nintendo 3DS",
   "PlayStation Portable",
+  "PS1",
   "PlayStation 2",
   "GameCube",
   "Wii",

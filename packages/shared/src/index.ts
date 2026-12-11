@@ -677,6 +677,7 @@ export type { RaTrophyAwardPayload } from "./medals/api";
 export {
   dedupeBinWhenCueExists,
   displayConsoleSystem,
+  normalizeConsoleDisplayName,
   gameDisplayTitle,
   romBasename,
 } from "./roms/libraryDisplay";

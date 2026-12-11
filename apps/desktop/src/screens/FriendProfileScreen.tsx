@@ -42,6 +42,7 @@ import {
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import ProfileStatsHud from "../components/ProfileStatsHud";
 import { friendAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
 
@@ -99,7 +100,7 @@ function ShelfCoverArt({
     <span className="account-games-cover-art" aria-hidden>
       {showCover ? (
         <>
-          <span className="account-games-cover-blur" aria-hidden />
+          <span className="account-games-cover-blur cover-letterbox-bleed" aria-hidden />
           <img
             className="account-games-cover-contain"
             src={cover!}
@@ -439,21 +440,42 @@ export default function FriendProfileScreen({
     : "Offline";
 
   /** https-only wash — never paint vexis-art:// from a peer profile row. */
-  const signatureCover = useMemo(
-    () =>
-      resolveSignatureGameCover({
-        signatureCover: profile?.signature_game_cover,
-        signatureTitle: profile?.signature_game_title,
-        shelf: shelfGames,
-        localGames,
-      }),
-    [
-      profile?.signature_game_cover,
-      profile?.signature_game_title,
-      shelfGames,
+  /**
+   * Signature wash: https first, then viewer-local cached cover for the same
+   * title (Electron art protocol). Avoid has-signature without a paintable URL
+   * (solid black). Single CSS layer — no blur dual-decode.
+   */
+  const signatureCover = useMemo(() => {
+    const https = resolveSignatureGameCover({
+      signatureCover: profile?.signature_game_cover,
+      signatureTitle: profile?.signature_game_title,
+      shelf: shelfGames,
       localGames,
-    ],
-  );
+    });
+    if (https) return https;
+
+    const title = (profile?.signature_game_title || "").trim();
+    if (!title) return null;
+
+    const local = findLocalGameByTitle(title, localGames);
+    const localUrl = (local?.coverRemoteUrl || local?.coverArtUrl || "").trim();
+    if (localUrl) return localUrl;
+
+    const key = normalizeTitleKey(title);
+    if (!key) return null;
+    for (const g of shelfGames) {
+      if (normalizeTitleKey(g.title) !== key) continue;
+      const shelf = httpsArtUrl(g.cover_art_url);
+      if (shelf) return shelf;
+    }
+
+    return null;
+  }, [
+    profile?.signature_game_cover,
+    profile?.signature_game_title,
+    shelfGames,
+    localGames,
+  ]);
 
   const pinnedSlots = useMemo(() => {
     const ids = profile?.pinned_medals ?? [];
@@ -496,6 +518,39 @@ export default function FriendProfileScreen({
       });
     return ranked.slice(0, 8);
   }, [shelfGames]);
+
+  /** Friend-only HUD — never bleed viewer local play stats. */
+  const friendHoursLabel = useMemo(() => {
+    let seconds = 0;
+    let any = false;
+    for (const g of shelfGames) {
+      if (g.play_seconds != null && g.play_seconds > 0) {
+        seconds += g.play_seconds;
+        any = true;
+      }
+    }
+    return any ? formatPlayHours(seconds) : null;
+  }, [shelfGames]);
+
+  const friendSystemsPlayed = useMemo(() => {
+    const set = new Set(
+      shelfGames
+        .map((g) =>
+          displayConsoleSystem({
+            extension: "",
+            consoleSystem: g.console_system || "",
+          }),
+        )
+        .filter((label) => label && label !== "Unknown"),
+    );
+    return set.size;
+  }, [shelfGames]);
+
+  const friendMedalsUnlocked = unlockedIds.size;
+  const friendMedalsTotal =
+    catalog.length > 0
+      ? Math.max(catalog.length, friendMedalsUnlocked)
+      : null;
 
   const medalImageById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -702,9 +757,7 @@ export default function FriendProfileScreen({
         <div className="account-profile-hub-left">
           <header
             className={`account-gamer-identity${
-              signatureCover || profile?.signature_game_title
-                ? " has-signature"
-                : ""
+              signatureCover ? " has-signature" : ""
             }`}
             style={
               signatureCover
@@ -861,7 +914,7 @@ export default function FriendProfileScreen({
             <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
               Showcase
             </h2>
-            <ul className="friend-profile-pinned-slots">
+            <ul className="account-pinned-medals account-pinned-medals--showcase">
               {pinnedSlots.map((medal, i) =>
                 medal ? (
                   <li
@@ -944,6 +997,21 @@ export default function FriendProfileScreen({
             )}
           </section>
         </div>
+
+        {!loading ? (
+          <ProfileStatsHud
+            label={`${display} profile stats`}
+            hoursLabel={friendHoursLabel}
+            medalsUnlocked={
+              friendMedalsTotal != null ? friendMedalsUnlocked : null
+            }
+            medalsTotal={friendMedalsTotal}
+            gameCount={shelfGames.length > 0 ? shelfGames.length : null}
+            systemCount={
+              friendSystemsPlayed > 0 ? friendSystemsPlayed : null
+            }
+          />
+        ) : null}
       </div>
 
       {!loading && catalog.length > 0 ? (
@@ -952,6 +1020,7 @@ export default function FriendProfileScreen({
             catalog={catalog}
             unlockedIds={unlockedIds}
             alsoOwnedIds={viewerUnlockedIds}
+            hideUnlockSummary
             initialFilter="unlocked"
             imageByMedalId={medalImageById}
             coverByMedalId={medalCoverById}

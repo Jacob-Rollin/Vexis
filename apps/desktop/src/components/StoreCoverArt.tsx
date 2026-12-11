@@ -53,7 +53,7 @@ export function StoreCoverFallback({
 }
 
 /**
- * Landscape-safe 3:4 cover: cheap wash fill + single object-contain image.
+ * Landscape-safe 3:4 cover: soft letterbox tint + single object-contain image.
  * Falls back to stylized console box-art on missing/broken art.
  * Never dual-decode the cover (backgroundImage + img) or CSS filter:blur —
  * that hung Store→Details after art painted (~1s black freeze).
@@ -64,7 +64,7 @@ export default function StoreCoverArt({
   consoleLabel,
   coverUrl,
   className = "",
-  blurClassName = "store-card-art-blur",
+  blurClassName = "store-card-art-blur cover-letterbox-bleed",
   imgClassName = "",
   fallbackClassName = "",
 }: Props) {

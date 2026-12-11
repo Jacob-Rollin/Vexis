@@ -1496,12 +1496,9 @@ html.pad-active * {
     border-color 180ms var(--console-ease);
 }
 
-.home-tile-lg {
-  width: 12rem; /* w-48 */
-}
-
+/* Jump Back In + Home Library share one size so columns line up. */
+.home-tile-lg,
 .home-tile-xl {
-  /* Home Library row — larger boxes by design; Jump Back In stays lg. */
   width: 15.5rem;
 }
 
@@ -1510,12 +1507,32 @@ html.pad-active * {
 }
 
 .home-tile-cell .home-tile-lg,
+.home-tile-cell .home-tile-xl {
+  width: 15.5rem;
+}
+
 .home-tile-cell .home-tile-md {
   width: 12rem;
 }
 
-.home-tile-cell .home-tile-xl {
-  width: 15.5rem;
+/*
+ * Freeze-safe letterbox bleed behind object-fit: contain covers.
+ * Soft tint/wash only — never second <img> decode + filter:blur (Electron freeze).
+ * Shared by Home / Library / Profile / Game Details / Store cover frames.
+ */
+.cover-letterbox-bleed {
+  position: absolute;
+  inset: -10%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 88% 70% at 50% 44%,
+      rgba(156, 128, 210, 0.4),
+      rgba(62, 70, 96, 0.62) 52%,
+      rgba(30, 34, 48, 0.94) 100%
+    );
+  opacity: 1;
 }
 
 .home-tile-art {
@@ -1526,9 +1543,9 @@ html.pad-active * {
   aspect-ratio: 3 / 4;
   border-radius: 12px;
   background:
-    linear-gradient(135deg, rgba(184, 77, 255, 0.22), transparent 55%),
-    linear-gradient(225deg, rgba(99, 102, 241, 0.16), transparent 50%),
-    #12151c;
+    linear-gradient(145deg, rgba(184, 77, 255, 0.2), transparent 52%),
+    linear-gradient(320deg, rgba(99, 102, 241, 0.14), transparent 48%),
+    #1c2030;
   overflow: hidden;
 }
 
@@ -1550,24 +1567,6 @@ html.pad-active * {
   );
   mix-blend-mode: screen;
   opacity: 0.85;
-}
-
-.home-tile-art-blur {
-  position: absolute;
-  inset: -12%;
-  /* Cheap wash — avoid second cover decode + filter:blur on every Home tile. */
-  background: radial-gradient(
-    ellipse at center,
-    rgba(80, 90, 120, 0.32),
-    rgba(10, 12, 16, 0.88)
-  );
-  opacity: 0.85;
-  pointer-events: none;
-}
-
-.home-tile.is-focused .home-tile-art-blur,
-.home-tile:hover .home-tile-art-blur {
-  opacity: 0;
 }
 
 .home-tile-art img {
@@ -2158,6 +2157,8 @@ html.pad-active * {
 .friends-bpm-list {
   display: flex;
   flex-direction: column;
+  /* Stretch to chat column bottom so both borders align (h-full / flex). */
+  align-self: stretch;
   height: 100%;
   min-height: 0;
   overflow: auto;
@@ -2183,6 +2184,7 @@ html.pad-active * {
 .friends-bpm-chat {
   display: flex;
   flex-direction: column;
+  align-self: stretch;
   height: 100%;
   min-height: 0;
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -2347,13 +2349,13 @@ html.pad-active * {
   transition: box-shadow var(--console-duration) var(--console-ease);
 }
 
-/* Chat bubbles — sent purple accent / received charcoal slate. */
+/* Chat bubbles — 10-foot readable: text-sm / leading-relaxed / px-4 py-2.5 / rounded-2xl. */
 .friends-bpm-chat-bubbles .chat-bubble {
-  font-size: 1.02rem;
-  line-height: 1.45;
-  padding: 0.78rem 1.05rem;
+  font-size: 0.875rem; /* text-sm */
+  line-height: 1.625; /* leading-relaxed */
+  padding: 0.625rem 1rem; /* py-2.5 px-4 */
   max-width: min(34rem, 84%);
-  border-radius: 1.15rem;
+  border-radius: 1rem; /* rounded-2xl */
   background: rgba(40, 44, 54, 0.88);
   border-color: rgba(148, 163, 184, 0.16);
 }
@@ -2627,12 +2629,27 @@ html.pad-active * {
   border-radius: 0;
   background: transparent;
   border: 0;
+  color: var(--console-text-muted);
+  font-family: var(--console-font-body);
+  font-size: 0.6875rem; /* ~11px */
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+/* Quieter day rules for older calendar spans. */
+.chat-time-divider.is-day .chat-time-divider-pill {
   color: var(--console-text-dim);
   font-family: var(--console-font-mono);
   font-size: 0.58rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  white-space: nowrap;
+}
+
+.chat-time-divider.is-cluster .chat-time-divider-pill {
+  color: var(--console-text-muted);
+  opacity: 0.85;
 }
 
 .chat-row {
@@ -2640,6 +2657,38 @@ html.pad-active * {
   align-items: flex-end;
   gap: 0.5rem;
   max-width: 100%;
+}
+
+.chat-row-stack {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.45rem;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.chat-row.is-mine .chat-row-stack {
+  flex-direction: row-reverse;
+}
+
+.chat-bubble-soft-time {
+  flex: 0 0 auto;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  color: var(--console-text-dim);
+  opacity: 0;
+  transform: translateY(1px);
+  transition: opacity 140ms var(--console-ease);
+  pointer-events: none;
+  white-space: nowrap;
+  padding-bottom: 0.35rem;
+}
+
+.chat-row:hover .chat-bubble-soft-time,
+.friends-bpm-chat-bubbles.is-focused .chat-bubble-soft-time,
+.friends-bpm-chat-bubbles:focus-visible .chat-bubble-soft-time {
+  opacity: 0.72;
 }
 
 .chat-row.is-mine {
@@ -3492,14 +3541,15 @@ html.pad-active * {
   }
 
   .home-tile-lg,
-  .home-tile-cell .home-tile-lg,
-  .home-tile-cell .home-tile-md {
-    width: 10.5rem;
-  }
-
   .home-tile-xl,
+  .home-tile-cell .home-tile-lg,
   .home-tile-cell .home-tile-xl {
     width: 13.25rem;
+  }
+
+  .home-tile-md,
+  .home-tile-cell .home-tile-md {
+    width: 10.5rem;
   }
 
   .console-primary-tabs {
@@ -5003,33 +5053,15 @@ html.pad-active * {
   flex: 0 0 auto;
   aspect-ratio: 3 / 4;
   background:
-    linear-gradient(160deg, rgba(184, 77, 255, 0.18), transparent 50%),
-    linear-gradient(20deg, rgba(99, 102, 241, 0.12), transparent 45%),
-    var(--console-bg-deep);
+    linear-gradient(145deg, rgba(184, 77, 255, 0.2), transparent 52%),
+    linear-gradient(320deg, rgba(99, 102, 241, 0.14), transparent 48%),
+    #1c2030;
   overflow: hidden;
 }
 
 /* Missing/broken cover — Store-style console card fills the 3:4 frame. */
 .library-card-art .store-cover-fallback {
   border-radius: 0;
-}
-
-.library-card-art-blur {
-  position: absolute;
-  inset: -14%;
-  /* Cheap wash — no second full-res decode + filter:blur × every shelf tile. */
-  background: radial-gradient(
-    ellipse at center,
-    rgba(80, 90, 120, 0.35),
-    rgba(10, 12, 16, 0.85)
-  );
-  opacity: 0.85;
-  pointer-events: none;
-}
-
-.library-card.is-focused .library-card-art-blur,
-.library-card:hover .library-card-art-blur {
-  opacity: 0;
 }
 
 .library-card-art img {
@@ -5435,7 +5467,10 @@ html.pad-active * {
   border-radius: var(--console-radius-lg);
   overflow: hidden;
   border: 1px solid var(--console-border);
-  background: var(--console-bg-elevated);
+  background:
+    linear-gradient(145deg, rgba(184, 77, 255, 0.2), transparent 52%),
+    linear-gradient(320deg, rgba(99, 102, 241, 0.14), transparent 48%),
+    #1c2030;
   flex-shrink: 0;
   box-shadow:
     0 28px 56px rgba(0, 0, 0, 0.5),
@@ -5466,19 +5501,12 @@ html.pad-active * {
   object-fit: cover;
 }
 
-/* Horizontal / odd-ratio box art: contain over cheap wash (no second decode +
-   filter:blur — Store→Details cover load was hanging Chromium ~1s after paint). */
+/* Horizontal / odd-ratio box art: contain over soft letterbox tint
+   (.cover-letterbox-bleed) — never second decode + filter:blur. */
 .game-detail-art-blur {
-  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(80, 90, 120, 0.38),
-    rgba(10, 12, 16, 0.9)
-  );
-  pointer-events: none;
 }
 
 .game-detail-art-contain {
@@ -6463,21 +6491,21 @@ html.pad-active * {
   gap: 0.2rem;
   width: fit-content;
   max-width: min(28rem, 78%); /* max-w-md, room for avatar gutter */
-  padding: 0.55rem 0.8rem;
-  border-radius: 1rem;
+  padding: 0.625rem 1rem; /* py-2.5 px-4 */
+  border-radius: 1rem; /* rounded-2xl */
   /* Incoming — dark elevated (Xbox / Discord) */
   background: rgba(24, 28, 38, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
-  font-size: 0.9rem;
-  line-height: 1.4;
+  font-size: 0.875rem; /* text-sm */
+  line-height: 1.625; /* leading-relaxed */
 }
 
 .chat-bubble.is-tight {
   margin-top: 0;
   gap: 0.1rem;
-  padding-top: 0.4rem;
-  padding-bottom: 0.4rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
 }
 
 .chat-bubble.is-mine {
@@ -8820,8 +8848,13 @@ html.pad-active * {
   border-radius: var(--console-radius-md, 12px);
   padding: 1rem 1.1rem;
   background:
-    linear-gradient(180deg, rgba(8, 10, 16, 0.55) 0%, rgba(8, 10, 16, 0.82) 55%, #080a10 100%),
-    radial-gradient(ellipse at center, rgba(8, 10, 16, 0.45) 0%, rgba(8, 10, 16, 0.92) 70%, #080a10 100%),
+    linear-gradient(
+      180deg,
+      rgba(8, 10, 16, 0.28) 0%,
+      rgba(8, 10, 16, 0.55) 42%,
+      rgba(8, 10, 16, 0.88) 78%,
+      #080a10 100%
+    ),
     var(--vx-signature-cover) center / cover no-repeat;
 }
 
@@ -8965,9 +8998,15 @@ html.pad-active * {
   overflow: hidden;
   border-radius: var(--console-radius-md, 12px);
   padding: 1rem 1.1rem;
+  /* ~25% more cover visibility; charcoal fade keeps text sharp — no blur dual-decode. */
   background:
-    linear-gradient(180deg, rgba(8, 10, 16, 0.55) 0%, rgba(8, 10, 16, 0.82) 55%, #080a10 100%),
-    radial-gradient(ellipse at center, rgba(8, 10, 16, 0.45) 0%, rgba(8, 10, 16, 0.92) 70%, #080a10 100%),
+    linear-gradient(
+      180deg,
+      rgba(8, 10, 16, 0.28) 0%,
+      rgba(8, 10, 16, 0.55) 42%,
+      rgba(8, 10, 16, 0.88) 78%,
+      #080a10 100%
+    ),
     var(--vx-signature-cover) center / cover no-repeat;
 }
 
@@ -9195,6 +9234,7 @@ html.pad-active * {
   z-index: 2;
 }
 
+/* Legacy compact strips — kept for any residual chrome; HUD owns Profile stats. */
 .account-profile-summary-strip {
   display: flex;
   flex-wrap: wrap;
@@ -9220,6 +9260,41 @@ html.pad-active * {
 .account-profile-summary-sep {
   color: var(--console-text-dim);
   user-select: none;
+}
+
+/* Full-width console HUD under Profile actions / friend CTAs. */
+.account-profile-hud-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.65rem;
+  width: 100%;
+  margin-top: 0.15rem;
+  padding: 0.7rem 1rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(
+    180deg,
+    rgba(18, 20, 28, 0.72),
+    rgba(10, 12, 16, 0.88)
+  );
+  font-family: var(--console-font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+  color: var(--console-text-muted);
+}
+
+.account-profile-hud-item strong {
+  color: #f1f5f9;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-profile-hud-sep {
+  color: var(--console-text-dim);
+  user-select: none;
+  opacity: 0.75;
 }
 
 .account-profile-hub-right {
@@ -9260,7 +9335,10 @@ html.pad-active * {
   max-height: 9rem; /* max-h-36 compact thumbs */
   overflow: hidden;
   border-radius: var(--console-radius-sm);
-  background: color-mix(in srgb, var(--medal-indigo, #6366f1) 16%, #12141a);
+  background:
+    linear-gradient(145deg, rgba(184, 77, 255, 0.2), transparent 52%),
+    linear-gradient(320deg, rgba(99, 102, 241, 0.14), transparent 48%),
+    #1c2030;
   border: 1px solid rgba(255, 255, 255, 0.08);
   font-family: var(--console-font-display);
   font-weight: 700;
@@ -9273,19 +9351,11 @@ html.pad-active * {
   z-index: 0;
 }
 
-/* Cheap wash under contain cover — never second <img> + filter:blur. */
+/* Soft letterbox tint under contain cover — never second <img> + filter:blur. */
 .account-games-cover-blur {
-  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(80, 90, 120, 0.38),
-    rgba(10, 12, 16, 0.9)
-  );
-  opacity: 0.85;
-  pointer-events: none;
   z-index: 1;
 }
 
@@ -9540,11 +9610,26 @@ html.pad-active * {
   border-radius: 1rem; /* rounded-2xl */
   background: var(--medal-elevated);
   border: 1px solid var(--console-border);
+  /* Tier accent — Standard #94A3B8 · Enhanced #3B82F6 · Elite #F59E0B · Apex #6366F1 */
+  border-left: 3px solid var(--medal-tier, #94a3b8);
   scroll-margin: 1.35rem;
   /* Locked + unlocked tiles must stay pointer/pad hittable when visible. */
   pointer-events: auto;
   content-visibility: auto;
   contain-intrinsic-size: auto 108px;
+}
+
+.medals-showcase-card[data-tier="standard"] {
+  --medal-tier: #94a3b8;
+}
+.medals-showcase-card[data-tier="enhanced"] {
+  --medal-tier: #3b82f6;
+}
+.medals-showcase-card[data-tier="elite"] {
+  --medal-tier: #f59e0b;
+}
+.medals-showcase-card[data-tier="apex"] {
+  --medal-tier: #6366f1;
 }
 
 /* Keep mounted across LT/RT filter tabs — hide without unmount (All freeze). */
@@ -10928,7 +11013,8 @@ html.pad-active * {
   padding: 0.7rem 0.85rem;
   border-radius: var(--console-radius-md);
   border: 1px solid color-mix(in srgb, var(--console-brand) 35%, transparent);
-  /* Tier top border: Elite #F59E0B · Enhanced #3B82F6 · Standard #94A3B8 · Apex #6366F1 */
+  /* Tier accents: Standard #94A3B8 · Enhanced #3B82F6 · Elite #F59E0B · Apex #6366F1 */
+  border-left: 3px solid var(--medal-tier, #94a3b8);
   border-top: 2px solid var(--medal-tier, #94a3b8);
   background: color-mix(in srgb, var(--console-brand) 10%, transparent);
 }
@@ -11050,27 +11136,13 @@ html.pad-active * {
   font-variant-numeric: tabular-nums;
 }
 
-.friend-profile-pinned-slots {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.friend-profile-pinned-slots .account-pinned-medal {
-  min-width: 0;
-  flex: 1 1 7rem;
-  padding: 0.4rem 0.55rem;
-}
-
 .friend-profile-pinned-empty {
   flex: 1 1 7rem;
-  min-height: 3.25rem;
+  min-width: 0;
+  min-height: 2.65rem;
   display: grid;
   place-items: center;
-  padding: 0.45rem 0.55rem;
+  padding: 0.4rem 0.55rem;
   border-radius: var(--console-radius-md);
   border: 1px dashed rgba(255, 255, 255, 0.16);
   background: rgba(16, 18, 24, 0.35);
@@ -12239,23 +12311,10 @@ html:has(.game-overlay-body),
   aspect-ratio: 3 / 4;
   border-radius: 12px;
   background:
-    linear-gradient(135deg, rgba(99, 102, 241, 0.28), transparent 55%),
-    linear-gradient(225deg, rgba(61, 158, 255, 0.16), transparent 50%),
-    #12151c;
+    linear-gradient(145deg, rgba(184, 77, 255, 0.2), transparent 52%),
+    linear-gradient(320deg, rgba(99, 102, 241, 0.14), transparent 48%),
+    #1c2030;
   overflow: hidden;
-}
-
-.store-card-art-blur {
-  position: absolute;
-  inset: -14%;
-  /* Cheap wash — filter:blur × every Store tile remounted art on catalog paint. */
-  background: radial-gradient(
-    ellipse at center,
-    rgba(80, 90, 120, 0.35),
-    rgba(10, 12, 16, 0.85)
-  );
-  opacity: 0.9;
-  pointer-events: none;
 }
 
 .store-card-art img {

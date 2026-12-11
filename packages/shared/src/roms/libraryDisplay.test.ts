@@ -77,6 +77,33 @@ describe("libraryDisplay", () => {
     );
   });
 
+  it("never paints PS1/psx/PlayStation as PlayStation 2", () => {
+    assert.equal(
+      displayConsoleSystem({ extension: "", consoleSystem: "psx" }),
+      "PS1",
+    );
+    assert.equal(
+      displayConsoleSystem({ extension: "", consoleSystem: "PS1" }),
+      "PS1",
+    );
+    assert.equal(
+      displayConsoleSystem({ extension: "", consoleSystem: "PlayStation" }),
+      "PS1",
+    );
+    assert.equal(
+      displayConsoleSystem({
+        extension: ".cue",
+        consoleSystem: "psx",
+        filePath: "C:/Roms/PS1/Spyro.cue",
+      }),
+      "PS1",
+    );
+    assert.equal(
+      displayConsoleSystem({ extension: "", consoleSystem: "PlayStation 2" }),
+      "PS2",
+    );
+  });
+
   it("hides .bin when matching .cue exists", () => {
     const games = [
       {

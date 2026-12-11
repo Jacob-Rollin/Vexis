@@ -271,7 +271,7 @@ export default function HomeScreen({
                       onOpen={onOpenGame}
                       onHighlight={setFocusedId}
                       meta={meta}
-                      size="lg"
+                      size="xl"
                       focusId={`home-recent-${game.id}`}
                     />
                   );
@@ -279,7 +279,7 @@ export default function HomeScreen({
                 <div className="home-tile-cell">
                   <button
                     type="button"
-                    className="home-tile home-tile-lg home-tile-action console-focusable"
+                    className="home-tile home-tile-xl home-tile-action console-focusable"
                     data-console-focus="home-full-library"
                     onClick={onGoLibrary}
                   >
@@ -457,8 +457,8 @@ const GameTile = memo(
           <span className="home-tile-art" aria-hidden>
             {showCover ? (
               <>
-                {/* Cheap wash — no per-tile cover blur decode (see Library). */}
-                <span className="home-tile-art-blur" aria-hidden />
+                {/* Soft letterbox bleed — CSS tint only, never blur dual-decode. */}
+                <span className="home-tile-art-blur cover-letterbox-bleed" aria-hidden />
                 <img
                   src={cover!}
                   alt=""

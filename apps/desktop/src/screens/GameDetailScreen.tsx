@@ -690,8 +690,8 @@ export default function GameDetailScreen({
           <div className="game-detail-art" aria-hidden>
             {coverUrl ? (
               <>
-                {/* Cheap wash — never a second <img> + filter:blur decode. */}
-                <span className="game-detail-art-blur" aria-hidden />
+                {/* Soft letterbox bleed — CSS tint only, never blur dual-decode. */}
+                <span className="game-detail-art-blur cover-letterbox-bleed" aria-hidden />
                 <img
                   className="game-detail-art-contain"
                   src={coverUrl}

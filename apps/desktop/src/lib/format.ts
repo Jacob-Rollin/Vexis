@@ -111,24 +111,23 @@ function startOfLocalDay(ms: number): number {
 }
 
 /**
- * Quiet day divider — only when the local calendar day changes (or first
- * message). Intra-day gaps stay stamp-free; times live on bubble titles.
+ * Quiet day divider — only when the local calendar day changes (not first
+ * message alone). Intra-day 5m gaps use {@link shouldShowTimeCluster} instead.
  */
 export function shouldShowChatDivider(
   createdAt: string | null | undefined,
   prevCreatedAt: string | null | undefined,
 ): boolean {
-  if (!createdAt) return false;
-  if (!prevCreatedAt) return true;
+  if (!createdAt || !prevCreatedAt) return false;
   const cur = Date.parse(createdAt);
   const prev = Date.parse(prevCreatedAt);
-  if (Number.isNaN(cur) || Number.isNaN(prev)) return true;
+  if (Number.isNaN(cur) || Number.isNaN(prev)) return false;
   return startOfLocalDay(cur) !== startOfLocalDay(prev);
 }
 
 /**
- * Quiet day divider label — TODAY / YESTERDAY / weekday / short date.
- * Times stay on bubble `title` tooltips, not in the divider chrome.
+ * Quiet day divider label — Today / Yesterday / weekday / short date.
+ * Used for older calendar-day spans; clock times use time clusters.
  */
 export function formatChatDivider(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -151,5 +150,65 @@ export function formatChatDivider(iso: string | null | undefined): string {
     });
   } catch {
     return formatChatStamp(iso);
+  }
+}
+
+/**
+ * Start a new time cluster when there is no previous message or the gap is
+ * ≥ {@link CHAT_STAMP_GAP_MS} (5 minutes). Day boundaries also qualify.
+ */
+export function shouldShowTimeCluster(
+  createdAt: string | null | undefined,
+  prevCreatedAt: string | null | undefined,
+): boolean {
+  if (!createdAt) return false;
+  if (!prevCreatedAt) return true;
+  const cur = Date.parse(createdAt);
+  const prev = Date.parse(prevCreatedAt);
+  if (Number.isNaN(cur) || Number.isNaN(prev)) return true;
+  return cur - prev >= CHAT_STAMP_GAP_MS || prev - cur >= CHAT_STAMP_GAP_MS;
+}
+
+/**
+ * Centered cluster label — `Today at 2:56 PM` or `MMM D • h:mm A`.
+ */
+export function formatTimeCluster(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const d = new Date(t);
+  const now = new Date();
+  const dayDiff = Math.round(
+    (startOfLocalDay(now.getTime()) - startOfLocalDay(t)) / 86_400_000,
+  );
+  try {
+    const time = d.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    if (dayDiff <= 0) return `Today at ${time}`;
+    if (dayDiff === 1) return `Yesterday at ${time}`;
+    const day = d.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    });
+    return `${day} • ${time}`;
+  } catch {
+    return formatChatStamp(iso);
+  }
+}
+
+/** Soft clock beside a bubble (hover / pad-focus). */
+export function formatBubbleClock(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  try {
+    return new Date(t).toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
   }
 }
