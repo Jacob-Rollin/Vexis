@@ -22,7 +22,12 @@ import { api } from "../../../../convex/_generated/api";
 import { formatBytes, formatRelative } from "../lib/format";
 import { getAppwrite } from "../lib/appwrite";
 import { isFavorite, toggleFavoriteAndSync } from "../lib/favorites";
-import { displayCoverUrl, isStoreLibraryGame } from "../lib/gameCover";
+import {
+  displayCoverUrl,
+  displayLocalBannerUrl,
+  isLocalCachedArtUrl,
+  isStoreLibraryGame,
+} from "../lib/gameCover";
 import {
   formatGamePlayHours,
   getGamePlaySeconds,
@@ -268,6 +273,25 @@ export default function GameDetailScreen({
     };
   }, [effectiveShots, game.titleScreenUrl, failedShots]);
   const { shots, featureShots, railShots } = gallery;
+
+  // Header hero — prefer local banner/title/cover (single layer, no blur).
+  // Details open is intentional; still avoid https dual-decode thrash.
+  const heroUrl = useMemo(() => {
+    const localBanner = displayLocalBannerUrl(game);
+    if (localBanner) return localBanner;
+    const titleCandidate =
+      gallery.titleUrl || game.titleScreenUrl || null;
+    if (titleCandidate && isLocalCachedArtUrl(titleCandidate)) {
+      return titleCandidate;
+    }
+    const banner = (game.bannerArtUrl || "").trim();
+    if (banner && isLocalCachedArtUrl(banner)) return banner;
+    if (coverUrl && isLocalCachedArtUrl(coverUrl)) return coverUrl;
+    // Soft fallbacks already decoded elsewhere on this screen (cover / shots).
+    if (titleCandidate) return titleCandidate;
+    if (coverUrl) return coverUrl;
+    return null;
+  }, [game.id, game.bannerArtUrl, game.titleScreenUrl, gallery.titleUrl, coverUrl]);
 
   /** Game-tied medals only — never system OS medals on this hub. */
   const medalIds = useMemo(() => {
@@ -629,12 +653,20 @@ export default function GameDetailScreen({
     // Cinematic enter only — do not also apply animate-fade-up (double paint tax
     // on every Home/Library Details open → back → next game cycle).
     <div className="game-hero game-hero--cinematic">
-      {/* Cheap wash — never full-bleed photographic decode on each open/cycle.
-          Cover + Highlights still show real art below. */}
-      <div
-        className="game-hero-bg game-hero-bg--wash absolute inset-x-0 top-0 h-[440px] w-full"
-        aria-hidden
-      />
+      {heroUrl ? (
+        <img
+          className="game-hero-bg absolute inset-x-0 top-0 h-[440px] w-full object-cover object-center opacity-45"
+          src={heroUrl}
+          alt=""
+          aria-hidden
+          decoding="async"
+        />
+      ) : (
+        <div
+          className="game-hero-bg game-hero-bg--wash absolute inset-x-0 top-0 h-[440px] w-full"
+          aria-hidden
+        />
+      )}
       <div
         className="game-hero-scrim absolute inset-x-0 top-0 h-[440px] bg-gradient-to-t from-[#09090B] via-[#09090B]/60 to-[#09090B]/25"
         aria-hidden
@@ -643,7 +675,6 @@ export default function GameDetailScreen({
 
       <div className="game-hero-content game-hero-content--wide">
         <header className="game-detail-page-head">
-          <p className="game-detail-eyebrow">Game Details</p>
           <button
             type="button"
             className="game-detail-back console-focusable"
@@ -652,6 +683,7 @@ export default function GameDetailScreen({
           >
             ← Back
           </button>
+          <p className="game-detail-eyebrow">Game Details</p>
         </header>
 
         <div className="game-detail game-detail--hub">
@@ -882,20 +914,27 @@ export default function GameDetailScreen({
               aria-label="Game details"
             >
               <h2 className="game-detail-section-label">Details</h2>
-              <ul className="game-detail-meta game-detail-meta--stack" aria-label="Game info">
+              <ul
+                className="game-detail-meta game-detail-meta--stack"
+                aria-label="Game info"
+              >
                 {detailFields.map((field) => (
                   <li key={field.label}>
-                    <span className="game-detail-meta-label">{field.label}</span>
-                    <span>{field.value}</span>
+                    <span className="game-detail-meta-label">
+                      {field.label}
+                    </span>
+                    <span className="game-detail-meta-value">{field.value}</span>
                   </li>
                 ))}
                 <li>
                   <span className="game-detail-meta-label">System</span>
-                  <span>{systemLabel}</span>
+                  <span className="game-detail-meta-value">{systemLabel}</span>
                 </li>
                 <li>
                   <span className="game-detail-meta-label">Last Played</span>
-                  <span>{formatRelative(game.lastPlayedAt)}</span>
+                  <span className="game-detail-meta-value">
+                    {formatRelative(game.lastPlayedAt)}
+                  </span>
                 </li>
                 {userId
                   ? (() => {
@@ -908,14 +947,190 @@ export default function GameDetailScreen({
                           <span className="game-detail-meta-label">
                             Time Played
                           </span>
-                          <span>{hoursLabel}</span>
+                          <span className="game-detail-meta-value">
+                            {hoursLabel}
+                          </span>
                         </li>
                       );
                     })()
                   : null}
               </ul>
             </section>
+          </aside>
+        </div>
 
+        <div className="game-detail-body-grid">
+          <div className="game-detail-body-main">
+            {shots.length > 0 ? (
+              <section className="game-detail-shots" aria-label="Media">
+                <h2 className="game-detail-section-label">Media</h2>
+                <div
+                  className={`game-detail-shots-pair${featureShots.length < 2 ? " is-single" : ""}`}
+                >
+                  {featureShots.map((url, i) => {
+                    const label =
+                      gallery.titleUrl && url === gallery.titleUrl
+                        ? "Title"
+                        : "Gameplay";
+                    const shotIndex = shots.indexOf(url);
+                    return (
+                      <button
+                        key={`feature-${url}-${i}`}
+                        type="button"
+                        className="game-detail-shot-frame"
+                        {...focusWhenOpen(`detail-shot-${i}`)}
+                        onClick={() =>
+                          openShot(shotIndex >= 0 ? shotIndex : i)
+                        }
+                        aria-label={`${label} screenshot — open fullscreen`}
+                      >
+                        <span className="game-detail-shot-caption">
+                          {label}
+                        </span>
+                        <img
+                          src={url}
+                          alt=""
+                          decoding="async"
+                          onError={(e) => onShotError(url, e.currentTarget)}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+                {railShots.length > 0 ? (
+                  <ul className="game-detail-shots-rail">
+                    {railShots.map((url) => {
+                      const shotIndex = shots.indexOf(url);
+                      return (
+                        <li key={`rail-${url}`}>
+                          <button
+                            type="button"
+                            className="game-detail-shot-thumb"
+                            {...focusWhenOpen(
+                              `detail-shot-rail-${shotIndex}`,
+                            )}
+                            onClick={() => openShot(shotIndex)}
+                            aria-label={`Screenshot ${shotIndex + 1} — open fullscreen`}
+                          >
+                            <img
+                              src={url}
+                              alt=""
+                              decoding="async"
+                              loading="lazy"
+                              onError={(e) =>
+                                onShotError(url, e.currentTarget)
+                              }
+                            />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+                <p className="game-detail-shot-hint">
+                  D-pad to browse · A fullscreen
+                </p>
+              </section>
+            ) : (
+              <section
+                className="game-detail-console-banner"
+                aria-label={`${systemLabel} media`}
+              >
+                <div className="game-detail-console-banner-art" />
+                <div className="game-detail-console-banner-scrim" aria-hidden />
+                <div className="game-detail-console-banner-copy">
+                  <p className="game-detail-console-banner-kicker">Console</p>
+                  <p className="game-detail-console-banner-system">
+                    {systemLabel}
+                  </p>
+                  <p className="game-detail-console-banner-meta">
+                    {normalizeMediaUrls(effectiveShots, 8).length > 0
+                      ? "Screenshots could not be loaded"
+                      : effectiveDeveloper ||
+                          effectivePublisher ||
+                          effectiveGenre ||
+                          effectiveYear ||
+                          game.raGameId != null
+                        ? "No screenshots available for this title"
+                        : "Screenshots appear here when metadata finishes scanning"}
+                  </p>
+                </div>
+              </section>
+            )}
+
+            <details
+              className="game-detail-advanced"
+              open={advancedOpen}
+              onToggle={(e) =>
+                setAdvancedOpen((e.target as HTMLDetailsElement).open)
+              }
+            >
+              <summary
+                {...focusWhenOpen("detail-advanced")}
+                className="game-detail-advanced-summary"
+              >
+                Advanced
+              </summary>
+              <dl className="game-detail-advanced-body">
+                <div>
+                  <dt>Path</dt>
+                  <dd className="break-all font-mono">{game.filePath}</dd>
+                </div>
+                <div>
+                  <dt>Size</dt>
+                  <dd>
+                    {formatBytes(game.fileSize)} · Added{" "}
+                    {formatRelative(game.addedAt)}
+                  </dd>
+                </div>
+                {game.contentCrc32 && (
+                  <div>
+                    <dt>CRC32</dt>
+                    <dd className="font-mono">{game.contentCrc32}</dd>
+                  </div>
+                )}
+                {game.contentSha1 && (
+                  <div>
+                    <dt>SHA-1</dt>
+                    <dd className="font-mono">{game.contentSha1}</dd>
+                  </div>
+                )}
+                {game.contentMd5 && (
+                  <div>
+                    <dt>MD5</dt>
+                    <dd className="font-mono">{game.contentMd5}</dd>
+                  </div>
+                )}
+                {game.metadataSource && (
+                  <div>
+                    <dt>Metadata</dt>
+                    <dd>{game.metadataSource}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Cover</dt>
+                  <dd>
+                    {game.customCoverOverride
+                      ? "Custom override (auto-scan locked)"
+                      : "Auto / Libretro / Worker"}
+                  </dd>
+                </div>
+              </dl>
+              <div className="game-detail-advanced-actions">
+                <button
+                  type="button"
+                  className="console-ghost-btn"
+                  {...focusWhenOpen("detail-remove")}
+                  onClick={onRemove}
+                  disabled={busy}
+                >
+                  Remove from library
+                </button>
+              </div>
+            </details>
+          </div>
+
+          <aside className="game-detail-body-side">
             <section
               className="game-detail-medals is-glass"
               aria-label="Game Medals"
@@ -1061,176 +1276,6 @@ export default function GameDetailScreen({
               ) : null}
             </section>
           </aside>
-        </div>
-
-        <div className="game-detail-body-grid game-detail-body-grid--media">
-          <div className="game-detail-body-main">
-            {shots.length > 0 ? (
-              <section className="game-detail-shots" aria-label="Media">
-                <h2 className="game-detail-section-label">Media</h2>
-                <div
-                  className={`game-detail-shots-pair${featureShots.length < 2 ? " is-single" : ""}`}
-                >
-                  {featureShots.map((url, i) => {
-                    const label =
-                      gallery.titleUrl && url === gallery.titleUrl
-                        ? "Title"
-                        : "Gameplay";
-                    const shotIndex = shots.indexOf(url);
-                    return (
-                      <button
-                        key={`feature-${url}-${i}`}
-                        type="button"
-                        className="game-detail-shot-frame"
-                        {...focusWhenOpen(`detail-shot-${i}`)}
-                        onClick={() =>
-                          openShot(shotIndex >= 0 ? shotIndex : i)
-                        }
-                        aria-label={`${label} screenshot — open fullscreen`}
-                      >
-                        <span className="game-detail-shot-caption">
-                          {label}
-                        </span>
-                        <img
-                          src={url}
-                          alt=""
-                          decoding="async"
-                          onError={(e) => onShotError(url, e.currentTarget)}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-                {railShots.length > 0 ? (
-                  <ul className="game-detail-shots-rail">
-                    {railShots.map((url) => {
-                      const shotIndex = shots.indexOf(url);
-                      return (
-                        <li key={`rail-${url}`}>
-                          <button
-                            type="button"
-                            className="game-detail-shot-thumb"
-                            {...focusWhenOpen(
-                              `detail-shot-rail-${shotIndex}`,
-                            )}
-                            onClick={() => openShot(shotIndex)}
-                            aria-label={`Screenshot ${shotIndex + 1} — open fullscreen`}
-                          >
-                            <img
-                              src={url}
-                              alt=""
-                              decoding="async"
-                              loading="lazy"
-                              onError={(e) =>
-                                onShotError(url, e.currentTarget)
-                              }
-                            />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-                <p className="game-detail-shot-hint">D-pad to browse · A fullscreen</p>
-              </section>
-            ) : (
-              <section
-                className="game-detail-console-banner"
-                aria-label={`${systemLabel} media`}
-              >
-                <div className="game-detail-console-banner-art" />
-                <div className="game-detail-console-banner-scrim" aria-hidden />
-                <div className="game-detail-console-banner-copy">
-                  <p className="game-detail-console-banner-kicker">Console</p>
-                  <p className="game-detail-console-banner-system">
-                    {systemLabel}
-                  </p>
-                  <p className="game-detail-console-banner-meta">
-                    {normalizeMediaUrls(effectiveShots, 8).length > 0
-                      ? "Screenshots could not be loaded"
-                      : effectiveDeveloper ||
-                          effectivePublisher ||
-                          effectiveGenre ||
-                          effectiveYear ||
-                          game.raGameId != null
-                        ? "No screenshots available for this title"
-                        : "Screenshots appear here when metadata finishes scanning"}
-                  </p>
-                </div>
-              </section>
-            )}
-
-            <details
-              className="game-detail-advanced"
-              open={advancedOpen}
-              onToggle={(e) =>
-                setAdvancedOpen((e.target as HTMLDetailsElement).open)
-              }
-            >
-              <summary
-                {...focusWhenOpen("detail-advanced")}
-                className="game-detail-advanced-summary"
-              >
-                Advanced
-              </summary>
-              <dl className="game-detail-advanced-body">
-                <div>
-                  <dt>Path</dt>
-                  <dd className="break-all font-mono">{game.filePath}</dd>
-                </div>
-                <div>
-                  <dt>Size</dt>
-                  <dd>
-                    {formatBytes(game.fileSize)} · Added{" "}
-                    {formatRelative(game.addedAt)}
-                  </dd>
-                </div>
-                {game.contentCrc32 && (
-                  <div>
-                    <dt>CRC32</dt>
-                    <dd className="font-mono">{game.contentCrc32}</dd>
-                  </div>
-                )}
-                {game.contentSha1 && (
-                  <div>
-                    <dt>SHA-1</dt>
-                    <dd className="font-mono">{game.contentSha1}</dd>
-                  </div>
-                )}
-                {game.contentMd5 && (
-                  <div>
-                    <dt>MD5</dt>
-                    <dd className="font-mono">{game.contentMd5}</dd>
-                  </div>
-                )}
-                {game.metadataSource && (
-                  <div>
-                    <dt>Metadata</dt>
-                    <dd>{game.metadataSource}</dd>
-                  </div>
-                )}
-                <div>
-                  <dt>Cover</dt>
-                  <dd>
-                    {game.customCoverOverride
-                      ? "Custom override (auto-scan locked)"
-                      : "Auto / Libretro / Worker"}
-                  </dd>
-                </div>
-              </dl>
-              <div className="game-detail-advanced-actions">
-                <button
-                  type="button"
-                  className="console-ghost-btn"
-                  {...focusWhenOpen("detail-remove")}
-                  onClick={onRemove}
-                  disabled={busy}
-                >
-                  Remove from library
-                </button>
-              </div>
-            </details>
-          </div>
         </div>
       </div>
 
