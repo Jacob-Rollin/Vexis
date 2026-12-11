@@ -1475,6 +1475,10 @@ export default function ConsoleShell({
     void notifications.refresh();
   }, [notifications.refresh]);
 
+  const onFriendsNotificationsClearAll = useCallback(() => {
+    notifications.clearAll();
+  }, [notifications.clearAll]);
+
   // Active DM thread — swallow toast for that peer (badge still bumps).
   useEffect(() => {
     const toast = notifications.chatToast;
@@ -4134,6 +4138,7 @@ export default function ConsoleShell({
               notifications={notifications.items}
               onNotificationsOpened={onFriendsNotificationsOpened}
               onNotificationsRefresh={onFriendsNotificationsRefresh}
+              onNotificationsClearAll={onFriendsNotificationsClearAll}
               activeSessionId={
                 nowPlaying?.netplay &&
                 nowPlaying?.sessionId &&

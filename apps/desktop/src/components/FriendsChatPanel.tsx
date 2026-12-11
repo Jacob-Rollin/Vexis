@@ -130,6 +130,7 @@ type Props = {
   notifications: ShellNotification[];
   onNotificationsOpened?: () => void;
   onNotificationsRefresh?: () => void;
+  onNotificationsClearAll?: () => void;
   onRespondFriendRequest?: (
     friendshipId: string,
     status: "accepted" | "blocked",
@@ -177,6 +178,7 @@ export default function FriendsChatPanel({
   notifications,
   onNotificationsOpened,
   onNotificationsRefresh,
+  onNotificationsClearAll,
   onRespondFriendRequest,
   onRespondSessionInvite,
   activeSessionId = null,
@@ -821,11 +823,8 @@ export default function FriendsChatPanel({
     FRIENDS_SUB_TABS.find((t) => t.id === tab)?.label ?? "Friends";
 
   function renderAcceptedCard(row: FriendRow) {
-    const label =
-      row.peer?.display_name ||
-      row.peer?.username ||
-      row.peerUserId.slice(0, 8);
     const selected = selectedPeer?.id === row.peerUserId;
+    const vx = row.peer?.vx_score ?? 0;
     return (
       <FriendCard
         key={row.friendship.id}
@@ -836,43 +835,10 @@ export default function FriendsChatPanel({
         onOpenOptions={() => openFriendOptions(row)}
         focusId={`friends-row-${row.friendship.id}`}
         trailing={
-          <div className="friends-chat-actions">
-            {activeSessionId && onInviteToSession ? (
-              <button
-                type="button"
-                className="console-cta console-focusable"
-                disabled={actionBusy}
-                data-console-focus={`friends-panel-invite-game-${row.friendship.id}`}
-                tabIndex={0}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActionBusy(true);
-                  setError(null);
-                  void onInviteToSession(row.peerUserId, label)
-                    .then(() => {
-                      setNotice(`Invited ${label} to play`);
-                    })
-                    .catch((err) => {
-                      setError(formatErr(err));
-                    })
-                    .finally(() => setActionBusy(false));
-                }}
-              >
-                Invite to game
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="console-ghost-btn"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.stopPropagation();
-                enterChat(row);
-              }}
-            >
-              Message
-            </button>
-          </div>
+          <span className="vx-pill friends-row-vx" title="VX">
+            <span className="vx-pill-label">VX</span>
+            {vx}
+          </span>
         }
       />
     );
@@ -915,19 +881,31 @@ export default function FriendsChatPanel({
       </header>
 
       <nav className="friends-bpm-tabs" aria-label="Friends sections">
-        {FRIENDS_SUB_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={`friends-chat-tab console-focusable ${tab === t.id ? "is-active" : ""}`}
-            data-console-focus={`friends-tab-${t.id}`}
-            tabIndex={0}
-            aria-current={tab === t.id ? "page" : undefined}
-            onClick={() => onTabChange(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
+        {FRIENDS_SUB_TABS.map((t) => {
+          const count =
+            t.id === "friends"
+              ? accepted.length
+              : t.id === "notifications"
+                ? notifications.length
+                : 0;
+          const showCount = t.id === "friends" || t.id === "notifications";
+          return (
+            <button
+              key={t.id}
+              type="button"
+              className={`friends-chat-tab console-focusable ${tab === t.id ? "is-active" : ""}`}
+              data-console-focus={`friends-tab-${t.id}`}
+              tabIndex={0}
+              aria-current={tab === t.id ? "page" : undefined}
+              onClick={() => onTabChange(t.id)}
+            >
+              {t.label}
+              {showCount ? (
+                <span className="friends-chat-tab-count"> ({count})</span>
+              ) : null}
+            </button>
+          );
+        })}
       </nav>
 
       <div className="friends-bpm-split">
@@ -938,6 +916,7 @@ export default function FriendsChatPanel({
               busy={actionBusy}
               onRespond={onRespond}
               onRespondInvite={onRespondSessionInvite}
+              onClearAll={onNotificationsClearAll}
               onOpenChat={(peerId, label) => {
                 const row = rows.find((r) => r.peerUserId === peerId);
                 setSelectedPeer({
@@ -1092,18 +1071,14 @@ export default function FriendsChatPanel({
                 </Section>
               ) : (
                 <>
-                  <Section
-                    title={`Online${onlineFriends.length ? ` · ${onlineFriends.length}` : ""}`}
-                  >
+                  <Section title={`Online (${onlineFriends.length})`}>
                     {onlineFriends.length === 0 ? (
                       <p className="friends-chat-pending">No one online</p>
                     ) : (
                       onlineFriends.map((row) => renderAcceptedCard(row))
                     )}
                   </Section>
-                  <Section
-                    title={`Offline${offlineFriends.length ? ` · ${offlineFriends.length}` : ""}`}
-                  >
+                  <Section title={`Offline (${offlineFriends.length})`}>
                     {offlineFriends.length === 0 ? (
                       <p className="friends-chat-pending">No offline friends</p>
                     ) : (
@@ -1117,27 +1092,36 @@ export default function FriendsChatPanel({
 
           {tab === "parties" ? (
             <div className="friends-parties-empty">
-              <button
-                type="button"
-                className="friends-start-party-card console-focusable"
-                data-console-focus="friends-start-party"
-                tabIndex={0}
-                onClick={() => {
-                  setNotice(
-                    "Open a game and press Host Co-Op to start a party.",
-                  );
-                  setError(null);
-                }}
-              >
-                <span className="friends-start-party-kicker">Empty</span>
-                <span className="friends-start-party-title">Start a Party</span>
-                <span className="friends-start-party-meta">
-                  Host Co-Op from a game · invite friends here
-                </span>
-                <span className="friends-start-party-prompt" aria-hidden>
-                  A Confirm
-                </span>
-              </button>
+              <div className="friends-parties-block">
+                <h3 className="friends-chat-section-title">Start a Party</h3>
+                <button
+                  type="button"
+                  className="friends-create-party-btn console-cta console-focusable"
+                  data-console-focus="friends-create-party"
+                  tabIndex={0}
+                  onClick={() => {
+                    setNotice(
+                      "Open a game and press Host Co-Op to start a party.",
+                    );
+                    setError(null);
+                  }}
+                >
+                  + Create Party
+                </button>
+                <p className="friends-parties-hint">
+                  Host Co-Op from a game — parties are shell-ready (no voice yet).
+                </p>
+              </div>
+              <div className="friends-parties-block">
+                <h3 className="friends-chat-section-title">Active Parties</h3>
+                <p className="friends-chat-pending">No active parties</p>
+              </div>
+              <div className="friends-parties-block">
+                <h3 className="friends-chat-section-title">Saved Groups</h3>
+                <p className="friends-chat-pending">
+                  Groups arrive with party invites — none saved yet.
+                </p>
+              </div>
             </div>
           ) : null}
         </div>
@@ -1385,11 +1369,33 @@ function NotificationTime({ createdAt }: { createdAt: string }) {
   );
 }
 
+type NotifyFilter = "all" | "invites" | "medals" | "system";
+
+const NOTIFY_FILTERS: { id: NotifyFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "invites", label: "Invites" },
+  { id: "medals", label: "Medals" },
+  { id: "system", label: "System" },
+];
+
+function matchesNotifyFilter(
+  item: ShellNotification,
+  filter: NotifyFilter,
+): boolean {
+  if (filter === "all") return true;
+  if (filter === "invites") {
+    return item.kind === "invite" || item.kind === "friend_request";
+  }
+  if (filter === "medals") return item.kind === "medal";
+  return item.kind === "friendship" || item.kind === "chat";
+}
+
 function NotificationsBody({
   items,
   busy,
   onRespond,
   onRespondInvite,
+  onClearAll,
   onOpenChat,
 }: {
   items: ShellNotification[];
@@ -1403,22 +1409,65 @@ function NotificationsBody({
     action: "accepted" | "declined",
     sessionId?: string | null,
   ) => Promise<void>;
+  onClearAll?: () => void;
   onOpenChat?: (peerUserId: string, label: string) => void;
 }) {
-  if (items.length === 0) {
-    return (
-      <div className="console-empty friends-chat-empty">
-        <p className="font-display text-lg">You&apos;re all caught up</p>
-        <p className="mt-2 text-sm text-console-muted">
-          Friend requests, new friendships, chats, party invites, and Medal
-          unlocks land here.
-        </p>
-      </div>
-    );
-  }
+  const [filter, setFilter] = useState<NotifyFilter>("all");
+  const visible = items.filter((item) => matchesNotifyFilter(item, filter));
+
   return (
+    <div className="friends-notify-pane">
+      <div className="friends-notify-toolbar">
+        <div
+          className="friends-notify-filters"
+          role="tablist"
+          aria-label="Notification filters"
+        >
+          {NOTIFY_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === f.id}
+              className={`friends-notify-filter console-focusable${filter === f.id ? " is-active" : ""}`}
+              data-console-focus={`friends-notify-filter-${f.id}`}
+              tabIndex={0}
+              onClick={() => setFilter(f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {onClearAll && items.length > 0 ? (
+          <button
+            type="button"
+            className="friends-notify-clear console-focusable"
+            data-console-focus="friends-notify-clear"
+            tabIndex={0}
+            disabled={busy}
+            onClick={() => onClearAll()}
+          >
+            Clear All
+          </button>
+        ) : null}
+      </div>
+
+      {visible.length === 0 ? (
+        <div className="console-empty friends-chat-empty">
+          <p className="font-display text-lg">
+            {items.length === 0
+              ? "You\u2019re all caught up"
+              : "Nothing in this filter"}
+          </p>
+          <p className="mt-2 text-sm text-console-muted">
+            {items.length === 0
+              ? "Friend requests, party invites, chats, and Medal unlocks land here."
+              : "Try All, or clear filters after new activity."}
+          </p>
+        </div>
+      ) : (
     <ul className="friends-chat-notify-list">
-      {items.map((item) => {
+      {visible.map((item) => {
         const friendshipId =
           item.friendshipId ||
           (item.kind === "friend_request" && item.id.startsWith("friend-")
@@ -1531,7 +1580,10 @@ function NotificationsBody({
                     disabled={busy}
                     data-console-focus={`friends-notify-accept-${friendshipId}`}
                     tabIndex={0}
-                    onClick={() => void onRespond(friendshipId, "accepted")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void onRespond(friendshipId, "accepted");
+                    }}
                   >
                     Accept
                   </button>
@@ -1541,9 +1593,12 @@ function NotificationsBody({
                     disabled={busy}
                     data-console-focus={`friends-notify-deny-${friendshipId}`}
                     tabIndex={0}
-                    onClick={() => void onRespond(friendshipId, "blocked")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void onRespond(friendshipId, "blocked");
+                    }}
                   >
-                    Deny
+                    Decline
                   </button>
                 </div>
               ) : null}
@@ -1553,17 +1608,18 @@ function NotificationsBody({
                     type="button"
                     className="console-cta console-focusable"
                     disabled={busy}
-                    data-console-focus={`friends-notify-invite-accept-${inviteId}`}
+                    data-console-focus={`friends-notify-invite-join-${inviteId}`}
                     tabIndex={0}
-                    onClick={() =>
+                    onClick={(e) => {
+                      e.stopPropagation();
                       void onRespondInvite(
                         inviteId,
                         "accepted",
                         item.sessionId,
-                      )
-                    }
+                      );
+                    }}
                   >
-                    Accept
+                    Join
                   </button>
                   <button
                     type="button"
@@ -1571,13 +1627,14 @@ function NotificationsBody({
                     disabled={busy}
                     data-console-focus={`friends-notify-invite-decline-${inviteId}`}
                     tabIndex={0}
-                    onClick={() =>
+                    onClick={(e) => {
+                      e.stopPropagation();
                       void onRespondInvite(
                         inviteId,
                         "declined",
                         item.sessionId,
-                      )
-                    }
+                      );
+                    }}
                   >
                     Decline
                   </button>
@@ -1588,6 +1645,8 @@ function NotificationsBody({
         );
       })}
     </ul>
+      )}
+    </div>
   );
 }
 
@@ -1637,9 +1696,16 @@ function FriendCard({
         stale: false,
       };
   const status = presence.status;
-  const statusLabel = row.peer
-    ? presenceChromeLabel(row.peer, { density: "compact" })
+  let statusLabel = row.peer
+    ? presenceChromeLabel(row.peer, { density: "long" })
     : "Offline";
+  if (
+    status === "in_game" &&
+    presence.current_console &&
+    !statusLabel.includes(presence.current_console)
+  ) {
+    statusLabel = `${statusLabel} • ${presence.current_console}`;
+  }
   const src = friendAvatarSrc(row.peer?.avatar_url);
   const activate = onActivate ?? onOpenOptions;
   return (
@@ -1679,11 +1745,7 @@ function FriendCard({
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate font-display font-semibold">{name}</p>
-        <p className="mt-0.5 flex items-center gap-2 text-xs text-console-muted">
-          <span className={`friend-status-pill status-${status}`}>
-            {statusLabel}
-          </span>
-        </p>
+        <p className="friend-row-status truncate">{statusLabel}</p>
       </div>
       {trailing}
     </div>

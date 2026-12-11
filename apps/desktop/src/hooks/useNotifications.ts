@@ -15,6 +15,9 @@ import {
   countUnread,
   listLocalNotifications,
   markNotificationsSeen,
+  clearLocalNotifications,
+  dismissNotifications,
+  filterDismissedNotifications,
   type ShellNotification,
 } from "../lib/notifications";
 
@@ -330,7 +333,10 @@ export function useNotifications({ session, enabled = true }: Options) {
       }
     }
 
-    const next = mergeUnique([...local, ...remote]);
+    const next = filterDismissedNotifications(
+      mergeUnique([...local, ...remote]),
+      userId,
+    );
     enqueueChatToasts(next);
     setItems(next);
     // Always recompute from the seen-id set so new chat rows bump the badge
@@ -448,11 +454,28 @@ export function useNotifications({ session, enabled = true }: Options) {
     setUnread(countBellUnread(items, userId));
   }, [items, userId]);
 
+  /** Clear All — drop local noise + hide non-actionable rows; keep Accept/Join. */
+  const clearAll = useCallback(() => {
+    const dismissIds = items
+      .filter((i) => i.kind !== "friend_request" && i.kind !== "invite")
+      .map((i) => i.id);
+    clearLocalNotifications(userId);
+    dismissNotifications(userId, dismissIds);
+    markNotificationsSeen(userId, dismissIds);
+    const next = filterDismissedNotifications(
+      items.filter((i) => i.kind === "friend_request" || i.kind === "invite"),
+      userId,
+    );
+    setItems(next);
+    setUnread(countBellUnread(next, userId));
+  }, [items, userId]);
+
   return {
     items,
     unread,
     refresh,
     markAllSeen,
+    clearAll,
     chatToast,
     dismissChatToast,
   };

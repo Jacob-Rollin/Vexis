@@ -111,8 +111,8 @@ function startOfLocalDay(ms: number): number {
 }
 
 /**
- * Centered console divider between clusters — new local day or ≥5m gap
- * (Xbox Party / Discord style). First message always opens a divider.
+ * Quiet day divider — only when the local calendar day changes (or first
+ * message). Intra-day gaps stay stamp-free; times live on bubble titles.
  */
 export function shouldShowChatDivider(
   createdAt: string | null | undefined,
@@ -123,13 +123,12 @@ export function shouldShowChatDivider(
   const cur = Date.parse(createdAt);
   const prev = Date.parse(prevCreatedAt);
   if (Number.isNaN(cur) || Number.isNaN(prev)) return true;
-  if (startOfLocalDay(cur) !== startOfLocalDay(prev)) return true;
-  return cur - prev >= CHAT_STAMP_GAP_MS;
+  return startOfLocalDay(cur) !== startOfLocalDay(prev);
 }
 
 /**
- * Pill label for a chat time divider — clock today, weekday+time within a
- * week, short date otherwise.
+ * Quiet day divider label — TODAY / YESTERDAY / weekday / short date.
+ * Times stay on bubble `title` tooltips, not in the divider chrome.
  */
 export function formatChatDivider(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -141,21 +140,15 @@ export function formatChatDivider(iso: string | null | undefined): string {
     (startOfLocalDay(now.getTime()) - startOfLocalDay(t)) / 86_400_000,
   );
   try {
-    const clock = d.toLocaleTimeString(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-    });
-    if (dayDiff <= 0) return clock;
-    if (dayDiff === 1) return `Yesterday · ${clock}`;
+    if (dayDiff <= 0) return "Today";
+    if (dayDiff === 1) return "Yesterday";
     if (dayDiff < 7) {
-      const weekday = d.toLocaleDateString(undefined, { weekday: "short" });
-      return `${weekday} · ${clock}`;
+      return d.toLocaleDateString(undefined, { weekday: "long" });
     }
-    const date = d.toLocaleDateString(undefined, {
+    return d.toLocaleDateString(undefined, {
       month: "short",
       day: "numeric",
     });
-    return `${date} · ${clock}`;
   } catch {
     return formatChatStamp(iso);
   }

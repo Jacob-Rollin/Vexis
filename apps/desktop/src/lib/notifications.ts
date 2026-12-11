@@ -128,3 +128,35 @@ export function countUnread(
   const seen = getSeenNotificationIds(userId);
   return items.reduce((n, item) => (seen.has(item.id) ? n : n + 1), 0);
 }
+
+/** Wipe local (medal / friendship) inbox rows. Remote pending rebuilds on refresh. */
+export function clearLocalNotifications(userId: string): void {
+  writeJson(LOCAL_KEY(userId), []);
+}
+
+const DISMISSED_KEY = (userId: string) =>
+  `[REDACTED].notifications.dismissed.${userId}`;
+
+export function getDismissedNotificationIds(userId: string): Set<string> {
+  const list = readJson<string[]>(DISMISSED_KEY(userId), []);
+  return new Set(Array.isArray(list) ? list : []);
+}
+
+/** Hide inbox rows after Clear All (keeps friend_request / invite actionable). */
+export function dismissNotifications(userId: string, ids: string[]): void {
+  const dismissed = getDismissedNotificationIds(userId);
+  for (const id of ids) dismissed.add(id);
+  writeJson(DISMISSED_KEY(userId), [...dismissed].slice(0, 200));
+}
+
+export function filterDismissedNotifications(
+  items: ShellNotification[],
+  userId: string,
+): ShellNotification[] {
+  const dismissed = getDismissedNotificationIds(userId);
+  if (dismissed.size === 0) return items;
+  return items.filter((item) => {
+    if (item.kind === "friend_request" || item.kind === "invite") return true;
+    return !dismissed.has(item.id);
+  });
+}
