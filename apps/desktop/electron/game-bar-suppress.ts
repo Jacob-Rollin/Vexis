@@ -319,29 +319,118 @@ export function isSteamRunningCached(): boolean {
   return Boolean(steamRunningCache?.value);
 }
 
+/**
+ * Controllers conflict probes — cheap filtered tasklist (same TTL as Steam).
+ * `XboxPcApp.exe` is the taskbar Xbox app that dual-drove Guide→Select until
+ * fully quit (Jacob 0.2.86). Overlay/GameBar still closed by stealer dismiss.
+ */
+const XBOX_PC_APP_IMAGE = "XboxPcApp.exe";
+const XBOX_RUNNING_TTL_MS = 8_000;
+let xboxPcAppRunningCache: { value: boolean; at: number } | null = null;
+let xboxPcAppRunningInFlight: Promise<boolean> | null = null;
+
+function tasklistHasImage(imageName: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (process.platform !== "win32") {
+      resolve(false);
+      return;
+    }
+    const child = spawn(
+      "tasklist.exe",
+      ["/FI", `IMAGENAME eq ${imageName}`, "/NH"],
+      { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] },
+    );
+    let stdout = "";
+    const finish = (value: boolean) => resolve(value);
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        /* ignore */
+      }
+      finish(false);
+    }, 900);
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.on("error", () => {
+      clearTimeout(timer);
+      finish(false);
+    });
+    child.on("close", () => {
+      clearTimeout(timer);
+      finish(stdout.toLowerCase().includes(imageName.toLowerCase()));
+    });
+  });
+}
+
+/** Best-effort: XboxPcApp.exe running? Cached ~8s. */
+export async function queryXboxPcAppRunning(
+  opts?: { force?: boolean },
+): Promise<boolean> {
+  if (process.platform !== "win32") return false;
+  const now = Date.now();
+  if (
+    !opts?.force &&
+    xboxPcAppRunningCache &&
+    now - xboxPcAppRunningCache.at < XBOX_RUNNING_TTL_MS
+  ) {
+    return xboxPcAppRunningCache.value;
+  }
+  if (!opts?.force && xboxPcAppRunningInFlight) return xboxPcAppRunningInFlight;
+  xboxPcAppRunningInFlight = tasklistHasImage(XBOX_PC_APP_IMAGE)
+    .then((value) => {
+      xboxPcAppRunningCache = { value, at: Date.now() };
+      return value;
+    })
+    .finally(() => {
+      xboxPcAppRunningInFlight = null;
+    });
+  return xboxPcAppRunningInFlight;
+}
+
+/** @deprecated Prefer {@link queryXboxPcAppRunning}. */
+export async function queryXboxStealerRunning(
+  opts?: { force?: boolean },
+): Promise<boolean> {
+  return queryXboxPcAppRunning(opts);
+}
+
+/** Last cached XboxPcApp sample (false if never checked). */
+export function isXboxStealerRunningCached(): boolean {
+  return Boolean(xboxPcAppRunningCache?.value);
+}
+
 export type GuideConflictsStatus = {
   steamRunning: boolean;
   steamGuideSuppressApplied: boolean;
   /** Live bUseXboxGuideButton, or null if absent / non-Windows. */
   steamGuideDword: number | null;
+  /** XboxPcApp.exe running (taskbar Xbox app). */
+  xboxPcAppRunning: boolean;
+  /** Alias of xboxPcAppRunning for older Controllers tips. */
+  xboxStealerRunning: boolean;
   platform: NodeJS.Platform;
 };
 
 /**
- * Controllers conflict readout — Steam running + HKCU Guide suppress state.
- * One tasklist sample (TTL-cached); not a hot poll.
+ * Controllers conflict readout — steam.exe + XboxPcApp.exe (TTL-cached).
  */
 export async function getGuideConflictsStatus(): Promise<GuideConflictsStatus> {
-  const [steamRunning, steamGuideDword] = await Promise.all([
+  const [steamRunning, steamGuideDword, xboxPcAppRunning] = await Promise.all([
     querySteamRunning(),
     process.platform === "win32"
       ? queryDword(STEAM_KEY, STEAM_GUIDE_VALUE)
       : Promise.resolve(null),
+    queryXboxPcAppRunning(),
   ]);
   return {
     steamRunning,
     steamGuideSuppressApplied: isSteamGuideSessionApplied(),
     steamGuideDword,
+    xboxPcAppRunning,
+    xboxStealerRunning: xboxPcAppRunning,
     platform: process.platform,
   };
 }
@@ -390,7 +479,12 @@ public static class VexisStealers {
     return string.Equals(pn, "GameBar", StringComparison.OrdinalIgnoreCase)
         || string.Equals(pn, "XboxGameBar", StringComparison.OrdinalIgnoreCase)
         || string.Equals(pn, "XboxGamingOverlay", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(pn, "GameBarFTServer", StringComparison.OrdinalIgnoreCase);
+        || string.Equals(pn, "GameBarFTServer", StringComparison.OrdinalIgnoreCase)
+        // Xbox PC app (taskbar) dual-drives pad after Guide — Jacob 0.2.86.
+        || string.Equals(pn, "XboxApp", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(pn, "XboxPcApp", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(pn, "XboxPcAppFT", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(pn, "XboxAppX", StringComparison.OrdinalIgnoreCase);
   }
   static void MinimizeSteamHwnd(IntPtr h, string title, bool forceHide) {
     ShowWindow(h, SW_SHOWMINNOACTIVE);
@@ -404,8 +498,11 @@ public static class VexisStealers {
     // StartMenuExperienceHost / SearchHost: when Game Bar nexus is off, Xbox
     // Guide often opens Win11 Start (esp. dual-monitor) and the pad drives
     // Start instead of shell System / Guide (Jacob 0.2.69 dogfood).
+    // XboxApp / XboxPcApp: taskbar Xbox app kept Guide→Select pad dead until
+    // fully quit (Jacob 0.2.86) — WM_CLOSE visible windows like Game Bar.
     string[] names = new string[] {
       "GameBar", "XboxGameBar", "XboxGamingOverlay", "GameBarFTServer",
+      "XboxApp", "XboxPcApp", "XboxPcAppFT", "XboxAppX",
       "StartMenuExperienceHost", "SearchHost", "ShellExperienceHost"
     };
     EnumWindows((h, _) => {
@@ -776,6 +873,8 @@ export function _resetGameBarSuppressForTests(): void {
   stealerBurstTimerCount = 0;
   steamRunningCache = null;
   steamRunningInFlight = null;
+  xboxPcAppRunningCache = null;
+  xboxPcAppRunningInFlight = null;
   clearStealerWorker();
 }
 

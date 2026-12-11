@@ -370,6 +370,15 @@ export function ControllerTester({
         </div>
       </div>
 
+      <div className="vx-ctl-chord-badge" aria-label="View plus Menu chord">
+        <span>
+          <strong>View</strong>
+          <span aria-hidden>+</span>
+          <strong>Menu</strong>
+          <span>Guide chord</span>
+        </span>
+      </div>
+
       {align ? (
         <div className="vx-ctl-footer">
           <div className="vx-ctl-nudge">

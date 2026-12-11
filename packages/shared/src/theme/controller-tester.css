@@ -105,10 +105,35 @@
   width: 100%;
   aspect-ratio: 636 / 457;
   border-radius: 12px;
-  background:
-    radial-gradient(ellipse at 50% 40%, rgba(99, 102, 241, 0.08), transparent 55%),
-    rgba(0, 0, 0, 0.35);
+  border: 0;
+  background: transparent;
   overflow: hidden;
+}
+
+.vx-ctl-chord-badge {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.35rem;
+}
+
+.vx-ctl-chord-badge > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.28);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.vx-ctl-chord-badge > span strong {
+  color: rgba(255, 255, 255, 0.88);
+  font-weight: 600;
 }
 
 .vx-ctl-stage img {

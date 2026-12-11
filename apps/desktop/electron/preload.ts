@@ -574,13 +574,15 @@ contextBridge.exposeInMainWorld("retroConsole", {
         ownershipOn: boolean;
       }>,
     /**
-     * Steam conflict readout for Controllers (TTL-cached steam.exe check).
+     * Steam + Xbox overlay/app conflict readout for Controllers (TTL-cached).
      */
     getGuideConflicts: () =>
       ipcRenderer.invoke("system:get-guide-conflicts") as Promise<{
         steamRunning: boolean;
         steamGuideSuppressApplied: boolean;
         steamGuideDword: number | null;
+        xboxPcAppRunning: boolean;
+        xboxStealerRunning: boolean;
         platform: NodeJS.Platform;
       }>,
   },

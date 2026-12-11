@@ -114,6 +114,8 @@ export type MedalCelebrateOpts = {
   sync_level?: number;
   medal?: MedalCatalogEntry | null;
   gameTitle?: string | null;
+  /** RA CDN badge URL / BadgeName — Friends Notifications icon. */
+  badgeUrl?: string | null;
 };
 
 function notifyMedal(
@@ -408,7 +410,12 @@ export default function MedalRuntime({
     if (!celebrateRef) return;
     celebrateRef.current = (medalId: string, opts?: MedalCelebrateOpts) => {
       celebrateFn(medalId, opts);
-      notifyMedal(userId, medalId, opts?.medal);
+      notifyMedal(userId, medalId, opts?.medal, {
+        vx_score: opts?.vx_score,
+        sync_level: opts?.sync_level,
+        gameTitle: opts?.gameTitle,
+        badgeUrl: opts?.badgeUrl ?? null,
+      });
       persistLocalUnlockedMedal(userId, medalId);
     };
     return () => {

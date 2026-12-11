@@ -287,6 +287,55 @@ export function readRaProgressLastGood(
 }
 
 /**
+ * Resolve RA badge art URL for an achievement id from in-memory / durable
+ * last-good progress. Achievement id ≠ BadgeName — never invent CDN paths
+ * from the numeric id alone (Friends Notifications swapped icons).
+ * No network — paint-only.
+ */
+export function peekRaBadgeUrlForAchievement(
+  achievementId: number | string | null | undefined,
+): string | null {
+  const raw =
+    typeof achievementId === "string"
+      ? achievementId.replace(/^ra-/i, "").trim()
+      : achievementId;
+  const id = Math.floor(Number(raw));
+  if (!Number.isFinite(id) || id <= 0) return null;
+  const scan = (data: RaProgressResponse | null | undefined): string | null => {
+    if (!data?.badges?.length) return null;
+    for (const b of data.badges) {
+      if (Math.floor(Number(b.id)) !== id) continue;
+      const url = typeof b.badgeUrl === "string" ? b.badgeUrl.trim() : "";
+      if (url) return url;
+    }
+    return null;
+  };
+  for (const data of lastGood.values()) {
+    const hit = scan(data);
+    if (hit) return hit;
+  }
+  for (const entry of memory.values()) {
+    const hit = scan(entry.data);
+    if (hit) return hit;
+  }
+  const store = storage();
+  if (!store) return null;
+  const durablePrefix = durableKey("x").slice(0, -1);
+  try {
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
+      if (!k || !k.startsWith(durablePrefix)) continue;
+      const cacheKey = k.slice(durablePrefix.length);
+      const hit = scan(readDurableLastGood(cacheKey));
+      if (hit) return hit;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/**
  * Friend Profile medals: resolve a game title for an RA game id without a
  * username match. Scans in-memory last-good first, then durable keys ending
  * in `|raGameId`. No network — paint-only.

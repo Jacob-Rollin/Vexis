@@ -22,11 +22,12 @@ type Props = {
 
 /**
  * Guide / Y / View+Menu left flyout — replaces the permanent left rail.
- * Dismiss via backdrop, B, or Guide again.
+ * Dismiss via backdrop, B, or Guide again. 100% React DOM in the main
+ * BrowserWindow — no secondary windows / Electron Z-order.
  *
- * Pad: on open + every land target change, drawerFocusIndex=0 and rAF-focus
- * the first (or preferred) focusable so Chromium Gamepad owns the drawer
- * without a mouse click (0.2.85 Y/Guide regression).
+ * Pad: `[isGuideOpen, activeGuideSubView]` → drawerFocusIndex=0 + rAF first
+ * interactive. Cleanup cancels stale rAF/timeout so rapid Y/Guide cannot
+ * focus unmounted nodes (0.2.86 dogfood).
  */
 export default function GuideMenuFlyout({
   open,
@@ -37,40 +38,51 @@ export default function GuideMenuFlyout({
   onSelect,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const landFocusId = focusId ?? activeId;
+  /** Open flag — same as isGuideOpen in the shell. */
+  const isGuideOpen = open;
+  /** Preferred land row after B from Settings/Friends (activeGuideSubView). */
+  const activeGuideSubView = focusId ?? activeId;
   /** Reset to 0 on open / view change — indexes the preferred land row. */
   const [drawerFocusIndex, setDrawerFocusIndex] = useState(0);
+  const focusGenRef = useRef(0);
 
   useEffect(() => {
-    if (!open) {
+    if (!isGuideOpen) {
       setDrawerFocusIndex(0);
+      focusGenRef.current += 1;
       return;
     }
-    // Open + landFocusId change (Settings/Friends B → Main): land index 0
-    // on the preferred row, then rAF .focus() so pad trap is live immediately.
-    // Index 0 = first focusable; preferred land row overrides below.
+    // Open + sub-view change: land index 0 on preferred/first interactive.
     setDrawerFocusIndex(0);
-    const id = window.requestAnimationFrame(() => {
-      const root = panelRef.current;
-      if (!root) return;
-      const focusables = Array.from(
-        root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-      );
-      const preferred =
-        root.querySelector<HTMLElement>(
-          `[data-console-focus="guide-menu-${landFocusId}"]`,
-        ) ??
-        focusables[0] ??
-        null;
-      preferred?.focus({ preventScroll: true });
-      // Wake Chromium Gamepad after Y / Guide / View+Menu open — main also
-      // nudges via guide:shell-menu; duplicate wake is trailing-throttled.
-      try {
-        void navigator.getGamepads?.();
-      } catch {
-        /* ignore */
-      }
-      window.dispatchEvent(new Event("[REDACTED]:shell-focus-restored"));
+    const gen = ++focusGenRef.current;
+    let timeoutId = 0;
+    const rafId = window.requestAnimationFrame(() => {
+      if (gen !== focusGenRef.current) return;
+      // Second frame: drawer buttons are in the DOM after rapid toggle.
+      timeoutId = window.setTimeout(() => {
+        if (gen !== focusGenRef.current) return;
+        const root = panelRef.current;
+        if (!root || !root.isConnected) return;
+        const focusables = Array.from(
+          root.querySelectorAll<HTMLElement>(
+            "[data-console-focus], [data-gamepad-focusable]",
+          ),
+        ).filter((el) => !el.hasAttribute("disabled"));
+        const preferred =
+          root.querySelector<HTMLElement>(
+            `[data-console-focus="guide-menu-${activeGuideSubView}"]`,
+          ) ??
+          focusables[0] ??
+          null;
+        if (!preferred || !preferred.isConnected) return;
+        preferred.focus({ preventScroll: true });
+        try {
+          void navigator.getGamepads?.();
+        } catch {
+          /* ignore */
+        }
+        window.dispatchEvent(new Event("[REDACTED]:shell-focus-restored"));
+      }, 0);
     });
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -80,10 +92,12 @@ export default function GuideMenuFlyout({
     }
     window.addEventListener("keydown", onKey);
     return () => {
-      window.cancelAnimationFrame(id);
+      focusGenRef.current += 1;
+      window.cancelAnimationFrame(rafId);
+      if (timeoutId) window.clearTimeout(timeoutId);
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose, landFocusId]);
+  }, [isGuideOpen, activeGuideSubView, onClose]);
 
   if (!open) return null;
 
@@ -113,6 +127,7 @@ export default function GuideMenuFlyout({
                 type="button"
                 className={`guide-menu-flyout-item ${active ? "is-active" : ""}`}
                 data-console-focus={`guide-menu-${item.id}`}
+                data-gamepad-focusable=""
                 aria-current={active ? "page" : undefined}
                 onClick={() => onSelect(item.id)}
               >

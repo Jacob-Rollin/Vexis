@@ -1942,6 +1942,7 @@ export default function ConsoleShell({
                 vx_score: sync.vx_score,
                 sync_level: sync.sync_level,
                 medal,
+                badgeUrl: batchItem?.badgeUrl ?? null,
               });
             }
             if (sync.awarded > 0) {
