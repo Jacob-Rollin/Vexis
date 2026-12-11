@@ -567,6 +567,16 @@ contextBridge.exposeInMainWorld("retroConsole", {
         platform: NodeJS.Platform;
         ownershipOn: boolean;
       }>,
+    /**
+     * Steam conflict readout for Controllers (TTL-cached steam.exe check).
+     */
+    getGuideConflicts: () =>
+      ipcRenderer.invoke("system:get-guide-conflicts") as Promise<{
+        steamRunning: boolean;
+        steamGuideSuppressApplied: boolean;
+        steamGuideDword: number | null;
+        platform: NodeJS.Platform;
+      }>,
   },
   cores: {
     onProgress: (cb: (payload: CoreDownloadProgressPayload) => void) => {

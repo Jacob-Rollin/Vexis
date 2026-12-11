@@ -130,9 +130,11 @@ import {
   dismissOsGuideStealersOnce,
   dismissSteamBigPictureWindows,
   getGameBarGuideHookStatus,
+  getGuideConflictsStatus,
   prewarmOsGuideStealers,
   stopOsGuideStealersWorker,
   type GameBarGuideHookStatus,
+  type GuideConflictsStatus,
 } from "./game-bar-suppress";
 import { rectsEqual } from "./display-match";
 
@@ -910,15 +912,32 @@ function softHoldThenDismissShellStealers(): void {
 }
 
 /**
- * While the left Guide Menu flyout is open: soft FG + stealer dismiss only.
- * No sticky AOT — that fought dual-mon Cursor/Grok Build Z-order (0.2.83).
- * AOT pulse remains boot + game-exit only. setIgnoreMouseEvents(false) so
- * pad/mouse stay live.
+ * While the left Guide Menu flyout is open: soft FG + stealer dismiss only
+ * when focus was already lost (Steam / Game Bar). No sticky AOT (#309).
+ *
+ * Focused shell + no game: pure no-op — Y/Guide left drawer is React-only.
+ * Calling show/focus/setFullScreen/stealerDismiss here briefly drops exclusive
+ * FS and peeks apps beneath the shell / taskbar (dogfood 2026-12-11). // pragma: allowlist secret
  */
 function setShellGuideMenuHold(open: boolean): void {
   if (isEmulatorRunning() && !isEmulatorQuitting()) return;
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
+
+  const shellAlreadyOwnsFocus = win.isFocused() && !win.isMinimized();
+
+  // In-shell Menu toggle: do NOT touch BrowserWindow / stealers / FS.
+  if (shellAlreadyOwnsFocus) {
+    guideOwnership?.ignoreNextMinimize(open ? 900 : 400);
+    if (!open) clearShellAlwaysOnTop(win);
+    try {
+      win.setIgnoreMouseEvents(false);
+      win.setFocusable(true);
+    } catch {
+      /* best-effort */
+    }
+    return;
+  }
 
   void applyOsGuideSuppressors();
   // Soft FG only — no AOT / no unconditional FS poke (Settings taskbar peek).
@@ -1488,6 +1507,15 @@ function registerIpc() {
       const status = await getGameBarGuideHookStatus();
       return { ...status, ownershipOn: next.vexisOwnsGuide !== false }; // pragma: allowlist secret
     },
+  );
+
+  /**
+   * Controllers conflict badge — steam.exe running + HKCU Guide suppress.
+   * TTL-cached tasklist (not a hot poll). No dual-mon / setKiosk changes.
+   */
+  ipcMain.handle(
+    "system:get-guide-conflicts",
+    async (): Promise<GuideConflictsStatus> => getGuideConflictsStatus(),
   );
 
   ipcMain.handle("emulator:detect", (): DetectedEmulator[] => detectEmulators());

@@ -1574,8 +1574,8 @@ export default function ConsoleShell({
     setHint("Closed menu");
   }, []);
 
-  // Sticky AOT + soft-hold for the whole Menu open (Guide-from-Home taskbar).
-  // Sync from state so every setGuideMenuOpen(false) path clears the hold.
+  // Notify main of Menu open/close. Focused shell → main early-returns (pure
+  // React drawer; no show/focus/FS/stealer). Stolen focus → soft-hold reclaim.
   // Skip the initial false so cold shell mount does not soft-hold/dismiss.
   const guideMenuHoldArmedRef = useRef(false);
   useEffect(() => {

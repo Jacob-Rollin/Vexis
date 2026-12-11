@@ -59,6 +59,12 @@ export default function ControllersSettings({
     ownershipOn: boolean;
     platform: string;
   } | null>(null);
+  const [steamConflict, setSteamConflict] = useState<{
+    steamRunning: boolean;
+    steamGuideSuppressApplied: boolean;
+    steamGuideDword: number | null;
+    platform: string;
+  } | null>(null);
   const [labelPref, setLabelPref] = useState<LabelPref>(() => {
     try {
       const v = localStorage.getItem(LABEL_PREF_KEY);
@@ -99,9 +105,26 @@ export default function ControllersSettings({
     });
   }, []);
 
+  const refreshSteamConflict = useCallback(() => {
+    const api = window.retroConsole?.system?.getGuideConflicts;
+    if (!api) {
+      setSteamConflict(null);
+      return;
+    }
+    void api().then((s) => {
+      setSteamConflict({
+        steamRunning: Boolean(s.steamRunning),
+        steamGuideSuppressApplied: Boolean(s.steamGuideSuppressApplied),
+        steamGuideDword: s.steamGuideDword,
+        platform: s.platform,
+      });
+    });
+  }, []);
+
   useEffect(() => {
     refreshHookStatus();
-  }, [vexisOwnsGuide, refreshHookStatus]); // pragma: allowlist secret
+    refreshSteamConflict();
+  }, [vexisOwnsGuide, refreshHookStatus, refreshSteamConflict]); // pragma: allowlist secret
 
   useEffect(() => {
     let raf = 0;
@@ -463,6 +486,7 @@ export default function ControllersSettings({
                   // Brief delay so main can write HKCU before we re-query.
                   await new Promise((r) => setTimeout(r, 80));
                   refreshHookStatus();
+                  refreshSteamConflict();
                   return;
                 }
                 setLocalOwnsGuide(next);
@@ -489,9 +513,10 @@ export default function ControllersSettings({
         </label>
         <p className="cmap-guide-tip">
           Turns off Windows &quot;Allow your controller to open Game Bar&quot;
-          (HKCU UseNexusForGameBarEnabled=0, no admin). Xbox Guide / PS primary
-          opens System and the in-game overlay; Start+Select remains the
-          fallback if Guide is OS-swallowed.
+          (HKCU UseNexusForGameBarEnabled=0, no admin) and best-effort Steam
+          Guide (bUseXboxGuideButton=0). Xbox Guide / PS opens the left Menu
+          and in-game overlay; Start+Select remains the fallback if Guide is
+          OS-swallowed. Y / △ opens Menu without touching Steam.
         </p>
         <p className="cmap-guide-tip" role="status" data-console-focus="settings-guide-hook-status">
           {hookStatus == null
@@ -501,6 +526,21 @@ export default function ControllersSettings({
               : hookStatus.claimed
                 ? `Game Bar hook: claimed (UseNexus=${hookStatus.useNexus ?? 0})`
                 : `Game Bar hook: available to Xbox Game Bar (UseNexus=${hookStatus.useNexus ?? "missing"})`}
+        </p>
+        <p
+          className={`cmap-guide-tip cmap-guide-steam${
+            steamConflict?.steamRunning ? " is-warn" : ""
+          }`}
+          role="status"
+          data-console-focus="settings-guide-steam-status"
+        >
+          {steamConflict == null
+            ? "Steam conflict: unavailable"
+            : steamConflict.platform !== "win32"
+              ? "Steam conflict: Windows only (no-op here)"
+              : steamConflict.steamRunning
+                ? "Steam detected — disable “Guide button focuses Steam” in Steam → Settings → Controller (Big Picture). Registry suppress is best-effort while Steam is running."
+                : "No Steam conflict ✓"}
         </p>
       </div>
 

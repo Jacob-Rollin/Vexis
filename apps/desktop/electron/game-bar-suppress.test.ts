@@ -5,6 +5,7 @@ import {
   _stealerBurstTestState,
   dismissOsGuideStealersBurst,
   getGameBarGuideHookStatus,
+  getGuideConflictsStatus,
   isGameBarNexusSessionApplied,
   parseRegDword,
   prewarmOsGuideStealers,
@@ -80,6 +81,19 @@ describe("getGameBarGuideHookStatus", () => {
     if (process.platform !== "win32") {
       assert.equal(status.useNexus, null);
       assert.equal(status.claimed, false);
+    }
+  });
+});
+
+describe("getGuideConflictsStatus", () => {
+  it("reports no Steam on non-Windows after reset", async () => {
+    _resetGameBarSuppressForTests();
+    const status = await getGuideConflictsStatus();
+    assert.equal(status.platform, process.platform);
+    assert.equal(status.steamGuideSuppressApplied, false);
+    if (process.platform !== "win32") {
+      assert.equal(status.steamRunning, false);
+      assert.equal(status.steamGuideDword, null);
     }
   });
 });

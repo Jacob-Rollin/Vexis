@@ -260,6 +260,13 @@ type GameBarGuideHookStatus = {
   ownershipOn: boolean;
 };
 
+type GuideConflictsStatus = {
+  steamRunning: boolean;
+  steamGuideSuppressApplied: boolean;
+  steamGuideDword: number | null;
+  platform: string;
+};
+
 type SystemApi = {
   /** Live HKCU Game Bar controller-to-nexus status. */
   getGameBarGuideHook?: () => Promise<GameBarGuideHookStatus>;
@@ -268,6 +275,8 @@ type SystemApi = {
    * ownership setting + HKCU UseNexusForGameBarEnabled (no UAC).
    */
   setGameBarGuideHook?: (enabled: boolean) => Promise<GameBarGuideHookStatus>;
+  /** Steam running + Guide suppress conflict readout (Controllers badge). */
+  getGuideConflicts?: () => Promise<GuideConflictsStatus>;
 };
 
 type GameOverlayStatePayload = {
