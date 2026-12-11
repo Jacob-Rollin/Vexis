@@ -260,7 +260,7 @@ export default function StoreGameDetailScreen({
                 consoleId={entry.console}
                 consoleLabel={systemLabel}
                 coverUrl={coverUrl}
-                blurClassName="game-detail-art-blur"
+                blurClassName="game-detail-art-blur cover-letterbox-bleed"
                 imgClassName="game-detail-art-contain"
               />
             ) : (

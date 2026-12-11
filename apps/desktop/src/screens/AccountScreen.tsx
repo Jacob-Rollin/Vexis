@@ -83,7 +83,7 @@ function ShelfCoverArt({
     <span className="account-games-cover-art" aria-hidden>
       {showCover ? (
         <>
-          <span className="account-games-cover-blur" aria-hidden />
+          <span className="account-games-cover-blur cover-letterbox-bleed" aria-hidden />
           <img
             className="account-games-cover-contain"
             src={cover!}
