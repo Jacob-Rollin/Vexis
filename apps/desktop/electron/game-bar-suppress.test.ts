@@ -86,7 +86,7 @@ describe("getGameBarGuideHookStatus", () => {
 });
 
 describe("getGuideConflictsStatus", () => {
-  it("reports no Steam on non-Windows after reset", async () => {
+  it("reports no Steam / XboxPcApp on non-Windows after reset", async () => {
     _resetGameBarSuppressForTests();
     const status = await getGuideConflictsStatus();
     assert.equal(status.platform, process.platform);
@@ -94,6 +94,11 @@ describe("getGuideConflictsStatus", () => {
     if (process.platform !== "win32") {
       assert.equal(status.steamRunning, false);
       assert.equal(status.steamGuideDword, null);
+      assert.equal(status.xboxPcAppRunning, false);
+      assert.equal(status.xboxStealerRunning, false);
+    } else {
+      assert.equal(typeof status.xboxPcAppRunning, "boolean");
+      assert.equal(status.xboxStealerRunning, status.xboxPcAppRunning);
     }
   });
 });

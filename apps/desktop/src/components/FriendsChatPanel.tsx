@@ -14,7 +14,6 @@ import {
   MedalBadge,
   medalById,
   presenceChromeLabel,
-  raBadgeUrl,
   resolvePresence,
   synthesizeRaMedalEntry,
   trackBountyFriendInvite,
@@ -33,6 +32,7 @@ import {
   shouldShowChatDivider,
 } from "../lib/format";
 import { loadQuickChatSlots } from "../lib/quickChat";
+import { resolveMedalNotificationImageSrc } from "../lib/medalNotificationArt";
 import {
   medalIdFromNotification,
   notifyFriendshipAccepted,
@@ -1494,13 +1494,7 @@ function NotificationsBody({
                     tier={medal?.tier ?? "standard"}
                     size={22}
                     className="friends-chat-notify-medal"
-                    imageSrc={
-                      item.badgeUrl
-                        ? raBadgeUrl(item.badgeUrl)
-                        : /^ra-\d+$/i.test(medalId ?? "")
-                          ? raBadgeUrl(medalId!.replace(/^ra-/i, ""))
-                          : null
-                    }
+                    imageSrc={resolveMedalNotificationImageSrc(item)}
                   />
                 ) : showSender ? (
                   <div

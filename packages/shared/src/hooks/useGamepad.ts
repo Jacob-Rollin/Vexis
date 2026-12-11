@@ -1013,6 +1013,58 @@ export function useGamepadNavigation(
           return;
         }
 
+        // Rapid Y/Guide open-close can leave activeElement on body / a
+        // detached node. Before D-pad/A, reclaim first focusable in the open
+        // Guide drawer or the current harvest list (no Electron Z-order).
+        const wantsNav =
+          state.up ||
+          state.down ||
+          state.left ||
+          state.right ||
+          (state.confirm && !prevRef.current.confirm);
+        if (wantsNav && document.hasFocus()) {
+          const active = document.activeElement;
+          const activeEl = active instanceof HTMLElement ? active : null;
+          const inFocusable = Boolean(
+            activeEl?.closest?.(
+              "[data-console-focus], [data-gamepad-focusable], [data-guide-menu]",
+            ),
+          );
+          const activeGone =
+            !activeEl ||
+            activeEl === document.body ||
+            activeEl === document.documentElement ||
+            !activeEl.isConnected ||
+            !inFocusable;
+          if (activeGone) {
+            const drawer = document.querySelector<HTMLElement>(
+              "[data-guide-menu='true']",
+            );
+            const preferred =
+              drawer?.querySelector<HTMLElement>(
+                "[data-console-focus], [data-gamepad-focusable]",
+              ) ??
+              targetsRef.current.find((t) => t.element?.isConnected)?.element ??
+              null;
+            if (preferred?.isConnected) {
+              preferred.focus({ preventScroll: true });
+              const list = targetsRef.current;
+              const idx = list.findIndex(
+                (t) =>
+                  t.element === preferred ||
+                  (t.element != null && t.element.contains(preferred)),
+              );
+              if (idx >= 0) {
+                activeIndexRef.current = idx;
+                setActiveIndex(idx);
+                for (const t of list) {
+                  t.element?.classList.toggle("is-focused", t === list[idx]);
+                }
+              }
+            }
+          }
+        }
+
         const spatial = modeRef.current === "spatial";
         const cols = Math.max(1, columnsRef.current);
 
@@ -1058,8 +1110,10 @@ export function useGamepadNavigation(
         }
         if (state.guide && !prevRef.current.guide) {
           noteAction("guide");
-          // Real Guide/PS (16): notify main so ownership reclaim can race Steam.
-          if (state.guideSystem) {
+          // Focused shell: Guide (buttons[16] / 0x0400) == Y — pure React
+          // drawer toggle, no notifyPressed focus-steal (Jacob 0.2.86).
+          // Main XInput GUIDE still reclaim when BrowserWindow lost FG.
+          if (state.guideSystem && !document.hasFocus()) {
             try {
               (
                 window as unknown as {

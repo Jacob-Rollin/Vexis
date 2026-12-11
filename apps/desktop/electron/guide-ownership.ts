@@ -479,14 +479,16 @@ export function attachGuideOwnership(options: {
   /**
    * Renderer already toggled Guide Menu for buttons[16] / Y / View+Menu.
    * Only reclaim focus if Steam/Game Bar already stole it — never during play.
-   * Focused shell: mark edge only — zero window Z-order (match Y pure React
-   * DOM toggle). Pad wake + soft FS seal live in main setShellGuideMenuHold.
+   * Focused shell: zero window Z-order + do NOT markGuideEdge (Y parity).
+   * Arming blur reclaim on focused Guide killed pad after Select into
+   * Settings/Friends/System (0.2.86 dogfood); Y never marked an edge.
+   * Pad wake + soft FS seal live in main setShellGuideMenuHold.
    */
   const onRendererGuide = () => {
     if (!enabled || disposed) return;
-    markGuideEdge();
     guideButtonSeen = true;
     if (options.isEmulatorRunning?.()) {
+      markGuideEdge();
       fightOsGuideStealers();
       options.onGuideWhileEmulating?.("chord");
       return;
@@ -494,11 +496,11 @@ export function attachGuideOwnership(options: {
     const win = options.getWindow();
     if (!win || win.isDestroyed()) return;
     if (win.isMinimized() || !win.isFocused()) {
+      markGuideEdge();
       reclaimShell("renderer-guide-stolen");
       return;
     }
-    // Already focused: pure DOM Menu toggle. Stealer dismiss / show / FS here
-    // flashes Firefox + taskbar under exclusive FS (Y/View+Menu dogfood).
+    // Already focused: pure DOM Menu toggle — no guideEdge blur→holdShellFocus.
   };
 
   ipcMain.on("guide:pressed", onRendererGuide);
@@ -523,7 +525,6 @@ export function attachGuideOwnership(options: {
     if (now - lastChordAt < CHORD_DEBOUNCE_MS) return;
     lastChordAt = now;
 
-    markGuideEdge();
     if (kind === "GUIDE") {
       guideButtonSeen = true;
     }
@@ -531,6 +532,7 @@ export function attachGuideOwnership(options: {
     // In-game: exclusive overlay path — Guide (primary) and Start+Select
     // (fallback) never touch shell or other-monitor apps.
     if (options.isEmulatorRunning?.()) {
+      markGuideEdge();
       void applyOsGuideSuppressors();
       fightOsGuideStealers();
       options.onGuideWhileEmulating?.("chord");
@@ -539,15 +541,16 @@ export function attachGuideOwnership(options: {
 
     // Shell path: reclaim only when focus already lost. Focused → renderer
     // owns Menu toggle (Y + View+Menu / SELECT_START) — zero window Z-order.
+    // Do not markGuideEdge while focused: blur→holdShellFocus within 1.5s
+    // killed pad after Guide→Select into submenu (Y never armed an edge).
     const win = options.getWindow();
     const focused =
       win && !win.isDestroyed() && win.isFocused() && !win.isMinimized();
     if (focused) {
-      // markGuideEdge already set — blur within 1.5s still fights Steam steal.
-      // No stealer/show/FS: matches Y pure React DOM (taskbar-free chord).
       return;
     }
 
+    markGuideEdge();
     // Stolen: soft-hold FS+FG first, then stealer dismiss (NOSHOW).
     softHoldThenFightStealers();
 

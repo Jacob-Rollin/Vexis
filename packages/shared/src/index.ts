@@ -631,6 +631,7 @@ export {
   idleRaTargetAlreadyInConvex,
   invalidateRaProgressClientCache,
   raProgressClientCacheKey,
+  peekRaBadgeUrlForAchievement,
   peekRaProgressTitleByGameId,
   readRaProgressClientCache,
   readRaProgressClientNegative,

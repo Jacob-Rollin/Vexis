@@ -264,6 +264,10 @@ type GuideConflictsStatus = {
   steamRunning: boolean;
   steamGuideSuppressApplied: boolean;
   steamGuideDword: number | null;
+  /** XboxPcApp.exe running (taskbar Xbox app). */
+  xboxPcAppRunning: boolean;
+  /** Alias of xboxPcAppRunning. */
+  xboxStealerRunning: boolean;
   platform: string;
 };
 

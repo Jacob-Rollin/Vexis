@@ -59,10 +59,12 @@ export default function ControllersSettings({
     ownershipOn: boolean;
     platform: string;
   } | null>(null);
-  const [steamConflict, setSteamConflict] = useState<{
+  const [guideConflict, setGuideConflict] = useState<{
     steamRunning: boolean;
     steamGuideSuppressApplied: boolean;
     steamGuideDword: number | null;
+    xboxPcAppRunning: boolean;
+    xboxStealerRunning: boolean;
     platform: string;
   } | null>(null);
   const [labelPref, setLabelPref] = useState<LabelPref>(() => {
@@ -105,17 +107,19 @@ export default function ControllersSettings({
     });
   }, []);
 
-  const refreshSteamConflict = useCallback(() => {
+  const refreshGuideConflict = useCallback(() => {
     const api = window.retroConsole?.system?.getGuideConflicts;
     if (!api) {
-      setSteamConflict(null);
+      setGuideConflict(null);
       return;
     }
     void api().then((s) => {
-      setSteamConflict({
+      setGuideConflict({
         steamRunning: Boolean(s.steamRunning),
         steamGuideSuppressApplied: Boolean(s.steamGuideSuppressApplied),
         steamGuideDword: s.steamGuideDword,
+        xboxPcAppRunning: Boolean(s.xboxPcAppRunning ?? s.xboxStealerRunning),
+        xboxStealerRunning: Boolean(s.xboxStealerRunning ?? s.xboxPcAppRunning),
         platform: s.platform,
       });
     });
@@ -123,8 +127,8 @@ export default function ControllersSettings({
 
   useEffect(() => {
     refreshHookStatus();
-    refreshSteamConflict();
-  }, [vexisOwnsGuide, refreshHookStatus, refreshSteamConflict]); // pragma: allowlist secret
+    refreshGuideConflict();
+  }, [vexisOwnsGuide, refreshHookStatus, refreshGuideConflict]); // pragma: allowlist secret
 
   useEffect(() => {
     let raf = 0;
@@ -439,7 +443,7 @@ export default function ControllersSettings({
             focusId="cmap-bind-rs"
             glyph="RS"
             label="Right Stick"
-            detail="Unused in shell · R3 unused"
+            detail="Navigate · R3 unused"
             align="right"
           >
             <StickPreview x={axes[2] ?? 0} y={axes[3] ?? 0} />
@@ -468,80 +472,98 @@ export default function ControllersSettings({
         </aside>
       </div>
 
-      <div className="cmap-guide-card">
-        <label
-          className="settings-toggle cmap-guide-toggle"
-          data-console-focus="settings-owns-guide"
-        >
-          <input
-            type="checkbox"
-            checked={vexisOwnsGuide !== false}
-            disabled={guideBusy}
-            onChange={(e) => {
-              const next = e.target.checked;
-              const apply = async () => {
-                if (onOwnsGuideChange) {
-                  // SettingsScreen patch → settings:set already applies suppressors.
-                  onOwnsGuideChange(next);
-                  // Brief delay so main can write HKCU before we re-query.
-                  await new Promise((r) => setTimeout(r, 80));
-                  refreshHookStatus();
-                  refreshSteamConflict();
-                  return;
-                }
-                setLocalOwnsGuide(next);
-                const setHook = window.retroConsole?.system?.setGameBarGuideHook;
-                if (setHook) {
-                  const status = await setHook(next);
-                  setHookStatus({
-                    claimed: Boolean(status.claimed),
-                    useNexus: status.useNexus,
-                    ownershipOn: Boolean(status.ownershipOn),
-                    platform: status.platform,
-                  });
-                  return;
-                }
-                void window.retroConsole?.settings?.set({
-                  vexisOwnsGuide: next, // pragma: allowlist secret
-                });
-                refreshHookStatus();
-              };
-              void apply();
-            }}
-          />
-          <span>Claim Guide Button from Xbox Game Bar</span>
-        </label>
-        <p className="cmap-guide-tip">
-          Turns off Windows &quot;Allow your controller to open Game Bar&quot;
-          (HKCU UseNexusForGameBarEnabled=0, no admin) and best-effort Steam
-          Guide (bUseXboxGuideButton=0). Xbox Guide / PS opens the left Menu
-          and in-game overlay. Y / △ and View+Menu (Select+Start) open Menu as
-          pure React (no window Z-order) — preferred when Steam is running.
-        </p>
-        <p className="cmap-guide-tip" role="status" data-console-focus="settings-guide-hook-status">
-          {hookStatus == null
-            ? "Game Bar hook status: unavailable"
-            : hookStatus.platform !== "win32"
-              ? "Game Bar hook: Windows only (no-op here)"
-              : hookStatus.claimed
-                ? `Game Bar hook: claimed (UseNexus=${hookStatus.useNexus ?? 0})`
-                : `Game Bar hook: available to Xbox Game Bar (UseNexus=${hookStatus.useNexus ?? "missing"})`}
-        </p>
-        <p
-          className={`cmap-guide-tip cmap-guide-steam${
-            steamConflict?.steamRunning ? " is-warn" : ""
+      <div className="cmap-conflict-grid" role="group" aria-label="Guide conflicts">
+        <section
+          className={`cmap-conflict-card${
+            guideConflict?.xboxPcAppRunning ||
+            (hookStatus != null && !hookStatus.claimed)
+              ? " is-warn"
+              : ""
           }`}
-          role="status"
-          data-console-focus="settings-guide-steam-status"
+          data-console-focus="settings-guide-xbox-card"
         >
-          {steamConflict == null
-            ? "Steam conflict: unavailable"
-            : steamConflict.platform !== "win32"
-              ? "Steam conflict: Windows only (no-op here)"
-              : steamConflict.steamRunning
-                ? "Steam running — turn OFF “Guide button focuses Steam” in Steam → Settings → Controller (Big Picture). Prefer Y / △ or View+Menu (Select+Start) for a taskbar-free Menu; registry suppress is best-effort while Steam is up."
-                : "No Steam conflict ✓"}
-        </p>
+          <p className="cmap-conflict-kicker">Xbox Game Bar &amp; Xbox App</p>
+          <p className="cmap-conflict-status" role="status">
+            {guideConflict == null || hookStatus == null
+              ? "Status unavailable"
+              : guideConflict.platform !== "win32"
+                ? "Windows only"
+                : guideConflict.xboxPcAppRunning
+                  ? "Xbox App Running"
+                  : !hookStatus.claimed
+                    ? "Game Bar Active"
+                    : "Claimed ✓"}
+          </p>
+          <label
+            className="settings-toggle cmap-guide-toggle"
+            data-console-focus="settings-owns-guide"
+          >
+            <input
+              type="checkbox"
+              checked={vexisOwnsGuide !== false} // pragma: allowlist secret
+              disabled={guideBusy}
+              onChange={(e) => {
+                const next = e.target.checked;
+                const apply = async () => {
+                  if (onOwnsGuideChange) {
+                    onOwnsGuideChange(next);
+                    await new Promise((r) => setTimeout(r, 80));
+                    refreshHookStatus();
+                    refreshGuideConflict();
+                    return;
+                  }
+                  setLocalOwnsGuide(next);
+                  const setHook = window.retroConsole?.system?.setGameBarGuideHook;
+                  if (setHook) {
+                    const status = await setHook(next);
+                    setHookStatus({
+                      claimed: Boolean(status.claimed),
+                      useNexus: status.useNexus,
+                      ownershipOn: Boolean(status.ownershipOn),
+                      platform: status.platform,
+                    });
+                    refreshGuideConflict();
+                    return;
+                  }
+                  void window.retroConsole?.settings?.set({
+                    vexisOwnsGuide: next, // pragma: allowlist secret
+                  });
+                  refreshHookStatus();
+                };
+                void apply();
+              }}
+            />
+            <span>Claim Guide Button</span>
+          </label>
+          <p className="cmap-conflict-tip">
+            {guideConflict?.xboxPcAppRunning
+              ? "Fully quit Xbox from the taskbar so Guide→Select keeps pad on the shell."
+              : "Claim turns off controller→Game Bar. Prefer Y / View+Menu if Xbox stays sticky."}
+          </p>
+        </section>
+
+        <section
+          className={`cmap-conflict-card${
+            guideConflict?.steamRunning ? " is-warn" : ""
+          }`}
+          data-console-focus="settings-guide-steam-card"
+        >
+          <p className="cmap-conflict-kicker">Steam Controller Hook</p>
+          <p className="cmap-conflict-status" role="status">
+            {guideConflict == null
+              ? "Status unavailable"
+              : guideConflict.platform !== "win32"
+                ? "Windows only"
+                : guideConflict.steamRunning
+                  ? "Steam Running"
+                  : "No Conflict ✓"}
+          </p>
+          <p className="cmap-conflict-tip">
+            {guideConflict?.steamRunning
+              ? "Turn OFF “Guide button focuses Steam” in Steam → Settings → Controller (Big Picture). Prefer Y / △ or View+Menu."
+              : "No Steam Guide conflict detected."}
+          </p>
+        </section>
       </div>
 
       <div className="cmap-bottom-bar">

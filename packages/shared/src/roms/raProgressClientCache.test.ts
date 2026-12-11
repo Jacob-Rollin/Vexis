@@ -7,6 +7,7 @@ import {
   clearRaProgressLastGood,
   idleRaTargetAlreadyInConvex,
   invalidateRaProgressClientCache,
+  peekRaBadgeUrlForAchievement,
   peekRaProgressTitleByGameId,
   raProgressClientCacheKey,
   readRaProgressClientCache,
@@ -268,6 +269,35 @@ describe("raProgressClientCache", () => {
     assert.ok(last);
     assert.equal(last.badges[0]?.id, 12484);
     assert.equal(last.badges[0]?.earnedHardcore, true);
+  });
+
+  it("peekRaBadgeUrlForAchievement maps achievement id → badgeUrl", () => {
+    writeRaProgressClientCache(
+      { username: "Jacob", raGameId: 55 },
+      sample({
+        username: "Jacob",
+        raGameId: 55,
+        badges: [
+          {
+            id: 85541,
+            title: "Heart of gold",
+            description: "x",
+            points: 10,
+            badgeUrl: "https://media.retroachievements.org/Badge/9001.png",
+            earned: true,
+            earnedHardcore: true,
+            displayOrder: 0,
+          },
+        ],
+      }),
+    );
+    assert.equal(
+      peekRaBadgeUrlForAchievement("ra-85541"),
+      "https://media.retroachievements.org/Badge/9001.png",
+    );
+    assert.equal(peekRaBadgeUrlForAchievement(85541), 
+      "https://media.retroachievements.org/Badge/9001.png");
+    assert.equal(peekRaBadgeUrlForAchievement("ra-1"), null);
   });
 });
 
