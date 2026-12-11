@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type GuideMenuId =
   | "home"
@@ -21,8 +21,12 @@ type Props = {
 };
 
 /**
- * Guide / Y left flyout — replaces the permanent left rail.
+ * Guide / Y / View+Menu left flyout — replaces the permanent left rail.
  * Dismiss via backdrop, B, or Guide again.
+ *
+ * Pad: on open + every land target change, drawerFocusIndex=0 and rAF-focus
+ * the first (or preferred) focusable so Chromium Gamepad owns the drawer
+ * without a mouse click (0.2.85 Y/Guide regression).
  */
 export default function GuideMenuFlyout({
   open,
@@ -34,16 +38,39 @@ export default function GuideMenuFlyout({
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const landFocusId = focusId ?? activeId;
+  /** Reset to 0 on open / view change — indexes the preferred land row. */
+  const [drawerFocusIndex, setDrawerFocusIndex] = useState(0);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setDrawerFocusIndex(0);
+      return;
+    }
+    // Open + landFocusId change (Settings/Friends B → Main): land index 0
+    // on the preferred row, then rAF .focus() so pad trap is live immediately.
+    // Index 0 = first focusable; preferred land row overrides below.
+    setDrawerFocusIndex(0);
     const id = window.requestAnimationFrame(() => {
+      const root = panelRef.current;
+      if (!root) return;
+      const focusables = Array.from(
+        root.querySelectorAll<HTMLElement>("[data-console-focus]"),
+      );
       const preferred =
-        panelRef.current?.querySelector<HTMLElement>(
+        root.querySelector<HTMLElement>(
           `[data-console-focus="guide-menu-${landFocusId}"]`,
         ) ??
-        panelRef.current?.querySelector<HTMLElement>("[data-console-focus]");
-      preferred?.focus();
+        focusables[0] ??
+        null;
+      preferred?.focus({ preventScroll: true });
+      // Wake Chromium Gamepad after Y / Guide / View+Menu open — main also
+      // nudges via guide:shell-menu; duplicate wake is trailing-throttled.
+      try {
+        void navigator.getGamepads?.();
+      } catch {
+        /* ignore */
+      }
+      window.dispatchEvent(new Event("[REDACTED]:shell-focus-restored"));
     });
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -67,6 +94,7 @@ export default function GuideMenuFlyout({
       aria-modal="true"
       aria-label="Menu"
       data-guide-menu="true"
+      data-guide-drawer-focus-index={drawerFocusIndex}
     >
       <button
         type="button"

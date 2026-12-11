@@ -993,23 +993,15 @@ export function useGamepadNavigation(
 
         const state = readPad(pad);
 
-        // Start+Select is the Vexis Guide chord — consume it before D-pad /
-        // confirm / shoulders so it never leaks into tab cycles or clicks.
+        // View+Menu (Select+Start) — same pure React Guide toggle as Y / △.
+        // Do NOT notifyPressed: that raced Steam/Z-order on focused shell and
+        // flashed the taskbar; main XInput still marks edge if focus was stolen.
         const comboGuide =
           state.select &&
           state.start &&
           !(prevRef.current.select && prevRef.current.start);
         if (comboGuide) {
           noteAction("guide");
-          try {
-            (
-              window as unknown as {
-                retroConsole?: { guide?: { notifyPressed?: () => void } };
-              }
-            ).retroConsole?.guide?.notifyPressed?.();
-          } catch {
-            /* ignore */
-          }
           onGuideRef.current?.();
           prevRef.current = state;
           raf = window.requestAnimationFrame(tick);

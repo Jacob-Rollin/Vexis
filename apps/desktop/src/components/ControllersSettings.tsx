@@ -515,8 +515,8 @@ export default function ControllersSettings({
           Turns off Windows &quot;Allow your controller to open Game Bar&quot;
           (HKCU UseNexusForGameBarEnabled=0, no admin) and best-effort Steam
           Guide (bUseXboxGuideButton=0). Xbox Guide / PS opens the left Menu
-          and in-game overlay; Start+Select remains the fallback if Guide is
-          OS-swallowed. Y / △ opens Menu without touching Steam.
+          and in-game overlay. Y / △ and View+Menu (Select+Start) open Menu as
+          pure React (no window Z-order) — preferred when Steam is running.
         </p>
         <p className="cmap-guide-tip" role="status" data-console-focus="settings-guide-hook-status">
           {hookStatus == null
@@ -539,7 +539,7 @@ export default function ControllersSettings({
             : steamConflict.platform !== "win32"
               ? "Steam conflict: Windows only (no-op here)"
               : steamConflict.steamRunning
-                ? "Steam detected — disable “Guide button focuses Steam” in Steam → Settings → Controller (Big Picture). Registry suppress is best-effort while Steam is running."
+                ? "Steam running — turn OFF “Guide button focuses Steam” in Steam → Settings → Controller (Big Picture). Prefer Y / △ or View+Menu (Select+Start) for a taskbar-free Menu; registry suppress is best-effort while Steam is up."
                 : "No Steam conflict ✓"}
         </p>
       </div>

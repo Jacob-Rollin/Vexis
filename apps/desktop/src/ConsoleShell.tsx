@@ -321,6 +321,8 @@ export default function ConsoleShell({
   );
   /** Settings opened from Guide — B closes Settings only and restores Guide. */
   const settingsFromGuideRef = useRef(false);
+  /** Friends opened from Guide — B backs Chat→Friends→Main→Close. */
+  const friendsFromGuideRef = useRef(false);
   /** Friends & Chat right panel (blur underneath). */
   /** @deprecated Prefer nav === "friends"; kept as alias for open state. */
   const [friendsPanelOpen, setFriendsPanelOpen] = useState(false);
@@ -1550,6 +1552,7 @@ export default function ConsoleShell({
 
   const openGuideMenu = useCallback(() => {
     settingsFromGuideRef.current = false;
+    friendsFromGuideRef.current = false;
     setGuideMenuFocusId(null);
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
@@ -1567,6 +1570,7 @@ export default function ConsoleShell({
 
   const closeGuideMenu = useCallback(() => {
     setGuideMenuFocusId(null);
+    friendsFromGuideRef.current = false;
     setGuideMenuOpen((wasOpen) => {
       if (wasOpen) playUiSfx("guideClose");
       return false;
@@ -1574,15 +1578,17 @@ export default function ConsoleShell({
     setHint("Closed menu");
   }, []);
 
-  // Notify main of Menu open/close. Focused shell → main early-returns (pure
-  // React drawer; no show/focus/FS/stealer). Stolen focus → soft-hold reclaim.
+  // Notify main of Menu open/close. Focused shell → quiet pad nudge + soft FS
+  // seal (no show/stealer storms). Stolen focus → soft-hold reclaim.
   // Skip the initial false so cold shell mount does not soft-hold/dismiss.
   const guideMenuHoldArmedRef = useRef(false);
   useEffect(() => {
     if (!guideMenuOpen && !guideMenuHoldArmedRef.current) return;
     guideMenuHoldArmedRef.current = true;
     window.retroConsole?.guide?.setShellMenuOpen?.(guideMenuOpen);
-  }, [guideMenuOpen]);
+    // Re-harvest after open/close so Select into Settings/Friends lands pad.
+    softFocusBump();
+  }, [guideMenuOpen, softFocusBump]);
 
   const openSettings = useCallback(
     (
@@ -2202,10 +2208,14 @@ export default function ConsoleShell({
       setGuideMenuFocusId(null);
       setGuideMenuOpen(false);
       if (id === "system") {
+        friendsFromGuideRef.current = false;
         openSystemMenu({ force: true });
+        // Nested panel after Menu Select — wake pad (0.2.85 regression).
+        softFocusBump();
         return;
       }
       if (id === "settings") {
+        friendsFromGuideRef.current = false;
         setSystemOpen((wasOpen) => {
           if (wasOpen) playUiSfx("guideClose");
           return false;
@@ -2214,12 +2224,16 @@ export default function ConsoleShell({
         setSelected(null);
         openSettings("account", { fromGuide: true });
         setHint("Settings");
+        softFocusBump();
         return;
       }
       if (id === "friends") {
+        friendsFromGuideRef.current = true;
         openFriendsPanel();
+        softFocusBump();
         return;
       }
+      friendsFromGuideRef.current = false;
       const restored = goNav(id);
       setHint(
         restored?.title ??
@@ -2231,8 +2245,16 @@ export default function ConsoleShell({
                 ? "Library"
                 : "Friends"),
       );
+      softFocusBump();
     },
-    [goNav, openSystemMenu, openSettings, openFriendsPanel, stampSelectedGameLeaveOff],
+    [
+      goNav,
+      openSystemMenu,
+      openSettings,
+      openFriendsPanel,
+      stampSelectedGameLeaveOff,
+      softFocusBump,
+    ],
   );
 
   const activeGuideMenuId = ((): GuideMenuId => {
@@ -2849,6 +2871,7 @@ export default function ConsoleShell({
         return;
       }
       if (guideMenuOpen) {
+        // Main Menu → Close (end of Chat→Friends→Main→Close stack).
         closeGuideMenu();
         return;
       }
@@ -2878,6 +2901,44 @@ export default function ConsoleShell({
         setFriendsOverlayDismissKey((n) => n + 1);
         setFriendsFocusCtx("list");
         setHint("Closed");
+        return;
+      }
+      // Guide → Friends stack: Chat → Friends list → Main Menu (restore focus).
+      if (friendsFromGuideRef.current && friendsPageActive) {
+        const inChat =
+          friendsLeaveOff.chatFocused ||
+          friendsFocusCtx === "chat" ||
+          friendsFocusCtx === "dm" ||
+          Boolean(
+            document
+              .querySelector<HTMLElement>(".is-focused[data-console-focus]")
+              ?.getAttribute("data-console-focus")
+              ?.startsWith("friends-chat-"),
+          );
+        if (inChat) {
+          setFriendsLeaveOff((prev) => ({
+            ...prev,
+            chatFocused: false,
+            focusId:
+              prev.peer != null
+                ? `friends-row-${prev.peer.id}`
+                : prev.focusId?.startsWith("friends-row-")
+                  ? prev.focusId
+                  : null,
+          }));
+          setFriendsFocusCtx("list");
+          softFocusBump();
+          setHint("Friends");
+          return;
+        }
+        // Friends list → Main Menu (parent focus on Friends row).
+        friendsFromGuideRef.current = false;
+        setFriendsPanelOpen(false);
+        setPeerProfile(null);
+        setGuideMenuFocusId("friends");
+        setGuideMenuOpen(true);
+        softFocusBump();
+        setHint("Menu");
         return;
       }
       if (settingsOpen) {
@@ -2978,10 +3039,33 @@ export default function ConsoleShell({
         return;
       }
       if (nav === "chat") {
+        if (friendsFromGuideRef.current) {
+          setFriendsLeaveOff((prev) => ({
+            ...prev,
+            chatFocused: false,
+            focusId:
+              prev.peer != null ? `friends-row-${prev.peer.id}` : prev.focusId,
+          }));
+          setFriendsFocusCtx("list");
+          openFriendsPanel("friends");
+          softFocusBump();
+          setHint("Friends");
+          return;
+        }
         openFriendsPanel("friends");
         return;
       }
       if (nav === "friends" || friendsPanelOpen) {
+        if (friendsFromGuideRef.current) {
+          friendsFromGuideRef.current = false;
+          setFriendsPanelOpen(false);
+          setPeerProfile(null);
+          setGuideMenuFocusId("friends");
+          setGuideMenuOpen(true);
+          softFocusBump();
+          setHint("Menu");
+          return;
+        }
         closeFriendsPanel();
         return;
       }
