@@ -385,6 +385,21 @@ export function attachGuideOwnership(options: {
     });
   };
 
+  /**
+   * Focused shell Guide/Y: re-apply HKCU + minimize Steam Store without
+   * soft-hold / markGuideEdge / Electron Z-order (#309 zero-Z Menu).
+   * Steam relaunch rewrites Guide DWORD; focused early-return used to skip
+   * dismiss entirely (Jacob 0.2.87 Store steal).
+   */
+  const quietFightSteamStealers = () => {
+    void applyOsGuideSuppressors();
+    // null refocus — shell already FG; only demote Steam (no SetForeground flap).
+    dismissOsGuideStealersBurst({
+      overlayHwnd: null,
+      noShow: true,
+    });
+  };
+
   /** Soft-hold first, then stealer dismiss — keep FS foreground during CloseGameBar. */
   const softHoldThenFightStealers = () => {
     // Re-assert HKCU suppressors every Guide edge — Steam/Game Bar can rewrite
@@ -514,6 +529,8 @@ export function attachGuideOwnership(options: {
       return;
     }
     // Already focused: pure DOM Menu toggle — no guideEdge blur→holdShellFocus.
+    // Still demote Steam Store (DWORD re-apply + minimize, no shell Z thrash).
+    quietFightSteamStealers();
   };
 
   ipcMain.on("guide:pressed", onRendererGuide);
@@ -560,6 +577,8 @@ export function attachGuideOwnership(options: {
     const focused =
       win && !win.isDestroyed() && win.isFocused() && !win.isMinimized();
     if (focused) {
+      // Renderer owns Menu toggle; still fight Steam Store (no markGuideEdge).
+      quietFightSteamStealers();
       return;
     }
 

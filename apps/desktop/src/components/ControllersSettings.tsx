@@ -560,7 +560,7 @@ export default function ControllersSettings({
           </p>
           <p className="cmap-conflict-tip">
             {guideConflict?.steamRunning
-              ? "Turn OFF “Guide button focuses Steam” in Steam → Settings → Controller (Big Picture). Prefer Y / △ or View+Menu."
+              ? "Steam → Settings → Controller → Show Advanced Settings → turn OFF “Guide Button Focuses Steam”. Prefer Y / △ or View+Menu."
               : "No Steam Guide conflict detected."}
           </p>
         </section>

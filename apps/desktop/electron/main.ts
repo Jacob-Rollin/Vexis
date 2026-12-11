@@ -1014,11 +1014,19 @@ function setShellGuideMenuHold(open: boolean): void {
     win.isFullScreen() &&
     !isUserWindowed();
 
-  // In-shell Menu toggle while already FG(+FS): zero Z-order.
+  // In-shell Menu toggle while already FG(+FS): zero Electron Z-order on the
+  // shell (#309). Still re-apply Steam DWORD + minimize Steam Store — Jacob
+  // 0.2.87 Guide→Store when Steam relaunched; never soft-hold / show / AOT.
   if (shellAlreadyOwnsFocus) {
     guideOwnership?.ignoreNextMinimize(open ? 900 : 400);
-    // Registry only — no HWND dismiss / SetForeground (Firefox above the shell).
     void applyOsGuideSuppressors();
+    if (open) {
+      // Demote Steam Store only — shell already FG (no SetForeground flap).
+      dismissOsGuideStealersBurst({
+        overlayHwnd: null,
+        noShow: true,
+      });
+    }
     wakeShellPadQuiet(open ? "guide-menu-open" : "guide-menu-close");
     // Never leave living-room shell non-FS — only soft-seal when already
     // missing exclusive mode (not the common sealed path that flashes Firefox).
