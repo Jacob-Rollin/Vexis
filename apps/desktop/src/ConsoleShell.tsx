@@ -2683,6 +2683,17 @@ export default function ConsoleShell({
         enterSettingsContentPane();
         return false;
       }
+      // Store browse: A / Select → Details (X = quick Install/Play). Skip card/hero click.
+      if (
+        storeActive &&
+        (t.id.startsWith("store-card-") ||
+          t.id === "store-hero-primary" ||
+          t.id === "store-hero-details")
+      ) {
+        setStoreOpenDetailsNonce((n) => n + 1);
+        setHint("Details");
+        return false;
+      }
       // Friends list: A / click → Message (compose + OSK). X opens Options.
       if (
         friendsPageActive &&
@@ -3284,10 +3295,10 @@ export default function ConsoleShell({
         );
         return;
       }
-      // Store: X = Details (A Install/Play via focused card/hero click).
+      // Store: X = quick Install/Play (A / Select opens Details).
       if (storeActive) {
-        setStoreOpenDetailsNonce((n) => n + 1);
-        setHint("Details");
+        setStoreQuickInstallNonce((n) => n + 1);
+        setHint("Install/Play");
         return;
       }
       if (busy) return;

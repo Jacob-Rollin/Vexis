@@ -234,8 +234,8 @@
       "sourceUrl": "https://github.com/AntonioND/ucity",
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
-      "coverUrl": "https://cdn2.steamgriddb.com/grid/f7ab4ef7579afb6d859c717980c2aae7.jpg",
-      "coverAttribution": "SteamGridDB 600x900 grid - community art for uCity",
+      "coverUrl": "https://raw.githubusercontent.com/AntonioND/ucity/master/screenshot.png",
+      "coverAttribution": "Official repo screenshot \u2014 credit AntonioND (GPL-3.0); replaces wrong Unity of Command SGDB match",
       "featured": true,
       "blurb": "Grow a city on Game Boy Color \u2014 zones, power, and traffic.",
       "confidence": "high",
@@ -333,20 +333,20 @@
       "sourceUrl": "https://github.com/pinobatch/thwaite-nes/archive/refs/tags/v0.04.tar.gz",
       "redistributionAllowed": true,
       "requiresAccompanyingNotice": false,
-      "coverUrl": "https://pineight.com/nes/thwaite003.png",
-      "coverAttribution": "Official Pin Eight screenshot \u2014 credit Damian Yerrick",
+      "coverUrl": "https://raw.githubusercontent.com/pinobatch/thwaite-nes/master/docs/manual_ingame.png",
+      "coverAttribution": "Official repo docs screenshot \u2014 credit Damian Yerrick (GPL-3.0)",
       "featured": true,
       "blurb": "NES missile-defense arcade: protect the valley from the sky.",
       "confidence": "high",
       "phase": 1,
       "genre": "Arcade Action",
       "screenshotUrls": [
-        "https://pineight.com/nes/thwaite003.png",
         "https://raw.githubusercontent.com/pinobatch/thwaite-nes/master/docs/manual_ingame.png",
-        "https://raw.githubusercontent.com/pinobatch/thwaite-nes/master/docs/manual_title.png"
+        "https://raw.githubusercontent.com/pinobatch/thwaite-nes/master/docs/manual_title.png",
+        "https://pineight.com/nes/thwaite003.png"
       ],
-      "screenshotUrl": "https://pineight.com/nes/thwaite003.png",
-      "screenshotAttribution": "Pin Eight / repo docs \u2014 credit Damian Yerrick (GPL-3.0)"
+      "screenshotUrl": "https://raw.githubusercontent.com/pinobatch/thwaite-nes/master/docs/manual_ingame.png",
+      "screenshotAttribution": "Repo docs / Pin Eight \u2014 credit Damian Yerrick (GPL-3.0)"
     },
     {
       "id": "concentration-room",

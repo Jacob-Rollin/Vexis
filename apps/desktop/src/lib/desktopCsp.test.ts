@@ -53,8 +53,34 @@ function workersAccountWildcard(origin: string): string {
   return `https://*.${parts.slice(1).join(".")}`;
 }
 
+const REQUIRED_IMG = [
+  "https://cdn.steamgriddb.com",
+  "https://cdn2.steamgriddb.com",
+  "https://raw.githubusercontent.com",
+  "https://shiru.untergrund.net",
+  "https://pineight.com",
+  "https://opengraph.githubassets.com",
+] as const;
+
+function imgSrc(html: string): string {
+  const m = html.match(/img-src[^;]+;/);
+  assert.ok(m, "expected img-src directive");
+  return m[0]!;
+}
+
 describe("desktop packaged CSP", () => {
   for (const name of ["index.html", "overlay.html"] as const) {
+    it(`${name} allows Store catalog author + SGDB cover hosts`, () => {
+      const html = readFileSync(join(root, name), "utf8");
+      const img = imgSrc(html);
+      for (const host of REQUIRED_IMG) {
+        assert.ok(
+          img.includes(host),
+          `${name} img-src missing ${host}: ${img}`,
+        );
+      }
+    });
+
     it(`${name} allows Convex HTTP + WS`, () => {
       const html = readFileSync(join(root, name), "utf8");
       const connect = connectSrc(html);

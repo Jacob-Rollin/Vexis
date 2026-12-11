@@ -54,9 +54,9 @@ export function StoreCoverFallback({
 }
 
 /**
- * Landscape-safe 3:4 cover: aspect-aware fit + freeze-safe letterbox bleed.
- * Tall art fills the frame; wide/square keep full logos over sampled bleed.
- * Never dual-decode the cover (backgroundImage + img) or CSS filter:blur —
+ * Landscape-safe 3:4 cover: aspect-aware fit + freeze-safe scaled fill.
+ * Tall art fills the frame; wide/square keep full logos over a zoomed cover
+ * fill (same URL, no filter:blur). Never CSS filter:blur / backdrop-filter —
  * that hung Store→Details after art painted (~1s black freeze).
  */
 export default function StoreCoverArt({

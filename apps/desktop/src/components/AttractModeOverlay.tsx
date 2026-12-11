@@ -5,7 +5,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { isLocalCachedArtUrl } from "../lib/localArtUrl";
+import { displayCoverUrl } from "../lib/gameCover";
 import {
   formatGamePlayHoursPlayed,
   getGamePlaySeconds,
@@ -16,6 +16,8 @@ type AttractGame = {
   id: string;
   title: string;
   coverArtUrl: string | null;
+  coverRemoteUrl?: string | null;
+  customCoverOverride?: boolean | null;
   lastPlayedAt: string | null;
   remoteGameId?: string | null;
   raGameId?: number | null;
@@ -35,14 +37,15 @@ type Props = {
 const STICK_DEADZONE = 0.35;
 const MAX_TILES = 24;
 
-function localCover(game: AttractGame): string | null {
-  const url = (game.coverArtUrl || "").trim();
-  return isLocalCachedArtUrl(url) ? url : null;
+/** Same picker as Jump Back In / Library — scrape, local cache, Change Cover. */
+function attractCover(game: AttractGame): string | null {
+  return displayCoverUrl(game);
 }
 
 /**
  * Home-only Attract Mode — dark-glass clock + last-played pill over
- * drifting **local** covers. Never https / Worker / bannerRemote.
+ * drifting library covers (`displayCoverUrl`). Single `<img>` tiles only —
+ * no bannerRemote, no CoverArtImage bleed sample, no filter:blur dual-decode.
  * Any pad / key / pointer dismisses without firing Resume underneath.
  */
 export default function AttractModeOverlay({
@@ -85,7 +88,7 @@ export default function AttractModeOverlay({
 
   const tiles = useMemo(() => {
     const withArt = games
-      .map((g) => ({ game: g, cover: localCover(g) }))
+      .map((g) => ({ game: g, cover: attractCover(g) }))
       .filter((x): x is { game: AttractGame; cover: string } => Boolean(x.cover));
     // Prefer recently played first, then fill from the rest.
     const recent = [...withArt]
@@ -113,7 +116,7 @@ export default function AttractModeOverlay({
     return sorted[0] ?? null;
   }, [games]);
 
-  const lastPlayedCover = lastPlayed ? localCover(lastPlayed) : null;
+  const lastPlayedCover = lastPlayed ? attractCover(lastPlayed) : null;
   const lastPlayedHours = lastPlayed
     ? formatGamePlayHoursPlayed(getGamePlaySeconds(userId, lastPlayed))
     : null;
@@ -191,7 +194,12 @@ export default function AttractModeOverlay({
               } as CSSProperties
             }
           >
-            <img src={tile.cover} alt="" draggable={false} />
+            <img
+              src={tile.cover}
+              alt=""
+              decoding="async"
+              draggable={false}
+            />
           </div>
         ))}
       </div>
@@ -205,6 +213,7 @@ export default function AttractModeOverlay({
                 className="attract-mode-pill-thumb"
                 src={lastPlayedCover}
                 alt=""
+                decoding="async"
                 draggable={false}
               />
             ) : (

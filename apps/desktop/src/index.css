@@ -1522,95 +1522,58 @@ html.pad-active * {
 }
 
 /*
- * Freeze-safe letterbox bleed behind object-fit: contain covers.
- * Soft tint/wash only — never second <img> decode + filter:blur (Electron freeze).
+ * Freeze-safe letterbox fill behind object-fit: contain covers.
+ * Scaled cover <img> (object-fit:cover, slightly zoomed) + soft darken scrim —
+ * never filter:blur / backdrop-filter (Electron GPU freeze).
  * Shared by Home / Library / Profile / Game Details / Store cover frames.
- * --cover-bleed (optional, from CoverArtImage sample) tints bands from the art.
- * Tall art uses object-cover instead (no bleed layer).
+ * Tall art uses object-cover on the sharp layer instead (no fill wrapper).
  */
 .cover-letterbox-bleed {
   position: absolute;
-  inset: -14%;
+  inset: 0;
   z-index: 0;
   pointer-events: none;
+  overflow: hidden;
+}
+
+.cover-art-fill {
+  position: absolute;
+  /* Slight zoom so edges soft-crop instead of hard letterbox seams. */
+  inset: -18%;
+  width: 136%;
+  height: 136%;
+  max-width: none;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0.58;
+  /* Soft dim only — no filter:blur dual-decode thrash. */
+}
+
+.cover-art-fill-scrim {
+  position: absolute;
+  inset: 0;
   background:
-    /* Top/bottom bands — landscape / square covers leave these empty under contain. */
     linear-gradient(
       180deg,
-      color-mix(
-          in srgb,
-          var(--cover-bleed, rgb(148, 120, 210)) 78%,
-          transparent
-        )
-        0%,
-      color-mix(
-          in srgb,
-          var(--cover-bleed, rgb(100, 110, 160)) 38%,
-          transparent
-        )
-        22%,
-      transparent 38%,
-      transparent 62%,
-      color-mix(
-          in srgb,
-          var(--cover-bleed, rgb(100, 110, 160)) 38%,
-          transparent
-        )
-        78%,
-      color-mix(
-          in srgb,
-          var(--cover-bleed, rgb(148, 120, 210)) 78%,
-          transparent
-        )
-        100%
+      rgba(8, 10, 16, 0.42) 0%,
+      rgba(8, 10, 16, 0.18) 34%,
+      rgba(8, 10, 16, 0.18) 66%,
+      rgba(8, 10, 16, 0.48) 100%
     ),
-    /* Side wash for odd-ratio art. */
     linear-gradient(
       90deg,
-      color-mix(
-          in srgb,
-          var(--cover-bleed, rgb(78, 88, 130)) 48%,
-          transparent
-        )
-        0%,
-      transparent 26%,
-      transparent 74%,
-      color-mix(
-          in srgb,
-          var(--cover-bleed, rgb(78, 88, 130)) 48%,
-          transparent
-        )
-        100%
-    ),
-    radial-gradient(
-      ellipse 92% 76% at 50% 48%,
-      color-mix(
-          in srgb,
-          var(--cover-bleed, rgb(176, 148, 230)) 70%,
-          rgb(176, 148, 230)
-        )
-        0%,
-      color-mix(
-          in srgb,
-          var(--cover-bleed, rgb(96, 104, 150)) 75%,
-          rgb(96, 104, 150)
-        )
-        48%,
-      color-mix(
-          in srgb,
-          var(--cover-bleed, rgb(42, 48, 72)) 88%,
-          rgb(42, 48, 72)
-        )
-        100%
+      rgba(8, 10, 16, 0.28) 0%,
+      transparent 22%,
+      transparent 78%,
+      rgba(8, 10, 16, 0.28) 100%
     );
-  opacity: 1;
 }
 
 /* Absolute img inside fixed 3:4 frames — intrinsic size must not expand grids. */
 .cover-art-img {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   width: 100%;
   height: 100%;
   object-position: center;
@@ -5606,9 +5569,9 @@ html.pad-active * {
   /* Fit comes from .cover-art-img--cover / --contain (aspect-aware). */
 }
 
-/* Letterbox wash fills the fixed 3:4 frame under contain (no black void). */
+/* Letterbox scaled fill under contain (no black void / solid tint bars). */
 .game-detail-art-blur {
-  /* Keep shared .cover-letterbox-bleed inset (-14%); do not force inset:0. */
+  /* Keep shared .cover-letterbox-bleed geometry; do not force inset overrides. */
   width: auto;
   height: auto;
 }
@@ -9468,23 +9431,6 @@ html.pad-active * {
 .account-games-cover-fallback {
   position: relative;
   z-index: 0;
-}
-
-/* Soft letterbox tint under contain cover — never second <img> + filter:blur. */
-.account-games-cover-blur {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 1;
-}
-
-.account-games-cover-contain {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center;
 }
 
 .account-games-cover-label {
