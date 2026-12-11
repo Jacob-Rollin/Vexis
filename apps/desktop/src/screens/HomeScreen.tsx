@@ -304,14 +304,14 @@ export default function HomeScreen({
                       onOpen={onOpenGame}
                       onHighlight={setFocusedId}
                       meta={displayConsoleSystem(game)}
-                      size="lg"
+                      size="xl"
                       focusId={`home-feat-${game.id}`}
                     />
                   ))}
                   <div className="home-tile-cell">
                     <button
                       type="button"
-                      className="home-tile home-tile-lg home-tile-action console-focusable"
+                      className="home-tile home-tile-xl home-tile-action console-focusable"
                       data-console-focus="home-add-roms"
                       onClick={onAddFolder}
                       disabled={busy}
@@ -437,12 +437,13 @@ const GameTile = memo(
     onOpen: (g: LocalGame) => void;
     onHighlight: (id: string) => void;
     meta: string;
-    size: "lg" | "md";
+    size: "xl" | "lg" | "md";
     focusId: string;
   }) {
     const cover = displayCoverUrl(game);
     const [coverBroken, setCoverBroken] = useState(false);
     const showCover = Boolean(cover) && !coverBroken;
+    const consoleLabel = displayConsoleSystem(game);
     return (
       <div className="home-tile-cell">
         <button
@@ -468,6 +469,9 @@ const GameTile = memo(
             ) : (
               <span className="home-tile-fallback">{game.extension}</span>
             )}
+            {consoleLabel ? (
+              <span className="home-tile-console-pill">{consoleLabel}</span>
+            ) : null}
           </span>
           <span className="home-tile-caption">
             <span className="home-tile-title">
@@ -488,6 +492,7 @@ const GameTile = memo(
     prev.game.id === next.game.id &&
     prev.game.title === next.game.title &&
     prev.game.extension === next.game.extension &&
+    prev.game.consoleSystem === next.game.consoleSystem &&
     prev.game.coverArtUrl === next.game.coverArtUrl &&
     prev.game.coverRemoteUrl === next.game.coverRemoteUrl,
 );
