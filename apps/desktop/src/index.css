@@ -5329,17 +5329,58 @@ html.pad-active * {
   position: relative;
   z-index: 1;
   /* Extra inset so Play / Favorite rings clear shell edges */
-  padding: 1.65rem 1.85rem 2.65rem;
-  max-width: 78rem;
+  padding: 1.35rem 1.5rem 2.35rem;
+  max-width: 96rem;
 }
 
 .game-hero-content--wide {
   width: 100%;
-  max-width: 80rem; /* max-w-7xl */
+  max-width: min(100%, 96rem);
   margin-left: auto;
   margin-right: auto;
-  padding-left: 2rem; /* px-8 */
-  padding-right: 2rem;
+  padding-left: clamp(1.25rem, 2.5vw, 2.25rem);
+  padding-right: clamp(1.25rem, 2.5vw, 2.25rem);
+}
+
+.game-detail-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.15rem;
+}
+
+.game-detail-eyebrow {
+  margin: 0;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+}
+
+.game-detail-back {
+  border: 0;
+  background: transparent;
+  color: var(--console-text-muted);
+  font-family: var(--console-font-display);
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.35rem 0.55rem;
+  border-radius: var(--console-radius-sm);
+  cursor: pointer;
+}
+
+.game-detail-back:hover {
+  color: var(--console-text);
+}
+
+.game-detail-back.is-focused,
+.game-detail-back:focus-visible {
+  outline: none;
+  color: var(--console-text);
+  box-shadow: var(--console-focus-ring);
+  transform: none;
 }
 
 .game-detail {
@@ -5350,7 +5391,41 @@ html.pad-active * {
 }
 
 .game-detail--hub {
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(15.5rem, 20.5rem);
+  gap: 1.5rem 1.75rem;
+  align-items: start;
+  width: 100%;
+}
+
+@media (max-width: 1100px) {
+  .game-detail--hub {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .game-detail-hub-side {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .game-detail--hub {
+    grid-template-columns: 1fr;
+  }
+
+  .game-detail-hub-side {
+    grid-template-columns: 1fr;
+  }
+}
+
+.game-detail-hub-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
 }
 
 .game-detail-art {
@@ -5450,7 +5525,7 @@ html.pad-active * {
 .game-detail-copy {
   min-width: 0;
   flex: 1;
-  max-width: 42rem;
+  max-width: none;
   padding-bottom: 0.35rem;
 }
 
@@ -5482,15 +5557,18 @@ html.pad-active * {
 }
 
 .game-detail-body-grid {
-  margin-top: 2.25rem;
+  margin-top: 2rem;
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 1.5rem 1.75rem;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
   align-items: start;
 }
 
+.game-detail-body-grid--media .game-detail-body-main {
+  grid-column: 1 / -1;
+}
+
 .game-detail-body-main {
-  grid-column: span 7 / span 7;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -5498,22 +5576,10 @@ html.pad-active * {
 }
 
 .game-detail-body-side {
-  grid-column: span 5 / span 5;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
-}
-
-@media (max-width: 960px) {
-  .game-detail-body-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .game-detail-body-main,
-  .game-detail-body-side {
-    grid-column: auto;
-  }
 }
 
 .game-detail-shots {
@@ -5770,10 +5836,10 @@ html.pad-active * {
   border-radius: inherit;
   background: linear-gradient(
     90deg,
-    var(--medal-indigo, #6366f1),
-    color-mix(in srgb, var(--medal-indigo, #6366f1) 55%, #b84dff)
+    #b84dff,
+    color-mix(in srgb, #b84dff 55%, #6366f1)
   );
-  box-shadow: 0 0 12px rgba(99, 102, 241, 0.45);
+  box-shadow: 0 0 12px rgba(184, 77, 255, 0.4);
   transition: width 280ms var(--console-ease);
 }
 
@@ -5957,6 +6023,12 @@ html.pad-active * {
 .game-detail-meta--grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.85rem 1.15rem;
+}
+
+/* Hub right column — stacked Details rows (mock). */
+.game-detail-meta--stack {
+  grid-template-columns: 1fr;
+  gap: 0.7rem;
 }
 
 .game-detail-meta li {

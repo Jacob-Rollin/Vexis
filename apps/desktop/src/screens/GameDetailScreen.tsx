@@ -616,8 +616,8 @@ export default function GameDetailScreen({
   const detailFields = [
     { label: "Developer", value: metaValue(effectiveDeveloper) },
     { label: "Publisher", value: metaValue(effectivePublisher) },
+    { label: "Release", value: metaValue(effectiveYear) },
     { label: "Genre", value: metaValue(effectiveGenre) },
-    { label: "Year", value: metaValue(effectiveYear) },
   ] as const;
 
   const focusedBadge =
@@ -642,14 +642,17 @@ export default function GameDetailScreen({
       <div className="game-hero-vignette" aria-hidden />
 
       <div className="game-hero-content game-hero-content--wide">
-        <button
-          type="button"
-          className="console-ghost-btn mb-5"
-          {...focusWhenOpen("detail-back")}
-          onClick={onBack}
-        >
-          ← Back
-        </button>
+        <header className="game-detail-page-head">
+          <p className="game-detail-eyebrow">Game Details</p>
+          <button
+            type="button"
+            className="game-detail-back console-focusable"
+            {...focusWhenOpen("detail-back")}
+            onClick={onBack}
+          >
+            ← Back
+          </button>
+        </header>
 
         <div className="game-detail game-detail--hub">
           <div className="game-detail-art" aria-hidden>
@@ -872,13 +875,199 @@ export default function GameDetailScreen({
               </div>
             ) : null}
           </div>
+
+          <aside className="game-detail-hub-side">
+            <section
+              className="game-detail-card is-glass"
+              aria-label="Game details"
+            >
+              <h2 className="game-detail-section-label">Details</h2>
+              <ul className="game-detail-meta game-detail-meta--stack" aria-label="Game info">
+                {detailFields.map((field) => (
+                  <li key={field.label}>
+                    <span className="game-detail-meta-label">{field.label}</span>
+                    <span>{field.value}</span>
+                  </li>
+                ))}
+                <li>
+                  <span className="game-detail-meta-label">System</span>
+                  <span>{systemLabel}</span>
+                </li>
+                <li>
+                  <span className="game-detail-meta-label">Last Played</span>
+                  <span>{formatRelative(game.lastPlayedAt)}</span>
+                </li>
+                {userId
+                  ? (() => {
+                      const hoursLabel = formatGamePlayHours(
+                        getGamePlaySeconds(userId, game),
+                      );
+                      if (!hoursLabel) return null;
+                      return (
+                        <li>
+                          <span className="game-detail-meta-label">
+                            Time Played
+                          </span>
+                          <span>{hoursLabel}</span>
+                        </li>
+                      );
+                    })()
+                  : null}
+              </ul>
+            </section>
+
+            <section
+              className="game-detail-medals is-glass"
+              aria-label="Game Medals"
+            >
+              <h2 className="game-detail-section-label">Game Medals</h2>
+
+              {raLinked ? (
+                <>
+                  <div
+                    className="game-detail-medals-progress"
+                    aria-label={
+                      raProgress
+                        ? `${raUnlocked} of ${raTotal} unlocked`
+                        : raBusy
+                          ? "Loading RetroAchievements progress"
+                          : "RetroAchievements progress"
+                    }
+                  >
+                    <p className="game-detail-medals-progress-label">
+                      {raProgress
+                        ? `Progress: ${Math.round(raPercent)}% (${raUnlocked}/${raTotal} Unlocked)`
+                        : raBusy
+                          ? "Loading progress…"
+                          : game.raGameId
+                            ? "Progress unavailable"
+                            : "Matching RA game…"}
+                    </p>
+                    <div
+                      className="game-detail-medals-progress-track"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(raPercent)}
+                    >
+                      <div
+                        className="game-detail-medals-progress-fill"
+                        style={{ width: `${raPercent}%` }}
+                      />
+                    </div>
+                  </div>
+                  {raProgress && raProgress.badges.length > 0 ? (
+                    <ul className="game-detail-ra-badges" aria-label="Medal grid">
+                      {/* Cap focusable badge tiles — 48 imgs on open froze the
+                          Home/Library Details cycle after RA progress returned. */}
+                      {raProgress.badges.slice(0, 24).map((badge, i) => (
+                        <li
+                          key={badge.id}
+                          className={badge.earned ? "is-earned" : "is-locked"}
+                        >
+                          <button
+                            type="button"
+                            className="game-detail-ra-badge-btn"
+                            {...focusWhenOpen(`detail-ra-badge-${i}`)}
+                            onFocus={() => setFocusedBadgeId(badge.id)}
+                            onPointerEnter={() => setFocusedBadgeId(badge.id)}
+                            aria-label={
+                              badge.earned
+                                ? `${badge.title}, unlocked, +${badge.points} VX`
+                                : `${badge.title}, locked, +${badge.points} VX`
+                            }
+                          >
+                            <img
+                              src={badge.badgeUrl}
+                              alt=""
+                              decoding="async"
+                              loading="lazy"
+                              width={40}
+                              height={40}
+                              onError={(e) => {
+                                const cover = coverUrl;
+                                const el = e.currentTarget;
+                                if (
+                                  cover &&
+                                  el.dataset.coverFallback !== "1"
+                                ) {
+                                  el.dataset.coverFallback = "1";
+                                  el.src = cover;
+                                  return;
+                                }
+                                el.style.visibility = "hidden";
+                              }}
+                            />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </>
+              ) : (
+                <div className="game-detail-ra-cta">
+                  <p className="game-detail-meta-empty game-detail-meta-empty--flush">
+                    Link RetroAchievements on Profile to track unlocks here.
+                  </p>
+                  {onOpenProfile ? (
+                    <button
+                      type="button"
+                      className="console-ghost-btn"
+                      {...focusWhenOpen("detail-link-ra")}
+                      onClick={onOpenProfile}
+                    >
+                      Link RA on Profile
+                    </button>
+                  ) : null}
+                </div>
+              )}
+
+              {medalIds.length > 0 ? (
+                <ul className="game-detail-medals-row">
+                  {medalIds.map((id) => {
+                    const medal = medalById(id);
+                    if (!medal) return null;
+                    return (
+                      <li key={id} title={medal.title}>
+                        <MedalBadge
+                          medalId={medal.id}
+                          iconName={medal.icon_name}
+                          tier={medal.tier}
+                          size={22}
+                        />
+                        <span className="game-detail-medal-title">
+                          {medal.title}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+
+              {focusedBadge ? (
+                <div className="game-detail-medal-focus" aria-live="polite">
+                  <p className="game-detail-medal-focus-title">
+                    {focusedBadge.title}
+                  </p>
+                  {focusedBadge.description ? (
+                    <p className="game-detail-medal-focus-desc">
+                      {focusedBadge.description}
+                    </p>
+                  ) : null}
+                  <p className="game-detail-medal-focus-vx">
+                    +{focusedBadge.points} VX
+                  </p>
+                </div>
+              ) : null}
+            </section>
+          </aside>
         </div>
 
-        <div className="game-detail-body-grid">
+        <div className="game-detail-body-grid game-detail-body-grid--media">
           <div className="game-detail-body-main">
             {shots.length > 0 ? (
-              <section className="game-detail-shots" aria-label="Highlights">
-                <h2 className="game-detail-section-label">Highlights</h2>
+              <section className="game-detail-shots" aria-label="Media">
+                <h2 className="game-detail-section-label">Media</h2>
                 <div
                   className={`game-detail-shots-pair${featureShots.length < 2 ? " is-single" : ""}`}
                 >
@@ -1042,188 +1231,6 @@ export default function GameDetailScreen({
               </div>
             </details>
           </div>
-
-          <aside className="game-detail-body-side">
-            <section
-              className="game-detail-card is-glass"
-              aria-label="Game details"
-            >
-              <h2 className="game-detail-section-label">Details</h2>
-              <ul className="game-detail-meta game-detail-meta--grid" aria-label="Game info">
-                {detailFields.map((field) => (
-                  <li key={field.label}>
-                    <span className="game-detail-meta-label">{field.label}</span>
-                    <span>{field.value}</span>
-                  </li>
-                ))}
-                <li className="game-detail-meta-span">
-                  <span className="game-detail-meta-label">Last Played</span>
-                  <span>{formatRelative(game.lastPlayedAt)}</span>
-                </li>
-                {userId
-                  ? (() => {
-                      const hoursLabel = formatGamePlayHours(
-                        getGamePlaySeconds(userId, game),
-                      );
-                      if (!hoursLabel) return null;
-                      return (
-                        <li className="game-detail-meta-span">
-                          <span className="game-detail-meta-label">
-                            Time Played
-                          </span>
-                          <span>{hoursLabel}</span>
-                        </li>
-                      );
-                    })()
-                  : null}
-              </ul>
-            </section>
-
-            <section
-              className="game-detail-medals is-glass"
-              aria-label="Game Medals"
-            >
-              <h2 className="game-detail-section-label">Game Medals</h2>
-
-              {raLinked ? (
-                <>
-                  <div
-                    className="game-detail-medals-progress game-detail-medals-progress--row"
-                    aria-label={
-                      raProgress
-                        ? `${raUnlocked} of ${raTotal} unlocked`
-                        : raBusy
-                          ? "Loading RetroAchievements progress"
-                          : "RetroAchievements progress"
-                    }
-                  >
-                    <p className="game-detail-medals-progress-label">
-                      {raProgress
-                        ? `${raUnlocked} / ${raTotal} unlocked`
-                        : raBusy
-                          ? "Loading progress…"
-                          : game.raGameId
-                            ? "Progress unavailable"
-                            : "Matching RA game…"}
-                    </p>
-                    <div
-                      className="game-detail-medals-progress-track"
-                      role="progressbar"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={Math.round(raPercent)}
-                    >
-                      <div
-                        className="game-detail-medals-progress-fill"
-                        style={{ width: `${raPercent}%` }}
-                      />
-                    </div>
-                  </div>
-                  {raProgress && raProgress.badges.length > 0 ? (
-                    <ul className="game-detail-ra-badges" aria-label="Medal grid">
-                      {/* Cap focusable badge tiles — 48 imgs on open froze the
-                          Home/Library Details cycle after RA progress returned. */}
-                      {raProgress.badges.slice(0, 24).map((badge, i) => (
-                        <li
-                          key={badge.id}
-                          className={badge.earned ? "is-earned" : "is-locked"}
-                        >
-                          <button
-                            type="button"
-                            className="game-detail-ra-badge-btn"
-                            {...focusWhenOpen(`detail-ra-badge-${i}`)}
-                            onFocus={() => setFocusedBadgeId(badge.id)}
-                            onPointerEnter={() => setFocusedBadgeId(badge.id)}
-                            aria-label={
-                              badge.earned
-                                ? `${badge.title}, unlocked, +${badge.points} VX`
-                                : `${badge.title}, locked, +${badge.points} VX`
-                            }
-                          >
-                            <img
-                              src={badge.badgeUrl}
-                              alt=""
-                              decoding="async"
-                              loading="lazy"
-                              width={40}
-                              height={40}
-                              onError={(e) => {
-                                const cover = coverUrl;
-                                const el = e.currentTarget;
-                                if (
-                                  cover &&
-                                  el.dataset.coverFallback !== "1"
-                                ) {
-                                  el.dataset.coverFallback = "1";
-                                  el.src = cover;
-                                  return;
-                                }
-                                el.style.visibility = "hidden";
-                              }}
-                            />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </>
-              ) : (
-                <div className="game-detail-ra-cta">
-                  <p className="game-detail-meta-empty game-detail-meta-empty--flush">
-                    Link RetroAchievements on Profile to track unlocks here.
-                  </p>
-                  {onOpenProfile ? (
-                    <button
-                      type="button"
-                      className="console-ghost-btn"
-                      {...focusWhenOpen("detail-link-ra")}
-                      onClick={onOpenProfile}
-                    >
-                      Link RA on Profile
-                    </button>
-                  ) : null}
-                </div>
-              )}
-
-              {medalIds.length > 0 ? (
-                <ul className="game-detail-medals-row">
-                  {medalIds.map((id) => {
-                    const medal = medalById(id);
-                    if (!medal) return null;
-                    return (
-                      <li key={id} title={medal.title}>
-                        <MedalBadge
-                          medalId={medal.id}
-                          iconName={medal.icon_name}
-                          tier={medal.tier}
-                          size={22}
-                        />
-                        <span className="game-detail-medal-title">
-                          {medal.title}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-
-              {focusedBadge ? (
-                <div className="game-detail-medal-focus" aria-live="polite">
-                  <p className="game-detail-medal-focus-title">
-                    {focusedBadge.title}
-                  </p>
-                  {focusedBadge.description ? (
-                    <p className="game-detail-medal-focus-desc">
-                      {focusedBadge.description}
-                    </p>
-                  ) : null}
-                  <p className="game-detail-medal-focus-vx">
-                    +{focusedBadge.points} VX
-                  </p>
-                </div>
-              ) : null}
-            </section>
-          </aside>
         </div>
       </div>
 
