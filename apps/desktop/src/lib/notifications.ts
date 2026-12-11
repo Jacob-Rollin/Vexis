@@ -25,6 +25,10 @@ export type ShellNotification = {
   fromAvatarUrl?: string | null;
   /** Catalog medal id — set for `medal` unlock rows (icon lookup). */
   medalId?: string;
+  /** Catalog `icon_name` — survives when medalById misses (RA / bounty). */
+  iconName?: string;
+  /** RA badge art URL (or BadgeName) for MedalBadge imageSrc. */
+  badgeUrl?: string | null;
 };
 
 const SEEN_KEY = (userId: string) => `vexis.notifications.seen.${userId}`;

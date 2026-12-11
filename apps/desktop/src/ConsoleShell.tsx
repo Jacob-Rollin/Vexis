@@ -2793,7 +2793,7 @@ export default function ConsoleShell({
             bubbles.scrollTop + bubbles.clientHeight >=
             bubbles.scrollHeight - 12;
           if (direction === "up") {
-            if (atTop) return "friends-chat-start-voice";
+            if (atTop) return "friends-chat-invite-header";
             bubbles.scrollBy({ top: -step, behavior: "smooth" });
             return false;
           }
@@ -2824,8 +2824,7 @@ export default function ConsoleShell({
       }
       if (
         direction === "down" &&
-        (from.id === "friends-chat-start-voice" ||
-          from.id === "friends-chat-invite-header" ||
+        (from.id === "friends-chat-invite-header" ||
           from.id === "friends-chat-view-profile")
       ) {
         return "friends-chat-messages";
