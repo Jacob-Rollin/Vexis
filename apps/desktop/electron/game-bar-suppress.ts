@@ -158,16 +158,21 @@ export async function applySteamGuideSuppress(): Promise<SteamGuideRestore> {
   if (process.platform !== "win32") {
     return { previous: null, applied: false };
   }
-  if (steamGuideRestore?.applied) return steamGuideRestore;
 
-  const previous = await queryDword(STEAM_KEY, STEAM_GUIDE_VALUE);
-  if (previous === 0) {
-    steamGuideRestore = { previous: 0, applied: true };
-    return steamGuideRestore;
+  // Remember prior DWORD once for restore on ownership off. Always re-write 0
+  // on every call — Steam relaunch rewrites bUseXboxGuideButton=1 and Guide
+  // then opens the Store (Jacob 0.2.87 dogfood). Early-return-if-applied left
+  // that race open after the first ownership apply.
+  if (!steamGuideRestore) {
+    const previous = await queryDword(STEAM_KEY, STEAM_GUIDE_VALUE);
+    steamGuideRestore = { previous, applied: false };
   }
 
   const ok = await writeDword(STEAM_KEY, STEAM_GUIDE_VALUE, 0);
-  steamGuideRestore = { previous, applied: ok };
+  steamGuideRestore = {
+    previous: steamGuideRestore.previous,
+    applied: steamGuideRestore.applied || ok,
+  };
   return steamGuideRestore;
 }
 
@@ -487,12 +492,15 @@ public static class VexisStealers {
         || string.Equals(pn, "XboxAppX", StringComparison.OrdinalIgnoreCase);
   }
   static void MinimizeSteamHwnd(IntPtr h, string title, bool forceHide) {
+    // Never Kill / WM_CLOSE Steam — only demote Z-order (Jacob: don't kill Steam).
     ShowWindow(h, SW_SHOWMINNOACTIVE);
+    var t = title ?? "";
     bool bpm =
-      forceHide
-      || title.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0
-      || title.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0;
-    if (bpm) ShowWindow(h, SW_HIDE);
+      t.IndexOf("Big Picture", StringComparison.OrdinalIgnoreCase) >= 0
+      || t.IndexOf("Steam Overlay", StringComparison.OrdinalIgnoreCase) >= 0;
+    // FG Steam Store / main client: hide so it cannot keep pad after Guide.
+    // Tray / friends list still only minimized.
+    if (bpm || forceHide) ShowWindow(h, SW_HIDE);
   }
   public static void CloseGameBar() {
     // StartMenuExperienceHost / SearchHost: when Game Bar nexus is off, Xbox
@@ -573,6 +581,25 @@ public static class VexisStealers {
       if (!noShow && IsIconic(overlay)) ShowWindow(overlay, SW_RESTORE);
       BringWindowToTop(overlay);
       SetForegroundWindow(overlay);
+    }
+    // Pass 3: Steam Store can re-assert FG after minimize+refocus (0.2.87).
+    fg = GetForegroundWindow();
+    if (fg != IntPtr.Zero) {
+      uint p3; GetWindowThreadProcessId(fg, out p3);
+      try {
+        var p = System.Diagnostics.Process.GetProcessById((int)p3);
+        var pn = p.ProcessName ?? "";
+        if (IsSteamProcess(pn)) {
+          MinimizeSteamHwnd(fg, "", true);
+          if (refocusHwnd != 0) {
+            IntPtr overlay = new IntPtr(refocusHwnd);
+            AllowSetForegroundWindow(ASFW_ANY);
+            if (!noShow && IsIconic(overlay)) ShowWindow(overlay, SW_RESTORE);
+            BringWindowToTop(overlay);
+            SetForegroundWindow(overlay);
+          }
+        }
+      } catch { }
     }
   }
   public static void Dismiss(long refocusHwnd) {
@@ -799,6 +826,10 @@ export type DismissStealersOptions = {
 const STEALER_BURST_COALESCE_MS = 700;
 /** Front-load early hits — first Steam paint is sub-frame if worker is warm. */
 const DEFAULT_STEALER_BURST_MS = [0, 16, 48, 120, 320, 900] as const;
+/** Steam Store often paints after the short burst — extend when steam.exe is up. */
+const STEAM_STEALER_BURST_MS = [
+  0, 16, 48, 100, 200, 400, 800, 1400, 2200,
+] as const;
 
 let stealerBurstGeneration = 0;
 let lastStealerBurstAt = 0;
@@ -849,7 +880,9 @@ export function dismissOsGuideStealersBurst(
   }
   lastStealerBurstAt = now;
   const generation = ++stealerBurstGeneration;
-  const delays = opts?.delaysMs ?? DEFAULT_STEALER_BURST_MS;
+  const delays =
+    opts?.delaysMs ??
+    (isSteamRunningCached() ? STEAM_STEALER_BURST_MS : DEFAULT_STEALER_BURST_MS);
   // Fire the first pass synchronously (same tick as Guide edge) before any
   // await/pause work can let Steam paint.
   dismissOsGuideStealersOnce(opts);

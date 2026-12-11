@@ -249,6 +249,13 @@ export function attachGuideOwnership(options: {
    */
   onGuideWhileEmulating?: (reason: GuideWhileEmulatingReason) => void;
   isEmulatorRunning?: () => boolean;
+  /**
+   * Play → RA handoff before `activeLaunch` is set (or briefly after).
+   * Guide must dismiss Start stealers / never open shell Menu (0.2.87).
+   */
+  isPlayHandoff?: () => boolean;
+  /** Cached RetroArch HWND — stealer refocus when overlay is still cold. */
+  raHwndProvider?: () => string | null;
 }): GuideOwnershipController {
   let enabled = loadSettings().vexisOwnsGuide !== false;
   let ignoreMinimizeUntil = 0;
@@ -262,6 +269,9 @@ export function attachGuideOwnership(options: {
   /** One brief AOT pulse per Guide edge (Steam residual only). */
   let guideScopedAotUsed = false;
   let overlayHwndProvider: (() => string | null) | null = null;
+
+  const inGameGuidePath = () =>
+    Boolean(options.isEmulatorRunning?.()) || Boolean(options.isPlayHandoff?.());
 
   const markGuideEdge = () => {
     guideEdgeUntil = Date.now() + GUIDE_EDGE_MS;
@@ -293,7 +303,7 @@ export function attachGuideOwnership(options: {
    * Already-visible exclusive FS: skip Electron show() (Firefox/taskbar flap).
    */
   const holdShellFocus = () => {
-    if (options.isEmulatorRunning?.()) return;
+    if (inGameGuidePath()) return;
     const win = options.getWindow();
     if (!win || win.isDestroyed()) return;
     try {
@@ -329,7 +339,7 @@ export function attachGuideOwnership(options: {
   const maybeGuideScopedAotPulse = () => {
     if (guideScopedAotUsed) return;
     if (Date.now() > guideEdgeUntil) return;
-    if (options.isEmulatorRunning?.()) return;
+    if (inGameGuidePath()) return;
     if (!isSteamRunningCached()) return;
     const win = options.getWindow();
     if (!win || win.isDestroyed()) return;
@@ -346,7 +356,7 @@ export function attachGuideOwnership(options: {
         } catch {
           /* ignore */
         }
-        if (options.isEmulatorRunning?.()) return;
+        if (inGameGuidePath()) return;
         holdShellFocus();
       }, GUIDE_SCOPED_AOT_MS);
     } catch {
@@ -357,18 +367,36 @@ export function attachGuideOwnership(options: {
   /** Game Bar close + Steam BPM minimize + correct HWND refocus after Guide. */
   const fightOsGuideStealers = () => {
     if (!enabled || disposed) return;
-    const emulating = Boolean(options.isEmulatorRunning?.());
+    const emulating = inGameGuidePath();
     // Live provider — in-game later ticks still see overlay after prewarm/show;
     // shell ticks always re-assert the main window (never a hidden overlay).
     // Shell: NOSHOW so Win32 never SW_RESTORE (exclusive FS flash).
+    // Emulating without overlay HWND: fall back to RA so Start dismiss does not
+    // hand the pad to Explorer on a second monitor (0.2.87 dogfood).
     dismissOsGuideStealersBurst({
       overlayHwnd: () =>
         resolveGuideStealerRefocusHwnd({
           emulating,
           overlayHwnd: overlayHwndProvider?.() ?? null,
           shellHwnd: shellHwnd(),
+          raHwnd: options.raHwndProvider?.() ?? null,
         }),
       noShow: !emulating,
+    });
+  };
+
+  /**
+   * Focused shell Guide/Y: re-apply HKCU + minimize Steam Store without
+   * soft-hold / markGuideEdge / Electron Z-order (#309 zero-Z Menu).
+   * Steam relaunch rewrites Guide DWORD; focused early-return used to skip
+   * dismiss entirely (Jacob 0.2.87 Store steal).
+   */
+  const quietFightSteamStealers = () => {
+    void applyOsGuideSuppressors();
+    // null refocus — shell already FG; only demote Steam (no SetForeground flap).
+    dismissOsGuideStealersBurst({
+      overlayHwnd: null,
+      noShow: true,
     });
   };
 
@@ -378,7 +406,7 @@ export function attachGuideOwnership(options: {
     // bUseXboxGuideButton / nexus after a client update; attach-only apply left
     // a regression path where Guide briefly opened Steam BPM again.
     void applyOsGuideSuppressors();
-    if (options.isEmulatorRunning?.()) {
+    if (inGameGuidePath()) {
       fightOsGuideStealers();
       return;
     }
@@ -392,7 +420,7 @@ export function attachGuideOwnership(options: {
   /** Shell-only reclaim. Never used while RetroArch is running. */
   const reclaimShell = (_reason: string) => {
     if (!enabled || disposed) return;
-    if (options.isEmulatorRunning?.()) {
+    if (inGameGuidePath()) {
       fightOsGuideStealers();
       options.onGuideWhileEmulating?.("chord");
       return;
@@ -418,7 +446,7 @@ export function attachGuideOwnership(options: {
     if (!enabled || disposed) return;
     if (Date.now() < ignoreMinimizeUntil) return;
     // While emulating: Steam BPM / Game Bar minimize → keep overlay, not shell.
-    if (options.isEmulatorRunning?.()) {
+    if (inGameGuidePath()) {
       markGuideEdge();
       fightOsGuideStealers();
       options.onGuideWhileEmulating?.("steal");
@@ -448,7 +476,7 @@ export function attachGuideOwnership(options: {
       return;
     }
     // Guide-scoped blur (≤1.5s): Steam / Game Bar stole after Guide press.
-    if (options.isEmulatorRunning?.()) {
+    if (inGameGuidePath()) {
       fightOsGuideStealers();
       options.onGuideWhileEmulating?.("steal");
       return;
@@ -487,7 +515,7 @@ export function attachGuideOwnership(options: {
   const onRendererGuide = () => {
     if (!enabled || disposed) return;
     guideButtonSeen = true;
-    if (options.isEmulatorRunning?.()) {
+    if (inGameGuidePath()) {
       markGuideEdge();
       fightOsGuideStealers();
       options.onGuideWhileEmulating?.("chord");
@@ -501,6 +529,8 @@ export function attachGuideOwnership(options: {
       return;
     }
     // Already focused: pure DOM Menu toggle — no guideEdge blur→holdShellFocus.
+    // Still demote Steam Store (DWORD re-apply + minimize, no shell Z thrash).
+    quietFightSteamStealers();
   };
 
   ipcMain.on("guide:pressed", onRendererGuide);
@@ -531,7 +561,7 @@ export function attachGuideOwnership(options: {
 
     // In-game: exclusive overlay path — Guide (primary) and Start+Select
     // (fallback) never touch shell or other-monitor apps.
-    if (options.isEmulatorRunning?.()) {
+    if (inGameGuidePath()) {
       markGuideEdge();
       void applyOsGuideSuppressors();
       fightOsGuideStealers();
@@ -547,6 +577,8 @@ export function attachGuideOwnership(options: {
     const focused =
       win && !win.isDestroyed() && win.isFocused() && !win.isMinimized();
     if (focused) {
+      // Renderer owns Menu toggle; still fight Steam Store (no markGuideEdge).
+      quietFightSteamStealers();
       return;
     }
 
@@ -559,7 +591,7 @@ export function attachGuideOwnership(options: {
       for (const ms of [40, 120, 320, 700, 1200] as const) {
         setTimeout(() => {
           if (disposed || !enabled) return;
-          if (options.isEmulatorRunning?.()) return;
+          if (inGameGuidePath()) return;
           holdShellFocus();
         }, ms);
       }
@@ -575,7 +607,7 @@ export function attachGuideOwnership(options: {
     holdShellAfterChord();
     setTimeout(() => {
       if (disposed || !enabled) return;
-      if (options.isEmulatorRunning?.()) {
+      if (inGameGuidePath()) {
         fightOsGuideStealers();
         options.onGuideWhileEmulating?.("chord");
         return;
