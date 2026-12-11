@@ -70,9 +70,9 @@ type Props = {
   busy?: boolean;
   filterId?: StoreConsoleFilter;
   onFilterIdChange?: (id: StoreConsoleFilter) => void;
-  /** Shell increments to trigger A Install/Play on focused card / hero. */
+  /** Shell increments to trigger X quick Install/Play on focused card / hero. */
   quickInstallNonce?: number;
-  /** Shell increments to open Details for the focused card / hero (X). */
+  /** Shell increments to open Details for the focused card / hero (A / Select). */
   openDetailsNonce?: number;
 };
 
@@ -468,7 +468,7 @@ export default function StoreScreen({
     return phase1.find((g) => g.id === entryId) ?? null;
   }
 
-  // A Install/Play — shell bumps nonce when Store owns the pad.
+  // X Install/Play — shell bumps nonce when Store owns the pad.
   useEffect(() => {
     if (!quickInstallNonce || quickInstallNonce === lastQuickNonce.current) {
       return;
@@ -481,7 +481,7 @@ export default function StoreScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional nonce trigger
   }, [quickInstallNonce]);
 
-  // X Details — shell bumps nonce when Store owns the pad.
+  // A / Select Details — shell bumps nonce when Store owns the pad.
   useEffect(() => {
     if (!openDetailsNonce || openDetailsNonce === lastDetailsNonce.current) {
       return;
@@ -722,7 +722,7 @@ export default function StoreScreen({
                       onMouseLeave={() => {
                         if (!installingId) resumeHeroRotation();
                       }}
-                      onClick={() => void quickInstall(entry)}
+                      onClick={() => onOpenDetails(entry)}
                       disabled={busy || installing}
                     >
                       <span className="store-card-art" aria-hidden>

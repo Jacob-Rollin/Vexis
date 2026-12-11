@@ -121,6 +121,7 @@ function promptsForScreen(
         ],
       };
     case "store":
+      // A / Select → Details; X → quick Install/Play (matches Library open-on-A).
       return {
         left: [
           ...chromeLeft,
@@ -128,8 +129,8 @@ function promptsForScreen(
           { glyph: keys.triggers, label: "Filter" },
         ],
         right: [
-          { glyph: keys.confirm, label: "Install/Play" },
-          { glyph: keys.faceWest, label: "Details" },
+          { glyph: keys.confirm, label: "Details" },
+          { glyph: keys.faceWest, label: "Install/Play" },
           { glyph: keys.back, label: "Back" },
         ],
       };
