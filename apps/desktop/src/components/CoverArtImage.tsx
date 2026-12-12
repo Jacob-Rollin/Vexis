@@ -17,9 +17,10 @@ type Props = {
 /**
  * Aspect-aware cover for fixed 3:4 frames.
  * Tall art → object-cover (fills card).
- * Wide/square → object-contain over a **~56px micro-cover stretch** + soft
- * darken scrim — drawn from the already-decoded sharp `<img>` (no second
- * network decode, never `filter:blur` / backdrop-filter).
+ * Wide/square → object-contain over a **~112px soft-downsampled micro-cover
+ * stretch** + darker upper/lower scrim — drawn from the already-decoded
+ * sharp `<img>` (no second network decode, never `filter:blur` /
+ * backdrop-filter). Page hero banners stay on the local-banner path.
  */
 export default function CoverArtImage({
   src,
