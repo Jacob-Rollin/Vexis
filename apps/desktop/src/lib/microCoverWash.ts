@@ -1,9 +1,12 @@
 /**
- * Tiny cover → soft ambient wash (RGU-457 / option 2).
+ * Tiny cover → soft letterbox fill (RGU-458).
  *
- * Decode once, draw to a ~56px bitmap, cache the result, stretch as
- * Home/Library/Details backdrop. Upscaling the micro bitmap gives a
- * natural soft look — never `filter:blur` or a second full-res decode.
+ * Draw a ~56px bitmap and stretch it behind object-fit:contain covers.
+ * Upscaling the micro bitmap gives a natural soft look — never
+ * `filter:blur` or a second full-res network decode. Prefer
+ * `microCoverFromImage` when the sharp cover `<img>` already decoded.
+ *
+ * Not for page hero/header banners (those stay local banner / CSS wash).
  */
 
 import { isLocalCachedArtUrl } from "./localArtUrl";
@@ -22,8 +25,47 @@ export function localCoverForWash(game: {
 }
 
 /**
+ * Downscale an already-decoded cover image to ~56px (no second network fetch).
+ * Returns a blob:/data: URL, or null on failure.
+ */
+export function microCoverFromImage(
+  img: HTMLImageElement,
+  cacheKey?: string,
+): string | null {
+  const key = (cacheKey || img.currentSrc || img.src || "").trim();
+  if (key) {
+    const hit = washCache.get(key);
+    if (hit) return hit;
+  }
+  if (!img.naturalWidth || !img.naturalHeight) return null;
+
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = MICRO_COVER_SIZE;
+    canvas.height = MICRO_COVER_SIZE;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "low";
+    ctx.drawImage(img, 0, 0, MICRO_COVER_SIZE, MICRO_COVER_SIZE);
+
+    let url: string | null = null;
+    try {
+      url = canvas.toDataURL("image/jpeg", 0.85);
+    } catch {
+      return null;
+    }
+    if (!url) return null;
+    if (key) washCache.set(key, url);
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Build (or return cached) object-/data-URL of a ~56px JPEG of `sourceUrl`.
- * Safe to call from the renderer; failures resolve to null.
+ * Prefer `microCoverFromImage` when the sharp cover is already on-screen.
  */
 export async function microCoverWashUrl(
   sourceUrl: string,
@@ -36,20 +78,7 @@ export async function microCoverWashUrl(
 
   try {
     const img = await loadImage(key);
-    const canvas = document.createElement("canvas");
-    canvas.width = MICRO_COVER_SIZE;
-    canvas.height = MICRO_COVER_SIZE;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    // Low-quality downscale is fine — we want soft color blobs when stretched.
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "low";
-    ctx.drawImage(img, 0, 0, MICRO_COVER_SIZE, MICRO_COVER_SIZE);
-
-    const url = await canvasToUrl(canvas);
-    if (!url) return null;
-    washCache.set(key, url);
-    return url;
+    return microCoverFromImage(img, key);
   } catch {
     return null;
   }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { coverObjectFit, type CoverObjectFit } from "../lib/coverArtFit";
+import { microCoverFromImage } from "../lib/microCoverWash";
 
 type Props = {
   src: string;
@@ -16,9 +17,9 @@ type Props = {
 /**
  * Aspect-aware cover for fixed 3:4 frames.
  * Tall art → object-cover (fills card).
- * Wide/square → object-contain over a **scaled cover fill** (same URL,
- * object-fit:cover, slightly zoomed) + soft darken scrim — never
- * `filter:blur` / backdrop-filter (Electron GPU freeze).
+ * Wide/square → object-contain over a **~56px micro-cover stretch** + soft
+ * darken scrim — drawn from the already-decoded sharp `<img>` (no second
+ * network decode, never `filter:blur` / backdrop-filter).
  */
 export default function CoverArtImage({
   src,
@@ -27,21 +28,22 @@ export default function CoverArtImage({
   onError,
 }: Props) {
   const [fit, setFit] = useState<CoverObjectFit>("contain");
+  const [fillSrc, setFillSrc] = useState<string | null>(null);
 
   useEffect(() => {
     setFit("contain");
+    setFillSrc(null);
   }, [src]);
 
   const showBleed = fit === "contain";
 
   return (
     <>
-      {showBleed ? (
+      {showBleed && fillSrc ? (
         <span className={bleedClassName} aria-hidden>
-          {/* Same decoded URL as sharp layer — browser cache; no filter:blur. */}
           <img
             className="cover-art-fill"
-            src={src}
+            src={fillSrc}
             alt=""
             decoding="async"
             draggable={false}
@@ -59,7 +61,13 @@ export default function CoverArtImage({
         onError={onError}
         onLoad={(e) => {
           const img = e.currentTarget;
-          setFit(coverObjectFit(img.naturalWidth, img.naturalHeight));
+          const next = coverObjectFit(img.naturalWidth, img.naturalHeight);
+          setFit(next);
+          if (next === "contain") {
+            setFillSrc(microCoverFromImage(img, src) ?? null);
+          } else {
+            setFillSrc(null);
+          }
         }}
       />
     </>
