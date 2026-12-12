@@ -25,8 +25,6 @@ import { getAppwrite } from "../lib/appwrite";
 import { isFavorite, toggleFavoriteAndSync } from "../lib/favorites";
 import {
   displayCoverUrl,
-  displayLocalBannerUrl,
-  isLocalCachedArtUrl,
   isStoreLibraryGame,
 } from "../lib/gameCover";
 import {
@@ -38,6 +36,8 @@ import {
   readGameStaticCache,
   writeGameStaticCache,
 } from "../lib/gameStaticCache";
+import { localCoverForWash } from "../lib/microCoverWash";
+import { useMicroCoverWash } from "../lib/useMicroCoverWash";
 
 type LocalGame = {
   id: string;
@@ -276,24 +276,9 @@ export default function GameDetailScreen({
   }, [effectiveShots, game.titleScreenUrl, failedShots]);
   const { shots, featureShots, railShots } = gallery;
 
-  // Header hero — prefer local banner/title/cover (single layer, no blur).
-  // Details open is intentional; still avoid https dual-decode thrash.
-  const heroUrl = useMemo(() => {
-    const localBanner = displayLocalBannerUrl(game);
-    if (localBanner) return localBanner;
-    const titleCandidate =
-      gallery.titleUrl || game.titleScreenUrl || null;
-    if (titleCandidate && isLocalCachedArtUrl(titleCandidate)) {
-      return titleCandidate;
-    }
-    const banner = (game.bannerArtUrl || "").trim();
-    if (banner && isLocalCachedArtUrl(banner)) return banner;
-    if (coverUrl && isLocalCachedArtUrl(coverUrl)) return coverUrl;
-    // Soft fallbacks already decoded elsewhere on this screen (cover / shots).
-    if (titleCandidate) return titleCandidate;
-    if (coverUrl) return coverUrl;
-    return null;
-  }, [game.id, game.bannerArtUrl, game.titleScreenUrl, gallery.titleUrl, coverUrl]);
+  // Header hero — tiny local cover wash (match Home RGU-457). Never full-res
+  // banner + filter:blur dual-decode.
+  const heroWash = useMicroCoverWash(localCoverForWash(game));
 
   /** Game-tied medals only — never system OS medals on this hub. */
   const medalIds = useMemo(() => {
@@ -670,10 +655,10 @@ export default function GameDetailScreen({
     // Cinematic enter only — do not also apply animate-fade-up (double paint tax
     // on every Home/Library Details open → back → next game cycle).
     <div className="game-hero game-hero--cinematic">
-      {heroUrl ? (
+      {heroWash ? (
         <img
           className="game-hero-bg absolute inset-x-0 top-0 h-[440px] w-full object-cover object-center"
-          src={heroUrl}
+          src={heroWash}
           alt=""
           aria-hidden
           decoding="async"
