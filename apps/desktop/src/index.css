@@ -1047,7 +1047,7 @@ html.pad-active * {
 }
 
 /* Home ambient — single layer only (no A/B dual url() crossfade).
-   Local disk banner when cached; CSS wash otherwise. Never filter:blur. */
+   Micro-cover wash when cached; CSS wash otherwise. Never filter:blur. */
 .home-console-art {
   position: absolute;
   inset: -8% -4% auto;
@@ -1075,17 +1075,13 @@ html.pad-active * {
   opacity: 0.9;
 }
 
-/* Local cached banner — v0.2.60 placement on <img> photo layer.
-   Jacob: hover banner position correct on v0.2.60. Keep <img> + *-art:// (later
-   UI) but restore box geometry: left 22%, height min(78%, 38rem), center 22%,
-   mask fade at 28%. width:calc stretches the img box (CSS bg left+right equiv;
-   bare width:auto left a charcoal gap on intrinsic heroes).
-   Do NOT put `inset: unset` after top/right/left — that clears the box and
-   parks the hero at static left:0 (MK64 charcoal gap on the right). Longhands
-   alone override .home-console-art's wash `inset`.
-   Ambiance (RGU-456): strong charcoal opacity overlay does the wash — drop
-   scale tricks. Keep soft left mask for title clearance. Never filter:blur,
-   backdrop-filter, or a second blurred decode. */
+/* Micro-cover wash — v0.2.60 placement on <img> photo layer (RGU-457).
+   Cached ~56px cover bitmap stretched as soft ambient (natural upscale soft).
+   Keep box geometry: left 22%, height min(78%, 38rem), center 22%, mask fade
+   at 28%. width:calc stretches the img box. Do NOT put `inset: unset` after
+   top/right/left — that clears the box (MK64 charcoal gap). Charcoal scrim
+   keeps faces unreadable. Never filter:blur, backdrop-filter, or dual full-res
+   decode. */
 .home-console-art--photo {
   top: 0;
   right: 0;
@@ -1099,6 +1095,8 @@ html.pad-active * {
   background: transparent;
   filter: none;
   transform: none;
+  /* Soft upscale of micro bitmap — default smoothing, never blur filter. */
+  image-rendering: auto;
   /* Soft left fade into title column (v0.2.60 geometry). */
   -webkit-mask-image: linear-gradient(
     90deg,
@@ -1119,8 +1117,9 @@ html.pad-active * {
 }
 
 .home-console-art--photo.is-active {
-  /* Photo under heavy scrim — color tint only, not readable cover. */
-  opacity: 0.28;
+  /* Micro cover under charcoal scrim — soft color wash must stay visible
+     (0.2.96 dark overlay read as flat charcoal / no hero). */
+  opacity: 0.85;
 }
 
 /* Wash when no local banner — same base as .home-console-art. */
@@ -1132,20 +1131,21 @@ html.pad-active * {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  /* RGU-456: one strong charcoal overlay — art is a faint wash only. */
+  /* RGU-457: charcoal over micro-cover — left heavy for title, right lets
+     soft color through; faces already destroyed by ~56px upscale. */
   background:
     linear-gradient(
       90deg,
       #09090b 0%,
-      rgba(9, 9, 11, 0.98) 20%,
-      rgba(9, 9, 11, 0.94) 48%,
-      rgba(9, 9, 11, 0.9) 100%
+      rgba(9, 9, 11, 0.94) 18%,
+      rgba(9, 9, 11, 0.78) 48%,
+      rgba(9, 9, 11, 0.68) 100%
     ),
     linear-gradient(
       180deg,
-      rgba(9, 9, 11, 0.82) 0%,
-      rgba(9, 9, 11, 0.86) 28%,
-      rgba(9, 9, 11, 0.94) 58%,
+      rgba(9, 9, 11, 0.55) 0%,
+      rgba(9, 9, 11, 0.62) 28%,
+      rgba(9, 9, 11, 0.82) 58%,
       #09090b 100%
     );
 }
@@ -4870,10 +4870,9 @@ html.pad-active * {
   transition: opacity 320ms var(--console-ease), background-image 320ms var(--console-ease);
 }
 
-/* Single local banner <img> — large ambient hero (Jacob dogfood reference).
-   Keep vh-scaled cover fill; leave Home's title-hero crop separate.
-   Match Home: photo under strong charcoal opacity overlay (no scale tricks;
-   no filter:blur / dual-decode). */
+/* Micro-cover wash <img> — large ambient hero (match Home RGU-457).
+   Keep vh-scaled fill; leave Home's title-hero crop separate.
+   Stretched ~56px bitmap + charcoal scrim; no filter:blur / dual-decode. */
 .library-bpm-ambient--photo {
   inset: unset;
   top: 0;
@@ -4886,8 +4885,9 @@ html.pad-active * {
   object-position: right top;
   background-color: transparent;
   filter: none;
-  opacity: 0.28;
+  opacity: 0.85;
   transform: none;
+  image-rendering: auto;
   -webkit-mask-image: linear-gradient(
     90deg,
     transparent 0%,
@@ -4910,17 +4910,18 @@ html.pad-active * {
   position: absolute;
   inset: 0;
   z-index: 0;
+  /* Match Home micro-cover — soft color wash, faces unreadable. */
   background:
     linear-gradient(
       180deg,
-      rgba(9, 9, 11, 0.88),
-      rgba(9, 9, 11, 0.96)
+      rgba(9, 9, 11, 0.62),
+      rgba(9, 9, 11, 0.88)
     ),
     linear-gradient(
       90deg,
-      rgba(9, 9, 11, 0.96) 0%,
-      rgba(9, 9, 11, 0.92) 42%,
-      rgba(9, 9, 11, 0.9) 100%
+      rgba(9, 9, 11, 0.9) 0%,
+      rgba(9, 9, 11, 0.75) 42%,
+      rgba(9, 9, 11, 0.68) 100%
     );
   pointer-events: none;
 }
@@ -5371,8 +5372,8 @@ html.pad-active * {
 }
 
 /* Full-bleed cinematic hero wash — title stays sharp above overlays.
-   Prefer CSS wash over photographic <img>: cycling Home/Library Details was
-   re-decoding full-bleed banners every open while a scale drift ran. */
+   Micro-cover (~56px) stretched soft when local cover exists; else CSS wash.
+   Never filter:blur / dual full-res decode on Details open cycles. */
 .game-hero-bg {
   position: absolute;
   inset-inline: 0;
@@ -5382,10 +5383,12 @@ html.pad-active * {
   object-fit: cover;
   object-position: center;
   background-color: #09090b;
-  /* Match Home/Library — photo under strong charcoal overlay. */
-  opacity: 0.28;
+  /* Match Home/Library micro-cover under charcoal scrim. */
+  opacity: 0.85;
   pointer-events: none;
   z-index: 0;
+  image-rendering: auto;
+  filter: none;
   /* No continuous transform — compositing thrash during decode/open cycle. */
   animation: none;
 }
@@ -5413,12 +5416,12 @@ html.pad-active * {
   height: 440px;
   pointer-events: none;
   z-index: 0;
-  /* Strong charcoal overlay — faint wash only (match Home RGU-456). */
+  /* Charcoal over micro-cover wash (match Home RGU-457). */
   background: linear-gradient(
     to top,
     #09090b 0%,
-    rgba(9, 9, 11, 0.94) 48%,
-    rgba(9, 9, 11, 0.88) 100%
+    rgba(9, 9, 11, 0.82) 48%,
+    rgba(9, 9, 11, 0.68) 100%
   );
 }
 

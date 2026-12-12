@@ -14,6 +14,8 @@ import {
 import CoverArtImage from "../components/CoverArtImage";
 import { displayCoverUrl, displayLocalBannerUrl } from "../lib/gameCover";
 import { writeGameStaticCache } from "../lib/gameStaticCache";
+import { localCoverForWash } from "../lib/microCoverWash";
+import { useMicroCoverWash } from "../lib/useMicroCoverWash";
 import { usePaintedLocalBanner } from "../lib/usePaintedLocalBanner";
 import { StoreCoverFallback } from "../components/StoreCoverArt";
 
@@ -221,9 +223,12 @@ export default function LibraryScreen({
   const highlighted =
     filtered.find((g) => g.id === focusedId) ?? filtered[0] ?? null;
 
-  // Local disk banner only — never cover+blur or https/Worker dual-decode.
+  // Ambient: tiny local cover wash (match Home RGU-457). Banner heal stays
+  // for Details / static cache — never filter:blur dual-decode.
   const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
   const paintedBanner = usePaintedLocalBanner(localBanner);
+  const localCover = highlighted ? localCoverForWash(highlighted) : null;
+  const microWash = useMicroCoverWash(localCover);
 
   // Heal even when bannerArtUrl looks local — stale protocol URLs 404 black.
   useEffect(() => {
@@ -285,11 +290,11 @@ export default function LibraryScreen({
 
   return (
     <div className="library-bpm screen-pad animate-fade-up">
-      {/* Single local <img> when cached; else CSS wash. Never url()+blur. */}
-      {paintedBanner ? (
+      {/* Micro-cover wash stretched soft — never url()+filter:blur. */}
+      {microWash ? (
         <img
           className="library-bpm-ambient library-bpm-ambient--photo"
-          src={paintedBanner}
+          src={microWash}
           alt=""
           aria-hidden
           draggable={false}
