@@ -14,8 +14,6 @@ import {
 import CoverArtImage from "../components/CoverArtImage";
 import { displayCoverUrl, displayLocalBannerUrl } from "../lib/gameCover";
 import { writeGameStaticCache } from "../lib/gameStaticCache";
-import { localCoverForWash } from "../lib/microCoverWash";
-import { useMicroCoverWash } from "../lib/useMicroCoverWash";
 import { usePaintedLocalBanner } from "../lib/usePaintedLocalBanner";
 
 type LocalGame = {
@@ -86,12 +84,10 @@ export default function HomeScreen({
     visible.find((g) => g.id === focusedId) ?? continueGame;
   const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
 
-  // Ambient: tiny local cover wash (RGU-457) — never full-res banner blur /
-  // dual-decode. Banner heal still runs for Details / static cache.
+  // Local disk banner only — never https/Worker; single layer (no A/B dual-decode).
+  // Hero/header stays pre-0.2.95 banner path (not micro-cover wash).
   const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
   const paintedBanner = usePaintedLocalBanner(localBanner);
-  const localCover = highlighted ? localCoverForWash(highlighted) : null;
-  const microWash = useMicroCoverWash(localCover);
 
   // Heal on every highlight: stale `*-art://banner/<id>` (missing PNG) used to
   // skip this effect because localBanner was truthy → --photo painted black.
@@ -170,12 +166,13 @@ export default function HomeScreen({
   return (
     <div className="home-console animate-fade-up">
       <div className="home-console-bg" aria-hidden>
-        {/* Micro-cover wash: cached ~56px bitmap stretched as soft ambient.
-            Never filter:blur / dual full-res decode. CSS wash when no local cover. */}
-        {microWash ? (
+        {/* Single layer: <img> for local *-art:// (same path as cover tiles —
+            CSS background-image left a black --photo plate when the custom
+            protocol 404'd). Wash div when missing. Never https/Worker remote. */}
+        {paintedBanner ? (
           <img
             className="home-console-art home-console-art--photo is-active"
-            src={microWash}
+            src={paintedBanner}
             alt=""
             draggable={false}
             decoding="async"
