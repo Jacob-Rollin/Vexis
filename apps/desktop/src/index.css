@@ -1522,11 +1522,12 @@ html.pad-active * {
 }
 
 /*
- * Freeze-safe letterbox fill behind object-fit: contain covers (RGU-458).
- * ~56px micro-cover stretch (from already-decoded sharp img) + soft darken
- * on upper/lower bands — never filter:blur / backdrop-filter / dual-decode.
- * Shared by Home / Library / Profile / Game Details / Store cover frames.
- * Tall art uses object-cover on the sharp layer instead (no fill wrapper).
+ * Freeze-safe letterbox fill behind object-fit: contain covers (RGU-459).
+ * ~112px soft-downsampled micro-cover stretch (from already-decoded sharp
+ * img) + darker upper/lower bands — never filter:blur / backdrop-filter /
+ * dual-decode. Shared by Home / Library / Profile / Game Details / Store
+ * cover frames. Tall art uses object-cover on the sharp layer instead
+ * (no fill wrapper). Page hero banners stay on the local-banner path.
  */
 .cover-letterbox-bleed {
   position: absolute;
@@ -1544,8 +1545,8 @@ html.pad-active * {
   max-width: none;
   object-fit: cover;
   object-position: center;
-  /* Soft upscale of ~56px bitmap — natural wash, never blur filter. */
-  opacity: 0.72;
+  /* Soft upscale of ~112px soft-downsampled bitmap — never blur filter. */
+  opacity: 0.55;
   image-rendering: auto;
   filter: none;
 }
@@ -1553,15 +1554,15 @@ html.pad-active * {
 .cover-art-fill-scrim {
   position: absolute;
   inset: 0;
-  /* Soft darken on letterbox upper/lower bands; leave midband for soft color. */
+  /* Darker faded overlay so micro pixels don't read as blocks. */
   background:
     linear-gradient(
       180deg,
-      rgba(8, 10, 16, 0.58) 0%,
-      rgba(8, 10, 16, 0.22) 22%,
-      rgba(8, 10, 16, 0.12) 50%,
-      rgba(8, 10, 16, 0.22) 78%,
-      rgba(8, 10, 16, 0.62) 100%
+      rgba(8, 10, 16, 0.78) 0%,
+      rgba(8, 10, 16, 0.42) 18%,
+      rgba(8, 10, 16, 0.24) 50%,
+      rgba(8, 10, 16, 0.42) 82%,
+      rgba(8, 10, 16, 0.82) 100%
     );
 }
 
