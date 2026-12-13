@@ -64,8 +64,8 @@ function resolveSize(size: VexisAvatarSize): number { // pragma: allowlist secre
 
 /**
  * Circular pool/custom avatar. Pool portraits zoom 1.14 inside a flush clip so the
- * 3px color frame is the only border (no charcoal inset hoop). Custom uploads
- * are not zoomed.
+ * 3px color frame is the only border. Pool PNGs are also subject-cropped (navy
+ * circular pads stripped). Custom uploads are not zoomed.
  */
 export function VexisAvatar({ // pragma: allowlist secret
   src,

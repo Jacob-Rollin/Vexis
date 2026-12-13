@@ -29,7 +29,8 @@
   inset: 0;
   border-radius: 999px;
   overflow: hidden;
-  background: #16161d;
+  /* Transparent — a charcoal fill reads as a black ring in the clip AA. */
+  background: transparent;
   pointer-events: none;
 }
 
@@ -47,7 +48,7 @@
   transform-origin: center center;
 }
 
-/* Pool portraits only — crop baked circular canvas so the 3px frame is the only border. */
+/* Pool portraits only — extra 1.14 crop on top of subject-filled PNGs so AA/hoop never sits on the frame. */
 .vexis-avatar.is-pool .vexis-avatar-img { /* pragma: allowlist secret */
   transform: scale(1.14);
 }
