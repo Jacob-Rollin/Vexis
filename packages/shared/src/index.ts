@@ -255,6 +255,19 @@ export {
 } from "./medals/medalGameBadge";
 export type { MedalGameBadgeMeta } from "./medals/medalGameBadge";
 export {
+  EMPTY_KONAMI_PAD,
+  KONAMI_SEQUENCE,
+  KONAMI_STICK_DEADZONE,
+  isKonamiToken,
+  konamiPadEvent,
+  sampleKonamiPad,
+  stepKonami,
+  stepKonamiKey,
+  stepKonamiPadEvent,
+} from "./medals/konami";
+export type { KonamiPadHeld, KonamiStep, KonamiToken } from "./medals/konami";
+
+export {
   SYSTEM_MEDALS_SEED,
   PIONEER_MEDAL_ID,
   MEDAL_TIER_COLORS,

@@ -27,8 +27,14 @@ import {
   synthesizeRaMedalEntry,
   synthesizeRaMedalStub,
   useMedalUnlock,
+  EMPTY_KONAMI_PAD,
+  sampleKonamiPad,
+  stepKonamiKey,
+  stepKonamiPadEvent,
+  konamiPadEvent,
   type AwardMedalResult,
   type AuthSession,
+  type KonamiPadHeld,
   type MedalCatalogEntry,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
@@ -200,19 +206,6 @@ type Props = {
     title?: string | null;
   } | null;
 };
-
-const KONAMI = [
-  "ArrowUp",
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "ArrowLeft",
-  "ArrowRight",
-  "KeyB",
-  "KeyA",
-] as const;
 
 /**
  * Session-process gate for local→Convex system medal backfill.
@@ -928,24 +921,49 @@ export default function MedalRuntime({
     };
   }, [ready, unlock]);
 
-  // Konami code
+  // Code Breaker — keyboard + Standard Gamepad (D-pad / left stick + B then A).
+  // Own RAF: Pad Pilot's loop stops after sys_controller_nav / sys_dual_pads.
+  // Pad Pilot and dual-pad unlocks stay in the effects above; this only awards
+  // sys_konami. Holds are idle (no reset). Wrong button / extra face resets.
   useEffect(() => {
     if (!ready) return;
     function onKey(e: KeyboardEvent) {
-      const expected = KONAMI[konamiIdx.current];
-      const code = e.code;
-      if (code === expected) {
-        konamiIdx.current += 1;
-        if (konamiIdx.current >= KONAMI.length) {
-          konamiIdx.current = 0;
-          unlock("sys_konami");
-        }
-      } else {
-        konamiIdx.current = code === KONAMI[0] ? 1 : 0;
-      }
+      const next = stepKonamiKey(konamiIdx.current, e.code);
+      konamiIdx.current = next.index;
+      if (next.complete) unlock("sys_konami");
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+
+    let raf = 0;
+    let unlocked = false;
+    const prevByIndex = new Map<number, KonamiPadHeld>();
+    const tick = () => {
+      if (unlocked) return;
+      const pads = navigator.getGamepads?.() ?? [];
+      for (const pad of pads) {
+        if (!pad) continue;
+        const held = sampleKonamiPad(pad);
+        const prev = prevByIndex.get(pad.index) ?? EMPTY_KONAMI_PAD;
+        prevByIndex.set(pad.index, held);
+        const next = stepKonamiPadEvent(
+          konamiIdx.current,
+          konamiPadEvent(prev, held),
+        );
+        konamiIdx.current = next.index;
+        if (next.complete) {
+          unlocked = true;
+          unlock("sys_konami");
+          break;
+        }
+      }
+      if (!unlocked) raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.cancelAnimationFrame(raf);
+    };
   }, [ready, unlock]);
 
   return (
