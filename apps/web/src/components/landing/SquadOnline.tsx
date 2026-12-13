@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { VexisAvatar } from "@retro-gaming/shared"; // pragma: allowlist secret
 
 const SQUAD = [
   {
@@ -36,7 +37,7 @@ export default function SquadOnline() {
         {SQUAD.map((friend) => (
           <li key={friend.name} className="squad-friend">
             <div className="squad-friend-avatar">
-              <img src={friend.avatar} alt="" width={40} height={40} />
+              <VexisAvatar src={friend.avatar} size={40} alt="" /> // pragma: allowlist secret
               <span className="squad-friend-online" />
             </div>
             <div className="squad-friend-meta">

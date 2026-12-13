@@ -1,5 +1,5 @@
 @import "@retro-gaming/shared/theme/tokens.css";
-@import "@retro-gaming/shared/theme/vexis-avatar.css";
+@import "@retro-gaming/shared/theme/vexis-avatar.css"; /* pragma: allowlist secret */
 @import "@retro-gaming/shared/theme/controller-tester.css";
 
 @tailwind base;
@@ -184,20 +184,23 @@ html.pad-active * {
   width: 6.5rem;
   height: 6.5rem;
   border-radius: 999px;
-  overflow: hidden;
+  overflow: visible;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.06);
-  border: 2px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  border: 0;
   font-family: var(--console-font-display);
   font-size: 2rem;
   font-weight: 650;
   color: var(--console-brand-bright);
 }
 
-.profile-picker-avatar img {
-  width: 100%;
-  height: 100%;
+.profile-picker-avatar img,
+.profile-picker-avatar .vexis-avatar { /* pragma: allowlist secret */
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
   object-fit: cover;
 }
 
@@ -4027,9 +4030,9 @@ html.pad-active * {
   width: 2.15rem;
   height: 2.15rem;
   border-radius: 999px;
-  overflow: hidden;
-  background: var(--console-bg-elevated);
-  border: 1px solid var(--console-border);
+  overflow: visible;
+  background: transparent;
+  border: 0;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -4037,9 +4040,12 @@ html.pad-active * {
   color: var(--console-brand-bright);
 }
 
-.friends-rail-avatar img {
-  width: 100%;
-  height: 100%;
+.friends-rail-avatar img,
+.friends-rail-avatar .vexis-avatar { /* pragma: allowlist secret */
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
   object-fit: cover;
 }
 
@@ -6658,6 +6664,7 @@ html.pad-active * {
   text-align: center;
 }
 
+.avatar-pool-item .vexis-avatar, /* pragma: allowlist secret */
 .avatar-pool-item img {
   width: 4.25rem;
   height: 4.25rem;
@@ -8936,11 +8943,11 @@ html.pad-active * {
   width: 4.5rem;
   height: 4.5rem;
   border-radius: 999px;
-  overflow: hidden;
+  overflow: visible;
   display: grid;
   place-items: center;
-  background: var(--medal-elevated);
-  border: 2px solid color-mix(in srgb, var(--medal-indigo) 55%, transparent);
+  background: transparent;
+  border: 0;
   font-family: var(--console-font-display);
   font-size: 1.5rem;
   font-weight: 700;
@@ -10545,6 +10552,15 @@ html.pad-active * {
   font-family: var(--console-font-mono);
   font-size: 0.68rem;
   letter-spacing: 0.04em;
+  color: var(--console-text-muted);
+}
+
+.avatar-chrome-label {
+  margin: 0.85rem 0 0.45rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--console-text-muted);
 }
 

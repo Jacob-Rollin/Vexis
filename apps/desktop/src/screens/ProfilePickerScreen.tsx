@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AVATAR_SILHOUETTE_SRC,
+  VexisAvatar, // pragma: allowlist secret
   VxProfileHeader,
   padHintLabels,
   playUiSfx,
@@ -262,7 +262,6 @@ export default function ProfilePickerScreen({
               displayAvatarSrc(profile.avatarUrl) ||
               pool?.src ||
               null;
-            const initial = (profile.displayName || "?").slice(0, 1).toUpperCase();
             const warm =
               session?.user.$id === profile.userId ? "Session ready" : null;
             return (
@@ -279,22 +278,12 @@ export default function ProfilePickerScreen({
                 }}
               >
                 <span className="profile-picker-avatar is-bpm" aria-hidden>
-                  {src ? (
-                    <img
-                      src={src}
-                      alt=""
-                      onError={(e) => {
-                        const el = e.currentTarget;
-                        if (el.dataset.avatarFallback === "1") return;
-                        el.dataset.avatarFallback = "1";
-                        const fallback =
-                          pool?.src || AVATAR_SILHOUETTE_SRC;
-                        el.src = fallback;
-                      }}
-                    />
-                  ) : (
-                    <span>{initial}</span>
-                  )}
+                  <VexisAvatar // pragma: allowlist secret
+                    src={src}
+                    size={88}
+                    frameId={profile.avatarFrame}
+                    alt=""
+                  />
                 </span>
                 <span className="profile-picker-name">{profile.displayName}</span>
                 {profile.username ? (

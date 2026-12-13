@@ -213,12 +213,12 @@ export type {
 } from "./components/LegalPageLayout";
 
 export {
-  VexisAvatar,
+  VexisAvatar, // pragma: allowlist secret
   resolveAvatarSrc,
   AVATAR_POOL_SIZE,
   DEFAULT_AVATAR_SRC,
   AVATAR_SILHOUETTE_SRC,
-} from "./components/VexisAvatar";
+} from "./components/VexisAvatar"; // pragma: allowlist secret
 export {
   canonicalPoolAvatarSrc,
   extractPoolAvatarSrc,
@@ -227,9 +227,9 @@ export {
   renderableAvatarSrc,
 } from "./avatars/resolveAvatarSrc";
 export type {
-  VexisAvatarProps,
-  VexisAvatarSize,
-} from "./components/VexisAvatar";
+  VexisAvatarProps, // pragma: allowlist secret
+  VexisAvatarSize, // pragma: allowlist secret
+} from "./components/VexisAvatar"; // pragma: allowlist secret
 
 export { useMedalUnlock } from "./hooks/useMedalUnlock";
 export type {
@@ -301,15 +301,37 @@ export type { ProfileBannerThemeId } from "./profile/bannerThemes";
 export {
   AVATAR_FRAME_IDS,
   AVATAR_FRAMES,
+  AVATAR_COLORS,
+  AVATAR_COLOR_IDS,
+  AVATAR_FX,
+  AVATAR_FX_IDS,
   DEFAULT_AVATAR_FRAME,
   isAvatarFrameId,
+  isAvatarColorId,
+  isAvatarFxId,
+  parseAvatarFrame,
+  serializeAvatarFrame,
   normalizeAvatarFrame,
   avatarFrameUnlocked,
+  avatarColorUnlocked,
+  avatarFxUnlocked,
   avatarFrameUnlockLabel,
   avatarFrameUnlockShortLabel,
+  equippedChromeLabel,
   resolvePersistedAvatarFrame,
 } from "./profile/avatarFrames";
-export type { AvatarFrameId, AvatarFrameDef } from "./profile/avatarFrames";
+export type {
+  AvatarFrameId,
+  AvatarFrameDef,
+  AvatarColorId,
+  AvatarColorDef,
+  AvatarFxId,
+  AvatarFxDef,
+  EquippedAvatarChrome,
+} from "./profile/avatarFrames";
+
+export { AvatarChromePicker } from "./components/AvatarChromePicker"; // pragma: allowlist secret
+export type { AvatarChromePickerProps } from "./components/AvatarChromePicker";
 
 export {
   localDateKey,

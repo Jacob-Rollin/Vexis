@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
-  AVATAR_SILHOUETTE_SRC,
+  VexisAvatar, // pragma: allowlist secret
   formatSocialError,
   presenceChromeLabel,
   resolvePresence,
@@ -9,7 +9,6 @@ import {
   type FriendRow,
 } from "@retro-gaming/shared";
 import { useConvexFriends } from "../hooks/useConvexFriends";
-import { friendAvatarSrc } from "../lib/avatars";
 import { notifyFriendshipAccepted } from "../lib/notifications";
 
 type Props = {
@@ -311,24 +310,16 @@ function FriendCard({
   const statusLabel = row.peer
     ? presenceChromeLabel(row.peer, { density: "compact" })
     : "Offline";
-  const src = friendAvatarSrc(row.peer?.avatar_url);
   return (
     <div className="friend-row">
-      <div
-        className={`console-avatar is-circle friend-avatar-ring status-${status}`}
-        data-status={status}
-      >
-        <img
-          src={src}
-          alt=""
-          onError={(e) => {
-            const el = e.currentTarget;
-            if (el.dataset.avatarFallback === "1") return;
-            el.dataset.avatarFallback = "1";
-            el.src = AVATAR_SILHOUETTE_SRC;
-          }}
-        />
-      </div>
+      <VexisAvatar // pragma: allowlist secret
+        src={row.peer?.avatar_url}
+        size={52}
+        status={status}
+        showStatus
+        frameId={row.peer?.avatar_frame}
+        alt=""
+      />
       <div className="min-w-0 flex-1">
         <p className="truncate font-display font-semibold">{name}</p>
         <p className="mt-0.5 flex items-center gap-2 text-xs text-console-muted">

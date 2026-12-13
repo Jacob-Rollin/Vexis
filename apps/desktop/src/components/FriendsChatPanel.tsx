@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useMutation, useQuery } from "convex/react";
 import {
-  AVATAR_SILHOUETTE_SRC,
+  VexisAvatar, // pragma: allowlist secret
   formatSocialError,
   MedalBadge,
   medalById,
@@ -24,7 +24,6 @@ import {
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import { useConvexFriends } from "../hooks/useConvexFriends";
-import { displayAvatarSrc, friendAvatarSrc } from "../lib/avatars";
 import {
   formatAbsolute,
   formatBubbleClock,
@@ -866,7 +865,6 @@ export default function FriendsChatPanel({
   const selectedStatusLabel = selectedRow?.peer
     ? presenceChromeLabel(selectedRow.peer, { density: "compact" })
     : "Offline";
-  const selectedAvatarSrc = friendAvatarSrc(selectedRow?.peer?.avatar_url);
   const selectedVx = selectedRow?.peer?.vx_score ?? 0;
 
   return (
@@ -1154,21 +1152,15 @@ export default function FriendsChatPanel({
             <>
               <header className="friends-bpm-chat-head">
                 <div className="friends-bpm-chat-identity">
-                  <div
-                    className={`console-avatar is-circle friend-avatar-ring status-${selectedPresence.status} friends-bpm-chat-avatar`}
-                    data-status={selectedPresence.status}
-                  >
-                    <img
-                      src={selectedAvatarSrc}
-                      alt=""
-                      onError={(e) => {
-                        const el = e.currentTarget;
-                        if (el.dataset.avatarFallback === "1") return;
-                        el.dataset.avatarFallback = "1";
-                        el.src = AVATAR_SILHOUETTE_SRC;
-                      }}
-                    />
-                  </div>
+                  <VexisAvatar // pragma: allowlist secret
+                    className="friends-bpm-chat-avatar"
+                    src={selectedRow?.peer?.avatar_url}
+                    size={52}
+                    status={selectedPresence.status}
+                    showStatus
+                    frameId={selectedRow?.peer?.avatar_frame}
+                    alt=""
+                  />
                   <div className="friends-bpm-chat-meta min-w-0">
                     <div className="friends-bpm-chat-name-row">
                       <h2 className="friends-bpm-chat-name truncate">
@@ -1289,22 +1281,12 @@ export default function FriendsChatPanel({
                           >
                             <div className="chat-row-avatar" aria-hidden>
                               {showAvatar ? (
-                                <div
-                                  className={`console-avatar is-circle friend-avatar-ring status-${selectedPresence.status}`}
-                                  data-status={selectedPresence.status}
-                                >
-                                  <img
-                                    src={selectedAvatarSrc}
-                                    alt=""
-                                    onError={(e) => {
-                                      const el = e.currentTarget;
-                                      if (el.dataset.avatarFallback === "1")
-                                        return;
-                                      el.dataset.avatarFallback = "1";
-                                      el.src = AVATAR_SILHOUETTE_SRC;
-                                    }}
-                                  />
-                                </div>
+                                <VexisAvatar // pragma: allowlist secret
+                                  src={selectedRow?.peer?.avatar_url}
+                                  size={30}
+                                  frameId={selectedRow?.peer?.avatar_frame}
+                                  alt=""
+                                />
                               ) : null}
                             </div>
                             <div className="chat-row-stack">
@@ -1527,8 +1509,6 @@ function NotificationsBody({
           Boolean(item.fromName) ||
           item.kind === "chat" ||
           item.kind === "friend_request";
-        const senderSrc = displayAvatarSrc(item.fromAvatarUrl);
-        const senderInitial = (item.fromName || item.title || "?").slice(0, 1);
         // Any social row with a peer id opens that friend's chat on click.
         const canOpenChat =
           Boolean(item.fromUserId) &&
@@ -1589,16 +1569,12 @@ function NotificationsBody({
                     imageSrc={resolveMedalNotificationImageSrc(item)}
                   />
                 ) : showSender ? (
-                  <div
-                    className="friends-chat-notify-avatar console-avatar"
-                    aria-hidden
-                  >
-                    {senderSrc ? (
-                      <img src={senderSrc} alt="" />
-                    ) : (
-                      <span>{senderInitial.toUpperCase()}</span>
-                    )}
-                  </div>
+                  <VexisAvatar // pragma: allowlist secret
+                    className="friends-chat-notify-avatar"
+                    src={item.fromAvatarUrl}
+                    size={32}
+                    alt=""
+                  />
                 ) : null}
                 <div className="friends-chat-notify-copy">
                   <div className="friends-chat-notify-meta">
@@ -1749,7 +1725,6 @@ function FriendCard({
   ) {
     statusLabel = `${statusLabel} • ${presence.current_console}`;
   }
-  const src = friendAvatarSrc(row.peer?.avatar_url);
   const activate = onActivate ?? onOpenOptions;
   return (
     <div
@@ -1771,21 +1746,14 @@ function FriendCard({
           : undefined
       }
     >
-      <div
-        className={`console-avatar is-circle friend-avatar-ring status-${status}`}
-        data-status={status}
-      >
-        <img
-          src={src}
-          alt=""
-          onError={(e) => {
-            const el = e.currentTarget;
-            if (el.dataset.avatarFallback === "1") return;
-            el.dataset.avatarFallback = "1";
-            el.src = AVATAR_SILHOUETTE_SRC;
-          }}
-        />
-      </div>
+      <VexisAvatar // pragma: allowlist secret
+        src={row.peer?.avatar_url}
+        size={52}
+        status={status}
+        showStatus
+        frameId={row.peer?.avatar_frame}
+        alt=""
+      />
       <div className="min-w-0 flex-1">
         <p className="truncate font-display font-semibold">{name}</p>
         <p className="friend-row-status truncate">{statusLabel}</p>

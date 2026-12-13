@@ -1,5 +1,14 @@
 /* Shared circular avatar — import from apps that render VexisAvatar. */
-.vexis-avatar {
+/* pragma: allowlist secret */
+@property --vexis-frame-alpha { /* pragma: allowlist secret */
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+.vexis-avatar { /* pragma: allowlist secret */
+  --vexis-frame-color: transparent; /* pragma: allowlist secret */
+  --vexis-frame-alpha: 1; /* pragma: allowlist secret */
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -8,15 +17,24 @@
   min-height: 28px;
   aspect-ratio: 1 / 1;
   border-radius: 999px;
-  /* Status dots + frames sit outside the crop (Xbox-style). Clip only the img. */
   overflow: visible;
-  background: #16161d;
+  /* Never paint a charcoal disc past the portrait — clip covers 100%. */
+  background: transparent;
   box-sizing: border-box;
+  border: 0;
 }
 
-.vexis-avatar-img {
-  /* Beat Tailwind preflight `img { max-width:100%; height:auto }` which
-     squashes / crops pool + Appwrite portraits differently on mobile. */
+.vexis-avatar-clip { /* pragma: allowlist secret */
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #16161d;
+  pointer-events: none;
+}
+
+.vexis-avatar-img { /* pragma: allowlist secret */
+  /* Beat Tailwind preflight `img { max-width:100%; height:auto }` */
   width: 100% !important;
   height: 100% !important;
   max-width: none !important;
@@ -24,75 +42,179 @@
   object-fit: cover;
   object-position: center;
   display: block;
-  border-radius: 999px;
-  /* Keep portrait circular without clipping the status/frame chrome. */
-  clip-path: circle(50%);
+  border-radius: 0;
+  /* Full-bleed into the clip. No inner clip-path inset vs the 3px frame. */
+  transform-origin: center center;
 }
 
-.vexis-avatar.is-glow {
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.55);
+/* Pool portraits only — crop baked circular canvas so the 3px frame is the only border. */
+.vexis-avatar.is-pool .vexis-avatar-img { /* pragma: allowlist secret */
+  transform: scale(1.14);
 }
 
-/* Decorative frames — rings sit outside the crop. */
-.vexis-avatar.has-frame .vexis-avatar-img {
-  border-radius: 999px;
-  clip-path: circle(50%);
+.vexis-avatar-fx { /* pragma: allowlist secret */
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
 }
 
-.vexis-avatar.frame-indigo-pulse {
+/* 3px color — spread-only box-shadow, flush on the clip outer edge. No blur. */
+.vexis-avatar.has-color { /* pragma: allowlist secret */
+  box-shadow: 0 0 0 3px
+    color-mix(
+      in srgb,
+      var(--vexis-frame-color) calc(var(--vexis-frame-alpha) * 100%), /* pragma: allowlist secret */
+      transparent
+    );
+}
+
+.vexis-avatar.color-indigo { /* pragma: allowlist secret */
+  --vexis-frame-color: #6366f1; /* pragma: allowlist secret */
+}
+.vexis-avatar.color-cobalt { /* pragma: allowlist secret */
+  --vexis-frame-color: #38bdf8; /* pragma: allowlist secret */
+}
+.vexis-avatar.color-cyan { /* pragma: allowlist secret */
+  --vexis-frame-color: #22d3ee; /* pragma: allowlist secret */
+}
+.vexis-avatar.color-green { /* pragma: allowlist secret */
+  --vexis-frame-color: #6ceb5f; /* pragma: allowlist secret */
+}
+.vexis-avatar.color-violet { /* pragma: allowlist secret */
+  --vexis-frame-color: #7c3aed; /* pragma: allowlist secret */
+}
+.vexis-avatar.color-red { /* pragma: allowlist secret */
+  --vexis-frame-color: #d11b37; /* pragma: allowlist secret */
+}
+.vexis-avatar.color-gold { /* pragma: allowlist secret */
+  --vexis-frame-color: #fbbf24; /* pragma: allowlist secret */
+}
+.vexis-avatar.color-prism { /* pragma: allowlist secret */
+  --vexis-frame-color: #a855f7; /* pragma: allowlist secret */
   box-shadow:
-    0 0 0 2px rgba(99, 102, 241, 0.85),
-    0 0 12px 2px rgba(99, 102, 241, 0.45);
-  animation: vexis-frame-pulse 2.4s ease-in-out infinite;
+    0 0 0 2px
+      color-mix(
+        in srgb,
+        #a855f7 calc(var(--vexis-frame-alpha) * 100%), /* pragma: allowlist secret */
+        transparent
+      ),
+    0 0 0 3px
+      color-mix(
+        in srgb,
+        #22d3ee calc(var(--vexis-frame-alpha) * 100%), /* pragma: allowlist secret */
+        transparent
+      );
 }
 
-.vexis-avatar.frame-cobalt-grid {
-  box-shadow:
-    0 0 0 2px #1e3a8a,
-    0 0 0 4px #38bdf8,
-    0 0 0 5px #1e3a8a;
+/* Pulse @3 — opacity of the 3px ring only. Spread stays 3px. No GPU blur. */
+.vexis-avatar.fx-pulse.has-color { /* pragma: allowlist secret */
+  animation: vexis-frame-pulse 2.4s ease-in-out infinite; /* pragma: allowlist secret */
 }
 
-.vexis-avatar.frame-16bit-gold {
-  box-shadow:
-    0 0 0 2px #854d0e,
-    0 0 0 4px #fbbf24,
-    0 0 0 6px #854d0e,
-    0 0 0 7px #fef08a;
-  image-rendering: pixelated;
-}
-
-.vexis-avatar.frame-apex-prism {
-  box-shadow:
-    0 0 0 2px #6366f1,
-    0 0 0 4px #a855f7,
-    0 0 0 6px #22d3ee,
-    0 0 14px 2px rgba(168, 85, 247, 0.55);
-}
-
-@keyframes vexis-frame-pulse {
+@keyframes vexis-frame-pulse { /* pragma: allowlist secret */
   0%,
   100% {
-    box-shadow:
-      0 0 0 2px rgba(99, 102, 241, 0.75),
-      0 0 8px 1px rgba(99, 102, 241, 0.35);
+    --vexis-frame-alpha: 1; /* pragma: allowlist secret */
   }
   50% {
-    box-shadow:
-      0 0 0 3px rgba(99, 102, 241, 0.95),
-      0 0 16px 3px rgba(99, 102, 241, 0.55);
+    --vexis-frame-alpha: 0.43; /* pragma: allowlist secret */
+  }
+}
+
+/* CRT @5 — scanlines on the portrait clip, not a second <img>. */
+.vexis-avatar.fx-crt .vexis-avatar-fx::after { /* pragma: allowlist secret */
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 12, 0.28) 0 1px,
+    transparent 1px 3px
+  );
+  pointer-events: none;
+}
+
+/* Sparkle @10 — plus-dots via box-shadow (no extra decode). */
+.vexis-avatar.fx-sparkle .vexis-avatar-fx::before { /* pragma: allowlist secret */
+  content: "";
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  left: 50%;
+  top: 50%;
+  border-radius: 1px;
+  background: transparent;
+  box-shadow:
+    calc(var(--vexis-avatar-size, 40px) * -0.28) /* pragma: allowlist secret */
+      calc(var(--vexis-avatar-size, 40px) * -0.22) 0 1px /* pragma: allowlist secret */
+      rgba(255, 255, 255, 0.92),
+    calc(var(--vexis-avatar-size, 40px) * 0.24) /* pragma: allowlist secret */
+      calc(var(--vexis-avatar-size, 40px) * -0.3) 0 0.5px /* pragma: allowlist secret */
+      rgba(255, 255, 255, 0.55),
+    calc(var(--vexis-avatar-size, 40px) * 0.3) /* pragma: allowlist secret */
+      calc(var(--vexis-avatar-size, 40px) * 0.16) 0 1px /* pragma: allowlist secret */
+      rgba(255, 255, 255, 0.85),
+    calc(var(--vexis-avatar-size, 40px) * -0.22) /* pragma: allowlist secret */
+      calc(var(--vexis-avatar-size, 40px) * 0.28) 0 0.5px /* pragma: allowlist secret */
+      rgba(255, 255, 255, 0.5),
+    calc(var(--vexis-avatar-size, 40px) * 0.04) /* pragma: allowlist secret */
+      calc(var(--vexis-avatar-size, 40px) * -0.36) 0 0.5px /* pragma: allowlist secret */
+      rgba(255, 255, 255, 0.7),
+    calc(var(--vexis-avatar-size, 40px) * -0.06) /* pragma: allowlist secret */
+      calc(var(--vexis-avatar-size, 40px) * 0.34) 0 0.5px /* pragma: allowlist secret */
+      rgba(255, 255, 255, 0.45);
+  animation: vexis-sparkle-twinkle 1.8s steps(2, end) infinite; /* pragma: allowlist secret */
+  pointer-events: none;
+}
+
+@keyframes vexis-sparkle-twinkle { /* pragma: allowlist secret */
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.28;
+  }
+  100% {
+    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vexis-avatar.frame-indigo-pulse {
+  .vexis-avatar.fx-pulse.has-color { /* pragma: allowlist secret */
     animation: none;
+    --vexis-frame-alpha: 1; /* pragma: allowlist secret */
+  }
+  .vexis-avatar.fx-sparkle .vexis-avatar-fx::before { /* pragma: allowlist secret */
+    animation: none;
+    opacity: 0.7;
+    box-shadow:
+      calc(var(--vexis-avatar-size, 40px) * -0.28) /* pragma: allowlist secret */
+        calc(var(--vexis-avatar-size, 40px) * -0.22) 0 1px /* pragma: allowlist secret */
+        rgba(255, 255, 255, 0.75),
+      calc(var(--vexis-avatar-size, 40px) * 0.24) /* pragma: allowlist secret */
+        calc(var(--vexis-avatar-size, 40px) * -0.3) 0 0.5px /* pragma: allowlist secret */
+        rgba(255, 255, 255, 0.55);
   }
 }
 
-/* Xbox-style presence: sit on the outer rim, outside the portrait clip.
-   Frame rings stay on avatar_frame only — status is corner dot, not a ring. */
-.vexis-avatar-status {
+/* Glow is a no-op — Sync 1 is ringless; color frames own the 3px border. */
+.vexis-avatar.is-glow { /* pragma: allowlist secret */
+  box-shadow: none;
+}
+.vexis-avatar.is-glow.has-color { /* pragma: allowlist secret */
+  box-shadow: 0 0 0 3px
+    color-mix(
+      in srgb,
+      var(--vexis-frame-color) calc(var(--vexis-frame-alpha) * 100%), /* pragma: allowlist secret */
+      transparent
+    );
+}
+
+/* Xbox-style presence: sit on the outer rim, outside the portrait clip. */
+.vexis-avatar-status { /* pragma: allowlist secret */
   position: absolute;
   right: -6%;
   bottom: -6%;
@@ -103,7 +225,6 @@
   max-width: 0.95rem;
   max-height: 0.95rem;
   border-radius: 999px;
-  /* ring-2 ring-[#09090B] */
   border: 2px solid #09090b;
   background: #64748b;
   box-sizing: border-box;
@@ -111,15 +232,16 @@
   pointer-events: none;
 }
 
-.vexis-avatar-status.status-online {
+.vexis-avatar-status.status-online { /* pragma: allowlist secret */
   background: #10b981;
 }
-.vexis-avatar-status.status-away {
+.vexis-avatar-status.status-away { /* pragma: allowlist secret */
   background: #f59e0b;
 }
-.vexis-avatar-status.status-in_game {
+.vexis-avatar-status.status-in-game, /* pragma: allowlist secret */
+.vexis-avatar-status.status-in_game { /* pragma: allowlist secret */
   background: #6366f1;
 }
-.vexis-avatar-status.status-offline {
+.vexis-avatar-status.status-offline { /* pragma: allowlist secret */
   background: #64748b;
 }

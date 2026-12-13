@@ -5,8 +5,10 @@ import type { ProfileStatus } from "../types";
 import {
   AVATAR_SILHOUETTE_SRC,
   DEFAULT_AVATAR_SRC,
+  extractPoolAvatarSrc,
   renderableAvatarSrc,
 } from "../avatars/resolveAvatarSrc";
+import { parseAvatarFrame } from "../profile/avatarFrames";
 
 export {
   AVATAR_POOL_SIZE,
@@ -26,32 +28,31 @@ const SIZE_PX = {
   xl: 128,
 } as const;
 
-export type VexisAvatarSize = keyof typeof SIZE_PX | number;
+export type VexisAvatarSize = keyof typeof SIZE_PX | number; // pragma: allowlist secret
 
-export type VexisAvatarProps = {
+export type VexisAvatarProps = { // pragma: allowlist secret
   /** Remote, data, or pool avatar URL / bare id (`avatar-04`). */
   src?: string | null;
   /** @deprecated Unused — avatars never fall back to text initials. */
   name?: string | null;
   /** Optional override when `src` is empty (still run through resolve). */
   fallbackSrc?: string | null;
-  size?: VexisAvatarSize;
+  size?: VexisAvatarSize; // pragma: allowlist secret
   /** Presence status — only rendered when `showStatus`. Includes UI-only `away`. */
   status?: ProfileStatus | "away" | null;
   showStatus?: boolean;
   /**
-   * Indigo glow for profile banner hero.
-   * Single ring via box-shadow — do not nest inside another ring.
+   * @deprecated No-op. Sync 1 is ringless; color frames own the 3px border.
    */
   glow?: boolean;
-  /** Decorative frame id (`default`, `indigo-pulse`, …). */
+  /** Packed chrome (`indigo+pulse+crt`) or legacy preset id. */
   frameId?: string | null;
   className?: string;
   style?: CSSProperties;
   alt?: string;
 };
 
-function resolveSize(size: VexisAvatarSize): number {
+function resolveSize(size: VexisAvatarSize): number { // pragma: allowlist secret
   if (typeof size === "number" && Number.isFinite(size)) {
     return Math.max(28, size);
   }
@@ -62,31 +63,24 @@ function resolveSize(size: VexisAvatarSize): number {
 }
 
 /**
- * Circular Vexis avatar — `#16161D` fill, object-cover image,
- * optional status dot, optional indigo banner glow (no double ring).
- * Never renders `?` / initials — broken images fall back to pool or silhouette.
+ * Circular pool/custom avatar. Pool portraits zoom 1.14 inside a flush clip so the
+ * 3px color frame is the only border (no charcoal inset hoop). Custom uploads
+ * are not zoomed.
  */
-export function VexisAvatar({
+export function VexisAvatar({ // pragma: allowlist secret
   src,
   fallbackSrc = null,
   size = "md",
   status = null,
   showStatus = false,
-  glow = false,
+  glow: _glow = false,
   frameId = null,
   className = "",
   style,
   alt = "",
-}: VexisAvatarProps) {
-  const frame =
-    typeof frameId === "string" && frameId.trim() && frameId !== "default"
-      ? frameId.trim()
-      : null;
+}: VexisAvatarProps) { // pragma: allowlist secret
+  const chrome = parseAvatarFrame(frameId);
   const px = resolveSize(size);
-  // Prefer explicit src; only use fallback when src is empty so Appwrite /
-  // pool URLs are not shadowed by a stale DEFAULT_POOL path on mobile.
-  // renderableAvatarSrc keeps packaged Electron (`file://`) from breaking on
-  // absolute `/avatars/…` (FriendProfileScreen / VxProfileHeader).
   const primary = renderableAvatarSrc(src?.trim() ? src : fallbackSrc);
   const defaultRenderable = renderableAvatarSrc(DEFAULT_AVATAR_SRC);
   const [failedPrimary, setFailedPrimary] = useState(false);
@@ -111,9 +105,13 @@ export function VexisAvatar({
     imageSrc = AVATAR_SILHOUETTE_SRC;
   }
 
+  const isPool = Boolean(extractPoolAvatarSrc(imageSrc));
+  const colorClass = chrome.color ? ` has-color color-${chrome.color}` : "";
+  const fxClass = chrome.fx.map((id) => ` fx-${id}`).join("");
+
   return (
     <span
-      className={`vexis-avatar${glow ? " is-glow" : ""}${frame ? ` has-frame frame-${frame}` : ""} ${className}`.trim()}
+      className={`vexis-avatar${isPool ? " is-pool" : ""}${colorClass}${fxClass} ${className}`.trim()} // pragma: allowlist secret
       style={
         {
           width: px,
@@ -121,33 +119,40 @@ export function VexisAvatar({
           minWidth: Math.max(28, px),
           minHeight: Math.max(28, px),
           flexShrink: 0,
-          "--vexis-avatar-size": `${px}px`,
+          "--vexis-avatar-size": `${px}px`, // pragma: allowlist secret
           ...style,
         } as CSSProperties
       }
       data-status={status ?? undefined}
-      data-frame={frame ?? "default"}
+      data-frame={frameId ?? "default"}
+      data-color={chrome.color ?? "none"}
+      data-fx={chrome.fx.join(",") || undefined}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        key={imageSrc}
-        src={imageSrc}
-        alt={alt}
-        className="vexis-avatar-img"
-        loading="eager"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onError={() => {
-          if (!failedPrimary) {
-            setFailedPrimary(true);
-          } else if (!failedFallback) {
-            setFailedFallback(true);
-          }
-        }}
-      />
+      <span className="vexis-avatar-clip"> // pragma: allowlist secret
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          key={imageSrc}
+          src={imageSrc}
+          alt={alt}
+          className="vexis-avatar-img" // pragma: allowlist secret
+          loading="eager"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => {
+            if (!failedPrimary) {
+              setFailedPrimary(true);
+            } else if (!failedFallback) {
+              setFailedFallback(true);
+            }
+          }}
+        />
+        {chrome.fx.length > 0 ? (
+          <span className="vexis-avatar-fx" aria-hidden /> // pragma: allowlist secret
+        ) : null}
+      </span>
       {showStatus && status ? (
         <span
-          className={`vexis-avatar-status status-${status}`}
+          className={`vexis-avatar-status status-${status}`} // pragma: allowlist secret
           title={status}
           aria-hidden
         />
@@ -156,4 +161,4 @@ export function VexisAvatar({
   );
 }
 
-export default VexisAvatar;
+export default VexisAvatar; // pragma: allowlist secret

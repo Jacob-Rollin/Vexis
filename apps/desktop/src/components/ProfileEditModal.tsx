@@ -2,25 +2,20 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation } from "convex/react";
 import {
-  AVATAR_FRAMES,
+  AvatarChromePicker,
   FAVORITE_SYSTEM_OPTIONS,
   MedalBadge,
   PIONEER_MEDAL_ID,
   SYSTEM_MEDALS_SEED,
-  VexisAvatar,
-  avatarFrameUnlockShortLabel,
-  avatarFrameUnlocked,
   httpsArtUrl,
   isBountyCatalogMedal,
   mapConvexProfile,
-  normalizeAvatarFrame,
   padHintLabels,
   playUiSfx,
   playUiSfxForTab,
   resolvePersistedAvatarFrame,
   useGamepadNavigation,
   type AuthSession,
-  type AvatarFrameId,
   type ConvexPublicProfile,
   type GamepadFocusTarget,
   type MedalCatalogEntry,
@@ -222,7 +217,7 @@ export default function ProfileEditModal({
    */
   const [padLandId, setPadLandId] = useState("profile-edit-name");
   const [padNavEpoch, setPadNavEpoch] = useState(0);
-  const [frameId, setFrameId] = useState<AvatarFrameId>("default");
+  const [frameId, setFrameId] = useState<string>("default");
   const [sigTitle, setSigTitle] = useState(
     profile?.signature_game_title || "",
   );
@@ -298,12 +293,11 @@ export default function ProfileEditModal({
     setPinGameIndex(0);
     setPadLandId("profile-edit-name");
     setPadNavEpoch(0);
-    const nextFrame = normalizeAvatarFrame(profile.avatar_frame);
     const level = profile.sync_level ?? 1;
     setFrameId(
-      avatarFrameUnlocked(nextFrame, level, { hasApexMedal: hasApex })
-        ? nextFrame
-        : "default",
+      resolvePersistedAvatarFrame(profile.avatar_frame, level, {
+        hasApexMedal: hasApex,
+      }) ?? "default",
     );
     setSigTitle(profile.signature_game_title || "");
     setSigCover(profile.signature_game_cover || "");
@@ -578,18 +572,6 @@ export default function ProfileEditModal({
     playUiSfx("back");
   }
 
-  function selectFrame(id: AvatarFrameId) {
-    const unlocked = avatarFrameUnlocked(id, syncLevel, {
-      hasApexMedal: hasApex,
-    });
-    if (!unlocked) {
-      playUiSfx("back");
-      return;
-    }
-    setFrameId(id);
-    playUiSfx("confirm");
-  }
-
   function selectSignature(game: LocalGame | null) {
     if (!game) {
       setSigTitle("");
@@ -800,88 +782,21 @@ export default function ProfileEditModal({
             </p>
             <p className="profile-edit-frames-hint">
               Sync Level {syncLevel}
-              {hasApex ? " · Apex Medal" : ""} — locked frames stay browsable,
-              not equippable.
+              {hasApex ? " · Apex Medal" : ""} — colors and modifiers unlock
+              separately. CRT and Sparkle never auto-stack.
             </p>
-            <div className="profile-edit-frame-preview">
-              <VexisAvatar
-                src={avatarSrc}
-                name={displayName || "Player"}
-                size={72}
-                frameId={frameId}
-              />
-              <div className="profile-edit-frame-preview-meta">
-                <strong>
-                  {AVATAR_FRAMES.find((f) => f.id === frameId)?.label ??
-                    "Default"}
-                </strong>
-                <span>Equipped</span>
-              </div>
-            </div>
-            <ul className="profile-edit-frames" role="listbox" aria-label="Avatar frames">
-              {AVATAR_FRAMES.map((frame) => {
-                const unlocked = avatarFrameUnlocked(frame.id, syncLevel, {
-                  hasApexMedal: hasApex,
-                });
-                const active = unlocked && frameId === frame.id;
-                return (
-                  <li key={frame.id}>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      aria-disabled={!unlocked}
-                      title={
-                        unlocked
-                          ? frame.description
-                          : avatarFrameUnlockShortLabel(frame)
-                      }
-                      className={`profile-edit-frame${active ? " is-active" : ""}${!unlocked ? " is-locked" : ""}`}
-                      data-console-focus={`profile-edit-frame-${frame.id}`}
-                      disabled={busy}
-                      onClick={() => selectFrame(frame.id)}
-                    >
-                      <span className="profile-edit-frame-swatch" aria-hidden>
-                        <VexisAvatar // pragma: allowlist secret
-                          src={avatarSrc}
-                          name={displayName || "Player"}
-                          size={48}
-                          frameId={frame.id}
-                        />
-                        {!unlocked ? (
-                          <span className="profile-edit-frame-lock">
-                            <svg
-                              viewBox="0 0 16 16"
-                              width="14"
-                              height="14"
-                              fill="currentColor"
-                              aria-hidden
-                            >
-                              <path d="M8 1.5A2.75 2.75 0 0 0 5.25 4.25V6H4.5A1.5 1.5 0 0 0 3 7.5v5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5v-5A1.5 1.5 0 0 0 11.5 6h-.75V4.25A2.75 2.75 0 0 0 8 1.5Zm1.25 4.5h-2.5V4.25a1.25 1.25 0 1 1 2.5 0V6Z" />
-                            </svg>
-                          </span>
-                        ) : null}
-                        {active ? (
-                          <span className="profile-edit-frame-check">Equipped</span>
-                        ) : null}
-                      </span>
-                      <span className="profile-edit-frame-copy">
-                        <span className="profile-edit-frame-label">
-                          {frame.label}
-                        </span>
-                        <span className="profile-edit-frame-meta">
-                          {unlocked
-                            ? active
-                              ? "Equipped"
-                              : "A · Equip"
-                            : avatarFrameUnlockShortLabel(frame)}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <AvatarChromePicker
+              value={frameId === "default" ? null : frameId}
+              onChange={(packed) => {
+                setFrameId(packed ?? "default");
+                playUiSfx("confirm");
+              }}
+              syncLevel={syncLevel}
+              hasApexMedal={hasApex}
+              previewSrc={avatarSrc}
+              disabled={busy}
+              focusPrefix="profile-edit"
+            />
           </div>
 
           <div className="mt-4">

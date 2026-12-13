@@ -23,10 +23,8 @@ import {
   MEDAL_TIER_COLORS,
   MEDAL_TIER_SHORT,
   PIONEER_MEDAL_ID,
-  AVATAR_FRAMES,
-  VexisAvatar,
-  avatarFrameUnlockShortLabel,
-  avatarFrameUnlocked,
+  AvatarChromePicker,
+  VexisAvatar, // pragma: allowlist secret
   computeSyncLevel,
   copyText,
   FAVORITE_SYSTEM_OPTIONS,
@@ -38,7 +36,6 @@ import {
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
   withSystemMedalSeed,
-  normalizeAvatarFrame,
   normalizeBannerTheme,
   resolvePersistedAvatarFrame,
   readLocalPlayStreak,
@@ -70,7 +67,6 @@ import {
   readRaProgressLastGood,
   resolveMedalGameId,
   type AuthSession,
-  type AvatarFrameId,
   type ConvexPublicProfile,
   type FriendRow,
   type MedalCatalogEntry,
@@ -673,7 +669,7 @@ export default function ProfileView({
   const [editBanner, setEditBanner] =
     useState<ProfileBannerThemeId>("indigo-horizon");
   const [editFavorite, setEditFavorite] = useState("");
-  const [editFrame, setEditFrame] = useState<AvatarFrameId>("default");
+  const [editFrame, setEditFrame] = useState<string>("default");
   const [editSigTitle, setEditSigTitle] = useState("");
   const [editSigCover, setEditSigCover] = useState("");
   const [editAvatar, setEditAvatar] = useState<AvatarOption | null>(null);
@@ -1696,14 +1692,11 @@ export default function ProfileView({
     setEditBio(profile.bio || "");
     setEditBanner(bannerTheme);
     setEditFavorite(favoriteSystem || "");
-    const nextFrame = normalizeAvatarFrame(profile.avatar_frame);
     const level = profile.sync_level ?? 1;
     setEditFrame(
-      avatarFrameUnlocked(nextFrame, level, {
+      resolvePersistedAvatarFrame(profile.avatar_frame, level, {
         hasApexMedal: unlockedIds.has(PIONEER_MEDAL_ID),
-      })
-        ? nextFrame
-        : "default",
+      }) ?? "default",
     );
     setEditSigTitle(profile.signature_game_title || "");
     setEditSigCover(profile.signature_game_cover || "");
@@ -2989,7 +2982,7 @@ export default function ProfileView({
                           const squadStatus = displayPresenceStatus(peer);
                           const row = (
                             <>
-                              <VexisAvatar
+                              <VexisAvatar // pragma: allowlist secret
                                 src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
@@ -3274,7 +3267,7 @@ export default function ProfileView({
                         return (
                           <li key={f.friendship.id}>
                             <div className="profile-friend-row is-request">
-                              <VexisAvatar
+                              <VexisAvatar // pragma: allowlist secret
                                 src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
@@ -3345,7 +3338,7 @@ export default function ProfileView({
                         return (
                           <li key={f.friendship.id}>
                             <div className="profile-friend-row is-request">
-                              <VexisAvatar
+                              <VexisAvatar // pragma: allowlist secret
                                 src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
@@ -3427,7 +3420,7 @@ export default function ProfileView({
                         const messageHref = `/messages?peer=${encodeURIComponent(f.peerUserId)}`;
                         const row = (
                           <>
-                            <VexisAvatar
+                            <VexisAvatar // pragma: allowlist secret
                               src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                               name={name}
                               size="md"
@@ -3564,87 +3557,20 @@ export default function ProfileView({
                 Avatar frame
               </legend>
               <p className="mb-1 text-xs text-[#94A3B8]">
-                Sync {profile.sync_level ?? 1} — locked frames stay visible,
-                not selectable. Save applies.
+                Sync {profile.sync_level ?? 1} — colors and modifiers unlock
+                separately. CRT and Sparkle never auto-stack. Save applies.
               </p>
-              <div className="profile-edit-frame-preview-web">
-                <VexisAvatar
-                  src={editAvatar ? resolveAvatarSrc(editAvatar.id) : avatarSrc}
-                  fallbackSrc={DEFAULT_POOL_AVATAR}
-                  name={editName || display}
-                  size={72}
-                  frameId={editFrame}
-                  glow={editFrame === "default"}
-                />
-              </div>
-              <div className="profile-edit-frames-web" role="listbox" aria-label="Avatar frames">
-                {AVATAR_FRAMES.map((frame) => {
-                  const unlocked = avatarFrameUnlocked(
-                    frame.id,
-                    profile.sync_level ?? 1,
-                    { hasApexMedal: unlockedIds.has(PIONEER_MEDAL_ID) },
-                  );
-                  const selected = unlocked && editFrame === frame.id;
-                  return (
-                    <button
-                      key={frame.id}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      aria-disabled={!unlocked}
-                      title={
-                        unlocked
-                          ? frame.description
-                          : avatarFrameUnlockShortLabel(frame)
-                      }
-                      className={`profile-edit-frame-web${selected ? " is-selected" : ""}${!unlocked ? " is-locked" : ""}`}
-                      onClick={() => {
-                        if (!unlocked) return;
-                        setEditFrame(frame.id);
-                      }}
-                    >
-                      <span className="profile-edit-frame-swatch" aria-hidden>
-                        <VexisAvatar
-                          src={
-                            editAvatar
-                              ? resolveAvatarSrc(editAvatar.id)
-                              : avatarSrc
-                          }
-                          fallbackSrc={DEFAULT_POOL_AVATAR}
-                          size={44}
-                          frameId={frame.id}
-                        />
-                        {!unlocked ? (
-                          <span className="profile-edit-frame-lock-web">
-                            <svg
-                              viewBox="0 0 16 16"
-                              width="12"
-                              height="12"
-                              fill="currentColor"
-                              aria-hidden
-                            >
-                              <path d="M8 1.5A2.75 2.75 0 0 0 5.25 4.25V6H4.5A1.5 1.5 0 0 0 3 7.5v5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5v-5A1.5 1.5 0 0 0 11.5 6h-.75V4.25A2.75 2.75 0 0 0 8 1.5Zm1.25 4.5h-2.5V4.25a1.25 1.25 0 1 1 2.5 0V6Z" />
-                            </svg>
-                          </span>
-                        ) : null}
-                        {selected ? (
-                          <span className="profile-edit-frame-check-web">
-                            Equipped
-                          </span>
-                        ) : null}
-                      </span>
-                      <strong>{frame.label}</strong>
-                      <span>
-                        {unlocked
-                          ? selected
-                            ? "Equipped"
-                            : frame.description
-                          : avatarFrameUnlockShortLabel(frame)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <AvatarChromePicker
+                value={editFrame === "default" ? null : editFrame}
+                onChange={(packed) => setEditFrame(packed ?? "default")}
+                syncLevel={profile.sync_level ?? 1}
+                hasApexMedal={unlockedIds.has(PIONEER_MEDAL_ID)}
+                previewSrc={
+                  editAvatar ? resolveAvatarSrc(editAvatar.id) : avatarSrc
+                }
+                disabled={busy}
+                focusPrefix="web-profile-edit"
+              />
             </fieldset>
 
             <fieldset className="mt-5">
@@ -3716,8 +3642,7 @@ export default function ProfileView({
                       setEditAvatar(opt);
                     }}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={opt.src} alt={opt.name} />
+                    <VexisAvatar src={opt.src} size={56} alt={opt.name} /> {/* pragma: allowlist secret */}
                   </button>
                 );
               })}

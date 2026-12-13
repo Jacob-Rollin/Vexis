@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
-  AVATAR_SILHOUETTE_SRC,
+  VexisAvatar, // pragma: allowlist secret
   authSessionFromConvexProfile,
   detectPadFamily,
   formatSocialError,
@@ -26,7 +26,6 @@ import {
   type PresenceProfileFields,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
-import { friendAvatarSrc } from "../lib/avatars";
 import { useConvexFriends } from "../hooks/useConvexFriends";
 import { loadQuickChatSlots } from "../lib/quickChat";
 import OnScreenKeyboard, { type OskTarget } from "../components/OnScreenKeyboard";
@@ -47,6 +46,7 @@ type FriendRow = {
   label: string;
   status: string;
   avatarUrl?: string | null;
+  avatarFrame?: string | null;
   /** Presence fields for last-online chrome (from peer profile). */
   presence?: PresenceProfileFields | null;
 };
@@ -64,6 +64,7 @@ type InboxPeek = {
   body: string;
   createdAt: string;
   avatarUrl?: string | null;
+  avatarFrame?: string | null;
   status?: string;
 };
 
@@ -338,6 +339,7 @@ export default function GameOverlayApp() {
               r.peerUserId.slice(0, 8),
             status: presence,
             avatarUrl: r.peer?.avatar_url ?? null,
+            avatarFrame: r.peer?.avatar_frame ?? null,
             presence: r.peer
               ? {
                   status: r.peer.status,
@@ -369,6 +371,7 @@ export default function GameOverlayApp() {
         body: (row.last_body_preview || "").slice(0, 72),
         createdAt: row.last_message_at || "",
         avatarUrl: friend?.avatarUrl ?? row.peer_avatar_url ?? null,
+        avatarFrame: friend?.avatarFrame ?? null,
         status: friend?.status || "offline",
       });
       if (peeks.length >= 3) break;
@@ -1460,6 +1463,7 @@ const activate = useCallback(
                             <span className="game-overlay-friend-row">
                               <FriendAvatar
                                 avatarUrl={peek.avatarUrl}
+                                avatarFrame={peek.avatarFrame}
                                 status={peek.status || "offline"}
                               />
                               <span className="game-overlay-friend-copy">
@@ -1490,6 +1494,7 @@ const activate = useCallback(
                           <span className="game-overlay-friend-row">
                             <FriendAvatar
                               avatarUrl={f.avatarUrl}
+                              avatarFrame={f.avatarFrame}
                               status={f.status}
                             />
                             <span className="game-overlay-friend-copy">
@@ -1790,29 +1795,30 @@ function friendStatusLabel(friend: FriendRow): string {
 
 function FriendAvatar({
   avatarUrl,
+  avatarFrame,
   status,
 }: {
   avatarUrl?: string | null;
+  avatarFrame?: string | null;
   status: string;
 }) {
-  const src = friendAvatarSrc(avatarUrl);
   return (
     <div className="game-overlay-friend-avatar" aria-hidden>
-      <div
-        className={`console-avatar is-circle friend-avatar-ring status-${status}`}
-        data-status={status}
-      >
-        <img
-          src={src}
-          alt=""
-          onError={(e) => {
-            const el = e.currentTarget;
-            if (el.dataset.avatarFallback === "1") return;
-            el.dataset.avatarFallback = "1";
-            el.src = AVATAR_SILHOUETTE_SRC;
-          }}
-        />
-      </div>
+      <VexisAvatar // pragma: allowlist secret
+        src={avatarUrl}
+        size={40}
+        status={
+          status === "online" ||
+          status === "offline" ||
+          status === "in_game" ||
+          status === "away"
+            ? status
+            : "offline"
+        }
+        showStatus
+        frameId={avatarFrame}
+        alt=""
+      />
     </div>
   );
 }
@@ -2015,6 +2021,7 @@ function renderList(args: {
           <span className="game-overlay-friend-row">
             <FriendAvatar
               avatarUrl={peek.avatarUrl}
+              avatarFrame={peek.avatarFrame}
               status={peek.status || "offline"}
             />
             <span className="game-overlay-friend-copy">
@@ -2041,7 +2048,11 @@ function renderList(args: {
             onFocus={() => setFocusIdx(idx)}
           >
             <span className="game-overlay-friend-row">
-              <FriendAvatar avatarUrl={f.avatarUrl} status={f.status} />
+              <FriendAvatar
+          avatarUrl={f.avatarUrl}
+          avatarFrame={f.avatarFrame}
+          status={f.status}
+        />
               <span className="game-overlay-friend-copy">
                 <span className="system-power-item-label">{f.label}</span>
                 <span className="system-power-item-meta">
@@ -2167,7 +2178,11 @@ function renderList(args: {
       onFocus={() => setFocusIdx(i)}
     >
       <span className="game-overlay-friend-row">
-        <FriendAvatar avatarUrl={f.avatarUrl} status={f.status} />
+        <FriendAvatar
+          avatarUrl={f.avatarUrl}
+          avatarFrame={f.avatarFrame}
+          status={f.status}
+        />
         <span className="game-overlay-friend-copy">
           <span className="system-power-item-label">{f.label}</span>
           <span className="system-power-item-meta">

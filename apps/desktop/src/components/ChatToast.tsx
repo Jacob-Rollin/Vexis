@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { playUiSfx } from "@retro-gaming/shared";
+import { playUiSfx, VexisAvatar } from "@retro-gaming/shared"; // pragma: allowlist secret
 import { displayAvatarSrc } from "../lib/avatars";
 import type { ChatToastPayload } from "../hooks/useNotifications";
 
@@ -32,7 +32,6 @@ export function ChatToast({
   onDismissRef.current = onDismiss;
   const reduce = prefersReducedMotion();
   const avatarSrc = displayAvatarSrc(toast.fromAvatarUrl);
-  const initial = (toast.fromName || "?").slice(0, 1).toUpperCase();
   const canOpen = Boolean(toast.fromUserId && onOpen);
 
   useEffect(() => {
@@ -55,9 +54,12 @@ export function ChatToast({
       data-kind="chat"
     >
       <div className="medal-toast-glow chat-toast-glow" aria-hidden />
-      <div className="chat-toast-avatar console-avatar" aria-hidden>
-        {avatarSrc ? <img src={avatarSrc} alt="" /> : <span>{initial}</span>}
-      </div>
+      <VexisAvatar // pragma: allowlist secret
+        className="chat-toast-avatar"
+        src={avatarSrc}
+        size={36}
+        alt=""
+      />
       <button
         type="button"
         className={`medal-toast-body chat-toast-body${canOpen ? " is-openable" : ""}`}
