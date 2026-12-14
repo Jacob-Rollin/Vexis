@@ -21,14 +21,19 @@ describe("cartridge blow", () => {
     let r = stepCartridgeBlowLaunch(state, "game-a", t0);
     state = r.state;
     assert.equal(r.complete, false);
+    // Open #1 starts streak; complete only after open #4 (3 relaunches).
+    let opens = 1;
 
     for (let i = 1; i <= 3; i++) {
       r = stepCartridgeBlowExit(state, t0 + i * 10_000);
       state = r.state;
       r = stepCartridgeBlowLaunch(state, "game-a", t0 + i * 10_000 + 1);
       state = r.state;
+      opens += 1;
       assert.equal(r.complete, i >= 3, `relaunch ${i}`);
     }
+    assert.equal(opens, 4);
+    assert.equal(state.relaunchCount, 3);
   });
 
   it("resets when the game changes", () => {

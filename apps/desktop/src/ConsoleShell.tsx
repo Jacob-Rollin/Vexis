@@ -3597,6 +3597,13 @@ export default function ConsoleShell({
       const clients = getAppwrite();
       const profile = session.profile;
       const playedGame = result.game ?? game;
+      // Eager play-live before Cartridge Blow (and other launch-edge medals) so
+      // MedalRuntime.notify can use the in-game overlay/OS path — shell toast
+      // sits behind RetroArch once the session is up.
+      if (result.mode === "emulator") {
+        emulatorRunningRef.current = true;
+        setEmulatorRunning(true);
+      }
       // Cartridge Blow — in-memory relaunch counter; unlock only when earned.
       if (noteCartridgeBlowLaunch(playedGame.id)) {
         medalUnlockRef.current?.(CARTRIDGE_BLOW_MEDAL_ID);
@@ -3678,6 +3685,8 @@ export default function ConsoleShell({
       };
       setNowPlaying(playingNext);
       if (result.mode === "emulator") {
+        // emulatorRunning may already be true (eager flag before launch medals).
+        emulatorRunningRef.current = true;
         setEmulatorRunning(true);
         playUiSfx("launch");
         void window.retroConsole?.overlay?.setSession?.({
@@ -3954,6 +3963,7 @@ export default function ConsoleShell({
         libraryGames={games}
         friendsCount={friendsCount}
         emulatorRunning={emulatorRunning}
+        emulatorRunningRef={emulatorRunningRef}
         inGameGuideOpen={inGameGuideOpen}
         activeRaTarget={activeRaTarget}
         onProgress={(vx, sync) => {

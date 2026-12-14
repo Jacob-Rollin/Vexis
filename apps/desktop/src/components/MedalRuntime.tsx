@@ -195,6 +195,12 @@ type Props = {
   /** True while RetroArch is running — poll RA unlocks more often for toasts. */
   emulatorRunning?: boolean;
   /**
+   * Eager play-live flag from ConsoleShell (updated before React re-renders).
+   * Mid-launch unlocks (Cartridge Blow) need overlay/OS notify even when the
+   * `emulatorRunning` prop has not flipped yet.
+   */
+  emulatorRunningRef?: MutableRefObject<boolean>;
+  /**
    * In-game Guide overlay open — stop mid-play Worker polls until dismissed.
    * (RA is paused under Guide; Free-tier: no `/api/ra-progress` while idle.)
    */
@@ -253,6 +259,7 @@ export default function MedalRuntime({
   libraryGames = [],
   friendsCount = 0,
   emulatorRunning = false,
+  emulatorRunningRef: emulatorRunningRefProp,
   inGameGuideOpen = false,
   activeRaTarget = null,
 }: Props) {
@@ -267,6 +274,8 @@ export default function MedalRuntime({
   const nightOwlFired = useRef(false);
   const fullscreenFired = useRef(false);
   const emulatorFired = useRef(false);
+  const emulatorRunningPropRef = useRef(emulatorRunning);
+  emulatorRunningPropRef.current = emulatorRunning;
   const avatarFired = useRef(false);
   const bioFired = useRef(false);
   const favoritesFired = useRef(false);
@@ -303,12 +312,38 @@ export default function MedalRuntime({
 
   const unlock = useCallback(
     (medalId: string) => {
+      // Snapshot ownership before unlockMedal's optimistic local write so a
+      // cloud-backfill race (alreadyHad) still surfaces inbox + toast once.
+      const snap = getProgressSnapshot();
+      const hadBefore =
+        readLocalUnlockedMedals(userId).includes(medalId) ||
+        (snap?.userId === userId && snap.unlockedIds.has(medalId));
       void unlockMedal(medalId).then((result) => {
         if (!result) return;
         if (result.awarded || result.alreadyHad) {
           persistLocalUnlockedMedal(userId, medalId);
         }
-        if (result.awarded) notifyMedal(userId, medalId);
+        const shouldNotify =
+          result.awarded || (Boolean(result.alreadyHad) && !hadBefore);
+        const inGame = Boolean(
+          emulatorRunningRefProp?.current || emulatorRunningPropRef.current,
+        );
+        if (shouldNotify) {
+          notifyMedal(userId, medalId, result.medal, {
+            vx_score: result.vx_score,
+            sync_level: result.sync_level,
+            inGame,
+          });
+          // Awarded path already FIFO-toasted via useMedalUnlock.pushAwarded;
+          // alreadyHad (backfill race / cross-device) skipped toast — celebrate.
+          if (result.alreadyHad && !hadBefore) {
+            celebrateFn(medalId, {
+              medal: result.medal,
+              vx_score: result.vx_score,
+              sync_level: result.sync_level,
+            });
+          }
+        }
         if (
           result.pioneer &&
           (result.pioneer.awarded || result.pioneer.alreadyHad)
@@ -316,11 +351,11 @@ export default function MedalRuntime({
           persistLocalUnlockedMedal(userId, result.pioneer.medalId);
         }
         if (result.pioneer?.awarded) {
-          notifyMedal(userId, result.pioneer.medalId);
+          notifyMedal(userId, result.pioneer.medalId, null, { inGame });
         }
       });
     },
-    [unlockMedal, userId],
+    [celebrateFn, emulatorRunningRefProp, unlockMedal, userId],
   );
 
   useEffect(() => {
@@ -372,7 +407,14 @@ export default function MedalRuntime({
         if (cancelled) return;
         ids = collectLocalSystemMedalIds(userId);
       }
-      if (ids.length === 0) return;
+      // Always close the one-shot window — an empty pass used to leave
+      // subscribeProgress live forever, racing MedalRuntime.unlock and
+      // stealing awarded→alreadyHad (Cartridge Blow: unlock in profile, no
+      // Notifications row / toast).
+      if (ids.length === 0) {
+        if (!cancelled) localCloudBackfilledUsers.add(userId);
+        return;
+      }
       await pushIds(ids);
     })();
 
