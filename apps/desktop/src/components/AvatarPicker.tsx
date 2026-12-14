@@ -24,7 +24,7 @@ export default function AvatarPicker({ selectedId, onSelect, disabled }: Props) 
             onClick={() => onSelect(avatar)}
             title={avatar.name}
           >
-            <VexisAvatar src={avatar.src} size={56} alt="" /> // pragma: allowlist secret
+            <VexisAvatar /* pragma: allowlist secret */ src={avatar.src} size={56} alt="" />
             <span>{avatar.name}</span>
           </button>
         );

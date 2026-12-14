@@ -134,7 +134,7 @@ export default function ConvexAuthPages({ mode }: { mode: Mode }) {
                 <div className="auth-avatar-picker">
                   <div className="auth-avatar-preview">
                     <VexisAvatar // pragma: allowlist secret
-                      src={previewSrc}
+src={previewSrc}
                       size={72}
                       alt="Selected avatar"
                     />

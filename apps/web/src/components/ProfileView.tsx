@@ -2983,7 +2983,7 @@ export default function ProfileView({
                           const row = (
                             <>
                               <VexisAvatar // pragma: allowlist secret
-                                src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
+src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
                                 status={squadStatus}
@@ -3268,7 +3268,7 @@ export default function ProfileView({
                           <li key={f.friendship.id}>
                             <div className="profile-friend-row is-request">
                               <VexisAvatar // pragma: allowlist secret
-                                src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
+src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
                                 status={displayPresenceStatus(peer)}
@@ -3339,7 +3339,7 @@ export default function ProfileView({
                           <li key={f.friendship.id}>
                             <div className="profile-friend-row is-request">
                               <VexisAvatar // pragma: allowlist secret
-                                src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
+src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                                 name={name}
                                 size="md"
                                 status={displayPresenceStatus(peer)}
@@ -3421,7 +3421,7 @@ export default function ProfileView({
                         const row = (
                           <>
                             <VexisAvatar // pragma: allowlist secret
-                              src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
+src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                               name={name}
                               size="md"
                               status={peerPresence.status}
