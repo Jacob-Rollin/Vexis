@@ -74,7 +74,11 @@ export function AvatarChromePicker({
   return (
     <div className="avatar-chrome-picker">
       <div className="profile-edit-frame-preview">
-        <VexisAvatar src={previewSrc} size={72} frameId={packedPreview} /> // pragma: allowlist secret
+        <VexisAvatar /* pragma: allowlist secret */
+          src={previewSrc}
+          size={72}
+          frameId={packedPreview}
+        />
         <div className="profile-edit-frame-preview-meta">
           <strong>{equippedChromeLabel(chrome)}</strong>
           <span>Equipped</span>
@@ -101,7 +105,11 @@ export function AvatarChromePicker({
               onClick={() => pickColor(null)}
             >
               <span className="profile-edit-frame-swatch" aria-hidden>
-                <VexisAvatar src={previewSrc} size={48} frameId={null} /> // pragma: allowlist secret
+                <VexisAvatar /* pragma: allowlist secret */
+                  src={previewSrc}
+                  size={48}
+                  frameId={null}
+                />
               </span>
               <span className="profile-edit-frame-copy">
                 <span className="profile-edit-frame-label">None</span>
@@ -134,7 +142,7 @@ export function AvatarChromePicker({
                   onClick={() => pickColor(color.id)}
                 >
                   <span className="profile-edit-frame-swatch" aria-hidden>
-                    <VexisAvatar // pragma: allowlist secret
+                    <VexisAvatar /* pragma: allowlist secret */
                       src={previewSrc}
                       size={48}
                       frameId={serializeAvatarFrame({
@@ -199,7 +207,7 @@ export function AvatarChromePicker({
                   onClick={() => pickFx(fx.id)}
                 >
                   <span className="profile-edit-frame-swatch" aria-hidden>
-                    <VexisAvatar // pragma: allowlist secret
+                    <VexisAvatar /* pragma: allowlist secret */
                       src={previewSrc}
                       size={48}
                       frameId={serializeAvatarFrame({

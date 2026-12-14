@@ -101,6 +101,9 @@ export function poolCropScale(poolSrc: string | null): number { // pragma: allow
  * overflow clip so baked outer rings are cropped at the perimeter while
  * original art + background stay intact. Custom uploads are not zoomed.
  * Default is ringless — 3px color only when Sync color / Medal effect is equipped.
+ *
+ * Never put `//` line comments after `>` in the JSX tree — they become text
+ * nodes and render as white “pragma …” glyphs inside the circle.
  */
 export function VexisAvatar({ // pragma: allowlist secret
   src,
@@ -169,7 +172,9 @@ export function VexisAvatar({ // pragma: allowlist secret
       data-fx={chrome.fx.join(",") || undefined}
       data-crop={cropScale != null ? String(cropScale) : undefined}
     >
-      <span className="vexis-avatar-clip"> // pragma: allowlist secret
+      <span
+        className="vexis-avatar-clip" // pragma: allowlist secret
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           key={imageSrc}
@@ -188,7 +193,7 @@ export function VexisAvatar({ // pragma: allowlist secret
           }}
         />
         {chrome.fx.length > 0 ? (
-          <span className="vexis-avatar-fx" aria-hidden /> // pragma: allowlist secret
+          <span className="vexis-avatar-fx" aria-hidden /* pragma: allowlist secret */ />
         ) : null}
       </span>
       {showStatus && status ? (

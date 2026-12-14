@@ -37,7 +37,7 @@ export default function SquadOnline() {
         {SQUAD.map((friend) => (
           <li key={friend.name} className="squad-friend">
             <div className="squad-friend-avatar">
-              <VexisAvatar src={friend.avatar} size={40} alt="" /> // pragma: allowlist secret
+              <VexisAvatar /* pragma: allowlist secret */ src={friend.avatar} size={40} alt="" />
               <span className="squad-friend-online" />
             </div>
             <div className="squad-friend-meta">
