@@ -354,10 +354,30 @@ body {
   overflow: hidden;
   border-radius: 12px;
   padding: 1rem 1.1rem;
-  background:
-    linear-gradient(180deg, rgba(15, 23, 42, 0.55) 0%, rgba(15, 23, 42, 0.82) 55%, #0f172a 100%),
-    radial-gradient(ellipse at center, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0.9) 70%, #0f172a 100%),
-    var(--vx-signature-cover) center / cover no-repeat;
+  /* Recognizable signature cover (30%) + L→R charcoal scrim (desktop parity). */
+  background: #09090b;
+}
+.vx-profile-header.has-signature::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--vx-signature-cover) center / cover no-repeat;
+  opacity: 0.3;
+}
+.vx-profile-header.has-signature::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    rgba(9, 9, 11, 0.7),
+    rgba(9, 9, 11, 0.35),
+    #09090b
+  );
 }
 .vx-profile-header.has-signature > * { position: relative; z-index: 1; }
 .vx-streak {
@@ -369,10 +389,10 @@ body {
 }
 
 /*
- * Signature Game hero (web-only):
- * Full-bleed stage behind avatar + entire hero row. One painted https layer +
- * CSS blur/opacity. Indigo radials stay underneath as fallback.
- * Do not port this blur into Electron Home/Library ambient.
+ * Signature Game hero (web ProfileView):
+ * Full-bleed stage behind avatar + entire hero row. One painted https layer at
+ * opacity 0.3 + charcoal L→R scrim (desktop gamer-card parity). No filter:blur
+ * (freeze-safe). Indigo radials stay underneath as non-signature fallback.
  */
 .profile-hero-stage {
   position: relative;
@@ -395,10 +415,10 @@ body {
     #0b0e14;
 }
 .profile-hero-stage.has-signature .profile-banner {
-  background: #0b0e14;
+  background: #09090b;
 }
 .profile-banner-signature {
-  /* Soft full-bleed Signature wash (Electron ambient style) — not a right crop. */
+  /* Full-bleed Signature cover — recognizable at 30%, no blur dual-decode. */
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -408,10 +428,7 @@ body {
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  opacity: 0.78;
-  /* Web-only light blur; do not port to Electron ambient. */
-  filter: blur(3px);
-  transform: translateZ(0);
+  opacity: 0.3;
   pointer-events: none;
 }
 .profile-banner-wash {
@@ -444,6 +461,15 @@ body {
       rgba(11, 14, 20, 0.7) 42%,
       transparent 72%
     );
+}
+/* Signature present: charcoal L→R scrim (matches desktop gamer card). */
+.profile-hero-stage.has-signature .profile-banner-wash {
+  background: linear-gradient(
+    to right,
+    rgba(9, 9, 11, 0.7),
+    rgba(9, 9, 11, 0.35),
+    #09090b
+  );
 }
 .profile-hero-stage .profile-banner-pattern,
 .profile-hero-stage .profile-banner-glow {
@@ -903,9 +929,10 @@ body {
 }
 .medals-showcase-vx {
   margin: 0.35rem 0 0;
-  font-size: 0.65rem;
-  color: var(--medal-indigo);
-  font-family: var(--font-mono);
+  /* 10-ft / profile parity: text-[11px] font-medium text-slate-300 */
+  font-size: 11px;
+  font-weight: 500;
+  color: #cbd5e1;
   text-transform: capitalize;
 }
 .medals-showcase-also {
@@ -2438,9 +2465,10 @@ body {
 }
 .profile-stat-sync-meta {
   margin: 0;
-  font-size: 0.75rem; /* text-xs */
+  /* text-[11px] font-medium text-slate-300 — LEVEL bar VX label */
+  font-size: 11px;
   font-weight: 500;
-  color: #cbd5e1; /* slate-300 */
+  color: #cbd5e1;
 }
 .profile-stat-tier-row {
   display: flex;
