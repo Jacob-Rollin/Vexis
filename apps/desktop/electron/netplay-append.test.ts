@@ -14,4 +14,14 @@ describe("netplay appendconfig", () => {
     assert.match(body, /run_ahead_enabled = "false"/);
     assert.match(body, /netplay_use_mitm_server = "true"/);
   });
+
+  it("puts room password in appendconfig (not CLI)", () => {
+    const body = netplayAppendConfigBody({
+      role: "host",
+      nick: "Host",
+      password: "sekret42",
+      mode: "relay",
+    });
+    assert.match(body, /netplay_password = "sekret42"/);
+  });
 });
