@@ -252,35 +252,38 @@ export default function LibraryScreen({
     const remote = (highlighted.bannerRemoteUrl || "").trim();
     const healKey = `${highlighted.id}|${remote}|${paintedBanner.softRejected ? "soft" : "miss"}`;
 
+    // Soft-reject OR miss — same heal as Home (RGU-472).
     if (paintedBanner.softRejected) {
       forgetGameBanner(highlighted.id);
-      if (isSteamGridDbHeroUrl(remote)) {
-        if (bannerHealKey.current === healKey) return;
-        bannerHealKey.current = healKey;
-        void window.retroConsole?.library
-          ?.ensureLocalBanner?.(highlighted.id, { replace: true })
-          .catch(() => null);
-        return;
-      }
-      if (
-        !remote ||
-        isTitleScreenAssetUrl(remote) ||
-        /Named_Titles/i.test(remote)
-      ) {
-        if (bannerHealKey.current === healKey) return;
-        bannerHealKey.current = healKey;
-        void window.retroConsole?.library
-          ?.queueScrape?.({
-            id: highlighted.id,
-            filePath: highlighted.filePath,
-            contentSha1: highlighted.contentSha1,
-            contentCrc32: highlighted.contentCrc32,
-            contentMd5: highlighted.contentMd5,
-            consoleSystem: highlighted.consoleSystem,
-            title: highlighted.title,
-          })
-          .catch(() => null);
-      }
+    }
+
+    if (isSteamGridDbHeroUrl(remote)) {
+      if (bannerHealKey.current === healKey) return;
+      bannerHealKey.current = healKey;
+      void window.retroConsole?.library
+        ?.ensureLocalBanner?.(highlighted.id, { replace: true })
+        .catch(() => null);
+      return;
+    }
+
+    if (
+      !remote ||
+      isTitleScreenAssetUrl(remote) ||
+      /Named_Titles/i.test(remote)
+    ) {
+      if (bannerHealKey.current === healKey) return;
+      bannerHealKey.current = healKey;
+      void window.retroConsole?.library
+        ?.queueScrape?.({
+          id: highlighted.id,
+          filePath: highlighted.filePath,
+          contentSha1: highlighted.contentSha1,
+          contentCrc32: highlighted.contentCrc32,
+          contentMd5: highlighted.contentMd5,
+          consoleSystem: highlighted.consoleSystem,
+          title: highlighted.title,
+        })
+        .catch(() => null);
       return;
     }
 

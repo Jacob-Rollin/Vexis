@@ -22,13 +22,25 @@ describe("needsPublicBanner (RGU-470)", () => {
     );
   });
 
-  it("is satisfied by an SGDB hero remote", () => {
+  it("is satisfied by an SGDB hero remote with local disk art", () => {
     assert.equal(
       needsPublicBanner({
         bannerRemoteUrl:
           "https://cdn2.steamgriddb.com/hero/6aed000af86a084f9cb0264161e29dd3.jpg",
+        bannerArtUrl: "local-art://banner/ki",
       }),
       false,
+    );
+  });
+
+  it("still needs scrape when SGDB remote exists but local banner is null", () => {
+    assert.equal(
+      needsPublicBanner({
+        bannerRemoteUrl:
+          "https://cdn2.steamgriddb.com/hero/6aed000af86a084f9cb0264161e29dd3.jpg",
+        bannerArtUrl: null,
+      }),
+      true,
     );
   });
 

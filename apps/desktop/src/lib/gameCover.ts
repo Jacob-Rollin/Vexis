@@ -7,7 +7,6 @@
  */
 
 import {
-  cachedBannerUrl,
   cachedCoverUrl,
   rememberGameBanner,
   rememberGameCover,
@@ -51,10 +50,9 @@ export function displayLocalBannerUrl(game: {
     if (game.id) rememberGameBanner(game.id, local);
     return local;
   }
-  if (game.id) {
-    const cached = cachedBannerUrl(game.id);
-    if (isLocalCachedArtUrl(cached)) return cached;
-  }
+  // Do not resurrect static-cache banners when the shelf row has no local —
+  // rematch / Refresh heal nulls bannerArtUrl; a stale Named_Titles *-art://
+  // in static cache would re-stick Home/Details after 0.2.107 (RGU-472).
   return null;
 }
 

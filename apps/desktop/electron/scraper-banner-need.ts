@@ -21,9 +21,21 @@ export function hasWideHeroBannerRemote(
   return !isTitleScreenBannerRemote(raw);
 }
 
-/** True when scrape should still hunt for an SGDB (or other) wide hero. */
+/**
+ * True when scrape should still hunt for / cache an SGDB (or other) wide hero.
+ *
+ * Named_Titles / missing remotes always need work. A wide remote with no local
+ * disk protocol URL also needs enrich — rematch can keep SGDB remote while
+ * nulling bannerArtUrl; Refresh used to skip those rows (RGU-472).
+ */
 export function needsPublicBanner(g: {
   bannerRemoteUrl?: string | null;
+  bannerArtUrl?: string | null;
 }): boolean {
-  return !hasWideHeroBannerRemote(g.bannerRemoteUrl);
+  if (!hasWideHeroBannerRemote(g.bannerRemoteUrl)) return true;
+  const local = typeof g.bannerArtUrl === "string" ? g.bannerArtUrl.trim() : "";
+  if (!local) return true;
+  // https left in the local slot = unfinished cache; keep scraping.
+  if (/^https?:\/\//i.test(local)) return true;
+  return false;
 }

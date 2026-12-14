@@ -171,11 +171,12 @@ export function rescanLibraryFolders(): RescanResult {
   }
   const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
   // Rematch keeps previous.id — still scrape for SGDB when banner is thin /
-  // Named_Titles (KI Rev dump swap, RGU-471). Always run missing pass too.
+  // Named_Titles (KI Rev dump swap, RGU-471 / RGU-472). Prefer new ids, then
+  // a larger missing pass so stuck heroes are not dropped past the old 48 cap.
   if (addedIds.length > 0) {
     enqueueMany(addedIds);
   }
-  enqueueMissingScrapes(48);
+  enqueueMissingScrapes(128);
   const result: RescanResult = {
     games,
     added: addedIds.length,
