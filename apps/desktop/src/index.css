@@ -9218,11 +9218,16 @@ html.pad-active * {
     justify-content: flex-start;
   }
 
-  /* Keep card height (stretch vs Showcase); balance pills in space under Sync —
-   * avoid dumping all leftover band only below the buttons. */
+  /* Keep card height (stretch vs Showcase). Action row absorbs leftover height
+   * and mid-centers pills between Sync and card bottom — not flush under Sync,
+   * not pinned to the bottom edge. */
   .account-profile-hub-left > .account-gamer-hero > .account-profile-action-row {
     flex: 1 1 auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    align-content: center;
+    justify-content: flex-start;
     min-height: 0;
   }
 }
