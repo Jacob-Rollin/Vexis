@@ -184,8 +184,11 @@ async function driveRetroArchTowardPaused(
   if (status === "CONTENTLESS") return status;
   for (let i = 0; i < attempts; i++) {
     if (status === "PAUSED") return status;
+    // Prefer explicit PAUSE when exposed; fall back to toggle.
+    // Under Host Co-Op, netplay_allow_pausing=true (session append) is
+    // required — RA defaults that false and ignores pause otherwise.
     await sendRetroArchCommand("PAUSE_TOGGLE");
-    await new Promise((r) => setTimeout(r, 45));
+    await new Promise((r) => setTimeout(r, 55));
     status = await getRetroArchStatus();
   }
   return status;

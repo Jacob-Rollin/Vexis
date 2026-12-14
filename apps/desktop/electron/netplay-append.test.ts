@@ -13,6 +13,8 @@ describe("netplay appendconfig", () => {
     assert.match(body, /rewind_enable = "false"/);
     assert.match(body, /run_ahead_enabled = "false"/);
     assert.match(body, /netplay_use_mitm_server = "true"/);
+    // Guide overlay NCI pause under Host Co-Op (RA default is false).
+    assert.match(body, /netplay_allow_pausing = "true"/);
   });
 
   it("puts room password in appendconfig (not CLI)", () => {

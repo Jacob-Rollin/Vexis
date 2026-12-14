@@ -140,6 +140,10 @@ export function netplayAppendConfigBody(opts: NetplayLaunchOptions): string {
     'run_ahead_enabled = "false"',
     'video_frame_delay = "0"',
     'video_threaded = "false"',
+    // RA defaults netplay_allow_pausing=false — Guide NCI PAUSE_TOGGLE then
+    // cannot freeze Host Co-Op (pad dual-drives overlay + in-game). Solo Play
+    // is unaffected (no netplay). Enable so Guide pause/isolate matches solo.
+    'netplay_allow_pausing = "true"',
     // Party turn-taking: Guide → Pass controller injects F9 (play ↔ spectate).
     'input_netplay_game_watch = "f9"',
     'input_netplay_game_watch_btn = "nul"',

@@ -1168,8 +1168,9 @@ const STEALER_WATCHDOG_MS = 1400;
  * PLAYING; re-assert so D-pad cannot dual-drive overlay + in-game menu.
  */
 let pauseHoldWatchdog: ReturnType<typeof setInterval> | null = null;
-/** Solo was fine at 750ms; Host Co-Op / netplay can bounce PLAYING sooner. */
+/** Solo: 400ms is enough. Host Co-Op still races PLAYING faster — poll harder. */
 const PAUSE_HOLD_WATCHDOG_MS = 400;
+const PAUSE_HOLD_WATCHDOG_NETPLAY_MS = 220;
 
 function stopStealerWatchdog(): void {
   if (stealerWatchdog) {
@@ -1201,6 +1202,11 @@ function startStealerWatchdog(): void {
 
 function startPauseHoldWatchdog(): void {
   stopPauseHoldWatchdog();
+  // Host Co-Op: RA may bounce PLAYING until netplay_allow_pausing sticks —
+  // poll harder than solo so dual-drive heals quickly.
+  const intervalMs = getActiveEmulatorSession()?.netplay
+    ? PAUSE_HOLD_WATCHDOG_NETPLAY_MS
+    : PAUSE_HOLD_WATCHDOG_MS;
   pauseHoldWatchdog = setInterval(() => {
     if (!gameOverlay?.isVisible() || !isEmulatorRunning() || isEmulatorQuitting()) {
       stopPauseHoldWatchdog();
@@ -1208,7 +1214,7 @@ function startPauseHoldWatchdog(): void {
     }
     // Re-assert overlay pause latch (no-op when already PAUSED + owned).
     void pauseRetroArchForOverlay();
-  }, PAUSE_HOLD_WATCHDOG_MS);
+  }, intervalMs);
 }
 
 /**
