@@ -219,6 +219,37 @@ export function isTitleScreenAssetUrl(
   }
 }
 
+/**
+ * SteamGridDB wide hero CDN URLs (typically 1920×620). Used to upgrade stale
+ * Named_Titles banner remotes and force-replace soft-rejected disk caches
+ * without ambient-painting https on Home (RGU-470).
+ */
+export function isSteamGridDbHeroUrl(
+  url: string | null | undefined,
+): boolean {
+  const healed = httpsArtUrl(url);
+  if (!healed) return false;
+  try {
+    const u = new URL(healed);
+    if (!/(^|\.)steamgriddb\.com$/i.test(u.hostname)) return false;
+    return /\/hero\//i.test(u.pathname);
+  } catch {
+    return /steamgriddb\.com\/hero\//i.test(healed);
+  }
+}
+
+/**
+ * Whether a remote banner slot can satisfy scrape "has public banner".
+ * Libretro Named_Titles must not — those are title screens, not Home heroes.
+ */
+export function isWideHeroBannerRemoteUrl(
+  url: string | null | undefined,
+): boolean {
+  const healed = httpsArtUrl(url);
+  if (!healed) return false;
+  return !isTitleScreenAssetUrl(healed);
+}
+
 /** Normalize a screenshot / art URL list: heal RA paths, keep http(s) only. */
 export function normalizeMediaUrls(
   urls: ReadonlyArray<string | null | undefined> | null | undefined,

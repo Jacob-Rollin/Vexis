@@ -835,8 +835,11 @@ export default function ConsoleShell({
         const publicCover = Boolean(
           game.coverRemoteUrl && /^https?:\/\//i.test(game.coverRemoteUrl),
         );
+        // Named_Titles remotes are not Home heroes — still queue SGDB scrape.
         const publicBanner = Boolean(
-          game.bannerRemoteUrl && /^https?:\/\//i.test(game.bannerRemoteUrl),
+          game.bannerRemoteUrl &&
+            /^https?:\/\//i.test(game.bannerRemoteUrl) &&
+            !/Named_Titles/i.test(game.bannerRemoteUrl),
         );
         const needsCover = game.customCoverOverride
           ? false
@@ -848,7 +851,6 @@ export default function ConsoleShell({
           : 0;
         const needsScrape =
           needsCover ||
-          !game.bannerArtUrl ||
           !publicBanner ||
           game.raGameId == null ||
           (!game.developer &&

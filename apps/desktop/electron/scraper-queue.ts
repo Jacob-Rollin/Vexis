@@ -8,6 +8,7 @@ import {
   type LibraryGameRef,
   type LocalGame,
 } from "./library";
+import { needsPublicBanner } from "./scraper-banner-need";
 import { libraryUiChanged } from "./scraper-ui-changed";
 
 type QueueItem = {
@@ -64,13 +65,6 @@ function needsPublicCover(g: LocalGame): boolean {
     /^https?:\/\//i.test(g.coverRemoteUrl.trim());
   if (g.customCoverOverride) return false;
   return !g.coverArtUrl || !publicCover;
-}
-
-function needsPublicBanner(g: LocalGame): boolean {
-  const publicBanner =
-    typeof g.bannerRemoteUrl === "string" &&
-    /^https?:\/\//i.test(g.bannerRemoteUrl.trim());
-  return !g.bannerArtUrl || !publicBanner;
 }
 
 /** Shelf-visible / play-critical gaps — retry on the hot ladder. */

@@ -7,7 +7,8 @@
  * network decode. Prefer `microCoverFromImage` when the sharp cover `<img>`
  * already decoded. Smaller size = stronger melt when CSS-scaled up.
  *
- * Not for page hero/header banners (those stay local banner / CSS wash).
+ * Also used as intentional Home/Library cover-melt ambient when a wide hero
+ * is missing or soft-rejected (RGU-470) — never object-fit:cover on Named_Titles.
  */
 
 import { isLocalCachedArtUrl } from "./localArtUrl";

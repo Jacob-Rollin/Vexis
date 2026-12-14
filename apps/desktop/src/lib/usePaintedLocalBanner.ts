@@ -29,7 +29,8 @@ export type PaintedLocalBanner = {
  * Still one layer — never dual-decode / blur / https ambient.
  *
  * Soft-reject (RGU-469): native-res Named_Titles (e.g. KI 256×224) must not
- * paint as object-fit:cover heroes — charcoal wash instead of pixelation.
+ * paint as object-fit:cover heroes. Callers force-replace from SGDB remotes or
+ * fall back to cover-melt ambient (RGU-470) — never blank wash when a cover exists.
  */
 export function usePaintedLocalBanner(
   url: string | null,

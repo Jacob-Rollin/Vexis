@@ -2,6 +2,8 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   fetchRaProgressCached,
+  isSteamGridDbHeroUrl,
+  isTitleScreenAssetUrl,
   type RaProgressResponse,
 } from "@retro-gaming/shared";
 import { formatBytes, formatRelative } from "../lib/format";
@@ -14,6 +16,8 @@ import {
 import CoverArtImage from "../components/CoverArtImage";
 import { displayCoverUrl, displayLocalBannerUrl } from "../lib/gameCover";
 import { writeGameStaticCache } from "../lib/gameStaticCache";
+import { localCoverForWash } from "../lib/microCoverWash";
+import { useMicroCoverWash } from "../lib/useMicroCoverWash";
 import { usePaintedLocalBanner } from "../lib/usePaintedLocalBanner";
 import { StoreCoverFallback } from "../components/StoreCoverArt";
 
@@ -222,17 +226,54 @@ export default function LibraryScreen({
     filtered.find((g) => g.id === focusedId) ?? filtered[0] ?? null;
 
   // Local disk banner only — never cover+blur or https/Worker dual-decode.
-  // Hero/header stays pre-0.2.95 banner path (not micro-cover wash).
-  // Soft-reject tiny Named_Titles → charcoal wash (same gate as Home).
+  // Soft-reject → SGDB replace or cover melt (same path as Home, RGU-470).
   const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
   const paintedBanner = usePaintedLocalBanner(localBanner);
+  const coverWashSrc =
+    paintedBanner.settled && !paintedBanner.url
+      ? localCoverForWash(highlighted ?? {})
+      : null;
+  const coverWash = useMicroCoverWash(coverWashSrc);
+  const bannerHealKey = useRef<string | null>(null);
 
   // Heal even when bannerArtUrl looks local — stale protocol URLs 404 black.
-  // Soft-reject must not re-heal forever.
+  // Soft-reject: force-replace SGDB once, or queue scrape for Named_Titles remotes.
   useEffect(() => {
     if (!highlighted?.id) return;
     if (!paintedBanner.settled) return;
-    if (paintedBanner.url || paintedBanner.softRejected) return;
+    if (paintedBanner.url) return;
+
+    const remote = (highlighted.bannerRemoteUrl || "").trim();
+    const healKey = `${highlighted.id}|${remote}|${paintedBanner.softRejected ? "soft" : "miss"}`;
+
+    if (paintedBanner.softRejected) {
+      if (isSteamGridDbHeroUrl(remote)) {
+        if (bannerHealKey.current === healKey) return;
+        bannerHealKey.current = healKey;
+        void window.retroConsole?.library
+          ?.ensureLocalBanner?.(highlighted.id, { replace: true })
+          .catch(() => null);
+        return;
+      }
+      if (
+        !remote ||
+        isTitleScreenAssetUrl(remote) ||
+        /Named_Titles/i.test(remote)
+      ) {
+        if (bannerHealKey.current === healKey) return;
+        bannerHealKey.current = healKey;
+        void window.retroConsole?.library
+          ?.queueScrape?.({
+            id: highlighted.id,
+            filePath: highlighted.filePath,
+            consoleSystem: highlighted.consoleSystem,
+            title: highlighted.title,
+          })
+          .catch(() => null);
+      }
+      return;
+    }
+
     void window.retroConsole?.library
       ?.ensureLocalBanner?.(highlighted.id)
       .catch(() => null);
@@ -244,6 +285,9 @@ export default function LibraryScreen({
     paintedBanner.softRejected,
     highlighted?.bannerArtUrl,
     highlighted?.bannerRemoteUrl,
+    highlighted?.filePath,
+    highlighted?.consoleSystem,
+    highlighted?.title,
   ]);
 
   // Durable static snapshot for scroll/reopen — covers + local banner, not RA unlocks.
@@ -296,6 +340,15 @@ export default function LibraryScreen({
         <img
           className="library-bpm-ambient library-bpm-ambient--photo"
           src={paintedBanner.url}
+          alt=""
+          aria-hidden
+          draggable={false}
+          decoding="async"
+        />
+      ) : coverWash ? (
+        <img
+          className="library-bpm-ambient library-bpm-ambient--photo library-bpm-ambient--cover-melt"
+          src={coverWash}
           alt=""
           aria-hidden
           draggable={false}
