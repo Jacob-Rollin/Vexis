@@ -842,7 +842,6 @@ export default function AccountScreen({
   const intoLevel = ((vxScore % 250) + 250) % 250;
   const nextLevelThreshold = (Math.floor(vxScore / 250) + 1) * 250;
   const syncPct = Math.min(100, (intoLevel / 250) * 100);
-  const vxToNext = nextLevelThreshold - vxScore;
   const favIdSet = useMemo(
     () => new Set(listFavorites(user.$id)),
     [user.$id, games],
@@ -926,23 +925,18 @@ export default function AccountScreen({
                 className="vx-profile-avatar account-gamer-avatar"
               />
               <div className="account-gamer-stack">
+                {/* 1) Display name + streak */}
                 <div className="account-gamer-name-row">
                   <p className="vx-profile-name">{display}</p>
-                  <div className="account-gamer-pills">
-                    <span className="vx-pill" title="VX score">
-                      <span className="vx-pill-label">VX</span>
-                      <span className="vx-pill-value">{vxScore}</span>
+                  {(localProfile?.play_streak_days ?? 0) > 0 ? (
+                    <span
+                      className="vx-streak"
+                      title="Play streak"
+                      aria-hidden
+                    >
+                      🔥 {localProfile?.play_streak_days}-Day Streak
                     </span>
-                    {(localProfile?.play_streak_days ?? 0) > 0 ? (
-                      <span
-                        className="vx-streak"
-                        title="Play streak"
-                        aria-hidden
-                      >
-                        🔥 {localProfile?.play_streak_days}-Day Streak
-                      </span>
-                    ) : null}
-                  </div>
+                  ) : null}
                 </div>
                 <p className="account-gamer-meta">
                   <span className="account-gamer-handle">
@@ -962,11 +956,36 @@ export default function AccountScreen({
                     {friendsCount} friend{friendsCount === 1 ? "" : "s"}
                   </span>
                 </p>
+
+                {/* 2–3) Sync level + VX / next · progress bar */}
+                <section
+                  className="account-sync-progress"
+                  aria-label="Sync Level progress"
+                >
+                  <div className="account-sync-progress-head">
+                    <span className="account-sync-level-chip">
+                      Sync {syncLevel}
+                    </span>
+                    <span className="account-sync-vx-meta">
+                      {vxScore} / {nextLevelThreshold} VX
+                    </span>
+                  </div>
+                  <div className="account-sync-bar" aria-hidden>
+                    <div
+                      className="account-sync-bar-fill"
+                      style={{ width: `${syncPct}%` }}
+                    />
+                  </div>
+                </section>
+
+                {/* 4) Signature */}
                 {localProfile?.signature_game_title ? (
                   <p className="account-gamer-signature" title="Signature game">
                     Signature · {localProfile.signature_game_title}
                   </p>
                 ) : null}
+
+                {/* 5) Bio */}
                 {localProfile?.bio ? (
                   <p className="account-gamer-bio">{localProfile.bio}</p>
                 ) : (
@@ -976,31 +995,6 @@ export default function AccountScreen({
                 )}
               </div>
             </div>
-
-            <section
-              className="account-sync-progress"
-              aria-label="Sync Level progress"
-            >
-              <div className="account-sync-progress-head">
-                <span className="account-sync-level-chip">
-                  Level {syncLevel}
-                </span>
-                <span className="account-sync-vx-meta">
-                  {vxScore} / {nextLevelThreshold} VX
-                </span>
-              </div>
-              <div className="account-sync-bar" aria-hidden>
-                <div
-                  className="account-sync-bar-fill"
-                  style={{ width: `${syncPct}%` }}
-                />
-              </div>
-              <p className="account-sync-progress-hint">
-                {vxToNext <= 0
-                  ? `Earn VX to reach Level ${syncLevel + 1}`
-                  : `${vxToNext} VX to Level ${syncLevel + 1}`}
-              </p>
-            </section>
 
             <div
               className="account-profile-action-row"
@@ -1053,86 +1047,91 @@ export default function AccountScreen({
         </div>
 
         <div className="account-profile-hub-right">
-          <section className="account-pinned-block">
-            <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-              Showcase
-            </h2>
-            {pinnedMedals.every((m) => !m) ? (
-              <p className="text-sm text-console-muted">
-                Pin up to 3 Medals from Edit Profile.
-              </p>
-            ) : (
-              <ul className="account-pinned-medals account-pinned-medals--showcase">
-                {pinnedMedals.map((medal, i) =>
-                  medal ? (
-                    <li
-                      key={medal.id}
-                      className="account-pinned-medal"
-                      data-tier={medal.tier}
-                      style={
-                        {
-                          "--medal-tier":
-                            MEDAL_TIER_COLORS[medal.tier as MedalTier] ??
-                            MEDAL_TIER_COLORS.standard,
-                        } as CSSProperties
-                      }
-                    >
-                      <MedalBadge
-                        medalId={medal.id}
-                        iconName={medal.icon_name}
-                        tier={medal.tier}
-                        size={28}
-                        imageSrc={medalImageById[medal.id]}
-                        fallbackImageSrc={medalCoverById[medal.id]}
-                      />
-                      <p className="account-pinned-title">{medal.title}</p>
-                    </li>
-                  ) : (
-                    <li
-                      key={`empty-${i}`}
-                      className="friend-profile-pinned-empty"
-                      aria-label={`Empty pinned medal slot ${i + 1}`}
-                    >
-                      Empty slot
-                    </li>
-                  ),
-                )}
-              </ul>
-            )}
-          </section>
-
           <section
-            className="account-games-strip"
-            aria-label="Favorite and recent games"
+            className="account-showcase-rail"
+            aria-label="Showcase and recent games"
           >
-            <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-              Favorite & Recent Games
-            </h2>
-            {shelfGames.length === 0 ? (
-              <p className="text-sm text-console-muted">
-                Favorites and recent plays show up here.
-              </p>
-            ) : (
-              <ul className="account-games-covers">
-                {shelfGames.map((g) => {
-                  const cover = g.coverRemoteUrl || g.coverArtUrl;
-                  const title = gameDisplayTitle(g.title);
-                  const isFav = favIdSet.has(g.id);
-                  return (
-                    <li
-                      key={g.id}
-                      className="account-games-cover"
-                      title={
-                        isFav ? `${title} · Favorite` : `${title} · Recent`
-                      }
-                    >
-                      <ShelfCoverArt cover={cover} title={title} />
-                      <span className="account-games-cover-label">{title}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+            <div className="account-showcase-rail-section account-pinned-block">
+              <h2 className="account-showcase-rail-title">Showcase</h2>
+              {pinnedMedals.every((m) => !m) ? (
+                <p className="text-sm text-console-muted">
+                  Pin up to 3 Medals from Edit Profile.
+                </p>
+              ) : (
+                <ul className="account-pinned-medals account-pinned-medals--showcase">
+                  {pinnedMedals.map((medal, i) =>
+                    medal ? (
+                      <li
+                        key={medal.id}
+                        className="account-pinned-medal"
+                        data-tier={medal.tier}
+                        style={
+                          {
+                            "--medal-tier":
+                              MEDAL_TIER_COLORS[medal.tier as MedalTier] ??
+                              MEDAL_TIER_COLORS.standard,
+                          } as CSSProperties
+                        }
+                      >
+                        <MedalBadge
+                          medalId={medal.id}
+                          iconName={medal.icon_name}
+                          tier={medal.tier}
+                          size={28}
+                          imageSrc={medalImageById[medal.id]}
+                          fallbackImageSrc={medalCoverById[medal.id]}
+                        />
+                        <p className="account-pinned-title">{medal.title}</p>
+                      </li>
+                    ) : (
+                      <li
+                        key={`empty-${i}`}
+                        className="friend-profile-pinned-empty"
+                        aria-label={`Empty pinned medal slot ${i + 1}`}
+                      >
+                        Empty slot
+                      </li>
+                    ),
+                  )}
+                </ul>
+              )}
+            </div>
+
+            <div
+              className="account-showcase-rail-section account-games-strip"
+              aria-label="Favorite and recent games"
+            >
+              <h2 className="account-showcase-rail-title">
+                Favorite & Recent Games
+              </h2>
+              {shelfGames.length === 0 ? (
+                <p className="text-sm text-console-muted">
+                  Favorites and recent plays show up here.
+                </p>
+              ) : (
+                <ul className="account-games-covers">
+                  {shelfGames.map((g) => {
+                    const cover = g.coverRemoteUrl || g.coverArtUrl;
+                    const title = gameDisplayTitle(g.title);
+                    const isFav = favIdSet.has(g.id);
+                    return (
+                      <li
+                        key={g.id}
+                        className="account-games-cover"
+                        title={
+                          isFav ? `${title} · Favorite` : `${title} · Recent`
+                        }
+                      >
+                        <ShelfCoverArt cover={cover} title={title} />
+                        <span className="account-games-cover-label">
+                          {title}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </section>
         </div>
 

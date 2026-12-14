@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Users } from "lucide-react";
 import type { DisplayPresenceStatus } from "../presence";
 import { VexisAvatar as ProfileRailAvatar } from "./VexisAvatar"; // pragma: allowlist secret
 
@@ -45,7 +46,7 @@ export type ProfileFriendsRailProps = {
 export function ProfileFriendsRail({
   title,
   friends,
-  emptyLabel = "No friends on this card yet.",
+  emptyLabel = "No friends yet.",
   viewAllLabel = "View All",
   onViewAll,
   onSelect,
@@ -77,7 +78,15 @@ export function ProfileFriendsRail({
       </header>
 
       {rows.length === 0 ? (
-        <p className="profile-friends-rail-empty">{emptyLabel}</p>
+        <div className="profile-friends-rail-empty">
+          <Users
+            className="profile-friends-rail-empty-icon"
+            aria-hidden
+            size={28}
+            strokeWidth={1.5}
+          />
+          <p>{emptyLabel}</p>
+        </div>
       ) : (
         <ul className="profile-friends-rail-list">
           {rows.map((item, index) => {

@@ -3812,7 +3812,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 
 /* Medals tab: 2-col medals + Friends rail (same --profile-rail-width as desktop) */
 .profile-medals-with-friends {
-  --profile-rail-width: 400px;
+  --profile-rail-width: 420px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
@@ -3828,7 +3828,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 }
 .profile-friends-rail {
   border-radius: 1rem;
-  padding: 1rem 0.85rem 1.15rem;
+  padding: 1rem 0.95rem 1.15rem;
   background: rgba(12, 12, 16, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38);
@@ -3868,15 +3868,34 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   background: rgba(99, 102, 241, 0.14);
 }
 .profile-friends-rail-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
   margin: 0;
+  min-height: 7.5rem;
+  padding: 1.25rem 0.75rem;
   font-size: 0.82rem;
   color: #94a3b8;
   line-height: 1.4;
+  text-align: center;
+}
+.profile-friends-rail-empty-icon {
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: rgba(148, 163, 184, 0.72);
+  opacity: 0.85;
+}
+.profile-friends-rail-empty p {
+  margin: 0;
 }
 .profile-friends-rail-list {
   list-style: none;
   margin: 0;
-  padding: 0.3rem;
+  /* Extra pad so focus/hover chrome never clips against overflow:auto */
+  padding: 0.45rem 0.4rem;
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -3900,10 +3919,11 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 }
 .profile-friends-rail-row:hover,
 .profile-friends-rail-row:focus-visible {
-  border-color: rgba(99, 102, 241, 0.55);
+  border-color: rgba(184, 77, 255, 0.7);
   background: rgba(99, 102, 241, 0.14);
   outline: none;
-  box-shadow: 0 0 0 2px rgba(184, 77, 255, 0.85);
+  /* Inset ring — never paints outside overflow:auto */
+  box-shadow: inset 0 0 0 2px #b84dff;
 }
 .profile-friends-rail-row.is-static {
   cursor: default;

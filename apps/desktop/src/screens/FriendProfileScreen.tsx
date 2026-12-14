@@ -188,11 +188,6 @@ export default function FriendProfileScreen({
     api.friendships.listForUser,
     canQuery ? { userId: peerId } : "skip",
   );
-  /** Viewer graph — Mutual Friends = intersection with peer's accepted list. */
-  const viewerFriendsQuery = useQuery(
-    api.friendships.listMine,
-    canQuery ? {} : "skip",
-  );
   const [compareOpen, setCompareOpen] = useState(false);
   // Sticky: once Compare opens, paint viewer unlocks for alsoOwned /
   // head-to-head. Shell already holds listMine/listMyTrophies/catalog.
@@ -766,18 +761,9 @@ export default function FriendProfileScreen({
     return merged;
   }, [medalBadgePeekByRa, medalBadgeEnrichByRa]);
 
+  /** Peer's Friends (not Mutual) so the viewer can appear on the rail. */
   const medalsFriendsRail = useMemo((): ProfileFriendsRailItem[] => {
     if (!peerFriendsQuery) return [];
-    const viewerAccepted = new Set(
-      (
-        (viewerFriendsQuery ?? []) as Array<{
-          friendship: { status: string };
-          peerUserId: string;
-        }>
-      )
-        .filter((row) => row.friendship.status === "accepted")
-        .map((row) => String(row.peerUserId)),
-    );
     return (
       peerFriendsQuery as Array<{
         friendship: { id: string; status: string };
@@ -786,13 +772,7 @@ export default function FriendProfileScreen({
       }>
     )
       .filter((row) => row.friendship.status === "accepted")
-      .filter((row) => {
-        const id = String(row.peerUserId);
-        if (id === viewerUserId || id === peerUserId) return false;
-        // Until viewer list loads, show empty mutual set (not full peer graph).
-        if (viewerFriendsQuery === undefined) return false;
-        return viewerAccepted.has(id);
-      })
+      .filter((row) => String(row.peerUserId) !== peerUserId)
       .map((row) => {
         const peer = row.peer ? mapConvexProfile(row.peer) : null;
         const name =
@@ -818,7 +798,7 @@ export default function FriendProfileScreen({
           subtitle: sync ? `${presence} · ${sync}` : presence,
         };
       });
-  }, [peerFriendsQuery, viewerFriendsQuery, viewerUserId, peerUserId]);
+  }, [peerFriendsQuery, peerUserId]);
 
   const medalGameBadgeMaps = useMemo(
     () =>
@@ -955,23 +935,14 @@ export default function FriendProfileScreen({
                 className="vx-profile-avatar account-gamer-avatar"
               />
               <div className="account-gamer-stack">
+                {/* 1) Display name + streak */}
                 <div className="account-gamer-name-row">
                   <p className="vx-profile-name">{display}</p>
-                  <div className="account-gamer-pills">
-                    <span className="vx-pill" title="VX score">
-                      <span className="vx-pill-label">VX</span>
-                      <span className="vx-pill-value">{vxScore}</span>
+                  {(profile?.play_streak_days ?? 0) > 0 ? (
+                    <span className="vx-streak" title="Play streak" aria-hidden>
+                      🔥 {profile?.play_streak_days}-Day Streak
                     </span>
-                    {(profile?.play_streak_days ?? 0) > 0 ? (
-                      <span
-                        className="vx-streak"
-                        title="Play streak"
-                        aria-hidden
-                      >
-                        🔥 {profile?.play_streak_days}-Day Streak
-                      </span>
-                    ) : null}
-                  </div>
+                  ) : null}
                 </div>
                 <p className="account-gamer-meta">
                   <span className="account-gamer-handle">{handle}</span>
@@ -983,11 +954,36 @@ export default function FriendProfileScreen({
                     {presenceLabel}
                   </span>
                 </p>
+
+                {/* 2–3) Sync level + VX / next · progress bar */}
+                <section
+                  className="account-sync-progress"
+                  aria-label="Sync Level progress"
+                >
+                  <div className="account-sync-progress-head">
+                    <span className="account-sync-level-chip">
+                      Sync {syncLevel}
+                    </span>
+                    <span className="account-sync-vx-meta">
+                      {vxScore} / {nextLevelThreshold} VX
+                    </span>
+                  </div>
+                  <div className="account-sync-bar" aria-hidden>
+                    <div
+                      className="account-sync-bar-fill"
+                      style={{ width: `${syncPct}%` }}
+                    />
+                  </div>
+                </section>
+
+                {/* 4) Signature */}
                 {profile?.signature_game_title ? (
                   <p className="account-gamer-signature" title="Signature game">
                     Signature · {profile.signature_game_title}
                   </p>
                 ) : null}
+
+                {/* 5) Bio */}
                 {profile?.bio ? (
                   <p className="account-gamer-bio">{profile.bio}</p>
                 ) : !loading && profile ? (
@@ -995,26 +991,6 @@ export default function FriendProfileScreen({
                 ) : null}
               </div>
             </div>
-
-            <section
-              className="account-sync-progress"
-              aria-label="Sync Level progress"
-            >
-              <div className="account-sync-progress-head">
-                <span className="account-sync-level-chip">
-                  Level {syncLevel}
-                </span>
-                <span className="account-sync-vx-meta">
-                  {vxScore} / {nextLevelThreshold} VX
-                </span>
-              </div>
-              <div className="account-sync-bar" aria-hidden>
-                <div
-                  className="account-sync-bar-fill"
-                  style={{ width: `${syncPct}%` }}
-                />
-              </div>
-            </section>
 
             <div
               className="account-profile-action-row"
@@ -1087,79 +1063,84 @@ export default function FriendProfileScreen({
         </div>
 
         <div className="account-profile-hub-right">
-          <section className="account-pinned-block">
-            <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-              Showcase
-            </h2>
-            <ul className="account-pinned-medals account-pinned-medals--showcase">
-              {pinnedSlots.map((medal, i) =>
-                medal ? (
-                  <li
-                    key={medal.id}
-                    className="account-pinned-medal"
-                    data-tier={medal.tier}
-                    style={
-                      {
-                        "--medal-tier":
-                          MEDAL_TIER_COLORS[medal.tier as MedalTier] ??
-                          MEDAL_TIER_COLORS.standard,
-                      } as CSSProperties
-                    }
-                  >
-                    <MedalBadge
-                      medalId={medal.id}
-                      iconName={medal.icon_name}
-                      tier={medal.tier}
-                      size={28}
-                      imageSrc={medalImageById[medal.id]}
-                      fallbackImageSrc={medalCoverById[medal.id]}
-                    />
-                    <p className="account-pinned-title">{medal.title}</p>
-                  </li>
-                ) : (
-                  <li
-                    key={`empty-${i}`}
-                    className="friend-profile-pinned-empty"
-                    aria-label={`Empty pinned medal slot ${i + 1}`}
-                  >
-                    Empty slot
-                  </li>
-                ),
-              )}
-            </ul>
-          </section>
-
           <section
-            className="account-games-strip friend-profile-recent"
-            aria-label="Recent games"
+            className="account-showcase-rail"
+            aria-label="Showcase and recent games"
           >
-            <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
-              Recent Games
-            </h2>
-            {recentGames.length === 0 ? (
-              <p className="text-sm text-console-muted">
-                No favorites or recent plays synced yet.
-              </p>
-            ) : (
-              <ul className="friend-profile-cover-grid">
-                {recentGames.map((g) => {
-                  const cover = resolveShelfCover(g, localGames);
-                  const title = gameDisplayTitle(g.title);
-                  return (
+            <div className="account-showcase-rail-section account-pinned-block">
+              <h2 className="account-showcase-rail-title">Showcase</h2>
+              <ul className="account-pinned-medals account-pinned-medals--showcase">
+                {pinnedSlots.map((medal, i) =>
+                  medal ? (
                     <li
-                      key={g.id}
-                      className="friend-profile-cover-card"
-                      title={
-                        g.favorite ? `${title} · Favorite` : `${title} · Recent`
+                      key={medal.id}
+                      className="account-pinned-medal"
+                      data-tier={medal.tier}
+                      style={
+                        {
+                          "--medal-tier":
+                            MEDAL_TIER_COLORS[medal.tier as MedalTier] ??
+                            MEDAL_TIER_COLORS.standard,
+                        } as CSSProperties
                       }
                     >
-                      <ShelfCoverArt cover={cover} title={title} />
-                      <span className="account-games-cover-label">{title}</span>
+                      <MedalBadge
+                        medalId={medal.id}
+                        iconName={medal.icon_name}
+                        tier={medal.tier}
+                        size={28}
+                        imageSrc={medalImageById[medal.id]}
+                        fallbackImageSrc={medalCoverById[medal.id]}
+                      />
+                      <p className="account-pinned-title">{medal.title}</p>
                     </li>
-                  );
-                })}
+                  ) : (
+                    <li
+                      key={`empty-${i}`}
+                      className="friend-profile-pinned-empty"
+                      aria-label={`Empty pinned medal slot ${i + 1}`}
+                    >
+                      Empty slot
+                    </li>
+                  ),
+                )}
               </ul>
-            )}
+            </div>
+
+            <div
+              className="account-showcase-rail-section account-games-strip friend-profile-recent"
+              aria-label="Recent games"
+            >
+              <h2 className="account-showcase-rail-title">Recent Games</h2>
+              {recentGames.length === 0 ? (
+                <p className="text-sm text-console-muted">
+                  No favorites or recent plays synced yet.
+                </p>
+              ) : (
+                <ul className="friend-profile-cover-grid">
+                  {recentGames.map((g) => {
+                    const cover = resolveShelfCover(g, localGames);
+                    const title = gameDisplayTitle(g.title);
+                    return (
+                      <li
+                        key={g.id}
+                        className="friend-profile-cover-card"
+                        title={
+                          g.favorite
+                            ? `${title} · Favorite`
+                            : `${title} · Recent`
+                        }
+                      >
+                        <ShelfCoverArt cover={cover} title={title} />
+                        <span className="account-games-cover-label">
+                          {title}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </section>
         </div>
 
@@ -1193,9 +1174,9 @@ export default function FriendProfileScreen({
             gameTitleByMedalId={medalGameTitleById}
           />
           <ProfileFriendsRail
-            title={`Mutual Friends (${medalsFriendsRail.length})`}
+            title={`Friends (${medalsFriendsRail.length})`}
             friends={medalsFriendsRail}
-            emptyLabel="No mutual friends yet."
+            emptyLabel="No friends yet."
             onViewAll={onOpenFriends}
             onSelect={(item) => {
               if (item.peerUserId === peerUserId) return;

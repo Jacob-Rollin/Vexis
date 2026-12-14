@@ -2144,21 +2144,9 @@ export default function ProfileView({
 
   const squadPreview = friends.slice(0, 6);
 
-  /** Medals tab Friends rail — own: all friends; peer: mutual only. */
+  /** Medals tab Friends rail — peer's Friends (not Mutual) so viewer can appear. */
   const medalsFriendsRail = useMemo((): ProfileFriendsRailItem[] => {
-    const viewerAccepted = new Set(
-      viewerFriends
-        .filter((f) => f.friendship.status === "accepted")
-        .map((f) => f.peerUserId),
-    );
-    const source = isOwn
-      ? friends
-      : friends.filter(
-          (f) =>
-            f.friendship.status === "accepted" &&
-            viewerAccepted.has(f.peerUserId) &&
-            f.peerUserId !== session?.user?.$id,
-        );
+    const source = friends.filter((f) => f.friendship.status === "accepted");
     return source.map((f) => {
       const peer = f.peer;
       const name = peer?.display_name || peer?.username || "Player";
@@ -2181,7 +2169,7 @@ export default function ProfileView({
         subtitle: sync ? `${presence} · ${sync}` : presence,
       };
     });
-  }, [friends, viewerFriends, isOwn, session?.user?.$id]);
+  }, [friends]);
 
   const overviewShelf = useMemo(
     () => shelfGames.slice(0, 4),
@@ -3026,16 +3014,12 @@ src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                   gameTitleByMedalId={medalGameTitleById}
                 />
                 <ProfileFriendsRail
-                  title={
-                    isOwn
-                      ? `Friends (${medalsFriendsRail.length})`
-                      : `Mutual Friends (${medalsFriendsRail.length})`
-                  }
+                  title={`Friends (${medalsFriendsRail.length})`}
                   friends={medalsFriendsRail}
                   emptyLabel={
                     isOwn
                       ? "Add friends to see them beside your Medals."
-                      : "No mutual friends yet."
+                      : "No friends yet."
                   }
                   onViewAll={() => setTab("friends")}
                   renderRow={(item, inner) => {
