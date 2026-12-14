@@ -674,6 +674,7 @@ export {
   invalidateRaProgressClientCache,
   raProgressClientCacheKey,
   peekRaBadgeUrlForAchievement,
+  peekRaGameIdForAchievement,
   peekRaProgressTitleByGameId,
   readRaProgressClientCache,
   readRaProgressClientNegative,

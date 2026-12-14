@@ -8,6 +8,7 @@ import {
   idleRaTargetAlreadyInConvex,
   invalidateRaProgressClientCache,
   peekRaBadgeUrlForAchievement,
+  peekRaGameIdForAchievement,
   peekRaProgressTitleByGameId,
   raProgressClientCacheKey,
   readRaProgressClientCache,
@@ -298,6 +299,32 @@ describe("raProgressClientCache", () => {
     assert.equal(peekRaBadgeUrlForAchievement(85541), 
       "https://media.retroachievements.org/Badge/9001.png");
     assert.equal(peekRaBadgeUrlForAchievement("ra-1"), null);
+  });
+
+  it("peekRaGameIdForAchievement maps achievement id → raGameId", () => {
+    writeRaProgressClientCache(
+      { username: "Jacob", raGameId: 279 },
+      sample({
+        username: "Jacob",
+        raGameId: 279,
+        title: "Killer Instinct",
+        badges: [
+          {
+            id: 3210,
+            title: "Give it a Rest",
+            description: "x",
+            points: 25,
+            badgeUrl: "https://media.retroachievements.org/Badge/3210.png",
+            earned: true,
+            earnedHardcore: true,
+            displayOrder: 0,
+          },
+        ],
+      }),
+    );
+    assert.equal(peekRaGameIdForAchievement(3210), 279);
+    assert.equal(peekRaGameIdForAchievement("ra-3210"), 279);
+    assert.equal(peekRaGameIdForAchievement(1), null);
   });
 });
 

@@ -1551,35 +1551,63 @@ export default function ProfileView({
     return merged;
   }, [viewingOwnData, shelfGames, viewerShelfGames]);
 
-  /** Paint-only RA progress titles (localStorage last-good / peek) before Worker. */
+  /** Paint-only RA progress titles + shelf covers (last-good / peek) before Worker. */
   const medalBadgePeekByRa = useMemo(() => {
     const map = new Map<number, MedalGameBadgeMeta>();
     const users = [
       profile?.ra_username?.trim(),
       session?.profile?.ra_username?.trim(),
     ].filter(Boolean) as string[];
+    const shelfPool = viewingOwnData
+      ? shelfGames
+      : [...shelfGames, ...viewerShelfGames];
+    const shelfCoverForTitle = (title: string | null): string | null => {
+      if (!title) return null;
+      const key = title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+      if (!key) return null;
+      for (const g of shelfPool) {
+        const gKey = (g.title || "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, " ")
+          .trim();
+        if (gKey !== key) continue;
+        const cover = g.cover_art_url?.trim() || null;
+        if (cover) return cover;
+      }
+      return null;
+    };
     const consider = (raw: string | null | undefined) => {
       const id = (raw || "").trim();
       if (!/^\d+$/.test(id)) return;
       const canon = canonicalizeRaGameId(Number(id));
-      if (canon == null || map.has(canon)) return;
-      let title: string | null = null;
-      for (const user of users) {
-        const last = readRaProgressLastGood({
-          username: user,
-          raGameId: canon,
-        });
-        const titled = last?.title?.trim();
-        if (titled) {
-          title = gameDisplayTitle(titled);
-          break;
+      if (canon == null) return;
+      const prev = map.get(canon);
+      if (prev?.title && prev?.cover) return;
+      let title = prev?.title ?? null;
+      if (!title) {
+        for (const user of users) {
+          const last = readRaProgressLastGood({
+            username: user,
+            raGameId: canon,
+          });
+          const titled = last?.title?.trim();
+          if (titled) {
+            title = gameDisplayTitle(titled);
+            break;
+          }
         }
       }
       if (!title) {
         const any = peekRaProgressTitleByGameId(canon);
         if (any) title = gameDisplayTitle(any);
       }
-      if (title) map.set(canon, { title, cover: null });
+      const cover = prev?.cover || shelfCoverForTitle(title) || null;
+      if (title || cover) {
+        map.set(canon, { title: title || prev?.title || null, cover });
+      }
     };
     for (const t of trophies) {
       consider(resolveMedalGameId(t, viewerTrophyGameIdByAch));
@@ -1592,6 +1620,9 @@ export default function ProfileView({
     trophies,
     catalog,
     viewerTrophyGameIdByAch,
+    viewingOwnData,
+    shelfGames,
+    viewerShelfGames,
     profile?.ra_username,
     session?.profile?.ra_username,
   ]);
