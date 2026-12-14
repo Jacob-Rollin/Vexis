@@ -115,6 +115,7 @@ import {
 } from "./medal-notify";
 import {
   focusProcessWindows,
+  forceForegroundHwnd,
   forceForegroundWindow,
   getProcessWindowBounds,
   hwndFromNativeHandle,
@@ -1226,6 +1227,8 @@ async function openInGameGuideAsync(
     lastGuideToggleAt = now;
     if (gameOverlay?.isVisible()) {
       stopStealerWatchdog();
+      // Chord close — restore RA FG before hide; onHidden unpauses + settles.
+      forceForegroundHwnd(cachedRaWindow?.hwnd ?? null);
       gameOverlay.hide();
       return;
     }
@@ -1300,6 +1303,8 @@ async function openInGameGuideAsync(
 function resumeInGameGuide(): void {
   guideOwnership?.ignoreNextMinimize(3_000);
   stopStealerWatchdog();
+  // Kick RA FG before hide settles — onHidden repeats HWND + NCI unpause.
+  forceForegroundHwnd(cachedRaWindow?.hwnd ?? null);
   gameOverlay?.hide();
 }
 
@@ -2237,8 +2242,9 @@ app.whenReady().then(() => {
         }
         const session = getActiveEmulatorSession();
         const raHwnd = cachedRaWindow?.hwnd ?? null;
-        // Focus RA immediately so Windows does not flash the taskbar in the
-        // gap between overlay hide and delayed HWND focus.
+        // Restore FG to RetroArch immediately — mouse-click-to-unpause meant
+        // focus never returned on Guide close (pause_nonactive / FG race).
+        forceForegroundHwnd(raHwnd);
         if (session?.pid) {
           focusProcessWindows(session.pid);
         }
@@ -2248,10 +2254,12 @@ app.whenReady().then(() => {
         if (isEmulatorQuitting() || !isEmulatorRunning()) return;
         // Keep Steam BPM minimized — refocus RA (not shell) after minimize.
         dismissSteamBigPictureWindows({ refocusHwnd: raHwnd });
-        // Short RA focus settle — avoid 5× PowerShell focusProcessWindows.
+        // Short RA focus settle — cached HWND first, then PID enum fallback.
         for (const ms of [0, RESUME_FOCUS_DELAY_MS, 450] as const) {
           setTimeout(() => {
             if (isEmulatorQuitting() || !isEmulatorRunning()) return;
+            const hwnd = cachedRaWindow?.hwnd ?? raHwnd;
+            forceForegroundHwnd(hwnd);
             const pid = getActiveEmulatorSession()?.pid;
             if (pid) focusProcessWindows(pid);
           }, ms);

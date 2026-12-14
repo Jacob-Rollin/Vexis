@@ -140,6 +140,9 @@ desktop_menu_enable = "false"
 menu_pause_libretro = "false"
 # Hide RetroArch's || pause widget — Vexis Guide shows its own PAUSED pill.
 menu_enable_widgets = "false"
+# Guide overlay steals FG — default pause_nonactive would re-pause after Resume
+# until the user mouse-clicks the game. Guide owns pause via network_cmd only.
+pause_nonactive = "false"
 
 # Localhost network commands: Vexis pauses RA while Guide overlay has the pad.
 network_cmd_enable = "true"

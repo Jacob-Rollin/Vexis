@@ -38,5 +38,6 @@ describe("resume helpers are exported", () => {
     const mod = await import("./retroarch-network-cmd.ts");
     assert.equal(typeof mod.closeRetroArchMenuIfOpen, "function");
     assert.equal(typeof mod.ensureRetroArchPlaying, "function");
+    assert.equal(typeof mod.resumeRetroArchAfterOverlay, "function");
   });
 });

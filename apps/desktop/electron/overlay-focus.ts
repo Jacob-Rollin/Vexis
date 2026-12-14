@@ -230,6 +230,75 @@ ${restoreLine}
 }
 
 /**
+ * Focus a known RetroArch HWND (decimal string) after Guide close.
+ * Prefer this over EnumWindows-by-PID when the cache is warm — faster and
+ * avoids picking a wrong child/tool window.
+ */
+export function forceForegroundHwnd(hwnd: string | null | undefined): void {
+  if (process.platform !== "win32") return;
+  const id = typeof hwnd === "string" ? hwnd.trim() : "";
+  if (!id || !/^\d+$/.test(id) || id === "0") return;
+
+  const now = Date.now();
+  if (id === lastFgPsHwnd && now - lastFgPsAt < FG_PS_THROTTLE_MS) {
+    return;
+  }
+  lastFgPsHwnd = id;
+  lastFgPsAt = now;
+
+  const script = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class RgFgHwnd {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+  const int SW_RESTORE = 9;
+  const int ASFW_ANY = -1;
+  public static void Focus(IntPtr h) {
+    AllowSetForegroundWindow(ASFW_ANY);
+    if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+    IntPtr fg = GetForegroundWindow();
+    uint fgPid; uint fgTid = GetWindowThreadProcessId(fg, out fgPid);
+    uint our = GetCurrentThreadId();
+    if (fgTid != 0 && fgTid != our) AttachThreadInput(our, fgTid, true);
+    BringWindowToTop(h);
+    SetForegroundWindow(h);
+    if (fgTid != 0 && fgTid != our) AttachThreadInput(our, fgTid, false);
+  }
+}
+"@
+[RgFgHwnd]::Focus([IntPtr]${id})
+`;
+
+  try {
+    const child = spawn(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        script,
+      ],
+      { windowsHide: true, stdio: "ignore" },
+    );
+    child.unref();
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
  * Focus RetroArch (or any tracked PID) so pad returns to the game after
  * overlay resume — without raising the Vexis shell or other-monitor apps.
  */
