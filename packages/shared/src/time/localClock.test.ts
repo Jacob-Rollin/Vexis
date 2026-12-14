@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  isFridayNightCouchLocal,
   isNightOwlLocalHour,
   isNightShiftLocalHour,
   localHour,
@@ -42,5 +43,16 @@ describe("isNightShiftLocalHour", () => {
     assert.equal(isNightShiftLocalHour(3), false);
     const eightThirtyPm = new Date(2026, 2, 2, 20, 30, 0);
     assert.equal(isNightShiftLocalHour(eightThirtyPm), false);
+  });
+});
+
+describe("isFridayNightCouchLocal", () => {
+  it("awards Fri/Sat after 7 PM local only", () => {
+    // 2026-03-06 is Friday; 2026-03-07 is Saturday; 2026-03-08 is Sunday.
+    assert.equal(isFridayNightCouchLocal(new Date(2026, 2, 6, 18, 59, 0)), false);
+    assert.equal(isFridayNightCouchLocal(new Date(2026, 2, 6, 19, 0, 0)), true);
+    assert.equal(isFridayNightCouchLocal(new Date(2026, 2, 7, 22, 0, 0)), true);
+    assert.equal(isFridayNightCouchLocal(new Date(2026, 2, 8, 20, 0, 0)), false);
+    assert.equal(isFridayNightCouchLocal(new Date(2026, 2, 5, 21, 0, 0)), false);
   });
 });

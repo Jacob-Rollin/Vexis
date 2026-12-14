@@ -5,8 +5,10 @@ import {
   MedalBadge,
   displayConsoleSystem,
   formatDisplayTitle,
+  isMemoryCardFull,
   markAwardedThisSession,
   medalById,
+  MEMORY_CARD_FULL_MEDAL_ID,
   normalizeMediaUrls,
   orderGameDetailShots,
   persistLocalUnlockedMedal,
@@ -175,12 +177,18 @@ export default function GameDetailScreen({
       const slots = await window.retroConsole?.library?.listStateSlots?.(
         game.filePath,
       );
-      if (!cancelled && slots) setSaveSlots(slots);
+      if (!cancelled && slots) {
+        setSaveSlots(slots);
+        // Memory Card Full — unlock only when all 3 Quick-Resume slots exist.
+        if (isMemoryCardFull(slots)) {
+          onMedalUnlock?.(MEMORY_CARD_FULL_MEDAL_ID);
+        }
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [game.filePath, game.id, game.lastPlayedAt]);
+  }, [game.filePath, game.id, game.lastPlayedAt, onMedalUnlock]);
 
   function formatSlotStamp(mtimeMs: number | null): string {
     if (mtimeMs == null) return "Ready";

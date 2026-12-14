@@ -269,6 +269,32 @@ export {
   stepKonamiPadEvent,
 } from "./medals/konami";
 export type { KonamiPadHeld, KonamiStep, KonamiToken } from "./medals/konami";
+export {
+  CARTRIDGE_BLOW_MEDAL_ID,
+  CARTRIDGE_BLOW_WINDOW_MS,
+  EMPTY_CARTRIDGE_BLOW,
+  EMPTY_WINDOW_SHOPPER,
+  FRIDAY_NIGHT_COUCH_MEDAL_ID,
+  MEMORY_CARD_FULL_MEDAL_ID,
+  WINDOW_SHOPPER_FILTER_IDS,
+  WINDOW_SHOPPER_MEDAL_ID,
+  WINDOW_SHOPPER_PREVIEW_TARGET,
+  deserializeWindowShopper,
+  isMemoryCardFull,
+  serializeWindowShopper,
+  stepCartridgeBlowExit,
+  stepCartridgeBlowLaunch,
+  stepWindowShopperFilter,
+  stepWindowShopperPreview,
+} from "./medals/easterEggMedals";
+export type {
+  CartridgeBlowPhase,
+  CartridgeBlowState,
+  CartridgeBlowStep,
+  WindowShopperFilterId,
+  WindowShopperState,
+  WindowShopperStep,
+} from "./medals/easterEggMedals";
 
 export {
   SYSTEM_MEDALS_SEED,
@@ -367,6 +393,7 @@ export type {
 export {
   localHour,
   localWeekday,
+  isFridayNightCouchLocal,
   isNightOwlLocalHour,
   isNightShiftLocalHour,
 } from "./time/localClock";

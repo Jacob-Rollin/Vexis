@@ -132,6 +132,50 @@
     "is_secret": true
   },
   {
+    "$id": "sys_cartridge_blow",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Cartridge Blow",
+    "description": "Launch, exit, and relaunch the same game 3× within 2 minutes.",
+    "tier": "enhanced",
+    "vx_value": 30,
+    "icon_name": "cartridge",
+    "is_secret": true
+  },
+  {
+    "$id": "sys_memory_card_full",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Memory Card Full",
+    "description": "Fill all 3 Quick-Resume slots on one game.",
+    "tier": "enhanced",
+    "vx_value": 30,
+    "icon_name": "memory-card",
+    "is_secret": false
+  },
+  {
+    "$id": "sys_window_shopper",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Window Shopper",
+    "description": "Cycle every console filter tab in Store and view 3 game previews.",
+    "tier": "standard",
+    "vx_value": 15,
+    "icon_name": "store",
+    "is_secret": false
+  },
+  {
+    "$id": "sys_friday_night_couch",
+    "unlock_type": "system",
+    "game_id": null,
+    "title": "Friday Night Couch",
+    "description": "Host or join Co-Op/Party Fri or Sat after 7 PM local.",
+    "tier": "elite",
+    "vx_value": 90,
+    "icon_name": "couch",
+    "is_secret": true
+  },
+  {
     "$id": "sys_party_host",
     "unlock_type": "system",
     "game_id": null,
