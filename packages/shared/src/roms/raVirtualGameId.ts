@@ -80,13 +80,14 @@ export function snesHasCopierHeader(fileSize: number): boolean {
 }
 
 /**
- * Fast local map for well-known dumps where Connect returns a virtual id
- * (or a linked set) — used so Game Details can warn before the next scrape
- * rewrites `raHashCompatibility`. Keep in sync with RA KI forum hashes.
+ * Optional local seed for a few well-known dumps so Details can warn before
+ * the next Connect scrape writes `raHashCompatibility`. **Not** the source of
+ * truth — every game gets compatibility from Connect virtual game ids
+ * (`decodeRaVirtualGameId` / `lookupRaHashByMd5`). KI hashes are dogfood seeds.
  */
 const KNOWN_RA_HASH_COMPATIBILITY: Readonly<Record<string, RaHashCompatibility>> =
   {
-    // Killer Instinct (USA) (Rev 1) — linked
+    // Killer Instinct (USA) (Rev 1) — linked (dogfood seed)
     c9b698cf98f1aede7a87c1e449384632: "compatible",
     // Killer Instinct (USA) (Rev 1) MSU-1 — linked
     ca82555080c37d8d59aaf60764606489: "compatible",

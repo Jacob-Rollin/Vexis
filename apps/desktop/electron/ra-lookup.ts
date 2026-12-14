@@ -30,8 +30,9 @@ export type RaHashLookup = {
  * untested/incompatible hashes — canonicalize to the real set id so Game
  * Medals load (e.g. Killer Instinct USA → 279, not 1100000279).
  *
- * Compatibility is preserved separately so Details can warn when the dump
- * cannot earn unlocks (RGU-466 / KI Supreme Victory dogfood).
+ * Compatibility is preserved separately so Details can warn for **any** game
+ * whose dump hash is untested / incompatible / patch-required (RGU-466;
+ * KI Supreme Victory was the dogfood case).
  */
 export async function lookupRaGameIdByMd5(
   md5: string | null | undefined,

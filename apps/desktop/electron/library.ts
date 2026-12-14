@@ -281,7 +281,7 @@ export type LocalGame = {
   /**
    * Connect hash compatibility for this dump (compatible / untested / …).
    * Canonical `raGameId` alone hides virtual ids — keep this so Game Medals
-   * can warn when unlocks will not fire (KI USA v1.0 / Europe).
+   * can warn for any title when unlocks will not fire on this hash.
    */
   raHashCompatibility:
     | "compatible"
@@ -600,7 +600,7 @@ function normalizeGame(g: LocalGame): LocalGame {
     raHashCompatibility: normalizeRaHashCompatibility(
       (g as LocalGame).raHashCompatibility,
     ),
-    developer: g.developer ?? null;
+    developer: g.developer ?? null,
     publisher: g.publisher ?? null,
     genre: g.genre ?? null,
     year: g.year ?? null,
@@ -1422,8 +1422,9 @@ export async function enrichGameMedia(
       }
     }
 
-    // RA hash → game id + compatibility. Always re-check when we have an MD5
-    // so untested dumps (KI USA v1.0) keep a warning after canonicalize→279.
+    // RA hash → game id + compatibility for **any** title. Always re-check when
+    // we have an MD5 so untested/incompatible dumps keep a warn after
+    // canonicalize strips the Connect virtual id.
     {
       const effectiveRa = patch.raGameId ?? game.raGameId;
       if (effectiveRa != null && isRaVirtualGameId(effectiveRa)) {

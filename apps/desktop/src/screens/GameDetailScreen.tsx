@@ -1209,21 +1209,22 @@ export default function GameDetailScreen({
             >
               <h2 className="game-detail-section-label">Game Medals</h2>
 
+              {/* Any game: Connect mapped a canonical set but this dump’s hash
+                  is untested / incompatible / patch-required (not KI-only). */}
+              {game.raGameId &&
+              raHashCompatibility &&
+              raHashCompatibility !== "compatible" ? (
+                <p className="game-detail-medals-hash-warn" role="status">
+                  {raHashCompatibility === "untested"
+                    ? "This ROM dump is untested on RetroAchievements — medals won’t unlock. Use a linked/compatible dump for this game."
+                    : raHashCompatibility === "patch-required"
+                      ? "This ROM needs a patch before RetroAchievements medals can unlock."
+                      : "This ROM is incompatible with RetroAchievements — medals won’t unlock on this dump."}
+                </p>
+              ) : null}
+
               {raLinked ? (
                 <>
-                  {raHashCompatibility &&
-                  raHashCompatibility !== "compatible" ? (
-                    <p
-                      className="game-detail-medals-hash-warn"
-                      role="status"
-                    >
-                      {raHashCompatibility === "untested"
-                        ? "This ROM dump is untested on RetroAchievements — medals won’t unlock. Use the linked dump (for Killer Instinct SNES: USA Rev 1)."
-                        : raHashCompatibility === "patch-required"
-                          ? "This ROM needs a patch before RetroAchievements medals can unlock."
-                          : "This ROM is incompatible with RetroAchievements — medals won’t unlock on this dump."}
-                    </p>
-                  ) : null}
                   <div
                     className="game-detail-medals-progress"
                     aria-label={
