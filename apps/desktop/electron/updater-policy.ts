@@ -7,7 +7,7 @@
  * already run a build that includes this gate*.
  */
 /** Force-update floor — bump with each dogfood cut Jacob asks to ship. */
-export const DOGFOOD_MIN_VERSION = "0.2.101";
+export const DOGFOOD_MIN_VERSION = "0.2.102"; // #343 web/desktop polish + RA hash warn
 
 /** Parse leading `major.minor.patch` (ignores prerelease / build metadata). */
 export function parseSemver(
