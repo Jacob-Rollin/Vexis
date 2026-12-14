@@ -7,7 +7,7 @@
  * already run a build that includes this gate*.
  */
 /** Force-update floor — bump with each dogfood cut Jacob asks to ship. */
-export const DOGFOOD_MIN_VERSION = "0.2.111"; // #368 strip HUD + polish fold-ins
+export const DOGFOOD_MIN_VERSION = "0.2.112"; // #370 profile columns + Guide spectate
 
 /** Parse leading `major.minor.patch` (ignores prerelease / build metadata). */
 export function parseSemver(
