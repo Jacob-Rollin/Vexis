@@ -2157,23 +2157,11 @@ body {
   overflow: visible;
 }
 /*
- * Xbox-style presence: sit on the SE rim of the painted circle.
- * Percentages are relative to the avatar box (not the glow padding wrap).
- * Prior rem offsets + size="lg"(112) vs 6rem core floated the dot off-ring.
+ * Presence pip geometry lives on shared VexisAvatar (45° rim overlap). /* pragma: allowlist secret */
+ * Only raise z-index above hero wash — do not re-offset bottom/right here.
  */
 .profile-avatar-core [class$="-avatar-status"],
 .profile-avatar-core .profile-avatar [class$="-avatar-status"] {
-  right: -6%;
-  bottom: -6%;
-  width: 22%;
-  height: 22%;
-  min-width: 0.85rem;
-  min-height: 0.85rem;
-  max-width: 1.05rem;
-  max-height: 1.05rem;
-  border-width: 3px;
-  border-color: #0b0e14;
-  transform: none;
   z-index: 3;
 }
 .profile-avatar-core .profile-avatar[class*="-avatar"],
@@ -2663,11 +2651,7 @@ body {
     min-width: 5rem !important;
     min-height: 5rem !important;
   }
-  .profile-avatar-core [class$="-avatar-status"],
-  .profile-avatar-core .profile-avatar [class$="-avatar-status"] {
-    right: -6%;
-    bottom: -6%;
-  }
+  /* Shared VexisAvatar rim math scales with the forced 5rem box — no override. */ /* pragma: allowlist secret */
   .profile-hero-identity {
     flex: 1;
     min-width: 0;
