@@ -147,4 +147,35 @@ describe("medalGameBadge", () => {
     assert.equal(maps.gameTitleByMedalId["ra-9"], undefined);
     assert.deepEqual(maps.missingRaGameIds, [279]);
   });
+
+  it("fills cover + title from enriched meta when shelves miss", () => {
+    const maps = buildMedalGameBadgeMaps({
+      trophies: [
+        trophy({
+          id: "t1",
+          ra_achievement_id: 9,
+          game_id: "279",
+          title: "Give it a Rest",
+        }),
+      ],
+      catalog: [],
+      shelves: [],
+      viewerTrophyGameIdByAch: new Map(),
+      enrichedByRaGameId: new Map([
+        [
+          279,
+          {
+            title: "Killer Instinct",
+            cover: "https://media.retroachievements.org/Images/000279.png",
+          },
+        ],
+      ]),
+    });
+    assert.equal(maps.gameTitleByMedalId["ra-9"], "Killer Instinct");
+    assert.equal(
+      maps.coverByMedalId["ra-9"],
+      "https://media.retroachievements.org/Images/000279.png",
+    );
+    assert.deepEqual(maps.missingRaGameIds, []);
+  });
 });

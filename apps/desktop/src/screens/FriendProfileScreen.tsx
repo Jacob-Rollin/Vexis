@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useConvexAuth, useQuery } from "convex/react";
 import { useConvexMedalsData } from "../lib/ConvexMedalsDataProvider";
@@ -20,6 +20,7 @@ import {
   httpsArtUrl,
   isBountyCatalogMedal,
   isRetiredSystemMedal,
+  peekRaGameIdForAchievement,
   peekRaProgressTitleByGameId,
   readRaProgressLastGood,
   SYSTEM_MEDALS_SEED,
@@ -47,6 +48,7 @@ import CoverArtImage from "../components/CoverArtImage";
 import ProfileStatsHud from "../components/ProfileStatsHud";
 import { friendAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
+import { enrichMedalGameBadgeMeta } from "../lib/medalGameBadge";
 
 type DisplayStatus = ProfileStatus | "away";
 
@@ -241,18 +243,27 @@ export default function FriendProfileScreen({
         unlocked_at: string;
         is_hardcore: boolean;
       }>
-    ).map((t) => ({
-      id: String(t.id),
-      user_id: String(t.user_id),
-      game_id: t.game_id,
-      ra_achievement_id: t.ra_achievement_id,
-      title: t.title,
-      description: t.description,
-      badge_url: t.badge_url,
-      points: t.points,
-      unlocked_at: t.unlocked_at,
-      is_hardcore: t.is_hardcore,
-    }));
+    ).map((t) => {
+      // Peer rows often omit game_id / store loc_* — heal from last-good RA
+      // progress so badge maps + Worker soft-fill can resolve the chip.
+      let gameId = t.game_id?.trim() || null;
+      if (!gameId || !/^\d+$/.test(gameId)) {
+        const peeked = peekRaGameIdForAchievement(t.ra_achievement_id);
+        if (peeked != null) gameId = String(peeked);
+      }
+      return {
+        id: String(t.id),
+        user_id: String(t.user_id),
+        game_id: gameId,
+        ra_achievement_id: t.ra_achievement_id,
+        title: t.title,
+        description: t.description,
+        badge_url: t.badge_url,
+        points: t.points,
+        unlocked_at: t.unlocked_at,
+        is_hardcore: t.is_hardcore,
+      };
+    });
   }, [peerTrophiesQuery]);
 
   const shelfGames: UserGameShelfItem[] = useMemo(() => {
@@ -632,8 +643,8 @@ export default function FriendProfileScreen({
     return merged;
   }, [shelfGames, localGames]);
 
-  /** Paint-only RA progress titles + local covers (no Worker soft-fill). */
-  const medalBadgeEnrichedByRa = useMemo(() => {
+  /** Paint-only RA progress titles + local / peer-shelf covers before Worker. */
+  const medalBadgePeekByRa = useMemo(() => {
     const map = new Map<number, MedalGameBadgeMeta>();
     const users = [
       profile?.ra_username?.trim(),
@@ -654,6 +665,18 @@ export default function FriendProfileScreen({
         cover: prev?.cover || cover,
       });
     }
+
+    const shelfCoverForTitle = (title: string | null): string | null => {
+      if (!title) return null;
+      const key = normalizeTitleKey(title);
+      if (!key) return null;
+      for (const g of shelfGames) {
+        if (normalizeTitleKey(g.title) !== key) continue;
+        const cover = httpsArtUrl(g.cover_art_url);
+        if (cover) return cover;
+      }
+      return null;
+    };
 
     const consider = (raw: string | null | undefined) => {
       const id = (raw || "").trim();
@@ -680,8 +703,13 @@ export default function FriendProfileScreen({
         const any = peekRaProgressTitleByGameId(canon);
         if (any) title = gameDisplayTitle(any);
       }
-      if (title || prev?.cover) {
-        map.set(canon, { title: title || prev?.title || null, cover: prev?.cover || null });
+      const cover =
+        prev?.cover || shelfCoverForTitle(title) || null;
+      if (title || cover) {
+        map.set(canon, {
+          title: title || prev?.title || null,
+          cover,
+        });
       }
     };
 
@@ -698,12 +726,31 @@ export default function FriendProfileScreen({
     return map;
   }, [
     localGames,
+    shelfGames,
     trophies,
     catalog,
     viewerTrophyGameIdByAch,
     profile?.ra_username,
     viewerProfile?.ra_username,
   ]);
+
+  const [medalBadgeEnrichByRa, setMedalBadgeEnrichByRa] = useState(
+    () => new Map<number, MedalGameBadgeMeta>(),
+  );
+
+  const medalBadgeEnrichedMerged = useMemo(() => {
+    if (medalBadgePeekByRa.size === 0) return medalBadgeEnrichByRa;
+    if (medalBadgeEnrichByRa.size === 0) return medalBadgePeekByRa;
+    const merged = new Map(medalBadgePeekByRa);
+    for (const [k, v] of medalBadgeEnrichByRa) {
+      const prev = merged.get(k);
+      merged.set(k, {
+        title: v.title || prev?.title || null,
+        cover: v.cover || prev?.cover || null,
+      });
+    }
+    return merged;
+  }, [medalBadgePeekByRa, medalBadgeEnrichByRa]);
 
   const medalGameBadgeMaps = useMemo(
     () =>
@@ -712,19 +759,50 @@ export default function FriendProfileScreen({
         catalog,
         shelves: medalBadgeShelves,
         viewerTrophyGameIdByAch,
-        enrichedByRaGameId: medalBadgeEnrichedByRa,
+        enrichedByRaGameId: medalBadgeEnrichedMerged,
       }),
     [
       trophies,
       catalog,
       medalBadgeShelves,
       viewerTrophyGameIdByAch,
-      medalBadgeEnrichedByRa,
+      medalBadgeEnrichedMerged,
     ],
   );
 
   const medalCoverById = medalGameBadgeMaps.coverByMedalId;
   const medalGameTitleById = medalGameBadgeMaps.gameTitleByMedalId;
+
+  // Soft-fill game badge meta for RA ids missing from shelves (web parity).
+  const medalBadgeEnrichAttemptedRef = useRef(new Set<number>());
+  const medalBadgeProfileKey = peerUserId || "peer";
+  useEffect(() => {
+    medalBadgeEnrichAttemptedRef.current = new Set();
+    setMedalBadgeEnrichByRa(new Map());
+  }, [medalBadgeProfileKey]);
+  const missingRaGameIdsKey = medalGameBadgeMaps.missingRaGameIds.join(",");
+  useEffect(() => {
+    const missing = medalGameBadgeMaps.missingRaGameIds.filter(
+      (id) => !medalBadgeEnrichAttemptedRef.current.has(id),
+    );
+    if (missing.length === 0) return;
+    for (const id of missing) medalBadgeEnrichAttemptedRef.current.add(id);
+    const ac = new AbortController();
+    void enrichMedalGameBadgeMeta(missing, {
+      signal: ac.signal,
+      limit: 40,
+    }).then((next) => {
+      if (ac.signal.aborted || next.size === 0) return;
+      setMedalBadgeEnrichByRa((prev) => {
+        const merged = new Map(prev);
+        for (const [k, v] of next) merged.set(k, v);
+        return merged;
+      });
+    });
+    return () => ac.abort();
+    // missingRaGameIdsKey is the stable dep for the id list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missingRaGameIdsKey, medalBadgeProfileKey]);
 
   const vxScore = profile?.vx_score ?? 0;
   const syncLevel = profile?.sync_level ?? 1;

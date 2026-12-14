@@ -6,6 +6,7 @@ import {
   healRaBadgeArtUrl,
   httpsArtUrl,
   mapConvexProfile,
+  peekRaGameIdForAchievement,
   type ConvexPublicProfile,
   type FriendRow,
   type Friendship,
@@ -105,10 +106,17 @@ export function mapConvexTrophy(row: {
   unlocked_at: string;
   is_hardcore: boolean;
 }): UserTrophy {
+  // Peer/own rows often omit game_id or store loc_* — heal from last-good
+  // RA progress so medal game badges can soft-fill / join shelf covers.
+  let gameId = row.game_id?.trim() || null;
+  if (!gameId || !/^\d+$/.test(gameId)) {
+    const peeked = peekRaGameIdForAchievement(row.ra_achievement_id);
+    if (peeked != null) gameId = String(peeked);
+  }
   return {
     id: String(row.id),
     user_id: String(row.user_id),
-    game_id: row.game_id,
+    game_id: gameId,
     ra_achievement_id: row.ra_achievement_id,
     title: row.title,
     description: row.description,

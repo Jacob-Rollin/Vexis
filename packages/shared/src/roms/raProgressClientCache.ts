@@ -336,6 +336,55 @@ export function peekRaBadgeUrlForAchievement(
 }
 
 /**
+ * Resolve RA game id for an achievement from in-memory / durable last-good
+ * progress. Used when peer trophies omit `game_id` so friend Profile medal
+ * game badges can still soft-fill / join shelves. No network — paint-only.
+ */
+export function peekRaGameIdForAchievement(
+  achievementId: number | string | null | undefined,
+): number | null {
+  const raw =
+    typeof achievementId === "string"
+      ? achievementId.replace(/^ra-/i, "").trim()
+      : achievementId;
+  const id = Math.floor(Number(raw));
+  if (!Number.isFinite(id) || id <= 0) return null;
+  const scan = (
+    data: RaProgressResponse | null | undefined,
+  ): number | null => {
+    if (!data?.badges?.length) return null;
+    for (const b of data.badges) {
+      if (Math.floor(Number(b.id)) !== id) continue;
+      return canonicalizeRaGameId(data.raGameId);
+    }
+    return null;
+  };
+  for (const data of lastGood.values()) {
+    const hit = scan(data);
+    if (hit != null) return hit;
+  }
+  for (const entry of memory.values()) {
+    const hit = scan(entry.data);
+    if (hit != null) return hit;
+  }
+  const store = storage();
+  if (!store) return null;
+  const durablePrefix = durableKey("x").slice(0, -1);
+  try {
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
+      if (!k || !k.startsWith(durablePrefix)) continue;
+      const cacheKey = k.slice(durablePrefix.length);
+      const hit = scan(readDurableLastGood(cacheKey));
+      if (hit != null) return hit;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/**
  * Friend Profile medals: resolve a game title for an RA game id without a
  * username match. Scans in-memory last-good first, then durable keys ending
  * in `|raGameId`. No network — paint-only.
