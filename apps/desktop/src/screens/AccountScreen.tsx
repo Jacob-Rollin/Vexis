@@ -5,7 +5,8 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useAction, useConvexAuth, useMutation } from "convex/react";
+import { useConvexMedalsData } from "../lib/ConvexMedalsDataProvider";
 import {
   MedalBadge,
   MedalsShowcase,
@@ -159,18 +160,12 @@ export default function AccountScreen({
   const syncRaHardcore = useAction(api.raSync.syncHardcoreOnLink);
   // Explicit seed only (RA link) — listCatalog already unions SYSTEM_MEDALS_SEED.
   const seedCatalog = useMutation(api.medals.seedCatalog);
-  const catalogQuery = useQuery(
-    api.medals.listCatalog,
-    isAuthenticated ? {} : "skip",
-  );
-  const myMedalsQuery = useQuery(
-    api.medals.listMine,
-    isAuthenticated ? {} : "skip",
-  );
-  const myTrophiesQuery = useQuery(
-    api.medals.listMyTrophies,
-    isAuthenticated ? {} : "skip",
-  );
+  // Shell-shared catalog / unlocks / trophies (no Account remount churn).
+  const {
+    catalog: catalogQuery,
+    mine: myMedalsQuery,
+    trophies: myTrophiesQuery,
+  } = useConvexMedalsData();
   const [localProfile, setLocalProfile] = useState(profile);
   const [poolId, setPoolId] = useState<string | null>(() =>
     syncLocalPoolFromAvatarUrl(profile?.avatar_url) ?? getSavedAvatarId(),

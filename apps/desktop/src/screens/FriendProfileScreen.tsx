@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useConvexAuth, useQuery } from "convex/react";
+import { useConvexMedalsData } from "../lib/ConvexMedalsDataProvider";
 import {
   MedalBadge,
   MedalsShowcase,
@@ -177,8 +178,8 @@ export default function FriendProfileScreen({
   const viewerId = viewerUserId as Id<"users">;
   const canQuery = Boolean(isAuthenticated && peerUserId && viewerUserId);
   const [compareOpen, setCompareOpen] = useState(false);
-  // Sticky: once Compare opens, keep viewer unlock subs for this visit so
-  // alsoOwned / head-to-head don't remount-flash. Skip until then (−2 subs).
+  // Sticky: once Compare opens, paint viewer unlocks for alsoOwned /
+  // head-to-head. Shell already holds listMine/listMyTrophies/catalog.
   const [viewerUnlocksArmed, setViewerUnlocksArmed] = useState(false);
   useEffect(() => {
     if (compareOpen) setViewerUnlocksArmed(true);
@@ -192,10 +193,12 @@ export default function FriendProfileScreen({
     api.profiles.getByUserId,
     canQuery ? { userId: viewerId } : "skip",
   );
-  const catalogQuery = useQuery(
-    api.medals.listCatalog,
-    canQuery ? {} : "skip",
-  );
+  const {
+    catalog: shellCatalog,
+    mine: shellMine,
+    trophies: shellTrophies,
+  } = useConvexMedalsData();
+  const catalogQuery = canQuery ? shellCatalog : undefined;
   const peerMedalsQuery = useQuery(
     api.medals.listForUser,
     canQuery ? { userId: peerId } : "skip",
@@ -204,17 +207,10 @@ export default function FriendProfileScreen({
     api.medals.listTrophiesForUser,
     canQuery ? { userId: peerId } : "skip",
   );
-  // Medals (alsoOwned / Compare) stay gated — free-tier. Trophies always load
-  // so peer medal game badges can fall back to viewer game_id joins (#265 gate
-  // left GAMES badges empty until Compare opened).
-  const viewerMedalsQuery = useQuery(
-    api.medals.listMine,
-    canQuery && viewerUnlocksArmed ? {} : "skip",
-  );
-  const viewerTrophiesQuery = useQuery(
-    api.medals.listMyTrophies,
-    canQuery ? {} : "skip",
-  );
+  // Viewer medals still UI-gated until Compare; data comes from shell share.
+  const viewerMedalsQuery =
+    canQuery && viewerUnlocksArmed ? shellMine : undefined;
+  const viewerTrophiesQuery = canQuery ? shellTrophies : undefined;
   const shelfQuery = useQuery(
     api.userGames.listForUser,
     canQuery ? { userId: peerId, limit: 24 } : "skip",

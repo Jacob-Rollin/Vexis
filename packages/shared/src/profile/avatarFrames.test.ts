@@ -97,6 +97,24 @@ describe("resolvePersistedAvatarFrame", () => {
       "indigo+crt",
     );
   });
+
+  it("persists packed color + effect (not legacy-only ids)", () => {
+    // Dogfood bug: Edit Profile chrome looked saved until remount when the
+    // server only accepted legacy presets (indigo-pulse) and dropped indigo.
+    assert.equal(resolvePersistedAvatarFrame("indigo", 2), "indigo");
+    assert.equal(
+      resolvePersistedAvatarFrame("indigo+pulse", 3),
+      "indigo+pulse",
+    );
+    assert.equal(
+      resolvePersistedAvatarFrame("cobalt+crt", 5),
+      "cobalt+crt",
+    );
+    assert.equal(
+      serializeAvatarFrame(parseAvatarFrame("indigo+pulse")),
+      "indigo+pulse",
+    );
+  });
 });
 
 describe("avatarFrameUnlockShortLabel", () => {

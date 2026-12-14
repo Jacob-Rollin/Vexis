@@ -5,10 +5,13 @@ import { api } from "../../../../convex/_generated/api";
 import { getConvexReactClient } from "../lib/convex-client";
 import { isConvexConfigured } from "@retro-gaming/shared";
 import ConvexCompanionPresence from "./ConvexCompanionPresence";
+import { ConvexMedalsDataProvider } from "./ConvexMedalsDataProvider";
+import { ConvexMyProfileProvider } from "./ConvexMyProfileProvider";
 
 /**
  * Wraps the tree in Convex Auth when `NEXT_PUBLIC_DATA_BACKEND=convex`
  * and a deployment URL is set. Otherwise a passthrough.
+ * Profile + medals shared once under Auth so hubs don't remount-churn.
  */
 export default function ConvexProviders({
   children,
@@ -32,7 +35,9 @@ export default function ConvexProviders({
       }}
     >
       <ConvexCompanionPresence />
-      {children}
+      <ConvexMyProfileProvider>
+        <ConvexMedalsDataProvider>{children}</ConvexMedalsDataProvider>
+      </ConvexMyProfileProvider>
     </ConvexAuthProvider>
   );
 }

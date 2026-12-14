@@ -93,6 +93,8 @@ import {
   profileFromConvex,
 } from "../lib/convex-profile-data";
 import { DEFAULT_POOL_AVATAR } from "../lib/version";
+import { useConvexMedalsData } from "./ConvexMedalsDataProvider";
+import { useConvexMyProfile } from "./ConvexMyProfileProvider";
 import SiteChrome from "./SiteChrome";
 
 /**
@@ -536,10 +538,8 @@ export default function ProfileView({
   const seedCatalog = useMutation(api.medals.seedCatalog);
   const upsertShelfGame = useMutation(api.userGames.upsert);
 
-  const liveMe = useQuery(
-    api.profiles.getMyProfile,
-    isAuthenticated ? {} : "skip",
-  );
+  // Layout-owned getMyProfile — same reactive doc, no duplicate subscription.
+  const { me: liveMe } = useConvexMyProfile();
 
   const [load, setLoad] = useState<"loading" | "ready" | "missing">("loading");
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -582,28 +582,18 @@ export default function ProfileView({
           : ownUserId),
   );
 
-  // Mount-scoped Convex subscriptions (live friends/requests/medals/shelf).
+  // Layout-shared catalog / my medals / trophies (remount-safe).
   // Friends stay reactive — never durable-cached (Jacob: keep social live).
-  const catalogQuery = useQuery(
-    api.medals.listCatalog,
-    isAuthenticated ? {} : "skip",
-  );
-  // Always subscribe while signed in — avoid viewingOwnData race on
-  // `/profile/{self}` that skipped listMine and painted empty SWR unlocks.
-  const myMedalsQuery = useQuery(
-    api.medals.listMine,
-    isAuthenticated ? {} : "skip",
-  );
+  const {
+    catalog: catalogQuery,
+    mine: myMedalsQuery,
+    trophies: myTrophiesQuery,
+  } = useConvexMedalsData();
   const peerMedalsQuery = useQuery(
     api.medals.listForUser,
     isAuthenticated && !viewingOwnData && targetUserId
       ? { userId: targetUserId as never }
       : "skip",
-  );
-  /** Own trophies always — friend medal badges fall back to viewer game_id (#262). */
-  const myTrophiesQuery = useQuery(
-    api.medals.listMyTrophies,
-    isAuthenticated ? {} : "skip",
   );
   const peerTrophiesQuery = useQuery(
     api.medals.listTrophiesForUser,
@@ -753,7 +743,7 @@ export default function ProfileView({
 
   // Cache catalog when present — no auto-seed; listCatalog unions system seed.
   useEffect(() => {
-    if (!isAuthenticated || catalogQuery === undefined) return;
+    if (!isAuthenticated || catalogQuery == null) return;
     if (catalogQuery.length > 0) {
       writeDurableJson("medalCatalog", catalogQuery as MedalCatalogEntry[]);
     }
@@ -1923,15 +1913,15 @@ export default function ProfileView({
       const fav = editFavorite.trim() || null;
       const theme = normalizeBannerTheme(editBanner);
 
-      const retentionPatch = {
-        avatar_frame: resolvePersistedAvatarFrame(
-          editFrame,
-          profile.sync_level ?? 1,
-          { hasApexMedal: unlockedIds.has(PIONEER_MEDAL_ID) },
-        ),
-        signature_game_title: editSigTitle.trim() || null,
-        signature_game_cover: editSigCover.trim() || null,
-      };
+      // Client + server Sync/Apex gate — trust mutation return for avatar_frame
+      // (do not overlay local packed chrome; that masked silent server drops).
+      const avatarFrame = resolvePersistedAvatarFrame(
+        editFrame,
+        profile.sync_level ?? 1,
+        { hasApexMedal: unlockedIds.has(PIONEER_MEDAL_ID) },
+      );
+      const signature_game_title = editSigTitle.trim() || null;
+      const signature_game_cover = editSigCover.trim() || null;
 
       let avatarUrl: string | undefined;
       if (editAvatar) {
@@ -1943,9 +1933,9 @@ export default function ProfileView({
         bio: bio || null,
         bannerTheme: theme,
         favoriteSystem: fav,
-        avatarFrame: retentionPatch.avatar_frame,
-        signatureGameTitle: retentionPatch.signature_game_title,
-        signatureGameCover: retentionPatch.signature_game_cover,
+        avatarFrame,
+        signatureGameTitle: signature_game_title,
+        signatureGameCover: signature_game_cover,
         ...(avatarUrl !== undefined ? { avatarUrl } : {}),
       });
       const next = profileFromConvex(raw as ConvexPublicProfile);
@@ -1971,26 +1961,14 @@ export default function ProfileView({
         }
       }
 
-      setProfile({
+      const saved: Profile = {
         ...next,
         banner_theme: theme,
         favorite_system: fav,
-        avatar_frame: retentionPatch.avatar_frame,
-        signature_game_title: retentionPatch.signature_game_title,
-        signature_game_cover: retentionPatch.signature_game_cover,
-      });
-      setSession({
-        user: session.user,
-        profile: {
-          ...next,
-          banner_theme: theme,
-          favorite_system: fav,
-          avatar_frame: retentionPatch.avatar_frame,
-          signature_game_title: retentionPatch.signature_game_title,
-          signature_game_cover: retentionPatch.signature_game_cover,
-        },
-      });
-      // Medals refresh via mount-scoped useQuery.
+      };
+      setProfile(saved);
+      setSession({ user: session.user, profile: saved });
+      writeOwnProfileSwr(saved.user_id, saved);
       setEditOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save profile");

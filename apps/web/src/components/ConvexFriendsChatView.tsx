@@ -29,6 +29,7 @@ import {
   groupFriendsChatMessages,
   messageTime,
 } from "../lib/friendsChatBubbles";
+import { useConvexMyProfile } from "./ConvexMyProfileProvider";
 import SiteChrome from "./SiteChrome";
 
 function formatChatError(err: unknown): string {
@@ -50,10 +51,8 @@ export default function ConvexFriendsChatView() {
   const searchParams = useSearchParams();
   const peerFromUrl = searchParams.get("peer");
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
-  const me = useQuery(
-    api.profiles.getMyProfile,
-    isAuthenticated ? {} : "skip",
-  );
+  // Layout-owned getMyProfile — no page-level duplicate subscription.
+  const { me } = useConvexMyProfile();
   // Friends rail only while Messages is open — not site-wide.
   const friendsApi = useConvexFriends({ enabled: isAuthenticated });
   const sendDm = useMutation(api.messages.send);

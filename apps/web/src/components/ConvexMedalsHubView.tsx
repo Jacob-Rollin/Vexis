@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
 import {
   healRaBadgeArtUrl,
   MedalBadge,
@@ -15,6 +15,8 @@ import {
   type MedalTier,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
+import { useConvexMedalsData } from "./ConvexMedalsDataProvider";
+import { useConvexMyProfile } from "./ConvexMyProfileProvider";
 import SiteChrome from "./SiteChrome";
 
 type TierFilter = "all" | MedalTier;
@@ -45,25 +47,9 @@ const TIERS: { id: MedalTier; label: string; blurb: string }[] = [
 export default function ConvexMedalsHubView() {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const seedCatalog = useMutation(api.medals.seedCatalog);
-  // Free-tier: no catalog / unlock Convex reads for guests.
-  const catalogQuery = useQuery(
-    api.medals.listCatalog,
-    isAuthenticated ? {} : "skip",
-  );
-  const mine = useQuery(
-    api.medals.listMine,
-    isAuthenticated ? {} : "skip",
-  );
-  // Badge art lives on user_trophies (written at hardcore import via Worker
-  // batch) — reuse Convex rows; never hit RA per medal on this hub.
-  const trophies = useQuery(
-    api.medals.listMyTrophies,
-    isAuthenticated ? {} : "skip",
-  );
-  const me = useQuery(
-    api.profiles.getMyProfile,
-    isAuthenticated ? {} : "skip",
-  );
+  // Layout-shared catalog / unlocks / trophies + getMyProfile (no remount churn).
+  const { catalog: catalogQuery, mine, trophies } = useConvexMedalsData();
+  const { me } = useConvexMyProfile();
   const [tier, setTier] = useState<TierFilter>("all");
   const [query, setQuery] = useState("");
   const [seedBusy, setSeedBusy] = useState(false);
