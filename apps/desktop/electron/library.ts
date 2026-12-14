@@ -26,6 +26,7 @@ import {
   clearStoredBanner,
   clearStoredCover,
   hashRomFile,
+  isCachedBannerHeroWorthy,
   localBannerArtUrlIfCached,
   storeCoverImage,
   storeScreenshotImages,
@@ -971,9 +972,9 @@ export function scanRomFolders(
     saveLibrary,
   );
 
-  // Refresh heal (RGU-472): path/size rematch alone does not run when Jacob
-  // Refresh-es an already-stuck KI row. Drop Named_Titles remotes/locals and
-  // wipe orphan disks so enqueueMissingScrapes + enrich can land SGDB heroes.
+  // Refresh heal (RGU-472 / RGU-473): drop Named_Titles remotes/locals, wipe
+  // orphan + soft-rejected tiny disks (KI 256×224) even when an SGDB remote
+  // already exists — needsPublicBanner used to treat those as done.
   let bannerHealed = false;
   const healed = games.map((g) => {
     let bannerRemoteUrl = g.bannerRemoteUrl;
@@ -998,7 +999,15 @@ export function scanRomFolders(
       bannerArtUrl = null;
       changed = true;
     }
-    if (!isLocalDiskArtUrl(bannerArtUrl) && localBannerArtUrlIfCached(g.id)) {
+    // Tiny / Named_Titles PNG still on disk under a local *-art:// URL.
+    if (localBannerArtUrlIfCached(g.id) && !isCachedBannerHeroWorthy(g.id)) {
+      clearStoredBanner(g.id);
+      bannerArtUrl = null;
+      changed = true;
+    } else if (
+      !isLocalDiskArtUrl(bannerArtUrl) &&
+      localBannerArtUrlIfCached(g.id)
+    ) {
       clearStoredBanner(g.id);
       changed = true;
     }

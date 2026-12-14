@@ -3,6 +3,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  isHeroBannerWorthyDims,
+  readRasterImageSize,
+} from "./banner-disk-worthy";
 import { findSidecarCover as findSidecarCoverPure } from "./rom-sidecars";
 
 export { findSidecarScreenshots } from "./rom-sidecars";
@@ -156,6 +160,29 @@ export function clearStoredBanner(gameId: string): void {
   const id = String(gameId || "").trim();
   if (!id) return;
   clearArtForGame(bannersRoot(), id);
+}
+
+/**
+ * True when the on-disk banner is wide enough for Home (SGDB-class).
+ * Missing / unreadable / tiny Named_Titles → false (Refresh must re-scrape).
+ */
+export function isCachedBannerHeroWorthy(gameId: string): boolean {
+  const file = bannerFileForGame(gameId);
+  if (!file) return false;
+  try {
+    const fh = fs.openSync(file, "r");
+    try {
+      const buf = Buffer.alloc(64 * 1024);
+      const n = fs.readSync(fh, buf, 0, buf.length, 0);
+      const size = readRasterImageSize(buf.subarray(0, n));
+      if (!size) return false;
+      return isHeroBannerWorthyDims(size.width, size.height);
+    } finally {
+      fs.closeSync(fh);
+    }
+  } catch {
+    return false;
+  }
 }
 
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"]);

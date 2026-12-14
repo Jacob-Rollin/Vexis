@@ -1609,7 +1609,7 @@ function registerIpc() {
       // First-run / setup complete: scan watched folders + prefetch cores.
       if (next.setupComplete && !prev.setupComplete) {
         if (next.libraryFolders.length > 0) {
-          rescanLibraryFolders();
+          void rescanLibraryFolders();
         }
         if (next.emulatorPath.trim()) {
           void prefetchCuratedCores(next.emulatorPath).catch(() => {
@@ -2216,11 +2216,9 @@ app.whenReady().then(() => {
     const folders = loadSettings().libraryFolders;
     if (folders.length > 0) {
       setImmediate(() => {
-        try {
-          rescanLibraryFolders();
-        } catch {
+        void rescanLibraryFolders().catch(() => {
           enqueueMissingScrapes(48);
-        }
+        });
       });
     } else {
       enqueueMissingScrapes(48);

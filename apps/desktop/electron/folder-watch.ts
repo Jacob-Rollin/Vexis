@@ -3,12 +3,14 @@ import path from "node:path";
 import { BrowserWindow } from "electron";
 import {
   ROM_EXTENSIONS,
+  enrichGameMedia,
   healLibraryFoldersFromGames,
   loadLibrary,
   pruneMissingLibraryGames,
   scanRomFolders,
   writeLibraryGames,
 } from "./library";
+import { needsPublicBanner } from "./scraper-banner-need";
 import { enqueueMany, enqueueMissingScrapes } from "./scraper-queue";
 import { loadSettings } from "./settings";
 
@@ -135,8 +137,11 @@ function watchOne(folder: string): void {
  * No native file picker — same merge path as folder-watch flush.
  * Prunes missing ROM paths and rematches Archive → extracted ROMs.
  * Fast: scan skips full-file hashing (scrape fills MD5 later).
+ *
+ * Async: after merge heal, await enrich for banner-needy rows so Library
+ * Refresh is not “up to date” while KI still melts (RGU-473).
  */
-export function rescanLibraryFolders(): RescanResult {
+export async function rescanLibraryFolders(): Promise<RescanResult> {
   const beforeGames = loadLibrary();
   const before = new Set(beforeGames.map((g) => g.id));
   // Heal missing/stale watched folders from existing game parents (Refresh ≈ Add Games).
@@ -170,13 +175,56 @@ export function rescanLibraryFolders(): RescanResult {
     games = writeLibraryGames(beforeGames);
   }
   const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
-  // Rematch keeps previous.id — still scrape for SGDB when banner is thin /
-  // Named_Titles (KI Rev dump swap, RGU-471 / RGU-472). Prefer new ids, then
-  // a larger missing pass so stuck heroes are not dropped past the old 48 cap.
-  if (addedIds.length > 0) {
-    enqueueMany(addedIds);
+  const bannerNeedy = games.filter((g) => needsPublicBanner(g));
+  const healRefs = [
+    ...addedIds.map((id) => {
+      const g = games.find((x) => x.id === id);
+      return g
+        ? {
+            id: g.id,
+            filePath: g.filePath,
+            contentSha1: g.contentSha1,
+            contentCrc32: g.contentCrc32,
+            contentMd5: g.contentMd5,
+            consoleSystem: g.consoleSystem,
+            title: g.title,
+          }
+        : id;
+    }),
+    ...bannerNeedy.map((g) => ({
+      id: g.id,
+      filePath: g.filePath,
+      contentSha1: g.contentSha1,
+      contentCrc32: g.contentCrc32,
+      contentMd5: g.contentMd5,
+      consoleSystem: g.consoleSystem,
+      title: g.title,
+    })),
+  ];
+  if (healRefs.length > 0) {
+    enqueueMany(healRefs);
   }
   enqueueMissingScrapes(128);
+
+  // Hard heal: enrich banner-needy rows before returning so Jacob’s Refresh
+  // paints SGDB heroes without waiting on the background queue / healKey.
+  for (const g of bannerNeedy.slice(0, 24)) {
+    try {
+      await enrichGameMedia({
+        id: g.id,
+        filePath: g.filePath,
+        contentSha1: g.contentSha1,
+        contentCrc32: g.contentCrc32,
+        contentMd5: g.contentMd5,
+        consoleSystem: g.consoleSystem,
+        title: g.title,
+      });
+    } catch {
+      /* soft — queue retries */
+    }
+  }
+  games = loadLibrary();
+
   const result: RescanResult = {
     games,
     added: addedIds.length,
