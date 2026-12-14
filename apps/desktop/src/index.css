@@ -9437,15 +9437,26 @@ html.pad-active * {
   user-select: none;
 }
 
-/* Full-width console HUD under Profile actions / friend CTAs. */
-.account-profile-hud-strip {
+/* Concept C — full-width Profile HUD (Played / Medals / Games / System / Favorite). */
+.profile-stats-hud {
   grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0.15rem;
+  min-width: 0;
+}
+
+.profile-stats-hud-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   align-items: stretch;
   gap: 0;
   width: 100%;
-  margin-top: 0.15rem;
+  box-sizing: border-box;
+  min-width: 0;
   padding: 0;
   border-radius: var(--console-radius-md);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -9461,7 +9472,7 @@ html.pad-active * {
   overflow: hidden;
 }
 
-.account-profile-hud-item {
+.profile-stats-hud-item {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -9473,11 +9484,11 @@ html.pad-active * {
   border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.account-profile-hud-item:last-child {
+.profile-stats-hud-item:last-child {
   border-right: 0;
 }
 
-.account-profile-hud-item strong {
+.profile-stats-hud-item strong {
   color: #f1f5f9;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -9485,7 +9496,7 @@ html.pad-active * {
   line-height: 1.15;
 }
 
-.account-profile-hud-label {
+.profile-stats-hud-caption {
   font-size: 0.68rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -9494,6 +9505,177 @@ html.pad-active * {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+
+.profile-stats-hud-expand {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(14, 16, 22, 0.85);
+  color: #cbd5e1;
+  font-family: var(--console-font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    color 120ms ease;
+}
+
+.profile-stats-hud-expand:hover {
+  color: #f1f5f9;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.profile-stats-hud-expand:focus,
+.profile-stats-hud-expand:focus-visible,
+.profile-stats-hud-expand.is-focused,
+[data-console-focus="account-stats-expand"]:focus,
+[data-console-focus="friend-stats-expand"]:focus,
+[data-console-focus="account-stats-expand"].is-focused,
+[data-console-focus="friend-stats-expand"].is-focused {
+  outline: none;
+  color: #f8fafc;
+  border-color: #b84dff;
+  box-shadow:
+    0 0 0 2px rgba(184, 77, 255, 0.45),
+    0 0 18px rgba(184, 77, 255, 0.28);
+}
+
+.profile-stats-hud-a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  border: 1px solid rgba(184, 77, 255, 0.55);
+  background: rgba(184, 77, 255, 0.18);
+  color: #f8fafc;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.profile-stats-hud-breakdown {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.55rem;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.7rem 0.75rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(
+    180deg,
+    rgba(16, 18, 24, 0.92),
+    rgba(10, 12, 16, 0.96)
+  );
+}
+
+.profile-stats-hud-break-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+  padding: 0.2rem 0.35rem;
+}
+
+.profile-stats-hud-break-label {
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--console-text-dim);
+}
+
+.profile-stats-hud-break-value {
+  color: #f1f5f9;
+  font-size: 1.05rem;
+  font-weight: 650;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-stats-hud-break-lv {
+  color: #a5b4fc;
+  font-weight: 700;
+}
+
+.profile-stats-hud-break-meta {
+  font-size: 0.68rem;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-stats-hud-sync-bar {
+  display: block;
+  height: 0.35rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.profile-stats-hud-sync-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #6366f1;
+}
+
+.profile-stats-hud-tier-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.profile-stats-hud-tier {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  min-width: 2.4rem;
+  padding: 0.25rem 0.35rem;
+  border-radius: 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.profile-stats-hud-tier-name {
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.profile-stats-hud-tier-count {
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-stats-hud-tier.is-tier-standard .profile-stats-hud-tier-name {
+  color: #94a3b8;
+}
+.profile-stats-hud-tier.is-tier-enhanced .profile-stats-hud-tier-name {
+  color: #3b82f6;
+}
+.profile-stats-hud-tier.is-tier-elite .profile-stats-hud-tier-name {
+  color: #f59e0b;
+}
+.profile-stats-hud-tier.is-tier-apex .profile-stats-hud-tier-name {
+  color: #6366f1;
 }
 
 .account-profile-hub-right {

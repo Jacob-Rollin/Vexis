@@ -21,11 +21,12 @@ import {
   MedalToast,
   MedalsShowcase,
   MEDAL_TIER_COLORS,
-  MEDAL_TIER_SHORT,
   PIONEER_MEDAL_ID,
   AvatarChromePicker,
+  ProfileStatsHud,
   VexisAvatar, // pragma: allowlist secret
   computeSyncLevel,
+  displayConsoleSystem,
   copyText,
   FAVORITE_SYSTEM_OPTIONS,
   formatFriendTag,
@@ -282,8 +283,6 @@ function ShelfCoverThumb({
     </>
   );
 }
-
-const TIER_ORDER: MedalTier[] = ["standard", "enhanced", "elite", "apex"];
 
 /** Profile Medals omit weekly bounties + retired/unshipped system rows. */
 const PROFILE_MEDALS_SEED = SYSTEM_MEDALS_SEED.filter(
@@ -2176,6 +2175,37 @@ export default function ProfileView({
     () => shelfGames.slice(0, 4),
     [shelfGames],
   );
+
+  /** Concept C HUD — sum shelf play seconds; value only (caption = Played). */
+  const hudHoursLabel = useMemo(() => {
+    let seconds = 0;
+    let any = false;
+    for (const g of shelfGames) {
+      if (g.play_seconds != null && g.play_seconds > 0) {
+        seconds += g.play_seconds;
+        any = true;
+      }
+    }
+    if (!any) return null;
+    const hours = seconds / 3600;
+    if (hours < 0.1) return "<0.1h";
+    return hours < 10 ? `${hours.toFixed(1)}h` : `${Math.round(hours)}h`;
+  }, [shelfGames]);
+
+  const hudSystemCount = useMemo(() => {
+    const set = new Set(
+      shelfGames
+        .map((g) =>
+          displayConsoleSystem({
+            extension: "",
+            consoleSystem: g.console_system || "",
+          }),
+        )
+        .filter((label) => label && label !== "Unknown"),
+    );
+    return set.size;
+  }, [shelfGames]);
+
   const favoriteShelf = useMemo(
     () => shelfGames.filter((g) => g.favorite),
     [shelfGames],
@@ -2546,80 +2576,30 @@ export default function ProfileView({
         </div>
 
         <div className="mx-auto max-w-5xl px-4 pb-16 sm:px-5 md:px-8">
-          {/* Stat HUD — uniform cards matching mock */}
-          <div
-            className="profile-stat-strip profile-stat-strip--cards"
-            role="group"
-            aria-label="Player stats"
-          >
-            <div className="profile-stat-cell profile-stat-vx">
-              <p className="profile-stat-label !m-0">Total VX</p>
-              <p className="profile-stat-value tabular-nums">{vx}</p>
-            </div>
-
-            <div className="profile-stat-cell profile-stat-sync">
-              <p className="profile-stat-label !m-0">
-                Sync Level{" "}
-                <span className="profile-stat-sync-lv">LV. {sync}</span>
-              </p>
-              <div className="profile-stat-sync-bar" aria-hidden>
-                <div
-                  className="profile-stat-sync-bar-fill"
-                  style={{ width: `${progress.pct}%` }}
-                />
-              </div>
-              <p className="profile-stat-sync-meta tabular-nums">
-                {progress.intoLevel} / 250 VX
-              </p>
-            </div>
-
-            <button
-              type="button"
-              className="profile-stat-cell profile-stat-tiers text-left transition hover:bg-white/[0.03] cursor-pointer"
-              onClick={() => setTab("medals")}
-              aria-label="View Medal tiers"
-            >
-              <p className="profile-stat-label !m-0">Medal Tiers</p>
-              <div className="profile-stat-tier-row">
-                {TIER_ORDER.map((t) => (
-                  <span
-                    key={t}
-                    className={`profile-stat-tier-box is-tier-${t}`}
-                    title={`${tiers[t]} ${t}`}
-                  >
-                    <span className="profile-stat-tier-name">
-                      {MEDAL_TIER_SHORT[t]}
-                    </span>
-                    <span className="profile-stat-tier-count tabular-nums">
-                      {tiers[t]}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            </button>
-
-            <button
-              type="button"
-              className="profile-stat-cell profile-stat-friends text-left transition hover:bg-white/[0.03] cursor-pointer"
-              onClick={() => setTab("friends")}
-              aria-label="View Friends"
-            >
-              <p className="profile-stat-label !m-0">Friends</p>
-              <p className="profile-stat-value tabular-nums">{friends.length}</p>
-            </button>
-
-            <button
-              type="button"
-              className="profile-stat-cell profile-stat-games text-left transition hover:bg-white/[0.03] cursor-pointer"
-              onClick={() => setTab("games")}
-              aria-label="View Games and Favorites"
-            >
-              <p className="profile-stat-label !m-0">Synced Games</p>
-              <p className="profile-stat-value tabular-nums">
-                {shelfGames.length}
-              </p>
-            </button>
-          </div>
+          {/* Concept C — minimal horizontal HUD + (A) Expand Player Breakdown */}
+          <ProfileStatsHud
+            className="profile-stats-hud--web"
+            label="Player stats"
+            hoursLabel={hudHoursLabel}
+            medalsUnlocked={catalog.length > 0 ? unlockedIds.size : null}
+            medalsTotal={
+              catalog.length > 0
+                ? Math.max(catalog.length, unlockedIds.size)
+                : null
+            }
+            gameCount={shelfGames.length}
+            systemCount={hudSystemCount > 0 ? hudSystemCount : null}
+            favoriteConsole={favoriteSystem}
+            expandFocusId="web-profile-stats-expand"
+            breakdown={{
+              vx,
+              syncLevel: sync,
+              syncPct: progress.pct,
+              syncMeta: `${progress.intoLevel} / 250 VX`,
+              tiers,
+              friends: friends.length,
+            }}
+          />
 
           {/* Tabs — shared track + raised active pill */}
           <div className="profile-tabs-track">

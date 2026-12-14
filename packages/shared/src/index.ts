@@ -554,6 +554,14 @@ export { VxProfileHeader } from "./components/VxProfileHeader";
 export type { VxProfileHeaderProps } from "./components/VxProfileHeader";
 
 export {
+  ProfileStatsHud,
+} from "./components/ProfileStatsHud";
+export type {
+  ProfileStatsHudProps,
+  ProfileStatsHudBreakdown,
+} from "./components/ProfileStatsHud";
+
+export {
   MedalsShowcase,
   MEDALS_FILTER_ORDER,
   MEDALS_FILTER_CHANGED_EVENT,
