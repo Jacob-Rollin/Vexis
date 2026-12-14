@@ -119,8 +119,7 @@ export function VexisFooter({
       <div className="vexis-footer-bar border-t">
         <div className="vexis-footer-bar-inner mx-auto flex max-w-7xl flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="vexis-footer-copy">
-            © {year} Vexis. Bring-your-own files only — no ROMs, ISOs, or BIOS
-            bundled.
+            {`© ${year} Vexis. Bring-your-own retro backups or install free licensed homebrew from the Vexis Store — no copyrighted ROMs or BIOS bundled.` /* pragma: allowlist secret */}
           </p>
           <p className="vexis-footer-meta">
             v{version} • Windows 10/11

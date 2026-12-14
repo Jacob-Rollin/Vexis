@@ -3595,7 +3595,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .updates-cats {
   margin-top: 1.35rem;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
 @media (max-width: 800px) {
@@ -3624,6 +3624,59 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   color: var(--text);
   font-size: 0.85rem;
   line-height: 1.45;
+  list-style: none;
+}
+.updates-cat ul li {
+  position: relative;
+  padding-left: 0.15rem;
+}
+.updates-cat ul li::before {
+  content: "";
+  position: absolute;
+  left: -1rem;
+  top: 0.55em;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: #6366f1;
+}
+
+.updates-os-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  padding: 0.45rem 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.updates-latest-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #6366f1 35%, var(--line));
+  background: color-mix(in srgb, #6366f1 10%, #ffffff);
+  padding: 0.45rem 0.85rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #4338ca;
+}
+.updates-platform-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #f1f5f9;
+  padding: 0.15rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+  white-space: nowrap;
 }
 
 .updates-timeline {
@@ -3650,6 +3703,12 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   text-align: left;
   cursor: pointer;
 }
+.updates-acc-ver-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
 .updates-acc-ver {
   font-family: var(--font-mono);
   font-size: 0.72rem;
@@ -3666,12 +3725,12 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   font-size: 1.1rem;
 }
 .updates-acc-body {
-  padding: 0 1.1rem 1.1rem;
+  padding: 0.85rem 1.1rem 1.1rem;
   color: var(--muted);
   font-size: 0.88rem;
   line-height: 1.5;
-  border-top: 1px solid var(--line);
-  padding-top: 0.85rem;
+  border-top: 1px solid rgba(226, 232, 240, 0.8);
+  background: rgba(248, 250, 252, 0.9);
 }
 .updates-acc-body ul {
   margin: 0.65rem 0 0;
@@ -3680,6 +3739,21 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   flex-direction: column;
   gap: 0.35rem;
   color: var(--text);
+  list-style: none;
+}
+.updates-acc-body ul li {
+  position: relative;
+  padding-left: 0.15rem;
+}
+.updates-acc-body ul li::before {
+  content: "";
+  position: absolute;
+  left: -1rem;
+  top: 0.55em;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: #6366f1;
 }
 
 /* ——— Shared VexisFooter ——— */
