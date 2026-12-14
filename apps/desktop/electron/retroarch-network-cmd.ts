@@ -19,6 +19,13 @@ export type RetroArchRunState = "PLAYING" | "PAUSED" | "CONTENTLESS" | "UNKNOWN"
 let pausedByOverlay = false;
 
 /**
+ * True when Guide opened under netplay and we toggled NETPLAY_GAME_WATCH so
+ * local pad stops driving the session (non-pause isolation). Resume toggles
+ * back once — unless Pass controller clears the latch first (it owns F9).
+ */
+let spectatingByOverlay = false;
+
+/**
  * Serialize pause/resume so open (main + onShown) cannot double-toggle
  * PLAYING→PAUSED→PLAYING and leave Resume stuck paused.
  */
@@ -184,20 +191,41 @@ async function driveRetroArchTowardPaused(
   if (status === "CONTENTLESS") return status;
   for (let i = 0; i < attempts; i++) {
     if (status === "PAUSED") return status;
-    // Prefer explicit PAUSE when exposed; fall back to toggle.
-    // Under Host Co-Op, netplay_allow_pausing=true (session append) is
-    // required — RA defaults that false and ignores pause otherwise.
     await sendRetroArchCommand("PAUSE_TOGGLE");
-    await new Promise((r) => setTimeout(r, 55));
+    await new Promise((r) => setTimeout(r, 45));
     status = await getRetroArchStatus();
   }
   return status;
 }
 
-export async function pauseRetroArchForOverlay(): Promise<boolean> {
+export type OverlayIsolateOpts = {
+  /** Host Co-Op / netplay — use spectate, not PAUSE_TOGGLE. */
+  netplay?: boolean;
+};
+
+/**
+ * Isolate RetroArch from Guide pad dual-drive.
+ *
+ * Solo: NCI pause (Steam-like freeze).
+ * Netplay: NETPLAY_GAME_WATCH once (local pad stops; party keeps running).
+ * Do not enable netplay_allow_pausing — Jacob prefers non-pause under Co-Op.
+ */
+export async function pauseRetroArchForOverlay(
+  opts?: OverlayIsolateOpts,
+): Promise<boolean> {
   return enqueuePauseWork(async () => {
+    if (opts?.netplay) {
+      // Already isolated this Guide open — hold-watchdog no-ops (never re-toggle).
+      if (spectatingByOverlay) return true;
+      await sendRetroArchCommand("NETPLAY_GAME_WATCH");
+      spectatingByOverlay = true;
+      // Do not claim pausedByOverlay — Resume must not PAUSE_TOGGLE netplay.
+      return true;
+    }
+
+    // Solo / non-netplay — pause path.
     // Already owning the latch (e.g. onShown after openInGameGuide) — heal if
-    // netplay / NCI bounced back to PLAYING (Host Co-Op dual-drive).
+    // NCI bounced back to PLAYING.
     if (pausedByOverlay) {
       const status = await getRetroArchStatus();
       if (status === "PAUSED") return true;
@@ -209,8 +237,7 @@ export async function pauseRetroArchForOverlay(): Promise<boolean> {
         status === "PLAYING" ? 4 : 3,
       );
       if (after === "PAUSED" || after === "UNKNOWN") return true;
-      // Still PLAYING — keep latch so hold-watchdog keeps trying; caller UI
-      // already treats Guide as owning pause.
+      // Still PLAYING — keep latch so hold-watchdog keeps trying.
       return false;
     }
     const status = await getRetroArchStatus();
@@ -244,13 +271,16 @@ export async function pauseRetroArchForOverlay(): Promise<boolean> {
 }
 
 /**
- * Unpause after Guide close. Prefer latch ownership; also heal when RA is
- * still PAUSED without a latch (focus race / pause_nonactive / failed claim).
- * Ensures Resume lands on PLAYING — session cfg nulls menu_driver; NCI closes
- * menu then drives toward PLAYING before HWND focus returns.
+ * Restore after Guide close: leave spectate if we entered it for Guide, then
+ * unpause when we own the solo pause latch.
  */
 export async function resumeRetroArchAfterOverlay(): Promise<void> {
   return enqueuePauseWork(async () => {
+    if (spectatingByOverlay) {
+      await sendRetroArchCommand("NETPLAY_GAME_WATCH");
+      spectatingByOverlay = false;
+    }
+
     const owned = pausedByOverlay;
     if (!owned) {
       const status = await getRetroArchStatus();
@@ -269,13 +299,26 @@ export async function resumeRetroArchAfterOverlay(): Promise<void> {
   });
 }
 
+/**
+ * Pass controller owns the next game-watch toggle (F9). Clear our latch so
+ * Guide close does not send a second NETPLAY_GAME_WATCH.
+ */
+export function clearOverlaySpectateLatch(): void {
+  spectatingByOverlay = false;
+}
+
 /** Test/reset helper. */
 export function resetOverlayPauseState(): void {
   pausedByOverlay = false;
+  spectatingByOverlay = false;
 }
 
 export function wasPausedByOverlay(): boolean {
   return pausedByOverlay;
+}
+
+export function wasSpectatingByOverlay(): boolean {
+  return spectatingByOverlay;
 }
 
 export type SaveLoadStateResult = {

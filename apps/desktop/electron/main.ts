@@ -127,6 +127,7 @@ import {
   noteMidPlayPadActivity,
 } from "./mid-play-ra-harvest-gate";
 import {
+  clearOverlaySpectateLatch,
   pauseRetroArchForOverlay,
   resetOverlayPauseState,
   resumeRetroArchAfterOverlay,
@@ -1200,10 +1201,14 @@ function startStealerWatchdog(): void {
   }, STEALER_WATCHDOG_MS);
 }
 
+function overlayIsolateOpts(): { netplay?: boolean } {
+  return { netplay: Boolean(getActiveEmulatorSession()?.netplay) };
+}
+
 function startPauseHoldWatchdog(): void {
   stopPauseHoldWatchdog();
-  // Host Co-Op: RA may bounce PLAYING until netplay_allow_pausing sticks —
-  // poll harder than solo so dual-drive heals quickly.
+  // Netplay: spectate latch is one-shot — poll just re-asserts no-op.
+  // Solo: heal PAUSE if status bounced PLAYING.
   const intervalMs = getActiveEmulatorSession()?.netplay
     ? PAUSE_HOLD_WATCHDOG_NETPLAY_MS
     : PAUSE_HOLD_WATCHDOG_MS;
@@ -1212,8 +1217,7 @@ function startPauseHoldWatchdog(): void {
       stopPauseHoldWatchdog();
       return;
     }
-    // Re-assert overlay pause latch (no-op when already PAUSED + owned).
-    void pauseRetroArchForOverlay();
+    void pauseRetroArchForOverlay(overlayIsolateOpts());
   }, intervalMs);
 }
 
@@ -1329,7 +1333,7 @@ async function openInGameGuideAsync(
     // One coalesced re-arm now that overlay HWND exists for refocus.
     fightGuideStealers();
 
-    await pauseRetroArchForOverlay();
+    await pauseRetroArchForOverlay(overlayIsolateOpts());
 
     // Pause raced Close/Quit or a dismiss — never leave RA paused / re-show.
     if (isEmulatorQuitting() || !gameOverlay?.isVisible()) {
@@ -1746,6 +1750,9 @@ function registerIpc() {
    */
   ipcMain.handle("emulator:pass-controller", async () => {
     guideOwnership?.ignoreNextMinimize(4_000);
+    // Guide may have entered spectate for pad isolation — Pass owns the next
+    // F9 toggle, so clear our latch before hide or Resume would flip twice.
+    clearOverlaySpectateLatch();
     gameOverlay?.hide();
     return passControllerToPeer();
   });
@@ -2308,7 +2315,7 @@ app.whenReady().then(() => {
       if (isEmulatorQuitting()) return;
       broadcastInGameGuideVisibility(true);
       if (!pauseHoldWatchdog) startPauseHoldWatchdog();
-      void pauseRetroArchForOverlay();
+      void pauseRetroArchForOverlay(overlayIsolateOpts());
     },
     onHidden: () => {
       stopStealerWatchdog();
