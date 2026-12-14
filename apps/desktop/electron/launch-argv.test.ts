@@ -72,7 +72,12 @@ describe("solo Play vs netplay argv", () => {
     });
     assert.ok(host.includes("--host"));
     assert.ok(host.some((a) => a.startsWith("--nick=")));
-    assert.ok(host.some((a) => a.startsWith("--password=")));
+    assert.ok(host.some((a) => a.startsWith("--port=")));
+    // RA has no --password CLI; password stays in appendconfig only.
+    assert.equal(
+      host.some((a) => a.startsWith("--password")),
+      false,
+    );
   });
 
   it("solo launch argv stays free of netplay flags", () => {

@@ -112,7 +112,7 @@ While RetroArch is running, **Guide** (primary) / **Start+Select** (fallback) / 
 
 ### Netplay session extras
 
-**Play** is always solo — no `--host` / `--nick` / `--port` / `--password` argv. Use **Host party** on an allowlisted game (or Accept an invite) when you want RetroArch netplay.
+**Play** is always solo — no `--host` / `--nick` / `--port` argv. Use **Host party** on an allowlisted game (or Accept an invite) when you want RetroArch netplay. Room password is session appendconfig only (`netplay_password`) — RetroArch has no `--password` CLI flag.
 
 Host party / join appends RetroArch netplay keys (relay/MITM by default), including `input_netplay_game_watch = f9` for party turn-taking. For **N64** netplay host/guest only, Vexis also writes a temporary locked mupen64plus-next core-options file (`vexis-n64-netplay-core-options.cfg`) and sets `core_options_path` so host and guest share the same plugins and freeze common desync toggles. Solo N64 **Play** does **not** use that preset or netplay argv.
 

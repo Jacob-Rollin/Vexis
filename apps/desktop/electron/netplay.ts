@@ -95,15 +95,15 @@ export function isNetplayAllowlisted(
 /**
  * Extra argv for RetroArch netplay host/client.
  * Core + ROM stay in the base argv (`-L core rom`).
+ *
+ * Password is **not** a RetroArch CLI flag (never was — GitHub #6964 still
+ * open). Unknown `--password=` makes getopt print help and exit(1). Room
+ * password lives only in session appendconfig (`netplay_password`).
  */
 export function buildNetplayArgv(opts: NetplayLaunchOptions): string[] {
   const port = opts.port && opts.port > 0 ? opts.port : DEFAULT_NETPLAY_PORT;
   const nick = (opts.nick || "Player").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 32) || "Player";
   const args: string[] = [`--nick=${nick}`, `--port=${port}`];
-
-  if (opts.password?.trim()) {
-    args.push(`--password=${opts.password.trim()}`);
-  }
 
   if (opts.role === "host") {
     args.push("--host");
