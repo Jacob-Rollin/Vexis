@@ -3802,7 +3802,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 
 /* Medals tab: 2-col medals + Friends rail (same --profile-rail-width as desktop) */
 .profile-medals-with-friends {
-  --profile-rail-width: 290px;
+  --profile-rail-width: 340px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
@@ -3818,11 +3818,12 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 }
 .profile-friends-rail {
   border-radius: 1rem;
-  padding: 1rem 0.9rem 1.1rem;
-  background: rgba(18, 18, 22, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  padding: 1rem 0.85rem 1.15rem;
+  background: rgba(12, 12, 16, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   position: sticky;
   top: 1rem;
 }
@@ -3835,10 +3836,12 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 }
 .profile-friends-rail-title {
   margin: 0;
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: #f8fafc;
-  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  font-family: var(--font-mono);
 }
 .profile-friends-rail-view-all {
   border: 0;
@@ -3863,30 +3866,31 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .profile-friends-rail-list {
   list-style: none;
   margin: 0;
-  padding: 0.15rem;
+  padding: 0.3rem;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.4rem;
   max-height: min(70vh, 36rem);
   overflow: auto;
 }
 .profile-friends-rail-row {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.7rem;
   width: 100%;
   text-align: left;
-  border: 0;
-  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.035);
   color: inherit;
   text-decoration: none;
-  padding: 0.5rem 0.5rem;
-  border-radius: 0.65rem;
+  padding: 0.55rem 0.6rem;
+  border-radius: 0.75rem;
   cursor: pointer;
   box-sizing: border-box;
 }
 .profile-friends-rail-row:hover,
 .profile-friends-rail-row:focus-visible {
+  border-color: rgba(99, 102, 241, 0.55);
   background: rgba(99, 102, 241, 0.14);
   outline: none;
   box-shadow: 0 0 0 2px rgba(184, 77, 255, 0.85);
@@ -3899,10 +3903,10 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: 0.12rem;
 }
 .profile-friends-rail-name {
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   font-weight: 600;
   color: #f8fafc;
   overflow: hidden;
@@ -3910,11 +3914,18 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   white-space: nowrap;
 }
 .profile-friends-rail-sub {
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   color: #94a3b8;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.profile-friends-rail-chevron {
+  flex-shrink: 0;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: #64748b;
+  opacity: 0.75;
 }
 
 /* Dark MedalsShowcase overrides inside Obsidian profile body (console parity) */

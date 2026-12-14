@@ -193,6 +193,11 @@ export default function FriendProfileScreen({
     api.friendships.listForUser,
     canQuery ? { userId: peerId } : "skip",
   );
+  /** Viewer graph — Mutual Friends = intersection with peer's accepted list. */
+  const viewerFriendsQuery = useQuery(
+    api.friendships.listMine,
+    canQuery ? {} : "skip",
+  );
   const [compareOpen, setCompareOpen] = useState(false);
   // Sticky: once Compare opens, paint viewer unlocks for alsoOwned /
   // head-to-head. Shell already holds listMine/listMyTrophies/catalog.
@@ -768,6 +773,16 @@ export default function FriendProfileScreen({
 
   const medalsFriendsRail = useMemo((): ProfileFriendsRailItem[] => {
     if (!peerFriendsQuery) return [];
+    const viewerAccepted = new Set(
+      (
+        (viewerFriendsQuery ?? []) as Array<{
+          friendship: { status: string };
+          peerUserId: string;
+        }>
+      )
+        .filter((row) => row.friendship.status === "accepted")
+        .map((row) => String(row.peerUserId)),
+    );
     return (
       peerFriendsQuery as Array<{
         friendship: { id: string; status: string };
@@ -776,6 +791,13 @@ export default function FriendProfileScreen({
       }>
     )
       .filter((row) => row.friendship.status === "accepted")
+      .filter((row) => {
+        const id = String(row.peerUserId);
+        if (id === viewerUserId || id === peerUserId) return false;
+        // Until viewer list loads, show empty mutual set (not full peer graph).
+        if (viewerFriendsQuery === undefined) return false;
+        return viewerAccepted.has(id);
+      })
       .map((row) => {
         const peer = row.peer ? mapConvexProfile(row.peer) : null;
         const name =
@@ -801,7 +823,7 @@ export default function FriendProfileScreen({
           subtitle: sync ? `${presence} · ${sync}` : presence,
         };
       });
-  }, [peerFriendsQuery]);
+  }, [peerFriendsQuery, viewerFriendsQuery, viewerUserId, peerUserId]);
 
   const medalGameBadgeMaps = useMemo(
     () =>
@@ -1188,9 +1210,9 @@ export default function FriendProfileScreen({
             gameTitleByMedalId={medalGameTitleById}
           />
           <ProfileFriendsRail
-            title={`Friends (${medalsFriendsRail.length})`}
+            title={`Mutual Friends (${medalsFriendsRail.length})`}
             friends={medalsFriendsRail}
-            emptyLabel="No friends listed on this profile."
+            emptyLabel="No mutual friends yet."
             onViewAll={onOpenFriends}
             onSelect={(item) => {
               if (item.peerUserId === peerUserId) return;

@@ -2144,9 +2144,22 @@ export default function ProfileView({
 
   const squadPreview = friends.slice(0, 6);
 
-  /** Medals tab Friends rail — Convex-mapped rows already on this profile. */
+  /** Medals tab Friends rail — own: all friends; peer: mutual only. */
   const medalsFriendsRail = useMemo((): ProfileFriendsRailItem[] => {
-    return friends.map((f) => {
+    const viewerAccepted = new Set(
+      viewerFriends
+        .filter((f) => f.friendship.status === "accepted")
+        .map((f) => f.peerUserId),
+    );
+    const source = isOwn
+      ? friends
+      : friends.filter(
+          (f) =>
+            f.friendship.status === "accepted" &&
+            viewerAccepted.has(f.peerUserId) &&
+            f.peerUserId !== session?.user?.$id,
+        );
+    return source.map((f) => {
       const peer = f.peer;
       const name = peer?.display_name || peer?.username || "Player";
       const status = displayPresenceStatus(peer);
@@ -2168,7 +2181,7 @@ export default function ProfileView({
         subtitle: sync ? `${presence} · ${sync}` : presence,
       };
     });
-  }, [friends]);
+  }, [friends, viewerFriends, isOwn, session?.user?.$id]);
 
   const overviewShelf = useMemo(
     () => shelfGames.slice(0, 4),
@@ -3016,12 +3029,16 @@ src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                   gameTitleByMedalId={medalGameTitleById}
                 />
                 <ProfileFriendsRail
-                  title={`Friends (${friends.length})`}
+                  title={
+                    isOwn
+                      ? `Friends (${medalsFriendsRail.length})`
+                      : `Mutual Friends (${medalsFriendsRail.length})`
+                  }
                   friends={medalsFriendsRail}
                   emptyLabel={
                     isOwn
                       ? "Add friends to see them beside your Medals."
-                      : "No friends listed on this profile."
+                      : "No mutual friends yet."
                   }
                   onViewAll={() => setTab("friends")}
                   renderRow={(item, inner) => {
