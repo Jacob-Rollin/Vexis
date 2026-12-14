@@ -745,14 +745,10 @@ export default function ConsoleShell({
     const unsubChanged = window.retroConsole?.library?.onLibraryChanged?.(
       (next) => {
         setGames((prev) => {
-          // Empty broadcast must not wipe a good shelf (Refresh / soft-fail).
-          if (
-            Array.isArray(next) &&
-            next.length === 0 &&
-            prev.length > 0
-          ) {
-            return prev;
-          }
+          // Main process wipe-guards before broadcast (and Remove uses
+          // allowEmpty). Accept intentional [] so Advanced → Remove last
+          // game is not immediately restored by this listener.
+          if (!Array.isArray(next)) return prev;
           // Archive → extracted ROM rematch keeps the same id; push updated
           // console_system onto cloud favorites so the web shelf leaves ARCHIVE.
           if (userId) {
@@ -2254,12 +2250,15 @@ export default function ConsoleShell({
         setHint("Refresh unavailable");
         return;
       }
-      // Never wipe Home/Library when Refresh returns an empty shelf.
+      // Only keep the prior shelf when Refresh walked nothing (offline /
+      // missing folders). An intentional empty merge (all removed / excluded)
+      // must clear the grid.
       setGames((prev) => {
         if (
           Array.isArray(result.games) &&
           result.games.length === 0 &&
-          prev.length > 0
+          prev.length > 0 &&
+          (result.foldersScanned ?? 0) === 0
         ) {
           return prev;
         }

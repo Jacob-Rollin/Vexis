@@ -193,3 +193,13 @@ export function enqueueMissingScrapes(limit = 64): void {
 export function enqueueMany(gameRefs: Array<string | LibraryGameRef>): void {
   for (const ref of gameRefs) enqueueGameScrape(ref);
 }
+
+/** Drop queued scrapes after Advanced → Remove so heal cannot resurrect. */
+export function cancelScrapesForGameIds(gameIds: readonly string[]): void {
+  const drop = new Set(
+    gameIds.map((id) => String(id || "").trim()).filter(Boolean),
+  );
+  if (drop.size === 0) return;
+  queue = queue.filter((item) => !drop.has(item.gameId));
+  for (const id of drop) pending.delete(id);
+}

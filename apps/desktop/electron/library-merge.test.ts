@@ -373,4 +373,55 @@ describe("mergeLibraryScan — exclusion list", () => {
     assert.equal(result.games.length, 1);
     assert.equal(result.games[0]!.id, "kirby");
   });
+
+  it("adds a new ROM while keeping a removed path excluded", () => {
+    const existing: MergeableGame[] = [
+      baseGame({
+        id: "kept",
+        title: "Kept",
+        filePath: "C:/Roms/N64/Kept/kept.z64",
+        extension: ".z64",
+        consoleSystem: "N64",
+      }),
+    ];
+    const excluded = new Set(["c:/roms/n64/gone/gone.z64"]);
+    const result = mergeLibraryScan(
+      existing,
+      [
+        scanned({
+          id: "kept",
+          title: "Kept",
+          filePath: "C:/Roms/N64/Kept/kept.z64",
+          extension: ".z64",
+          consoleSystem: "N64",
+        }),
+        scanned({
+          id: "gone",
+          title: "Gone",
+          filePath: "C:/Roms/N64/Gone/gone.z64",
+          extension: ".z64",
+          consoleSystem: "N64",
+        }),
+        scanned({
+          id: "fresh",
+          title: "Fresh",
+          filePath: "C:/Roms/N64/Fresh/fresh.z64",
+          extension: ".z64",
+          consoleSystem: "N64",
+        }),
+      ],
+      {
+        nowIso: "2026-12-14T00:00:00.000Z",
+        pathExists: () => true,
+        isExcluded: (p) =>
+          excluded.has(p.replace(/\\/g, "/").toLowerCase()),
+      },
+    );
+    assert.equal(result.added, 1);
+    assert.equal(result.pruned, 0);
+    assert.equal(result.games.length, 2);
+    assert.ok(result.games.some((g) => g.id === "kept"));
+    assert.ok(result.games.some((g) => g.id === "fresh"));
+    assert.ok(!result.games.some((g) => g.id === "gone"));
+  });
 });

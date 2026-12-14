@@ -12873,10 +12873,11 @@ html:has(.game-overlay-body),
 }
 
 .game-detail-save-states-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
+  /* Fixed two-column grid so Hardcore/Casual pill stays top-right when the
+     label length changes (flex-wrap used to drop Casual under the hint). */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 0.45rem 0.75rem;
   margin-bottom: 0.45rem;
 }
@@ -12897,13 +12898,17 @@ html:has(.game-overlay-body),
 }
 
 .game-detail-mode-pill {
-  flex: 0 0 auto;
+  justify-self: end;
+  align-self: start;
+  max-width: 14rem;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   padding: 0.35rem 0.75rem;
   font-family: var(--console-font-mono);
   font-size: 0.66rem;
   letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-align: center;
   cursor: pointer;
   color: #e2e8f0;
   background: rgba(255, 255, 255, 0.04);
