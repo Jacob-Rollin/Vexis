@@ -9163,8 +9163,8 @@ html.pad-active * {
 
 /* Profile top hub — shared tracks with Medals|Friends (see --profile-rail-width) */
 .account-profile-screen {
-  /* Shared track for Showcase|Recent and Friends — flush thumbs + row pills */
-  --profile-rail-width: 340px;
+  /* Shared track for Showcase|Recent and Friends — room for 3 vertical medals */
+  --profile-rail-width: 380px;
   --profile-col-gap: 1.5rem;
   max-width: 80rem; /* max-w-7xl */
   margin-left: auto;
@@ -9181,6 +9181,8 @@ html.pad-active * {
 @media (min-width: 1100px) {
   .account-profile-hub {
     grid-template-columns: minmax(0, 1fr) var(--profile-rail-width);
+    /* Stretch so Showcase+games bottom aligns with hero card */
+    align-items: stretch;
   }
 }
 
@@ -9194,6 +9196,23 @@ html.pad-active * {
   flex-direction: column;
   gap: 0.85rem;
   min-width: 0;
+}
+
+@media (min-width: 1100px) {
+  .account-profile-hub-left {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .account-profile-hub-left > .account-gamer-hero {
+    flex: 1 1 auto;
+    height: 100%;
+  }
+
+  /* Keep action row pinned to the bottom when hero stretches to match rail */
+  .account-profile-hub-left > .account-gamer-hero > .account-profile-action-row {
+    margin-top: auto;
+  }
 }
 
 .account-profile-hub-left .vx-profile-header {
@@ -9219,9 +9238,43 @@ html.pad-active * {
   box-sizing: border-box;
 }
 
+/* Signature art full-bleed behind entire hero card (not identity-only wash).
+ * Pseudo layers carry border-radius; hero stays overflow:visible so pad rings
+ * on action buttons are not clipped. */
 .account-gamer-hero.has-signature {
   isolation: isolate;
   background: #09090b;
+}
+
+.account-gamer-hero.has-signature::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--vx-signature-cover) center / cover no-repeat;
+  opacity: 0.3;
+}
+
+.account-gamer-hero.has-signature::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(
+    to right,
+    rgba(9, 9, 11, 0.72),
+    rgba(9, 9, 11, 0.42),
+    rgba(9, 9, 11, 0.88)
+  );
+}
+
+.account-gamer-hero.has-signature > * {
+  position: relative;
+  z-index: 1;
 }
 
 .account-gamer-identity {
@@ -9230,42 +9283,6 @@ html.pad-active * {
   align-items: flex-start;
   gap: 1rem;
   min-width: 0;
-}
-
-/* Signature wash clipped on identity band only — not the action row */
-.account-gamer-hero.has-signature .account-gamer-identity {
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: var(--console-radius-sm, 8px);
-}
-
-.account-gamer-hero.has-signature .account-gamer-identity::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: var(--vx-signature-cover) center / cover no-repeat;
-  opacity: 0.3;
-}
-
-.account-gamer-hero.has-signature .account-gamer-identity::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    to right,
-    rgba(9, 9, 11, 0.7),
-    rgba(9, 9, 11, 0.35),
-    #09090b
-  );
-}
-
-.account-gamer-hero.has-signature .account-gamer-identity > * {
-  position: relative;
-  z-index: 1;
 }
 
 .account-gamer-signature {
@@ -9609,6 +9626,44 @@ html.pad-active * {
   min-width: 0;
 }
 
+@media (min-width: 1100px) {
+  .account-profile-hub-right {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .account-profile-hub-right > .account-pinned-block {
+    flex: 0 0 auto;
+  }
+
+  /* Favorite/Recent grows so the rail matches hero height */
+  .account-profile-hub-right > .account-games-strip {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .account-profile-hub-right .account-games-covers,
+  .account-profile-hub-right .friend-profile-cover-grid {
+    flex: 1 1 auto;
+    align-content: stretch;
+    min-height: 0;
+  }
+
+  .account-profile-hub-right .account-games-cover,
+  .account-profile-hub-right .friend-profile-cover-card {
+    height: 100%;
+  }
+
+  .account-profile-hub-right .account-games-cover-art {
+    /* Allow thumbs to grow with the stretched games strip */
+    max-height: none;
+    flex: 1 1 auto;
+    min-height: 5.5rem;
+  }
+}
+
 .account-games-strip {
   padding: 0.75rem 0.85rem;
   border-radius: var(--console-radius-md);
@@ -9709,23 +9764,32 @@ html.pad-active * {
 }
 
 .account-pinned-medals--showcase {
+  flex-wrap: nowrap;
   gap: 0.4rem;
 }
 
 .account-pinned-medals--showcase .account-pinned-medal {
   min-width: 0;
-  flex: 1 1 7rem;
-  padding: 0.4rem 0.55rem;
-  gap: 0.5rem;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: center;
+  padding: 0.5rem 0.35rem 0.55rem;
+  gap: 0.4rem;
 }
 
 .account-pinned-medals--showcase .account-pinned-title {
-  font-size: 0.82rem;
+  font-size: 0.7rem;
   line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .account-pinned-medals--showcase .account-pinned-meta {
-  font-size: 0.68rem;
+  display: none;
 }
 
 .account-medals-sync-row {
@@ -9742,15 +9806,15 @@ html.pad-active * {
 }
 
 .account-sync-progress {
-  padding: 0.65rem 0.75rem;
-  border-radius: var(--console-radius-sm, 8px);
-  border: 1px solid color-mix(in srgb, var(--medal-indigo, #6366f1) 28%, transparent);
-  background: color-mix(in srgb, var(--medal-indigo, #6366f1) 8%, rgba(16, 18, 24, 0.72));
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 0;
 }
 
 .account-gamer-hero .account-sync-progress {
-  /* Nested in hero card — slightly quieter inset */
-  background: color-mix(in srgb, var(--medal-indigo, #6366f1) 10%, rgba(9, 9, 11, 0.35));
+  /* Nested in hero — no slab chrome; track only */
+  background: transparent;
 }
 
 .account-sync-progress-head {
@@ -9763,14 +9827,15 @@ html.pad-active * {
 
 .account-sync-level-chip {
   display: inline-flex;
-  padding: 0.18rem 0.55rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--medal-indigo, #6366f1) 22%, transparent);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   color: #c7d2fe;
   font-family: var(--console-font-mono);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  font-weight: 600;
 }
 
 .account-sync-vx-meta {
@@ -9782,27 +9847,27 @@ html.pad-active * {
 }
 
 .account-sync-bar {
-  margin-top: 0.55rem;
-  height: 0.55rem;
+  margin-top: 0.4rem;
+  height: 0.32rem;
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .account-sync-bar-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #6366f1, #8b5cf6);
-  box-shadow: 0 0 12px rgba(99, 102, 241, 0.4);
+  background: color-mix(in srgb, var(--medal-indigo, #6366f1) 88%, #a5b4fc);
+  box-shadow: none;
   transition: width 280ms var(--console-ease);
 }
 
 .account-sync-progress-hint {
-  margin: 0.45rem 0 0;
+  margin: 0.35rem 0 0;
   /* 10-ft couch: text-[11px] font-medium text-slate-300 */
   font-size: 11px;
   font-weight: 500;
-  color: #cbd5e1;
+  color: #94a3b8;
 }
 
 .medals-showcase {
@@ -9898,7 +9963,7 @@ html.pad-active * {
 }
 @media (min-width: 1100px) {
   .profile-medals-with-friends {
-    grid-template-columns: minmax(0, 1fr) var(--profile-rail-width, 340px);
+    grid-template-columns: minmax(0, 1fr) var(--profile-rail-width, 380px);
   }
   .profile-medals-with-friends .medals-showcase-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -11862,20 +11927,25 @@ html.pad-active * {
 }
 
 .friend-profile-pinned-empty {
-  flex: 1 1 7rem;
+  flex: 1 1 0;
   min-width: 0;
-  min-height: 2.65rem;
+  min-height: 4.25rem;
   display: grid;
   place-items: center;
-  padding: 0.4rem 0.55rem;
+  padding: 0.5rem 0.35rem;
   border-radius: var(--console-radius-md);
   border: 1px dashed rgba(255, 255, 255, 0.16);
   background: rgba(16, 18, 24, 0.35);
   font-family: var(--console-font-mono);
-  font-size: 0.65rem;
+  font-size: 0.6rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--console-text-dim);
+  text-align: center;
+}
+
+.account-pinned-medals--showcase .friend-profile-pinned-empty {
+  flex: 1 1 0;
 }
 
 .friend-profile-cover-grid {

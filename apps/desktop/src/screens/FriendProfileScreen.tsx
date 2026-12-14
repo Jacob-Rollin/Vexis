@@ -102,11 +102,9 @@ function formatPlayHours(playSeconds: number | null): string | null {
 function ShelfCoverArt({
   cover,
   title,
-  badge,
 }: {
   cover: string | null;
   title: string;
-  badge?: string | null;
 }) {
   const [failed, setFailed] = useState(false);
   const showCover = Boolean(cover) && !failed;
@@ -124,9 +122,6 @@ function ShelfCoverArt({
           {title.slice(0, 1)}
         </span>
       )}
-      {badge ? (
-        <span className="friend-profile-cover-badge">{badge}</span>
-      ) : null}
     </span>
   );
 }
@@ -1115,16 +1110,11 @@ export default function FriendProfileScreen({
                       medalId={medal.id}
                       iconName={medal.icon_name}
                       tier={medal.tier}
-                      size={22}
+                      size={28}
                       imageSrc={medalImageById[medal.id]}
                       fallbackImageSrc={medalCoverById[medal.id]}
                     />
-                    <div>
-                      <p className="account-pinned-title">{medal.title}</p>
-                      <p className="account-pinned-meta">
-                        +{medal.vx_value} VX
-                      </p>
-                    </div>
+                    <p className="account-pinned-title">{medal.title}</p>
                   </li>
                 ) : (
                   <li
@@ -1155,22 +1145,15 @@ export default function FriendProfileScreen({
                 {recentGames.map((g) => {
                   const cover = resolveShelfCover(g, localGames);
                   const title = gameDisplayTitle(g.title);
-                  const hours = formatPlayHours(g.play_seconds);
-                  const consoleLabel = displayConsoleSystem({
-                    extension: "",
-                    consoleSystem: g.console_system || "",
-                  });
-                  const badge =
-                    [hours, consoleLabel !== "Unknown" ? consoleLabel : null]
-                      .filter(Boolean)
-                      .join(" · ") || (g.favorite ? "Favorite" : "Recent");
                   return (
                     <li
                       key={g.id}
                       className="friend-profile-cover-card"
-                      title={title}
+                      title={
+                        g.favorite ? `${title} · Favorite` : `${title} · Recent`
+                      }
                     >
-                      <ShelfCoverArt cover={cover} title={title} badge={badge} />
+                      <ShelfCoverArt cover={cover} title={title} />
                       <span className="account-games-cover-label">{title}</span>
                     </li>
                   );
