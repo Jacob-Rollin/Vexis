@@ -656,6 +656,8 @@ export {
   canonicalizeRaGameId,
   decodeRaVirtualGameId,
   isRaVirtualGameId,
+  inferRaHashCompatibilityFromMd5,
+  snesHasCopierHeader,
 } from "./roms/raVirtualGameId";
 export type { RaHashCompatibility } from "./roms/raVirtualGameId";
 export {

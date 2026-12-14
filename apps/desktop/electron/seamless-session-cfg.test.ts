@@ -143,6 +143,31 @@ describe("seamless session appendconfig", () => {
     assert.match(body, /savestate_auto_load = "true"/);
   });
 
+  it("defaults autosave_interval 10 and savestate_auto_load false", () => {
+    const body = buildSeamlessSessionCfgBody();
+    assert.match(body, /autosave_interval = "10"/);
+    assert.match(body, /savestate_auto_load = "false"/);
+  });
+
+  it("resume slot overrides savestate_auto_load to true after the false default", () => {
+    const body = buildSeamlessSessionCfgBody({ resumeSlot: 0 });
+    const falseIdx = body.indexOf('savestate_auto_load = "false"');
+    const trueIdx = body.indexOf('savestate_auto_load = "true"');
+    assert.ok(falseIdx >= 0);
+    assert.ok(trueIdx > falseIdx);
+  });
+
+  it("writes softcore when hardcoreEnabled is false", () => {
+    const body = buildSeamlessSessionCfgBody({
+      cheevos: {
+        username: "Billy",
+        token: "tok",
+        hardcoreEnabled: false,
+      },
+    });
+    assert.match(body, /cheevos_hardcore_mode_enable = "false"/);
+  });
+
 });
 
 describe("stripExclusiveFullscreenFlags", () => {

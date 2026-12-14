@@ -68,6 +68,7 @@ import {
 import {
   ACCOUNT_STATUS_TOGGLE_FOCUS_ID,
   accountMenuColumnJump,
+  captureAccountLeaveOffFocusId,
 } from "./lib/accountMenuFocus";
 import {
   librarySearchPadNav,
@@ -169,6 +170,12 @@ type LocalGame = {
   bannerArtUrl?: string | null;
   bannerRemoteUrl?: string | null;
   raGameId?: number | null;
+  raHashCompatibility?:
+    | "compatible"
+    | "incompatible"
+    | "untested"
+    | "patch-required"
+    | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
   contentMd5?: string | null;
@@ -427,6 +434,13 @@ export default function ConsoleShell({
     id: string;
     nonce: number;
   } | null>(null);
+  /**
+   * Leave-off before Account open — Back/close restores this pad id.
+   * Cleared when another overlay takes over or after a short post-close land.
+   */
+  const [accountLeaveOffFocusId, setAccountLeaveOffFocusId] = useState<
+    string | null
+  >(null);
   /** System → About update actions — bump reset so Restart/Download win over Back. */
   const [systemPreferredFocus, setSystemPreferredFocus] = useState<{
     id: string;
@@ -1271,6 +1285,7 @@ export default function ConsoleShell({
       setPeerProfile(null);
     }
     setGuideMenuOpen(false);
+    setAccountLeaveOffFocusId(null);
     setMenuOpen(false);
     setSystemOpen(false);
     setSettingsOpen((wasOpen) => {
@@ -1561,6 +1576,7 @@ export default function ConsoleShell({
     settingsFromGuideRef.current = false;
     friendsFromGuideRef.current = false;
     setGuideMenuFocusId(null);
+    setAccountLeaveOffFocusId(null);
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
       return false;
@@ -1575,6 +1591,27 @@ export default function ConsoleShell({
     setHint("Menu");
   }, []);
 
+  /**
+   * Close Account flyout. When `restoreFocus` is true (Back / View toggle /
+   * Escape), keep leave-off so shell `initialFocusId` lands on the prior
+   * control after focusResetKey leaves account-menu. Action exits
+   * (Profile / Settings / Switch) pass restoreFocus:false.
+   * Back already plays the pad "back" cue — skip modalClose there.
+   */
+  const closeAccountMenu = useCallback(
+    (opts?: { restoreFocus?: boolean; playCloseSfx?: boolean }) => {
+      const restore = opts?.restoreFocus !== false;
+      const playSfx = opts?.playCloseSfx !== false;
+      setMenuOpen((wasOpen) => {
+        if (wasOpen && playSfx) playUiSfx("modalClose");
+        return false;
+      });
+      setAccountMenuFocus(null);
+      if (!restore) setAccountLeaveOffFocusId(null);
+    },
+    [],
+  );
+
   /** Same Account flyout as the top profile badge (View alone / chip click). */
   const toggleAccountMenu = useCallback(() => {
     setMenuOpen((v) => {
@@ -1582,12 +1619,15 @@ export default function ConsoleShell({
       // Seed pad land on My profile before harvest so
       // focusResetKey + initialFocusId agree on first open.
       if (next) {
+        // Stamp leave-off before account-menu wipe of lastFocusId.
+        setAccountLeaveOffFocusId(captureAccountLeaveOffFocusId());
         setAccountMenuFocus((prev) => ({
           id: "account-profile",
           nonce: (prev?.nonce ?? 0) + 1,
         }));
       } else {
         setAccountMenuFocus(null);
+        // Closing via toggle/View — keep leave-off for restore.
       }
       playUiSfx(next ? "modalOpen" : "modalClose");
       return next;
@@ -1629,6 +1669,7 @@ export default function ConsoleShell({
     ) => {
       settingsFromGuideRef.current = Boolean(opts?.fromGuide);
       setGuideMenuFocusId(null);
+      setAccountLeaveOffFocusId(null);
       setSettingsCategory(category);
       setSettingsPaneFocus(null);
       setSettingsOpen((wasOpen) => {
@@ -1771,6 +1812,16 @@ export default function ConsoleShell({
     if (!menuOpen) setAccountMenuFocus(null);
   }, [menuOpen]);
 
+  // After Back/close lands via accountLeaveOffFocusId, drop it so later
+  // shell focusResetKey changes (Details B, tab swap) don't re-steal pad.
+  useEffect(() => {
+    if (menuOpen || !accountLeaveOffFocusId) return;
+    const t = window.setTimeout(() => {
+      setAccountLeaveOffFocusId(null);
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [menuOpen, accountLeaveOffFocusId]);
+
   const busyRef = useRef(false);
   busyRef.current = busy;
 
@@ -1778,6 +1829,7 @@ export default function ConsoleShell({
     // Mid-Play reclaim must not steal the game detail / core progress UI.
     // Explicit Guide / Y / rail still passes force (or busy is false).
     if (busyRef.current && !opts?.force) return;
+    setAccountLeaveOffFocusId(null);
     setSettingsOpen((wasOpen) => {
       if (wasOpen) playUiSfx("modalClose");
       return false;
@@ -2654,13 +2706,15 @@ export default function ConsoleShell({
                       ? detailShotLeaveOffFocusId ?? "detail-play"
                       : selectedStoreEntry
                         ? "store-detail-primary"
-                        : homeLeaveOffFocusId && homeActive
-                          ? homeLeaveOffFocusId
-                          : libraryLeaveOffFocusId && libraryActive
-                            ? libraryLeaveOffFocusId
-                            : storeLeaveOffFocusId && storeActive
-                              ? storeLeaveOffFocusId
-                              : null,
+                        : accountLeaveOffFocusId
+                          ? accountLeaveOffFocusId
+                          : homeLeaveOffFocusId && homeActive
+                            ? homeLeaveOffFocusId
+                            : libraryLeaveOffFocusId && libraryActive
+                              ? libraryLeaveOffFocusId
+                              : storeLeaveOffFocusId && storeActive
+                                ? storeLeaveOffFocusId
+                                : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // Home/Library → Details: block residual A from clicking Play.
@@ -3034,7 +3088,7 @@ export default function ConsoleShell({
           setHint("Status");
           return;
         }
-        setMenuOpen(false);
+        closeAccountMenu({ restoreFocus: true, playCloseSfx: false });
         setHint("Closed account menu");
         return;
       }
@@ -3893,14 +3947,23 @@ export default function ConsoleShell({
               open={menuOpen}
               session={session}
               onClose={() => {
-                setMenuOpen(false);
-                playUiSfx("modalClose");
+                closeAccountMenu({ restoreFocus: true });
               }}
               onSessionChange={onSessionChange}
-              onOpenProfile={() => goNav("account")}
+              onOpenProfile={() => {
+                closeAccountMenu({ restoreFocus: false });
+                goNav("account");
+              }}
               onOpenSettings={() => openSettings("account")}
               avatarFallbackSrc={poolAvatar?.src ?? null}
-              onSwitchProfile={onSwitchProfile}
+              onSwitchProfile={
+                onSwitchProfile
+                  ? () => {
+                      closeAccountMenu({ restoreFocus: false });
+                      onSwitchProfile();
+                    }
+                  : undefined
+              }
               onCelebrateMedal={celebrateMedal}
               onStatusSelectorChange={onAccountStatusSelectorChange}
             />

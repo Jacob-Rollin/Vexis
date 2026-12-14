@@ -1,4 +1,4 @@
-/* Shared circular avatar — import from apps that render VexisAvatar. */
+/* Shared circular avatar — import from apps that render VexisAvatar. */ /* pragma: allowlist secret */
 /* pragma: allowlist secret */
 @property --vexis-frame-alpha { /* pragma: allowlist secret */
   syntax: "<number>";
@@ -215,23 +215,65 @@
     );
 }
 
-/* Xbox-style presence: sit on the outer rim, outside the portrait clip. */
+/*
+ * Presence pip: bottom-right of the circular crop, center on the 45° rim so
+ * it slightly overlaps the portrait (half in / half out). Pool AVATAR_CROP
+ * only zooms the <img> inside the clip — perimeter is still the box circle.
+ * Color frames add a 3px outer ring; shift the pip out along the diagonal.
+ *
+ * Tiers (data-status-tier from avatar size px):
+ *   lg — profile heroes (≥88px / size lg|xl|96)
+ *   md — friends rail / chat list (≥40px)
+ *   sm — HUD / navbar / compact chat header (<40px)
+ */
 .vexis-avatar-status { /* pragma: allowlist secret */
+  --status-dot: 0.75rem;
+  --status-ring: 2px;
+  --status-ring-color: #0e0e13;
   position: absolute;
-  right: -6%;
-  bottom: -6%;
-  width: 26%;
-  height: 26%;
-  min-width: 0.5rem;
-  min-height: 0.5rem;
-  max-width: 0.95rem;
-  max-height: 0.95rem;
+  width: var(--status-dot);
+  height: var(--status-dot);
   border-radius: 999px;
-  border: 2px solid #09090b;
+  border: 0;
   background: #64748b;
   box-sizing: border-box;
   z-index: 2;
   pointer-events: none;
+  /*
+   * 45° BR perimeter: distance from bottom/right edge to rim point is
+   * 50%*(1 - √2/2). Place pip so its CENTER sits on that point.
+   */
+  bottom: calc(50% * (1 - 0.70710678118) - var(--status-dot) / 2);
+  right: calc(50% * (1 - 0.70710678118) - var(--status-dot) / 2);
+  box-shadow: 0 0 0 var(--status-ring) var(--status-ring-color);
+}
+
+.vexis-avatar[data-status-tier="lg"] .vexis-avatar-status { /* pragma: allowlist secret */
+  --status-dot: 1rem; /* 16px */
+  --status-ring: 3px;
+  --status-ring-color: #09090b;
+}
+
+.vexis-avatar[data-status-tier="md"] .vexis-avatar-status { /* pragma: allowlist secret */
+  --status-dot: 0.75rem; /* 12px */
+  --status-ring: 2px;
+  --status-ring-color: #0e0e13;
+}
+
+.vexis-avatar[data-status-tier="sm"] .vexis-avatar-status { /* pragma: allowlist secret */
+  --status-dot: 0.625rem; /* 10px */
+  --status-ring: 2px;
+  --status-ring-color: #09090b;
+}
+
+/* Sit on outer edge of 3px color frame, not the inner crop only. */
+.vexis-avatar.has-color .vexis-avatar-status { /* pragma: allowlist secret */
+  bottom: calc(
+    50% * (1 - 0.70710678118) - var(--status-dot) / 2 - 3px * 0.70710678118
+  );
+  right: calc(
+    50% * (1 - 0.70710678118) - var(--status-dot) / 2 - 3px * 0.70710678118
+  );
 }
 
 .vexis-avatar-status.status-online { /* pragma: allowlist secret */

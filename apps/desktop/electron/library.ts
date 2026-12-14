@@ -17,6 +17,7 @@ import {
 } from "@retro-gaming/shared/roms/gameMetadata";
 import {
   canonicalizeRaGameId,
+  decodeRaVirtualGameId,
   isRaVirtualGameId,
 } from "@retro-gaming/shared/roms/raVirtualGameId";
 import {
@@ -64,7 +65,7 @@ import {
   shouldSkipEmptyScanMerge,
 } from "./library-wipe-guard";
 import { resolveGameMetadata } from "./metadata";
-import { lookupRaGameIdByMd5 } from "./ra-lookup";
+import { lookupRaHashForRom } from "./ra-lookup";
 import { loadSettings, saveSettings } from "./settings";
 import { applyStoreCatalogCoversToLibrary } from "./store-catalog-load";
 
@@ -277,6 +278,17 @@ export type LocalGame = {
   titleScreenUrl: string | null;
   /** RetroAchievements game id when MD5 matched. */
   raGameId: number | null;
+  /**
+   * Connect hash compatibility for this dump (compatible / untested / …).
+   * Canonical `raGameId` alone hides virtual ids — keep this so Game Medals
+   * can warn for any title when unlocks will not fire on this hash.
+   */
+  raHashCompatibility:
+    | "compatible"
+    | "incompatible"
+    | "untested"
+    | "patch-required"
+    | null;
   /** ROM content CRC32 (hex) for DAT / libretro matching. */
   contentCrc32: string | null;
   /** ROM content SHA-1 (hex). */
@@ -585,6 +597,9 @@ function normalizeGame(g: LocalGame): LocalGame {
     bannerRemoteUrl: g.bannerRemoteUrl ?? null,
     titleScreenUrl: httpsArtUrl((g as LocalGame).titleScreenUrl) ?? null,
     raGameId: typeof g.raGameId === "number" ? g.raGameId : null,
+    raHashCompatibility: normalizeRaHashCompatibility(
+      (g as LocalGame).raHashCompatibility,
+    ),
     developer: g.developer ?? null,
     publisher: g.publisher ?? null,
     genre: g.genre ?? null,
@@ -1068,6 +1083,20 @@ export function markPlayed(gameId: string): LocalGame | null {
   return updated;
 }
 
+function normalizeRaHashCompatibility(
+  value: LocalGame["raHashCompatibility"] | undefined,
+): LocalGame["raHashCompatibility"] {
+  if (
+    value === "compatible" ||
+    value === "incompatible" ||
+    value === "untested" ||
+    value === "patch-required"
+  ) {
+    return value;
+  }
+  return null;
+}
+
 export function patchGameMeta(
   gameId: string,
   patch: Partial<
@@ -1080,6 +1109,7 @@ export function patchGameMeta(
       | "bannerRemoteUrl"
       | "titleScreenUrl"
       | "raGameId"
+      | "raHashCompatibility"
       | "title"
       | "consoleSystem"
       | "contentCrc32"
@@ -1392,15 +1422,36 @@ export async function enrichGameMedia(
       }
     }
 
-    // Heal Connect virtual ids already stored on the row (KI USA → 279).
+    // RA hash → game id + compatibility for **any** title. Always re-check when
+    // we have an MD5 so untested/incompatible dumps keep a warn after
+    // canonicalize strips the Connect virtual id.
     {
       const effectiveRa = patch.raGameId ?? game.raGameId;
       if (effectiveRa != null && isRaVirtualGameId(effectiveRa)) {
         const healed = canonicalizeRaGameId(effectiveRa);
         if (healed != null) patch.raGameId = healed;
-      } else if (effectiveRa == null && game.contentMd5) {
-        const raId = await lookupRaGameIdByMd5(game.contentMd5);
-        if (raId != null) patch.raGameId = raId;
+        const { compatibility } = decodeRaVirtualGameId(effectiveRa);
+        patch.raHashCompatibility = compatibility;
+      }
+      const md5 = patch.contentMd5 ?? game.contentMd5;
+      if (md5) {
+        const hit = await lookupRaHashForRom({
+          md5,
+          filePath: game.filePath,
+          extension: game.extension,
+          fileSize: game.fileSize,
+        });
+        if (hit) {
+          if (
+            game.raGameId == null ||
+            isRaVirtualGameId(game.raGameId) ||
+            game.raGameId !== hit.gameId ||
+            patch.raGameId == null
+          ) {
+            patch.raGameId = hit.gameId;
+          }
+          patch.raHashCompatibility = hit.compatibility;
+        }
       }
     }
 

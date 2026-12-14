@@ -30,6 +30,7 @@ import { useConvexFriends } from "../hooks/useConvexFriends";
 import { loadQuickChatSlots } from "../lib/quickChat";
 import OnScreenKeyboard, { type OskTarget } from "../components/OnScreenKeyboard";
 import QuickChatRadial from "../components/QuickChatRadial";
+import CoverArtImage from "../components/CoverArtImage";
 type OverlayState = {
   gameTitle: string;
   netplay: boolean;
@@ -249,12 +250,11 @@ export default function GameOverlayApp() {
 
   const refreshHardcoreArmed = useCallback(async () => {
     try {
-      const status = await window.retroConsole?.ra?.getStatus?.();
-      setHardcoreArmed(
-        Boolean(status?.readyForInGame && status?.hardcoreEnabled !== false),
-      );
+      // SoT: DesktopSettings.hardcoreMode (Guide load follows Details rules).
+      const settings = await window.retroConsole?.settings?.get?.();
+      setHardcoreArmed(settings?.hardcoreMode !== false);
     } catch {
-      setHardcoreArmed(false);
+      setHardcoreArmed(true);
     }
   }, []);
 
@@ -738,6 +738,14 @@ const activate = useCallback(
 
       if (view === "load-hardcore-warn") {
         if (idx === 0 && pendingLoadSlot != null) {
+          // Persist Casual globally. Mid-session demotion is RetroArch-native
+          // on LOAD_STATE; settings keep the Details/Guide pill in sync after exit.
+          try {
+            await window.retroConsole?.settings?.set?.({ hardcoreMode: false });
+            setHardcoreArmed(false);
+          } catch {
+            setHardcoreArmed(false);
+          }
           await runLoad(pendingLoadSlot);
           return;
         }
@@ -1384,7 +1392,10 @@ const activate = useCallback(
             <div className="game-overlay-game">
               <div className="game-overlay-thumb" aria-hidden>
                 {state.coverArtUrl ? (
-                  <img src={state.coverArtUrl} alt="" />
+                  <CoverArtImage
+                    src={state.coverArtUrl}
+                    bleedClassName="game-overlay-thumb-blur cover-letterbox-bleed"
+                  />
                 ) : (
                   <div className="game-overlay-thumb-fallback">
                     {(consoleLabel || "GAME").slice(0, 4)}
@@ -1720,7 +1731,7 @@ function viewTitle(
   if (view === "save") return "Save state";
   if (view === "save-overwrite") return "Overwrite save?";
   if (view === "load") return "Load state";
-  if (view === "load-hardcore-warn") return "Leave Hardcore?";
+  if (view === "load-hardcore-warn") return "Switch to Casual & Load?";
   if (view === "friends") return "Friends";
   if (view === "friend-dm") return dmPeer?.label || "Message";
   if (view === "invite") return "Invite Co-Op";
@@ -1739,7 +1750,7 @@ function viewSubtitle(
     return `Slot ${n} already has a save · replace it?`;
   }
   if (view === "load-hardcore-warn") {
-    return "Loading a save demotes RetroAchievements Hardcore for this session";
+    return "Loading a Save State disables Hardcore Mode for this session (standard achievements still unlock)";
   }
   if (view === "load") return "Restore a slot for this game";
   if (view === "friends") {
@@ -1944,9 +1955,9 @@ function renderList(args: {
         onClick={() => void activate(0)}
         onFocus={() => setFocusIdx(0)}
       >
-        <span className="system-power-item-label">Load anyway</span>
+        <span className="system-power-item-label">Switch & Load</span>
         <span className="system-power-item-meta">
-          Leave Hardcore for this session
+          Casual for this session · standard unlocks still count
         </span>
       </button>,
       <button

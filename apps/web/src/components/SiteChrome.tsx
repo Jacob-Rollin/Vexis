@@ -145,7 +145,20 @@ export default function SiteChrome({
     router.push("/");
   }
 
-  const navClass = (key: NavKey) =>
+  const primaryLinks = [
+    ...(load === "ready" && session ? SIGNED_IN_PRIMARY_LINKS : []),
+    ...PUBLIC_PRIMARY_LINKS,
+    ...(load === "ready" && !session
+      ? ([{ href: DESKTOP_DOWNLOAD_URL, label: "Download", key: "none" as NavKey }] as const)
+      : []),
+  ];
+
+  const pillNavClass = (key: NavKey) =>
+    active === key
+      ? "rounded-full bg-white/12 px-3.5 py-1.5 font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#B84DFF]"
+      : "rounded-full px-3.5 py-1.5 text-slate-400 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-[#B84DFF]";
+
+  const drawerNavClass = (key: NavKey) =>
     `site-nav-link${active === key ? " is-active" : ""}`;
 
   return (
@@ -160,7 +173,7 @@ export default function SiteChrome({
         signOutRef={convexSignOutRef}
       />
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(9,9,11,0.92)] backdrop-blur-md text-[#F8FAFC]">
-        <div className="mx-auto grid h-14 max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 md:gap-5 md:px-8">
+        <div className="mx-auto grid h-14 max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 lg:grid-cols-[1fr_auto_1fr] md:gap-5 md:px-8">
           <div className="flex min-w-0 items-center gap-2 md:gap-4">
             <button
               type="button"
@@ -189,37 +202,32 @@ export default function SiteChrome({
             ) : null}
           </div>
 
-          <div className="flex items-center justify-end gap-2 sm:gap-3">
-            <nav
-              className="hidden items-center gap-3 text-[0.78rem] font-semibold text-[#94A3B8] lg:flex"
-              aria-label="Primary"
-            >
-              {load === "ready" && session
-                ? SIGNED_IN_PRIMARY_LINKS.map((link) => (
-                    <Link
-                      key={link.href}
-                      href={link.href}
-                      className={navClass(link.key)}
-                    >
-                      {link.label}
-                    </Link>
-                  ))
-                : null}
-              {PUBLIC_PRIMARY_LINKS.map((link) => (
+          <nav
+            className="hidden items-center rounded-full border border-white/10 bg-white/[0.04] p-1 text-[0.78rem] lg:flex"
+            aria-label="Primary"
+          >
+            {primaryLinks.map((link) =>
+              link.href.startsWith("http") ? (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  className={pillNavClass(link.key)}
+                >
+                  {link.label}
+                </a>
+              ) : (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={navClass(link.key)}
+                  className={pillNavClass(link.key)}
                 >
                   {link.label}
                 </Link>
-              ))}
-              {load === "ready" && !session ? (
-                <a href={DESKTOP_DOWNLOAD_URL} className="site-nav-link">
-                  Download
-                </a>
-              ) : null}
-            </nav>
+              ),
+            )}
+          </nav>
+
+          <div className="flex items-center justify-end gap-2 sm:gap-3">
             {load === "ready" && session ? (
               <AccountPill
                 session={session}
@@ -306,7 +314,7 @@ export default function SiteChrome({
                     <Link
                       key={link.href}
                       href={link.href}
-                      className={navClass(link.key)}
+                      className={drawerNavClass(link.key)}
                       onClick={() => setDrawerOpen(false)}
                     >
                       {link.label}
@@ -317,7 +325,7 @@ export default function SiteChrome({
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={navClass(link.key)}
+                  className={drawerNavClass(link.key)}
                   onClick={() => setDrawerOpen(false)}
                 >
                   {link.label}

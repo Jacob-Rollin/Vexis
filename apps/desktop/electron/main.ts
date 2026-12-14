@@ -1989,6 +1989,7 @@ function registerIpc() {
           | "bannerRemoteUrl"
           | "titleScreenUrl"
           | "raGameId"
+          | "raHashCompatibility"
           | "title"
           | "consoleSystem"
           | "developer"

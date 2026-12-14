@@ -80,6 +80,18 @@ function resolveSize(size: VexisAvatarSize): number { // pragma: allowlist secre
   return SIZE_PX.md;
 }
 
+/**
+ * Status-pip size/ring tier by rendered avatar px (presence call sites):
+ *   lg — Profile heroes (lg/xl, web 96, ≥88) // pragma: allowlist secret
+ *   md — Friends rail / chat list / overlay party (≥40)
+ *   sm — HUD / navbar / compact headers (<40)
+ */
+function statusDotTier(px: number): "sm" | "md" | "lg" { // pragma: allowlist secret
+  if (px >= 88) return "lg";
+  if (px >= SIZE_PX.md) return "md";
+  return "sm";
+}
+
 /** Pool index 1–40 from a canonical `/avatars/avatar-NN.png` path, else null. */
 function poolIndexFromSrc(poolSrc: string | null): number | null {
   if (!poolSrc) return null;
@@ -119,6 +131,7 @@ export function VexisAvatar({ // pragma: allowlist secret
 }: VexisAvatarProps) { // pragma: allowlist secret
   const chrome = parseAvatarFrame(frameId);
   const px = resolveSize(size);
+  const statusTier = statusDotTier(px);
   const primary = renderableAvatarSrc(src?.trim() ? src : fallbackSrc);
   const defaultRenderable = renderableAvatarSrc(DEFAULT_AVATAR_SRC);
   const [failedPrimary, setFailedPrimary] = useState(false);
@@ -167,6 +180,7 @@ export function VexisAvatar({ // pragma: allowlist secret
         } as CSSProperties
       }
       data-status={status ?? undefined}
+      data-status-tier={statusTier}
       data-frame={frameId ?? "default"}
       data-color={chrome.color ?? "none"}
       data-fx={chrome.fx.join(",") || undefined}

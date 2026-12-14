@@ -12,6 +12,7 @@ import {
   persistLocalUnlockedMedal,
   fetchRaProgressCached,
   getProgressSnapshot,
+  inferRaHashCompatibilityFromMd5,
   readRaProgressLastGood,
   GAME_DETAIL_RA_MEDALS_EVENT,
   raAwardKeyForAchievement,
@@ -56,6 +57,12 @@ type LocalGame = {
   /** True title-screen asset for Highlights TITLE badges (not SGDB heroes). */
   titleScreenUrl?: string | null;
   raGameId?: number | null;
+  raHashCompatibility?:
+    | "compatible"
+    | "incompatible"
+    | "untested"
+    | "patch-required"
+    | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
   contentMd5?: string | null;
@@ -176,22 +183,30 @@ export default function GameDetailScreen({
       );
       if (!cancelled && slots) setSaveSlots(slots);
       try {
-        const status = await window.retroConsole?.ra?.getStatus?.();
+        // SoT: DesktopSettings.hardcoreMode (not ra-credentials alone).
+        const settings = await window.retroConsole?.settings?.get?.();
         if (!cancelled) {
-          setHardcoreArmed(
-            Boolean(
-              status?.readyForInGame && status?.hardcoreEnabled !== false,
-            ),
-          );
+          setHardcoreArmed(settings?.hardcoreMode !== false);
         }
       } catch {
-        if (!cancelled) setHardcoreArmed(false);
+        if (!cancelled) setHardcoreArmed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [game.filePath, game.id, game.lastPlayedAt]);
+
+  async function setHardcoreMode(next: boolean) {
+    try {
+      const settings = await window.retroConsole?.settings?.set?.({
+        hardcoreMode: next,
+      });
+      setHardcoreArmed(settings?.hardcoreMode !== false);
+    } catch {
+      setHardcoreArmed(next);
+    }
+  }
 
   function formatSlotStamp(mtimeMs: number | null): string {
     if (mtimeMs == null) return "Ready";
@@ -309,6 +324,9 @@ export default function GameDetailScreen({
   }, [unlockedMedalIds, userId]);
 
   const raLinked = Boolean(raUsername?.trim());
+  const raHashCompatibility =
+    game.raHashCompatibility ??
+    inferRaHashCompatibilityFromMd5(game.contentMd5 ?? null);
   const raUnlocked = raProgress?.numAwarded ?? 0;
   const raTotal = raProgress?.numAchievements ?? 0;
   const raPercent =
@@ -822,13 +840,27 @@ export default function GameDetailScreen({
               </button>
             </div>
 
-            <div className="game-detail-save-states" aria-label="Save states">
+            <div className="game-detail-save-states" aria-label="Quick-Resume">
               <div className="game-detail-save-states-head">
-                <p className="game-detail-save-states-title">Save States</p>
-                <p className="game-detail-save-states-hint">
-                  A resumes into that slot
-                  {hardcoreArmed ? " · Hardcore demotes on load" : ""}
-                </p>
+                <div>
+                  <p className="game-detail-save-states-title">Quick-Resume</p>
+                  <p className="game-detail-save-states-hint">
+                    A loads that slot · Guide Save stays available in both modes
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={`game-detail-mode-pill${hardcoreArmed ? " is-hardcore" : " is-casual"}`}
+                  {...focusWhenOpen("detail-hardcore-mode-pill")}
+                  aria-pressed={hardcoreArmed}
+                  disabled={busy}
+                  onClick={() => void setHardcoreMode(!hardcoreArmed)}
+                  title="Toggle RetroAchievements Hardcore Mode"
+                >
+                  {hardcoreArmed
+                    ? "Hardcore Mode: ON"
+                    : "Casual Mode: Save States Active"}
+                </button>
               </div>
               <div className="game-detail-save-states-row">
                 {([0, 1, 2] as const).map((slot) => {
@@ -838,13 +870,17 @@ export default function GameDetailScreen({
                     <button
                       key={`save-slot-${slot}`}
                       type="button"
-                      className={`game-detail-save-slot${filled ? " is-filled" : " is-empty"}`}
+                      className={`game-detail-save-slot${filled ? " is-filled" : " is-empty"}${
+                        filled && hardcoreArmed ? " is-hardcore-locked" : ""
+                      }`}
                       {...focusWhenOpen(`detail-save-slot-${slot}`)}
                       disabled={busy || !filled || !onResumeSlot}
                       onClick={() => requestResume(slot)}
                       title={
                         filled
-                          ? `Resume slot ${slot + 1}`
+                          ? hardcoreArmed
+                            ? `Slot ${slot + 1} · Hardcore Locked — confirm to load`
+                            : `Resume slot ${slot + 1}`
                           : `Slot ${slot + 1} empty`
                       }
                     >
@@ -854,6 +890,11 @@ export default function GameDetailScreen({
                         ) : (
                           <span>{filled ? "Save" : "Empty"}</span>
                         )}
+                        {filled && hardcoreArmed ? (
+                          <span className="game-detail-save-slot-lock">
+                            Hardcore Locked
+                          </span>
+                        ) : null}
                       </span>
                       <span className="game-detail-save-slot-label">
                         Slot {slot + 1}
@@ -871,11 +912,12 @@ export default function GameDetailScreen({
                 <div
                   className="game-detail-hardcore-warn"
                   role="alertdialog"
-                  aria-label="Leave Hardcore?"
+                  aria-label="Switch to Casual and load?"
                 >
                   <p>
-                    Loading slot {pendingResumeSlot + 1} demotes RetroAchievements
-                    Hardcore for this session.
+                    Loading a Save State disables Hardcore Mode for this session
+                    (standard achievements still unlock). Switch to Casual &amp;
+                    Load?
                   </p>
                   <div className="game-detail-hardcore-warn-actions">
                     <button
@@ -885,10 +927,15 @@ export default function GameDetailScreen({
                       onClick={() => {
                         const slot = pendingResumeSlot;
                         clearPendingResume();
-                        if (slot != null) onResumeSlot?.(slot);
+                        void (async () => {
+                          // Persist Casual globally + force this Play softcore
+                          // (session override) so appendconfig cannot race.
+                          await setHardcoreMode(false);
+                          if (slot != null) onResumeSlot?.(slot);
+                        })();
                       }}
                     >
-                      Resume anyway
+                      Switch &amp; Load
                     </button>
                     <button
                       type="button"
@@ -1161,6 +1208,20 @@ export default function GameDetailScreen({
               aria-label="Game Medals"
             >
               <h2 className="game-detail-section-label">Game Medals</h2>
+
+              {/* Any game: Connect mapped a canonical set but this dump’s hash
+                  is untested / incompatible / patch-required (not KI-only). */}
+              {game.raGameId &&
+              raHashCompatibility &&
+              raHashCompatibility !== "compatible" ? (
+                <p className="game-detail-medals-hash-warn" role="status">
+                  {raHashCompatibility === "untested"
+                    ? "This ROM dump is untested on RetroAchievements — medals won’t unlock. Use a linked/compatible dump for this game."
+                    : raHashCompatibility === "patch-required"
+                      ? "This ROM needs a patch before RetroAchievements medals can unlock."
+                      : "This ROM is incompatible with RetroAchievements — medals won’t unlock on this dump."}
+                </p>
+              ) : null}
 
               {raLinked ? (
                 <>

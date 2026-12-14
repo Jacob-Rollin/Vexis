@@ -354,10 +354,30 @@ body {
   overflow: hidden;
   border-radius: 12px;
   padding: 1rem 1.1rem;
-  background:
-    linear-gradient(180deg, rgba(15, 23, 42, 0.55) 0%, rgba(15, 23, 42, 0.82) 55%, #0f172a 100%),
-    radial-gradient(ellipse at center, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0.9) 70%, #0f172a 100%),
-    var(--vx-signature-cover) center / cover no-repeat;
+  /* Recognizable signature cover (30%) + L→R charcoal scrim (desktop parity). */
+  background: #09090b;
+}
+.vx-profile-header.has-signature::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--vx-signature-cover) center / cover no-repeat;
+  opacity: 0.3;
+}
+.vx-profile-header.has-signature::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    rgba(9, 9, 11, 0.7),
+    rgba(9, 9, 11, 0.35),
+    #09090b
+  );
 }
 .vx-profile-header.has-signature > * { position: relative; z-index: 1; }
 .vx-streak {
@@ -369,10 +389,10 @@ body {
 }
 
 /*
- * Signature Game hero (web-only):
- * Full-bleed stage behind avatar + entire hero row. One painted https layer +
- * CSS blur/opacity. Indigo radials stay underneath as fallback.
- * Do not port this blur into Electron Home/Library ambient.
+ * Signature Game hero (web ProfileView):
+ * Full-bleed stage behind avatar + entire hero row. One painted https layer at
+ * opacity 0.3 + charcoal L→R scrim (desktop gamer-card parity). No filter:blur
+ * (freeze-safe). Indigo radials stay underneath as non-signature fallback.
  */
 .profile-hero-stage {
   position: relative;
@@ -395,10 +415,10 @@ body {
     #0b0e14;
 }
 .profile-hero-stage.has-signature .profile-banner {
-  background: #0b0e14;
+  background: #09090b;
 }
 .profile-banner-signature {
-  /* Soft full-bleed Signature wash (Electron ambient style) — not a right crop. */
+  /* Full-bleed Signature cover — recognizable at 30%, no blur dual-decode. */
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -408,10 +428,7 @@ body {
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  opacity: 0.78;
-  /* Web-only light blur; do not port to Electron ambient. */
-  filter: blur(3px);
-  transform: translateZ(0);
+  opacity: 0.3;
   pointer-events: none;
 }
 .profile-banner-wash {
@@ -444,6 +461,15 @@ body {
       rgba(11, 14, 20, 0.7) 42%,
       transparent 72%
     );
+}
+/* Signature present: charcoal L→R scrim (matches desktop gamer card). */
+.profile-hero-stage.has-signature .profile-banner-wash {
+  background: linear-gradient(
+    to right,
+    rgba(9, 9, 11, 0.7),
+    rgba(9, 9, 11, 0.35),
+    #09090b
+  );
 }
 .profile-hero-stage .profile-banner-pattern,
 .profile-hero-stage .profile-banner-glow {
@@ -903,9 +929,10 @@ body {
 }
 .medals-showcase-vx {
   margin: 0.35rem 0 0;
-  font-size: 0.65rem;
-  color: var(--medal-indigo);
-  font-family: var(--font-mono);
+  /* 10-ft / profile parity: text-[11px] font-medium text-slate-300 */
+  font-size: 11px;
+  font-weight: 500;
+  color: #cbd5e1;
   text-transform: capitalize;
 }
 .medals-showcase-also {
@@ -2130,23 +2157,11 @@ body {
   overflow: visible;
 }
 /*
- * Xbox-style presence: sit on the SE rim of the painted circle.
- * Percentages are relative to the avatar box (not the glow padding wrap).
- * Prior rem offsets + size="lg"(112) vs 6rem core floated the dot off-ring.
+ * Presence pip geometry lives on the shared avatar component (45° rim overlap).
+ * Only raise z-index above hero wash — do not re-offset bottom/right here.
  */
 .profile-avatar-core [class$="-avatar-status"],
 .profile-avatar-core .profile-avatar [class$="-avatar-status"] {
-  right: -6%;
-  bottom: -6%;
-  width: 22%;
-  height: 22%;
-  min-width: 0.85rem;
-  min-height: 0.85rem;
-  max-width: 1.05rem;
-  max-height: 1.05rem;
-  border-width: 3px;
-  border-color: #0b0e14;
-  transform: none;
   z-index: 3;
 }
 .profile-avatar-core .profile-avatar[class*="-avatar"],
@@ -2438,9 +2453,10 @@ body {
 }
 .profile-stat-sync-meta {
   margin: 0;
-  font-size: 0.75rem; /* text-xs */
+  /* text-[11px] font-medium text-slate-300 — LEVEL bar VX label */
+  font-size: 11px;
   font-weight: 500;
-  color: #cbd5e1; /* slate-300 */
+  color: #cbd5e1;
 }
 .profile-stat-tier-row {
   display: flex;
@@ -2635,11 +2651,7 @@ body {
     min-width: 5rem !important;
     min-height: 5rem !important;
   }
-  .profile-avatar-core [class$="-avatar-status"],
-  .profile-avatar-core .profile-avatar [class$="-avatar-status"] {
-    right: -6%;
-    bottom: -6%;
-  }
+  /* Shared avatar rim math scales with the forced 5rem box — no override. */
   .profile-hero-identity {
     flex: 1;
     min-width: 0;
@@ -3595,7 +3607,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .updates-cats {
   margin-top: 1.35rem;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
 @media (max-width: 800px) {
@@ -3624,6 +3636,59 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   color: var(--text);
   font-size: 0.85rem;
   line-height: 1.45;
+  list-style: none;
+}
+.updates-cat ul li {
+  position: relative;
+  padding-left: 0.15rem;
+}
+.updates-cat ul li::before {
+  content: "";
+  position: absolute;
+  left: -1rem;
+  top: 0.55em;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: #6366f1;
+}
+
+.updates-os-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  padding: 0.45rem 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.updates-latest-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #6366f1 35%, var(--line));
+  background: color-mix(in srgb, #6366f1 10%, #ffffff);
+  padding: 0.45rem 0.85rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #4338ca;
+}
+.updates-platform-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #f1f5f9;
+  padding: 0.15rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+  white-space: nowrap;
 }
 
 .updates-timeline {
@@ -3650,6 +3715,12 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   text-align: left;
   cursor: pointer;
 }
+.updates-acc-ver-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
 .updates-acc-ver {
   font-family: var(--font-mono);
   font-size: 0.72rem;
@@ -3666,12 +3737,12 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   font-size: 1.1rem;
 }
 .updates-acc-body {
-  padding: 0 1.1rem 1.1rem;
+  padding: 0.85rem 1.1rem 1.1rem;
   color: var(--muted);
   font-size: 0.88rem;
   line-height: 1.5;
-  border-top: 1px solid var(--line);
-  padding-top: 0.85rem;
+  border-top: 1px solid rgba(226, 232, 240, 0.8);
+  background: rgba(248, 250, 252, 0.9);
 }
 .updates-acc-body ul {
   margin: 0.65rem 0 0;
@@ -3680,6 +3751,21 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   flex-direction: column;
   gap: 0.35rem;
   color: var(--text);
+  list-style: none;
+}
+.updates-acc-body ul li {
+  position: relative;
+  padding-left: 0.15rem;
+}
+.updates-acc-body ul li::before {
+  content: "";
+  position: absolute;
+  left: -1rem;
+  top: 0.55em;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: #6366f1;
 }
 
 /* ——— Shared VexisFooter ——— */

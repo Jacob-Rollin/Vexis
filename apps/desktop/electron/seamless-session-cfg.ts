@@ -174,13 +174,21 @@ savestate_auto_index = "false"
     body += `savestate_thumbnail_enable = "true"\n`;
   }
 
+  // Base Quick-Resume policy: keep SRAM autosave on, never auto-load a state
+  // unless Game Details / launch opts request a resumeSlot (overrides below).
+  // N64 netplay `extra` may still force autosave_interval = "0" after this.
+  body += `
+autosave_interval = "10"
+savestate_auto_load = "false"
+`;
+
   const resume =
     typeof parts?.resumeSlot === "number" && Number.isFinite(parts.resumeSlot)
       ? Math.max(0, Math.min(2, Math.floor(parts.resumeSlot)))
       : null;
   if (resume != null) {
     body += `
-# Quick-resume into Guide slot ${resume + 1} (session only).
+# Quick-resume into Guide slot ${resume + 1} (session only) — overrides false above.
 state_slot = "${resume}"
 savestate_auto_load = "true"
 `;
@@ -189,6 +197,8 @@ savestate_auto_load = "true"
   if (parts?.cheevos?.username && parts.cheevos.token) {
     // Keep in sync with buildCheevosAppendFragment (ra-cheevos-cfg.ts) —
     // this file stays import-free for node --experimental-strip-types tests.
+    // hardcoreEnabled SoT: DesktopSettings.hardcoreMode via writeSeamlessAppendConfig
+    // (credentials.hardcoreEnabled is legacy mirror; session override may force false).
     const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
     const hardcore = parts.cheevos.hardcoreEnabled !== false ? "true" : "false";
     body += `
