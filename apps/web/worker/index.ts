@@ -676,7 +676,9 @@ async function handleGameMetadata(
 
   // Art roles (do not cross-wire):
   //   cover  = true box art (RA ImageBoxArt → Libretro Named_Boxarts → SGDB grid → RA icon)
-  //   banner = true wide hero/title (SGDB hero → Libretro Named_Titles → RA ImageTitle)
+  //   banner = true wide hero only (SGDB 1920×620). Named_Titles / RA ImageTitle are
+  //            often native-res title screens (e.g. KI SNES 256×224) — keep those in
+  //            titleScreenUrl, never Home object-cover heroes (RGU-469).
   //   shots  = RA ImageIngame + ImageTitle, then Libretro Named_Snaps to reach ≥3
   // RA Web API v1 exposes a single ImageIngame; the site Media Library is not public yet.
   let raBoxArt: string | null = null;
@@ -747,8 +749,8 @@ async function handleGameMetadata(
 
   // Cover: prefer real box art; SGDB 600x900 grid is Steam-cover style (after box sources).
   result.coverUrl = raBoxArt || libretroBox || sgdbCover || raIcon;
-  // Banner: prefer true hero; RA ImageTitle is title-screen fallback (not a Steam hero).
-  result.bannerUrl = sgdbBanner || libretroTitleScreen || raTitleArt;
+  // Banner: SteamGridDB heroes only. Title screens stay on titleScreenUrl.
+  result.bannerUrl = sgdbBanner;
   // Title-screen asset for Game Details TITLE badge (never an SGDB hero).
   result.titleScreenUrl = libretroTitleScreen || raTitleArt;
 

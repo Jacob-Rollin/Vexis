@@ -267,7 +267,7 @@ export type LocalGame = {
   coverArtUrl: string | null;
   /** Public cover URL (Libretro GitHub raw) for Cloud sync / web shelf. */
   coverRemoteUrl: string | null;
-  /** Hero / title art (Libretro Named_Titles); UI uses ~16:10 wash, shelf stays 3:4 cover. */
+  /** Wide hero art (SGDB / true banners); UI uses ~16:10 wash, shelf stays 3:4 cover. */
   bannerArtUrl: string | null;
   /** Public banner URL for Cloud sync. */
   bannerRemoteUrl: string | null;
@@ -1288,14 +1288,33 @@ export async function enrichGameMedia(
         }
       }
       const workerBanner = httpsArtUrl(workerMeta.bannerUrl);
-      if (workerBanner && !isPublicHttpsUrl(game.bannerRemoteUrl)) {
+      // Libretro Named_Titles are title screens — not Home heroes (RGU-469).
+      // SGDB heroes and other wide URLs still fill bannerRemoteUrl.
+      const workerBannerIsTitleScreen =
+        Boolean(workerBanner) && /Named_Titles/i.test(workerBanner!);
+      if (
+        workerBanner &&
+        !workerBannerIsTitleScreen &&
+        !isPublicHttpsUrl(game.bannerRemoteUrl)
+      ) {
         patch.bannerRemoteUrl = workerBanner;
       }
+      if (workerBanner && workerBannerIsTitleScreen) {
+        if (!httpsArtUrl(patch.titleScreenUrl ?? game.titleScreenUrl)) {
+          patch.titleScreenUrl = workerBanner;
+        }
+      }
       {
+        const bannerSource =
+          workerBanner && !workerBannerIsTitleScreen
+            ? workerBanner
+            : game.bannerRemoteUrl && !/Named_Titles/i.test(game.bannerRemoteUrl)
+              ? game.bannerRemoteUrl
+              : null;
         const localBanner = await ensureLocalBannerArtUrl(
           game.id,
           patch.bannerArtUrl ?? game.bannerArtUrl,
-          workerBanner || game.bannerRemoteUrl,
+          bannerSource,
         );
         if (localBanner) patch.bannerArtUrl = localBanner;
         else if (!isLocalDiskArtUrl(patch.bannerArtUrl ?? game.bannerArtUrl)) {
@@ -1366,35 +1385,23 @@ export async function enrichGameMedia(
       if (promotedBanner) {
         patch.bannerRemoteUrl = promotedBanner;
       } else {
-        const remoteBanner = await tryLibretroArtUrl(
+        // Libretro "banner" pack is Named_Titles — title screens for Highlights,
+        // not Home full-bleed heroes (RGU-469). Never promote into bannerArtUrl.
+        const remoteTitle = await tryLibretroArtUrl(
           game.title,
           game.extension,
           "banner",
         );
-        if (remoteBanner) {
-          patch.bannerRemoteUrl = remoteBanner;
-          const localBanner = await ensureLocalBannerArtUrl(
-            game.id,
-            bannerArt,
-            remoteBanner,
-          );
-          if (localBanner) patch.bannerArtUrl = localBanner;
-          else if (!isLocalDiskArtUrl(bannerArt)) {
-            if (isPublicHttpsUrl(bannerArt)) patch.bannerArtUrl = null;
-          }
-          // Libretro banner slot is Named_Titles — usable as Highlights TITLE.
-          if (
-            !httpsArtUrl(patch.titleScreenUrl ?? game.titleScreenUrl) &&
-            /Named_Titles/i.test(remoteBanner)
-          ) {
-            patch.titleScreenUrl = remoteBanner;
+        if (remoteTitle) {
+          if (!httpsArtUrl(patch.titleScreenUrl ?? game.titleScreenUrl)) {
+            patch.titleScreenUrl = remoteTitle;
             const currentShots = normalizeMediaUrls(
               patch.screenshotUrls ?? game.screenshotUrls,
               8,
             );
-            if (!currentShots.includes(remoteBanner)) {
+            if (!currentShots.includes(remoteTitle)) {
               patch.screenshotUrls = normalizeMediaUrls(
-                [remoteBanner, ...currentShots],
+                [remoteTitle, ...currentShots],
                 8,
               );
             }

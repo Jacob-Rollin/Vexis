@@ -1,5 +1,21 @@
 import { useEffect, useState } from "react";
+import { isHeroBannerWorthy } from "./heroBannerFit";
 import { isLocalCachedArtUrl } from "./localArtUrl";
+
+export type PaintedLocalBanner = {
+  /** Local `*-art://` / file URL when worthy of full-bleed hero paint. */
+  url: string | null;
+  /**
+   * Probe finished (load, error, or soft-reject). Callers must not loop
+   * `ensureLocalBanner` while probing; soft-reject should not re-heal.
+   */
+  settled: boolean;
+  /**
+   * Decoded but too small / not wide — use CSS wash, keep disk cache for
+   * title-screen / Details TITLE uses.
+   */
+  softRejected: boolean;
+};
 
 /**
  * Single-layer local banner paint for Home/Library ambient.
@@ -11,25 +27,42 @@ import { isLocalCachedArtUrl } from "./localArtUrl";
  * commit the URL when it loads; onerror → wash (null).
  *
  * Still one layer — never dual-decode / blur / https ambient.
+ *
+ * Soft-reject (RGU-469): native-res Named_Titles (e.g. KI 256×224) must not
+ * paint as object-fit:cover heroes — charcoal wash instead of pixelation.
  */
-export function usePaintedLocalBanner(url: string | null): string | null {
-  const [painted, setPainted] = useState<string | null>(null);
+export function usePaintedLocalBanner(
+  url: string | null,
+): PaintedLocalBanner {
+  const [state, setState] = useState<PaintedLocalBanner>({
+    url: null,
+    settled: !url,
+    softRejected: false,
+  });
 
   useEffect(() => {
     if (!url || !isLocalCachedArtUrl(url)) {
-      setPainted(null);
+      setState({ url: null, settled: true, softRejected: false });
       return;
     }
     let cancelled = false;
+    setState({ url: null, settled: false, softRejected: false });
     const img = document.createElement("img");
     img.decoding = "async";
-    const commit = () => {
-      if (!cancelled) setPainted(url);
+    const commitWorthy = () => {
+      if (cancelled) return;
+      if (isHeroBannerWorthy(img.naturalWidth, img.naturalHeight)) {
+        setState({ url, settled: true, softRejected: false });
+      } else {
+        setState({ url: null, settled: true, softRejected: true });
+      }
     };
     const fail = () => {
-      if (!cancelled) setPainted(null);
+      if (!cancelled) {
+        setState({ url: null, settled: true, softRejected: false });
+      }
     };
-    img.onload = commit;
+    img.onload = commitWorthy;
     img.onerror = fail;
     img.src = url;
     return () => {
@@ -40,5 +73,5 @@ export function usePaintedLocalBanner(url: string | null): string | null {
     };
   }, [url]);
 
-  return painted;
+  return state;
 }

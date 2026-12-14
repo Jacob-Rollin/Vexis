@@ -86,6 +86,7 @@ export default function HomeScreen({
 
   // Local disk banner only — never https/Worker; single layer (no A/B dual-decode).
   // Hero/header stays pre-0.2.95 banner path (not micro-cover wash).
+  // Soft-reject tiny Named_Titles (KI 256×224) → charcoal wash, not pixelation.
   const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
   const paintedBanner = usePaintedLocalBanner(localBanner);
 
@@ -93,17 +94,20 @@ export default function HomeScreen({
   // skip this effect because localBanner was truthy → --photo painted black.
   // ensureLocalBanner verifies disk, re-caches from bannerRemoteUrl if needed,
   // and broadcasts library:game-updated (no Worker ambient paint).
+  // Soft-reject (loaded but not hero-worthy) must NOT re-heal forever.
   useEffect(() => {
     if (!highlighted?.id) return;
-    // Probe miss or no local URL yet — always ask main to re-link.
-    if (localBanner && paintedBanner) return;
+    if (!paintedBanner.settled) return;
+    if (paintedBanner.url || paintedBanner.softRejected) return;
     void window.retroConsole?.library
       ?.ensureLocalBanner?.(highlighted.id)
       .catch(() => null);
   }, [
     highlighted?.id,
     localBanner,
-    paintedBanner,
+    paintedBanner.settled,
+    paintedBanner.url,
+    paintedBanner.softRejected,
     highlighted?.bannerArtUrl,
     highlighted?.bannerRemoteUrl,
   ]);
@@ -169,10 +173,10 @@ export default function HomeScreen({
         {/* Single layer: <img> for local *-art:// (same path as cover tiles —
             CSS background-image left a black --photo plate when the custom
             protocol 404'd). Wash div when missing. Never https/Worker remote. */}
-        {paintedBanner ? (
+        {paintedBanner.url ? (
           <img
             className="home-console-art home-console-art--photo is-active"
-            src={paintedBanner}
+            src={paintedBanner.url}
             alt=""
             draggable={false}
             decoding="async"

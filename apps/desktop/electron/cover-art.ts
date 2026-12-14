@@ -202,7 +202,8 @@ export function storeScreenshotImages(
  * Libretro thumbnail GitHub repos (Named_* packs).
  * thumbnails.libretro.com is often incomplete; raw.githubusercontent.com is the
  * durable source used by many retro UIs. Aspect: Boxarts ≈ 3:4 (library tiles /
- * profile shelf); Titles ≈ wide title treatment for hero/banner wash.
+ * profile shelf); Titles ≈ native title screens for Highlights TITLE badges —
+ * NOT Home full-bleed heroes (often 256×224; use SGDB heroes for banners).
  */
 const LIBRETRO_REPO: Record<string, string> = {
   ".nes": "Nintendo_-_Nintendo_Entertainment_System",
