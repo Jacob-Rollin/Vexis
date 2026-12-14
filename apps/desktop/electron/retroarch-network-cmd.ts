@@ -123,6 +123,9 @@ export async function closeRetroArchMenuIfOpen(): Promise<void> {
 /**
  * Drive RetroArch toward PLAYING with status-gated PAUSE_TOGGLE retries.
  * Used after closing any residual menu on Guide Resume.
+ *
+ * Never blindly toggle on UNKNOWN every attempt — 5+1 toggles from PAUSED
+ * with UNKNOWN replies ends PAUSED again (Guide close stuck until re-toggle).
  */
 export async function ensureRetroArchPlaying(
   opts?: { attempts?: number },
@@ -130,15 +133,34 @@ export async function ensureRetroArchPlaying(
   const attempts = opts?.attempts ?? 5;
   let status = await getRetroArchStatus();
   if (status === "CONTENTLESS") return status;
+  let unknownToggles = 0;
   for (let i = 0; i < attempts; i++) {
     if (status === "PLAYING") return status;
-    await sendRetroArchCommand("PAUSE_TOGGLE");
-    // Status can lag one frame after toggle — brief settle before re-probe.
-    await new Promise((r) => setTimeout(r, 40));
+    if (status === "PAUSED") {
+      await sendRetroArchCommand("PAUSE_TOGGLE");
+      await new Promise((r) => setTimeout(r, 40));
+      status = await getRetroArchStatus();
+      continue;
+    }
+    // UNKNOWN: re-probe once, then at most one speculative toggle.
+    await new Promise((r) => setTimeout(r, 60));
     status = await getRetroArchStatus();
+    if (status === "PLAYING") return status;
+    if (status === "PAUSED") {
+      await sendRetroArchCommand("PAUSE_TOGGLE");
+      await new Promise((r) => setTimeout(r, 40));
+      status = await getRetroArchStatus();
+      continue;
+    }
+    if (unknownToggles < 1) {
+      unknownToggles += 1;
+      await sendRetroArchCommand("PAUSE_TOGGLE");
+      await new Promise((r) => setTimeout(r, 40));
+      status = await getRetroArchStatus();
+    }
   }
-  // Last resort when GET_STATUS stays UNKNOWN/PAUSED after retries.
-  if (status === "PAUSED" || status === "UNKNOWN") {
+  // Last resort only when we still know we are paused.
+  if (status === "PAUSED") {
     await sendRetroArchCommand("PAUSE_TOGGLE");
     await new Promise((r) => setTimeout(r, 40));
     status = await getRetroArchStatus();
@@ -189,18 +211,27 @@ export async function pauseRetroArchForOverlay(): Promise<boolean> {
 }
 
 /**
- * Unpause only if the overlay claimed pause ownership.
- * Ensures Resume lands on the game (PLAYING), not a stuck pause under a
- * residual Quick Menu — session cfg nulls menu_driver; NCI closes menu then
- * drives toward PLAYING before HWND focus returns.
+ * Unpause after Guide close. Prefer latch ownership; also heal when RA is
+ * still PAUSED without a latch (focus race / pause_nonactive / failed claim).
+ * Ensures Resume lands on PLAYING — session cfg nulls menu_driver; NCI closes
+ * menu then drives toward PLAYING before HWND focus returns.
  */
 export async function resumeRetroArchAfterOverlay(): Promise<void> {
   return enqueuePauseWork(async () => {
-    if (!pausedByOverlay) return;
+    const owned = pausedByOverlay;
+    if (!owned) {
+      const status = await getRetroArchStatus();
+      if (status !== "PAUSED") return;
+    }
     // Close residual Quick Menu BEFORE unpausing — otherwise PAUSE_TOGGLE can
     // leave the menu alive (classic "Resume opens RA Quick Menu").
-    await closeRetroArchMenuIfOpen();
+    if (owned) await closeRetroArchMenuIfOpen();
     await ensureRetroArchPlaying({ attempts: 5 });
+    const after = await getRetroArchStatus();
+    if (after === "PAUSED") {
+      await sendRetroArchCommand("PAUSE_TOGGLE");
+      await new Promise((r) => setTimeout(r, 40));
+    }
     pausedByOverlay = false;
   });
 }

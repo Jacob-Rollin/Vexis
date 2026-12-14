@@ -7,6 +7,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { cleanRomTitle } from "@retro-gaming/shared/roms/cleanTitle";
 
 /** Folder basenames that usually mean a console shelf under a shared ROM root. */
 const CONSOLE_FOLDER_NAMES = new Set(
@@ -99,6 +100,83 @@ export function isRomLibraryRootName(name: string): boolean {
   if (!key) return false;
   if (ROM_ROOT_FOLDER_NAMES.has(key)) return true;
   return ROM_ROOT_FOLDER_NAMES.has(key.replace(/\s+/g, ""));
+}
+
+/**
+ * Parent folders that are storage buckets / OS dumps — never living-room titles.
+ * RetroArch’s `downloads/` is the dogfood case (Killer Instinct → “downloads”).
+ */
+const JUNK_TITLE_PARENT_NAMES = new Set(
+  [
+    "download",
+    "downloads",
+    "downloaded",
+    "tmp",
+    "temp",
+    "temporary",
+    "extract",
+    "extracted",
+    "extracting",
+    "unzip",
+    "unzipped",
+    "incoming",
+    "inbox",
+    "dump",
+    "dumps",
+    "misc",
+    "other",
+    "unsorted",
+    "loose",
+    "new",
+    "new folder",
+    "desktop",
+    "documents",
+    "files",
+    "data",
+    "isos",
+    "iso",
+    "bins",
+  ].map((s) => s.toLowerCase()),
+);
+
+/** True when a folder basename must not become the library tile title. */
+export function isJunkTitleParentFolderName(name: string): boolean {
+  const key = (name || "").trim().toLowerCase().replace(/[_-]+/g, " ");
+  if (!key) return false;
+  if (JUNK_TITLE_PARENT_NAMES.has(key)) return true;
+  return JUNK_TITLE_PARENT_NAMES.has(key.replace(/\s+/g, ""));
+}
+
+/**
+ * True when a stored library title is just a junk parent folder name
+ * (e.g. “downloads”) and should be re-derived from the ROM path / catalog.
+ */
+export function isJunkLibraryFolderTitle(title: string): boolean {
+  return isJunkTitleParentFolderName(title);
+}
+
+/**
+ * Display title only — `filePath` stays the original dump name for launch.
+ * Prefer a real per-game parent (`N64/Killer Instinct/*.sfc`); ignore console
+ * shelves, ROM roots, and junk buckets like RetroArch `downloads/`.
+ */
+export function deriveLibraryTitleFromPath(filePath: string): string {
+  try {
+    const abs = path.resolve(filePath);
+    const parentName = path.basename(path.dirname(abs));
+    if (
+      parentName &&
+      !isConsoleShelfFolderName(parentName) &&
+      !isRomLibraryRootName(parentName) &&
+      !isJunkTitleParentFolderName(parentName)
+    ) {
+      const fromParent = cleanRomTitle(parentName);
+      if (fromParent) return fromParent;
+    }
+  } catch {
+    /* fall through */
+  }
+  return cleanRomTitle(filePath) || path.basename(filePath);
 }
 
 export function isConsoleShelfFolderName(name: string): boolean {

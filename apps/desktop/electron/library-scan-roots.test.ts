@@ -7,6 +7,7 @@ import {
   coalesceSiblingConsoleFolders,
   expandLibraryScanRoots,
   isConsoleShelfFolderName,
+  isJunkTitleParentFolderName,
   liftPerGameFoldersToConsoleShelf,
   preferParentOverRedundantChildren,
   walkRomFiles,
@@ -41,6 +42,13 @@ describe("isConsoleShelfFolderName", () => {
     assert.equal(isConsoleShelfFolderName("playstation-2"), true);
     assert.equal(isConsoleShelfFolderName("Roms"), false);
     assert.equal(isConsoleShelfFolderName("Downloads"), false);
+  });
+});
+
+describe("isJunkTitleParentFolderName", () => {
+  it("treats Downloads as a junk title parent, not a game folder", () => {
+    assert.equal(isJunkTitleParentFolderName("Downloads"), true);
+    assert.equal(isJunkTitleParentFolderName("roms"), false);
   });
 });
 

@@ -2,10 +2,7 @@ import { app } from "electron";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  cleanRomTitle,
-  looksLikeDumpTitle,
-} from "@retro-gaming/shared/roms/cleanTitle";
+import { looksLikeDumpTitle } from "@retro-gaming/shared/roms/cleanTitle";
 import {
   isGenericPs1DiscLabel,
   resolveConsoleSystem,
@@ -53,8 +50,10 @@ import {
 } from "./library-resolve";
 import {
   coalesceSiblingConsoleFolders,
+  deriveLibraryTitleFromPath,
   expandLibraryScanRoots,
   isConsoleShelfFolderName,
+  isJunkLibraryFolderTitle,
   isRomLibraryRootName,
   liftPerGameFoldersToConsoleShelf,
   preferParentOverRedundantChildren,
@@ -518,29 +517,6 @@ export function writeLibraryGames(games: LocalGame[]): LocalGame[] {
   return saveLibrary(games);
 }
 
-/**
- * Display title only — `filePath` stays the original dump name for launch.
- * For `ROMs/N64/<Game Folder>/*.z64`, prefer the game folder name so Worker /
- * Libretro lookup matches living-room titles (not abbreviated dump basenames).
- */
-function titleFromFilename(filePath: string): string {
-  try {
-    const abs = path.resolve(filePath);
-    const parentName = path.basename(path.dirname(abs));
-    if (
-      parentName &&
-      !isConsoleShelfFolderName(parentName) &&
-      !isRomLibraryRootName(parentName)
-    ) {
-      const fromParent = cleanRomTitle(parentName);
-      if (fromParent) return fromParent;
-    }
-  } catch {
-    /* fall through */
-  }
-  return cleanRomTitle(filePath) || path.basename(filePath);
-}
-
 function applySidecarScreenshots(
   gameId: string,
   romPath: string,
@@ -717,10 +693,14 @@ export function loadLibrary(): LocalGame[] {
           /* keep row; resolveLibraryGame may still match by path/hash */
         }
       }
-      // Re-clean dump-style titles on list so older library rows pick up the
-      // shared parser without rewriting user renames or DAT titles.
-      if (looksLikeDumpTitle(game.title) && !game.metadataSource) {
-        const cleaned = titleFromFilename(game.filePath);
+      // Re-clean dump-style titles (no DAT/Worker yet) and always heal junk
+      // folder titles like “downloads” even after cover/meta scraped.
+      const shouldRecleanTitle =
+        game.filePath &&
+        (isJunkLibraryFolderTitle(game.title) ||
+          (!game.metadataSource && looksLikeDumpTitle(game.title)));
+      if (shouldRecleanTitle) {
+        const cleaned = deriveLibraryTitleFromPath(game.filePath);
         if (cleaned && cleaned !== game.title) {
           dirty = true;
           game = { ...game, title: cleaned };
@@ -840,7 +820,7 @@ function scannedRomFromPath(filePath: string): ScannedRom | null {
     return null;
   }
   const id = gameIdForPath(abs);
-  const title = titleFromFilename(abs);
+  const title = deriveLibraryTitleFromPath(abs);
   const coverArtUrl = applySidecarCover(id, abs);
   const screenshotUrls = applySidecarScreenshots(id, abs, []) ?? [];
   return {
@@ -1247,7 +1227,11 @@ export async function enrichGameMedia(
       raGameId: game.raGameId,
     });
     if (workerMeta) {
-      if (workerMeta.title && looksLikeDumpTitle(game.title)) {
+      if (
+        workerMeta.title &&
+        (looksLikeDumpTitle(game.title) ||
+          isJunkLibraryFolderTitle(game.title))
+      ) {
         patch.title = workerMeta.title;
       }
       if (!game.developer && workerMeta.developer) {
