@@ -53,6 +53,7 @@ function rememberFromSession(session: AuthSession): void {
     username: session.profile?.username || "",
     email: session.user.email || "",
     avatarUrl: session.profile?.avatar_url || null,
+    avatarFrame: session.profile?.avatar_frame || null,
     avatarPoolId: poolId,
     backend: "convex",
   });

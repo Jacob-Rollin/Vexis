@@ -45,6 +45,7 @@ import {
   dedupeBinWhenCueExists,
   getProgressSnapshot,
   mapConvexProfile,
+  VexisAvatar, // pragma: allowlist secret
   MEDALS_FILTER_CHANGED_EVENT,
   GAME_DETAIL_RA_MEDALS_EVENT,
   type AuthSession,
@@ -3871,13 +3872,12 @@ export default function ConsoleShell({
                 toggleAccountMenu();
               }}
             >
-              <span className="console-avatar is-circle is-sm">
-                {avatarSrc ? (
-                  <img src={avatarSrc} alt="" />
-                ) : (
-                  <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
-                )}
-              </span>
+              <VexisAvatar // pragma: allowlist secret
+                src={avatarSrc}
+                size="sm"
+                frameId={session.profile?.avatar_frame}
+                alt=""
+              />
               <span className="console-profile-text">
                 <span className="console-profile-name">{tag}</span>
                 <span className="console-profile-meta">

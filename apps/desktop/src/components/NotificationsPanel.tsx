@@ -4,6 +4,7 @@ import {
   MedalBadge,
   medalById,
   synthesizeRaMedalEntry,
+  VexisAvatar, // pragma: allowlist secret
 } from "@retro-gaming/shared";
 import { displayAvatarSrc } from "../lib/avatars";
 import { formatAbsolute, formatRelative } from "../lib/format";
@@ -210,11 +211,6 @@ export default function NotificationsPanel({
                   item.kind === "chat" ||
                   item.kind === "friend_request";
                 const senderSrc = displayAvatarSrc(item.fromAvatarUrl);
-                const senderInitial = (
-                  item.fromName ||
-                  item.title ||
-                  "?"
-                ).slice(0, 1);
                 const medalId = medalIdFromNotification(item);
                 const medal =
                   item.kind === "medal"
@@ -245,16 +241,12 @@ export default function NotificationsPanel({
                           imageSrc={resolveMedalNotificationImageSrc(item)}
                         />
                       ) : showSender ? (
-                        <div
-                          className="notifications-item-avatar console-avatar"
-                          aria-hidden
-                        >
-                          {senderSrc ? (
-                            <img src={senderSrc} alt="" />
-                          ) : (
-                            <span>{senderInitial.toUpperCase()}</span>
-                          )}
-                        </div>
+                        <VexisAvatar // pragma: allowlist secret
+                          className="notifications-item-avatar"
+                          src={senderSrc}
+                          size={32}
+                          alt=""
+                        />
                       ) : null}
                       <div className="notifications-item-copy">
                         <div className="notifications-item-meta">

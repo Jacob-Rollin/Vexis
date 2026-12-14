@@ -4,8 +4,8 @@
  */
 const APPWRITE_PROJECT_ID = "6b0cc6c7002339fafca8";
 
-/** Neon pool size shipped under `/avatars/avatar-01.png` … `avatar-37.png`. */
-export const AVATAR_POOL_SIZE = 37 as const;
+/** Neon pool size shipped under `/avatars/avatar-01.png` … `avatar-40.png`. */
+export const AVATAR_POOL_SIZE = 40 as const;
 
 /** Default pool portrait when src is null / broken (never a `?` glyph). */
 export const DEFAULT_AVATAR_SRC = "/avatars/avatar-01.png" as const;

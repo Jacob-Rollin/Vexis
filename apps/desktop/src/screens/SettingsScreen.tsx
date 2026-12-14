@@ -15,6 +15,7 @@ import {
   type AmbientPadPackId,
   type AuthSession,
   type UiSfxPackId,
+  VexisAvatar, // pragma: allowlist secret
 } from "@retro-gaming/shared";
 import { displayAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
@@ -437,13 +438,12 @@ export default function SettingsScreen({
               <section className="settings-block">
                 <h2>Account</h2>
                 <div className="settings-account-card">
-                  <div className="console-avatar is-circle is-lg">
-                    {accountAvatarSrc ? (
-                      <img src={accountAvatarSrc} alt="" />
-                    ) : (
-                      <span>{(display ?? "?").slice(0, 1).toUpperCase()}</span>
-                    )}
-                  </div>
+                  <VexisAvatar // pragma: allowlist secret
+                    src={accountAvatarSrc}
+                    size={68}
+                    frameId={session.profile?.avatar_frame}
+                    alt=""
+                  />
                   <div>
                     <p className="font-display text-lg font-semibold">{display}</p>
                     <p className="text-sm text-console-muted">{tag}</p>

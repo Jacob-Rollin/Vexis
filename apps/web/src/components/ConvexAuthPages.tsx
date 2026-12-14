@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AVATAR_POOL_SIZE,
   DEFAULT_AVATAR_SRC,
-  VexisAvatar,
+  VexisAvatar, // pragma: allowlist secret
   VexisLogo,
   canonicalPoolAvatarSrc,
 } from "@retro-gaming/shared";
@@ -133,7 +133,7 @@ export default function ConvexAuthPages({ mode }: { mode: Mode }) {
 
                 <div className="auth-avatar-picker">
                   <div className="auth-avatar-preview">
-                    <VexisAvatar
+                    <VexisAvatar // pragma: allowlist secret
                       src={previewSrc}
                       size={72}
                       alt="Selected avatar"
@@ -163,8 +163,7 @@ export default function ConvexAuthPages({ mode }: { mode: Mode }) {
                           onClick={() => setAvatarId(opt.id)}
                           title={opt.name}
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={opt.src} alt="" loading="eager" />
+                          <VexisAvatar src={opt.src} size={48} alt="" /> {/* pragma: allowlist secret */}
                         </button>
                       );
                     })}

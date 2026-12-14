@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { isLocalCachedArtUrl } from "./localArtUrl.ts";
 
 /** Mirrors `MICRO_COVER_SIZE` / `localCoverForWash` (node --test has no DOM). */
-const MICRO_COVER_SIZE = 56;
+const MICRO_COVER_SIZE = 112;
 
 function localCoverForWash(game: {
   coverArtUrl?: string | null;
@@ -13,9 +13,9 @@ function localCoverForWash(game: {
 }
 
 describe("microCoverWash", () => {
-  it("keeps wash bitmap in the 48–64px band", () => {
-    assert.ok(MICRO_COVER_SIZE >= 48);
-    assert.ok(MICRO_COVER_SIZE <= 64);
+  it("keeps wash bitmap in the 96–128px soft band", () => {
+    assert.ok(MICRO_COVER_SIZE >= 96);
+    assert.ok(MICRO_COVER_SIZE <= 128);
   });
 
   it("localCoverForWash accepts disk-cached art only", () => {

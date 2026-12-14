@@ -384,7 +384,7 @@ export default function SetupWizard({
             <section className="setup-step">
               <h2>1 · Avatar</h2>
               <p className="mb-4 text-sm text-console-muted">
-                Pick a mark from the neon pool (37). You can change it later
+                Pick a mark from the neon pool (40). You can change it later
                 under Account.
               </p>
               <AvatarPicker

@@ -1,5 +1,5 @@
 @import "@retro-gaming/shared/theme/tokens.css";
-@import "@retro-gaming/shared/theme/vexis-avatar.css";
+@import "@retro-gaming/shared/theme/vexis-avatar.css"; /* pragma: allowlist secret */
 @import "@retro-gaming/shared/theme/controller-tester.css";
 
 @tailwind base;
@@ -184,20 +184,23 @@ html.pad-active * {
   width: 6.5rem;
   height: 6.5rem;
   border-radius: 999px;
-  overflow: hidden;
+  overflow: visible;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.06);
-  border: 2px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  border: 0;
   font-family: var(--console-font-display);
   font-size: 2rem;
   font-weight: 650;
   color: var(--console-brand-bright);
 }
 
-.profile-picker-avatar img {
-  width: 100%;
-  height: 100%;
+.profile-picker-avatar img,
+.profile-picker-avatar .vexis-avatar { /* pragma: allowlist secret */
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
   object-fit: cover;
 }
 
@@ -1522,11 +1525,12 @@ html.pad-active * {
 }
 
 /*
- * Freeze-safe letterbox fill behind object-fit: contain covers (RGU-458).
- * ~56px micro-cover stretch (from already-decoded sharp img) + soft darken
- * on upper/lower bands — never filter:blur / backdrop-filter / dual-decode.
- * Shared by Home / Library / Profile / Game Details / Store cover frames.
- * Tall art uses object-cover on the sharp layer instead (no fill wrapper).
+ * Freeze-safe letterbox fill behind object-fit: contain covers (RGU-459).
+ * ~112px soft-downsampled micro-cover stretch (from already-decoded sharp
+ * img) + darker upper/lower bands — never filter:blur / backdrop-filter /
+ * dual-decode. Shared by Home / Library / Profile / Game Details / Store
+ * cover frames. Tall art uses object-cover on the sharp layer instead
+ * (no fill wrapper). Page hero banners stay on the local-banner path.
  */
 .cover-letterbox-bleed {
   position: absolute;
@@ -1544,8 +1548,8 @@ html.pad-active * {
   max-width: none;
   object-fit: cover;
   object-position: center;
-  /* Soft upscale of ~56px bitmap — natural wash, never blur filter. */
-  opacity: 0.72;
+  /* Soft upscale of ~112px soft-downsampled bitmap — never blur filter. */
+  opacity: 0.55;
   image-rendering: auto;
   filter: none;
 }
@@ -1553,15 +1557,15 @@ html.pad-active * {
 .cover-art-fill-scrim {
   position: absolute;
   inset: 0;
-  /* Soft darken on letterbox upper/lower bands; leave midband for soft color. */
+  /* Darker faded overlay so micro pixels don't read as blocks. */
   background:
     linear-gradient(
       180deg,
-      rgba(8, 10, 16, 0.58) 0%,
-      rgba(8, 10, 16, 0.22) 22%,
-      rgba(8, 10, 16, 0.12) 50%,
-      rgba(8, 10, 16, 0.22) 78%,
-      rgba(8, 10, 16, 0.62) 100%
+      rgba(8, 10, 16, 0.78) 0%,
+      rgba(8, 10, 16, 0.42) 18%,
+      rgba(8, 10, 16, 0.24) 50%,
+      rgba(8, 10, 16, 0.42) 82%,
+      rgba(8, 10, 16, 0.82) 100%
     );
 }
 
@@ -4026,9 +4030,9 @@ html.pad-active * {
   width: 2.15rem;
   height: 2.15rem;
   border-radius: 999px;
-  overflow: hidden;
-  background: var(--console-bg-elevated);
-  border: 1px solid var(--console-border);
+  overflow: visible;
+  background: transparent;
+  border: 0;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -4036,9 +4040,12 @@ html.pad-active * {
   color: var(--console-brand-bright);
 }
 
-.friends-rail-avatar img {
-  width: 100%;
-  height: 100%;
+.friends-rail-avatar img,
+.friends-rail-avatar .vexis-avatar { /* pragma: allowlist secret */
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
   object-fit: cover;
 }
 
@@ -6657,6 +6664,7 @@ html.pad-active * {
   text-align: center;
 }
 
+.avatar-pool-item .vexis-avatar, /* pragma: allowlist secret */
 .avatar-pool-item img {
   width: 4.25rem;
   height: 4.25rem;
@@ -8935,11 +8943,11 @@ html.pad-active * {
   width: 4.5rem;
   height: 4.5rem;
   border-radius: 999px;
-  overflow: hidden;
+  overflow: visible;
   display: grid;
   place-items: center;
-  background: var(--medal-elevated);
-  border: 2px solid color-mix(in srgb, var(--medal-indigo) 55%, transparent);
+  background: transparent;
+  border: 0;
   font-family: var(--console-font-display);
   font-size: 1.5rem;
   font-weight: 700;
@@ -10544,6 +10552,25 @@ html.pad-active * {
   font-family: var(--console-font-mono);
   font-size: 0.68rem;
   letter-spacing: 0.04em;
+  color: var(--console-text-muted);
+}
+
+.avatar-chrome-section {
+  margin-top: 0.15rem;
+}
+
+.avatar-chrome-section + .avatar-chrome-section {
+  margin-top: 0.35rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid color-mix(in srgb, var(--console-border, #334155) 70%, transparent);
+}
+
+.avatar-chrome-label {
+  margin: 0.85rem 0 0.45rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--console-text-muted);
 }
 

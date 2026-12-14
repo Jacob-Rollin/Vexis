@@ -1,3 +1,4 @@
+import { VexisAvatar } from "@retro-gaming/shared"; // pragma: allowlist secret
 import { AVATAR_POOL, type AvatarOption } from "../lib/avatars";
 
 type Props = {
@@ -23,7 +24,7 @@ export default function AvatarPicker({ selectedId, onSelect, disabled }: Props) 
             onClick={() => onSelect(avatar)}
             title={avatar.name}
           >
-            <img src={avatar.src} alt="" />
+            <VexisAvatar src={avatar.src} size={56} alt="" /> // pragma: allowlist secret
             <span>{avatar.name}</span>
           </button>
         );

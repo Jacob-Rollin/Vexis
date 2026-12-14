@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
-  AVATAR_SILHOUETTE_SRC,
+  VexisAvatar, // pragma: allowlist secret
   VxProfileHeader,
   displayPresenceStatus,
   formatSocialError,
@@ -12,7 +12,6 @@ import {
   type FriendRow,
 } from "@retro-gaming/shared";
 import { useConvexFriends } from "../hooks/useConvexFriends";
-import { friendAvatarSrc } from "../lib/avatars";
 import { copyText, formatGamertag } from "../lib/identity";
 import { notifyFriendshipAccepted } from "../lib/notifications";
 
@@ -318,21 +317,16 @@ export default function FriendsRail({
 
 function FriendAvatar({ row }: { row: FriendRow; name: string }) {
   const status = displayPresenceStatus(row.peer);
-  const src = friendAvatarSrc(row.peer?.avatar_url);
   return (
     <div className="friends-rail-avatar">
-      <img
-        src={src}
+      <VexisAvatar // pragma: allowlist secret
+        src={row.peer?.avatar_url}
+        size={40}
+        status={status}
+        showStatus
+        frameId={row.peer?.avatar_frame}
         alt=""
-        onError={(e) => {
-          // Never swap in avatar-01 — that looks like the wrong friend pick.
-          const el = e.currentTarget;
-          if (el.dataset.avatarFallback === "1") return;
-          el.dataset.avatarFallback = "1";
-          el.src = AVATAR_SILHOUETTE_SRC;
-        }}
       />
-      <span className={`friends-rail-dot status-${status}`} />
     </div>
   );
 }

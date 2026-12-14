@@ -1,68 +1,114 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  avatarColorUnlocked,
   avatarFrameUnlocked,
   avatarFrameUnlockShortLabel,
+  avatarFxUnlocked,
   normalizeAvatarFrame,
+  parseAvatarFrame,
+  resolvePersistedAvatarFrame,
+  serializeAvatarFrame,
 } from "./avatarFrames.ts";
 
-describe("avatarFrameUnlocked", () => {
-  it("keeps default open at Sync 1", () => {
+describe("parseAvatarFrame", () => {
+  it("maps legacy presets", () => {
+    assert.deepEqual(parseAvatarFrame("indigo-pulse"), {
+      color: "indigo",
+      fx: ["pulse"],
+    });
+    assert.deepEqual(parseAvatarFrame("cobalt-grid"), {
+      color: "cobalt",
+      fx: [],
+    });
+    assert.deepEqual(parseAvatarFrame("16bit-gold"), {
+      color: "gold",
+      fx: [],
+    });
+    assert.deepEqual(parseAvatarFrame("apex-prism"), {
+      color: "prism",
+      fx: [],
+    });
+    assert.deepEqual(parseAvatarFrame(null), { color: null, fx: [] });
+  });
+
+  it("parses packed color + modifiers", () => {
+    assert.deepEqual(parseAvatarFrame("indigo+pulse+crt"), {
+      color: "indigo",
+      fx: ["pulse", "crt"],
+    });
+    assert.deepEqual(parseAvatarFrame("crt"), {
+      color: null,
+      fx: ["crt"],
+    });
+  });
+});
+
+describe("unlocks", () => {
+  it("keeps Sync 1 ringless", () => {
     assert.equal(avatarFrameUnlocked("default", 1), true);
+    assert.equal(avatarColorUnlocked("indigo", 1), false);
+    assert.equal(avatarFxUnlocked("pulse", 2), false);
+    assert.equal(avatarFxUnlocked("pulse", 3), true);
+    assert.equal(avatarFxUnlocked("crt", 4), false);
+    assert.equal(avatarFxUnlocked("crt", 5), true);
+    assert.equal(avatarFxUnlocked("sparkle", 9), false);
+    assert.equal(avatarFxUnlocked("sparkle", 10), true);
   });
 
-  it("locks Sync-gated frames below the threshold", () => {
-    assert.equal(avatarFrameUnlocked("indigo-pulse", 1), false);
-    assert.equal(avatarFrameUnlocked("cobalt-grid", 2), false);
-    assert.equal(avatarFrameUnlocked("16bit-gold", 4), false);
-    assert.equal(avatarFrameUnlocked("apex-prism", 9), false);
-  });
-
-  it("unlocks frames at or above Sync Level", () => {
-    assert.equal(avatarFrameUnlocked("indigo-pulse", 2), true);
-    assert.equal(avatarFrameUnlocked("cobalt-grid", 3), true);
-    assert.equal(avatarFrameUnlocked("16bit-gold", 5), true);
-    assert.equal(avatarFrameUnlocked("apex-prism", 10), true);
-  });
-
-  it("unlocks Apex Prism via Apex Medal below Sync 10", () => {
-    assert.equal(
-      avatarFrameUnlocked("apex-prism", 1, { hasApexMedal: true }),
-      true,
-    );
-    assert.equal(
-      avatarFrameUnlocked("indigo-pulse", 1, { hasApexMedal: true }),
-      false,
-    );
+  it("unlocks prism via Apex Medal", () => {
+    assert.equal(avatarColorUnlocked("prism", 1, { hasApexMedal: true }), true);
+    assert.equal(avatarColorUnlocked("gold", 1, { hasApexMedal: true }), false);
   });
 });
 
 describe("normalizeAvatarFrame", () => {
-  it("falls back to default for unknown ids", () => {
+  it("canonicalizes packed strings", () => {
     assert.equal(normalizeAvatarFrame(null), "default");
-    assert.equal(normalizeAvatarFrame("not-a-frame"), "default");
-    assert.equal(normalizeAvatarFrame("cobalt-grid"), "cobalt-grid");
+    assert.equal(normalizeAvatarFrame("indigo-pulse"), "indigo+pulse");
+    assert.equal(normalizeAvatarFrame("cobalt-grid"), "cobalt");
+  });
+});
+
+describe("resolvePersistedAvatarFrame", () => {
+  it("strips locked pulse below Sync 3 and CRT below 5", () => {
+    assert.equal(
+      resolvePersistedAvatarFrame("indigo+pulse+crt", 2),
+      "indigo",
+    );
+    assert.equal(
+      resolvePersistedAvatarFrame("indigo+pulse+crt", 3),
+      "indigo+pulse",
+    );
+    assert.equal(
+      resolvePersistedAvatarFrame("indigo+pulse+crt", 5),
+      "indigo+pulse+crt",
+    );
+  });
+
+  it("drops pulse without a color", () => {
+    assert.equal(resolvePersistedAvatarFrame("pulse+crt", 10), "crt");
+  });
+
+  it("does not auto-stack sparkle onto CRT", () => {
+    assert.equal(resolvePersistedAvatarFrame("indigo+crt", 10), "indigo+crt");
+    assert.equal(
+      serializeAvatarFrame({ color: "indigo", fx: ["crt"] }),
+      "indigo+crt",
+    );
   });
 });
 
 describe("avatarFrameUnlockShortLabel", () => {
   it("keeps compact Sync / Apex copy", () => {
     assert.equal(
-      avatarFrameUnlockShortLabel({
-        id: "indigo-pulse",
-        label: "Indigo Pulse",
-        unlockSyncLevel: 2,
-        description: "",
-      }),
+      avatarFrameUnlockShortLabel({ unlockSyncLevel: 2 }),
       "Sync 2",
     );
     assert.equal(
       avatarFrameUnlockShortLabel({
-        id: "apex-prism",
-        label: "Apex Prism",
         unlockSyncLevel: 10,
         unlockViaApexMedal: true,
-        description: "",
       }),
       "Sync 10 · Apex",
     );

@@ -8,6 +8,8 @@ export type LocalProfile = {
   username: string;
   email: string;
   avatarUrl: string | null;
+  /** Packed avatar chrome from `profiles.avatar_frame`. */
+  avatarFrame?: string | null;
   /** Local avatar pool id when remote avatar is empty. */
   avatarPoolId: string | null;
   lastUsedAt: string;

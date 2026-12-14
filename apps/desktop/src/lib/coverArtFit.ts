@@ -1,7 +1,7 @@
 /**
  * Aspect-aware cover fit for fixed 3:4 frames.
  * Tall / near-portrait → object-cover (fills the card).
- * Square / landscape → object-contain (full logos) over a ~56px micro-cover
+ * Square / landscape → object-contain (full logos) over a ~112px micro-cover
  * letterbox fill (CoverArtImage) — never filter:blur (Electron freeze).
  */
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import {
-  AVATAR_SILHOUETTE_SRC,
+  VexisAvatar, // pragma: allowlist secret
   formatSocialError,
   trackBountySquadChat,
   type AuthSession,
@@ -9,7 +9,6 @@ import {
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import { useConvexFriends } from "../hooks/useConvexFriends";
-import { friendAvatarSrc } from "../lib/avatars";
 
 type Props = {
   session: AuthSession;
@@ -125,7 +124,6 @@ export default function ChatScreen({
                 row.peer?.username ||
                 row.peerUserId.slice(0, 8);
               const active = peerId === row.peerUserId;
-              const src = friendAvatarSrc(row.peer?.avatar_url);
               return (
                 <button
                   key={row.friendship.id}
@@ -139,15 +137,11 @@ export default function ChatScreen({
                     setError(null);
                   }}
                 >
-                  <img
-                    src={src}
+                  <VexisAvatar // pragma: allowlist secret
+                    src={row.peer?.avatar_url}
+                    size={36}
+                    frameId={row.peer?.avatar_frame}
                     alt=""
-                    onError={(e) => {
-                      const el = e.currentTarget;
-                      if (el.dataset.avatarFallback === "1") return;
-                      el.dataset.avatarFallback = "1";
-                      el.src = AVATAR_SILHOUETTE_SRC;
-                    }}
                   />
                   <span>{label}</span>
                 </button>

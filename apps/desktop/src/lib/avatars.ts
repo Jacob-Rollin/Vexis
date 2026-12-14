@@ -86,6 +86,9 @@ export const AVATAR_POOL: AvatarOption[] = [
   { id: "35", name: "Treasure Chest", src: assetUrl("avatars/avatar-35.png") },
   { id: "36", name: "Island Volcano", src: assetUrl("avatars/avatar-36.png") },
   { id: "37", name: "Palm Sunset", src: assetUrl("avatars/avatar-37.png") },
+  { id: "38", name: "Magma Bear", src: assetUrl("avatars/avatar-38.png") },
+  { id: "39", name: "Neon Potion", src: assetUrl("avatars/avatar-39.png") },
+  { id: "40", name: "Cyber Fox", src: assetUrl("avatars/avatar-40.png") },
 ];
 
 /** Default when a saved / local-profile id is missing or retired (e.g. Vexis Mark). */

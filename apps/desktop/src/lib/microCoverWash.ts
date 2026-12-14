@@ -1,20 +1,25 @@
 /**
- * Tiny cover → soft letterbox fill (RGU-458).
+ * Tiny cover → soft letterbox fill (RGU-458 / RGU-459).
  *
- * Draw a ~56px bitmap and stretch it behind object-fit:contain covers.
- * Upscaling the micro bitmap gives a natural soft look — never
- * `filter:blur` or a second full-res network decode. Prefer
- * `microCoverFromImage` when the sharp cover `<img>` already decoded.
+ * Soft-downsample a ~112px bitmap and stretch it behind object-fit:contain
+ * covers. Progressive high-quality canvas steps + a darker CSS scrim keep
+ * the wash soft (not blocky) — never `filter:blur` or a second full-res
+ * network decode. Prefer `microCoverFromImage` when the sharp cover `<img>`
+ * already decoded.
  *
  * Not for page hero/header banners (those stay local banner / CSS wash).
  */
 
 import { isLocalCachedArtUrl } from "./localArtUrl";
 
-/** Target edge length (px) for the wash bitmap — keep in 48–64. */
-export const MICRO_COVER_SIZE = 56;
+/** Target edge length (px) for the wash bitmap — keep in 96–128. */
+export const MICRO_COVER_SIZE = 112;
 
 const washCache = new Map<string, string>();
+
+function cacheKeyFor(sourceKey: string): string {
+  return `${sourceKey.trim()}#${MICRO_COVER_SIZE}`;
+}
 
 /** Local disk cover only — never https ambient (CORS + Worker burn). */
 export function localCoverForWash(game: {
@@ -25,29 +30,65 @@ export function localCoverForWash(game: {
 }
 
 /**
- * Downscale an already-decoded cover image to ~56px (no second network fetch).
- * Returns a blob:/data: URL, or null on failure.
+ * Progressive high-quality downsample into a square wash canvas.
+ * Multi-step halving averages neighbors so the stretch reads soft, not
+ * nearest-neighbor blocky — still a single tiny bitmap, no live blur.
+ */
+function softDownsampleToSquare(
+  img: HTMLImageElement,
+  size: number,
+): HTMLCanvasElement | null {
+  if (!img.naturalWidth || !img.naturalHeight) return null;
+
+  let src: CanvasImageSource = img;
+  let w = img.naturalWidth;
+  let h = img.naturalHeight;
+
+  while (Math.max(w, h) / 2 >= size) {
+    const nextW = Math.max(size, Math.floor(w / 2));
+    const nextH = Math.max(size, Math.floor(h / 2));
+    const step = document.createElement("canvas");
+    step.width = nextW;
+    step.height = nextH;
+    const stepCtx = step.getContext("2d");
+    if (!stepCtx) return null;
+    stepCtx.imageSmoothingEnabled = true;
+    stepCtx.imageSmoothingQuality = "high";
+    stepCtx.drawImage(src, 0, 0, nextW, nextH);
+    src = step;
+    w = nextW;
+    h = nextH;
+  }
+
+  const out = document.createElement("canvas");
+  out.width = size;
+  out.height = size;
+  const ctx = out.getContext("2d");
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, 0, 0, size, size);
+  return out;
+}
+
+/**
+ * Soft-downsample an already-decoded cover image to ~112px (no second
+ * network fetch). Returns a data: URL, or null on failure.
  */
 export function microCoverFromImage(
   img: HTMLImageElement,
   cacheKey?: string,
 ): string | null {
   const key = (cacheKey || img.currentSrc || img.src || "").trim();
-  if (key) {
-    const hit = washCache.get(key);
+  const mapKey = key ? cacheKeyFor(key) : "";
+  if (mapKey) {
+    const hit = washCache.get(mapKey);
     if (hit) return hit;
   }
-  if (!img.naturalWidth || !img.naturalHeight) return null;
 
   try {
-    const canvas = document.createElement("canvas");
-    canvas.width = MICRO_COVER_SIZE;
-    canvas.height = MICRO_COVER_SIZE;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "low";
-    ctx.drawImage(img, 0, 0, MICRO_COVER_SIZE, MICRO_COVER_SIZE);
+    const canvas = softDownsampleToSquare(img, MICRO_COVER_SIZE);
+    if (!canvas) return null;
 
     let url: string | null = null;
     try {
@@ -56,7 +97,7 @@ export function microCoverFromImage(
       return null;
     }
     if (!url) return null;
-    if (key) washCache.set(key, url);
+    if (mapKey) washCache.set(mapKey, url);
     return url;
   } catch {
     return null;
@@ -64,7 +105,7 @@ export function microCoverFromImage(
 }
 
 /**
- * Build (or return cached) object-/data-URL of a ~56px JPEG of `sourceUrl`.
+ * Build (or return cached) data-URL of a ~112px JPEG of `sourceUrl`.
  * Prefer `microCoverFromImage` when the sharp cover is already on-screen.
  */
 export async function microCoverWashUrl(
@@ -73,7 +114,8 @@ export async function microCoverWashUrl(
   const key = sourceUrl.trim();
   if (!key || !isLocalCachedArtUrl(key)) return null;
 
-  const hit = washCache.get(key);
+  const mapKey = cacheKeyFor(key);
+  const hit = washCache.get(mapKey);
   if (hit) return hit;
 
   try {
@@ -91,34 +133,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error("micro-cover decode failed"));
     img.src = src;
-  });
-}
-
-function canvasToUrl(canvas: HTMLCanvasElement): Promise<string | null> {
-  return new Promise((resolve) => {
-    try {
-      canvas.toBlob(
-        (blob) => {
-          if (blob) {
-            resolve(URL.createObjectURL(blob));
-            return;
-          }
-          try {
-            resolve(canvas.toDataURL("image/jpeg", 0.85));
-          } catch {
-            resolve(null);
-          }
-        },
-        "image/jpeg",
-        0.85,
-      );
-    } catch {
-      try {
-        resolve(canvas.toDataURL("image/jpeg", 0.85));
-      } catch {
-        resolve(null);
-      }
-    }
   });
 }
 
