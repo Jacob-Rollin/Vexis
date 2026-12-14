@@ -5,6 +5,7 @@ import {
   useState,
 } from "react";
 import { useConvex, useMutation } from "convex/react";
+import { ConvexMedalsDataProvider } from "./lib/ConvexMedalsDataProvider";
 import {
   collectRaHardcoreUnlocks,
   createGameSession,
@@ -3806,6 +3807,7 @@ export default function ConsoleShell({
   })();
 
   return (
+    <ConvexMedalsDataProvider enabled>
     <div className="xbox-shell console-home" ref={shellRef}>
       <ConsoleAtmosphere />
       <MedalRuntime
@@ -4364,6 +4366,7 @@ export default function ConsoleShell({
         onDismiss={attract.dismiss}
       />
     </div>
+    </ConvexMedalsDataProvider>
   );
 }
 

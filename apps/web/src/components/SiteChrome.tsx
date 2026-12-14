@@ -22,6 +22,7 @@ import { DEFAULT_POOL_AVATAR } from "../lib/version";
 import AccountPill from "./AccountPill";
 import AuthPanel, { type AuthMode } from "./AuthPanel";
 import ConvexChromeAuth from "./ConvexChromeAuth";
+import { ConvexChromeSessionProvider } from "./ConvexChromeSessionContext";
 import ConvexMedalRuntime from "./ConvexMedalRuntime";
 import ConvexProfileSearch from "./ConvexProfileSearch";
 
@@ -148,6 +149,9 @@ export default function SiteChrome({
     `site-nav-link${active === key ? " is-active" : ""}`;
 
   return (
+    <ConvexChromeSessionProvider
+      value={{ session, ready: load === "ready" }}
+    >
     <div
       className={`site-chrome site-chrome--obsidian flex min-h-screen flex-col ${className}`.trim()}
     >
@@ -455,6 +459,7 @@ export default function SiteChrome({
         </div>
       )}
     </div>
+    </ConvexChromeSessionProvider>
   );
 }
 

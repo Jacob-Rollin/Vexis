@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, type MutableRefObject } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import {
   authSessionFromConvexProfile,
   mapConvexProfile,
@@ -10,10 +10,12 @@ import {
   type ConvexPublicProfile,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
+import { useConvexMyProfile } from "./ConvexMyProfileProvider";
 
 /**
  * SiteChrome Convex session + sign-out wiring.
- * Mount only under ConvexAuthProvider.
+ * Mount only under ConvexAuthProvider / ConvexMyProfileProvider.
+ * Heartbeat-only last_seen bumps do not re-push onSession (desktop parity).
  */
 export default function ConvexChromeAuth({
   onSession,
@@ -22,13 +24,10 @@ export default function ConvexChromeAuth({
   onSession: (session: AuthSession | null, ready: boolean) => void;
   signOutRef: MutableRefObject<(() => Promise<void>) | null>;
 }) {
-  const { isAuthenticated, isLoading } = useConvexAuth();
+  const { isAuthenticated, isLoading, me } = useConvexMyProfile();
   const { signOut } = useAuthActions();
   const setStatus = useMutation(api.profiles.setStatus);
-  const me = useQuery(
-    api.profiles.getMyProfile,
-    isAuthenticated ? {} : "skip",
-  );
+  const lastSigRef = useRef<string | null>(null);
 
   useEffect(() => {
     signOutRef.current = async () => {
@@ -47,10 +46,12 @@ export default function ConvexChromeAuth({
 
   useEffect(() => {
     if (isLoading) {
+      lastSigRef.current = null;
       onSession(null, false);
       return;
     }
     if (!isAuthenticated) {
+      lastSigRef.current = null;
       onSession(null, true);
       return;
     }
@@ -59,15 +60,36 @@ export default function ConvexChromeAuth({
       return;
     }
     if (!me) {
+      lastSigRef.current = null;
       onSession(null, true);
       return;
     }
-    onSession(
-      authSessionFromConvexProfile(
-        mapConvexProfile(me as ConvexPublicProfile),
-      ),
-      true,
-    );
+    const mapped = mapConvexProfile(me as ConvexPublicProfile);
+    // Identity / display fields — exclude last_seen / updated_at (heartbeat).
+    const sig = JSON.stringify({
+      user_id: mapped.user_id,
+      username: mapped.username,
+      display_name: mapped.display_name,
+      bio: mapped.bio,
+      avatar_url: mapped.avatar_url,
+      banner_theme: mapped.banner_theme,
+      favorite_system: mapped.favorite_system,
+      avatar_frame: mapped.avatar_frame,
+      pinned_medals: mapped.pinned_medals,
+      signature_game_title: mapped.signature_game_title,
+      signature_game_cover: mapped.signature_game_cover,
+      ra_username: mapped.ra_username,
+      vx_score: mapped.vx_score,
+      sync_level: mapped.sync_level,
+      play_streak_days: mapped.play_streak_days,
+      last_active_date: mapped.last_active_date,
+      status: mapped.status,
+      current_game_title: mapped.current_game_title,
+      current_console: mapped.current_console,
+    });
+    if (lastSigRef.current === sig) return;
+    lastSigRef.current = sig;
+    onSession(authSessionFromConvexProfile(mapped), true);
   }, [isAuthenticated, isLoading, me, onSession]);
 
   return null;
