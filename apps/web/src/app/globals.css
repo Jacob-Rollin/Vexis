@@ -2157,7 +2157,7 @@ body {
   overflow: visible;
 }
 /*
- * Presence pip geometry lives on shared VexisAvatar (45° rim overlap). /* pragma: allowlist secret */
+ * Presence pip geometry lives on the shared avatar component (45° rim overlap).
  * Only raise z-index above hero wash — do not re-offset bottom/right here.
  */
 .profile-avatar-core [class$="-avatar-status"],
@@ -2651,7 +2651,7 @@ body {
     min-width: 5rem !important;
     min-height: 5rem !important;
   }
-  /* Shared VexisAvatar rim math scales with the forced 5rem box — no override. */ /* pragma: allowlist secret */
+  /* Shared avatar rim math scales with the forced 5rem box — no override. */
   .profile-hero-identity {
     flex: 1;
     min-width: 0;

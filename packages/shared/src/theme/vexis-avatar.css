@@ -221,7 +221,7 @@
  * only zooms the <img> inside the clip — perimeter is still the box circle.
  * Color frames add a 3px outer ring; shift the pip out along the diagonal.
  *
- * Tiers (data-status-tier from VexisAvatar px): /* pragma: allowlist secret */
+ * Tiers (data-status-tier from avatar size px):
  *   lg — profile heroes (≥88px / size lg|xl|96)
  *   md — friends rail / chat list (≥40px)
  *   sm — HUD / navbar / compact chat header (<40px)
