@@ -8,9 +8,6 @@ import { useConvex, useMutation } from "convex/react";
 import { ConvexMedalsDataProvider } from "./lib/ConvexMedalsDataProvider";
 import {
   collectRaHardcoreUnlocks,
-  createGameSession,
-  declineSessionInvite,
-  endGameSession,
   formatSocialError,
   generateNetplayPassword,
   getUiSfxMuted,
@@ -28,7 +25,6 @@ import {
   readLocalUiSfxPack,
   sanitizeNetplayNick,
   searchGamesLibrary,
-  sendSessionInvite,
   setAmbientPadDucked,
   setAmbientPadPack,
   setUiSfxMuted,
@@ -39,8 +35,6 @@ import {
   trackBountyGameLaunch,
   trackBountyPlayMs,
   trackBountySquadPlay,
-  updateGameSession,
-  updateProfile,
   useGamepadNavigation,
   padHintLabels,
   dedupeBinWhenCueExists,
@@ -54,6 +48,7 @@ import {
   type GamepadFocusTarget,
 } from "@retro-gaming/shared";
 import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { getAppwrite } from "./lib/appwrite";
 import {
   FOCUS_HARVEST_MO_ENABLED,
@@ -201,6 +196,8 @@ type NowPlaying = {
   sessionId: string | null;
   /** True when this play used RetroArch netplay host/client. */
   netplay: boolean;
+  /** Host created the Convex lobby — only host may `sessions.end`. */
+  hosting?: boolean;
   /** epoch ms when play presence started — for `user_games.play_seconds`. */
   startedAt: number;
   partySize?: number;
@@ -250,8 +247,17 @@ export default function ConsoleShell({
   const convex = useConvex();
   const importRaBatch = useMutation(api.medals.importRaHardcoreBatch);
   const updateMineProfile = useMutation(api.profiles.updateMine);
+  const createGameSessionMut = useMutation(api.sessions.create);
+  const endGameSessionMut = useMutation(api.sessions.end);
+  const sendSessionInviteMut = useMutation(api.sessions.sendInvite);
+  const respondSessionInviteMut = useMutation(api.sessions.respondInvite);
+  const setPresenceStatus = useMutation(api.profiles.setStatus);
   const importRaBatchRef = useRef(importRaBatch);
   importRaBatchRef.current = importRaBatch;
+  const endGameSessionRef = useRef(endGameSessionMut);
+  endGameSessionRef.current = endGameSessionMut;
+  const setPresenceStatusRef = useRef(setPresenceStatus);
+  setPresenceStatusRef.current = setPresenceStatus;
   const respondFriendship = useMutation(api.friendships.respond);
   const [nav, setNav] = useState<NavId>("home");
   const [games, setGames] = useState<LocalGame[]>([]);
@@ -1302,16 +1308,10 @@ export default function ConsoleShell({
 
   const runJoinSession = useCallback(
     async (sessionId: string, inviteId?: string | null) => {
-      const clients = getAppwrite();
-      if (!clients) {
-        setHint("Appwrite is not configured.");
-        setLaunchStatus("Could not join — companion backend missing.");
-        return;
-      }
       setBusy(true);
       setLaunchStatus(null);
       try {
-        const outcome = await joinGameSession(clients, session, sessionId, {
+        const outcome = await joinGameSession(convex, session, sessionId, {
           inviteId,
         });
         await notifications.refresh();
@@ -1329,17 +1329,20 @@ export default function ConsoleShell({
         const profile = session.profile;
         if (profile) {
           try {
-            const nextProfile = await updateProfile(
-              clients,
-              profile.id,
-              {
+            await setPresenceStatus({
+              status: "in_game",
+              currentGameTitle: outcome.gameTitle,
+              currentConsole: playedGame.console_system,
+            });
+            onSessionChange({
+              user: session.user,
+              profile: {
+                ...profile,
                 status: "in_game",
                 current_game_title: outcome.gameTitle,
                 current_console: playedGame.console_system,
               },
-              { current: profile },
-            );
-            onSessionChange({ user: session.user, profile: nextProfile });
+            });
           } catch {
             // Presence is best-effort.
           }
@@ -1358,11 +1361,12 @@ export default function ConsoleShell({
           ) ?? null;
 
         if (local) {
-          const guestPlaying = {
+          const guestPlaying: NowPlaying = {
             game: local,
             mode: "emulator",
             sessionId: playedGame.id,
             netplay: true,
+            hosting: false,
             startedAt: Date.now(),
             partySize: 2,
             partyMax: 2,
@@ -1394,7 +1398,7 @@ export default function ConsoleShell({
         setBusy(false);
       }
     },
-    [session, notifications, onSessionChange],
+    [convex, session, notifications, onSessionChange, setPresenceStatus],
   );
 
   const respondSessionInvite = useCallback(
@@ -1403,10 +1407,11 @@ export default function ConsoleShell({
       action: "accepted" | "declined",
       sessionId?: string | null,
     ) => {
-      const clients = getAppwrite();
-      if (!clients) throw new Error("Appwrite is not configured.");
       if (action === "declined") {
-        await declineSessionInvite(clients, inviteId, session.user.$id);
+        await respondSessionInviteMut({
+          inviteId: inviteId as Id<"session_invites">,
+          status: "declined",
+        });
         await notifications.refresh();
         playUiSfx("back");
         setHint("Invite declined");
@@ -1416,27 +1421,25 @@ export default function ConsoleShell({
       if (!sid) throw new Error("Invite is missing a session id.");
       await runJoinSession(sid, inviteId);
     },
-    [session.user.$id, notifications, runJoinSession],
+    [notifications, runJoinSession, respondSessionInviteMut],
   );
 
   const inviteFriendToSession = useCallback(
     async (peerUserId: string, label: string) => {
-      const clients = getAppwrite();
       const sid = nowPlaying?.sessionId;
-      if (!clients || !sid) {
-        throw new Error("Start an allowlisted game first, then invite.");
+      if (!sid || !nowPlaying?.hosting) {
+        throw new Error("Host Co-Op first, then invite friends.");
       }
-      await sendSessionInvite(clients, {
-        hostId: session.user.$id,
-        inviteeId: peerUserId,
-        sessionId: sid,
+      await sendSessionInviteMut({
+        sessionId: sid as Id<"game_sessions">,
+        inviteeUserId: peerUserId as Id<"users">,
         body: `Join me in ${nowPlaying?.game.title || "a co-op session"}!`,
       });
       playUiSfx("confirm");
       setHint(`Invited ${label}`);
       awardMedal("sys_party_host");
     },
-    [nowPlaying, session.user.$id, awardMedal],
+    [nowPlaying, sendSessionInviteMut, awardMedal],
   );
 
   // Deep link: vexis://join/{sessionId}
@@ -1899,44 +1902,53 @@ export default function ConsoleShell({
           isFavorite: isFavorite(authUserId, playing.game.id),
         });
       }
-      if (clients && profile) {
-        try {
-          if (playing?.game) {
-            const elapsedSec = Math.max(
-              0,
-              Math.floor((Date.now() - playing.startedAt) / 1000),
-            );
-            await syncPlayedToCloud(clients, authUserId, playing.game, {
-              lastPlayedAt: new Date().toISOString(),
-              playSecondsAdd: elapsedSec > 0 ? elapsedSec : undefined,
-            });
-          }
-          if (playing?.sessionId) {
-            // End the lobby / game session whenever presence clears.
-            await endGameSession(clients, playing.sessionId).catch(() => null);
-          }
-          // Always clear sticky in_game even if local nowPlaying was already null.
-          if (
-            profile.status === "in_game" ||
-            profile.current_game_title ||
-            playing
-          ) {
-            const next = await updateProfile(
-              clients,
-              profile.id,
-              {
-                status: "online",
-                current_game_title: null,
-                current_console: null,
-              },
-              { current: profile },
-            );
-            onSessionChangeRef.current({
-              user: sessionRef.current.user,
-              profile: next,
-            });
-          }
 
+      // Host ends Convex lobby; guests only clear presence.
+      if (playing?.hosting && playing.sessionId) {
+        await endGameSessionRef
+          .current({
+            sessionId: playing.sessionId as Id<"game_sessions">,
+          })
+          .catch(() => null);
+      }
+
+      // Clear sticky in_game via Convex (Appwrite path is dead post hard-cut).
+      if (
+        profile &&
+        (profile.status === "in_game" ||
+          profile.current_game_title ||
+          playing)
+      ) {
+        try {
+          await setPresenceStatusRef.current({
+            status: "online",
+            currentGameTitle: null,
+            currentConsole: null,
+          });
+          onSessionChangeRef.current({
+            user: sessionRef.current.user,
+            profile: {
+              ...profile,
+              status: "online",
+              current_game_title: null,
+              current_console: null,
+            },
+          });
+        } catch {
+          // ignore
+        }
+      }
+
+      if (clients && profile && playing?.game) {
+        try {
+          const elapsedSec = Math.max(
+            0,
+            Math.floor((Date.now() - playing.startedAt) / 1000),
+          );
+          await syncPlayedToCloud(clients, authUserId, playing.game, {
+            lastPlayedAt: new Date().toISOString(),
+            playSecondsAdd: elapsedSec > 0 ? elapsedSec : undefined,
+          });
         } catch {
           // ignore
         }
@@ -3450,8 +3462,12 @@ export default function ConsoleShell({
               password: netplayPassword,
             }
           : null,
-        resumeSlot != null
-          ? { resumeSlot, hardcoreMode: false }
+        // Softcore for Host Co-Op / Quick-Resume; solo Play stays Hardcore.
+        wantHost || resumeSlot != null
+          ? {
+              ...(resumeSlot != null ? { resumeSlot } : {}),
+              hardcoreMode: false,
+            }
           : { hardcoreMode: true },
       );
       if (!result) {
@@ -3530,18 +3546,21 @@ export default function ConsoleShell({
         isFavorite: isFavorite(session.user.$id, playedGame.id),
       });
       if (clients && profile) {
+        void syncPlayedToCloud(clients, session.user.$id, playedGame, {
+          lastPlayedAt: new Date().toISOString(),
+        });
+      }
+
+      // Host Co-Op → Convex lobby (solo Play does not create a session).
+      if (wantHost) {
         try {
-          void syncPlayedToCloud(clients, session.user.$id, playedGame, {
-            lastPlayedAt: new Date().toISOString(),
-          });
-          const gs = await createGameSession(clients, {
-            hostId: session.user.$id,
+          const gs = await createGameSessionMut({
             title: game.title,
-            gameId: game.remoteGameId,
-            joinMethod: wantHost ? "retroarch_netplay" : "webrtc_stream",
-            netplayMode: wantHost ? "relay" : null,
-            netplayNick: wantHost ? hostNick : null,
-            netplayPassword: netplayPassword,
+            gameId: game.remoteGameId ?? null,
+            joinMethod: "retroarch_netplay",
+            netplayMode: "relay",
+            netplayNick: hostNick,
+            netplayPassword,
             coreName: result.coreName ?? null,
             romCrc: playedGame.contentCrc32 ?? null,
             romSha1: playedGame.contentSha1 ?? null,
@@ -3549,37 +3568,46 @@ export default function ConsoleShell({
             consoleSystem: playedGame.consoleSystem,
             maxPlayers: 2,
           });
-          sessionId = gs.id;
-          if (wantHost && result.coreName) {
-            void updateGameSession(clients, gs.id, {
-              coreName: result.coreName,
-            }).catch(() => null);
-          }
-          const nextProfile = await updateProfile(
-            clients,
-            profile.id,
-            {
+          sessionId = String(gs.id);
+        } catch (err) {
+          setLaunchStatus(
+            formatSocialError(
+              err,
+              "Hosted in RetroArch, but cloud lobby failed — friends cannot join yet.",
+            ),
+          );
+        }
+      }
+
+      // Presence: in_game for solo or host (Convex).
+      if (profile) {
+        try {
+          await setPresenceStatus({
+            status: "in_game",
+            currentGameTitle: game.title,
+            currentConsole: game.consoleSystem,
+          });
+          onSessionChange({
+            user: session.user,
+            profile: {
+              ...profile,
               status: "in_game",
               current_game_title: game.title,
               current_console: game.consoleSystem,
             },
-            { current: profile },
-          );
-          onSessionChange({
-            user: session.user,
-            profile: nextProfile,
           });
         } catch {
-          // Session recording is best-effort when Appwrite is up.
+          // Presence is best-effort.
         }
       }
 
       const playStartedAt = Date.now();
-      const playingNext = {
+      const playingNext: NowPlaying = {
         game: playedGame,
         mode: result.mode,
         sessionId,
         netplay: wantHost,
+        hosting: wantHost,
         startedAt: playStartedAt,
         partySize: wantHost ? 1 : undefined,
         partyMax: wantHost ? 2 : undefined,
@@ -3594,7 +3622,9 @@ export default function ConsoleShell({
           canInvite: Boolean(wantHost && sessionId),
           sessionId,
           partyHint: wantHost
-            ? "Netplay host · Invite / Pass controller from Guide overlay"
+            ? sessionId
+              ? "Netplay host · Softcore · Invite / Pass controller from Guide"
+              : "Netplay host · Softcore · Lobby sync failed — try Close + Host again"
             : null,
           coverArtUrl: playedGame.coverArtUrl ?? null,
           consoleSystem: playedGame.consoleSystem ?? null,
@@ -3610,7 +3640,7 @@ export default function ConsoleShell({
         if (!tipSeen) {
           setExitTip(
             wantHost
-              ? `Hosting — Guide opens Invite / Pass controller · ${guideHotkeyHint}`
+              ? `Hosting (softcore) — Guide opens Invite / Pass controller · ${guideHotkeyHint}`
               : `Press Guide or Start+Select for the overlay · Ctrl+Shift+G`,
           );
           try {
@@ -3626,7 +3656,7 @@ export default function ConsoleShell({
           : "";
       setHint(
         wantHost
-          ? `Hosting ${game.title} (relay) · Guide opens overlay${n64Note}`
+          ? `Hosting ${game.title} (relay · softcore) · Guide opens overlay${n64Note}`
           : `Playing ${game.title} · Guide opens overlay · ${guideHotkeyHint}`,
       );
     } finally {
@@ -4154,6 +4184,7 @@ export default function ConsoleShell({
               fallbackLabel={peerProfile.label}
               localGames={games}
               activeSessionId={
+                nowPlaying?.hosting &&
                 nowPlaying?.netplay &&
                 nowPlaying?.sessionId &&
                 isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem)
@@ -4214,6 +4245,7 @@ export default function ConsoleShell({
               onNotificationsRefresh={onFriendsNotificationsRefresh}
               onNotificationsClearAll={onFriendsNotificationsClearAll}
               activeSessionId={
+                nowPlaying?.hosting &&
                 nowPlaying?.netplay &&
                 nowPlaying?.sessionId &&
                 isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem)
@@ -4271,7 +4303,8 @@ export default function ConsoleShell({
         gameTitle={nowPlaying?.game.title ?? null}
         canCloseGame={emulatorRunning || Boolean(nowPlaying)}
         canInviteToSession={Boolean(
-          nowPlaying?.netplay &&
+          nowPlaying?.hosting &&
+            nowPlaying?.netplay &&
             nowPlaying?.sessionId &&
             isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem),
         )}

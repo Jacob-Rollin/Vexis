@@ -20,6 +20,8 @@ type Props = {
   emulatorRunning?: boolean;
   /** Presence / now-playing row is set (may outlive the process briefly). */
   hasNowPlaying?: boolean;
+  /** Host Co-Op lobby active — Invite friends jumps to session invite. */
+  canInviteToSession?: boolean;
   hotkeyHint?: string;
   /** 0–1 UI volume (SFX + ambient). */
   uiVolume?: number;
@@ -57,6 +59,7 @@ export default function GuideOverlay({
   gameTitle = null,
   emulatorRunning = false,
   hasNowPlaying = false,
+  canInviteToSession = false,
   hotkeyHint = "Guide / Start+Select · Ctrl+Shift+G",
   uiVolume = 1,
   uiMuted = false,
@@ -204,7 +207,11 @@ export default function GuideOverlay({
               >
                 <span className="guide-action-label">Invite friends</span>
                 <span className="guide-action-meta">
-                  Invite to current netplay session
+                  {canInviteToSession
+                    ? "Open Friends · Invite to Co-Op on this lobby"
+                    : hasNowPlaying
+                      ? "Host Co-Op first to unlock party invites"
+                      : "Open Friends & Chat"}
                 </span>
               </button>
 

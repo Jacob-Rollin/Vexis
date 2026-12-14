@@ -1076,15 +1076,20 @@ export async function joinNetplaySession(
     };
   }
 
-  return launchGame(game.id, {
-    role: "client",
-    nick: input.nick,
-    password: input.password,
-    port: input.port,
-    mode: input.mode ?? "relay",
-    relayServer: input.relayServer,
-    connectHost: input.connectHost,
-  });
+  // Netplay always softcore — Hardcore + netplay is a bad combo / RA policy.
+  return launchGame(
+    game.id,
+    {
+      role: "client",
+      nick: input.nick,
+      password: input.password,
+      port: input.port,
+      mode: input.mode ?? "relay",
+      relayServer: input.relayServer,
+      connectHost: input.connectHost,
+    },
+    { hardcoreMode: false },
+  );
 }
 
 /** Optional OS association path kept for advanced Settings use. */

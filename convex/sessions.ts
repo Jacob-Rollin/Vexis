@@ -104,6 +104,23 @@ export const getMineActive = query({
   },
 });
 
+/**
+ * Fetch one session by id (deep link / join). Authenticated callers who know
+ * the id get netplay password — listActive still strips it. Session ids are
+ * unguessable; public hub never exposes passwords.
+ */
+export const get = query({
+  args: { sessionId: v.id("game_sessions") },
+  returns: v.union(publicSessionValidator, v.null()),
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return null;
+    const doc = await ctx.db.get(args.sessionId);
+    if (!doc) return null;
+    return mapSession(doc, { includePassword: true });
+  },
+});
+
 async function deactivateHostSessions(
   ctx: { db: any },
   hostId: Id<"users">,
@@ -187,6 +204,16 @@ export const end = mutation({
     if (!doc) return null;
     if (doc.hostId !== userId) throw new Error("Only the host can end this party");
     await ctx.db.patch(doc._id, { is_active: false });
+    // Lobby hygiene — pending invites die with the session.
+    const invites = await ctx.db
+      .query("session_invites")
+      .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
+      .take(100);
+    for (const invite of invites) {
+      if (invite.status === "pending") {
+        await ctx.db.patch(invite._id, { status: "cancelled" });
+      }
+    }
     return null;
   },
 });

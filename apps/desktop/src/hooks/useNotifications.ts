@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import {
   listInboxMessages,
-  listPendingSessionInvites,
   listProfilesByIds,
   subscribeSocialInbox,
   type AuthSession,
@@ -128,6 +127,23 @@ export function useNotifications({ session, enabled = true }: Options) {
       .join("|");
   }, [convexInbox]);
 
+  // Party invites — Convex reactive query (no Appwrite poll).
+  const pendingInvites = useQuery(
+    api.sessions.listMyInvites,
+    enabled ? {} : "skip",
+  );
+  const pendingInvitesRef = useRef(pendingInvites);
+  pendingInvitesRef.current = pendingInvites;
+  const invitesSig = useMemo(() => {
+    if (!pendingInvites) return pendingInvites === null ? "null" : "undef";
+    return pendingInvites
+      .map(
+        (i) =>
+          `${i.id}:${i.session_id}:${i.host_id}:${i.status}:${i.body ?? ""}:${i.session?.title ?? ""}`,
+      )
+      .join("|");
+  }, [pendingInvites]);
+
   const enqueueChatToasts = useCallback((next: ShellNotification[]) => {
     const known = knownIdsRef.current;
     if (!known) {
@@ -219,24 +235,29 @@ export function useNotifications({ session, enabled = true }: Options) {
       }
     }
 
-    if (clients) {
-      try {
-        const invites = await listPendingSessionInvites(clients, userId, 25);
-        for (const invite of invites) {
-          remote.push({
-            id: `invite-${invite.id}`,
-            kind: "invite",
-            title: "Party invite",
-            body: invite.body?.slice(0, 120) || "You're invited to play",
-            createdAt: invite.created_at ?? new Date().toISOString(),
-            sessionInviteId: invite.id,
-            sessionId: invite.session_id,
-          });
-        }
-      } catch {
-        // session_invites may be mid-migrate — fall back to inbox messages.
+    const convexInvites = pendingInvitesRef.current;
+    if (convexInvites) {
+      for (const invite of convexInvites) {
+        if (invite.status !== "pending") continue;
+        const title = invite.session?.title?.trim();
+        remote.push({
+          id: `invite-${String(invite.id)}`,
+          kind: "invite",
+          title: title ? `Party · ${title}` : "Party invite",
+          body:
+            invite.body?.slice(0, 120) ||
+            (title
+              ? `You're invited to ${title}`
+              : "You're invited to play"),
+          createdAt: new Date().toISOString(),
+          sessionInviteId: String(invite.id),
+          sessionId: String(invite.session_id),
+          fromUserId: String(invite.host_id),
+        });
       }
+    }
 
+    if (clients) {
       // Legacy Appwrite inbox only when Convex inbox has not loaded yet.
       if (!convexRows) {
         try {
@@ -346,11 +367,11 @@ export function useNotifications({ session, enabled = true }: Options) {
 
   const lastFocusRefreshAt = useRef(0);
 
-  // Convex pending / inbox updates — rebuild bell without Appwrite Realtime.
+  // Convex pending / inbox / invite updates — rebuild bell without Appwrite Realtime.
   useEffect(() => {
     if (!enabled) return;
     void refresh();
-  }, [enabled, refresh, pendingSig, inboxSig]);
+  }, [enabled, refresh, pendingSig, inboxSig, invitesSig]);
 
   useEffect(() => {
     if (!enabled) return;

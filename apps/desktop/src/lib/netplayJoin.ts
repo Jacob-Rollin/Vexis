@@ -1,17 +1,19 @@
 /**
- * Guest join pipeline — load session, match ROM, spawn RetroArch client.
+ * Guest join pipeline — load Convex session, match ROM, spawn RetroArch client.
  * BYO ROMs only; never download copyrighted game files.
  */
 
+import type { ConvexReactClient } from "convex/react";
 import {
-  acceptSessionInvite,
   formatSocialError,
-  getGameSession,
   sanitizeNetplayNick,
-  type AppwriteClients,
   type AuthSession,
   type GameSession,
+  type JoinMethod,
+  type NetplayMode,
 } from "@retro-gaming/shared";
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 
 export type JoinOutcome =
   | { ok: true; session: GameSession; gameTitle: string; message: string }
@@ -26,6 +28,52 @@ export type JoinOutcome =
       message: string;
     };
 
+type ConvexSessionRow = {
+  id: string;
+  host_id: string;
+  game_id: string | null;
+  title: string;
+  join_method: JoinMethod;
+  is_active: boolean;
+  max_players: number;
+  netplay_mode: NetplayMode | null;
+  netplay_nick: string | null;
+  netplay_password?: string | null;
+  netplay_port: number | null;
+  host_address: string | null;
+  relay_server: string | null;
+  core_name: string | null;
+  rom_crc: string | null;
+  rom_sha1: string | null;
+  rom_filename: string | null;
+  console_system: string | null;
+  created_at: string;
+};
+
+function toGameSession(row: ConvexSessionRow): GameSession {
+  return {
+    id: String(row.id),
+    host_id: String(row.host_id),
+    game_id: row.game_id,
+    title: row.title,
+    join_method: row.join_method,
+    is_active: row.is_active,
+    max_players: row.max_players,
+    netplay_mode: row.netplay_mode,
+    netplay_nick: row.netplay_nick,
+    netplay_password: row.netplay_password ?? null,
+    netplay_port: row.netplay_port,
+    host_address: row.host_address,
+    relay_server: row.relay_server,
+    core_name: row.core_name,
+    rom_crc: row.rom_crc,
+    rom_sha1: row.rom_sha1,
+    rom_filename: row.rom_filename,
+    console_system: row.console_system,
+    created_at: row.created_at,
+  };
+}
+
 function guestNick(session: AuthSession): string {
   const raw =
     session.profile?.username ||
@@ -35,40 +83,50 @@ function guestNick(session: AuthSession): string {
 }
 
 /**
- * Join an active `retroarch_netplay` session by id (Accept or vexis:// deep link).
+ * Join an active `retroarch_netplay` session by id (Accept or deep link).
  */
 export async function joinGameSession(
-  clients: AppwriteClients,
+  convex: ConvexReactClient,
   auth: AuthSession,
   sessionId: string,
   opts?: { inviteId?: string | null },
 ): Promise<JoinOutcome> {
   if (opts?.inviteId) {
     try {
-      const accepted = await acceptSessionInvite(
-        clients,
-        opts.inviteId,
-        auth.user.$id,
-      );
-      return spawnClient(auth, accepted.session);
+      await convex.mutation(api.sessions.respondInvite, {
+        inviteId: opts.inviteId as Id<"session_invites">,
+        status: "accepted",
+      });
     } catch (err) {
       const message = formatSocialError(err, "Could not accept invite.");
-      if (/ended|expired|no longer active/i.test(message)) {
+      if (/ended|expired|no longer|inactive|cancelled/i.test(message)) {
         return { ok: false, code: "ended", message };
       }
       return { ok: false, code: "error", message };
     }
   }
 
-  const session = await getGameSession(clients, sessionId);
-  if (!session || !session.is_active) {
+  let row: ConvexSessionRow | null = null;
+  try {
+    row = (await convex.query(api.sessions.get, {
+      sessionId: sessionId as Id<"game_sessions">,
+    })) as ConvexSessionRow | null;
+  } catch (err) {
+    return {
+      ok: false,
+      code: "error",
+      message: formatSocialError(err, "Could not load that party session."),
+    };
+  }
+
+  if (!row || !row.is_active) {
     return {
       ok: false,
       code: "ended",
       message: "That session has ended. Ask your friend to host again.",
     };
   }
-  return spawnClient(auth, session);
+  return spawnClient(auth, toGameSession(row));
 }
 
 async function spawnClient(
