@@ -63,7 +63,7 @@ function resolveSize(size: VexisAvatarSize): number { // pragma: allowlist secre
 }
 
 /**
- * Circular pool/custom avatar. Pool portraits zoom 1.36 inside a rounded-full
+ * Circular pool/custom avatar. Pool portraits zoom 1.24 inside a rounded-full
  * overflow clip so baked outer rings are cropped at the perimeter while original
  * art + background stay intact (refs: magma bear 38 / neon potion 39). Custom
  * uploads are not zoomed. Default is ringless — 3px color only when Sync color /
