@@ -347,7 +347,10 @@ export type {
 } from "./profile/avatarFrames";
 
 export { AvatarChromePicker } from "./components/AvatarChromePicker"; // pragma: allowlist secret
-export type { AvatarChromePickerProps } from "./components/AvatarChromePicker";
+export type {
+  AvatarChromePickerProps,
+  AvatarChromeOpenSection,
+} from "./components/AvatarChromePicker";
 
 export {
   localDateKey,
