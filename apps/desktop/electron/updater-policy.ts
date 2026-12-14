@@ -7,7 +7,7 @@
  * already run a build that includes this gate*.
  */
 /** Force-update floor — bump with each dogfood cut Jacob asks to ship. */
-export const DOGFOOD_MIN_VERSION = "0.2.105"; // #349 soft-reject tiny Named_Titles as Home heroes
+export const DOGFOOD_MIN_VERSION = "0.2.106"; // #351 KI Home SGDB hero refresh + cover melt
 
 /** Parse leading `major.minor.patch` (ignores prerelease / build metadata). */
 export function parseSemver(
