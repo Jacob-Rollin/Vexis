@@ -955,35 +955,12 @@ export default function FriendProfileScreen({
                   </span>
                 </p>
 
-                {/* 2–3) Sync level + VX / next · progress bar */}
-                <section
-                  className="account-sync-progress"
-                  aria-label="Sync Level progress"
-                >
-                  <div className="account-sync-progress-head">
-                    <span className="account-sync-level-chip">
-                      Sync {syncLevel}
-                    </span>
-                    <span className="account-sync-vx-meta">
-                      {vxScore} / {nextLevelThreshold} VX
-                    </span>
-                  </div>
-                  <div className="account-sync-bar" aria-hidden>
-                    <div
-                      className="account-sync-bar-fill"
-                      style={{ width: `${syncPct}%` }}
-                    />
-                  </div>
-                </section>
-
-                {/* 4) Signature */}
                 {profile?.signature_game_title ? (
                   <p className="account-gamer-signature" title="Signature game">
                     Signature · {profile.signature_game_title}
                   </p>
                 ) : null}
 
-                {/* 5) Bio */}
                 {profile?.bio ? (
                   <p className="account-gamer-bio">{profile.bio}</p>
                 ) : !loading && profile ? (
@@ -991,6 +968,27 @@ export default function FriendProfileScreen({
                 ) : null}
               </div>
             </div>
+
+            {/* Full-width Sync between bio and action row */}
+            <section
+              className="account-sync-progress"
+              aria-label="Sync Level progress"
+            >
+              <div className="account-sync-progress-head">
+                <span className="account-sync-level-chip">
+                  Sync {syncLevel}
+                </span>
+                <span className="account-sync-vx-meta">
+                  {vxScore} / {nextLevelThreshold} VX
+                </span>
+              </div>
+              <div className="account-sync-bar" aria-hidden>
+                <div
+                  className="account-sync-bar-fill"
+                  style={{ width: `${syncPct}%` }}
+                />
+              </div>
+            </section>
 
             <div
               className="account-profile-action-row"
