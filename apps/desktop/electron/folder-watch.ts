@@ -170,11 +170,12 @@ export function rescanLibraryFolders(): RescanResult {
     games = writeLibraryGames(beforeGames);
   }
   const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
+  // Rematch keeps previous.id — still scrape for SGDB when banner is thin /
+  // Named_Titles (KI Rev dump swap, RGU-471). Always run missing pass too.
   if (addedIds.length > 0) {
     enqueueMany(addedIds);
-  } else {
-    enqueueMissingScrapes(48);
   }
+  enqueueMissingScrapes(48);
   const result: RescanResult = {
     games,
     added: addedIds.length,
@@ -230,7 +231,7 @@ export function scanAndBroadcastFolders(folders: string[]): RescanResult {
   const games = loadLibrary();
   const addedIds = games.filter((g) => !before.has(g.id)).map((g) => g.id);
   if (addedIds.length > 0) enqueueMany(addedIds);
-  else enqueueMissingScrapes(32);
+  enqueueMissingScrapes(32);
   const result: RescanResult = {
     games,
     added: addedIds.length,

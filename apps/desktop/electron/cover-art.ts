@@ -151,6 +151,13 @@ export function clearStoredCover(gameId: string): void {
   clearArtForGame(coversRoot(), id);
 }
 
+/** Delete cached banner file(s) (ROM rematch / SGDB upgrade, RGU-471). */
+export function clearStoredBanner(gameId: string): void {
+  const id = String(gameId || "").trim();
+  if (!id) return;
+  clearArtForGame(bannersRoot(), id);
+}
+
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"]);
 
 /** Copy local sidecar snaps into userData and return art://snap URLs. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import { VexisAvatar } from "./VexisAvatar"; // pragma: allowlist secret
 import {
   AVATAR_COLORS,
@@ -14,6 +15,16 @@ import {
   type AvatarFxId,
   type EquippedAvatarChrome,
 } from "../profile/avatarFrames";
+
+/** Same centered lock + plate on every locked color/effect chip. */
+function FrameLockBadge() {
+  return (
+    <span className="profile-edit-frame-lock" aria-hidden>
+      <Lock className="profile-edit-frame-lock-icon" size={12} strokeWidth={2.4} />
+      <span className="profile-edit-frame-lock-label">Locked</span>
+    </span>
+  );
+}
 
 export type AvatarChromePickerProps = {
   value: string | null;
@@ -150,9 +161,7 @@ export function AvatarChromePicker({
                         fx: [],
                       })}
                     />
-                    {!unlocked ? (
-                      <span className="profile-edit-frame-lock">Locked</span>
-                    ) : null}
+                    {!unlocked ? <FrameLockBadge /> : null}
                   </span>
                   <span className="profile-edit-frame-copy">
                     <span className="profile-edit-frame-label">
@@ -217,9 +226,7 @@ export function AvatarChromePicker({
                         fx: [fx.id],
                       })}
                     />
-                    {blocked ? (
-                      <span className="profile-edit-frame-lock">Locked</span>
-                    ) : null}
+                    {blocked ? <FrameLockBadge /> : null}
                   </span>
                   <span className="profile-edit-frame-copy">
                     <span className="profile-edit-frame-label">{fx.label}</span>

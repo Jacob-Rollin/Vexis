@@ -278,6 +278,67 @@ describe("inheritGameIdentity", () => {
     assert.equal(out.coverArtUrl, "vexis-art://local/keep-me");
     assert.equal(out.consoleSystem, "NES");
   });
+
+  it("clears hashes + Named_Titles banner on path/size change (KI Rev swap)", () => {
+    const prev = baseGame({
+      id: "ki",
+      title: "Killer Instinct",
+      filePath: "C:/Roms/SNES/Killer Instinct/old.sfc",
+      extension: ".sfc",
+      consoleSystem: "SNES",
+      fileSize: 4_194_304,
+      contentMd5: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      contentSha1: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      contentCrc32: "cccccccc",
+      bannerArtUrl: "local-art://banner/ki",
+      bannerRemoteUrl:
+        "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Super_Nintendo_Entertainment_System/master/Named_Titles/Killer%20Instinct%20(USA).png",
+    });
+    const next = scanned({
+      id: "new-path-hash",
+      title: "Killer Instinct",
+      filePath: "C:/Roms/SNES/Killer Instinct/rev1.sfc",
+      extension: ".sfc",
+      consoleSystem: "SNES",
+      fileSize: 4_194_400,
+    });
+    const out = inheritGameIdentity(prev, next, "2026-12-14T00:00:00.000Z");
+    assert.equal(out.id, "ki");
+    assert.equal(out.filePath, next.filePath);
+    assert.equal(out.contentMd5, null);
+    assert.equal(out.contentSha1, null);
+    assert.equal(out.contentCrc32, null);
+    assert.equal(out.bannerArtUrl, null);
+    assert.equal(out.bannerRemoteUrl, null);
+  });
+
+  it("keeps wide SGDB remote across rematch but clears local banner disk", () => {
+    const sgdb =
+      "https://cdn2.steamgriddb.com/hero/6aed000af86a084f9cb0264161e29dd3.jpg";
+    const prev = baseGame({
+      id: "ki",
+      title: "Killer Instinct",
+      filePath: "C:/Roms/SNES/KI/a.sfc",
+      extension: ".sfc",
+      consoleSystem: "SNES",
+      fileSize: 100,
+      bannerArtUrl: "local-art://banner/ki",
+      bannerRemoteUrl: sgdb,
+      contentMd5: "oldhasholdhasholdhasholdhasholdh",
+    });
+    const next = scanned({
+      id: "x",
+      title: "Killer Instinct",
+      filePath: "C:/Roms/SNES/KI/b.sfc",
+      extension: ".sfc",
+      consoleSystem: "SNES",
+      fileSize: 200,
+    });
+    const out = inheritGameIdentity(prev, next, "2026-12-14T00:00:00.000Z");
+    assert.equal(out.bannerRemoteUrl, sgdb);
+    assert.equal(out.bannerArtUrl, null);
+    assert.equal(out.contentMd5, null);
+  });
 });
 
 describe("pruneMissingGames", () => {

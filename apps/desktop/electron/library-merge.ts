@@ -92,15 +92,48 @@ function basenameStem(filePath: string): string {
   return base.replace(/\.[^.]+$/, "").toLowerCase();
 }
 
+function normPathKey(filePath: string): string {
+  return filePath.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
+/** True when the rematched ROM bytes/path likely changed (Rev / dump swap). */
+export function romFileLikelyChanged(
+  previous: Pick<MergeableGame, "filePath" | "fileSize">,
+  next: Pick<ScannedRom, "filePath" | "fileSize">,
+): boolean {
+  if (normPathKey(previous.filePath) !== normPathKey(next.filePath)) {
+    return true;
+  }
+  const prevSize = Number(previous.fileSize) || 0;
+  const nextSize = Number(next.fileSize) || 0;
+  return prevSize > 0 && nextSize > 0 && prevSize !== nextSize;
+}
+
+function isNamedTitlesUrl(url: string | null | undefined): boolean {
+  return typeof url === "string" && /Named_Titles/i.test(url.trim());
+}
+
 /**
  * Prefer keeping play history / art / cloud ids from the displaced row when a
  * ROM reappears under a new path (zip → extracted, or folder move).
+ *
+ * When the file path/size changes (KI Rev 1 swap), clear content hashes and
+ * drop Named_Titles / stale local banner disks so enrich re-hashes and can
+ * upgrade to Worker SGDB heroes (RGU-471). Fast scan always leaves next.*
+ * hashes null — never keep the previous dump's MD5 across a rematch.
  */
 export function inheritGameIdentity<T extends MergeableGame>(
   previous: T,
   next: ScannedRom,
   nowIso: string,
 ): T {
+  const fileChanged = romFileLikelyChanged(previous, next);
+  const keepWideRemote =
+    previous.bannerRemoteUrl &&
+    !isNamedTitlesUrl(previous.bannerRemoteUrl)
+      ? previous.bannerRemoteUrl
+      : null;
+
   return {
     ...previous,
     // Keep previous.id so local favorites + loc_* cloud rows stay linked.
@@ -114,14 +147,24 @@ export function inheritGameIdentity<T extends MergeableGame>(
     remoteGameId: previous.remoteGameId,
     coverArtUrl: next.coverArtUrl || previous.coverArtUrl,
     coverRemoteUrl: previous.coverRemoteUrl,
-    bannerArtUrl: previous.bannerArtUrl,
-    bannerRemoteUrl: previous.bannerRemoteUrl,
+    // New bytes → re-cache banner from remote (soft-reject Named_Titles disk).
+    bannerArtUrl: fileChanged ? null : previous.bannerArtUrl,
+    bannerRemoteUrl: fileChanged
+      ? keepWideRemote
+      : previous.bannerRemoteUrl,
     titleScreenUrl: previous.titleScreenUrl,
     raGameId: previous.raGameId,
     raHashCompatibility: previous.raHashCompatibility ?? null,
-    contentCrc32: next.contentCrc32 ?? previous.contentCrc32,
-    contentSha1: next.contentSha1 ?? previous.contentSha1,
-    contentMd5: next.contentMd5 ?? previous.contentMd5,
+    // Fast scan never hashes; do not inherit prior dump MD5 across Rematch.
+    contentCrc32: fileChanged
+      ? next.contentCrc32
+      : (next.contentCrc32 ?? previous.contentCrc32),
+    contentSha1: fileChanged
+      ? next.contentSha1
+      : (next.contentSha1 ?? previous.contentSha1),
+    contentMd5: fileChanged
+      ? next.contentMd5
+      : (next.contentMd5 ?? previous.contentMd5),
     developer: previous.developer,
     publisher: previous.publisher,
     genre: previous.genre,

@@ -15,7 +15,10 @@ import {
 } from "../lib/libraryDisplay";
 import CoverArtImage from "../components/CoverArtImage";
 import { displayCoverUrl, displayLocalBannerUrl } from "../lib/gameCover";
-import { writeGameStaticCache } from "../lib/gameStaticCache";
+import {
+  forgetGameBanner,
+  writeGameStaticCache,
+} from "../lib/gameStaticCache";
 import { localCoverForWash } from "../lib/microCoverWash";
 import { useMicroCoverWash } from "../lib/useMicroCoverWash";
 import { usePaintedLocalBanner } from "../lib/usePaintedLocalBanner";
@@ -35,6 +38,9 @@ type LocalGame = {
   customCoverOverride?: boolean;
   bannerArtUrl?: string | null;
   bannerRemoteUrl?: string | null;
+  contentSha1?: string | null;
+  contentCrc32?: string | null;
+  contentMd5?: string | null;
   raGameId?: number | null;
   metadataSource?: string | null;
 };
@@ -113,6 +119,7 @@ export default function HomeScreen({
     const healKey = `${highlighted.id}|${remote}|${paintedBanner.softRejected ? "soft" : "miss"}`;
 
     if (paintedBanner.softRejected) {
+      forgetGameBanner(highlighted.id);
       if (isSteamGridDbHeroUrl(remote)) {
         if (bannerHealKey.current === healKey) return;
         bannerHealKey.current = healKey;
@@ -121,7 +128,7 @@ export default function HomeScreen({
           .catch(() => null);
         return;
       }
-      // Title-screen / empty remote — one scrape pass for SGDB; cover melt paints meanwhile.
+      // Title-screen / empty remote — scrape for SGDB; cover melt paints meanwhile.
       if (
         !remote ||
         isTitleScreenAssetUrl(remote) ||
@@ -133,6 +140,9 @@ export default function HomeScreen({
           ?.queueScrape?.({
             id: highlighted.id,
             filePath: highlighted.filePath,
+            contentSha1: highlighted.contentSha1,
+            contentCrc32: highlighted.contentCrc32,
+            contentMd5: highlighted.contentMd5,
             consoleSystem: highlighted.consoleSystem,
             title: highlighted.title,
           })
@@ -153,22 +163,25 @@ export default function HomeScreen({
     highlighted?.bannerArtUrl,
     highlighted?.bannerRemoteUrl,
     highlighted?.filePath,
+    highlighted?.contentSha1,
+    highlighted?.contentCrc32,
+    highlighted?.contentMd5,
     highlighted?.consoleSystem,
     highlighted?.title,
   ]);
 
   // Durable static snapshot for reopen/scroll — covers + local banner, not RA unlocks.
+  // Only persist worthy painted banners (never soft-rejected Named_Titles).
   useEffect(() => {
     if (!highlighted) return;
     writeGameStaticCache({
       gameId: highlighted.id,
       title: highlighted.title,
       coverUrl: displayCoverUrl(highlighted),
-      // Prefer local cache URL in the snapshot; skip remote to avoid Worker paint later.
-      bannerUrl: localBanner || highlighted.bannerArtUrl || null,
+      bannerUrl: paintedBanner.url || null,
       raGameId: highlighted.raGameId,
     });
-  }, [highlighted, localBanner]);
+  }, [highlighted, paintedBanner.url]);
 
   // Game-specific RA unlock progress — short client TTL; static metadata is durable.
   useEffect(() => {

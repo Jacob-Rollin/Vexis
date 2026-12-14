@@ -118,7 +118,7 @@ export const AVATAR_FX: readonly AvatarFxDef[] = [
     id: "sparkle",
     label: "Sparkle",
     unlockSyncLevel: 10,
-    description: "Twinkle overlay on the portrait.",
+    description: "Soft rim glints on the portrait.",
   },
 ] as const;
 

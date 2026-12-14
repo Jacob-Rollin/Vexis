@@ -10761,16 +10761,49 @@ html.pad-active * {
 
 .profile-edit-frame-lock {
   position: absolute;
-  inset: auto 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 1.35rem;
-  height: 1.35rem;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.12rem;
+  margin: 0;
+  padding: 0.2rem 0.25rem;
   border-radius: 999px;
-  background: rgba(9, 9, 11, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #e2e8f0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    radial-gradient(
+      circle at 50% 42%,
+      rgba(24, 28, 36, 0.55) 0%,
+      rgba(9, 9, 11, 0.82) 72%
+    );
+  color: #f1f5f9;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+
+.profile-edit-frame-lock-icon {
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+
+.profile-edit-frame-lock-label {
+  font-family: var(--console-font-mono);
+  font-size: 0.48rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/* Locked chips: quiet FX under the shared lock plate (colors + effects). */
+.profile-edit-frame.is-locked .fx-sparkle [class*="-avatar-fx"]::before {
+  animation: none !important;
+  opacity: 0.28;
 }
 
 .profile-edit-frame-check {
@@ -10861,8 +10894,9 @@ html.pad-active * {
   color: color-mix(in srgb, var(--medal-indigo) 80%, white);
 }
 
+/* Sync N / Apex stay readable under the title — not covered by the plate. */
 .profile-edit-frame.is-locked .profile-edit-frame-meta {
-  color: #94a3b8;
+  color: #cbd5e1;
 }
 
 .profile-edit-sig-art {

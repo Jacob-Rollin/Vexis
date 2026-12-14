@@ -534,15 +534,27 @@ body {
 
 .profile-edit-frame-lock-web {
   position: absolute;
-  inset: auto 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 1.2rem;
-  height: 1.2rem;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
   border-radius: 999px;
-  background: rgba(9, 9, 11, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    radial-gradient(
+      circle at 50% 42%,
+      rgba(24, 28, 36, 0.55) 0%,
+      rgba(9, 9, 11, 0.82) 72%
+    );
+  color: #f1f5f9;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
 }
 
 .profile-edit-frame-check-web {
@@ -674,9 +686,51 @@ body {
 
 .avatar-chrome-picker .profile-edit-frame-lock {
   position: absolute;
-  inset: auto 0 0 auto;
-  font-size: 0.5rem;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    radial-gradient(
+      circle at 50% 42%,
+      rgba(24, 28, 36, 0.55) 0%,
+      rgba(9, 9, 11, 0.82) 72%
+    );
+  color: #f1f5f9;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+
+.avatar-chrome-picker .profile-edit-frame-lock-icon {
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+
+.avatar-chrome-picker .profile-edit-frame-lock-label {
+  font-family: var(--font-mono);
+  font-size: 0.48rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  line-height: 1;
   text-transform: uppercase;
+}
+
+/* Sync N stays in frame-meta under the title — never under the avatar plate. */
+.avatar-chrome-picker .profile-edit-frame.is-locked .profile-edit-frame-meta {
+  color: #cbd5e1;
+}
+
+.avatar-chrome-picker .profile-edit-frame.is-locked .fx-sparkle [class*="-avatar-fx"]::before {
+  animation: none !important;
+  opacity: 0.28;
 }
 
 .profile-squad-row,
