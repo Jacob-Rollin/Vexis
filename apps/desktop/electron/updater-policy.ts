@@ -7,7 +7,7 @@
  * already run a build that includes this gate*.
  */
 /** Force-update floor — bump with each dogfood cut Jacob asks to ship. */
-export const DOGFOOD_MIN_VERSION = "0.2.107"; // #353 KI rematch SGDB banner + Sparkle lock/glint
+export const DOGFOOD_MIN_VERSION = "0.2.108"; // #355 KI Refresh heal + #356 Host Co-Op Convex
 
 /** Parse leading `major.minor.patch` (ignores prerelease / build metadata). */
 export function parseSemver(
