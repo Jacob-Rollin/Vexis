@@ -63,9 +63,10 @@ function resolveSize(size: VexisAvatarSize): number { // pragma: allowlist secre
 }
 
 /**
- * Circular pool/custom avatar. Pool portraits zoom 1.08 inside a flush clip so the
- * 3px color frame is the only border without clipping tall subjects. Custom
- * uploads are not zoomed. No pad-bleed / edge warp on pool PNGs.
+ * Circular pool/custom avatar. Pool portraits zoom 1.14 inside a rounded-full
+ * overflow clip so baked outer rings are cropped at the perimeter while original
+ * art + background stay intact. Custom uploads are not zoomed. Default is
+ * ringless — 3px color only when Sync color / Medal effect is equipped.
  */
 export function VexisAvatar({ // pragma: allowlist secret
   src,
