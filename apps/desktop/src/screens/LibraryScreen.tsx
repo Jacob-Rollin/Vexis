@@ -223,20 +223,25 @@ export default function LibraryScreen({
 
   // Local disk banner only — never cover+blur or https/Worker dual-decode.
   // Hero/header stays pre-0.2.95 banner path (not micro-cover wash).
+  // Soft-reject tiny Named_Titles → charcoal wash (same gate as Home).
   const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
   const paintedBanner = usePaintedLocalBanner(localBanner);
 
   // Heal even when bannerArtUrl looks local — stale protocol URLs 404 black.
+  // Soft-reject must not re-heal forever.
   useEffect(() => {
     if (!highlighted?.id) return;
-    if (localBanner && paintedBanner) return;
+    if (!paintedBanner.settled) return;
+    if (paintedBanner.url || paintedBanner.softRejected) return;
     void window.retroConsole?.library
       ?.ensureLocalBanner?.(highlighted.id)
       .catch(() => null);
   }, [
     highlighted?.id,
     localBanner,
-    paintedBanner,
+    paintedBanner.settled,
+    paintedBanner.url,
+    paintedBanner.softRejected,
     highlighted?.bannerArtUrl,
     highlighted?.bannerRemoteUrl,
   ]);
@@ -287,10 +292,10 @@ export default function LibraryScreen({
   return (
     <div className="library-bpm screen-pad animate-fade-up">
       {/* Single local <img> when cached; else CSS wash. Never url()+blur. */}
-      {paintedBanner ? (
+      {paintedBanner.url ? (
         <img
           className="library-bpm-ambient library-bpm-ambient--photo"
-          src={paintedBanner}
+          src={paintedBanner.url}
           alt=""
           aria-hidden
           draggable={false}

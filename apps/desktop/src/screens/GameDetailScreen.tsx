@@ -39,6 +39,7 @@ import {
   readGameStaticCache,
   writeGameStaticCache,
 } from "../lib/gameStaticCache";
+import { usePaintedLocalBanner } from "../lib/usePaintedLocalBanner";
 
 type LocalGame = {
   id: string;
@@ -255,25 +256,19 @@ export default function GameDetailScreen({
   }, [effectiveShots, game.titleScreenUrl, failedShots]);
   const { shots, featureShots, railShots } = gallery;
 
-  // Header hero — prefer local banner/title/cover (single layer, no blur).
-  // Details open is intentional; still avoid https dual-decode thrash.
+  // Header hero — local wide banner only (single layer, no blur).
   // Pre-0.2.95 banner path — not micro-cover wash (RGU-458).
-  const heroUrl = useMemo(() => {
+  // Never fall back to box cover / Named_Titles title screens for full-bleed
+  // object-cover (KI 256×224 pixelation). Soft-reject → CSS wash.
+  const heroCandidate = useMemo(() => {
     const localBanner = displayLocalBannerUrl(game);
     if (localBanner) return localBanner;
-    const titleCandidate =
-      gallery.titleUrl || game.titleScreenUrl || null;
-    if (titleCandidate && isLocalCachedArtUrl(titleCandidate)) {
-      return titleCandidate;
-    }
     const banner = (game.bannerArtUrl || "").trim();
     if (banner && isLocalCachedArtUrl(banner)) return banner;
-    if (coverUrl && isLocalCachedArtUrl(coverUrl)) return coverUrl;
-    // Soft fallbacks already decoded elsewhere on this screen (cover / shots).
-    if (titleCandidate) return titleCandidate;
-    if (coverUrl) return coverUrl;
     return null;
-  }, [game.id, game.bannerArtUrl, game.titleScreenUrl, gallery.titleUrl, coverUrl]);
+  }, [game.id, game.bannerArtUrl]);
+  const paintedHero = usePaintedLocalBanner(heroCandidate);
+  const heroUrl = paintedHero.url;
 
   /** Game-tied medals only — never system OS medals on this hub. */
   const medalIds = useMemo(() => {
