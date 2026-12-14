@@ -82,6 +82,12 @@ export type LocalGame = {
   /** True title-screen asset for Highlights TITLE badges (not SGDB heroes). */
   titleScreenUrl: string | null;
   raGameId: number | null;
+  raHashCompatibility?:
+    | "compatible"
+    | "incompatible"
+    | "untested"
+    | "patch-required"
+    | null;
   contentCrc32: string | null;
   contentSha1: string | null;
   contentMd5: string | null;
@@ -646,6 +652,7 @@ contextBridge.exposeInMainWorld("retroConsole", {
           | "bannerRemoteUrl"
           | "titleScreenUrl"
           | "raGameId"
+          | "raHashCompatibility"
           | "title"
           | "consoleSystem"
           | "developer"

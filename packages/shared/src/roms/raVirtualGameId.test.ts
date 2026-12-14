@@ -7,6 +7,8 @@ import {
   canonicalizeRaGameId,
   decodeRaVirtualGameId,
   isRaVirtualGameId,
+  inferRaHashCompatibilityFromMd5,
+  snesHasCopierHeader,
 } from "./raVirtualGameId.ts";
 
 describe("isRaVirtualGameId", () => {
@@ -56,5 +58,31 @@ describe("canonicalizeRaGameId", () => {
     assert.equal(canonicalizeRaGameId(undefined), null);
     assert.equal(canonicalizeRaGameId(0), null);
     assert.equal(canonicalizeRaGameId(-1), null);
+  });
+});
+
+describe("snesHasCopierHeader", () => {
+  it("detects 512-byte copier header by size modulo", () => {
+    assert.equal(snesHasCopierHeader(4_194_304), false);
+    assert.equal(snesHasCopierHeader(4_194_304 + 512), true);
+    assert.equal(snesHasCopierHeader(512), false);
+  });
+});
+
+describe("inferRaHashCompatibilityFromMd5", () => {
+  it("flags KI USA v1.0 / Europe as untested and Rev 1 as compatible", () => {
+    assert.equal(
+      inferRaHashCompatibilityFromMd5("2bb72e91f9b2ac505d917607c23e92ce"),
+      "untested",
+    );
+    assert.equal(
+      inferRaHashCompatibilityFromMd5("9d0c50c8c1c5970c67c0fc41a23fb8b8"),
+      "untested",
+    );
+    assert.equal(
+      inferRaHashCompatibilityFromMd5("c9b698cf98f1aede7a87c1e449384632"),
+      "compatible",
+    );
+    assert.equal(inferRaHashCompatibilityFromMd5("deadbeef"), null);
   });
 });

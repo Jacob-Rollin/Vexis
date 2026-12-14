@@ -170,6 +170,12 @@ type LocalGame = {
   bannerArtUrl?: string | null;
   bannerRemoteUrl?: string | null;
   raGameId?: number | null;
+  raHashCompatibility?:
+    | "compatible"
+    | "incompatible"
+    | "untested"
+    | "patch-required"
+    | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
   contentMd5?: string | null;

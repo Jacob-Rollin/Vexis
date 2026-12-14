@@ -12,6 +12,7 @@ import {
   persistLocalUnlockedMedal,
   fetchRaProgressCached,
   getProgressSnapshot,
+  inferRaHashCompatibilityFromMd5,
   readRaProgressLastGood,
   GAME_DETAIL_RA_MEDALS_EVENT,
   raAwardKeyForAchievement,
@@ -56,6 +57,12 @@ type LocalGame = {
   /** True title-screen asset for Highlights TITLE badges (not SGDB heroes). */
   titleScreenUrl?: string | null;
   raGameId?: number | null;
+  raHashCompatibility?:
+    | "compatible"
+    | "incompatible"
+    | "untested"
+    | "patch-required"
+    | null;
   contentCrc32?: string | null;
   contentSha1?: string | null;
   contentMd5?: string | null;
@@ -317,6 +324,9 @@ export default function GameDetailScreen({
   }, [unlockedMedalIds, userId]);
 
   const raLinked = Boolean(raUsername?.trim());
+  const raHashCompatibility =
+    game.raHashCompatibility ??
+    inferRaHashCompatibilityFromMd5(game.contentMd5 ?? null);
   const raUnlocked = raProgress?.numAwarded ?? 0;
   const raTotal = raProgress?.numAchievements ?? 0;
   const raPercent =
@@ -1201,6 +1211,19 @@ export default function GameDetailScreen({
 
               {raLinked ? (
                 <>
+                  {raHashCompatibility &&
+                  raHashCompatibility !== "compatible" ? (
+                    <p
+                      className="game-detail-medals-hash-warn"
+                      role="status"
+                    >
+                      {raHashCompatibility === "untested"
+                        ? "This ROM dump is untested on RetroAchievements — medals won’t unlock. Use the linked dump (for Killer Instinct SNES: USA Rev 1)."
+                        : raHashCompatibility === "patch-required"
+                          ? "This ROM needs a patch before RetroAchievements medals can unlock."
+                          : "This ROM is incompatible with RetroAchievements — medals won’t unlock on this dump."}
+                    </p>
+                  ) : null}
                   <div
                     className="game-detail-medals-progress"
                     aria-label={

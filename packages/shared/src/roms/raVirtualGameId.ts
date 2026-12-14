@@ -70,3 +70,36 @@ export function canonicalizeRaGameId(
   const { gameId } = decodeRaVirtualGameId(n);
   return gameId > 0 ? gameId : null;
 }
+
+/**
+ * SNES copier / SMC header: 512 bytes prepended so size % 1024 === 512.
+ * rcheevos hashes the payload after the header; whole-file MD5 misses linked sets.
+ */
+export function snesHasCopierHeader(fileSize: number): boolean {
+  return Number.isFinite(fileSize) && fileSize > 512 && fileSize % 1024 === 512;
+}
+
+/**
+ * Fast local map for well-known dumps where Connect returns a virtual id
+ * (or a linked set) — used so Game Details can warn before the next scrape
+ * rewrites `raHashCompatibility`. Keep in sync with RA KI forum hashes.
+ */
+const KNOWN_RA_HASH_COMPATIBILITY: Readonly<Record<string, RaHashCompatibility>> =
+  {
+    // Killer Instinct (USA) (Rev 1) — linked
+    c9b698cf98f1aede7a87c1e449384632: "compatible",
+    // Killer Instinct (USA) (Rev 1) MSU-1 — linked
+    ca82555080c37d8d59aaf60764606489: "compatible",
+    // Killer Instinct (USA) v1.0 — untested (virtual 1100000279)
+    "2bb72e91f9b2ac505d917607c23e92ce": "untested",
+    // Killer Instinct (Europe) — untested (virtual 1100000279)
+    "9d0c50c8c1c5970c67c0fc41a23fb8b8": "untested",
+  };
+
+export function inferRaHashCompatibilityFromMd5(
+  md5: string | null | undefined,
+): RaHashCompatibility | null {
+  const hash = (md5 || "").trim().toLowerCase();
+  if (!/^[a-f0-9]{32}$/.test(hash)) return null;
+  return KNOWN_RA_HASH_COMPATIBILITY[hash] ?? null;
+}
