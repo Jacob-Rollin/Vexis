@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  ACCOUNT_OPENER_FOCUS_ID,
   ACCOUNT_STATUS_TOGGLE_FOCUS_ID,
   accountMenuColumnJump,
   accountStatusOptionFocusId,
   isAccountBountyFocusId,
   isAccountMenuFocusId,
   isAccountStatusOptionFocusId,
+  resolveAccountLeaveOffFocusId,
 } from "./accountMenuFocus.ts";
 
 describe("accountMenuColumnJump", () => {
@@ -102,5 +104,21 @@ describe("account menu focus id helpers", () => {
     assert.equal(isAccountStatusOptionFocusId("account-settings"), false);
     assert.equal(accountStatusOptionFocusId("away"), "account-status-away");
     assert.equal(ACCOUNT_STATUS_TOGGLE_FOCUS_ID, "account-status-toggle");
+  });
+
+  it("resolveAccountLeaveOffFocusId prefers pad ring and skips account-*", () => {
+    assert.equal(
+      resolveAccountLeaveOffFocusId("library-card-42"),
+      "library-card-42",
+    );
+    assert.equal(
+      resolveAccountLeaveOffFocusId("account-profile", "home-resume"),
+      "home-resume",
+    );
+    assert.equal(
+      resolveAccountLeaveOffFocusId("account-settings", "account-profile"),
+      ACCOUNT_OPENER_FOCUS_ID,
+    );
+    assert.equal(resolveAccountLeaveOffFocusId(null, null), ACCOUNT_OPENER_FOCUS_ID);
   });
 });

@@ -434,8 +434,8 @@ export default function AccountMenu({
             data-console-focus="account-profile"
             className="account-menu-item"
             onClick={() => {
+              // Parent closes without pad leave-off restore (navigating away).
               onOpenProfile();
-              onClose();
             }}
           >
             My profile
@@ -447,8 +447,8 @@ export default function AccountMenu({
             data-console-focus="account-settings"
             className="account-menu-item"
             onClick={() => {
+              // openSettings dismisses the flyout and clears leave-off.
               onOpenSettings();
-              onClose();
             }}
           >
             Settings
@@ -511,7 +511,7 @@ export default function AccountMenu({
               data-console-focus="account-switch-profile"
               className="account-menu-item"
               onClick={() => {
-                onClose();
+                // Parent closes without leave-off restore, then switches.
                 onSwitchProfile();
               }}
             >
