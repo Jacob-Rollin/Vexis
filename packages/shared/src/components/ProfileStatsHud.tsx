@@ -3,7 +3,7 @@ import { Clock, Gamepad2, Monitor, Star, Trophy } from "lucide-react";
 
 /**
  * Concept C — quiet console Profile HUD strip only.
- * Large values; icon + label under each (Played / Medals / Games / System / Favorite).
+ * Large values; icon + label under each (Played / Medals / Games / System(s) / Favorite).
  * No Expand Player Breakdown — strip is non-focusable chrome.
  */
 export type ProfileStatsHudProps = {
@@ -102,7 +102,7 @@ export function ProfileStatsHud({
       cell(
         "system",
         systemCount,
-        "System",
+        systemCount === 1 ? "System" : "Systems",
         <Monitor size={ICON_SIZE} strokeWidth={ICON_STROKE} />,
       ),
     );

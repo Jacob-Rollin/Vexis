@@ -565,7 +565,7 @@ export default function AccountScreen({
       if (!g || seen.has(g.id)) continue;
       seen.add(g.id);
       ordered.push(g);
-      if (ordered.length >= 4) return ordered;
+      if (ordered.length >= 3) return ordered;
     }
     const recent = [...games]
       .filter((g) => g.lastPlayedAt)
@@ -576,14 +576,14 @@ export default function AccountScreen({
       if (seen.has(g.id)) continue;
       seen.add(g.id);
       ordered.push(g);
-      if (ordered.length >= 4) break;
+      if (ordered.length >= 3) break;
     }
-    if (ordered.length < 4) {
+    if (ordered.length < 3) {
       for (const g of games) {
         if (seen.has(g.id)) continue;
         seen.add(g.id);
         ordered.push(g);
-        if (ordered.length >= 4) break;
+        if (ordered.length >= 3) break;
       }
     }
     return ordered;
@@ -903,7 +903,7 @@ export default function AccountScreen({
       <div className="account-profile-hub account-profile-hub--wide">
         <div className="account-profile-hub-left">
           <header
-            className={`account-gamer-identity${localProfile?.signature_game_cover ? " has-signature" : ""}`}
+            className={`account-gamer-hero${localProfile?.signature_game_cover ? " has-signature" : ""}`}
             style={
               {
                 "--medal-indigo": MEDAL_INDIGO,
@@ -915,141 +915,141 @@ export default function AccountScreen({
               } as CSSProperties
             }
           >
-            <VexisAvatar
-              src={avatarSrc}
-              name={display || "Player"}
-              size="lg"
-              frameId={localProfile?.avatar_frame}
-              status={displayStatus}
-              showStatus
-              className="vx-profile-avatar account-gamer-avatar"
-            />
-            <div className="account-gamer-stack">
-              <div className="account-gamer-name-row">
-                <p className="vx-profile-name">{display}</p>
-                <div className="account-gamer-pills">
-                  <span className="vx-pill" title="VX score">
-                    <span className="vx-pill-label">VX</span>
-                    <span className="vx-pill-value">{vxScore}</span>
-                  </span>
-                  <span className="vx-sync" title="Sync Level">
-                    Sync {syncLevel}
-                  </span>
-                  {(localProfile?.play_streak_days ?? 0) > 0 ? (
-                    <span
-                      className="vx-streak"
-                      title="Play streak"
-                      aria-hidden
-                    >
-                      🔥 {localProfile?.play_streak_days}-Day Streak
+            <div className="account-gamer-identity">
+              <VexisAvatar // pragma: allowlist secret
+                src={avatarSrc}
+                name={display || "Player"}
+                size="lg"
+                frameId={localProfile?.avatar_frame}
+                status={displayStatus}
+                showStatus
+                className="vx-profile-avatar account-gamer-avatar"
+              />
+              <div className="account-gamer-stack">
+                <div className="account-gamer-name-row">
+                  <p className="vx-profile-name">{display}</p>
+                  <div className="account-gamer-pills">
+                    <span className="vx-pill" title="VX score">
+                      <span className="vx-pill-label">VX</span>
+                      <span className="vx-pill-value">{vxScore}</span>
                     </span>
-                  ) : null}
+                    {(localProfile?.play_streak_days ?? 0) > 0 ? (
+                      <span
+                        className="vx-streak"
+                        title="Play streak"
+                        aria-hidden
+                      >
+                        🔥 {localProfile?.play_streak_days}-Day Streak
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
+                <p className="account-gamer-meta">
+                  <span className="account-gamer-handle">
+                    {copied ? "Copied!" : handle}
+                  </span>
+                  <span
+                    className={`account-gamer-status-pill status-${displayStatus}${
+                      displayStatus === "in_game" ? " is-pulse" : ""
+                    }`}
+                  >
+                    {presenceLabel}
+                  </span>
+                  <span className="account-gamer-dot" aria-hidden>
+                    ·
+                  </span>
+                  <span>
+                    {friendsCount} friend{friendsCount === 1 ? "" : "s"}
+                  </span>
+                </p>
+                {localProfile?.signature_game_title ? (
+                  <p className="account-gamer-signature" title="Signature game">
+                    Signature · {localProfile.signature_game_title}
+                  </p>
+                ) : null}
+                {localProfile?.bio ? (
+                  <p className="account-gamer-bio">{localProfile.bio}</p>
+                ) : (
+                  <p className="account-gamer-bio is-empty">
+                    No bio yet — Edit Profile to add one.
+                  </p>
+                )}
               </div>
-              <p className="account-gamer-meta">
-                <span className="account-gamer-handle">
-                  {copied ? "Copied!" : handle}
+            </div>
+
+            <section
+              className="account-sync-progress"
+              aria-label="Sync Level progress"
+            >
+              <div className="account-sync-progress-head">
+                <span className="account-sync-level-chip">
+                  Level {syncLevel}
                 </span>
-                <span
-                  className={`account-gamer-status-pill status-${displayStatus}${
-                    displayStatus === "in_game" ? " is-pulse" : ""
-                  }`}
-                >
-                  {presenceLabel}
+                <span className="account-sync-vx-meta">
+                  {vxScore} / {nextLevelThreshold} VX
                 </span>
-                <span className="account-gamer-dot" aria-hidden>
-                  ·
-                </span>
-                <span>
-                  {friendsCount} friend{friendsCount === 1 ? "" : "s"}
-                </span>
+              </div>
+              <div className="account-sync-bar" aria-hidden>
+                <div
+                  className="account-sync-bar-fill"
+                  style={{ width: `${syncPct}%` }}
+                />
+              </div>
+              <p className="account-sync-progress-hint">
+                {vxToNext <= 0
+                  ? `Earn VX to reach Level ${syncLevel + 1}`
+                  : `${vxToNext} VX to Level ${syncLevel + 1}`}
               </p>
-              {localProfile?.signature_game_title ? (
-                <p className="account-gamer-signature" title="Signature game">
-                  Signature · {localProfile.signature_game_title}
-                </p>
-              ) : null}
-              {localProfile?.bio ? (
-                <p className="account-gamer-bio">{localProfile.bio}</p>
-              ) : (
-                <p className="account-gamer-bio is-empty">
-                  No bio yet — Edit Profile to add one.
-                </p>
-              )}
+            </section>
+
+            <div
+              className="account-profile-action-row"
+              role="group"
+              aria-label="Profile actions"
+            >
+              <button
+                type="button"
+                className="account-profile-action"
+                data-console-focus="account-edit-profile"
+                onClick={() => setEditOpen(true)}
+                disabled={busy || !localProfile}
+              >
+                Edit Profile
+              </button>
+              <button
+                type="button"
+                className="account-profile-action"
+                data-console-focus="account-change-avatar"
+                onClick={() => setShowPicker(true)}
+                disabled={busy || !localProfile}
+              >
+                Change Avatar
+              </button>
+              <button
+                type="button"
+                className="account-profile-action"
+                data-console-focus="account-link-ra"
+                onClick={() => setLinkRaOpen(true)}
+                disabled={busy || !localProfile}
+                title={
+                  localProfile?.ra_username
+                    ? "Manage RetroAchievements"
+                    : "Link RetroAchievements"
+                }
+              >
+                RA Link
+              </button>
+              <button
+                type="button"
+                className="account-profile-action"
+                data-console-focus="account-copy-id"
+                onClick={() => void copyTag()}
+                title="Copy Vexis ID" // pragma: allowlist secret
+              >
+                Copy ID
+              </button>
             </div>
           </header>
-
-          <section
-            className="account-sync-progress"
-            aria-label="Sync Level progress"
-          >
-            <div className="account-sync-progress-head">
-              <span className="account-sync-level-chip">Level {syncLevel}</span>
-              <span className="account-sync-vx-meta">
-                {vxScore} / {nextLevelThreshold} VX
-              </span>
-            </div>
-            <div className="account-sync-bar" aria-hidden>
-              <div
-                className="account-sync-bar-fill"
-                style={{ width: `${syncPct}%` }}
-              />
-            </div>
-            <p className="account-sync-progress-hint">
-              {vxToNext <= 0
-                ? `Earn VX to reach Level ${syncLevel + 1}`
-                : `${vxToNext} VX to Level ${syncLevel + 1}`}
-            </p>
-          </section>
-
-          <div
-            className="account-profile-action-row"
-            role="group"
-            aria-label="Profile actions"
-          >
-            <button
-              type="button"
-              className="account-profile-action"
-              data-console-focus="account-edit-profile"
-              onClick={() => setEditOpen(true)}
-              disabled={busy || !localProfile}
-            >
-              Edit Profile
-            </button>
-            <button
-              type="button"
-              className="account-profile-action"
-              data-console-focus="account-change-avatar"
-              onClick={() => setShowPicker(true)}
-              disabled={busy || !localProfile}
-            >
-              Change Avatar
-            </button>
-            <button
-              type="button"
-              className="account-profile-action"
-              data-console-focus="account-link-ra"
-              onClick={() => setLinkRaOpen(true)}
-              disabled={busy || !localProfile}
-              title={
-                localProfile?.ra_username
-                  ? "Manage RetroAchievements"
-                  : "Link RetroAchievements"
-              }
-            >
-              RA Link
-            </button>
-            <button
-              type="button"
-              className="account-profile-action"
-              data-console-focus="account-copy-id"
-              onClick={() => void copyTag()}
-              title="Copy Vexis ID"
-            >
-              Copy ID
-            </button>
-          </div>
-
         </div>
 
         <div className="account-profile-hub-right">

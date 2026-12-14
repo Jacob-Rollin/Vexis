@@ -536,7 +536,7 @@ export default function FriendProfileScreen({
         if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
         return (b.last_played_at ?? "").localeCompare(a.last_played_at ?? "");
       });
-    return ranked.slice(0, 8);
+    return ranked.slice(0, 3);
   }, [shelfGames]);
 
   /** Friend-only HUD — never bleed viewer local play stats. */
@@ -860,7 +860,6 @@ export default function FriendProfileScreen({
   const intoLevel = ((vxScore % 250) + 250) % 250;
   const nextLevelThreshold = (Math.floor(vxScore / 250) + 1) * 250;
   const syncPct = Math.min(100, (intoLevel / 250) * 100);
-  const vxToNext = nextLevelThreshold - vxScore;
 
   const joinableGame = useMemo(
     () =>
@@ -917,7 +916,7 @@ export default function FriendProfileScreen({
       <div className="account-profile-hub friend-profile-hub">
         <div className="account-profile-hub-left">
           <header
-            className={`account-gamer-identity${
+            className={`account-gamer-hero${
               signatureCover ? " has-signature" : ""
             }`}
             style={
@@ -928,130 +927,130 @@ export default function FriendProfileScreen({
                 : undefined
             }
           >
-            <VexisAvatar
-              src={avatarSrc}
-              name={display || "Player"}
-              size="lg"
-              frameId={profile?.avatar_frame}
-              status={displayStatus}
-              showStatus
-              className="vx-profile-avatar account-gamer-avatar"
-            />
-            <div className="account-gamer-stack">
-              <div className="account-gamer-name-row">
-                <p className="vx-profile-name">{display}</p>
-                <div className="account-gamer-pills">
-                  <span className="vx-pill" title="VX score">
-                    <span className="vx-pill-label">VX</span>
-                    <span className="vx-pill-value">{vxScore}</span>
-                  </span>
-                  <span className="vx-sync" title="Sync Level">
-                    Sync {syncLevel}
-                  </span>
-                  {(profile?.play_streak_days ?? 0) > 0 ? (
-                    <span className="vx-streak" title="Play streak" aria-hidden>
-                      🔥 {profile?.play_streak_days}-Day Streak
+            <div className="account-gamer-identity">
+              <VexisAvatar // pragma: allowlist secret
+                src={avatarSrc}
+                name={display || "Player"}
+                size="lg"
+                frameId={profile?.avatar_frame}
+                status={displayStatus}
+                showStatus
+                className="vx-profile-avatar account-gamer-avatar"
+              />
+              <div className="account-gamer-stack">
+                <div className="account-gamer-name-row">
+                  <p className="vx-profile-name">{display}</p>
+                  <div className="account-gamer-pills">
+                    <span className="vx-pill" title="VX score">
+                      <span className="vx-pill-label">VX</span>
+                      <span className="vx-pill-value">{vxScore}</span>
                     </span>
-                  ) : null}
+                    {(profile?.play_streak_days ?? 0) > 0 ? (
+                      <span
+                        className="vx-streak"
+                        title="Play streak"
+                        aria-hidden
+                      >
+                        🔥 {profile?.play_streak_days}-Day Streak
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-              <p className="account-gamer-meta">
-                <span className="account-gamer-handle">{handle}</span>
-                <span
-                  className={`account-gamer-status-pill status-${displayStatus}${
-                    displayStatus === "in_game" ? " is-pulse" : ""
-                  }`}
-                >
-                  {presenceLabel}
-                </span>
-              </p>
-              {profile?.signature_game_title ? (
-                <p className="account-gamer-signature" title="Signature game">
-                  Signature · {profile.signature_game_title}
+                <p className="account-gamer-meta">
+                  <span className="account-gamer-handle">{handle}</span>
+                  <span
+                    className={`account-gamer-status-pill status-${displayStatus}${
+                      displayStatus === "in_game" ? " is-pulse" : ""
+                    }`}
+                  >
+                    {presenceLabel}
+                  </span>
                 </p>
-              ) : null}
-              {profile?.bio ? (
-                <p className="account-gamer-bio">{profile.bio}</p>
-              ) : !loading && profile ? (
-                <p className="account-gamer-bio is-empty">No bio yet.</p>
-              ) : null}
+                {profile?.signature_game_title ? (
+                  <p className="account-gamer-signature" title="Signature game">
+                    Signature · {profile.signature_game_title}
+                  </p>
+                ) : null}
+                {profile?.bio ? (
+                  <p className="account-gamer-bio">{profile.bio}</p>
+                ) : !loading && profile ? (
+                  <p className="account-gamer-bio is-empty">No bio yet.</p>
+                ) : null}
+              </div>
+            </div>
+
+            <section
+              className="account-sync-progress"
+              aria-label="Sync Level progress"
+            >
+              <div className="account-sync-progress-head">
+                <span className="account-sync-level-chip">
+                  Level {syncLevel}
+                </span>
+                <span className="account-sync-vx-meta">
+                  {vxScore} / {nextLevelThreshold} VX
+                </span>
+              </div>
+              <div className="account-sync-bar" aria-hidden>
+                <div
+                  className="account-sync-bar-fill"
+                  style={{ width: `${syncPct}%` }}
+                />
+              </div>
+            </section>
+
+            <div
+              className="account-profile-action-row"
+              role="group"
+              aria-label="Friend profile actions"
+            >
+              <button
+                type="button"
+                className="account-profile-action is-primary"
+                data-console-focus="friend-profile-message"
+                onClick={() => onMessage(peerUserId, display)}
+              >
+                Message
+              </button>
+              {showJoinGame ? (
+                <button
+                  type="button"
+                  className="account-profile-action"
+                  data-console-focus="friend-profile-join"
+                  disabled={!onJoinGame}
+                  onClick={() => handleJoinGame()}
+                >
+                  Join Game
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="account-profile-action"
+                  data-console-focus="friend-profile-invite"
+                  disabled={inviteBusy || !canInvite}
+                  onClick={() => void handleInvite()}
+                >
+                  Invite to Co-Op
+                </button>
+              )}
+              <button
+                type="button"
+                className="account-profile-action"
+                data-console-focus="friend-profile-compare"
+                onClick={() => setCompareOpen(true)}
+              >
+                Compare
+              </button>
+              <button
+                type="button"
+                className="account-profile-action"
+                data-console-focus="friend-profile-back"
+                onClick={onBack}
+              >
+                Back
+              </button>
             </div>
           </header>
-
-          <section
-            className="account-sync-progress"
-            aria-label="Sync Level progress"
-          >
-            <div className="account-sync-progress-head">
-              <span className="account-sync-level-chip">Level {syncLevel}</span>
-              <span className="account-sync-vx-meta">
-                {vxScore} / {nextLevelThreshold} VX
-              </span>
-            </div>
-            <div className="account-sync-bar" aria-hidden>
-              <div
-                className="account-sync-bar-fill"
-                style={{ width: `${syncPct}%` }}
-              />
-            </div>
-            <p className="account-sync-progress-hint">
-              {vxToNext <= 0
-                ? `Earn VX to reach Level ${syncLevel + 1}`
-                : `${vxToNext} VX to Level ${syncLevel + 1}`}
-            </p>
-          </section>
-
-          <div
-            className="account-profile-action-row"
-            role="group"
-            aria-label="Friend profile actions"
-          >
-            <button
-              type="button"
-              className="account-profile-action is-primary"
-              data-console-focus="friend-profile-message"
-              onClick={() => onMessage(peerUserId, display)}
-            >
-              Message
-            </button>
-            {showJoinGame ? (
-              <button
-                type="button"
-                className="account-profile-action"
-                data-console-focus="friend-profile-join"
-                disabled={!onJoinGame}
-                onClick={() => handleJoinGame()}
-              >
-                Join Game
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="account-profile-action"
-                data-console-focus="friend-profile-invite"
-                disabled={inviteBusy || !canInvite}
-                onClick={() => void handleInvite()}
-              >
-                Invite to Co-Op
-              </button>
-            )}
-            <button
-              type="button"
-              className="account-profile-action"
-              data-console-focus="friend-profile-compare"
-              onClick={() => setCompareOpen(true)}
-            >
-              Compare
-            </button>
-            <button
-              type="button"
-              className="account-profile-action"
-              data-console-focus="friend-profile-back"
-              onClick={onBack}
-            >
-              Back
-            </button>
-          </div>
 
           {notice ? (
             <p className="friend-profile-notice" role="status">

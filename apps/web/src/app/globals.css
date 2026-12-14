@@ -3800,8 +3800,9 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
 }
 
-/* Medals tab: 2-col medals + ~290px Friends rail (lg+) */
+/* Medals tab: 2-col medals + Friends rail (same --profile-rail-width as desktop) */
 .profile-medals-with-friends {
+  --profile-rail-width: 290px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
@@ -3809,7 +3810,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 }
 @media (min-width: 1024px) {
   .profile-medals-with-friends {
-    grid-template-columns: minmax(0, 1fr) 290px;
+    grid-template-columns: minmax(0, 1fr) var(--profile-rail-width);
   }
   .profile-medals-with-friends .medals-showcase-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3862,7 +3863,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .profile-friends-rail-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0.15rem;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -3879,14 +3880,16 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
   background: transparent;
   color: inherit;
   text-decoration: none;
-  padding: 0.45rem 0.4rem;
+  padding: 0.5rem 0.5rem;
   border-radius: 0.65rem;
   cursor: pointer;
+  box-sizing: border-box;
 }
 .profile-friends-rail-row:hover,
 .profile-friends-rail-row:focus-visible {
   background: rgba(99, 102, 241, 0.14);
   outline: none;
+  box-shadow: 0 0 0 2px rgba(184, 77, 255, 0.85);
 }
 .profile-friends-rail-row.is-static {
   cursor: default;
