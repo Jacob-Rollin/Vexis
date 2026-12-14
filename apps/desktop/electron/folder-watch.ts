@@ -27,10 +27,9 @@ export type RescanResult = {
 };
 
 export function broadcastLibrary(gamesOverride?: ReturnType<typeof loadLibrary>): void {
-  const games =
-    gamesOverride && gamesOverride.length > 0
-      ? gamesOverride
-      : loadLibrary();
+  // Explicit override (including []) wins — do not reload disk over an
+  // intentional empty shelf after Advanced → Remove last game.
+  const games = gamesOverride !== undefined ? gamesOverride : loadLibrary();
   for (const win of BrowserWindow.getAllWindows()) {
     try {
       win.webContents.send("library:changed", games);

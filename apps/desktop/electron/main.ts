@@ -46,6 +46,7 @@ import {
   type LocalGame,
 } from "./library";
 import {
+  cancelScrapesForGameIds,
   enqueueGameScrape,
   enqueueMany,
   enqueueMissingScrapes,
@@ -1972,7 +1973,13 @@ function registerIpc() {
     };
   });
 
-  ipcMain.handle("library:remove", (_e, gameId: string) => removeGame(gameId));
+  ipcMain.handle("library:remove", (_e, gameId: string) => {
+    const id = String(gameId || "").trim();
+    if (id) cancelScrapesForGameIds([id]);
+    const next = removeGame(id);
+    broadcastLibrary(next);
+    return next;
+  });
 
   ipcMain.handle(
     "library:patch-meta",

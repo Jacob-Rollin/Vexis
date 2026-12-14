@@ -74,7 +74,6 @@ type View =
   | "save"
   | "load"
   | "save-overwrite"
-  | "load-hardcore-warn"
   | "friends"
   | "friend-dm"
   | "invite";
@@ -134,8 +133,6 @@ export default function GameOverlayApp() {
   const [focusIdx, setFocusIdx] = useState(0);
   /** Slot pending Yes/No overwrite confirm (controller-friendly). */
   const [overwriteSlot, setOverwriteSlot] = useState<number | null>(null);
-  const [pendingLoadSlot, setPendingLoadSlot] = useState<number | null>(null);
-  const [hardcoreArmed, setHardcoreArmed] = useState(false);
 
   /** In-flight save — keep pad responsive, show progress, block double-save. */
   const [savingSlot, setSavingSlot] = useState<number | null>(null);
@@ -247,17 +244,6 @@ export default function GameOverlayApp() {
       setSlots([]);
     }
   }, []);
-
-  const refreshHardcoreArmed = useCallback(async () => {
-    try {
-      // SoT: DesktopSettings.hardcoreMode (Guide load follows Details rules).
-      const settings = await window.retroConsole?.settings?.get?.();
-      setHardcoreArmed(settings?.hardcoreMode !== false);
-    } catch {
-      setHardcoreArmed(true);
-    }
-  }, []);
-
 
   useEffect(() => {
     const unsub = window.retroConsole?.overlay?.onState?.((next) => {
@@ -415,11 +401,10 @@ export default function GameOverlayApp() {
   }, []);
 
   useEffect(() => {
-    if (view === "save" || view === "load" || view === "load-hardcore-warn") {
+    if (view === "save" || view === "load") {
       void refreshSlots();
     }
-    if (view === "load" || view === "load-hardcore-warn") void refreshHardcoreArmed();
-  }, [view, refreshSlots, refreshHardcoreArmed]);
+  }, [view, refreshSlots]);
 
   // Stick DM log to bottom when the reactive thread grows.
   useEffect(() => {
@@ -503,11 +488,6 @@ export default function GameOverlayApp() {
   }, []);
 
   useEffect(() => {
-    if (!guideOpen) return;
-    void refreshHardcoreArmed();
-  }, [guideOpen, refreshHardcoreArmed]);
-
-  useEffect(() => {
     if (!medalToast) return;
     // Toast-only peek (Guide closed) hides with the main peek window (~8s).
     const ms = guideOpen ? 10_000 : 8_000;
@@ -547,7 +527,7 @@ export default function GameOverlayApp() {
   const focusCount = (() => {
     if (view === "menu") return Math.max(menuItems.length, 1);
     if (view === "save" || view === "load") return SLOT_COUNT;
-    if (view === "save-overwrite" || view === "load-hardcore-warn") return 2;
+    if (view === "save-overwrite") return 2;
     if (view === "invite") return Math.max(sortedFriends.length, 1);
     if (view === "friends") return Math.max(friendsFocusCount, 1);
     if (view === "friend-dm") return Math.max(friendDmFocusCount, 1);
@@ -562,8 +542,7 @@ export default function GameOverlayApp() {
     if (
       view === "save" ||
       view === "load" ||
-      view === "save-overwrite" ||
-      view === "load-hardcore-warn"
+      view === "save-overwrite"
     ) {
       requestAnimationFrame(() => {
         const el = listRef.current?.querySelectorAll<HTMLElement>(
@@ -581,11 +560,6 @@ export default function GameOverlayApp() {
     if (view === "save-overwrite") {
       setOverwriteSlot(null);
       setView("save");
-      return;
-    }
-    if (view === "load-hardcore-warn") {
-      setPendingLoadSlot(null);
-      setView("load");
       return;
     }
     if (view === "friend-dm") {
@@ -697,15 +671,18 @@ export default function GameOverlayApp() {
     async (idx: number) => {
       playUiSfx("confirm");
       const result = await window.retroConsole?.overlay?.loadState?.(idx);
-      setStatus(result?.message ?? "Load sent.");
+      // RetroArch natively demotes Hardcore on LOAD_STATE for this session.
+      if (result?.ok) {
+        setStatus("Softcore this session — medals still earn");
+        playUiSfx("launch");
+      } else {
+        setStatus(result?.message ?? "Load failed.");
+        playUiSfx("back");
+      }
       if (result?.slots?.length) setSlots(result.slots);
       else void refreshSlots();
-      if (result?.ok) playUiSfx("launch");
-      else playUiSfx("back");
-      setPendingLoadSlot(null);
-      if (view === "load-hardcore-warn") setView("load");
     },
-    [refreshSlots, view],
+    [refreshSlots],
   );
 
 const activate = useCallback(
@@ -736,25 +713,6 @@ const activate = useCallback(
         return;
       }
 
-      if (view === "load-hardcore-warn") {
-        if (idx === 0 && pendingLoadSlot != null) {
-          // Persist Casual globally. Mid-session demotion is RetroArch-native
-          // on LOAD_STATE; settings keep the Details/Guide pill in sync after exit.
-          try {
-            await window.retroConsole?.settings?.set?.({ hardcoreMode: false });
-            setHardcoreArmed(false);
-          } catch {
-            setHardcoreArmed(false);
-          }
-          await runLoad(pendingLoadSlot);
-          return;
-        }
-        playUiSfx("back");
-        setPendingLoadSlot(null);
-        setView("load");
-        return;
-      }
-
       if (view === "load") {
         if (idx >= SLOT_COUNT) return;
         const slot = slots.find((s) => s.slot === idx) ?? {
@@ -765,13 +723,6 @@ const activate = useCallback(
         if (!slot.exists) {
           setStatus(`Slot ${idx + 1} is empty.`);
           playUiSfx("back");
-          return;
-        }
-        if (hardcoreArmed) {
-          playUiSfx("confirm");
-          setPendingLoadSlot(idx);
-          setView("load-hardcore-warn");
-          setStatus(null);
           return;
         }
         await runLoad(idx);
@@ -928,8 +879,6 @@ const activate = useCallback(
       refreshSlots,
       runSave,
       runLoad,
-      hardcoreArmed,
-      pendingLoadSlot,
       isAuthenticated,
       sendSessionInviteMut,
       resumeGame,
@@ -1731,7 +1680,6 @@ function viewTitle(
   if (view === "save") return "Save state";
   if (view === "save-overwrite") return "Overwrite save?";
   if (view === "load") return "Load state";
-  if (view === "load-hardcore-warn") return "Switch to Casual & Load?";
   if (view === "friends") return "Friends";
   if (view === "friend-dm") return dmPeer?.label || "Message";
   if (view === "invite") return "Invite Co-Op";
@@ -1749,10 +1697,9 @@ function viewSubtitle(
     const n = (overwriteSlot ?? 0) + 1;
     return `Slot ${n} already has a save · replace it?`;
   }
-  if (view === "load-hardcore-warn") {
-    return "Loading a Save State disables Hardcore Mode for this session (standard achievements still unlock)";
+  if (view === "load") {
+    return "Restore a slot · softcore this session · medals still earn";
   }
-  if (view === "load") return "Restore a slot for this game";
   if (view === "friends") {
     return `${onlineCount} online · recent messages · Quick Chat`;
   }
@@ -1938,41 +1885,6 @@ function renderList(args: {
       >
         <span className="system-power-item-label">No</span>
         <span className="system-power-item-meta">Keep existing save</span>
-      </button>,
-    ];
-  }
-
-  if (view === "load-hardcore-warn") {
-    return [
-      <button
-        key="hardcore-yes"
-        type="button"
-        className={`system-power-item console-focusable${
-          focusIdx === 0 ? " is-focused" : ""
-        }`}
-        data-console-focus="overlay-hardcore-yes"
-        tabIndex={0}
-        onClick={() => void activate(0)}
-        onFocus={() => setFocusIdx(0)}
-      >
-        <span className="system-power-item-label">Switch & Load</span>
-        <span className="system-power-item-meta">
-          Casual for this session · standard unlocks still count
-        </span>
-      </button>,
-      <button
-        key="hardcore-no"
-        type="button"
-        className={`system-power-item console-focusable${
-          focusIdx === 1 ? " is-focused" : ""
-        }`}
-        data-console-focus="overlay-hardcore-no"
-        tabIndex={0}
-        onClick={() => void activate(1)}
-        onFocus={() => setFocusIdx(1)}
-      >
-        <span className="system-power-item-label">Cancel</span>
-        <span className="system-power-item-meta">Keep Hardcore · stay here</span>
       </button>,
     ];
   }

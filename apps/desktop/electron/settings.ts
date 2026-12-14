@@ -27,10 +27,9 @@ export type DesktopSettings = {
    */
   muteBootSound: boolean;
   /**
-   * RetroAchievements Hardcore Mode (default true).
-   * SoT for session `cheevos_hardcore_mode_enable` and Details/Guide load gates.
-   * Mid-session Guide LOAD demotes Hardcore in RetroArch for that play only;
-   * confirming "Switch & Load" also persists hardcoreMode=false so the pill matches.
+   * Legacy field — UI toggle removed. Launches always default Hardcore;
+   * Quick-Resume / Guide LOAD demote softcore for that session only.
+   * Kept so older settings JSON still loads; always coerced to true.
    */
   hardcoreMode: boolean;
   /**
@@ -124,10 +123,8 @@ export function loadSettings(): DesktopSettings {
         typeof parsed.muteBootSound === "boolean"
           ? parsed.muteBootSound
           : DEFAULTS.muteBootSound,
-      hardcoreMode:
-        typeof parsed.hardcoreMode === "boolean"
-          ? parsed.hardcoreMode
-          : DEFAULTS.hardcoreMode,
+      // Always Hardcore — ignore legacy Casual prefs from the removed toggle.
+      hardcoreMode: DEFAULTS.hardcoreMode,
       uiVolume: clampVolume(
         typeof parsed.uiVolume === "number"
           ? parsed.uiVolume
@@ -179,9 +176,8 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
   if (typeof next.muteBootSound !== "boolean") {
     next.muteBootSound = DEFAULTS.muteBootSound;
   }
-  if (typeof next.hardcoreMode !== "boolean") {
-    next.hardcoreMode = DEFAULTS.hardcoreMode;
-  }
+  // Coerce legacy false writes back to Hardcore (toggle removed).
+  next.hardcoreMode = true;
   if (typeof next.uiVolume === "number") {
     next.uiVolume = clampVolume(next.uiVolume);
   } else {

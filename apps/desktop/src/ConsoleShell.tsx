@@ -287,10 +287,6 @@ export default function ConsoleShell({
   const [detailShotLeaveOffFocusId, setDetailShotLeaveOffFocusId] = useState<
     string | null
   >(null);
-  /** Hardcore resume warn — snap pad to Yes (harvest dep). */
-  const [detailHardcoreWarnFocus, setDetailHardcoreWarnFocus] = useState<{
-    nonce: number;
-  } | null>(null);
   const [storeFilterId, setStoreFilterId] =
     useState<StoreConsoleFilter>("all");
   const [storeQuickInstallNonce, setStoreQuickInstallNonce] = useState(0);
@@ -745,14 +741,10 @@ export default function ConsoleShell({
     const unsubChanged = window.retroConsole?.library?.onLibraryChanged?.(
       (next) => {
         setGames((prev) => {
-          // Empty broadcast must not wipe a good shelf (Refresh / soft-fail).
-          if (
-            Array.isArray(next) &&
-            next.length === 0 &&
-            prev.length > 0
-          ) {
-            return prev;
-          }
+          // Main process wipe-guards before broadcast (and Remove uses
+          // allowEmpty). Accept intentional [] so Advanced → Remove last
+          // game is not immediately restored by this listener.
+          if (!Array.isArray(next)) return prev;
           // Archive → extracted ROM rematch keeps the same id; push updated
           // console_system onto cloud favorites so the web shelf leaves ARCHIVE.
           if (userId) {
@@ -1231,8 +1223,6 @@ export default function ConsoleShell({
     // Highlights lightbox open/close must re-harvest (MO off). Without this, B
     // leaves detached detail-shot-close/prev/next → pad dead until leave/reopen.
     shotLightboxOpen,
-    // Hardcore resume warn open/close swaps Yes/No nodes (MO off).
-    detailHardcoreWarnFocus?.nonce,
     systemOpen,
     // System → About / Check for updates swaps focus nodes with MO off — nonce
     // from onPreferredFocus must re-harvest or pad stays on detached rows.
@@ -2184,7 +2174,6 @@ export default function ConsoleShell({
     }
     setShotLightboxOpen(false);
     setDetailShotLeaveOffFocusId(null);
-    setDetailHardcoreWarnFocus(null);
     setSelected(null);
   }, []);
 
@@ -2199,17 +2188,6 @@ export default function ConsoleShell({
     },
     [],
   );
-
-  /** Hardcore resume warn — re-harvest + land on Yes. */
-  const onHardcoreWarnChange = useCallback((open: boolean) => {
-    if (open) {
-      setDetailHardcoreWarnFocus((prev) => ({
-        nonce: (prev?.nonce ?? 0) + 1,
-      }));
-    } else {
-      setDetailHardcoreWarnFocus(null);
-    }
-  }, []);
 
   /** Close Store Game Details and land pad focus on the opened card. */
   const closeSelectedStoreEntry = useCallback(() => {
@@ -2254,12 +2232,15 @@ export default function ConsoleShell({
         setHint("Refresh unavailable");
         return;
       }
-      // Never wipe Home/Library when Refresh returns an empty shelf.
+      // Only keep the prior shelf when Refresh walked nothing (offline /
+      // missing folders). An intentional empty merge (all removed / excluded)
+      // must clear the grid.
       setGames((prev) => {
         if (
           Array.isArray(result.games) &&
           result.games.length === 0 &&
-          prev.length > 0
+          prev.length > 0 &&
+          (result.foldersScanned ?? 0) === 0
         ) {
           return prev;
         }
@@ -2666,13 +2647,11 @@ export default function ConsoleShell({
                     "friends"
                   : selected && shotLightboxOpen
                     ? `detail-lightbox:${selected.id}`
-                    : selected && detailHardcoreWarnFocus
-                      ? `detail-hardcore:${selected.id}:${detailHardcoreWarnFocus.nonce}`
-                      : selected
-                        ? `detail:${selected.id}`
-                        : selectedStoreEntry
-                          ? `store-detail:${selectedStoreEntry.id}`
-                          : `shell-${activePrimaryTab}`,
+                    : selected
+                      ? `detail:${selected.id}`
+                      : selectedStoreEntry
+                        ? `store-detail:${selectedStoreEntry.id}`
+                        : `shell-${activePrimaryTab}`,
     // When Guide flyout opens, land on a menu item — never keep detail-play
     // (which is filtered out of targets and left the pad with nowhere to go).
     // Profile Edit / Avatar picker keep shell focusResetKey stable so
@@ -2700,21 +2679,19 @@ export default function ConsoleShell({
                 ? friendsLeaveOff.focusId
                 : selected && shotLightboxOpen
                   ? "detail-shot-close"
-                  : selected && detailHardcoreWarnFocus
-                    ? "detail-hardcore-yes"
-                    : selected
-                      ? detailShotLeaveOffFocusId ?? "detail-play"
-                      : selectedStoreEntry
-                        ? "store-detail-primary"
-                        : accountLeaveOffFocusId
-                          ? accountLeaveOffFocusId
-                          : homeLeaveOffFocusId && homeActive
-                            ? homeLeaveOffFocusId
-                            : libraryLeaveOffFocusId && libraryActive
-                              ? libraryLeaveOffFocusId
-                              : storeLeaveOffFocusId && storeActive
-                                ? storeLeaveOffFocusId
-                                : null,
+                  : selected
+                    ? detailShotLeaveOffFocusId ?? "detail-play"
+                    : selectedStoreEntry
+                      ? "store-detail-primary"
+                      : accountLeaveOffFocusId
+                        ? accountLeaveOffFocusId
+                        : homeLeaveOffFocusId && homeActive
+                          ? homeLeaveOffFocusId
+                          : libraryLeaveOffFocusId && libraryActive
+                            ? libraryLeaveOffFocusId
+                            : storeLeaveOffFocusId && storeActive
+                              ? storeLeaveOffFocusId
+                              : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // Home/Library → Details: block residual A from clicking Play.
@@ -3447,6 +3424,11 @@ export default function ConsoleShell({
       session.profile?.username || session.profile?.display_name || "Host",
     );
     const netplayPassword = wantHost ? generateNetplayPassword() : null;
+    const resumeSlot =
+      typeof opts?.resumeSlot === "number" ? opts.resumeSlot : null;
+    if (resumeSlot != null) {
+      setHint("Softcore this session — medals still earn");
+    }
     try {
       const result = await window.retroConsole?.library?.launch(
         {
@@ -3466,9 +3448,9 @@ export default function ConsoleShell({
               password: netplayPassword,
             }
           : null,
-        typeof opts?.resumeSlot === "number"
-          ? { resumeSlot: opts.resumeSlot }
-          : null,
+        resumeSlot != null
+          ? { resumeSlot, hardcoreMode: false }
+          : { hardcoreMode: true },
       );
       if (!result) {
         setLaunchStatus("Launcher unavailable outside Electron.");
@@ -4069,7 +4051,6 @@ export default function ConsoleShell({
               }}
               onMedalUnlock={awardMedal}
               onShotLightboxChange={onShotLightboxChange}
-              onHardcoreWarnChange={onHardcoreWarnChange}
               unlockedMedalIds={(() => {
                 try {
                   const raw = window.localStorage.getItem(

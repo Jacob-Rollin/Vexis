@@ -1,19 +1,19 @@
 /**
  * Tiny cover → soft letterbox fill (RGU-458 / RGU-459).
  *
- * Soft-downsample a ~112px bitmap and stretch it behind object-fit:contain
+ * Soft-downsample a ~80px bitmap and stretch it behind object-fit:contain
  * covers. Progressive high-quality canvas steps + a darker CSS scrim keep
  * the wash soft (not blocky) — never `filter:blur` or a second full-res
  * network decode. Prefer `microCoverFromImage` when the sharp cover `<img>`
- * already decoded.
+ * already decoded. Smaller size = stronger melt when CSS-scaled up.
  *
  * Not for page hero/header banners (those stay local banner / CSS wash).
  */
 
 import { isLocalCachedArtUrl } from "./localArtUrl";
 
-/** Target edge length (px) for the wash bitmap — keep in 96–128. */
-export const MICRO_COVER_SIZE = 112;
+/** Target edge length (px) for the wash bitmap — keep in 72–96 for melt. */
+export const MICRO_COVER_SIZE = 80;
 
 const washCache = new Map<string, string>();
 
@@ -72,7 +72,7 @@ function softDownsampleToSquare(
 }
 
 /**
- * Soft-downsample an already-decoded cover image to ~112px (no second
+ * Soft-downsample an already-decoded cover image to ~80px (no second
  * network fetch). Returns a data: URL, or null on failure.
  */
 export function microCoverFromImage(
@@ -92,7 +92,7 @@ export function microCoverFromImage(
 
     let url: string | null = null;
     try {
-      url = canvas.toDataURL("image/jpeg", 0.85);
+      url = canvas.toDataURL("image/jpeg", 0.72);
     } catch {
       return null;
     }
@@ -105,7 +105,7 @@ export function microCoverFromImage(
 }
 
 /**
- * Build (or return cached) data-URL of a ~112px JPEG of `sourceUrl`.
+ * Build (or return cached) data-URL of a ~80px JPEG of `sourceUrl`.
  * Prefer `microCoverFromImage` when the sharp cover is already on-screen.
  */
 export async function microCoverWashUrl(

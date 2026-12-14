@@ -61,6 +61,7 @@ import {
   walkRomFiles,
 } from "./library-scan-roots";
 import {
+  persistLibraryMergeResult,
   shouldRefuseEmptyLibraryWrite,
   shouldSkipEmptyScanMerge,
 } from "./library-wipe-guard";
@@ -328,8 +329,11 @@ function libraryBackupPath(): string {
   return `${libraryPath()}.bak`;
 }
 
-function rememberGoodLibrary(games: LocalGame[]): LocalGame[] {
-  if (games.length > 0) lastGoodLibrary = games;
+function rememberGoodLibrary(
+  games: LocalGame[],
+  opts?: { allowEmpty?: boolean },
+): LocalGame[] {
+  if (games.length > 0 || opts?.allowEmpty) lastGoodLibrary = games;
   return games;
 }
 
@@ -463,6 +467,7 @@ export function resolveLibraryGame(
 /**
  * Play / scrape self-heal: resolve, then re-add by filePath if the ROM still
  * exists on disk but drifted out of library JSON, then rescan folders once.
+ * Never resurrects paths the user removed via Advanced → Remove from library.
  */
 export function resolveLibraryGameOrHeal(
   input: string | LibraryGameRef | null | undefined,
@@ -474,6 +479,8 @@ export function resolveLibraryGameOrHeal(
   if (fp) {
     try {
       const abs = path.resolve(fp);
+      // User Remove persists an exclusion — scrape/Play must not undo it.
+      if (isPathExcluded(abs)) return null;
       if (fs.existsSync(abs)) {
         clearExcludedPaths([abs]);
         addRomFiles([abs]);
@@ -757,11 +764,12 @@ function saveLibrary(
   } catch {
     /* ignore */
   }
+  const allowEmpty = opts?.allowEmpty === true;
   if (
     shouldRefuseEmptyLibraryWrite(
       games,
       Math.max(priorCount, lastGoodLibrary.length),
-      opts?.allowEmpty === true,
+      allowEmpty,
     )
   ) {
     const keep =
@@ -787,14 +795,16 @@ function saveLibrary(
       /* ignore */
     }
   }
-  if (games.length > 0) {
+  if (games.length > 0 || allowEmpty) {
+    // Intentional empty (Advanced remove last game) must refresh bak + memory
+    // so loadLibrary does not resurrect the prior shelf from .bak.
     try {
       fs.copyFileSync(dest, libraryBackupPath());
     } catch {
       /* bak is best-effort */
     }
   }
-  return rememberGoodLibrary(games);
+  return rememberGoodLibrary(games, { allowEmpty });
 }
 
 export type ScanResult = {
@@ -952,13 +962,18 @@ export function scanRomFolders(
     pathExists,
     isExcluded: isPathExcluded,
   });
-  const games = applyStoreCatalogCoversToLibrary(
+  // Always persist the merge. applyStoreCatalogCoversToLibrary only calls its
+  // save callback when a Store cover patch lands — BYO ROM refreshes used to
+  // skip saveLibrary, so rescanLibraryFolders reloaded a stale disk shelf
+  // (removed entries stuck, new files never appeared).
+  const games = persistLibraryMergeResult(
     finalizeMergedGames(merged.games),
+    (rows) => applyStoreCatalogCoversToLibrary(rows, (g) => g),
     saveLibrary,
   );
 
   return {
-    games: rememberGoodLibrary(games),
+    games,
     added: merged.added,
     pruned: merged.pruned,
     rematched: merged.rematched,
@@ -1053,8 +1068,9 @@ export function addRomFiles(filePaths: string[]): LocalGame[] {
     pathExists,
     // Do not apply exclusions here — clearExcludedPaths already ran.
   });
-  return applyStoreCatalogCoversToLibrary(
+  return persistLibraryMergeResult(
     finalizeMergedGames(merged.games),
+    (rows) => applyStoreCatalogCoversToLibrary(rows, (g) => g),
     saveLibrary,
   );
 }

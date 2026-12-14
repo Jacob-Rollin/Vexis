@@ -23,3 +23,16 @@ export function shouldSkipEmptyScanMerge(
 ): boolean {
   return scannedCount === 0 && priorCount > 0;
 }
+
+/**
+ * After merge + optional Store-cover patch, always persist — cover patches must
+ * not gate the write. (RGU-467: Refresh skipped saveLibrary when no catalog
+ * cover changed, so disk stayed stale: removes stuck, new ROMs missing.)
+ */
+export function persistLibraryMergeResult<T>(
+  mergedGames: T[],
+  applyCovers: (games: T[]) => T[],
+  save: (games: T[]) => T[],
+): T[] {
+  return save(applyCovers(mergedGames));
+}

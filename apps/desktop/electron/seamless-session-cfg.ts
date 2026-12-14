@@ -197,8 +197,7 @@ savestate_auto_load = "true"
   if (parts?.cheevos?.username && parts.cheevos.token) {
     // Keep in sync with buildCheevosAppendFragment (ra-cheevos-cfg.ts) —
     // this file stays import-free for node --experimental-strip-types tests.
-    // hardcoreEnabled SoT: DesktopSettings.hardcoreMode via writeSeamlessAppendConfig
-    // (credentials.hardcoreEnabled is legacy mirror; session override may force false).
+    // hardcoreEnabled: default Hardcore; Quick-Resume / load override forces softcore.
     const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
     const hardcore = parts.cheevos.hardcoreEnabled !== false ? "true" : "false";
     body += `
