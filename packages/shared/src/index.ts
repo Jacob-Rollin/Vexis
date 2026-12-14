@@ -218,6 +218,9 @@ export {
   AVATAR_POOL_SIZE,
   DEFAULT_AVATAR_SRC,
   AVATAR_SILHOUETTE_SRC,
+  AVATAR_CROP_DEFAULT,
+  AVATAR_CROP_OVERRIDES,
+  poolCropScale,
 } from "./components/VexisAvatar"; // pragma: allowlist secret
 export {
   canonicalPoolAvatarSrc,

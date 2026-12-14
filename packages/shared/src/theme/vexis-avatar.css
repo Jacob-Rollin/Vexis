@@ -48,9 +48,10 @@
   transform-origin: center center;
 }
 
-/* Pool portraits only — CSS crop of baked outer ring (1.24); original art+bg intact. Custom uploads unzoomed. */
+/* Pool portraits only — CSS crop of baked outer ring; original art+bg intact. Custom uploads unzoomed.
+   Default 1.24; per-id overrides via --vexis-avatar-crop (see AVATAR_CROP_OVERRIDES). */ /* pragma: allowlist secret */
 .vexis-avatar.is-pool .vexis-avatar-img { /* pragma: allowlist secret */
-  transform: scale(1.24);
+  transform: scale(var(--vexis-avatar-crop, 1.24)); /* pragma: allowlist secret */
 }
 
 .vexis-avatar-fx { /* pragma: allowlist secret */

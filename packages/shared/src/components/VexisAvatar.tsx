@@ -52,6 +52,24 @@ export type VexisAvatarProps = { // pragma: allowlist secret
   alt?: string;
 };
 
+/** Default pool CSS crop (`.is-pool` → `--vexis-avatar-crop`). */ // pragma: allowlist secret
+export const AVATAR_CROP_DEFAULT = 1.24 as const; // pragma: allowlist secret
+
+/**
+ * Per-pool-id CSS crop overrides (thin baked outer rings). Keys are 1–40.
+ * Unlisted ids use {@link AVATAR_CROP_DEFAULT}. Custom uploads are never zoomed.
+ */
+export const AVATAR_CROP_OVERRIDES: Readonly<Record<number, number>> = { // pragma: allowlist secret
+  5: 1.3,
+  8: 1.3,
+  12: 1.3,
+  15: 1.3,
+  36: 1.3,
+  40: 1.3,
+  3: 1.38,
+  30: 1.38,
+};
+
 function resolveSize(size: VexisAvatarSize): number { // pragma: allowlist secret
   if (typeof size === "number" && Number.isFinite(size)) {
     return Math.max(28, size);
@@ -62,12 +80,27 @@ function resolveSize(size: VexisAvatarSize): number { // pragma: allowlist secre
   return SIZE_PX.md;
 }
 
+/** Pool index 1–40 from a canonical `/avatars/avatar-NN.png` path, else null. */
+function poolIndexFromSrc(poolSrc: string | null): number | null {
+  if (!poolSrc) return null;
+  const m = poolSrc.match(/avatar-(\d{1,2})\.png$/i);
+  if (!m?.[1]) return null;
+  const n = Number(m[1]);
+  return Number.isFinite(n) && n >= 1 ? n : null;
+}
+
+export function poolCropScale(poolSrc: string | null): number { // pragma: allowlist secret
+  const id = poolIndexFromSrc(poolSrc);
+  if (id == null) return AVATAR_CROP_DEFAULT;
+  return AVATAR_CROP_OVERRIDES[id] ?? AVATAR_CROP_DEFAULT;
+}
+
 /**
- * Circular pool/custom avatar. Pool portraits zoom 1.24 inside a rounded-full
- * overflow clip so baked outer rings are cropped at the perimeter while original
- * art + background stay intact (refs: magma bear 38 / neon potion 39). Custom
- * uploads are not zoomed. Default is ringless — 3px color only when Sync color /
- * Medal effect is equipped.
+ * Circular pool/custom avatar. Pool portraits zoom via CSS crop var
+ * (default 1.24; see {@link AVATAR_CROP_OVERRIDES}) inside a rounded-full
+ * overflow clip so baked outer rings are cropped at the perimeter while
+ * original art + background stay intact. Custom uploads are not zoomed.
+ * Default is ringless — 3px color only when Sync color / Medal effect is equipped.
  */
 export function VexisAvatar({ // pragma: allowlist secret
   src,
@@ -107,7 +140,9 @@ export function VexisAvatar({ // pragma: allowlist secret
     imageSrc = AVATAR_SILHOUETTE_SRC;
   }
 
-  const isPool = Boolean(extractPoolAvatarSrc(imageSrc));
+  const poolSrc = extractPoolAvatarSrc(imageSrc);
+  const isPool = Boolean(poolSrc);
+  const cropScale = isPool ? poolCropScale(poolSrc) : undefined;
   const colorClass = chrome.color ? ` has-color color-${chrome.color}` : "";
   const fxClass = chrome.fx.map((id) => ` fx-${id}`).join("");
 
@@ -122,6 +157,9 @@ export function VexisAvatar({ // pragma: allowlist secret
           minHeight: Math.max(28, px),
           flexShrink: 0,
           "--vexis-avatar-size": `${px}px`, // pragma: allowlist secret
+          ...(cropScale != null
+            ? ({ "--vexis-avatar-crop": String(cropScale) } as CSSProperties) // pragma: allowlist secret
+            : null),
           ...style,
         } as CSSProperties
       }
@@ -129,6 +167,7 @@ export function VexisAvatar({ // pragma: allowlist secret
       data-frame={frameId ?? "default"}
       data-color={chrome.color ?? "none"}
       data-fx={chrome.fx.join(",") || undefined}
+      data-crop={cropScale != null ? String(cropScale) : undefined}
     >
       <span className="vexis-avatar-clip"> // pragma: allowlist secret
         {/* eslint-disable-next-line @next/next/no-img-element */}
