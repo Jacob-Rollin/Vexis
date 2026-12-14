@@ -105,8 +105,6 @@ type Props = {
    * shot leave-off so B returns pad to the thumb, not a dead lightbox target.
    */
   onShotLightboxChange?: (open: boolean, shotFocusId: string | null) => void;
-  /** Hardcore resume warn open/close — shell snaps pad to Yes. */
-  onHardcoreWarnChange?: (open: boolean) => void;
 };
 
 function readUnlockedIds(userId: string): string[] {
@@ -153,7 +151,6 @@ export default function GameDetailScreen({
   status,
   coreProgress = null,
   onShotLightboxChange,
-  onHardcoreWarnChange,
 }: Props) {
   const [coverBusy, setCoverBusy] = useState(false);
   const coverUrl = displayCoverUrl(game);
@@ -170,10 +167,6 @@ export default function GameDetailScreen({
       thumbDataUrl?: string | null;
     }>
   >([]);
-  const [pendingResumeSlot, setPendingResumeSlot] = useState<number | null>(
-    null,
-  );
-  const [hardcoreArmed, setHardcoreArmed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -182,31 +175,11 @@ export default function GameDetailScreen({
         game.filePath,
       );
       if (!cancelled && slots) setSaveSlots(slots);
-      try {
-        // SoT: DesktopSettings.hardcoreMode (not ra-credentials alone).
-        const settings = await window.retroConsole?.settings?.get?.();
-        if (!cancelled) {
-          setHardcoreArmed(settings?.hardcoreMode !== false);
-        }
-      } catch {
-        if (!cancelled) setHardcoreArmed(true);
-      }
     })();
     return () => {
       cancelled = true;
     };
   }, [game.filePath, game.id, game.lastPlayedAt]);
-
-  async function setHardcoreMode(next: boolean) {
-    try {
-      const settings = await window.retroConsole?.settings?.set?.({
-        hardcoreMode: next,
-      });
-      setHardcoreArmed(settings?.hardcoreMode !== false);
-    } catch {
-      setHardcoreArmed(next);
-    }
-  }
 
   function formatSlotStamp(mtimeMs: number | null): string {
     if (mtimeMs == null) return "Ready";
@@ -226,17 +199,8 @@ export default function GameDetailScreen({
     if (busy || !onResumeSlot) return;
     const info = saveSlots.find((s) => s.slot === slot);
     if (!info?.exists) return;
-    if (hardcoreArmed) {
-      setPendingResumeSlot(slot);
-      onHardcoreWarnChange?.(true);
-      return;
-    }
+    // Quick-Resume auto-demotes to softcore for this session (no confirm).
     onResumeSlot(slot);
-  }
-
-  function clearPendingResume() {
-    setPendingResumeSlot(null);
-    onHardcoreWarnChange?.(false);
   }
   const [failedShots, setFailedShots] = useState<Set<string>>(() => new Set());
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -845,22 +809,10 @@ export default function GameDetailScreen({
                 <div>
                   <p className="game-detail-save-states-title">Quick-Resume</p>
                   <p className="game-detail-save-states-hint">
-                    A loads that slot · Guide Save stays available in both modes
+                    A loads that slot · softcore for this session · Guide Save
+                    stays available
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className={`game-detail-mode-pill${hardcoreArmed ? " is-hardcore" : " is-casual"}`}
-                  {...focusWhenOpen("detail-hardcore-mode-pill")}
-                  aria-pressed={hardcoreArmed}
-                  disabled={busy}
-                  onClick={() => void setHardcoreMode(!hardcoreArmed)}
-                  title="Toggle RetroAchievements Hardcore Mode"
-                >
-                  {hardcoreArmed
-                    ? "Hardcore Mode: ON"
-                    : "Casual Mode: Save States Active"}
-                </button>
               </div>
               <div className="game-detail-save-states-row">
                 {([0, 1, 2] as const).map((slot) => {
@@ -870,17 +822,13 @@ export default function GameDetailScreen({
                     <button
                       key={`save-slot-${slot}`}
                       type="button"
-                      className={`game-detail-save-slot${filled ? " is-filled" : " is-empty"}${
-                        filled && hardcoreArmed ? " is-hardcore-locked" : ""
-                      }`}
+                      className={`game-detail-save-slot${filled ? " is-filled" : " is-empty"}`}
                       {...focusWhenOpen(`detail-save-slot-${slot}`)}
                       disabled={busy || !filled || !onResumeSlot}
                       onClick={() => requestResume(slot)}
                       title={
                         filled
-                          ? hardcoreArmed
-                            ? `Slot ${slot + 1} · Hardcore Locked — confirm to load`
-                            : `Resume slot ${slot + 1}`
+                          ? `Resume slot ${slot + 1} · softcore this session`
                           : `Slot ${slot + 1} empty`
                       }
                     >
@@ -890,11 +838,6 @@ export default function GameDetailScreen({
                         ) : (
                           <span>{filled ? "Save" : "Empty"}</span>
                         )}
-                        {filled && hardcoreArmed ? (
-                          <span className="game-detail-save-slot-lock">
-                            Hardcore Locked
-                          </span>
-                        ) : null}
                       </span>
                       <span className="game-detail-save-slot-label">
                         Slot {slot + 1}
@@ -908,46 +851,6 @@ export default function GameDetailScreen({
                   );
                 })}
               </div>
-              {pendingResumeSlot != null ? (
-                <div
-                  className="game-detail-hardcore-warn"
-                  role="alertdialog"
-                  aria-label="Switch to Casual and load?"
-                >
-                  <p>
-                    Loading a Save State disables Hardcore Mode for this session
-                    (standard achievements still unlock). Switch to Casual &amp;
-                    Load?
-                  </p>
-                  <div className="game-detail-hardcore-warn-actions">
-                    <button
-                      type="button"
-                      className="console-cta"
-                      {...focusWhenOpen("detail-hardcore-yes")}
-                      onClick={() => {
-                        const slot = pendingResumeSlot;
-                        clearPendingResume();
-                        void (async () => {
-                          // Persist Casual globally + force this Play softcore
-                          // (session override) so appendconfig cannot race.
-                          await setHardcoreMode(false);
-                          if (slot != null) onResumeSlot?.(slot);
-                        })();
-                      }}
-                    >
-                      Switch &amp; Load
-                    </button>
-                    <button
-                      type="button"
-                      className="console-ghost-btn"
-                      {...focusWhenOpen("detail-hardcore-no")}
-                      onClick={() => clearPendingResume()}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : null}
             </div>
 
 

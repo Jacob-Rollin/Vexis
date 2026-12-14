@@ -46,7 +46,7 @@ export type DesktopSettings = {
   setupComplete: boolean;
   /** Mute boot Sound A + navigation UI SFX + ambient pad. */
   muteBootSound: boolean;
-  /** RetroAchievements Hardcore Mode (default true) — session + Details/Guide. */
+  /** Legacy — always true. Softcore is per-session on Quick-Resume / Guide load. */
   hardcoreMode: boolean;
   /** Master UI audio level 0–1 (SFX + ambient). */
   uiVolume: number;

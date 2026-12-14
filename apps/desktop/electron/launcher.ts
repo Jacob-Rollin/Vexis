@@ -708,7 +708,7 @@ export type LaunchPlayOptions = {
   resumeSlot?: number | null;
   /**
    * Per-launch Hardcore override for session appendconfig (this Play only).
-   * When omitted, uses DesktopSettings.hardcoreMode.
+   * When omitted: Hardcore for normal Play; softcore when `resumeSlot` is set.
    */
   hardcoreMode?: boolean | null;
 };
@@ -879,10 +879,11 @@ export async function launchGame(
           Number.isFinite(playOpts.resumeSlot)
             ? Math.max(0, Math.min(2, Math.floor(playOpts.resumeSlot)))
             : null;
+        // Default Hardcore. Quick-Resume / explicit override → softcore session.
         const hardcoreMode =
           typeof playOpts?.hardcoreMode === "boolean"
             ? playOpts.hardcoreMode
-            : null;
+            : resumeSlot == null;
         const written = writeSeamlessAppendConfig({
           ...(netplayOpts
             ? {
@@ -892,7 +893,7 @@ export async function launchGame(
               }
             : {}),
           resumeSlot,
-          ...(hardcoreMode != null ? { hardcoreMode } : {}),
+          hardcoreMode,
         });
         appendConfigPath = written.appendConfigPath;
         savestateDirectory = written.savestateDirectory;
