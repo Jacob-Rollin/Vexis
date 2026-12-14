@@ -850,19 +850,6 @@ export default function AccountScreen({
     return set.size;
   }, [games]);
 
-  const hudTiers = useMemo(() => {
-    const counts: Record<MedalTier, number> = {
-      standard: 0,
-      enhanced: 0,
-      elite: 0,
-      apex: 0,
-    };
-    for (const m of medalCatalog) {
-      if (unlockedIds.has(m.id)) counts[m.tier] += 1;
-    }
-    return counts;
-  }, [medalCatalog, unlockedIds]);
-
   return (
     <div
       className="screen-pad animate-fade-up account-profile-screen"
@@ -1116,15 +1103,6 @@ export default function AccountScreen({
           gameCount={games.length}
           systemCount={systemsPlayed}
           favoriteConsole={favoriteConsole}
-          expandFocusId="account-stats-expand"
-          breakdown={{
-            vx: vxScore,
-            syncLevel,
-            syncPct,
-            syncMeta: `${vxScore} / ${nextLevelThreshold} VX`,
-            tiers: hudTiers,
-            friends: friendsCount,
-          }}
         />
       </div>
 

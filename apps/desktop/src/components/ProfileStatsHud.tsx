@@ -6,7 +6,4 @@ export {
   ProfileStatsHud as default,
   ProfileStatsHud,
 } from "@retro-gaming/shared";
-export type {
-  ProfileStatsHudProps,
-  ProfileStatsHudBreakdown,
-} from "@retro-gaming/shared";
+export type { ProfileStatsHudProps } from "@retro-gaming/shared";

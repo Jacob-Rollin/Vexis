@@ -585,7 +585,6 @@ export {
 } from "./components/ProfileStatsHud";
 export type {
   ProfileStatsHudProps,
-  ProfileStatsHudBreakdown,
 } from "./components/ProfileStatsHud";
 
 export {

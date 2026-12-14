@@ -72,7 +72,6 @@ import {
   type FriendRow,
   type MedalCatalogEntry,
   type MedalGameBadgeMeta,
-  type MedalTier,
   type Profile,
   type ProfileBannerThemeId,
   type ProfileStatus,
@@ -467,27 +466,6 @@ function formatActivityWhen(iso?: string): string {
   } catch {
     return "";
   }
-}
-
-function syncProgress(vx: number): { intoLevel: number; pct: number } {
-  const intoLevel = ((vx % 250) + 250) % 250;
-  return { intoLevel, pct: Math.min(100, (intoLevel / 250) * 100) };
-}
-
-function tierCounts(
-  catalog: MedalCatalogEntry[],
-  unlocked: Set<string>,
-): Record<MedalTier, number> {
-  const counts: Record<MedalTier, number> = {
-    standard: 0,
-    enhanced: 0,
-    elite: 0,
-    apex: 0,
-  };
-  for (const m of catalog) {
-    if (unlocked.has(m.id)) counts[m.tier] += 1;
-  }
-  return counts;
 }
 
 function usernameFromBrowserPath(): string {
@@ -1121,13 +1099,6 @@ export default function ProfileView({
         computeSyncLevel(vx),
     ),
   );
-  const progress = syncProgress(vx);
-
-  const tiers = useMemo(
-    () => tierCounts(catalog, unlockedIds),
-    [catalog, unlockedIds],
-  );
-
   const presence = useMemo(
     () =>
       profile
@@ -2576,7 +2547,7 @@ export default function ProfileView({
         </div>
 
         <div className="mx-auto max-w-5xl px-4 pb-16 sm:px-5 md:px-8">
-          {/* Concept C — minimal horizontal HUD + (A) Expand Player Breakdown */}
+          {/* Concept C — minimal horizontal HUD strip (icons + large values) */}
           <ProfileStatsHud
             className="profile-stats-hud--web"
             label="Player stats"
@@ -2590,15 +2561,6 @@ export default function ProfileView({
             gameCount={shelfGames.length}
             systemCount={hudSystemCount > 0 ? hudSystemCount : null}
             favoriteConsole={favoriteSystem}
-            expandFocusId="web-profile-stats-expand"
-            breakdown={{
-              vx,
-              syncLevel: sync,
-              syncPct: progress.pct,
-              syncMeta: `${progress.intoLevel} / 250 VX`,
-              tiers,
-              friends: friends.length,
-            }}
           />
 
           {/* Tabs — shared track + raised active pill */}

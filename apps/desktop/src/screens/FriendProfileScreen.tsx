@@ -595,33 +595,6 @@ export default function FriendProfileScreen({
       ? Math.max(catalog.length, friendMedalsUnlocked)
       : null;
 
-  const friendHudTiers = useMemo(() => {
-    const counts: Record<MedalTier, number> = {
-      standard: 0,
-      enhanced: 0,
-      elite: 0,
-      apex: 0,
-    };
-    for (const m of catalog) {
-      if (unlockedIds.has(m.id)) counts[m.tier] += 1;
-    }
-    return counts;
-  }, [catalog, unlockedIds]);
-
-  const friendSyncLevel = useMemo(
-    () => computeSyncLevel(profile?.vx_score ?? 0),
-    [profile?.vx_score],
-  );
-  const friendSyncPct = useMemo(() => {
-    const vx = Math.max(0, profile?.vx_score ?? 0);
-    const into = ((vx % 250) + 250) % 250;
-    return Math.min(100, (into / 250) * 100);
-  }, [profile?.vx_score]);
-  const friendNextVx = useMemo(() => {
-    const vx = Math.max(0, profile?.vx_score ?? 0);
-    return (Math.floor(vx / 250) + 1) * 250;
-  }, [profile?.vx_score]);
-
   const medalImageById = useMemo(() => {
     const map: Record<string, string> = {};
     for (const t of trophies) {
@@ -1148,14 +1121,6 @@ export default function FriendProfileScreen({
               friendSystemsPlayed > 0 ? friendSystemsPlayed : null
             }
             favoriteConsole={friendFavoriteConsole}
-            expandFocusId="friend-stats-expand"
-            breakdown={{
-              vx: profile?.vx_score ?? 0,
-              syncLevel: friendSyncLevel,
-              syncPct: friendSyncPct,
-              syncMeta: `${profile?.vx_score ?? 0} / ${friendNextVx} VX`,
-              tiers: catalog.length > 0 ? friendHudTiers : null,
-            }}
           />
         ) : null}
       </div>
