@@ -8925,11 +8925,32 @@ html.pad-active * {
   overflow: hidden;
   border-radius: var(--console-radius-md, 12px);
   padding: 1rem 1.1rem;
-  /* Quieter pre-0.2.91 wash — white signature text stays readable. */
-  background:
-    linear-gradient(180deg, rgba(8, 10, 16, 0.55) 0%, rgba(8, 10, 16, 0.82) 55%, #080a10 100%),
-    radial-gradient(ellipse at center, rgba(8, 10, 16, 0.45) 0%, rgba(8, 10, 16, 0.92) 70%, #080a10 100%),
-    var(--vx-signature-cover) center / cover no-repeat;
+  /* Recognizable signature cover (30%) + L→R scrim — text stays readable. */
+  background: #09090b;
+}
+
+.vx-profile-header.has-signature::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--vx-signature-cover) center / cover no-repeat;
+  opacity: 0.3;
+}
+
+.vx-profile-header.has-signature::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    rgba(9, 9, 11, 0.7),
+    rgba(9, 9, 11, 0.35),
+    #09090b
+  );
 }
 
 .vx-profile-header.has-signature > * {
@@ -9072,11 +9093,33 @@ html.pad-active * {
   overflow: hidden;
   border-radius: var(--console-radius-md, 12px);
   padding: 1rem 1.1rem;
-  /* Quieter pre-0.2.91 wash — white signature text stays readable. */
-  background:
-    linear-gradient(180deg, rgba(8, 10, 16, 0.55) 0%, rgba(8, 10, 16, 0.82) 55%, #080a10 100%),
-    radial-gradient(ellipse at center, rgba(8, 10, 16, 0.45) 0%, rgba(8, 10, 16, 0.92) 70%, #080a10 100%),
-    var(--vx-signature-cover) center / cover no-repeat;
+  /* Recognizable signature cover (30%) + L→R scrim — text stays readable. */
+  background: #09090b;
+}
+
+.account-gamer-identity.has-signature::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--vx-signature-cover) center / cover no-repeat;
+  opacity: 0.3;
+}
+
+.account-gamer-identity.has-signature::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  /* Matches Tailwind: bg-gradient-to-r from-[#09090B]/70 via-[#09090B]/35 to-[#09090B] */
+  background: linear-gradient(
+    to right,
+    rgba(9, 9, 11, 0.7),
+    rgba(9, 9, 11, 0.35),
+    #09090b
+  );
 }
 
 .account-gamer-identity.has-signature > * {
@@ -9563,9 +9606,10 @@ html.pad-active * {
 }
 
 .account-sync-vx-meta {
-  font-family: var(--console-font-mono);
-  font-size: 0.72rem;
-  color: var(--console-text-muted);
+  /* 10-ft couch: text-[11px] font-medium text-slate-300 */
+  font-size: 11px;
+  font-weight: 500;
+  color: #cbd5e1;
   font-variant-numeric: tabular-nums;
 }
 
@@ -9587,8 +9631,10 @@ html.pad-active * {
 
 .account-sync-progress-hint {
   margin: 0.45rem 0 0;
-  font-size: 0.78rem;
-  color: var(--console-text-dim);
+  /* 10-ft couch: text-[11px] font-medium text-slate-300 */
+  font-size: 11px;
+  font-weight: 500;
+  color: #cbd5e1;
 }
 
 .medals-showcase {
@@ -9818,9 +9864,10 @@ html.pad-active * {
 
 .medals-showcase-vx {
   margin: 0.35rem 0 0;
-  font-family: var(--console-font-mono);
-  font-size: 0.65rem;
-  color: var(--medal-indigo);
+  /* 10-ft couch: text-[11px] font-medium text-slate-300 */
+  font-size: 11px;
+  font-weight: 500;
+  color: #cbd5e1;
   text-transform: capitalize;
 }
 
