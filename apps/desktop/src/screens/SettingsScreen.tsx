@@ -131,6 +131,7 @@ type DesktopSettings = {
   libraryFolders: string[];
   setupComplete: boolean;
   muteBootSound: boolean;
+  hardcoreMode: boolean;
   uiVolume: number;
   uiSfxPack?: UiSfxPackId;
   ambientPadPack?: AmbientPadPackId;
@@ -457,6 +458,25 @@ export default function SettingsScreen({
                     onClose();
                   }}
                 />
+                <label
+                  className="settings-toggle mt-4"
+                  data-console-focus="settings-hardcore-mode"
+                >
+                  <input
+                    type="checkbox"
+                    checked={settings.hardcoreMode !== false}
+                    disabled={busy}
+                    onChange={(e) =>
+                      void patch({ hardcoreMode: e.target.checked })
+                    }
+                  />
+                  <span>RetroAchievements Hardcore Mode</span>
+                </label>
+                <p className="mt-2 text-xs text-console-dim">
+                  Enabled: Native in-game saves earn Hardcore achievements.
+                  Disabled: Load Quick-Resume Save States freely while still
+                  earning standard achievements.
+                </p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button
                     type="button"

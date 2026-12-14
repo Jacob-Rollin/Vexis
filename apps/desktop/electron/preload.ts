@@ -46,6 +46,8 @@ export type DesktopSettings = {
   setupComplete: boolean;
   /** Mute boot Sound A + navigation UI SFX + ambient pad. */
   muteBootSound: boolean;
+  /** RetroAchievements Hardcore Mode (default true) — session + Details/Guide. */
+  hardcoreMode: boolean;
   /** Master UI audio level 0–1 (SFX + ambient). */
   uiVolume: number;
   /** UI SFX pack id: indigo | chiptune | off. */
@@ -673,7 +675,10 @@ contextBridge.exposeInMainWorld("retroConsole", {
     launch: (
       gameRef: string | LibraryGameRef,
       netplay?: LaunchNetplayOptions | null,
-      playOpts?: { resumeSlot?: number | null } | null,
+      playOpts?: {
+        resumeSlot?: number | null;
+        hardcoreMode?: boolean | null;
+      } | null,
     ) =>
       ipcRenderer.invoke(
         "library:launch",

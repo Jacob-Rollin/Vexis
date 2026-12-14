@@ -12791,9 +12791,9 @@ html:has(.game-overlay-body),
 .game-detail-save-states-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.35rem 0.75rem;
+  gap: 0.45rem 0.75rem;
   margin-bottom: 0.45rem;
 }
 
@@ -12807,9 +12807,40 @@ html:has(.game-overlay-body),
 }
 
 .game-detail-save-states-hint {
-  margin: 0;
+  margin: 0.2rem 0 0;
   font-size: 0.72rem;
   color: var(--console-text-dim);
+}
+
+.game-detail-mode-pill {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 0.35rem 0.75rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.game-detail-mode-pill.is-hardcore {
+  border-color: rgba(99, 102, 241, 0.55);
+  background: rgba(99, 102, 241, 0.16);
+  color: #c7d2fe;
+}
+
+.game-detail-mode-pill.is-casual {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(16, 185, 129, 0.12);
+  color: #a7f3d0;
+}
+
+.game-detail-mode-pill.is-focused,
+.game-detail-mode-pill:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(184, 77, 255, 0.5);
 }
 
 .game-detail-save-states-row {
@@ -12851,6 +12882,7 @@ html:has(.game-overlay-body),
 }
 
 .game-detail-save-slot-thumb {
+  position: relative;
   width: 100%;
   aspect-ratio: 4 / 3;
   border-radius: 0.4rem;
@@ -12859,6 +12891,27 @@ html:has(.game-overlay-body),
   display: grid;
   place-items: center;
   border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.game-detail-save-slot-lock {
+  position: absolute;
+  left: 0.25rem;
+  right: 0.25rem;
+  bottom: 0.25rem;
+  border-radius: 999px;
+  padding: 0.12rem 0.3rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.52rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+  color: #c7d2fe;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(99, 102, 241, 0.45);
+}
+
+.game-detail-save-slot.is-hardcore-locked {
+  border-color: rgba(99, 102, 241, 0.28);
 }
 
 .game-detail-save-slot-thumb img {

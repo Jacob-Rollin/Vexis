@@ -706,6 +706,11 @@ function resolveNetplayOpts(
 export type LaunchPlayOptions = {
   /** Resume into Guide save slot 0–2 after content load (savestate_auto_load). */
   resumeSlot?: number | null;
+  /**
+   * Per-launch Hardcore override for session appendconfig (this Play only).
+   * When omitted, uses DesktopSettings.hardcoreMode.
+   */
+  hardcoreMode?: boolean | null;
 };
 
 export async function launchGame(
@@ -874,6 +879,10 @@ export async function launchGame(
           Number.isFinite(playOpts.resumeSlot)
             ? Math.max(0, Math.min(2, Math.floor(playOpts.resumeSlot)))
             : null;
+        const hardcoreMode =
+          typeof playOpts?.hardcoreMode === "boolean"
+            ? playOpts.hardcoreMode
+            : null;
         const written = writeSeamlessAppendConfig({
           ...(netplayOpts
             ? {
@@ -883,6 +892,7 @@ export async function launchGame(
               }
             : {}),
           resumeSlot,
+          ...(hardcoreMode != null ? { hardcoreMode } : {}),
         });
         appendConfigPath = written.appendConfigPath;
         savestateDirectory = written.savestateDirectory;

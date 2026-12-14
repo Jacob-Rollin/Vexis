@@ -27,6 +27,13 @@ export type DesktopSettings = {
    */
   muteBootSound: boolean;
   /**
+   * RetroAchievements Hardcore Mode (default true).
+   * SoT for session `cheevos_hardcore_mode_enable` and Details/Guide load gates.
+   * Mid-session Guide LOAD demotes Hardcore in RetroArch for that play only;
+   * confirming "Switch & Load" also persists hardcoreMode=false so the pill matches.
+   */
+  hardcoreMode: boolean;
+  /**
    * Master UI audio level 0–1 (navigation SFX + ambient menu pad).
    * Guide volume slider + Audio settings. Independent of mute checkbox.
    */
@@ -63,6 +70,7 @@ const DEFAULTS: DesktopSettings = {
   libraryFolders: [],
   setupComplete: false,
   muteBootSound: false,
+  hardcoreMode: true,
   uiVolume: 1,
   uiSfxPack: "indigo",
   ambientPadPack: "cartridge-wave",
@@ -116,6 +124,10 @@ export function loadSettings(): DesktopSettings {
         typeof parsed.muteBootSound === "boolean"
           ? parsed.muteBootSound
           : DEFAULTS.muteBootSound,
+      hardcoreMode:
+        typeof parsed.hardcoreMode === "boolean"
+          ? parsed.hardcoreMode
+          : DEFAULTS.hardcoreMode,
       uiVolume: clampVolume(
         typeof parsed.uiVolume === "number"
           ? parsed.uiVolume
@@ -166,6 +178,9 @@ export function saveSettings(partial: Partial<DesktopSettings>): DesktopSettings
   }
   if (typeof next.muteBootSound !== "boolean") {
     next.muteBootSound = DEFAULTS.muteBootSound;
+  }
+  if (typeof next.hardcoreMode !== "boolean") {
+    next.hardcoreMode = DEFAULTS.hardcoreMode;
   }
   if (typeof next.uiVolume === "number") {
     next.uiVolume = clampVolume(next.uiVolume);
