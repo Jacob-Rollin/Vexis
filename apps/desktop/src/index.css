@@ -9214,8 +9214,21 @@ html.pad-active * {
     flex: 1 1 auto;
     height: 100%;
     min-height: 0;
-    /* Pack identity → Sync → actions; any stretch slack sits below the row */
+    /* Pack identity → Sync; action row flex-grows and mid-centers pills in slack */
     justify-content: flex-start;
+  }
+
+  /* Keep card height (stretch vs Showcase). Action row absorbs leftover height
+   * and mid-centers pills between Sync and card bottom — not flush under Sync,
+   * not pinned to the bottom edge. */
+  .account-profile-hub-left > .account-gamer-hero > .account-profile-action-row {
+    flex: 1 1 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: center;
+    justify-content: flex-start;
+    min-height: 0;
   }
 }
 
@@ -9449,15 +9462,15 @@ html.pad-active * {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 2.25rem; /* h-9 */
-  padding: 0 1rem; /* px-4 */
+  height: 2.5rem; /* slightly larger than h-9; card height stays via stretch */
+  padding: 0 1.1rem;
   margin: 0;
   border-radius: 0.75rem; /* rounded-xl */
   background: #16161d;
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: #e2e8f0; /* slate-200 */
   font-family: var(--console-font-body);
-  font-size: 0.75rem; /* text-xs */
+  font-size: 0.8125rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -9914,9 +9927,10 @@ html.pad-active * {
 
 .account-sync-bar {
   margin-top: 0.4rem;
-  height: 0.32rem;
+  height: 0.625rem; /* ~h-2.5 — thicker Sync track */
   border-radius: 999px;
-  overflow: hidden;
+  /* visible so Electric Indigo fill glow softens past the track edge */
+  overflow: visible;
   background: rgba(255, 255, 255, 0.1);
 }
 
@@ -9924,7 +9938,9 @@ html.pad-active * {
   height: 100%;
   border-radius: inherit;
   background: color-mix(in srgb, var(--medal-indigo, #6366f1) 88%, #a5b4fc);
-  box-shadow: none;
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--medal-indigo, #6366f1) 55%, transparent),
+    0 0 2px color-mix(in srgb, var(--medal-indigo, #6366f1) 70%, #a5b4fc);
   transition: width 280ms var(--console-ease);
 }
 

@@ -72,6 +72,13 @@ import {
   captureAccountLeaveOffFocusId,
 } from "./lib/accountMenuFocus";
 import {
+  peerProfileFromStack,
+  popPeerProfileStack,
+  pushPeerProfileStack,
+  replacePeerProfileStack,
+  type PeerProfileEntry,
+} from "./lib/peerProfileStack";
+import {
   librarySearchPadNav,
   readLibrarySearchPadContext,
 } from "./lib/librarySearchPadNav";
@@ -465,11 +472,16 @@ export default function ConsoleShell({
   const bumpSystemPreferredFocus = useCallback((id: string) => {
     setSystemPreferredFocus({ id, nonce: Date.now() });
   }, []);
-  /** Options → View Profile — peer's in-app profile (not Settings). */
-  const [peerProfile, setPeerProfile] = useState<{
-    id: string;
-    label: string;
-  } | null>(null);
+  /**
+   * Friend Profile navigation stack — Friends/Own Profile start a root entry;
+   * rail drills push; B/Back pops (selectors like Compare dismiss first).
+   */
+  const [peerProfileStack, setPeerProfileStack] = useState<PeerProfileEntry[]>(
+    [],
+  );
+  const peerProfile = peerProfileFromStack(peerProfileStack);
+  const peerProfileStackRef = useRef(peerProfileStack);
+  peerProfileStackRef.current = peerProfileStack;
   const [emulatorRunning, setEmulatorRunning] = useState(false);
   const emulatorRunningRef = useRef(false);
   emulatorRunningRef.current = emulatorRunning;
@@ -1286,13 +1298,19 @@ export default function ConsoleShell({
     setFriendsPanelOpen(true);
     setNav("friends");
     // Restore Friend Profile view when leave-off says so (not Notifications deep-link).
+    // Leave-off keeps the deepest open peer; stack depth is not persisted across tabs.
     const leave = friendsLeaveOffRef.current;
     if (tab === "notifications") {
-      setPeerProfile(null);
+      setPeerProfileStack([]);
     } else if (leave.profileOpen && leave.peer) {
-      setPeerProfile({ id: leave.peer.id, label: leave.peer.label });
+      setPeerProfileStack(
+        replacePeerProfileStack({
+          id: leave.peer.id,
+          label: leave.peer.label,
+        }),
+      );
     } else {
-      setPeerProfile(null);
+      setPeerProfileStack([]);
     }
     setGuideMenuOpen(false);
     setAccountLeaveOffFocusId(null);
@@ -1521,7 +1539,7 @@ export default function ConsoleShell({
     setFriendsPanelTab("friends");
     setFriendsPanelOpen(true);
     setNav("friends");
-    setPeerProfile(null);
+    setPeerProfileStack([]);
     stampSelectedGameLeaveOff();
     setSelected(null);
     setSystemOpen(false);
@@ -1529,12 +1547,85 @@ export default function ConsoleShell({
     setSettingsOpen(false);
   }, [stampSelectedGameLeaveOff]);
 
-  /** Dismiss Friend Profile back to the Friends list (clears profile leave-off). */
+  /** Friends list / Own Profile → open Friend Profile as stack root. */
+  const openPeerProfileRoot = useCallback(
+    (peerUserId: string, label: string) => {
+      const entry: PeerProfileEntry = {
+        id: peerUserId,
+        label: label || peerUserId.slice(0, 8),
+      };
+      const next = replacePeerProfileStack(entry);
+      peerProfileStackRef.current = next;
+      setPeerProfileStack(next);
+      return entry;
+    },
+    [],
+  );
+
+  /** Friend Profile rail → push another profile onto the stack. */
+  const pushOpenPeerProfile = useCallback(
+    (peerUserId: string, label: string) => {
+      const entry: PeerProfileEntry = {
+        id: peerUserId,
+        label: label || peerUserId.slice(0, 8),
+      };
+      const next = pushPeerProfileStack(peerProfileStackRef.current, entry);
+      peerProfileStackRef.current = next;
+      setPeerProfileStack(next);
+      // Keep leave-off on the deepest peer so Friends tab restore matches.
+      setFriendsLeaveOff((prev) => {
+        if (!prev.profileOpen) return prev;
+        return {
+          ...prev,
+          peer: {
+            id: entry.id,
+            label: entry.label,
+            friendshipId:
+              prev.peer?.id === entry.id ? prev.peer.friendshipId : "",
+          },
+        };
+      });
+      setHint(`Profile · ${entry.label}`);
+    },
+    [],
+  );
+
+  /**
+   * B / Back on Friend Profile — pop stack; last pop exits to Friends or Own
+   * Profile. Compare / other selectors are dismissed earlier in onBack.
+   */
   const closePeerProfile = useCallback(() => {
-    setPeerProfile(null);
-    setFriendsLeaveOff((prev) => ({ ...prev, profileOpen: false }));
-    setHint("Friends & Chat");
-  }, []);
+    const prev = peerProfileStackRef.current;
+    if (prev.length > 1) {
+      const next = popPeerProfileStack(prev);
+      const top = peerProfileFromStack(next);
+      peerProfileStackRef.current = next;
+      setPeerProfileStack(next);
+      if (top) {
+        setHint(`Profile · ${top.label}`);
+        setFriendsLeaveOff((lo) => {
+          if (!lo.profileOpen) return lo;
+          return {
+            ...lo,
+            peer: {
+              id: top.id,
+              label: top.label,
+              friendshipId:
+                lo.peer?.id === top.id ? (lo.peer.friendshipId ?? "") : "",
+            },
+          };
+        });
+      }
+      softFocusBump();
+      return;
+    }
+    peerProfileStackRef.current = [];
+    setPeerProfileStack([]);
+    setFriendsLeaveOff((lo) => ({ ...lo, profileOpen: false }));
+    setFriendsFocusCtx("list");
+    setHint(navRef.current === "account" ? "Profile" : "Friends & Chat");
+    softFocusBump();
+  }, [softFocusBump]);
 
   const onFriendsOpenGame = useCallback(
     (gameId: string) => {
@@ -2202,9 +2293,9 @@ export default function ConsoleShell({
     setSystemOpen(false);
     setMenuOpen(false);
     setGuideMenuOpen(false);
-    // Clear the on-screen Friend Profile, but keep leave-off.profileOpen so
+    // Clear the on-screen Friend Profile stack, but keep leave-off.profileOpen so
     // LB/RB / top-nav return to Friends restores that profile (not Options).
-    setPeerProfile(null);
+    setPeerProfileStack([]);
     setFriendsFocusCtx("list");
     setFriendsPanelOpen(id === "friends");
     setSettingsOpen((wasOpen) => {
@@ -3026,12 +3117,12 @@ export default function ConsoleShell({
         setHint("Closed compare");
         return;
       }
-      // Friend profile owns B before Friends overlays — one press returns to list.
+      // Friend profile owns B before Friends overlays — pop stack (or exit flow).
+      // Selectors (Compare above) dismiss first; then previous profile / list.
       // (Opening Profile from Options left friendsFocusCtx="options" after unmount,
       // so the overlay dismiss branch used to steal the first B.)
       if (peerProfile) {
         closePeerProfile();
-        setFriendsFocusCtx("list");
         return;
       }
       // Options / Quick Chat: B closes overlay only — stay on Friends (LB/RB stay live).
@@ -3092,7 +3183,7 @@ export default function ConsoleShell({
         if (friendsFromGuideRef.current) {
           friendsFromGuideRef.current = false;
           setFriendsPanelOpen(false);
-          setPeerProfile(null);
+          setPeerProfileStack([]);
           setGuideMenuFocusId("friends");
           setGuideMenuOpen(true);
           softFocusBump();
@@ -4264,6 +4355,7 @@ export default function ConsoleShell({
             />
           ) : peerProfile ? (
             <FriendProfileScreen
+              key={peerProfile.id}
               peerUserId={peerProfile.id}
               viewerUserId={session.user.$id}
               fallbackLabel={peerProfile.label}
@@ -4288,12 +4380,7 @@ export default function ConsoleShell({
                 if (full) openGame(full);
               }}
               onOpenFriends={() => openFriendsPanel()}
-              onOpenFriendProfile={(peerUserId, label) => {
-                setPeerProfile({
-                  id: peerUserId,
-                  label: label || peerUserId.slice(0, 8),
-                });
-              }}
+              onOpenFriendProfile={pushOpenPeerProfile}
             />
           ) : nav === "friends" || friendsPanelOpen ? (
             <FriendsChatPanel
@@ -4305,21 +4392,17 @@ export default function ConsoleShell({
                 setChatPeer({ id: peerUserId, label });
               }}
               onOpenProfile={(peerUserId, label) => {
-                const labelText = label || peerUserId.slice(0, 8);
-                setPeerProfile({
-                  id: peerUserId,
-                  label: labelText,
-                });
+                const entry = openPeerProfileRoot(peerUserId, label);
                 // Clear Options/Quick Chat pad ctx — panel unmounts and would
                 // otherwise leave shoulders/B stuck on overlay handlers.
                 setFriendsFocusCtx("list");
                 setFriendsOverlayDismissKey((n) => n + 1);
                 setFriendsLeaveOff((prev) => ({
                   peer: {
-                    id: peerUserId,
-                    label: labelText,
+                    id: entry.id,
+                    label: entry.label,
                     friendshipId:
-                      prev.peer?.id === peerUserId
+                      prev.peer?.id === entry.id
                         ? prev.peer.friendshipId
                         : "",
                   },
@@ -4327,7 +4410,7 @@ export default function ConsoleShell({
                   focusId: null,
                   profileOpen: true,
                 }));
-                setHint(`Profile · ${labelText}`);
+                setHint(`Profile · ${entry.label}`);
                 playUiSfx("confirm");
               }}
               onFriendsCount={setFriendsCount}
@@ -4388,12 +4471,7 @@ export default function ConsoleShell({
               onMedalUnlock={awardMedal}
               onSwitchProfile={onSwitchProfile}
               onOpenFriends={() => openFriendsPanel()}
-              onOpenFriendProfile={(peerUserId, label) => {
-                setPeerProfile({
-                  id: peerUserId,
-                  label: label || peerUserId.slice(0, 8),
-                });
-              }}
+              onOpenFriendProfile={openPeerProfileRoot}
             />
           )}
         </div>
