@@ -121,6 +121,7 @@ import {
   hwndFromNativeHandle,
   isProcessForeground,
 } from "./overlay-focus";
+import { shouldRefocusOverlayAfterStealerDismiss } from "./overlay-focus-policy";
 import {
   evaluateMidPlayRaHarvestGate,
   noteMidPlayPadActivity,
@@ -1125,6 +1126,24 @@ function overlayHwndForStealers(): string | null {
   return gameOverlay?.getHwnd() ?? null;
 }
 
+function overlayStealerRefocusHwnd(): string | null {
+  // While Guide is open and the user parked FG on another app (Cursor / chat),
+  // still dismiss Game Bar / Steam — but do not SetForeground the overlay.
+  if (
+    !shouldRefocusOverlayAfterStealerDismiss({
+      userYieldedFocus: Boolean(gameOverlay?.hasUserYieldedFocus?.()),
+    })
+  ) {
+    return null;
+  }
+  return resolveGuideStealerRefocusHwnd({
+    emulating: true,
+    overlayHwnd: overlayHwndForStealers(),
+    shellHwnd: null,
+    raHwnd: cachedRaWindow?.hwnd ?? null,
+  });
+}
+
 function fightGuideStealers(): void {
   // Live provider so later burst ticks still refocus after prewarm/show.
   // Coalesced inside dismissOsGuideStealersBurst — safe to call from XInput
@@ -1132,13 +1151,7 @@ function fightGuideStealers(): void {
   // Prefer overlay HWND; fall back to RA so Start dismiss does not leave
   // Explorer/desktop FG on a second monitor (0.2.87).
   dismissOsGuideStealersBurst({
-    overlayHwnd: () =>
-      resolveGuideStealerRefocusHwnd({
-        emulating: true,
-        overlayHwnd: overlayHwndForStealers(),
-        shellHwnd: null,
-        raHwnd: cachedRaWindow?.hwnd ?? null,
-      }),
+    overlayHwnd: () => overlayStealerRefocusHwnd(),
   });
 }
 
@@ -1148,10 +1161,26 @@ let stealerWatchdog: ReturnType<typeof setInterval> | null = null;
 /** Slow watchdog — 280ms EnumWindows PowerShell spun N64 into lag/freeze. */
 const STEALER_WATCHDOG_MS = 1400;
 
+/**
+ * Keep RetroArch PAUSED while Guide is open. Session cfg sets
+ * pause_nonactive=false so FG steal alone does not freeze the core — NCI
+ * pause is the only pad isolation. Netplay / races can bounce back to
+ * PLAYING; re-assert so D-pad cannot dual-drive overlay + in-game menu.
+ */
+let pauseHoldWatchdog: ReturnType<typeof setInterval> | null = null;
+const PAUSE_HOLD_WATCHDOG_MS = 750;
+
 function stopStealerWatchdog(): void {
   if (stealerWatchdog) {
     clearInterval(stealerWatchdog);
     stealerWatchdog = null;
+  }
+}
+
+function stopPauseHoldWatchdog(): void {
+  if (pauseHoldWatchdog) {
+    clearInterval(pauseHoldWatchdog);
+    pauseHoldWatchdog = null;
   }
 }
 
@@ -1164,9 +1193,21 @@ function startStealerWatchdog(): void {
     }
     // Single pass only — never schedule a full burst from the interval.
     dismissOsGuideStealersOnce({
-      overlayHwnd: () => overlayHwndForStealers(),
+      overlayHwnd: () => overlayStealerRefocusHwnd(),
     });
   }, STEALER_WATCHDOG_MS);
+}
+
+function startPauseHoldWatchdog(): void {
+  stopPauseHoldWatchdog();
+  pauseHoldWatchdog = setInterval(() => {
+    if (!gameOverlay?.isVisible() || !isEmulatorRunning() || isEmulatorQuitting()) {
+      stopPauseHoldWatchdog();
+      return;
+    }
+    // Re-assert overlay pause latch (no-op when already PAUSED + owned).
+    void pauseRetroArchForOverlay();
+  }, PAUSE_HOLD_WATCHDOG_MS);
 }
 
 /**
@@ -1175,6 +1216,7 @@ function startStealerWatchdog(): void {
  */
 async function failClosedGuideOpen(): Promise<void> {
   stopStealerWatchdog();
+  stopPauseHoldWatchdog();
   try {
     gameOverlay?.hide();
   } catch {
@@ -1227,6 +1269,7 @@ async function openInGameGuideAsync(
     lastGuideToggleAt = now;
     if (gameOverlay?.isVisible()) {
       stopStealerWatchdog();
+      stopPauseHoldWatchdog();
       // Chord close — restore RA FG before hide; onHidden unpauses + settles.
       forceForegroundHwnd(cachedRaWindow?.hwnd ?? null);
       gameOverlay.hide();
@@ -1237,14 +1280,17 @@ async function openInGameGuideAsync(
   // Already open after a steal — light reassert only. Must NOT wipe nested
   // Save/Load/Friends (game-overlay sync path) or restart focus/PS storms.
   if (mode === "ensure" && gameOverlay?.isVisible()) {
+    // Guide chord / stealer ensure clears intentional other-app yield.
+    gameOverlay.clearUserYieldedFocus?.();
     gameOverlay.show(currentOverlayState(), {
       gameWindowBounds: cachedRaWindow?.bounds ?? null,
       focusMode: "light",
     });
     dismissSteamBigPictureWindows({
-      refocusHwnd: overlayHwndForStealers(),
+      refocusHwnd: overlayStealerRefocusHwnd(),
     });
     if (!stealerWatchdog) startStealerWatchdog();
+    if (!pauseHoldWatchdog) startPauseHoldWatchdog();
     return;
   }
 
@@ -1272,6 +1318,7 @@ async function openInGameGuideAsync(
     }
 
     startStealerWatchdog();
+    startPauseHoldWatchdog();
     // One coalesced re-arm now that overlay HWND exists for refocus.
     fightGuideStealers();
 
@@ -1303,6 +1350,7 @@ async function openInGameGuideAsync(
 function resumeInGameGuide(): void {
   guideOwnership?.ignoreNextMinimize(3_000);
   stopStealerWatchdog();
+  stopPauseHoldWatchdog();
   // Kick RA FG before hide settles — onHidden repeats HWND + NCI unpause.
   forceForegroundHwnd(cachedRaWindow?.hwnd ?? null);
   gameOverlay?.hide();
@@ -2233,10 +2281,12 @@ app.whenReady().then(() => {
       // PowerShell storm (N64 lag). Coalesce would no-op anyway.
       if (isEmulatorQuitting()) return;
       broadcastInGameGuideVisibility(true);
+      if (!pauseHoldWatchdog) startPauseHoldWatchdog();
       void pauseRetroArchForOverlay();
     },
     onHidden: () => {
       stopStealerWatchdog();
+      stopPauseHoldWatchdog();
       broadcastInGameGuideVisibility(false);
       void (async () => {
         // Close game: do NOT unpause / focus RA — that races taskkill and can

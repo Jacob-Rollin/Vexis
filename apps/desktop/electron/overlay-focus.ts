@@ -416,6 +416,57 @@ public static class RaFgProbe {
   return Number.isFinite(fg) && fg > 0 && fg === pid;
 }
 
+export type ForegroundProcessInfo = {
+  pid: number;
+  processName: string | null;
+};
+
+/**
+ * Foreground top-level window PID + process name (Win32).
+ * Used by Guide overlay blur policy to honor intentional second-monitor apps.
+ */
+export async function getForegroundProcessInfo(): Promise<ForegroundProcessInfo | null> {
+  if (process.platform !== "win32") return null;
+
+  const script = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @"
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+public static class RgOverlayFgInfo {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  public static string Info() {
+    IntPtr h = GetForegroundWindow();
+    if (h == IntPtr.Zero) return "";
+    uint pid;
+    GetWindowThreadProcessId(h, out pid);
+    if (pid == 0) return "";
+    string name = "";
+    try {
+      var p = Process.GetProcessById((int)pid);
+      name = p.ProcessName ?? "";
+    } catch { }
+    return string.Format("{0}|{1}", pid, name);
+  }
+}
+"@
+[RgOverlayFgInfo]::Info()
+`;
+  const raw = (await runPowerShell(script)).trim();
+  if (!raw) return null;
+  const pipe = raw.indexOf("|");
+  const pidPart = pipe >= 0 ? raw.slice(0, pipe) : raw;
+  const namePart = pipe >= 0 ? raw.slice(pipe + 1) : "";
+  const pid = Number(pidPart);
+  if (!Number.isFinite(pid) || pid <= 0) return null;
+  return {
+    pid: Math.floor(pid),
+    processName: namePart.trim() ? namePart.trim() : null,
+  };
+}
+
 /**
  * Resolve the largest visible top-level window for a PID (RetroArch game surface).
  * Used to place the Guide overlay on the correct multi-monitor display.

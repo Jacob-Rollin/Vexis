@@ -11,8 +11,12 @@ import { BrowserWindow, screen, app } from "electron";
 import path from "node:path";
 import {
   forceForegroundWindow,
+  getForegroundProcessInfo,
   hwndFromNativeHandle,
 } from "./overlay-focus";
+import {
+  classifyOverlayBlurFocus,
+} from "./overlay-focus-policy";
 import {
   pickDisplayBoundsForGameWindow,
   type Rect,
@@ -88,6 +92,13 @@ export type GameOverlayController = {
   showMedalToastPeek: (opts?: MedalToastPeekOptions) => boolean;
   /** True while toast-only peek is up (Guide not open). */
   isToastPeekActive: () => boolean;
+  /**
+   * True when the user intentionally focused another app while Guide is open
+   * (second-monitor Cursor / chat). Stealer dismiss must not SetForeground.
+   */
+  hasUserYieldedFocus: () => boolean;
+  /** Clear yield latch — Guide chord / explicit capture. */
+  clearUserYieldedFocus: () => void;
   dispose: () => void;
 };
 
@@ -165,6 +176,12 @@ export function createGameOverlayController(options: {
   let disposed = false;
   const focusTimers: ReturnType<typeof setTimeout>[] = [];
   let blurReclaimTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Intentional other-app FG while Guide stays painted on the game display. */
+  let userYieldedFocus = false;
+
+  const setUserYieldedFocus = (next: boolean) => {
+    userYieldedFocus = next;
+  };
 
   const clearToastPeekTimer = () => {
     if (toastPeekTimer) {
@@ -239,22 +256,45 @@ export function createGameOverlayController(options: {
     win.setMenuBarVisibility(false);
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
-    // Never let blur during overlay lifetime refocus the shell / other apps.
-    // Debounced — Steam minimize + SetForegroundWindow can blur/focus loop
-    // and previously forked a PowerShell per oscillation (N64 freeze).
+    // Blur: reclaim only for Guide stealers / RetroArch / same-PID flaps.
+    // Intentional second-monitor apps (Cursor, chat) must keep FG — previously
+    // a 100ms forceForeground snapped focus back after a letter or two.
     win.on("blur", () => {
       if (!visible || !win || win.isDestroyed()) return;
       if (blurReclaimTimer) clearTimeout(blurReclaimTimer);
       blurReclaimTimer = setTimeout(() => {
         blurReclaimTimer = null;
         if (!visible || !win || win.isDestroyed()) return;
-        forceForegroundWindow(win);
+        void (async () => {
+          if (!visible || !win || win.isDestroyed()) return;
+          const fg = await getForegroundProcessInfo();
+          const decision = classifyOverlayBlurFocus({
+            fgProcessName: fg?.processName ?? null,
+            fgPid: fg?.pid ?? null,
+            overlayPid: process.pid,
+          });
+          if (!visible || !win || win.isDestroyed()) return;
+          if (decision === "yield") {
+            // Drop pending focus-burst reclaim so typed chat stays focused.
+            clearFocusTimers();
+            setUserYieldedFocus(true);
+            return;
+          }
+          setUserYieldedFocus(false);
+          forceForegroundWindow(win);
+        })();
       }, 100);
+    });
+
+    win.on("focus", () => {
+      if (!visible) return;
+      setUserYieldedFocus(false);
     });
 
     win.on("closed", () => {
       win = null;
       visible = false;
+      userYieldedFocus = false;
     });
 
     win.webContents.on("did-finish-load", () => {
@@ -273,6 +313,8 @@ export function createGameOverlayController(options: {
 
   /** Steal OS focus so Chromium Gamepad API sees the pad (needs focused window). */
   const captureInputFocus = (w: BrowserWindow) => {
+    // Do not yank FG back after the user parked focus on another monitor.
+    if (userYieldedFocus) return;
     forceForegroundWindow(w);
     try {
       if (!w.webContents.isDestroyed()) {
@@ -326,6 +368,8 @@ export function createGameOverlayController(options: {
       }
 
       if (focusMode !== "none") {
+        // Explicit Guide open / ensure clears intentional yield so pad returns.
+        setUserYieldedFocus(false);
         clearFocusTimers();
         captureInputFocus(w);
         const burst =
@@ -336,6 +380,7 @@ export function createGameOverlayController(options: {
           focusTimers.push(
             setTimeout(() => {
               if (!visible || !win || win.isDestroyed() || win !== w) return;
+              if (userYieldedFocus) return;
               captureInputFocus(w);
             }, ms),
           );
@@ -359,6 +404,7 @@ export function createGameOverlayController(options: {
   const hideInternal = () => {
     const wasVisible = visible;
     visible = false;
+    userYieldedFocus = false;
     clearToastPeekTimer();
     toastPeekActive = false;
     clearFocusTimers();
@@ -538,9 +584,18 @@ export function createGameOverlayController(options: {
       );
     },
 
+    hasUserYieldedFocus() {
+      return Boolean(userYieldedFocus && visible);
+    },
+
+    clearUserYieldedFocus() {
+      setUserYieldedFocus(false);
+    },
+
     dispose() {
       disposed = true;
       visible = false;
+      userYieldedFocus = false;
       toastPeekActive = false;
       clearToastPeekTimer();
       state = null;
