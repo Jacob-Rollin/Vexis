@@ -15,10 +15,12 @@ type Props = {
 };
 
 /**
- * Aspect-aware cover for fixed 3:4 frames.
+ * Aspect-aware cover for fixed 3:4 frames (Home / Library / Profile /
+ * Game Details / Store / Attract / Guide via this or StoreCoverArt).
  * Tall art → object-cover (fills card).
  * Wide/square → object-contain over a **~112px soft-downsampled micro-cover
- * stretch** + darker upper/lower scrim — drawn from the already-decoded
+ * stretch** (CSS scale + brightness/saturate melt, vertical vignette) +
+ * sharp contain with light drop-shadow relief — drawn from the already-decoded
  * sharp `<img>` (no second network decode, never `filter:blur` /
  * backdrop-filter). Page hero banners stay on the local-banner path.
  */

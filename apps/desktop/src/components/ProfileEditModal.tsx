@@ -30,6 +30,7 @@ import {
 import { listFavorites } from "../lib/favorites";
 import { isOskField } from "./OnScreenKeyboard";
 import { useUpdatePromptBlocksPad } from "../lib/updatePromptPad";
+import CoverArtImage from "./CoverArtImage";
 
 type LocalGame = {
   id: string;
@@ -831,8 +832,12 @@ export default function ProfileEditModal({
                         onClick={() => selectSignature(g)}
                       >
                         {cover ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={cover} alt="" />
+                          <span className="profile-edit-sig-art" aria-hidden>
+                            <CoverArtImage
+                              src={cover}
+                              bleedClassName="profile-edit-sig-blur cover-letterbox-bleed"
+                            />
+                          </span>
                         ) : (
                           <span className="profile-edit-sig-fallback" aria-hidden>
                             {g.title.slice(0, 1).toUpperCase()}

@@ -30,6 +30,7 @@ import { useConvexFriends } from "../hooks/useConvexFriends";
 import { loadQuickChatSlots } from "../lib/quickChat";
 import OnScreenKeyboard, { type OskTarget } from "../components/OnScreenKeyboard";
 import QuickChatRadial from "../components/QuickChatRadial";
+import CoverArtImage from "../components/CoverArtImage";
 type OverlayState = {
   gameTitle: string;
   netplay: boolean;
@@ -1391,7 +1392,10 @@ const activate = useCallback(
             <div className="game-overlay-game">
               <div className="game-overlay-thumb" aria-hidden>
                 {state.coverArtUrl ? (
-                  <img src={state.coverArtUrl} alt="" />
+                  <CoverArtImage
+                    src={state.coverArtUrl}
+                    bleedClassName="game-overlay-thumb-blur cover-letterbox-bleed"
+                  />
                 ) : (
                   <div className="game-overlay-thumb-fallback">
                     {(consoleLabel || "GAME").slice(0, 4)}

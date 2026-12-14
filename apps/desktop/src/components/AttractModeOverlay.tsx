@@ -11,6 +11,7 @@ import {
   getGamePlaySeconds,
 } from "../lib/gamePlaytimeLocal";
 import { gameDisplayTitle } from "../lib/libraryDisplay";
+import CoverArtImage from "./CoverArtImage";
 
 type AttractGame = {
   id: string;
@@ -44,8 +45,8 @@ function attractCover(game: AttractGame): string | null {
 
 /**
  * Home-only Attract Mode — dark-glass clock + last-played pill over
- * drifting library covers (`displayCoverUrl`). Single `<img>` tiles only —
- * no bannerRemote, no CoverArtImage bleed sample, no filter:blur dual-decode.
+ * drifting library covers (`displayCoverUrl`) via shared `CoverArtImage`
+ * (freeze-safe micro-cover melt — never filter:blur dual-decode / https banners).
  * Any pad / key / pointer dismisses without firing Resume underneath.
  */
 export default function AttractModeOverlay({
@@ -194,11 +195,9 @@ export default function AttractModeOverlay({
               } as CSSProperties
             }
           >
-            <img
+            <CoverArtImage
               src={tile.cover}
-              alt=""
-              decoding="async"
-              draggable={false}
+              bleedClassName="attract-mode-tile-blur cover-letterbox-bleed"
             />
           </div>
         ))}
@@ -209,13 +208,12 @@ export default function AttractModeOverlay({
         {lastPlayed ? (
           <div className="attract-mode-pill">
             {lastPlayedCover ? (
-              <img
-                className="attract-mode-pill-thumb"
-                src={lastPlayedCover}
-                alt=""
-                decoding="async"
-                draggable={false}
-              />
+              <span className="attract-mode-pill-thumb" aria-hidden>
+                <CoverArtImage
+                  src={lastPlayedCover}
+                  bleedClassName="attract-mode-pill-blur cover-letterbox-bleed"
+                />
+              </span>
             ) : (
               <span className="attract-mode-pill-thumb is-wash" aria-hidden />
             )}
