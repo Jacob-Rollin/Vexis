@@ -3812,7 +3812,7 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 
 /* Medals tab: 2-col medals + Friends rail (same --profile-rail-width as desktop) */
 .profile-medals-with-friends {
-  --profile-rail-width: 380px;
+  --profile-rail-width: 400px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
