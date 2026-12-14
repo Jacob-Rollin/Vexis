@@ -31,6 +31,12 @@ describe("overlay pause flag", () => {
     resetOverlayPauseState();
     assert.equal(wasPausedByOverlay(), false);
   });
+
+  it("exports pauseRetroArchForOverlay for Guide open / hold watchdog", async () => {
+    const mod = await import("./retroarch-network-cmd.ts");
+    assert.equal(typeof mod.pauseRetroArchForOverlay, "function");
+    assert.equal(typeof mod.wasPausedByOverlay, "function");
+  });
 });
 
 describe("resume helpers are exported", () => {
