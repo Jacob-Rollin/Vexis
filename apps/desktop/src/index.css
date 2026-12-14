@@ -10800,10 +10800,10 @@ html.pad-active * {
   text-transform: uppercase;
 }
 
-/* Locked preview: mute twinkle so it doesn’t fight the lock plate. */
+/* Locked chips: quiet FX under the shared lock plate (colors + effects). */
 .profile-edit-frame.is-locked .fx-sparkle [class*="-avatar-fx"]::before {
   animation: none !important;
-  opacity: 0.22;
+  opacity: 0.28;
 }
 
 .profile-edit-frame-check {

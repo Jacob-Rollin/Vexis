@@ -16,6 +16,7 @@ import {
   type EquippedAvatarChrome,
 } from "../profile/avatarFrames";
 
+/** Same centered lock + plate on every locked color/effect chip. */
 function FrameLockBadge() {
   return (
     <span className="profile-edit-frame-lock" aria-hidden>

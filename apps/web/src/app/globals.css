@@ -730,7 +730,7 @@ body {
 
 .avatar-chrome-picker .profile-edit-frame.is-locked .fx-sparkle [class*="-avatar-fx"]::before {
   animation: none !important;
-  opacity: 0.22;
+  opacity: 0.28;
 }
 
 .profile-squad-row,
