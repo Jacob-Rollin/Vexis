@@ -60,12 +60,12 @@ export const AVATAR_CROP_DEFAULT = 1.24 as const; // pragma: allowlist secret
  * Unlisted ids use {@link AVATAR_CROP_DEFAULT}. Custom uploads are never zoomed.
  */
 export const AVATAR_CROP_OVERRIDES: Readonly<Record<number, number>> = { // pragma: allowlist secret
-  5: 1.3,
+  5: 1.35,
   8: 1.3,
   12: 1.3,
   15: 1.3,
   36: 1.3,
-  40: 1.3,
+  40: 1.35,
   3: 1.38,
   30: 1.38,
 };
