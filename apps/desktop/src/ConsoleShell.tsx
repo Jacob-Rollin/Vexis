@@ -4256,6 +4256,18 @@ export default function ConsoleShell({
               onInviteToSession={inviteFriendToSession}
               games={games}
               onOpenGame={onFriendsOpenGame}
+              onHostCoOp={(gameId) => {
+                const g = games.find((x) => x.id === gameId);
+                if (!g) return;
+                if (!isNetplayAllowlistedSystem(g.consoleSystem)) {
+                  setHint("That title isn’t available for Host Co-Op.");
+                  return;
+                }
+                setFriendsPanelOpen(false);
+                setSelected(g);
+                setLaunchStatus(null);
+                void playGame(g, { hostNetplay: true });
+              }}
               onRespondFriendRequest={onRespondFriendRequest}
               onRespondSessionInvite={respondSessionInvite}
               onMedalUnlock={awardMedal}

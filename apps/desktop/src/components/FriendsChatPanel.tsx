@@ -11,6 +11,7 @@ import { useMutation, useQuery } from "convex/react";
 import {
   VexisAvatar, // pragma: allowlist secret
   formatSocialError,
+  isNetplayAllowlistedSystem,
   MedalBadge,
   medalById,
   presenceChromeLabel,
@@ -57,9 +58,12 @@ export const FRIENDS_SUB_TABS: { id: FriendsPanelTab; label: string }[] = [
 type LocalGameLite = {
   id: string;
   title: string;
+  consoleSystem?: string | null;
   coverArtUrl?: string | null;
   lastPlayedAt?: string | null;
 };
+
+const PARTY_HOST_PICKER_LIMIT = 8;
 
 /** Sort key inside the Online group — in_game, then online/away, then other. */
 function presenceRank(
@@ -149,6 +153,8 @@ type Props = {
   onInviteToSession?: (peerUserId: string, label: string) => Promise<void>;
   games?: LocalGameLite[];
   onOpenGame?: (gameId: string) => void;
+  /** Host Co-Op launch from Parties → Create Party game pick. */
+  onHostCoOp?: (gameId: string) => void;
   onMedalUnlock?: (medalId: string) => void;
   /** Options popup open request from shell Start button. */
   optionsRequestKey?: number;
@@ -189,6 +195,8 @@ export default function FriendsChatPanel({
   activeSessionId = null,
   activeGameTitle = null,
   onInviteToSession,
+  games = [],
+  onHostCoOp,
   onMedalUnlock,
   optionsRequestKey = 0,
   quickChatRequestKey = 0,
@@ -220,6 +228,8 @@ export default function FriendsChatPanel({
   const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Parties tab — expand allowlisted Host Co-Op picks after Create Party. */
+  const [partyPickerOpen, setPartyPickerOpen] = useState(false);
 
   const [selectedPeer, setSelectedPeer] = useState<{
     id: string;
@@ -339,6 +349,14 @@ export default function FriendsChatPanel({
   useEffect(() => {
     if (open && tab === "notifications") onNotificationsOpenedRef.current?.();
   }, [open, tab]);
+
+  useEffect(() => {
+    if (tab !== "parties") setPartyPickerOpen(false);
+  }, [tab]);
+
+  useEffect(() => {
+    if (activeSessionId) setPartyPickerOpen(false);
+  }, [activeSessionId]);
 
   // Keep shell leave-off in sync (survives Friends unmount on page swap).
   useEffect(() => {
@@ -806,6 +824,62 @@ export default function FriendsChatPanel({
     }
   }
 
+  const partyHostGames = useMemo(() => {
+    return [...games]
+      .filter((g) => isNetplayAllowlistedSystem(g.consoleSystem))
+      .sort((a, b) => {
+        const ta = a.lastPlayedAt ? Date.parse(a.lastPlayedAt) : 0;
+        const tb = b.lastPlayedAt ? Date.parse(b.lastPlayedAt) : 0;
+        if (tb !== ta) return tb - ta;
+        return a.title.localeCompare(b.title);
+      })
+      .slice(0, PARTY_HOST_PICKER_LIMIT);
+  }, [games]);
+
+  const beginCreateParty = useCallback(() => {
+    setError(null);
+    if (activeSessionId) {
+      setNotice(
+        activeGameTitle
+          ? `Your party is live on ${activeGameTitle} — invite a friend from chat.`
+          : "Your party is live — invite a friend from chat.",
+      );
+      setPartyPickerOpen(false);
+      return;
+    }
+    if (!onHostCoOp) {
+      setNotice("Host Co-Op isn't available right now. Try again from a game.");
+      return;
+    }
+    if (partyHostGames.length === 0) {
+      setNotice(
+        "Add an NES, SNES, Genesis, N64, or Game Boy title to Host Co-Op.",
+      );
+      setPartyPickerOpen(false);
+      return;
+    }
+    setNotice(null);
+    setPartyPickerOpen(true);
+    window.requestAnimationFrame(() => {
+      panelRef.current
+        ?.querySelector<HTMLElement>(
+          '[data-console-focus="friends-party-host-0"]',
+        )
+        ?.focus();
+    });
+  }, [activeSessionId, activeGameTitle, onHostCoOp, partyHostGames.length]);
+
+  const hostPartyGame = useCallback(
+    (gameId: string) => {
+      if (!onHostCoOp) return;
+      setError(null);
+      setNotice(null);
+      setPartyPickerOpen(false);
+      onHostCoOp(gameId);
+    },
+    [onHostCoOp],
+  );
+
   if (!open) return null;
 
   const pending = rows.filter(
@@ -1099,6 +1173,12 @@ export default function FriendsChatPanel({
 
           {tab === "parties" ? (
             <div className="friends-parties-empty">
+              {error ? (
+                <p className="friends-chat-msg is-error">{error}</p>
+              ) : null}
+              {notice ? (
+                <p className="friends-chat-msg is-notice">{notice}</p>
+              ) : null}
               <div className="friends-parties-block">
                 <h3 className="friends-chat-section-title">Start a Party</h3>
                 <button
@@ -1106,28 +1186,66 @@ export default function FriendsChatPanel({
                   className="friends-create-party-btn console-cta console-focusable"
                   data-console-focus="friends-create-party"
                   tabIndex={0}
-                  onClick={() => {
-                    setNotice(
-                      "Open a game and press Host Co-Op to start a party.",
-                    );
-                    setError(null);
-                  }}
+                  onClick={beginCreateParty}
                 >
                   + Create Party
                 </button>
                 <p className="friends-parties-hint">
-                  Host Co-Op from a game — parties are shell-ready (no voice yet).
+                  Pick a Co-Op game, host, then invite friends from chat.
                 </p>
+                {partyPickerOpen && !activeSessionId ? (
+                  <ul className="friends-party-host-list" role="list">
+                    {partyHostGames.map((game, index) => (
+                      <li key={game.id}>
+                        <button
+                          type="button"
+                          className="friends-start-party-card console-focusable"
+                          data-console-focus={`friends-party-host-${index}`}
+                          tabIndex={0}
+                          disabled={actionBusy || !onHostCoOp}
+                          onClick={() => hostPartyGame(game.id)}
+                        >
+                          <span className="friends-start-party-kicker">
+                            {game.consoleSystem || "Co-Op"}
+                          </span>
+                          <span className="friends-start-party-title">
+                            {game.title}
+                          </span>
+                          <span className="friends-start-party-meta">
+                            Host Co-Op and open a lobby for friends
+                          </span>
+                          <span
+                            className="friends-start-party-prompt"
+                            aria-hidden
+                          >
+                            A Host
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
               </div>
               <div className="friends-parties-block">
                 <h3 className="friends-chat-section-title">Active Parties</h3>
-                <p className="friends-chat-pending">No active parties</p>
+                {activeSessionId ? (
+                  <div className="friends-party-active-card" role="status">
+                    <p className="friends-party-active-title">
+                      {activeGameTitle
+                        ? `Hosting ${activeGameTitle}`
+                        : "Your party is live"}
+                    </p>
+                    <p className="friends-parties-hint">
+                      Invite friends from chat to join.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="friends-chat-pending">No active parties</p>
+                )}
               </div>
               <div className="friends-parties-block">
                 <h3 className="friends-chat-section-title">Saved Groups</h3>
-                <p className="friends-chat-pending">
-                  Groups arrive with party invites — none saved yet.
-                </p>
+                <p className="friends-chat-pending">None saved yet</p>
               </div>
             </div>
           ) : null}

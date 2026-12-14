@@ -2513,6 +2513,33 @@ html.pad-active * {
   color: var(--console-text-muted);
 }
 
+.friends-party-host-list {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.friends-party-active-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--console-radius-md);
+  border: 1px solid rgba(184, 77, 255, 0.28);
+  background: rgba(18, 20, 28, 0.72);
+}
+
+.friends-party-active-title {
+  margin: 0;
+  font-family: var(--console-font-display);
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
 .friends-start-party-card {
   display: flex;
   flex-direction: column;
