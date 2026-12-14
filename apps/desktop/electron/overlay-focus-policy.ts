@@ -82,6 +82,12 @@ export function classifyOverlayBlurFocus(opts: {
   // Known other app → honor intentional yield.
   if (name) return "yield";
 
+  // Foreign PID with empty process name (probe flake) — still yield so typing
+  // on a second-monitor app is not yanked back to Guide.
+  if (fgPid != null && fgPid > 0 && fgPid !== opts.overlayPid) {
+    return "yield";
+  }
+
   // Unknown / empty FG probe — fail closed toward Guide usability.
   return "reclaim";
 }
