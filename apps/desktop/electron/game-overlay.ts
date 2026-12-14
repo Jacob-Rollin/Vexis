@@ -183,6 +183,26 @@ export function createGameOverlayController(options: {
     userYieldedFocus = next;
   };
 
+  /** Drop screen-saver AOT so second-monitor apps keep FG while yielded. */
+  const applyUserYield = (w: BrowserWindow) => {
+    setUserYieldedFocus(true);
+    clearFocusTimers();
+    try {
+      w.setAlwaysOnTop(false);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const restoreOverlayAlwaysOnTop = (w: BrowserWindow | null) => {
+    if (!w || w.isDestroyed() || !visible) return;
+    try {
+      w.setAlwaysOnTop(true, "screen-saver");
+    } catch {
+      /* ignore */
+    }
+  };
+
   const clearToastPeekTimer = () => {
     if (toastPeekTimer) {
       clearTimeout(toastPeekTimer);
@@ -258,37 +278,41 @@ export function createGameOverlayController(options: {
 
     // Blur: reclaim only for Guide stealers / RetroArch / same-PID flaps.
     // Intentional second-monitor apps (Cursor, chat) must keep FG — previously
-    // a 100ms forceForeground snapped focus back after a letter or two.
+    // focus-burst timers + async FG probe raced so a letter snap-back still hit.
     win.on("blur", () => {
       if (!visible || !win || win.isDestroyed()) return;
+      // Stop Guide focus bursts immediately — do not wait for PowerShell FG probe.
+      clearFocusTimers();
       if (blurReclaimTimer) clearTimeout(blurReclaimTimer);
+      // Already yielded this Guide session — never reclaim until chord/focus.
+      if (userYieldedFocus) return;
       blurReclaimTimer = setTimeout(() => {
         blurReclaimTimer = null;
-        if (!visible || !win || win.isDestroyed()) return;
+        if (!visible || !win || win.isDestroyed() || userYieldedFocus) return;
         void (async () => {
-          if (!visible || !win || win.isDestroyed()) return;
+          if (!visible || !win || win.isDestroyed() || userYieldedFocus) return;
           const fg = await getForegroundProcessInfo();
+          if (!visible || !win || win.isDestroyed() || userYieldedFocus) return;
           const decision = classifyOverlayBlurFocus({
             fgProcessName: fg?.processName ?? null,
             fgPid: fg?.pid ?? null,
             overlayPid: process.pid,
           });
-          if (!visible || !win || win.isDestroyed()) return;
           if (decision === "yield") {
-            // Drop pending focus-burst reclaim so typed chat stays focused.
-            clearFocusTimers();
-            setUserYieldedFocus(true);
+            applyUserYield(win);
             return;
           }
           setUserYieldedFocus(false);
+          restoreOverlayAlwaysOnTop(win);
           forceForegroundWindow(win);
         })();
-      }, 100);
+      }, 80);
     });
 
     win.on("focus", () => {
       if (!visible) return;
       setUserYieldedFocus(false);
+      restoreOverlayAlwaysOnTop(win);
     });
 
     win.on("closed", () => {
@@ -370,6 +394,7 @@ export function createGameOverlayController(options: {
       if (focusMode !== "none") {
         // Explicit Guide open / ensure clears intentional yield so pad returns.
         setUserYieldedFocus(false);
+        restoreOverlayAlwaysOnTop(w);
         clearFocusTimers();
         captureInputFocus(w);
         const burst =

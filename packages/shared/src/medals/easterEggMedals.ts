@@ -56,6 +56,10 @@ function withinCartridgeWindow(
 /**
  * Record a successful game launch. Awards after the 3rd same-game relaunch
  * (launch → exit → relaunch ×3) inside the 2-minute window.
+ *
+ * Open count: first launch starts the streak (relaunchCount 0); each later
+ * same-game launch after an exit increments. Complete on the 4th open
+ * (3 relaunches), matching catalog copy “relaunch … 3×”.
  */
 export function stepCartridgeBlowLaunch(
   state: CartridgeBlowState,

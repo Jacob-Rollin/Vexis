@@ -11,6 +11,7 @@ import { useMutation, useQuery } from "convex/react";
 import {
   VexisAvatar, // pragma: allowlist secret
   formatSocialError,
+  httpsArtUrl,
   isNetplayAllowlistedSystem,
   MedalBadge,
   medalById,
@@ -41,6 +42,7 @@ import {
   notifyFriendshipAccepted,
   type ShellNotification,
 } from "../lib/notifications";
+import CoverArtImage from "./CoverArtImage";
 import FriendOptionsMenu, {
   type FriendOptionsAction,
 } from "./FriendOptionsMenu";
@@ -60,8 +62,45 @@ type LocalGameLite = {
   title: string;
   consoleSystem?: string | null;
   coverArtUrl?: string | null;
+  coverRemoteUrl?: string | null;
   lastPlayedAt?: string | null;
 };
+
+function partyHostCoverUrl(game: LocalGameLite): string | null {
+  const remote =
+    httpsArtUrl(game.coverRemoteUrl) ||
+    (game.coverRemoteUrl || "").trim() ||
+    null;
+  const local = (game.coverArtUrl || "").trim() || null;
+  return remote || local;
+}
+
+function PartyHostCover({
+  cover,
+  title,
+}: {
+  cover: string | null;
+  title: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const showCover = Boolean(cover) && !failed;
+  return (
+    <span className="friends-start-party-cover" aria-hidden>
+      {showCover ? (
+        <CoverArtImage
+          src={cover!}
+          bleedClassName="friends-start-party-cover-blur cover-letterbox-bleed"
+          imgClassName="friends-start-party-cover-img"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="friends-start-party-cover-fallback">
+          {title.slice(0, 1).toUpperCase()}
+        </span>
+      )}
+    </span>
+  );
+}
 
 const PARTY_HOST_PICKER_LIMIT = 8;
 
@@ -422,11 +461,12 @@ export default function FriendsChatPanel({
     if (tab !== "friends") setOptionsOpen(false);
   }, [tab]);
 
-  // Shell B while Options / Quick Chat open → dismiss overlay only.
+  // Shell B while Options / Quick Chat / Create Party picker open → dismiss only.
   useEffect(() => {
     if (!open || !overlayDismissKey) return;
     setOptionsOpen(false);
     setQuickChatOpen(false);
+    setPartyPickerOpen(false);
   }, [overlayDismissKey, open]);
 
   // Deep-link peer from shell (Message / notification) — once per peer id.
@@ -1205,20 +1245,26 @@ export default function FriendsChatPanel({
                           disabled={actionBusy || !onHostCoOp}
                           onClick={() => hostPartyGame(game.id)}
                         >
-                          <span className="friends-start-party-kicker">
-                            {game.consoleSystem || "Co-Op"}
-                          </span>
-                          <span className="friends-start-party-title">
-                            {game.title}
-                          </span>
-                          <span className="friends-start-party-meta">
-                            Host Co-Op and open a lobby for friends
-                          </span>
-                          <span
-                            className="friends-start-party-prompt"
-                            aria-hidden
-                          >
-                            A Host
+                          <PartyHostCover
+                            cover={partyHostCoverUrl(game)}
+                            title={game.title}
+                          />
+                          <span className="friends-start-party-copy">
+                            <span className="friends-start-party-kicker">
+                              {game.consoleSystem || "Co-Op"}
+                            </span>
+                            <span className="friends-start-party-title">
+                              {game.title}
+                            </span>
+                            <span className="friends-start-party-meta">
+                              Host Co-Op and open a lobby for friends
+                            </span>
+                            <span
+                              className="friends-start-party-prompt"
+                              aria-hidden
+                            >
+                              A Host
+                            </span>
                           </span>
                         </button>
                       </li>

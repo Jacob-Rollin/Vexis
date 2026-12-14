@@ -652,13 +652,13 @@ body {
 .avatar-chrome-picker .profile-edit-pick-thumb {
   position: relative;
   flex-shrink: 0;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 3rem;
+  height: 3rem;
   display: grid;
   place-items: center;
-  overflow: hidden;
-  border-radius: 0.4rem;
-  background: rgba(255, 255, 255, 0.05);
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
 }
 
 .profile-edit-pick-meta,
@@ -708,7 +708,8 @@ body {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.45rem;
+  overflow: visible;
 }
 
 .profile-edit-pick-row,
@@ -717,25 +718,32 @@ body {
   align-items: center;
   gap: 0.7rem;
   width: 100%;
-  padding: 0.5rem 0.65rem;
+  padding: 0.65rem 0.75rem;
+  min-height: 3.35rem;
   border-radius: 12px;
   border: 1px solid transparent;
   background: rgba(255, 255, 255, 0.03);
   color: #e2e8f0;
   text-align: left;
   cursor: pointer;
+  overflow: visible;
+}
+
+.avatar-chrome-picker .profile-edit-pick-summary,
+.avatar-chrome-picker .profile-edit-pick-list > li {
+  overflow: visible;
 }
 
 .avatar-chrome-picker .profile-edit-pick-row-thumb {
   position: relative;
   flex-shrink: 0;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 3rem;
+  height: 3rem;
   display: grid;
   place-items: center;
-  overflow: hidden;
-  border-radius: 0.35rem;
-  background: rgba(255, 255, 255, 0.05);
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
 }
 
 .profile-edit-pick-row-copy,
@@ -779,14 +787,19 @@ body {
 
 .avatar-chrome-picker .profile-edit-frame-lock {
   position: absolute;
-  inset: 0;
+  inset: auto;
+  top: 50%;
+  left: 50%;
   z-index: 2;
+  width: 2.25rem;
+  height: 2.25rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.1rem;
-  border-radius: 0.35rem;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
   border: 1px solid rgba(255, 255, 255, 0.14);
   background:
     radial-gradient(
@@ -2517,11 +2530,11 @@ body {
   opacity: 0.5;
   cursor: not-allowed;
 }
-/* Concept C — ProfileStatsHud (shared) on web ProfileView */
+/* Concept C — ProfileStatsHud strip only on web ProfileView */
 .profile-stats-hud.profile-stats-hud--web {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0;
   width: 100%;
   box-sizing: border-box;
   margin-top: 1.25rem;
@@ -2557,9 +2570,9 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
+  gap: 0.28rem;
   min-width: 0;
-  padding: 0.75rem 0.55rem;
+  padding: 0.85rem 0.55rem;
   text-align: center;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -2580,173 +2593,35 @@ body {
 }
 .profile-stats-hud--web .profile-stats-hud-item strong {
   color: #f1f5f9;
-  font-weight: 650;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  font-size: 0.95rem;
-  line-height: 1.15;
+  font-size: 1.25rem;
+  line-height: 1.1;
 }
 .profile-stats-hud--web .profile-stats-hud-caption {
-  font-size: 0.68rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  max-width: 100%;
+  font-size: 0.66rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #64748b;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
 }
-.profile-stats-hud--web .profile-stats-hud-expand {
-  align-self: flex-start;
+.profile-stats-hud--web .profile-stats-hud-icon {
   display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin: 0;
-  padding: 0.5rem 0.8rem;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(14, 16, 22, 0.9);
-  color: #cbd5e1;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    border-color 120ms ease,
-    box-shadow 120ms ease,
-    color 120ms ease;
-}
-.profile-stats-hud--web .profile-stats-hud-expand:hover {
-  color: #f1f5f9;
-  border-color: rgba(255, 255, 255, 0.22);
-}
-.profile-stats-hud--web .profile-stats-hud-expand:focus,
-.profile-stats-hud--web .profile-stats-hud-expand:focus-visible {
-  outline: none;
-  color: #f8fafc;
-  border-color: #b84dff;
-  box-shadow:
-    0 0 0 2px rgba(184, 77, 255, 0.45),
-    0 0 18px rgba(184, 77, 255, 0.28);
-}
-.profile-stats-hud--web .profile-stats-hud-a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.35rem;
-  height: 1.35rem;
-  border-radius: 999px;
-  border: 1px solid rgba(184, 77, 255, 0.55);
-  background: rgba(184, 77, 255, 0.18);
-  color: #f8fafc;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0;
-  line-height: 1;
-}
-.profile-stats-hud--web .profile-stats-hud-breakdown {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.55rem;
-  width: 100%;
-  box-sizing: border-box;
-  min-width: 0;
-  padding: 0.75rem;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(
-    180deg,
-    rgba(16, 18, 24, 0.92),
-    rgba(10, 12, 16, 0.96)
-  );
-}
-@media (min-width: 768px) {
-  .profile-stats-hud--web .profile-stats-hud-breakdown {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-.profile-stats-hud--web .profile-stats-hud-break-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.28rem;
-  min-width: 0;
-  padding: 0.35rem 0.4rem;
-}
-.profile-stats-hud--web .profile-stats-hud-break-label {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.62rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  flex-shrink: 0;
   color: #64748b;
+  opacity: 0.9;
 }
-.profile-stats-hud--web .profile-stats-hud-break-value {
-  color: #f1f5f9;
-  font-size: 1.15rem;
-  font-weight: 700;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}
-.profile-stats-hud--web .profile-stats-hud-break-lv {
-  color: #a5b4fc;
-  font-weight: 700;
-}
-.profile-stats-hud--web .profile-stats-hud-break-meta {
-  font-size: 0.68rem;
-  color: #94a3b8;
-  font-variant-numeric: tabular-nums;
-}
-.profile-stats-hud--web .profile-stats-hud-sync-bar {
-  display: block;
-  height: 0.4rem;
+.profile-stats-hud--web .profile-stats-hud-caption-text {
+  min-width: 0;
   overflow: hidden;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-}
-.profile-stats-hud--web .profile-stats-hud-sync-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: #6366f1;
-}
-.profile-stats-hud--web .profile-stats-hud-tier-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-.profile-stats-hud--web .profile-stats-hud-tier {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.1rem;
-  min-width: 2.4rem;
-  padding: 0.25rem 0.35rem;
-  border-radius: 0.4rem;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.03);
-}
-.profile-stats-hud--web .profile-stats-hud-tier-name {
-  font-size: 0.58rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #94a3b8;
-}
-.profile-stats-hud--web .profile-stats-hud-tier-count {
-  font-size: 0.78rem;
-  font-weight: 650;
-  color: #e2e8f0;
-  font-variant-numeric: tabular-nums;
-}
-.profile-stats-hud--web .profile-stats-hud-tier.is-tier-standard .profile-stats-hud-tier-name {
-  color: #94a3b8;
-}
-.profile-stats-hud--web .profile-stats-hud-tier.is-tier-enhanced .profile-stats-hud-tier-name {
-  color: #3b82f6;
-}
-.profile-stats-hud--web .profile-stats-hud-tier.is-tier-elite .profile-stats-hud-tier-name {
-  color: #f59e0b;
-}
-.profile-stats-hud--web .profile-stats-hud-tier.is-tier-apex .profile-stats-hud-tier-name {
-  color: #6366f1;
+  text-overflow: ellipsis;
 }
 
 .profile-stat-strip {
@@ -3923,6 +3798,120 @@ a.profile-friend-row:hover { border-color: rgba(99, 102, 241, 0.45); }
 .avatar-pool-item:hover {
   border-color: #6366f1;
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
+}
+
+/* Medals tab: 2-col medals + ~290px Friends rail (lg+) */
+.profile-medals-with-friends {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .profile-medals-with-friends {
+    grid-template-columns: minmax(0, 1fr) 290px;
+  }
+  .profile-medals-with-friends .medals-showcase-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.profile-friends-rail {
+  border-radius: 1rem;
+  padding: 1rem 0.9rem 1.1rem;
+  background: rgba(18, 18, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  position: sticky;
+  top: 1rem;
+}
+.profile-friends-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.profile-friends-rail-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #f8fafc;
+  font-family: var(--font-display);
+}
+.profile-friends-rail-view-all {
+  border: 0;
+  background: transparent;
+  color: #a5b4fc;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.2rem 0.35rem;
+  border-radius: 0.35rem;
+}
+.profile-friends-rail-view-all:hover {
+  color: #e0e7ff;
+  background: rgba(99, 102, 241, 0.14);
+}
+.profile-friends-rail-empty {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+.profile-friends-rail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: min(70vh, 36rem);
+  overflow: auto;
+}
+.profile-friends-rail-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: none;
+  padding: 0.45rem 0.4rem;
+  border-radius: 0.65rem;
+  cursor: pointer;
+}
+.profile-friends-rail-row:hover,
+.profile-friends-rail-row:focus-visible {
+  background: rgba(99, 102, 241, 0.14);
+  outline: none;
+}
+.profile-friends-rail-row.is-static {
+  cursor: default;
+}
+.profile-friends-rail-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.profile-friends-rail-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #f8fafc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-friends-rail-sub {
+  font-size: 0.7rem;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Dark MedalsShowcase overrides inside Obsidian profile body (console parity) */

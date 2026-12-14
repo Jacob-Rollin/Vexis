@@ -1168,7 +1168,8 @@ const STEALER_WATCHDOG_MS = 1400;
  * PLAYING; re-assert so D-pad cannot dual-drive overlay + in-game menu.
  */
 let pauseHoldWatchdog: ReturnType<typeof setInterval> | null = null;
-const PAUSE_HOLD_WATCHDOG_MS = 750;
+/** Solo was fine at 750ms; Host Co-Op / netplay can bounce PLAYING sooner. */
+const PAUSE_HOLD_WATCHDOG_MS = 400;
 
 function stopStealerWatchdog(): void {
   if (stealerWatchdog) {

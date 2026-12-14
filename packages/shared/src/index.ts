@@ -585,7 +585,6 @@ export {
 } from "./components/ProfileStatsHud";
 export type {
   ProfileStatsHudProps,
-  ProfileStatsHudBreakdown,
 } from "./components/ProfileStatsHud";
 
 export {
@@ -599,6 +598,12 @@ export type {
   MedalsShowcaseProps,
   MedalsFilter,
 } from "./components/MedalsShowcase";
+
+export { ProfileFriendsRail } from "./components/ProfileFriendsRail";
+export type {
+  ProfileFriendsRailProps,
+  ProfileFriendsRailItem,
+} from "./components/ProfileFriendsRail";
 
 export {
   playUiSfx,

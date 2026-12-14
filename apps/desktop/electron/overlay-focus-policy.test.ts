@@ -73,6 +73,15 @@ describe("overlay focus policy (Guide open)", () => {
       }),
       "reclaim",
     );
+    // Foreign PID with empty name (probe flake) must still yield.
+    assert.equal(
+      classifyOverlayBlurFocus({
+        fgProcessName: null,
+        fgPid: 4242,
+        overlayPid: 100,
+      }),
+      "yield",
+    );
   });
 
   it("skips overlay SetForeground after stealer dismiss while user yielded", () => {
