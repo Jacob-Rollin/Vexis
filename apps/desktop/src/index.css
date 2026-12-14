@@ -2542,18 +2542,65 @@ html.pad-active * {
 
 .friends-start-party-card {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.35rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.9rem;
   width: 100%;
   text-align: left;
-  padding: 1.15rem 1.2rem 1.05rem;
+  padding: 0.75rem 1rem 0.75rem 0.75rem;
   border-radius: var(--console-radius-md);
   border: 1px solid rgba(184, 77, 255, 0.35);
   background:
     linear-gradient(135deg, rgba(184, 77, 255, 0.16), rgba(18, 20, 28, 0.92) 55%);
   color: var(--console-text);
   cursor: pointer;
+}
+
+.friends-start-party-cover {
+  position: relative;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 3.6rem;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--console-radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background:
+    linear-gradient(145deg, rgba(184, 77, 255, 0.28), transparent 52%),
+    linear-gradient(320deg, rgba(99, 102, 241, 0.2), transparent 48%),
+    #252a3c;
+  font-family: var(--console-font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #c7d2fe;
+}
+
+.friends-start-party-cover-blur {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.friends-start-party-cover-img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.friends-start-party-cover-fallback {
+  position: relative;
+  z-index: 0;
+}
+
+.friends-start-party-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+  min-width: 0;
+  flex: 1;
 }
 
 .friends-start-party-kicker {
@@ -2566,19 +2613,24 @@ html.pad-active * {
 
 .friends-start-party-title {
   font-family: var(--console-font-display);
-  font-size: 1.35rem;
+  font-size: 1.2rem;
   font-weight: 700;
   letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
 }
 
 .friends-start-party-meta {
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   color: var(--console-text-muted);
   line-height: 1.35;
 }
 
 .friends-start-party-prompt {
-  margin-top: 0.55rem;
+  margin-top: 0.35rem;
   font-family: var(--console-font-mono);
   font-size: 0.68rem;
   letter-spacing: 0.12em;
