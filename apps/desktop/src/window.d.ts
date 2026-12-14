@@ -525,7 +525,10 @@ type LibraryApi = {
   enrichCover: (gameRef: string | LibraryGameRef) => Promise<LocalGame | null>;
   enrichMedia: (gameRef: string | LibraryGameRef) => Promise<LocalGame | null>;
   /** Home/Library ambient — re-link local `*-art://banner` without scrape. */
-  ensureLocalBanner?: (gameId: string) => Promise<LocalGame | null>;
+  ensureLocalBanner?: (
+    gameId: string,
+    opts?: { replace?: boolean } | null,
+  ) => Promise<LocalGame | null>;
   enrichMetadata: (
     gameRef: string | LibraryGameRef,
   ) => Promise<LocalGame | null>;

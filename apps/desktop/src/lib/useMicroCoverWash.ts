@@ -3,10 +3,10 @@ import { isLocalCachedArtUrl } from "./localArtUrl";
 import { microCoverWashUrl } from "./microCoverWash";
 
 /**
- * Cached tiny-cover wash URL for letterbox fills / optional callers.
+ * Cached tiny-cover wash URL for letterbox fills and Home/Library cover-melt
+ * ambient when a wide hero is soft-rejected / missing (RGU-470).
  * Prefer `microCoverFromImage` from an already-decoded cover `<img>`.
  * Returns null while decoding or when the source is missing/non-local.
- * Not for page hero/header banners.
  */
 export function useMicroCoverWash(sourceUrl: string | null): string | null {
   const [wash, setWash] = useState<string | null>(null);

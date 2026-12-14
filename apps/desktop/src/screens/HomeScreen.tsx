@@ -1,8 +1,10 @@
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   DEFAULT_GAME_METADATA_WORKER_ORIGIN,
   fetchRaProgressCached,
   isNetplayAllowlistedSystem,
+  isSteamGridDbHeroUrl,
+  isTitleScreenAssetUrl,
   type RaProgressResponse,
 } from "@retro-gaming/shared";
 import { formatRelative } from "../lib/format";
@@ -14,6 +16,8 @@ import {
 import CoverArtImage from "../components/CoverArtImage";
 import { displayCoverUrl, displayLocalBannerUrl } from "../lib/gameCover";
 import { writeGameStaticCache } from "../lib/gameStaticCache";
+import { localCoverForWash } from "../lib/microCoverWash";
+import { useMicroCoverWash } from "../lib/useMicroCoverWash";
 import { usePaintedLocalBanner } from "../lib/usePaintedLocalBanner";
 
 type LocalGame = {
@@ -85,20 +89,58 @@ export default function HomeScreen({
   const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
 
   // Local disk banner only — never https/Worker; single layer (no A/B dual-decode).
-  // Hero/header stays pre-0.2.95 banner path (not micro-cover wash).
-  // Soft-reject tiny Named_Titles (KI 256×224) → charcoal wash, not pixelation.
+  // Soft-reject tiny Named_Titles (KI 256×224) → SGDB replace or cover melt,
+  // never object-fit:cover pixelation (RGU-469 / RGU-470).
   const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
   const paintedBanner = usePaintedLocalBanner(localBanner);
+  const coverWashSrc =
+    paintedBanner.settled && !paintedBanner.url
+      ? localCoverForWash(highlighted ?? {})
+      : null;
+  const coverWash = useMicroCoverWash(coverWashSrc);
+  const bannerHealKey = useRef<string | null>(null);
 
   // Heal on every highlight: stale `*-art://banner/<id>` (missing PNG) used to
   // skip this effect because localBanner was truthy → --photo painted black.
-  // ensureLocalBanner verifies disk, re-caches from bannerRemoteUrl if needed,
-  // and broadcasts library:game-updated (no Worker ambient paint).
-  // Soft-reject (loaded but not hero-worthy) must NOT re-heal forever.
+  // Soft-reject: force-replace from SGDB remote once; otherwise queue scrape
+  // when remote is still a Named_Titles / missing (Worker already has KI hero).
   useEffect(() => {
     if (!highlighted?.id) return;
     if (!paintedBanner.settled) return;
-    if (paintedBanner.url || paintedBanner.softRejected) return;
+    if (paintedBanner.url) return;
+
+    const remote = (highlighted.bannerRemoteUrl || "").trim();
+    const healKey = `${highlighted.id}|${remote}|${paintedBanner.softRejected ? "soft" : "miss"}`;
+
+    if (paintedBanner.softRejected) {
+      if (isSteamGridDbHeroUrl(remote)) {
+        if (bannerHealKey.current === healKey) return;
+        bannerHealKey.current = healKey;
+        void window.retroConsole?.library
+          ?.ensureLocalBanner?.(highlighted.id, { replace: true })
+          .catch(() => null);
+        return;
+      }
+      // Title-screen / empty remote — one scrape pass for SGDB; cover melt paints meanwhile.
+      if (
+        !remote ||
+        isTitleScreenAssetUrl(remote) ||
+        /Named_Titles/i.test(remote)
+      ) {
+        if (bannerHealKey.current === healKey) return;
+        bannerHealKey.current = healKey;
+        void window.retroConsole?.library
+          ?.queueScrape?.({
+            id: highlighted.id,
+            filePath: highlighted.filePath,
+            consoleSystem: highlighted.consoleSystem,
+            title: highlighted.title,
+          })
+          .catch(() => null);
+      }
+      return;
+    }
+
     void window.retroConsole?.library
       ?.ensureLocalBanner?.(highlighted.id)
       .catch(() => null);
@@ -110,6 +152,9 @@ export default function HomeScreen({
     paintedBanner.softRejected,
     highlighted?.bannerArtUrl,
     highlighted?.bannerRemoteUrl,
+    highlighted?.filePath,
+    highlighted?.consoleSystem,
+    highlighted?.title,
   ]);
 
   // Durable static snapshot for reopen/scroll — covers + local banner, not RA unlocks.
@@ -177,6 +222,14 @@ export default function HomeScreen({
           <img
             className="home-console-art home-console-art--photo is-active"
             src={paintedBanner.url}
+            alt=""
+            draggable={false}
+            decoding="async"
+          />
+        ) : coverWash ? (
+          <img
+            className="home-console-art home-console-art--photo home-console-art--cover-melt is-active"
+            src={coverWash}
             alt=""
             draggable={false}
             decoding="async"

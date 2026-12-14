@@ -2082,8 +2082,15 @@ function registerIpc() {
   /** Home/Library hover — re-attach local `*-art://banner` without full scrape. */
   ipcMain.handle(
     "library:ensure-local-banner",
-    async (_e, gameId: string) => {
-      const game = await ensureLocalBannerForGame(gameId);
+    async (
+      _e,
+      gameId: string,
+      opts?: { replace?: boolean } | null,
+    ) => {
+      const replace = Boolean(opts && opts.replace);
+      const game = await ensureLocalBannerForGame(gameId, {
+        replace,
+      });
       if (game && mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send("library:game-updated", game);
       }

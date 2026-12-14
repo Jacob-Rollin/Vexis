@@ -704,10 +704,15 @@ contextBridge.exposeInMainWorld("retroConsole", {
         LocalGame | null
       >,
     /** Re-attach local banner cache for Home/Library ambient (no Worker paint). */
-    ensureLocalBanner: (gameId: string) =>
-      ipcRenderer.invoke("library:ensure-local-banner", gameId) as Promise<
-        LocalGame | null
-      >,
+    ensureLocalBanner: (
+      gameId: string,
+      opts?: { replace?: boolean } | null,
+    ) =>
+      ipcRenderer.invoke(
+        "library:ensure-local-banner",
+        gameId,
+        opts ?? null,
+      ) as Promise<LocalGame | null>,
     enrichMetadata: (gameRef: string | LibraryGameRef) =>
       ipcRenderer.invoke("library:enrich-metadata", gameRef) as Promise<
         LocalGame | null

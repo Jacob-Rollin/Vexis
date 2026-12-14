@@ -7,6 +7,8 @@ import {
   httpsArtUrl,
   isMangledRaCoverUrl,
   isPublicHttpsUrl,
+  isSteamGridDbHeroUrl,
+  isWideHeroBannerRemoteUrl,
   normalizeMediaUrls,
   orderGameDetailShots,
   raMediaUrl,
@@ -165,6 +167,42 @@ describe("gameMetadata helpers", () => {
     assert.equal(ordered.titleUrl, namedTitle);
     assert.equal(ordered.gameplayUrl, snap);
     assert.deepEqual(ordered.feature, [namedTitle, snap]);
+  });
+
+  it("isSteamGridDbHeroUrl detects CDN hero paths only", () => {
+    assert.equal(
+      isSteamGridDbHeroUrl(
+        "https://cdn2.steamgriddb.com/hero/6aed000af86a084f9cb0264161e29dd3.jpg",
+      ),
+      true,
+    );
+    assert.equal(
+      isSteamGridDbHeroUrl("https://cdn2.steamgriddb.com/grid/x.png"),
+      false,
+    );
+    assert.equal(
+      isSteamGridDbHeroUrl(
+        "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Super_Nintendo_Entertainment_System/master/Named_Titles/Killer%20Instinct%20(USA).png",
+      ),
+      false,
+    );
+    assert.equal(isSteamGridDbHeroUrl(null), false);
+  });
+
+  it("isWideHeroBannerRemoteUrl rejects Named_Titles remotes", () => {
+    assert.equal(
+      isWideHeroBannerRemoteUrl(
+        "https://cdn2.steamgriddb.com/hero/wide-hero.png",
+      ),
+      true,
+    );
+    assert.equal(
+      isWideHeroBannerRemoteUrl(
+        "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/Named_Titles/Game%20(USA).png",
+      ),
+      false,
+    );
+    assert.equal(isWideHeroBannerRemoteUrl(null), false);
   });
 
   it("httpsArtUrl heals RA paths and rejects local schemes", () => {

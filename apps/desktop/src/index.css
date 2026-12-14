@@ -1122,6 +1122,19 @@ html.pad-active * {
   /* inherits wash from .home-console-art */
 }
 
+/* Soft-reject / no SGDB hero — intentional cover melt ambient (RGU-470).
+   Tiny ~80px micro-cover stretched in the photo frame + GPU brightness/saturate
+   (never filter:blur / dual-decode https). Soft-reject of Named_Titles stays. */
+.home-console-art--cover-melt {
+  opacity: 0.82;
+  object-fit: cover;
+  object-position: center 30%;
+  transform: scale(1.2);
+  transform-origin: center 28%;
+  filter: brightness(0.7) saturate(1.4);
+  image-rendering: auto;
+}
+
 .home-console-scrim {
   position: absolute;
   inset: 0;
@@ -4904,6 +4917,17 @@ html.pad-active * {
   mask-repeat: no-repeat;
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
+}
+
+/* Soft-reject / no SGDB — cover melt ambient (parity with Home, RGU-470). */
+.library-bpm-ambient--cover-melt {
+  opacity: 0.82;
+  object-fit: cover;
+  object-position: right center;
+  transform: scale(1.18);
+  transform-origin: right top;
+  filter: brightness(0.7) saturate(1.4);
+  image-rendering: auto;
 }
 
 .library-bpm-scrim {
