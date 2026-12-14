@@ -1902,7 +1902,26 @@ function registerIpc() {
   );
 
   ipcMain.handle("overlay:save-state", async (_e, slot: number) => {
-    return saveActiveStateSlot(typeof slot === "number" ? slot : 0);
+    const result = await saveActiveStateSlot(
+      typeof slot === "number" ? slot : 0,
+    );
+    // Memory Card Full candidate — shell awards only; no Convex call here.
+    if (result.ok && result.slots?.length) {
+      const filled = new Set(
+        result.slots
+          .filter((s) => s.exists && s.slot >= 0 && s.slot <= 2)
+          .map((s) => s.slot),
+      );
+      if (filled.has(0) && filled.has(1) && filled.has(2)) {
+        const win = mainWindow;
+        if (win && !win.isDestroyed()) {
+          win.webContents.send("shell:medal-candidate", {
+            medalId: "sys_memory_card_full",
+          });
+        }
+      }
+    }
+    return result;
   });
 
   ipcMain.handle("overlay:load-state", async (_e, slot: number) => {

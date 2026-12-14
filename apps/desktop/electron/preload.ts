@@ -364,6 +364,16 @@ contextBridge.exposeInMainWorld("retroConsole", {
       return () =>
         ipcRenderer.removeListener("shell:in-game-guide", listener);
     },
+    /** Easter-egg medal candidates from Guide Save (Memory Card Full). */
+    onMedalCandidate: (cb: (payload: { medalId: string }) => void) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        payload: { medalId: string },
+      ) => cb(payload);
+      ipcRenderer.on("shell:medal-candidate", listener);
+      return () =>
+        ipcRenderer.removeListener("shell:medal-candidate", listener);
+    },
   },
   /** Steam-style always-on-top Guide overlay over borderless RetroArch. */
   overlay: {

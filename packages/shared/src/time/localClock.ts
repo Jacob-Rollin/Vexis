@@ -41,3 +41,16 @@ export function isNightShiftLocalHour(
     typeof hourOrDate === "number" ? hourOrDate : localHour(hourOrDate);
   return hour >= 22 || hour <= 2;
 }
+
+/**
+ * Friday Night Couch: Fri or Sat local, after 7 PM (hour ≥ 19).
+ * Catalog: "Host or join Co-Op/Party Fri or Sat after 7 PM local."
+ */
+export function isFridayNightCouchLocal(
+  now: Date = new Date(),
+): boolean {
+  const day = localWeekday(now);
+  // 5 = Friday, 6 = Saturday
+  if (day !== 5 && day !== 6) return false;
+  return localHour(now) >= 19;
+}

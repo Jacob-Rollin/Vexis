@@ -126,6 +126,10 @@ Client: `functions.createExecution("awardMedal", JSON.stringify({ medalId }), �
 | `sys_fullscreen` | Living Room | Standard | Yes — enter fullscreen |
 | `sys_night_owl` | Night Owl | Enhanced | Yes — local hour 0–4 |
 | `sys_konami` | Code Breaker | Elite | Yes — Konami sequence |
+| `sys_cartridge_blow` | Cartridge Blow | Enhanced | Secret — relaunch same game 3× / 2 min |
+| `sys_memory_card_full` | Memory Card Full | Enhanced | Locked — fill 3 Quick-Resume slots |
+| `sys_window_shopper` | Window Shopper | Standard | Locked — Store filters + 3 previews |
+| `sys_friday_night_couch` | Friday Night Couch | Elite | Secret — Co-Op Fri/Sat after 7 PM local |
 | `sys_dj_mode` | DJ Mode | Enhanced | Catalog only (Spotify later) |
 | `sys_party_host` | Party Host | Elite | Host Party launch |
 | `sys_ra_linked` | RA Bridge | Elite | Yes — link RA username on Account |

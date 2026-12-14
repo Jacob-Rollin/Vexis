@@ -7,14 +7,19 @@ import {
 import { useConvex, useMutation } from "convex/react";
 import { ConvexMedalsDataProvider } from "./lib/ConvexMedalsDataProvider";
 import {
+  CARTRIDGE_BLOW_MEDAL_ID,
   collectRaHardcoreUnlocks,
   formatSocialError,
+  FRIDAY_NIGHT_COUCH_MEDAL_ID,
   generateNetplayPassword,
   getUiSfxMuted,
   invalidateRaProgressClientCache,
+  isFridayNightCouchLocal,
+  isMemoryCardFull,
   isNetplayAllowlistedSystem,
   markAwardedThisSession,
   medalEntryFromRaHardcoreItem,
+  MEMORY_CARD_FULL_MEDAL_ID,
   persistLocalUnlockedMedal,
   playUiSfx,
   raAwardKeyForAchievement,
@@ -43,6 +48,7 @@ import {
   VexisAvatar, // pragma: allowlist secret
   MEDALS_FILTER_CHANGED_EVENT,
   GAME_DETAIL_RA_MEDALS_EVENT,
+  WINDOW_SHOPPER_MEDAL_ID,
   type AuthSession,
   type ConvexPublicProfile,
   type GamepadFocusTarget,
@@ -104,6 +110,12 @@ import ConsoleAtmosphere from "./components/ConsoleAtmosphere";
 import MedalRuntime, {
   type MedalCelebrateOpts,
 } from "./components/MedalRuntime";
+import {
+  noteCartridgeBlowExit,
+  noteCartridgeBlowLaunch,
+  noteWindowShopperFilter,
+  noteWindowShopperPreview,
+} from "./lib/easterEggMedalSession";
 import ChatToast from "./components/ChatToast";
 import NowPlayingOverlay from "./components/NowPlayingOverlay";
 import OnScreenKeyboard, {
@@ -1389,6 +1401,10 @@ export default function ConsoleShell({
         setLaunchStatus(outcome.message);
         setFriendsPanelOpen(false);
         setSystemOpen(false);
+        // Friday Night Couch — join Co-Op Fri/Sat after 7 PM local.
+        if (isFridayNightCouchLocal(new Date())) {
+          medalUnlockRef.current?.(FRIDAY_NIGHT_COUCH_MEDAL_ID);
+        }
       } catch (err) {
         const message = formatSocialError(err, "Could not join session.");
         setLaunchStatus(message);
@@ -2088,6 +2104,26 @@ export default function ConsoleShell({
     };
   }, []);
 
+  // Memory Card Full — Guide Save may fill the last slot while Details is unmounted.
+  useEffect(() => {
+    const unsub = window.retroConsole?.shell?.onMedalCandidate?.((payload) => {
+      if (payload?.medalId === MEMORY_CARD_FULL_MEDAL_ID) {
+        medalUnlockRef.current?.(MEMORY_CARD_FULL_MEDAL_ID);
+      }
+    });
+    return () => {
+      unsub?.();
+    };
+  }, []);
+
+  // Window Shopper — count the active Store filter when entering the tab.
+  useEffect(() => {
+    if (nav !== "store") return;
+    if (noteWindowShopperFilter(storeFilterId)) {
+      medalUnlockRef.current?.(WINDOW_SHOPPER_MEDAL_ID);
+    }
+  }, [nav, storeFilterId]);
+
   useEffect(() => {
     const unsub = window.retroConsole?.emulator?.onSession?.((payload) => {
       if (payload.type === "started") {
@@ -2118,6 +2154,9 @@ export default function ConsoleShell({
         // Quit/Close → game detail without left Menu drawer (0.2.87 dogfood).
         setGuideMenuOpen(false);
         setExitTip(null);
+        // Cartridge Blow exit edge (pairs with next same-game launch).
+        noteCartridgeBlowExit();
+        const exitRomPath = nowPlayingRef.current?.game?.filePath ?? null;
         // Wake Chromium Gamepad after hard reclaim (main sends shell:focus-restored).
         try {
           void navigator.getGamepads?.();
@@ -2134,6 +2173,20 @@ export default function ConsoleShell({
               ? "Returned from game"
               : `Left ${payload.title}`,
           );
+          // Memory Card Full — check Quick-Resume slots after a session ends.
+          if (exitRomPath) {
+            try {
+              const slots =
+                (await window.retroConsole?.library?.listStateSlots?.(
+                  exitRomPath,
+                )) ?? [];
+              if (isMemoryCardFull(slots)) {
+                medalUnlockRef.current?.(MEMORY_CARD_FULL_MEDAL_ID);
+              }
+            } catch {
+              /* best-effort */
+            }
+          }
         })();
       }
     });
@@ -2517,6 +2570,9 @@ export default function ConsoleShell({
     (direction: -1 | 1) => {
       const next = cycleStoreFilter(storeFilterId, direction);
       setStoreFilterId(next);
+      if (noteWindowShopperFilter(next)) {
+        medalUnlockRef.current?.(WINDOW_SHOPPER_MEDAL_ID);
+      }
       const label =
         next === "all"
           ? "All"
@@ -3541,6 +3597,10 @@ export default function ConsoleShell({
       const clients = getAppwrite();
       const profile = session.profile;
       const playedGame = result.game ?? game;
+      // Cartridge Blow — in-memory relaunch counter; unlock only when earned.
+      if (noteCartridgeBlowLaunch(playedGame.id)) {
+        medalUnlockRef.current?.(CARTRIDGE_BLOW_MEDAL_ID);
+      }
       void syncShelfGameToConvex(convex, playedGame, {
         touchPlayed: true,
         isFavorite: isFavorite(session.user.$id, playedGame.id),
@@ -3569,6 +3629,10 @@ export default function ConsoleShell({
             maxPlayers: 2,
           });
           sessionId = String(gs.id);
+          // Friday Night Couch — host Co-Op Fri/Sat after 7 PM local.
+          if (isFridayNightCouchLocal(new Date())) {
+            medalUnlockRef.current?.(FRIDAY_NIGHT_COUCH_MEDAL_ID);
+          }
         } catch (err) {
           setLaunchStatus(
             formatSocialError(
@@ -3789,6 +3853,10 @@ export default function ConsoleShell({
     setSelectedStoreEntry(entry);
     setLaunchStatus(null);
     setHint(entry.title);
+    // Window Shopper — session counters only; unlock when filters+previews earned.
+    if (noteWindowShopperPreview(entry.id)) {
+      medalUnlockRef.current?.(WINDOW_SHOPPER_MEDAL_ID);
+    }
   }
 
   async function installStoreEntry(entry: StoreCatalogEntry) {
@@ -4157,7 +4225,12 @@ export default function ConsoleShell({
               onHint={setHint}
               busy={busy}
               filterId={storeFilterId}
-              onFilterIdChange={setStoreFilterId}
+              onFilterIdChange={(id) => {
+                setStoreFilterId(id);
+                if (noteWindowShopperFilter(id)) {
+                  medalUnlockRef.current?.(WINDOW_SHOPPER_MEDAL_ID);
+                }
+              }}
               quickInstallNonce={storeQuickInstallNonce}
               openDetailsNonce={storeOpenDetailsNonce}
             />

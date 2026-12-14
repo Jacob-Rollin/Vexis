@@ -252,6 +252,8 @@ type ShellApi = {
   claimFocus?: () => Promise<boolean>;
   /** In-game Guide overlay open/close — pause mid-play RA Worker polls. */
   onInGameGuide?: (cb: (payload: { open: boolean }) => void) => () => void;
+  /** Guide Save filled all Quick-Resume slots — shell may unlock Memory Card Full. */
+  onMedalCandidate?: (cb: (payload: { medalId: string }) => void) => () => void;
 };
 
 type GuideApi = {

@@ -3,7 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { formatSocialError } from "@retro-gaming/shared";
+import {
+  FRIDAY_NIGHT_COUCH_MEDAL_ID,
+  formatSocialError,
+  isFridayNightCouchLocal,
+} from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import { DESKTOP_DOWNLOAD_URL } from "../lib/downloads";
 import SiteChrome from "./SiteChrome";
@@ -25,6 +29,7 @@ export default function ConvexMultiplayerHubView() {
     isAuthenticated ? {} : "skip",
   );
   const respond = useMutation(api.sessions.respondInvite);
+  const awardMedal = useMutation(api.medals.awardMedal);
   const [busy, setBusy] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
 
@@ -37,6 +42,12 @@ export default function ConvexMultiplayerHubView() {
     try {
       await respond({ inviteId: inviteId as never, status });
       setHint(status === "accepted" ? "Invite accepted" : "Invite declined");
+      // Friday Night Couch — join party Fri/Sat after 7 PM local (unlock only then).
+      if (status === "accepted" && isFridayNightCouchLocal(new Date())) {
+        void awardMedal({ medalId: FRIDAY_NIGHT_COUCH_MEDAL_ID }).catch(
+          () => undefined,
+        );
+      }
     } catch (err) {
       setHint(formatSocialError(err, "Could not update invite"));
     } finally {
