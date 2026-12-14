@@ -34,6 +34,8 @@ export type ProfileFriendsRailProps = {
   maxRows?: number;
   /** Prefix for `data-console-focus` ids (desktop pad harvest). */
   focusPrefix?: string;
+  /** Subtle trailing chevron on selectable rows (default true). */
+  showChevron?: boolean;
 };
 
 /**
@@ -51,6 +53,7 @@ export function ProfileFriendsRail({
   className = "",
   maxRows = 12,
   focusPrefix = "profile-friends",
+  showChevron = true,
 }: ProfileFriendsRailProps) {
   const rows = friends.slice(0, Math.max(1, maxRows));
 
@@ -93,6 +96,11 @@ export function ProfileFriendsRail({
                   <span className="profile-friends-rail-name">{item.name}</span>
                   <span className="profile-friends-rail-sub">{item.subtitle}</span>
                 </span>
+                {showChevron ? (
+                  <span className="profile-friends-rail-chevron" aria-hidden>
+                    ›
+                  </span>
+                ) : null}
               </>
             );
             return (

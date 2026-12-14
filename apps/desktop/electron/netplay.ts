@@ -140,6 +140,9 @@ export function netplayAppendConfigBody(opts: NetplayLaunchOptions): string {
     'run_ahead_enabled = "false"',
     'video_frame_delay = "0"',
     'video_threaded = "false"',
+    // Do NOT set netplay_allow_pausing — Guide under Host Co-Op isolates via
+    // NCI NETPLAY_GAME_WATCH (spectate) so the party keeps running; solo Play
+    // still uses PAUSE_TOGGLE. Pass controller also uses game_watch (F9).
     // Party turn-taking: Guide → Pass controller injects F9 (play ↔ spectate).
     'input_netplay_game_watch = "f9"',
     'input_netplay_game_watch_btn = "nul"',

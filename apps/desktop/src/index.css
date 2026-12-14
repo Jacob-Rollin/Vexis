@@ -9161,8 +9161,11 @@ html.pad-active * {
   margin-left: auto;
 }
 
-/* Profile top hub — Xbox/PS5 gamer card: identity | showcase+RA+games */
+/* Profile top hub — shared tracks with Medals|Friends (see --profile-rail-width) */
 .account-profile-screen {
+  /* Shared track for Showcase|Recent and Friends — flush thumbs + row pills */
+  --profile-rail-width: 340px;
+  --profile-col-gap: 1.5rem;
   max-width: 80rem; /* max-w-7xl */
   margin-left: auto;
   margin-right: auto;
@@ -9170,9 +9173,15 @@ html.pad-active * {
 
 .account-profile-hub {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 1.25rem 1.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem var(--profile-col-gap);
   align-items: start;
+}
+
+@media (min-width: 1100px) {
+  .account-profile-hub {
+    grid-template-columns: minmax(0, 1fr) var(--profile-rail-width);
+  }
 }
 
 .account-profile-hub--wide,
@@ -9195,6 +9204,26 @@ html.pad-active * {
   margin-left: 0;
 }
 
+/* Hero card: identity + Sync + actions (no overflow:hidden — pad rings) */
+.account-gamer-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+  width: 100%;
+  padding: 1rem 1.1rem;
+  border-radius: var(--console-radius-md, 12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(16, 18, 24, 0.55);
+  box-sizing: border-box;
+}
+
+.account-gamer-hero.has-signature {
+  isolation: isolate;
+  background: #09090b;
+}
+
 .account-gamer-identity {
   position: relative;
   display: flex;
@@ -9203,16 +9232,14 @@ html.pad-active * {
   min-width: 0;
 }
 
-.account-gamer-identity.has-signature {
+/* Signature wash clipped on identity band only — not the action row */
+.account-gamer-hero.has-signature .account-gamer-identity {
   isolation: isolate;
   overflow: hidden;
-  border-radius: var(--console-radius-md, 12px);
-  padding: 1rem 1.1rem;
-  /* Recognizable signature cover (30%) + L→R scrim — text stays readable. */
-  background: #09090b;
+  border-radius: var(--console-radius-sm, 8px);
 }
 
-.account-gamer-identity.has-signature::before {
+.account-gamer-hero.has-signature .account-gamer-identity::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -9222,13 +9249,12 @@ html.pad-active * {
   opacity: 0.3;
 }
 
-.account-gamer-identity.has-signature::after {
+.account-gamer-hero.has-signature .account-gamer-identity::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  /* Matches Tailwind: bg-gradient-to-r from-[#09090B]/70 via-[#09090B]/35 to-[#09090B] */
   background: linear-gradient(
     to right,
     rgba(9, 9, 11, 0.7),
@@ -9237,7 +9263,7 @@ html.pad-active * {
   );
 }
 
-.account-gamer-identity.has-signature > * {
+.account-gamer-hero.has-signature .account-gamer-identity > * {
   position: relative;
   z-index: 1;
 }
@@ -9386,7 +9412,7 @@ html.pad-active * {
   align-items: center;
   gap: 0.5rem;
   width: 100%;
-  max-width: 32rem;
+  max-width: none;
 }
 
 /* Equal pills — Edit Profile / Change Avatar / Copy ID (pad spatial targets) */
@@ -9595,7 +9621,7 @@ html.pad-active * {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.55rem;
 }
 
@@ -9702,12 +9728,6 @@ html.pad-active * {
   font-size: 0.68rem;
 }
 
-@media (max-width: 860px) {
-  .account-profile-hub {
-    grid-template-columns: 1fr;
-  }
-}
-
 .account-medals-sync-row {
   display: grid;
   grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
@@ -9722,10 +9742,15 @@ html.pad-active * {
 }
 
 .account-sync-progress {
-  padding: 0.9rem 1rem;
-  border-radius: var(--console-radius-md);
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--console-radius-sm, 8px);
   border: 1px solid color-mix(in srgb, var(--medal-indigo, #6366f1) 28%, transparent);
   background: color-mix(in srgb, var(--medal-indigo, #6366f1) 8%, rgba(16, 18, 24, 0.72));
+}
+
+.account-gamer-hero .account-sync-progress {
+  /* Nested in hero card — slightly quieter inset */
+  background: color-mix(in srgb, var(--medal-indigo, #6366f1) 10%, rgba(9, 9, 11, 0.35));
 }
 
 .account-sync-progress-head {
@@ -9864,16 +9889,16 @@ html.pad-active * {
   }
 }
 
-/* Medals + Friends rail (Account / Friend Profile) */
+/* Medals + Friends rail — same tracks as .account-profile-hub */
 .profile-medals-with-friends {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.5rem;
+  gap: var(--profile-col-gap, 1.5rem);
   align-items: start;
 }
 @media (min-width: 1100px) {
   .profile-medals-with-friends {
-    grid-template-columns: minmax(0, 1fr) 290px;
+    grid-template-columns: minmax(0, 1fr) var(--profile-rail-width, 340px);
   }
   .profile-medals-with-friends .medals-showcase-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -9881,10 +9906,11 @@ html.pad-active * {
 }
 .profile-friends-rail {
   border-radius: 1rem;
-  padding: 1rem 0.9rem 1.1rem;
-  background: color-mix(in srgb, var(--console-panel, #121216) 88%, transparent);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(12px);
+  padding: 1rem 0.85rem 1.15rem;
+  background: color-mix(in srgb, #0c0c10 82%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(16px);
 }
 .profile-friends-rail-head {
   display: flex;
@@ -9895,7 +9921,7 @@ html.pad-active * {
 }
 .profile-friends-rail-title {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -9914,9 +9940,9 @@ html.pad-active * {
 }
 .profile-friends-rail-view-all.is-focused,
 .profile-friends-rail-view-all:focus-visible {
-  outline: 2px solid #b84dff;
-  outline-offset: 2px;
+  outline: none;
   color: #e0e7ff;
+  box-shadow: 0 0 0 2px #b84dff;
 }
 .profile-friends-rail-empty {
   margin: 0;
@@ -9927,38 +9953,42 @@ html.pad-active * {
 .profile-friends-rail-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  /* Padding so focus ring paints fully inside overflow:auto */
+  padding: 0.3rem;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.4rem;
   max-height: min(62vh, 34rem);
   overflow: auto;
 }
 .profile-friends-rail-row {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.7rem;
   width: 100%;
   text-align: left;
-  border: 0;
-  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.035);
   color: inherit;
-  padding: 0.45rem 0.4rem;
-  border-radius: 0.65rem;
+  padding: 0.55rem 0.6rem;
+  border-radius: 0.75rem;
   cursor: pointer;
+  box-sizing: border-box;
 }
 .profile-friends-rail-row.is-focused,
 .profile-friends-rail-row:focus-visible {
-  outline: 2px solid #b84dff;
-  outline-offset: 2px;
+  /* box-shadow stays inside overflow:auto (outline would clip) */
+  outline: none;
+  border-color: rgba(99, 102, 241, 0.55);
   background: rgba(99, 102, 241, 0.16);
+  box-shadow: 0 0 0 2px #b84dff;
 }
 .profile-friends-rail-meta {
   min-width: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: 0.12rem;
 }
 .profile-friends-rail-name {
   font-size: 0.85rem;
@@ -9974,6 +10004,13 @@ html.pad-active * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.profile-friends-rail-chevron {
+  flex-shrink: 0;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: #64748b;
+  opacity: 0.75;
 }
 
 .medals-showcase-card {
@@ -11846,7 +11883,7 @@ html.pad-active * {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.55rem;
 }
 

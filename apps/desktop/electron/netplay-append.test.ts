@@ -13,6 +13,8 @@ describe("netplay appendconfig", () => {
     assert.match(body, /rewind_enable = "false"/);
     assert.match(body, /run_ahead_enabled = "false"/);
     assert.match(body, /netplay_use_mitm_server = "true"/);
+    // Guide uses spectate (NETPLAY_GAME_WATCH), not netplay pause.
+    assert.doesNotMatch(body, /netplay_allow_pausing\s*=/);
   });
 
   it("puts room password in appendconfig (not CLI)", () => {

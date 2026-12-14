@@ -36,6 +36,8 @@ describe("overlay pause flag", () => {
     const mod = await import("./retroarch-network-cmd.ts");
     assert.equal(typeof mod.pauseRetroArchForOverlay, "function");
     assert.equal(typeof mod.wasPausedByOverlay, "function");
+    assert.equal(typeof mod.clearOverlaySpectateLatch, "function");
+    assert.equal(typeof mod.wasSpectatingByOverlay, "function");
   });
 });
 
