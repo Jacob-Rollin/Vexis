@@ -2708,7 +2708,7 @@ export default function ProfileView({
                               medalId={medal.id}
                               iconName={medal.icon_name}
                               tier={medal.tier}
-                              size={22}
+                              size={28}
                               className="profile-pinned-icon"
                               imageSrc={medalImageById[medal.id]}
                               fallbackImageSrc={medalCoverById[medal.id]}
@@ -2716,9 +2716,6 @@ export default function ProfileView({
                             <div className="profile-pinned-copy">
                               <p className="profile-pinned-title">
                                 {medal.title}
-                              </p>
-                              <p className="profile-pinned-meta">
-                                {medal.vx_value} VX • {medal.tier}
                               </p>
                             </div>
                           </>

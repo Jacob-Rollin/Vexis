@@ -1081,16 +1081,11 @@ export default function AccountScreen({
                         medalId={medal.id}
                         iconName={medal.icon_name}
                         tier={medal.tier}
-                        size={22}
+                        size={28}
                         imageSrc={medalImageById[medal.id]}
                         fallbackImageSrc={medalCoverById[medal.id]}
                       />
-                      <div>
-                        <p className="account-pinned-title">{medal.title}</p>
-                        <p className="account-pinned-meta">
-                          +{medal.vx_value} VX
-                        </p>
-                      </div>
+                      <p className="account-pinned-title">{medal.title}</p>
                     </li>
                   ) : (
                     <li
