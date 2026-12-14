@@ -23,6 +23,7 @@ import {
   MEDAL_TIER_COLORS,
   PIONEER_MEDAL_ID,
   AvatarChromePicker,
+  ProfileFriendsRail,
   ProfileStatsHud,
   VexisAvatar, // pragma: allowlist secret
   computeSyncLevel,
@@ -47,6 +48,7 @@ import {
   resolvePresence,
   displayPresenceStatus,
   presenceChromeLabel,
+  type ProfileFriendsRailItem,
   resolveSignatureGameCover,
   formatSocialError,
   reconcilePlayStreakWithCloud,
@@ -2142,6 +2144,32 @@ export default function ProfileView({
 
   const squadPreview = friends.slice(0, 6);
 
+  /** Medals tab Friends rail — Convex-mapped rows already on this profile. */
+  const medalsFriendsRail = useMemo((): ProfileFriendsRailItem[] => {
+    return friends.map((f) => {
+      const peer = f.peer;
+      const name = peer?.display_name || peer?.username || "Player";
+      const status = displayPresenceStatus(peer);
+      const presence = presenceChromeLabel(peer, { density: "compact" });
+      const sync =
+        peer && typeof peer.vx_score === "number"
+          ? `Sync ${computeSyncLevel(peer.vx_score)}`
+          : null;
+      return {
+        id: f.friendship.id,
+        peerUserId: f.peerUserId,
+        name,
+        username: peer?.username ?? null,
+        avatarUrl: peer?.avatar_url
+          ? resolveAvatarSrc(peer.avatar_url)
+          : null,
+        frameId: peer?.avatar_frame ?? null,
+        status,
+        subtitle: sync ? `${presence} · ${sync}` : presence,
+      };
+    });
+  }, [friends]);
+
   const overviewShelf = useMemo(
     () => shelfGames.slice(0, 4),
     [shelfGames],
@@ -2978,14 +3006,43 @@ src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
             )}
 
             {tab === "medals" && (
-              <MedalsShowcase
-                catalog={catalog}
-                unlockedIds={unlockedIds}
-                unlockCountsByMedalId={unlockCounts}
-                imageByMedalId={medalImageById}
-                coverByMedalId={medalCoverById}
-                gameTitleByMedalId={medalGameTitleById}
-              />
+              <div className="profile-medals-with-friends">
+                <MedalsShowcase
+                  catalog={catalog}
+                  unlockedIds={unlockedIds}
+                  unlockCountsByMedalId={unlockCounts}
+                  imageByMedalId={medalImageById}
+                  coverByMedalId={medalCoverById}
+                  gameTitleByMedalId={medalGameTitleById}
+                />
+                <ProfileFriendsRail
+                  title={`Friends (${friends.length})`}
+                  friends={medalsFriendsRail}
+                  emptyLabel={
+                    isOwn
+                      ? "Add friends to see them beside your Medals."
+                      : "No friends listed on this profile."
+                  }
+                  onViewAll={() => setTab("friends")}
+                  renderRow={(item, inner) => {
+                    const href = item.username
+                      ? `/profile/${encodeURIComponent(item.username)}`
+                      : undefined;
+                    if (!href) {
+                      return (
+                        <div className="profile-friends-rail-row is-static">
+                          {inner}
+                        </div>
+                      );
+                    }
+                    return (
+                      <Link href={href} className="profile-friends-rail-row">
+                        {inner}
+                      </Link>
+                    );
+                  }}
+                />
+              </div>
             )}
 
             {tab === "games" && (

@@ -7,15 +7,19 @@ import {
 } from "react";
 import { useAction, useConvexAuth, useMutation } from "convex/react";
 import { useConvexMedalsData } from "../lib/ConvexMedalsDataProvider";
+import { useConvexFriends } from "../hooks/useConvexFriends";
 import {
   MedalBadge,
   MedalsShowcase,
+  ProfileFriendsRail,
   MEDAL_INDIGO,
   MEDAL_TIER_COLORS,
   SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   canonicalizeRaGameId,
+  computeSyncLevel,
   displayConsoleSystem,
+  displayPresenceStatus,
   ensureProgressLoaded,
   getProgressSnapshot,
   healRaBadgeArtUrl,
@@ -28,6 +32,7 @@ import {
   presenceChromeLabel,
   readLocalUnlockedMedals,
   readRaProgressLastGood,
+  resolveAvatarSrc,
   subscribeProgress,
   unlockIdsFromMedalsAndTrophies,
   withSystemMedalSeed,
@@ -39,6 +44,7 @@ import {
   type DisplayPresenceStatus,
   type MedalCatalogEntry,
   type MedalTier,
+  type ProfileFriendsRailItem,
   type ProfileStatus,
   type UserTrophy,
 } from "@retro-gaming/shared";
@@ -140,6 +146,10 @@ type Props = {
   games?: LocalGame[];
   onMedalUnlock?: (medalId: string) => void;
   onSwitchProfile?: () => void;
+  /** Medals Friends rail → Friends tab. */
+  onOpenFriends?: () => void;
+  /** Medals Friends rail → Friend Profile. */
+  onOpenFriendProfile?: (peerUserId: string, label: string) => void;
 };
 
 export default function AccountScreen({
@@ -150,10 +160,13 @@ export default function AccountScreen({
   onMedalUnlock,
   // Switch Profile lives on Account Menu / Guide / System — not duplicated here.
   onSwitchProfile: _onSwitchProfile,
+  onOpenFriends,
+  onOpenFriendProfile,
 }: Props) {
   void _onSwitchProfile;
   const { user, profile } = session;
   const { isAuthenticated } = useConvexAuth();
+  const friendsApi = useConvexFriends({ enabled: isAuthenticated });
   const updateMine = useMutation(api.profiles.updateMine);
   const convexLinkRa = useMutation(api.profiles.linkRa);
   const convexUnlinkRa = useMutation(api.profiles.unlinkRa);
@@ -461,6 +474,38 @@ export default function AccountScreen({
     }
     return map;
   }, [trophies, games, medalCatalog, localProfile?.ra_username]);
+
+  const acceptedFriends = useMemo(
+    () =>
+      friendsApi.friends.filter((f) => f.friendship.status === "accepted"),
+    [friendsApi.friends],
+  );
+
+  const medalsFriendsRail = useMemo((): ProfileFriendsRailItem[] => {
+    return acceptedFriends.map((f) => {
+      const peer = f.peer;
+      const name =
+        peer?.display_name || peer?.username || f.peerUserId.slice(0, 8);
+      const status = displayPresenceStatus(peer);
+      const presence = presenceChromeLabel(peer, { density: "compact" });
+      const sync =
+        peer && typeof peer.vx_score === "number"
+          ? `Sync ${computeSyncLevel(peer.vx_score)}`
+          : null;
+      return {
+        id: f.friendship.id,
+        peerUserId: f.peerUserId,
+        name,
+        username: peer?.username ?? null,
+        avatarUrl: peer?.avatar_url
+          ? resolveAvatarSrc(peer.avatar_url)
+          : null,
+        frameId: peer?.avatar_frame ?? null,
+        status,
+        subtitle: sync ? `${presence} · ${sync}` : presence,
+      };
+    });
+  }, [acceptedFriends]);
 
   const pinnedMedals = [0, 1, 2].map((i) => {
     const id = localProfile?.pinned_medals?.[i];
@@ -1106,7 +1151,7 @@ export default function AccountScreen({
         />
       </div>
 
-      <div className="mt-10">
+      <div className="mt-10 profile-medals-with-friends">
         <MedalsShowcase
           catalog={medalCatalog}
           unlockedIds={unlockedIds}
@@ -1114,6 +1159,15 @@ export default function AccountScreen({
           imageByMedalId={medalImageById}
           coverByMedalId={medalCoverById}
           gameTitleByMedalId={medalGameTitleById}
+        />
+        <ProfileFriendsRail
+          title={`Friends (${acceptedFriends.length})`}
+          friends={medalsFriendsRail}
+          emptyLabel="Add friends to see them beside your Medals."
+          onViewAll={onOpenFriends}
+          onSelect={(item) => {
+            onOpenFriendProfile?.(item.peerUserId, item.name);
+          }}
         />
       </div>
 

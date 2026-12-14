@@ -599,6 +599,12 @@ export type {
   MedalsFilter,
 } from "./components/MedalsShowcase";
 
+export { ProfileFriendsRail } from "./components/ProfileFriendsRail";
+export type {
+  ProfileFriendsRailProps,
+  ProfileFriendsRailItem,
+} from "./components/ProfileFriendsRail";
+
 export {
   playUiSfx,
   playUiSfxForMove,

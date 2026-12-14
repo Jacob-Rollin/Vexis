@@ -4287,6 +4287,13 @@ export default function ConsoleShell({
                 const full = games.find((g) => g.id === game.id);
                 if (full) openGame(full);
               }}
+              onOpenFriends={() => openFriendsPanel()}
+              onOpenFriendProfile={(peerUserId, label) => {
+                setPeerProfile({
+                  id: peerUserId,
+                  label: label || peerUserId.slice(0, 8),
+                });
+              }}
             />
           ) : nav === "friends" || friendsPanelOpen ? (
             <FriendsChatPanel
@@ -4380,6 +4387,13 @@ export default function ConsoleShell({
               games={games}
               onMedalUnlock={awardMedal}
               onSwitchProfile={onSwitchProfile}
+              onOpenFriends={() => openFriendsPanel()}
+              onOpenFriendProfile={(peerUserId, label) => {
+                setPeerProfile({
+                  id: peerUserId,
+                  label: label || peerUserId.slice(0, 8),
+                });
+              }}
             />
           )}
         </div>

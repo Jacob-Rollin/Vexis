@@ -5,6 +5,7 @@ import { useConvexMedalsData } from "../lib/ConvexMedalsDataProvider";
 import {
   MedalBadge,
   MedalsShowcase,
+  ProfileFriendsRail,
   MEDAL_INDIGO,
   MEDAL_TIER_COLORS,
   VexisAvatar,
@@ -12,6 +13,7 @@ import {
   buildViewerTrophyGameIdByAch,
   computeSyncLevel,
   displayConsoleSystem,
+  displayPresenceStatus,
   formatSocialError,
   gameDisplayTitle,
   canonicalizeRaGameId,
@@ -23,6 +25,7 @@ import {
   peekRaGameIdForAchievement,
   peekRaProgressTitleByGameId,
   readRaProgressLastGood,
+  resolveAvatarSrc,
   SYSTEM_MEDALS_SEED,
   buildViewedUserMedalCatalog,
   unlockIdsFromMedalsAndTrophies,
@@ -38,6 +41,7 @@ import {
   type MedalGameBadgeMeta,
   type MedalTier,
   type Profile,
+  type ProfileFriendsRailItem,
   type ProfileStatus,
   type UserGameShelfItem,
   type UserTrophy,
@@ -81,6 +85,10 @@ type Props = {
   onInviteToSession?: (peerUserId: string, label: string) => Promise<void>;
   /** Join Game — launch a local title matching the friend's current game. */
   onJoinGame?: (game: LocalCoverGame) => void;
+  /** Medals Friends rail → Friends tab. */
+  onOpenFriends?: () => void;
+  /** Medals Friends rail → another Friend Profile. */
+  onOpenFriendProfile?: (peerUserId: string, label: string) => void;
 };
 
 function formatPlayHours(playSeconds: number | null): string | null {
@@ -174,11 +182,17 @@ export default function FriendProfileScreen({
   onMessage,
   onInviteToSession,
   onJoinGame,
+  onOpenFriends,
+  onOpenFriendProfile,
 }: Props) {
   const { isAuthenticated } = useConvexAuth();
   const peerId = peerUserId as Id<"users">;
   const viewerId = viewerUserId as Id<"users">;
   const canQuery = Boolean(isAuthenticated && peerUserId && viewerUserId);
+  const peerFriendsQuery = useQuery(
+    api.friendships.listForUser,
+    canQuery ? { userId: peerId } : "skip",
+  );
   const [compareOpen, setCompareOpen] = useState(false);
   // Sticky: once Compare opens, paint viewer unlocks for alsoOwned /
   // head-to-head. Shell already holds listMine/listMyTrophies/catalog.
@@ -752,6 +766,43 @@ export default function FriendProfileScreen({
     return merged;
   }, [medalBadgePeekByRa, medalBadgeEnrichByRa]);
 
+  const medalsFriendsRail = useMemo((): ProfileFriendsRailItem[] => {
+    if (!peerFriendsQuery) return [];
+    return (
+      peerFriendsQuery as Array<{
+        friendship: { id: string; status: string };
+        peerUserId: string;
+        peer: ConvexPublicProfile | null;
+      }>
+    )
+      .filter((row) => row.friendship.status === "accepted")
+      .map((row) => {
+        const peer = row.peer ? mapConvexProfile(row.peer) : null;
+        const name =
+          peer?.display_name ||
+          peer?.username ||
+          String(row.peerUserId).slice(0, 8);
+        const status = displayPresenceStatus(peer);
+        const presence = presenceChromeLabel(peer, { density: "compact" });
+        const sync =
+          peer && typeof peer.vx_score === "number"
+            ? `Sync ${computeSyncLevel(peer.vx_score)}`
+            : null;
+        return {
+          id: String(row.friendship.id),
+          peerUserId: String(row.peerUserId),
+          name,
+          username: peer?.username ?? null,
+          avatarUrl: peer?.avatar_url
+            ? resolveAvatarSrc(peer.avatar_url)
+            : null,
+          frameId: peer?.avatar_frame ?? null,
+          status,
+          subtitle: sync ? `${presence} · ${sync}` : presence,
+        };
+      });
+  }, [peerFriendsQuery]);
+
   const medalGameBadgeMaps = useMemo(
     () =>
       buildMedalGameBadgeMaps({
@@ -1126,7 +1177,7 @@ export default function FriendProfileScreen({
       </div>
 
       {!loading && catalog.length > 0 ? (
-        <div className="mt-10">
+        <div className="mt-10 profile-medals-with-friends">
           <MedalsShowcase
             catalog={catalog}
             unlockedIds={unlockedIds}
@@ -1136,6 +1187,16 @@ export default function FriendProfileScreen({
             imageByMedalId={medalImageById}
             coverByMedalId={medalCoverById}
             gameTitleByMedalId={medalGameTitleById}
+          />
+          <ProfileFriendsRail
+            title={`Friends (${medalsFriendsRail.length})`}
+            friends={medalsFriendsRail}
+            emptyLabel="No friends listed on this profile."
+            onViewAll={onOpenFriends}
+            onSelect={(item) => {
+              if (item.peerUserId === peerUserId) return;
+              onOpenFriendProfile?.(item.peerUserId, item.name);
+            }}
           />
         </div>
       ) : !loading && profile ? (
