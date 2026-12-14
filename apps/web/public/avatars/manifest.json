@@ -221,8 +221,26 @@
       "name": "Palm Sunset",
       "file": "avatar-37.png",
       "src": "/avatars/avatar-37.png"
+    },
+    {
+      "id": "38",
+      "name": "Magma Bear",
+      "file": "avatar-38.png",
+      "src": "/avatars/avatar-38.png"
+    },
+    {
+      "id": "39",
+      "name": "Neon Potion",
+      "file": "avatar-39.png",
+      "src": "/avatars/avatar-39.png"
+    },
+    {
+      "id": "40",
+      "name": "Cyber Fox",
+      "file": "avatar-40.png",
+      "src": "/avatars/avatar-40.png"
     }
   ],
   "legacyIdFallback": "01",
-  "notes": "Vexis Mark removed from pool. IDs renumbered 01\u201337. Unknown or retired ids (including former Vexis Mark) fall back to 01 Neon Visor Cat. Same numeric ids as the old SVG pool (01\u201320) map to new art when still present."
+  "notes": "Brand-mark avatar removed from pool. IDs renumbered 01-40. Unknown or retired ids (including former brand-mark) fall back to 01 Neon Visor Cat. Same numeric ids as the old SVG pool (01-20) map to new art when still present."
 }

@@ -5,8 +5,8 @@ export type AvatarOption = {
 };
 
 /**
- * Neon circular avatar pool for the web companion (37 PNGs).
- * Keep in sync with apps/desktop/src/lib/avatars.ts — never invent ids past 37.
+ * Neon circular avatar pool for the web companion (40 PNGs).
+ * Keep in sync with apps/desktop/src/lib/avatars.ts — never invent ids past 40.
  */
 export const AVATAR_POOL: AvatarOption[] = [
   { id: "01", name: "Neon Visor Cat", src: "/avatars/avatar-01.png" },
@@ -46,6 +46,9 @@ export const AVATAR_POOL: AvatarOption[] = [
   { id: "35", name: "Treasure Chest", src: "/avatars/avatar-35.png" },
   { id: "36", name: "Island Volcano", src: "/avatars/avatar-36.png" },
   { id: "37", name: "Palm Sunset", src: "/avatars/avatar-37.png" },
+  { id: "38", name: "Magma Bear", src: "/avatars/avatar-38.png" },
+  { id: "39", name: "Neon Potion", src: "/avatars/avatar-39.png" },
+  { id: "40", name: "Cyber Fox", src: "/avatars/avatar-40.png" },
 ];
 
 export const DEFAULT_AVATAR_ID = AVATAR_POOL[0]!.id;
