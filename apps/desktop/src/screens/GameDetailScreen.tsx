@@ -527,13 +527,15 @@ export default function GameDetailScreen({
       8,
     ).length;
     const needsCover = game.customCoverOverride ? false : !effectiveCover;
-    // Named_Titles / soft-rejected local bannerArtUrl must not satisfy "has
-    // banner" — still scrape for SGDB heroes (RGU-471). Prefer remote slot.
+    // Named_Titles / missing local must not satisfy "has banner" (RGU-472).
+    // Wide remote alone is not enough — Rematch can keep SGDB remote while
+    // bannerArtUrl is null (Details stayed empty on 0.2.107).
     const remoteBanner = (game.bannerRemoteUrl || "").trim();
     const hasWideRemote =
       /^https?:\/\//i.test(remoteBanner) &&
       !/Named_Titles/i.test(remoteBanner);
-    const needsBanner = !hasWideRemote;
+    const localBanner = displayLocalBannerUrl(game);
+    const needsBanner = !hasWideRemote || !localBanner;
     const needs =
       needsCover ||
       needsBanner ||

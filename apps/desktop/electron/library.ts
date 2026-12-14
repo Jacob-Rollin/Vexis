@@ -971,17 +971,45 @@ export function scanRomFolders(
     saveLibrary,
   );
 
-  // Rematch may null bannerArtUrl while leaving a Named_Titles PNG on disk for
-  // the same game id — wipe orphan disks so ensureLocalBanner cannot re-adopt
-  // them without a SGDB replace (RGU-471).
-  for (const g of games) {
-    if (!g.bannerArtUrl && localBannerArtUrlIfCached(g.id)) {
-      clearStoredBanner(g.id);
+  // Refresh heal (RGU-472): path/size rematch alone does not run when Jacob
+  // Refresh-es an already-stuck KI row. Drop Named_Titles remotes/locals and
+  // wipe orphan disks so enqueueMissingScrapes + enrich can land SGDB heroes.
+  let bannerHealed = false;
+  const healed = games.map((g) => {
+    let bannerRemoteUrl = g.bannerRemoteUrl;
+    let bannerArtUrl = g.bannerArtUrl;
+    let changed = false;
+    if (
+      typeof bannerRemoteUrl === "string" &&
+      /Named_Titles/i.test(bannerRemoteUrl)
+    ) {
+      bannerRemoteUrl = null;
+      changed = true;
     }
-  }
+    if (
+      typeof bannerArtUrl === "string" &&
+      (/Named_Titles/i.test(bannerArtUrl) ||
+        (isPublicHttpsUrl(bannerArtUrl) && isTitleScreenAssetUrl(bannerArtUrl)))
+    ) {
+      bannerArtUrl = null;
+      changed = true;
+    }
+    if (isLocalDiskArtUrl(bannerArtUrl) && !localBannerArtUrlIfCached(g.id)) {
+      bannerArtUrl = null;
+      changed = true;
+    }
+    if (!isLocalDiskArtUrl(bannerArtUrl) && localBannerArtUrlIfCached(g.id)) {
+      clearStoredBanner(g.id);
+      changed = true;
+    }
+    if (!changed) return g;
+    bannerHealed = true;
+    return { ...g, bannerRemoteUrl, bannerArtUrl };
+  });
+  const out = bannerHealed ? writeLibraryGames(healed) : games;
 
   return {
-    games,
+    games: out,
     added: merged.added,
     pruned: merged.pruned,
     rematched: merged.rematched,
