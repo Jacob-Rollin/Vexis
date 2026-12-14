@@ -637,51 +637,144 @@ body {
   margin-bottom: 0.75rem;
 }
 
-.avatar-chrome-picker .profile-edit-frames {
-  list-style: none;
-  margin: 0;
-  padding: 0.25rem 0 0.5rem;
+.profile-edit-pick-summary,
+.avatar-chrome-picker .profile-edit-pick-summary {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 0.65rem;
-  overflow-x: auto;
-}
-
-.avatar-chrome-picker .profile-edit-frame {
-  display: flex;
-  flex-direction: row;
   align-items: center;
-  gap: 0.7rem;
-  flex: 0 0 auto;
-  min-width: 11rem;
-  padding: 0.7rem 0.8rem;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.55rem 0.65rem;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(180deg, #12141a 0%, #09090b 100%);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.avatar-chrome-picker .profile-edit-pick-thumb {
+  position: relative;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0.4rem;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.profile-edit-pick-meta,
+.avatar-chrome-picker .profile-edit-pick-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.profile-edit-pick-meta strong,
+.avatar-chrome-picker .profile-edit-pick-meta strong {
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: #e2e8f0;
+}
+
+.profile-edit-pick-meta span,
+.avatar-chrome-picker .profile-edit-pick-meta span {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.profile-edit-pick-select,
+.avatar-chrome-picker .profile-edit-pick-select {
+  flex-shrink: 0;
+  padding: 0.45rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid rgba(99, 102, 241, 0.45);
+  background: rgba(99, 102, 241, 0.14);
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.profile-edit-pick-list,
+.avatar-chrome-picker .profile-edit-pick-list {
+  list-style: none;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.profile-edit-pick-row,
+.avatar-chrome-picker .profile-edit-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03);
   color: #e2e8f0;
   text-align: left;
   cursor: pointer;
 }
 
-.avatar-chrome-picker .profile-edit-frame.is-active {
-  border-color: #6366f1;
+.avatar-chrome-picker .profile-edit-pick-row-thumb {
+  position: relative;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.05);
 }
 
-.avatar-chrome-picker .profile-edit-frame.is-locked {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.avatar-chrome-picker .profile-edit-frame-copy {
+.profile-edit-pick-row-copy,
+.avatar-chrome-picker .profile-edit-pick-row-copy {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.12rem;
+  min-width: 0;
+  flex: 1;
 }
 
-.avatar-chrome-picker .profile-edit-frame-meta {
+.profile-edit-pick-row-label,
+.avatar-chrome-picker .profile-edit-pick-row-label {
+  font-size: 0.88rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.profile-edit-pick-row-meta,
+.avatar-chrome-picker .profile-edit-pick-row-meta {
   font-family: var(--font-mono);
   font-size: 0.62rem;
   color: #94a3b8;
+}
+
+.profile-edit-pick-row.is-active,
+.avatar-chrome-picker .profile-edit-pick-row.is-active {
+  border-color: #6366f1;
+  background: linear-gradient(
+    180deg,
+    rgba(99, 102, 241, 0.22) 0%,
+    #09090b 100%
+  );
+}
+
+.avatar-chrome-picker .profile-edit-pick-row.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: saturate(0.75);
 }
 
 .avatar-chrome-picker .profile-edit-frame-lock {
@@ -693,7 +786,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.1rem;
-  border-radius: 999px;
+  border-radius: 0.35rem;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background:
     radial-gradient(
@@ -723,12 +816,11 @@ body {
   text-transform: uppercase;
 }
 
-/* Sync N stays in frame-meta under the title — never under the avatar plate. */
-.avatar-chrome-picker .profile-edit-frame.is-locked .profile-edit-frame-meta {
+.avatar-chrome-picker .profile-edit-pick-row.is-locked .profile-edit-pick-row-meta {
   color: #cbd5e1;
 }
 
-.avatar-chrome-picker .profile-edit-frame.is-locked .fx-sparkle [class*="-avatar-fx"]::before {
+.avatar-chrome-picker .profile-edit-pick-row.is-locked .fx-sparkle [class*="-avatar-fx"]::before {
   animation: none !important;
   opacity: 0.28;
 }

@@ -662,6 +662,7 @@ export default function ProfileView({
   const [editFrame, setEditFrame] = useState<string>("default");
   const [editSigTitle, setEditSigTitle] = useState("");
   const [editSigCover, setEditSigCover] = useState("");
+  const [editSigListOpen, setEditSigListOpen] = useState(false);
   const [editAvatar, setEditAvatar] = useState<AvatarOption | null>(null);
   const [raUsername, setRaUsername] = useState("");
   const [raApiKey, setRaApiKey] = useState("");
@@ -1690,6 +1691,7 @@ export default function ProfileView({
     );
     setEditSigTitle(profile.signature_game_title || "");
     setEditSigCover(profile.signature_game_cover || "");
+    setEditSigListOpen(false);
     setEditAvatar(null);
     setRaUsername(profile.ra_username || "");
     setRaApiKey("");
@@ -3556,47 +3558,79 @@ src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
               <legend className="profile-banner-picker-label">
                 Signature game
               </legend>
-              <div
-                className="profile-edit-frames-web"
-                role="listbox"
-                aria-label="Signature game"
-              >
+              <div className="profile-edit-pick-summary">
+                <span className="profile-edit-pick-meta">
+                  <strong>{editSigTitle.trim() || "None"}</strong>
+                  <span>{editSigTitle.trim() ? "Equipped" : "No signature"}</span>
+                </span>
                 <button
                   type="button"
-                  role="option"
-                  aria-selected={!editSigTitle}
-                  className={`profile-edit-frame-web${!editSigTitle ? " is-selected" : ""}`}
-                  onClick={() => {
-                    setEditSigTitle("");
-                    setEditSigCover("");
-                  }}
+                  className="profile-edit-pick-select"
+                  aria-expanded={editSigListOpen}
+                  disabled={busy}
+                  onClick={() => setEditSigListOpen((v) => !v)}
                 >
-                  <strong>None</strong>
-                  <span>Clear signature backdrop</span>
+                  {editSigListOpen ? "Done" : "Select"}
                 </button>
-                {shelfGames
-                  .filter((g) => g.cover_art_url)
-                  .slice(0, 12)
-                  .map((g) => {
-                    const selected = editSigTitle === g.title;
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        role="option"
-                        aria-selected={selected}
-                        className={`profile-edit-frame-web${selected ? " is-selected" : ""}`}
-                        onClick={() => {
-                          setEditSigTitle(g.title);
-                          setEditSigCover(g.cover_art_url || "");
-                        }}
-                      >
-                        <strong>{g.title}</strong>
-                        <span>{g.console_system || "Game"}</span>
-                      </button>
-                    );
-                  })}
               </div>
+              {editSigListOpen ? (
+                <ul
+                  className="profile-edit-pick-list"
+                  role="listbox"
+                  aria-label="Signature game"
+                >
+                  <li>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={!editSigTitle}
+                      className={`profile-edit-pick-row${!editSigTitle ? " is-active" : ""}`}
+                      onClick={() => {
+                        setEditSigTitle("");
+                        setEditSigCover("");
+                        setEditSigListOpen(false);
+                      }}
+                    >
+                      <span className="profile-edit-pick-row-copy">
+                        <span className="profile-edit-pick-row-label">None</span>
+                        <span className="profile-edit-pick-row-meta">
+                          Clear signature backdrop
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                  {shelfGames
+                    .filter((g) => g.cover_art_url)
+                    .slice(0, 12)
+                    .map((g) => {
+                      const selected = editSigTitle === g.title;
+                      return (
+                        <li key={g.id}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            className={`profile-edit-pick-row${selected ? " is-active" : ""}`}
+                            onClick={() => {
+                              setEditSigTitle(g.title);
+                              setEditSigCover(g.cover_art_url || "");
+                              setEditSigListOpen(false);
+                            }}
+                          >
+                            <span className="profile-edit-pick-row-copy">
+                              <span className="profile-edit-pick-row-label">
+                                {g.title}
+                              </span>
+                              <span className="profile-edit-pick-row-meta">
+                                {g.console_system || "Game"}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                </ul>
+              ) : null}
             </fieldset>
 
             <p className="profile-banner-picker-label mb-2">

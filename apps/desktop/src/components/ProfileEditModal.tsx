@@ -13,9 +13,11 @@ import {
   padHintLabels,
   playUiSfx,
   playUiSfxForTab,
+  parseAvatarFrame,
   resolvePersistedAvatarFrame,
   useGamepadNavigation,
   type AuthSession,
+  type AvatarChromeOpenSection,
   type ConvexPublicProfile,
   type GamepadFocusTarget,
   type MedalCatalogEntry,
@@ -225,8 +227,51 @@ export default function ProfileEditModal({
   const [sigCover, setSigCover] = useState(
     profile?.signature_game_cover || "",
   );
+  /** At most one Select→list open (fav / sig / frame color / frame fx). */
+  const [openPicker, setOpenPicker] = useState<
+    null | "fav" | "sig" | "color" | "fx"
+  >(null);
+  const [pickerLayoutKey, setPickerLayoutKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function bumpPickerLayout(landId?: string) {
+    if (landId) setPadLandId(landId);
+    setPickerLayoutKey((n) => n + 1);
+    setPadNavEpoch((n) => n + 1);
+  }
+
+  function setPicker(next: null | "fav" | "sig" | "color" | "fx") {
+    const prev = openPicker;
+    setOpenPicker(next);
+    let land: string | undefined;
+    if (next === "fav") {
+      land = favoriteSystem
+        ? `profile-edit-fav-${favoriteSystem}`
+        : "profile-edit-fav-none";
+    } else if (next === "sig") {
+      const match = games.find((g) => g.title === sigTitle);
+      land = match ? `profile-edit-sig-${match.id}` : "profile-edit-sig-none";
+    } else if (next === "color") {
+      const color = parseAvatarFrame(
+        frameId === "default" ? null : frameId,
+      ).color;
+      land = color
+        ? `profile-edit-color-${color}`
+        : "profile-edit-color-none";
+    } else if (next === "fx") {
+      land = "profile-edit-fx-none";
+    } else if (prev === "fav") {
+      land = "profile-edit-fav-select";
+    } else if (prev === "sig") {
+      land = "profile-edit-sig-select";
+    } else if (prev === "color") {
+      land = "profile-edit-color-select";
+    } else if (prev === "fx") {
+      land = "profile-edit-fx-select";
+    }
+    bumpPickerLayout(land);
+  }
 
   const unlockedIds = useMemo(() => {
     const merged = new Set<string>();
@@ -302,6 +347,8 @@ export default function ProfileEditModal({
     );
     setSigTitle(profile.signature_game_title || "");
     setSigCover(profile.signature_game_cover || "");
+    setOpenPicker(null);
+    setPickerLayoutKey(0);
     setError(null);
   }, [open, profile, hasApex, pinAllowedIds]);
 
@@ -419,6 +466,8 @@ export default function ProfileEditModal({
     frameId,
     sigTitle,
     favoriteSystem,
+    openPicker,
+    pickerLayoutKey,
     games.length,
     medalCatalog.length,
     pinsBrowseLocked,
@@ -471,6 +520,11 @@ export default function ProfileEditModal({
     },
     onBack: () => {
       if (!backArmedRef.current) return false;
+      if (openPicker) {
+        setPicker(null);
+        playUiSfx("back");
+        return false;
+      }
       onClose();
       return false;
     },
@@ -513,12 +567,17 @@ export default function ProfileEditModal({
       if (e.key === "Escape") {
         e.preventDefault();
         if (!backArmedRef.current) return;
+        if (openPicker) {
+          setPicker(null);
+          playUiSfx("back");
+          return;
+        }
         onClose();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, openPicker]);
 
   // Inert the console shell so mouse / AT / residual focus cannot drive
   // Profile chrome (Edit Profile button) while this portal owns the pad.
@@ -577,16 +636,18 @@ export default function ProfileEditModal({
     if (!game) {
       setSigTitle("");
       setSigCover("");
+      setPicker(null);
       playUiSfx("back");
       return;
     }
     setSigTitle(game.title);
-    // Never persist vexis-art:// — peers can't load the local Electron protocol.
+    // Never persist [REDACTED]-art:// — peers can't load the local Electron protocol.
     setSigCover(
       httpsArtUrl(game.coverRemoteUrl) ||
         httpsArtUrl(game.coverArtUrl) ||
         "",
     );
+    setPicker(null);
     playUiSfx("confirm");
   }
 
@@ -640,6 +701,24 @@ export default function ProfileEditModal({
     const rest = eligible.filter((g) => !favIds.has(g.id));
     return [...favs, ...rest].slice(0, 24);
   }, [games, session.user.$id]);
+
+  const chromeOpenSection: AvatarChromeOpenSection =
+    openPicker === "color" || openPicker === "fx" ? openPicker : null;
+
+  const activeSigGame = useMemo(() => {
+    if (!sigTitle.trim()) return null;
+    return (
+      sigGames.find((g) => g.title === sigTitle) ??
+      games.find((g) => g.title === sigTitle) ??
+      null
+    );
+  }, [sigTitle, sigGames, games]);
+
+  const activeSigCover =
+    sigCover ||
+    activeSigGame?.coverRemoteUrl ||
+    activeSigGame?.coverArtUrl ||
+    "";
 
   const pinHint = (() => {
     if (pinCandidates.length === 0) return null;
@@ -730,51 +809,82 @@ export default function ProfileEditModal({
               Favorite console
             </p>
             <p className="profile-edit-fav-hint">
-              Shown on your Profile card — A to select, A · Save to keep.
+              Shown on your Profile card — Select opens the list, A · Save to keep.
             </p>
-            <ul
-              className="profile-edit-fav-list"
-              role="listbox"
-              aria-label="Favorite console"
-            >
-              <li>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={!favoriteSystem}
-                  className={`profile-edit-fav${!favoriteSystem ? " is-active" : ""}`}
-                  data-console-focus="profile-edit-fav-none"
-                  disabled={busy}
-                  onClick={() => {
-                    setFavoriteSystem("");
-                    playUiSfx("back");
-                  }}
-                >
-                  None
-                </button>
-              </li>
-              {FAVORITE_SYSTEM_OPTIONS.map((sys) => {
-                const active = favoriteSystem === sys;
-                return (
-                  <li key={sys}>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      className={`profile-edit-fav${active ? " is-active" : ""}`}
-                      data-console-focus={`profile-edit-fav-${sys}`}
-                      disabled={busy}
-                      onClick={() => {
-                        setFavoriteSystem(sys);
-                        playUiSfx("confirm");
-                      }}
-                    >
-                      {sys}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="profile-edit-pick-summary">
+              <span className="profile-edit-pick-meta">
+                <strong>{favoriteSystem || "None"}</strong>
+                <span>{favoriteSystem ? "Equipped" : "No favorite"}</span>
+              </span>
+              <button
+                type="button"
+                className="profile-edit-pick-select"
+                data-console-focus="profile-edit-fav-select"
+                disabled={busy}
+                aria-expanded={openPicker === "fav"}
+                onClick={() => {
+                  setPicker(openPicker === "fav" ? null : "fav");
+                  playUiSfx(openPicker === "fav" ? "back" : "confirm");
+                }}
+              >
+                {openPicker === "fav" ? "Done" : "Select"}
+              </button>
+            </div>
+            {openPicker === "fav" ? (
+              <ul
+                className="profile-edit-pick-list"
+                role="listbox"
+                aria-label="Favorite console"
+              >
+                <li>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={!favoriteSystem}
+                    className={`profile-edit-pick-row${!favoriteSystem ? " is-active" : ""}`}
+                    data-console-focus="profile-edit-fav-none"
+                    disabled={busy}
+                    onClick={() => {
+                      setFavoriteSystem("");
+                      setPicker(null);
+                      playUiSfx("back");
+                    }}
+                  >
+                    <span className="profile-edit-pick-row-copy">
+                      <span className="profile-edit-pick-row-label">None</span>
+                      <span className="profile-edit-pick-row-meta">Clear favorite</span>
+                    </span>
+                  </button>
+                </li>
+                {FAVORITE_SYSTEM_OPTIONS.map((sys) => {
+                  const active = favoriteSystem === sys;
+                  return (
+                    <li key={sys}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        className={`profile-edit-pick-row${active ? " is-active" : ""}`}
+                        data-console-focus={`profile-edit-fav-${sys}`}
+                        disabled={busy}
+                        onClick={() => {
+                          setFavoriteSystem(sys);
+                          setPicker(null);
+                          playUiSfx("confirm");
+                        }}
+                      >
+                        <span className="profile-edit-pick-row-copy">
+                          <span className="profile-edit-pick-row-label">{sys}</span>
+                          <span className="profile-edit-pick-row-meta">
+                            {active ? "Equipped" : "A · Equip"}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
           </div>
 
           <div className="mt-4">
@@ -797,6 +907,17 @@ export default function ProfileEditModal({
               previewSrc={avatarSrc}
               disabled={busy}
               focusPrefix="profile-edit"
+              openSection={chromeOpenSection}
+              onOpenSectionChange={(next) => {
+                if (next === "color" || next === "fx") {
+                  setPicker(next);
+                  playUiSfx("confirm");
+                } else if (openPicker === "color" || openPicker === "fx") {
+                  // Done / pick-close — avoid double SFX after onChange confirm.
+                  setPicker(null);
+                }
+              }}
+              onLayoutChange={() => bumpPickerLayout()}
             />
           </div>
 
@@ -804,21 +925,67 @@ export default function ProfileEditModal({
             <p className="mb-2 font-mono text-xs uppercase tracking-[0.18em] text-console-muted">
               Signature game
             </p>
-            <button
-              type="button"
-              className={`profile-edit-sig-clear${!sigTitle ? " is-active" : ""}`}
-              data-console-focus="profile-edit-sig-none"
-              disabled={busy}
-              onClick={() => selectSignature(null)}
-            >
-              None
-            </button>
+            <div className="profile-edit-pick-summary">
+              {activeSigCover ? (
+                <span className="profile-edit-pick-thumb profile-edit-pick-thumb--cover" aria-hidden>
+                  <CoverArtImage
+                    src={activeSigCover}
+                    bleedClassName="profile-edit-sig-blur cover-letterbox-bleed"
+                  />
+                </span>
+              ) : (
+                <span className="profile-edit-pick-thumb profile-edit-pick-thumb--empty" aria-hidden>
+                  {sigTitle ? sigTitle.slice(0, 1).toUpperCase() : "—"}
+                </span>
+              )}
+              <span className="profile-edit-pick-meta">
+                <strong>{sigTitle.trim() || "None"}</strong>
+                <span>{sigTitle.trim() ? "Equipped" : "No signature"}</span>
+              </span>
+              <button
+                type="button"
+                className="profile-edit-pick-select"
+                data-console-focus="profile-edit-sig-select"
+                disabled={busy || sigGames.length === 0}
+                aria-expanded={openPicker === "sig"}
+                onClick={() => {
+                  if (sigGames.length === 0) return;
+                  setPicker(openPicker === "sig" ? null : "sig");
+                  playUiSfx(openPicker === "sig" ? "back" : "confirm");
+                }}
+              >
+                {openPicker === "sig" ? "Done" : "Select"}
+              </button>
+            </div>
             {sigGames.length === 0 ? (
               <p className="mt-2 text-sm text-console-muted">
                 Favorite a game (or add cover art) to pin a signature backdrop.
               </p>
-            ) : (
-              <ul className="profile-edit-sig-list">
+            ) : openPicker === "sig" ? (
+              <ul
+                className="profile-edit-pick-list"
+                role="listbox"
+                aria-label="Signature game"
+              >
+                <li>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={!sigTitle}
+                    className={`profile-edit-pick-row${!sigTitle ? " is-active" : ""}`}
+                    data-console-focus="profile-edit-sig-none"
+                    disabled={busy}
+                    onClick={() => selectSignature(null)}
+                  >
+                    <span className="profile-edit-pick-row-thumb profile-edit-pick-thumb--empty" aria-hidden>
+                      —
+                    </span>
+                    <span className="profile-edit-pick-row-copy">
+                      <span className="profile-edit-pick-row-label">None</span>
+                      <span className="profile-edit-pick-row-meta">Clear signature</span>
+                    </span>
+                  </button>
+                </li>
                 {sigGames.map((g) => {
                   const active = sigTitle === g.title;
                   const cover = g.coverArtUrl || g.coverRemoteUrl;
@@ -826,30 +993,37 @@ export default function ProfileEditModal({
                     <li key={g.id}>
                       <button
                         type="button"
-                        className={`profile-edit-sig${active ? " is-active" : ""}${!cover ? " is-title-only" : ""}`}
+                        role="option"
+                        aria-selected={active}
+                        className={`profile-edit-pick-row${active ? " is-active" : ""}`}
                         data-console-focus={`profile-edit-sig-${g.id}`}
                         disabled={busy}
                         onClick={() => selectSignature(g)}
                       >
                         {cover ? (
-                          <span className="profile-edit-sig-art" aria-hidden>
+                          <span className="profile-edit-pick-row-thumb profile-edit-pick-thumb--cover" aria-hidden>
                             <CoverArtImage
                               src={cover}
                               bleedClassName="profile-edit-sig-blur cover-letterbox-bleed"
                             />
                           </span>
                         ) : (
-                          <span className="profile-edit-sig-fallback" aria-hidden>
+                          <span className="profile-edit-pick-row-thumb profile-edit-pick-thumb--empty" aria-hidden>
                             {g.title.slice(0, 1).toUpperCase()}
                           </span>
                         )}
-                        <span>{g.title}</span>
+                        <span className="profile-edit-pick-row-copy">
+                          <span className="profile-edit-pick-row-label">{g.title}</span>
+                          <span className="profile-edit-pick-row-meta">
+                            {active ? "Equipped" : g.consoleSystem || "Game"}
+                          </span>
+                        </span>
                       </button>
                     </li>
                   );
                 })}
               </ul>
-            )}
+            ) : null}
           </div>
 
           <div className="mt-4">
