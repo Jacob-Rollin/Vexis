@@ -504,8 +504,6 @@ export default function GameDetailScreen({
     const cached = readGameStaticCache(game.id);
     const effectiveCover =
       coverUrl || cached?.coverUrl || null;
-    const effectiveBanner =
-      game.bannerArtUrl || cached?.bannerUrl || null;
     const effectiveRa =
       game.raGameId != null && game.raGameId > 0
         ? game.raGameId
@@ -529,9 +527,16 @@ export default function GameDetailScreen({
       8,
     ).length;
     const needsCover = game.customCoverOverride ? false : !effectiveCover;
+    // Named_Titles / soft-rejected local bannerArtUrl must not satisfy "has
+    // banner" — still scrape for SGDB heroes (RGU-471). Prefer remote slot.
+    const remoteBanner = (game.bannerRemoteUrl || "").trim();
+    const hasWideRemote =
+      /^https?:\/\//i.test(remoteBanner) &&
+      !/Named_Titles/i.test(remoteBanner);
+    const needsBanner = !hasWideRemote;
     const needs =
       needsCover ||
-      !effectiveBanner ||
+      needsBanner ||
       effectiveRa == null ||
       !hasMeta ||
       shotCount < 3;
@@ -555,6 +560,7 @@ export default function GameDetailScreen({
     game.title,
     coverUrl,
     game.bannerArtUrl,
+    game.bannerRemoteUrl,
     game.raGameId,
     game.developer,
     game.publisher,

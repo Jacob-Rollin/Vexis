@@ -2,6 +2,7 @@ import { net } from "electron";
 import {
   emptyGameMetadata,
   gameMetadataUrl,
+  isTitleScreenAssetUrl,
   type GameMetadataRequest,
   type GameMetadataResponse,
 } from "@retro-gaming/shared/roms/gameMetadata";
@@ -10,6 +11,17 @@ import {
   readWorkerMetadataCache,
   writeWorkerMetadataCache,
 } from "./worker-metadata-cache";
+
+/**
+ * Pre-#349 Worker payloads stuffed Libretro Named_Titles into bannerUrl.
+ * Those 365d desktop cache hits block SGDB hero upgrades after a ROM rematch
+ * (RGU-471). Skip them so enrich can refetch.
+ */
+function isStaleNamedTitlesBannerCache(
+  data: GameMetadataResponse,
+): boolean {
+  return isTitleScreenAssetUrl(data.bannerUrl);
+}
 
 export {
   DEFAULT_METADATA_WORKER_ORIGIN,
@@ -25,22 +37,26 @@ export async function fetchGameMetadataFromWorker(
   params: GameMetadataRequest,
 ): Promise<GameMetadataResponse | null> {
   const cached = readWorkerMetadataCache(params);
-  if (cached) {
-    return {
-      ...emptyGameMetadata(),
-      ...cached,
-      cached: true,
-      screenshots: Array.isArray(cached.screenshots)
-        ? cached.screenshots.filter((u) => typeof u === "string" && u)
-        : [],
-      sources: Array.isArray(cached.sources)
-        ? cached.sources.filter((s) => typeof s === "string")
-        : [],
-    };
+  const cachedNormalized = cached
+    ? {
+        ...emptyGameMetadata(),
+        ...cached,
+        cached: true,
+        screenshots: Array.isArray(cached.screenshots)
+          ? cached.screenshots.filter((u) => typeof u === "string" && u)
+          : [],
+        sources: Array.isArray(cached.sources)
+          ? cached.sources.filter((s) => typeof s === "string")
+          : [],
+      }
+    : null;
+  // Use durable hits unless bannerUrl is a Named_Titles leftover.
+  if (cachedNormalized && !isStaleNamedTitlesBannerCache(cachedNormalized)) {
+    return cachedNormalized;
   }
 
   const origin = metadataWorkerOrigin();
-  if (!origin) return null;
+  if (!origin) return cachedNormalized;
   const url = gameMetadataUrl(origin, params);
   try {
     const AbortSignalAny = AbortSignal as typeof AbortSignal & {
@@ -57,9 +73,9 @@ export async function fetchGameMetadataFromWorker(
       },
       ...(signal ? { signal } : {}),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return cachedNormalized;
     const data = (await res.json()) as GameMetadataResponse;
-    if (!data || typeof data !== "object") return null;
+    if (!data || typeof data !== "object") return cachedNormalized;
     const normalized = {
       ...emptyGameMetadata(),
       ...data,
@@ -73,6 +89,6 @@ export async function fetchGameMetadataFromWorker(
     writeWorkerMetadataCache(params, normalized);
     return normalized;
   } catch {
-    return null;
+    return cachedNormalized;
   }
 }

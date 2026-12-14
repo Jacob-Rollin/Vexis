@@ -98,6 +98,15 @@ export function rememberGameBanner(
   writeGameStaticCache({ gameId, bannerUrl: url });
 }
 
+/** Drop cached banner (soft-reject / rematch) so Named_Titles do not linger. */
+export function forgetGameBanner(gameId: string): void {
+  const id = String(gameId || "").trim();
+  if (!id) return;
+  const prev = readGameStaticCache(id);
+  if (!prev?.bannerUrl) return;
+  writeDurableJson(NS, { ...prev, gameId: id, bannerUrl: null }, id);
+}
+
 export function cachedBannerUrl(gameId: string): string | null {
   return readGameStaticCache(gameId)?.bannerUrl?.trim() || null;
 }

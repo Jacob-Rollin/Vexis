@@ -10,6 +10,7 @@ import {
 import {
   httpsArtUrl,
   isPublicHttpsUrl,
+  isSteamGridDbHeroUrl,
   isTitleScreenAssetUrl,
   isWideHeroBannerRemoteUrl,
   normalizeMediaUrls,
@@ -22,6 +23,7 @@ import {
 import {
   cacheRemoteBanner,
   cacheRemoteCover,
+  clearStoredBanner,
   clearStoredCover,
   hashRomFile,
   localBannerArtUrlIfCached,
@@ -98,9 +100,17 @@ async function ensureLocalBannerArtUrl(
   opts?: { replace?: boolean },
 ): Promise<string | null> {
   const source = httpsArtUrl(remote) || httpsArtUrl(current);
-  if (opts?.replace) {
-    if (!source || isTitleScreenAssetUrl(source)) return null;
-    return cacheRemoteBanner(gameId, source);
+  // SGDB hero remote always wins over a leftover Named_Titles disk (rematch).
+  if (
+    opts?.replace ||
+    (isSteamGridDbHeroUrl(remote) && localBannerArtUrlIfCached(gameId))
+  ) {
+    if (!source || isTitleScreenAssetUrl(source)) {
+      if (opts?.replace) return null;
+      // Fall through to trust worthy local if remote unusable.
+    } else {
+      return cacheRemoteBanner(gameId, source);
+    }
   }
   // Stale library rows can keep `*-art://banner/<id>` after the PNG was
   // deleted — Home then paints --photo with a 404 and looks solid black.
@@ -110,7 +120,7 @@ async function ensureLocalBannerArtUrl(
   }
   const disk = localBannerArtUrlIfCached(gameId);
   if (disk) return disk;
-  if (!source) return null;
+  if (!source || isTitleScreenAssetUrl(source)) return null;
   return cacheRemoteBanner(gameId, source);
 }
 
@@ -961,6 +971,15 @@ export function scanRomFolders(
     saveLibrary,
   );
 
+  // Rematch may null bannerArtUrl while leaving a Named_Titles PNG on disk for
+  // the same game id — wipe orphan disks so ensureLocalBanner cannot re-adopt
+  // them without a SGDB replace (RGU-471).
+  for (const g of games) {
+    if (!g.bannerArtUrl && localBannerArtUrlIfCached(g.id)) {
+      clearStoredBanner(g.id);
+    }
+  }
+
   return {
     games,
     added: merged.added,
@@ -1329,13 +1348,14 @@ export async function enrichGameMedia(
             : isWideHeroBannerRemoteUrl(game.bannerRemoteUrl)
               ? httpsArtUrl(game.bannerRemoteUrl)
               : null;
-        // Force re-cache when remote was just upgraded (or was a title screen)
-        // so soft-rejected Named_Titles PNGs on disk are overwritten. Soft-reject
-        // UI also calls ensureLocalBanner({ replace: true }) when remote is already SGDB.
+        // Force re-cache when remote upgrades, was a title screen, or is an SGDB
+        // hero (rematch may keep SGDB remote while disk is still Named_Titles —
+        // RGU-471). Soft-reject UI also calls ensureLocalBanner({ replace: true }).
         const replaceDisk =
           Boolean(bannerSource) &&
           (patch.bannerRemoteUrl === bannerSource ||
-            isTitleScreenAssetUrl(game.bannerRemoteUrl));
+            isTitleScreenAssetUrl(game.bannerRemoteUrl) ||
+            isSteamGridDbHeroUrl(bannerSource));
         const localBanner = await ensureLocalBannerArtUrl(
           game.id,
           patch.bannerArtUrl ?? game.bannerArtUrl,
