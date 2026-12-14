@@ -1487,13 +1487,6 @@ export default function ConsoleShell({
     softFocusBump();
   }, [softFocusBump]);
 
-  const closeFriendsPanel = useCallback(() => {
-    setFriendsPanelOpen(false);
-    setPeerProfile(null);
-    setNav((n) => (n === "friends" ? "home" : n));
-    setHint("Home");
-  }, []);
-
   // Stable handlers — pad navigation re-renders the shell every move; inline
   // lambdas previously re-fired FriendsChatPanel effects (Invite/Accept flash).
   const onFriendsNotificationsOpened = useCallback(() => {
@@ -3051,8 +3044,24 @@ export default function ConsoleShell({
         setHint("Closed");
         return;
       }
-      // Guide → Friends stack: Chat → Friends list → Main Menu (restore focus).
-      if (friendsFromGuideRef.current && friendsPageActive) {
+      // Create Party Host Co-Op picker — collapse list; stay on Parties.
+      if (
+        friendsPageActive &&
+        document.querySelector(".friends-party-host-list")
+      ) {
+        setFriendsOverlayDismissKey((n) => n + 1);
+        setHint("Parties");
+        window.requestAnimationFrame(() => {
+          document
+            .querySelector<HTMLElement>(
+              '[data-console-focus="friends-create-party"]',
+            )
+            ?.focus();
+        });
+        return;
+      }
+      // Friends stack: Chat/DM → list first (primary tab + Guide entry).
+      if (friendsPageActive) {
         const inChat =
           friendsLeaveOff.chatFocused ||
           friendsFocusCtx === "chat" ||
@@ -3079,15 +3088,17 @@ export default function ConsoleShell({
           setHint("Friends");
           return;
         }
-        // Friends list → Main Menu (parent focus on Friends row).
-        friendsFromGuideRef.current = false;
-        setFriendsPanelOpen(false);
-        setPeerProfile(null);
-        setGuideMenuFocusId("friends");
-        setGuideMenuOpen(true);
-        softFocusBump();
-        setHint("Menu");
-        return;
+        // Guide → Friends list → Main Menu (restore focus on Friends row).
+        if (friendsFromGuideRef.current) {
+          friendsFromGuideRef.current = false;
+          setFriendsPanelOpen(false);
+          setPeerProfile(null);
+          setGuideMenuFocusId("friends");
+          setGuideMenuOpen(true);
+          softFocusBump();
+          setHint("Menu");
+          return;
+        }
       }
       if (settingsOpen) {
         // B from right pane → sidebar category first; second B closes Settings.
@@ -3204,25 +3215,16 @@ export default function ConsoleShell({
         return;
       }
       if (nav === "friends" || friendsPanelOpen) {
-        if (friendsFromGuideRef.current) {
-          friendsFromGuideRef.current = false;
-          setFriendsPanelOpen(false);
-          setPeerProfile(null);
-          setGuideMenuFocusId("friends");
-          setGuideMenuOpen(true);
-          softFocusBump();
-          setHint("Menu");
-          return;
-        }
-        closeFriendsPanel();
+        // Root of Friends (like Library/Store): stay — don't jump to Home.
+        // Popups / chat / Guide stack handled above.
+        setHint("Friends & Chat");
         return;
       }
       if (nav === "account") {
-        // Mirror Friend Profile B: clear sticky Friends overlay ctx so the
-        // next page's LB/RB aren't eaten after leaving Own Profile.
+        // Root of Profile (like Library/Store): stay — don't jump to Home.
+        // Edit Profile / Avatar / Link RA portals dismiss earlier via pad lock.
         setFriendsFocusCtx("list");
-        const restored = goNav("home");
-        setHint(restored?.title ?? "Home");
+        setHint("Profile");
         return;
       }
       // B / Circle is Back within UI only — never exit fullscreen / windowed.

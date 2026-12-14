@@ -461,11 +461,12 @@ export default function FriendsChatPanel({
     if (tab !== "friends") setOptionsOpen(false);
   }, [tab]);
 
-  // Shell B while Options / Quick Chat open → dismiss overlay only.
+  // Shell B while Options / Quick Chat / Create Party picker open → dismiss only.
   useEffect(() => {
     if (!open || !overlayDismissKey) return;
     setOptionsOpen(false);
     setQuickChatOpen(false);
+    setPartyPickerOpen(false);
   }, [overlayDismissKey, open]);
 
   // Deep-link peer from shell (Message / notification) — once per peer id.
