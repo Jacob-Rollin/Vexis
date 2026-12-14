@@ -171,11 +171,11 @@ export async function ensureRetroArchPlaying(
 /**
  * Pause RetroArch for the Guide overlay.
  *
- * Always claims overlay pause ownership while the Guide UI is up so Resume
- * unpauses — even if RA was already PAUSED (e.g. Quick Menu side-effect from
- * a residual bind, or a prior user pause). Steam-like: dismiss Guide → play.
- * Menu dual-open is prevented by unbinding menu_toggle + menu_driver=null
- * in session appendconfig.
+ * Claims overlay pause ownership only when GET_STATUS is PAUSED (or UNKNOWN
+ * after a toggle — status flakes under load/netplay). Never latch while
+ * confirmed PLAYING — that left XInput dual-driving Guide + game until the
+ * pause-hold watchdog healed it. Already-PAUSED sessions still claim so
+ * Resume unpauses (Steam-like). Menu dual-open prevented by menu_driver=null.
  */
 export async function pauseRetroArchForOverlay(): Promise<boolean> {
   return enqueuePauseWork(async () => {
@@ -193,20 +193,32 @@ export async function pauseRetroArchForOverlay(): Promise<boolean> {
       pausedByOverlay = false;
       return false;
     }
-    if (status === "PLAYING" || status === "UNKNOWN") {
-      await sendRetroArchCommand("PAUSE_TOGGLE");
-      const after = await getRetroArchStatus();
-      if (after !== "PAUSED" && status !== "UNKNOWN") {
-        // Retry once — first packet can race session boot.
-        await sendRetroArchCommand("PAUSE_TOGGLE");
-      }
-    }
-    // Already PAUSED: still claim ownership so hide() will unpause.
+    // Already PAUSED: claim ownership so hide() will unpause.
     // Do NOT MENU_TOGGLE here — with a live menu driver that would *open*
     // Quick Menu under the overlay. Session cfg uses menu_driver=null;
     // Resume closes any residual menu before unpausing.
-    pausedByOverlay = true;
-    return true;
+    if (status === "PAUSED") {
+      pausedByOverlay = true;
+      return true;
+    }
+    if (status === "PLAYING" || status === "UNKNOWN") {
+      await sendRetroArchCommand("PAUSE_TOGGLE");
+      let after = await getRetroArchStatus();
+      if (after !== "PAUSED" && after !== "UNKNOWN") {
+        // Retry once — first packet can race session boot.
+        await sendRetroArchCommand("PAUSE_TOGGLE");
+        after = await getRetroArchStatus();
+      }
+      if (after === "PAUSED" || after === "UNKNOWN") {
+        pausedByOverlay = true;
+        return true;
+      }
+      // Confirmed still PLAYING — no latch; Guide pause-hold watchdog retries.
+      pausedByOverlay = false;
+      return false;
+    }
+    pausedByOverlay = false;
+    return false;
   });
 }
 
