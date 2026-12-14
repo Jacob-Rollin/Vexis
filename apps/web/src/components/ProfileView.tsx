@@ -3554,11 +3554,12 @@ export default function ProfileView({
 
             <fieldset className="mt-5">
               <legend className="profile-banner-picker-label">
-                Avatar frame
+                Avatar chrome
               </legend>
               <p className="mb-1 text-xs text-[#94A3B8]">
-                Sync {profile.sync_level ?? 1} — colors and modifiers unlock
-                separately. CRT and Sparkle never auto-stack. Save applies.
+                Sync {profile.sync_level ?? 1} — frame color and frame effect
+                are separate rows. CRT and Sparkle never auto-stack. Save
+                applies.
               </p>
               <AvatarChromePicker
                 value={editFrame === "default" ? null : editFrame}

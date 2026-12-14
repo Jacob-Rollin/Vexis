@@ -778,12 +778,12 @@ export default function ProfileEditModal({
 
           <div className="mt-4">
             <p className="mb-2 font-mono text-xs uppercase tracking-[0.18em] text-console-muted">
-              Avatar frame
+              Avatar chrome
             </p>
             <p className="profile-edit-frames-hint">
               Sync Level {syncLevel}
-              {hasApex ? " · Apex Medal" : ""} — colors and modifiers unlock
-              separately. CRT and Sparkle never auto-stack.
+              {hasApex ? " · Apex Medal" : ""} — frame color and frame effect
+              are separate rows. CRT and Sparkle never auto-stack.
             </p>
             <AvatarChromePicker
               value={frameId === "default" ? null : frameId}

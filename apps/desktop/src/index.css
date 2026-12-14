@@ -10555,6 +10555,16 @@ html.pad-active * {
   color: var(--console-text-muted);
 }
 
+.avatar-chrome-section {
+  margin-top: 0.15rem;
+}
+
+.avatar-chrome-section + .avatar-chrome-section {
+  margin-top: 0.35rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid color-mix(in srgb, var(--console-border, #334155) 70%, transparent);
+}
+
 .avatar-chrome-label {
   margin: 0.85rem 0 0.45rem;
   font-family: var(--console-font-mono);

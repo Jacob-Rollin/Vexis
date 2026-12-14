@@ -48,9 +48,9 @@
   transform-origin: center center;
 }
 
-/* Pool portraits only — extra 1.14 crop on top of subject-filled PNGs so AA/hoop never sits on the frame. */
+/* Pool portraits only — light 1.08 crop for outer AA/hoop; keep CRT/hood/volcano fully in frame (no pad-bleed). */
 .vexis-avatar.is-pool .vexis-avatar-img { /* pragma: allowlist secret */
-  transform: scale(1.14);
+  transform: scale(1.08);
 }
 
 .vexis-avatar-fx { /* pragma: allowlist secret */

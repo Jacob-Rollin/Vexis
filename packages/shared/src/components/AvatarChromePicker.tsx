@@ -36,8 +36,9 @@ function toggleFx(
 }
 
 /**
- * Color row + modifier chips. CRT and Sparkle are independently togglable;
- * nothing auto-stacks them.
+ * Two pad-friendly rows: Frame color, then Frame effect.
+ * Same `profile-edit-frame` selection chrome — not a combined picker.
+ * CRT and Sparkle stay independently togglable (never auto-stack).
  */
 export function AvatarChromePicker({
   value,
@@ -80,129 +81,156 @@ export function AvatarChromePicker({
         </div>
       </div>
 
-      <p className="avatar-chrome-label">Color</p>
-      <ul className="profile-edit-frames" role="listbox" aria-label="Avatar color">
-        <li>
-          <button
-            type="button"
-            role="option"
-            aria-selected={!chrome.color}
-            disabled={disabled}
-            data-console-focus={`${focusPrefix}-color-none`}
-            className={`profile-edit-frame${!chrome.color ? " is-active" : ""}`}
-            onClick={() => pickColor(null)}
-          >
-            <span className="profile-edit-frame-swatch" aria-hidden>
-              <VexisAvatar src={previewSrc} size={48} frameId={null} /> // pragma: allowlist secret
-            </span>
-            <span className="profile-edit-frame-copy">
-              <span className="profile-edit-frame-label">None</span>
-              <span className="profile-edit-frame-meta">
-                {!chrome.color ? "Equipped" : "Ringless"}
+      <section className="avatar-chrome-section" aria-labelledby={`${focusPrefix}-color-heading`}>
+        <p className="avatar-chrome-label" id={`${focusPrefix}-color-heading`}>
+          Frame color
+        </p>
+        <ul
+          className="profile-edit-frames"
+          role="listbox"
+          aria-label="Frame color"
+        >
+          <li>
+            <button
+              type="button"
+              role="option"
+              aria-selected={!chrome.color}
+              disabled={disabled}
+              data-console-focus={`${focusPrefix}-color-none`}
+              className={`profile-edit-frame${!chrome.color ? " is-active" : ""}`}
+              onClick={() => pickColor(null)}
+            >
+              <span className="profile-edit-frame-swatch" aria-hidden>
+                <VexisAvatar src={previewSrc} size={48} frameId={null} /> // pragma: allowlist secret
               </span>
-            </span>
-          </button>
-        </li>
-        {AVATAR_COLORS.map((color) => {
-          const unlocked = avatarColorUnlocked(color.id, syncLevel, {
-            hasApexMedal,
-          });
-          const active = chrome.color === color.id;
-          return (
-            <li key={color.id}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={active}
-                aria-disabled={!unlocked}
-                title={unlocked ? color.description : avatarFrameUnlockShortLabel(color)}
-                disabled={disabled}
-                data-console-focus={`${focusPrefix}-color-${color.id}`}
-                className={`profile-edit-frame${active ? " is-active" : ""}${!unlocked ? " is-locked" : ""}`}
-                onClick={() => pickColor(color.id)}
-              >
-                <span className="profile-edit-frame-swatch" aria-hidden>
-                  <VexisAvatar // pragma: allowlist secret
-                    src={previewSrc}
-                    size={48}
-                    frameId={serializeAvatarFrame({ color: color.id, fx: [] })}
-                  />
-                  {!unlocked ? (
-                    <span className="profile-edit-frame-lock">Locked</span>
-                  ) : null}
+              <span className="profile-edit-frame-copy">
+                <span className="profile-edit-frame-label">None</span>
+                <span className="profile-edit-frame-meta">
+                  {!chrome.color ? "Equipped" : "Ringless"}
                 </span>
-                <span className="profile-edit-frame-copy">
-                  <span className="profile-edit-frame-label">{color.label}</span>
-                  <span className="profile-edit-frame-meta">
-                    {unlocked
-                      ? active
-                        ? "Equipped"
-                        : "A · Equip"
-                      : avatarFrameUnlockShortLabel(color)}
+              </span>
+            </button>
+          </li>
+          {AVATAR_COLORS.map((color) => {
+            const unlocked = avatarColorUnlocked(color.id, syncLevel, {
+              hasApexMedal,
+            });
+            const active = chrome.color === color.id;
+            return (
+              <li key={color.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  aria-disabled={!unlocked}
+                  title={
+                    unlocked
+                      ? color.description
+                      : avatarFrameUnlockShortLabel(color)
+                  }
+                  disabled={disabled}
+                  data-console-focus={`${focusPrefix}-color-${color.id}`}
+                  className={`profile-edit-frame${active ? " is-active" : ""}${!unlocked ? " is-locked" : ""}`}
+                  onClick={() => pickColor(color.id)}
+                >
+                  <span className="profile-edit-frame-swatch" aria-hidden>
+                    <VexisAvatar // pragma: allowlist secret
+                      src={previewSrc}
+                      size={48}
+                      frameId={serializeAvatarFrame({
+                        color: color.id,
+                        fx: [],
+                      })}
+                    />
+                    {!unlocked ? (
+                      <span className="profile-edit-frame-lock">Locked</span>
+                    ) : null}
                   </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                  <span className="profile-edit-frame-copy">
+                    <span className="profile-edit-frame-label">
+                      {color.label}
+                    </span>
+                    <span className="profile-edit-frame-meta">
+                      {unlocked
+                        ? active
+                          ? "Equipped"
+                          : "A · Equip"
+                        : avatarFrameUnlockShortLabel(color)}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
-      <p className="avatar-chrome-label">Modifiers</p>
-      <ul className="profile-edit-frames" role="listbox" aria-label="Avatar modifiers">
-        {AVATAR_FX.map((fx) => {
-          const unlocked = avatarFxUnlocked(fx.id, syncLevel);
-          const needsColor = fx.id === "pulse" && !chrome.color;
-          const active = chrome.fx.includes(fx.id);
-          const blocked = !unlocked || needsColor;
-          return (
-            <li key={fx.id}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={active}
-                aria-disabled={blocked}
-                title={
-                  !unlocked
-                    ? avatarFrameUnlockShortLabel(fx)
-                    : needsColor
-                      ? "Equip a color first"
-                      : fx.description
-                }
-                disabled={disabled}
-                data-console-focus={`${focusPrefix}-fx-${fx.id}`}
-                className={`profile-edit-frame${active ? " is-active" : ""}${blocked ? " is-locked" : ""}`}
-                onClick={() => pickFx(fx.id)}
-              >
-                <span className="profile-edit-frame-swatch" aria-hidden>
-                  <VexisAvatar // pragma: allowlist secret
-                    src={previewSrc}
-                    size={48}
-                    frameId={serializeAvatarFrame({
-                      color: chrome.color ?? (fx.id === "pulse" ? "indigo" : null),
-                      fx: [fx.id],
-                    })}
-                  />
-                  {blocked ? (
-                    <span className="profile-edit-frame-lock">Locked</span>
-                  ) : null}
-                </span>
-                <span className="profile-edit-frame-copy">
-                  <span className="profile-edit-frame-label">{fx.label}</span>
-                  <span className="profile-edit-frame-meta">
-                    {!unlocked
+      <section className="avatar-chrome-section" aria-labelledby={`${focusPrefix}-fx-heading`}>
+        <p className="avatar-chrome-label" id={`${focusPrefix}-fx-heading`}>
+          Frame effect
+        </p>
+        <ul
+          className="profile-edit-frames"
+          role="listbox"
+          aria-label="Frame effect"
+        >
+          {AVATAR_FX.map((fx) => {
+            const unlocked = avatarFxUnlocked(fx.id, syncLevel);
+            const needsColor = fx.id === "pulse" && !chrome.color;
+            const active = chrome.fx.includes(fx.id);
+            const blocked = !unlocked || needsColor;
+            return (
+              <li key={fx.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  aria-disabled={blocked}
+                  title={
+                    !unlocked
                       ? avatarFrameUnlockShortLabel(fx)
                       : needsColor
-                        ? "Needs color"
-                        : active
-                          ? "On"
-                          : "Off"}
+                        ? "Equip a color first"
+                        : fx.description
+                  }
+                  disabled={disabled}
+                  data-console-focus={`${focusPrefix}-fx-${fx.id}`}
+                  className={`profile-edit-frame${active ? " is-active" : ""}${blocked ? " is-locked" : ""}`}
+                  onClick={() => pickFx(fx.id)}
+                >
+                  <span className="profile-edit-frame-swatch" aria-hidden>
+                    <VexisAvatar // pragma: allowlist secret
+                      src={previewSrc}
+                      size={48}
+                      frameId={serializeAvatarFrame({
+                        color:
+                          chrome.color ??
+                          (fx.id === "pulse" ? "indigo" : null),
+                        fx: [fx.id],
+                      })}
+                    />
+                    {blocked ? (
+                      <span className="profile-edit-frame-lock">Locked</span>
+                    ) : null}
                   </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                  <span className="profile-edit-frame-copy">
+                    <span className="profile-edit-frame-label">{fx.label}</span>
+                    <span className="profile-edit-frame-meta">
+                      {!unlocked
+                        ? avatarFrameUnlockShortLabel(fx)
+                        : needsColor
+                          ? "Needs color"
+                          : active
+                            ? "On"
+                            : "Off"}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </div>
   );
 }
