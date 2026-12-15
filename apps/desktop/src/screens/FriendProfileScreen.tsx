@@ -99,9 +99,15 @@ function formatPlayHours(playSeconds: number | null): string | null {
   return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)}h`;
 }
 
-/** Compare modal — always show a playtime chip (0h when empty). */
-function formatComparePlayHours(playSeconds: number): string {
-  return formatPlayHours(playSeconds) ?? "0h";
+/**
+ * Compare Playtime chip — floor at 0.1h when unknown/zero/tiny.
+ * Friend cloud seconds are not on Convex yet; do not invent from play_count.
+ */
+function formatComparePlayHours(playSeconds: number | null | undefined): string {
+  if (playSeconds == null || playSeconds <= 0) return "0.1h";
+  const hours = playSeconds / 3600;
+  if (hours < 0.1) return "0.1h";
+  return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)}h`;
 }
 
 type CompareWinner = "you" | "friend" | "tie";
@@ -729,10 +735,7 @@ export default function FriendProfileScreen({
         // Friend cloud hours unavailable on Convex (play_count ≠ seconds).
         friendValue: friendPlaySeconds,
         youLabel: formatComparePlayHours(viewerPlaySeconds),
-        friendLabel:
-          friendPlaySeconds != null
-            ? formatComparePlayHours(friendPlaySeconds)
-            : "—",
+        friendLabel: formatComparePlayHours(friendPlaySeconds),
       },
     ];
   }, [
