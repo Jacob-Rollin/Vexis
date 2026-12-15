@@ -104,13 +104,19 @@ export const getMyProfile = query({
   args: {},
   returns: v.union(publicProfileValidator, v.null()),
   handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return null;
-    const doc = await ctx.db
-      .query("profiles")
-      .withIndex("by_userId", (q) => q.eq("userId", userId as Id<"users">))
-      .unique();
-    return doc ? mapPublicProfile(doc, { includeAdmin: true }) : null;
+    try {
+      const userId = await getAuthUserId(ctx);
+      if (!userId) return null;
+      const doc = await ctx.db
+        .query("profiles")
+        .withIndex("by_userId", (q) => q.eq("userId", userId as Id<"users">))
+        .unique();
+      return doc ? mapPublicProfile(doc, { includeAdmin: true }) : null;
+    } catch (err) {
+      // Soft-fail for stale clients / partial docs — never hard-crash the shell.
+      console.error("[profiles.getMyProfile] soft-fail", err);
+      return null;
+    }
   },
 });
 

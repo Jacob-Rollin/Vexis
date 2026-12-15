@@ -286,13 +286,18 @@ export default function App() {
           )
         ) : (
           <>
-            {convexOn ? (
-              <>
-                <ConvexSessionBootstrap onReady={onConvexSessionReady} />
-                <ConvexSignOutCapture signOutRef={convexSignOutRef} />
-              </>
-            ) : null}
+            {/*
+              ConvexSessionBootstrap must sit inside ShellErrorBoundary —
+              useQuery / auth throws used to escape past the boundary (sibling)
+              and unmount UpdatePrompt. Keep UpdatePrompt as a sibling of <main>.
+            */}
             <ShellErrorBoundary>
+              {convexOn ? (
+                <>
+                  <ConvexSessionBootstrap onReady={onConvexSessionReady} />
+                  <ConvexSignOutCapture signOutRef={convexSignOutRef} />
+                </>
+              ) : null}
               {load === "loading" ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 bg-[#09090b]">
                   <VexisLogo // pragma: allowlist secret

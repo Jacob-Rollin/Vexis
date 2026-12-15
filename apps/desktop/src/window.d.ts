@@ -239,6 +239,15 @@ type ShellApi = {
   quitApp: () => Promise<boolean>;
   /** Packaged / Electron `app.getVersion()` (from desktop package.json). */
   getVersion?: () => Promise<string>;
+  /** Durable fail log path (userData/logs/fail.log). */
+  getFailLogPath?: () => Promise<string>;
+  appendFailLog?: (payload: {
+    source?: string;
+    message: string;
+    detail?: string;
+  }) => Promise<boolean>;
+  /** Open the logs folder in Explorer / Finder. */
+  revealFailLog?: () => Promise<boolean>;
   /** Deep link: vexis://join/{sessionId}. */
   onJoinSession?: (
     cb: (payload: { sessionId: string }) => void,

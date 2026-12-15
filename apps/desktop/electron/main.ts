@@ -145,6 +145,12 @@ import {
   type GuideConflictsStatus,
 } from "./game-bar-suppress";
 import { rectsEqual } from "./display-match";
+import {
+  appendFailLog,
+  getFailLogPath,
+  installMainFailLogHooks,
+  revealFailLogFolder,
+} from "./fail-log";
 
 /** Settle pad after Resume A-press before focusing RetroArch HWND. */
 const RESUME_FOCUS_DELAY_MS = 220;
@@ -242,6 +248,8 @@ app.setName("Vexis"); // pragma: allowlist secret
     app.setPath("userData", brandUserData);
   }
 }
+// Durable dogfood fail log under userData/logs (after brand path is set).
+installMainFailLogHooks();
 // Cosmetic Task Manager titles — browser process.title only until ready/lock.
 // Full GPU/Renderer/Utility apply runs after single-instance lock in whenReady.
 applyWindowsProcessNames();
@@ -1951,6 +1959,28 @@ function registerIpc() {
   });
 
   ipcMain.handle("shell:get-version", () => app.getVersion());
+
+  /** Dogfood diagnosis — userData/logs/fail.log under branded APPDATA (no Sentry). */
+  ipcMain.handle("shell:fail-log-path", () => getFailLogPath());
+  ipcMain.handle(
+    "shell:fail-log-append",
+    (
+      _e,
+      payload: { source?: string; message?: string; detail?: string } | null,
+    ) => {
+      const source =
+        payload && typeof payload.source === "string" && payload.source.trim()
+          ? payload.source.trim().slice(0, 32)
+          : "renderer";
+      const message =
+        payload && typeof payload.message === "string"
+          ? payload.message
+          : "renderer event";
+      appendFailLog(source, message, payload?.detail);
+      return true;
+    },
+  );
+  ipcMain.handle("shell:fail-log-reveal", async () => revealFailLogFolder());
 
   /**
    * Renderer asks for OS/webContents focus after boot → Who's Playing (or auth).

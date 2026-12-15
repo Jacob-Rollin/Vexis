@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { reportRendererFail } from "../lib/rendererSoftFail";
 
 type Props = {
   children: ReactNode;
@@ -12,6 +13,9 @@ type State = {
  * Last-resort recovery when a render throw would otherwise empty #root
  * against BrowserWindow #09090b (pure black / unusable). Thrash hangs are
  * fixed separately — this only catches true React crashes.
+ *
+ * Must wrap ConvexSessionBootstrap so Convex query throws cannot unmount
+ * UpdatePrompt (sibling of `<main>` in App). Writes durable fail log.
  */
 export default class ShellErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
@@ -22,6 +26,11 @@ export default class ShellErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error("[shell] render crash", error, info.componentStack);
+    reportRendererFail(
+      "ShellErrorBoundary",
+      `${error.message}\n${info.componentStack || ""}`,
+      "renderer",
+    );
   }
 
   render() {

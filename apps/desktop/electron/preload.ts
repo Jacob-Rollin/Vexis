@@ -329,6 +329,17 @@ contextBridge.exposeInMainWorld("retroConsole", {
     quitApp: () => ipcRenderer.invoke("shell:quit-app") as Promise<boolean>,
     getVersion: () =>
       ipcRenderer.invoke("shell:get-version") as Promise<string>,
+    /** userData/logs/fail.log — dogfood attach path. */
+    getFailLogPath: () =>
+      ipcRenderer.invoke("shell:fail-log-path") as Promise<string>,
+    appendFailLog: (payload: {
+      source?: string;
+      message: string;
+      detail?: string;
+    }) =>
+      ipcRenderer.invoke("shell:fail-log-append", payload) as Promise<boolean>,
+    revealFailLog: () =>
+      ipcRenderer.invoke("shell:fail-log-reveal") as Promise<boolean>,
     /** Deep link: vexis://join/{sessionId} (cold start + second instance). */
     onJoinSession: (cb: (payload: { sessionId: string }) => void) => {
       const listener = (
