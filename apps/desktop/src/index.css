@@ -9956,6 +9956,11 @@ html.pad-active * {
   margin-top: 2rem;
 }
 
+/* Profile Medals+Friends grid: flush Medals header with Friends box top. */
+.profile-medals-with-friends > .medals-showcase {
+  margin-top: 0;
+}
+
 .medals-showcase-head {
   display: flex;
   flex-wrap: wrap;
@@ -11944,7 +11949,7 @@ html.pad-active * {
 }
 
 /* Portaled to document.body — must stay viewport-fixed (not trapped by
-   animate-fade-up / console-main overflow) so Head-to-head centers on screen. */
+   animate-fade-up / console-main overflow) so Head-to-Head centers on screen. */
 .friend-profile-compare-backdrop {
   position: fixed;
   inset: 0;
@@ -11959,71 +11964,246 @@ html.pad-active * {
 }
 
 .friend-profile-compare-modal {
-  width: min(28rem, 100%);
-  padding: 1.1rem 1.2rem 1.25rem;
-  border-radius: var(--console-radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(14, 16, 24, 0.96);
+  width: min(40rem, 100%);
+  max-height: min(92vh, 44rem);
+  overflow-y: auto;
+  padding: 1.15rem 1.35rem 1.35rem;
+  border-radius: 1.15rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(
+      165deg,
+      rgba(36, 40, 58, 0.72) 0%,
+      rgba(14, 16, 24, 0.88) 48%,
+      rgba(10, 12, 18, 0.94) 100%
+    );
+  backdrop-filter: blur(28px) saturate(1.2);
+  -webkit-backdrop-filter: blur(28px) saturate(1.2);
   /* Never paint a pad ring on the whole dialog — only Close is focusable. */
   outline: none;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 22px 56px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .friend-profile-compare-modal:focus,
 .friend-profile-compare-modal:focus-visible,
 .friend-profile-compare-modal.is-focused {
   outline: none;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 22px 56px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .friend-profile-compare-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.friend-profile-compare-head h2 {
+  margin: 0;
+  font-family: var(--console-font-display);
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #f8fafc;
+}
+
+.friend-profile-compare-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.friend-profile-compare-b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.35rem;
+  min-height: 1.35rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 999px;
+  border: 1px solid rgba(99, 102, 241, 0.55);
+  background: rgba(99, 102, 241, 0.16);
+  color: #c7d2fe;
+  font-family: var(--console-font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.friend-profile-compare-strip {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 1.15rem;
+  padding: 0.85rem 0.75rem;
+  border-radius: 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(8, 10, 16, 0.45);
+}
+
+.friend-profile-compare-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.friend-profile-compare-player.is-you {
+  justify-self: end;
+}
+
+.friend-profile-compare-player.is-friend {
+  justify-self: start;
+}
+
+.friend-profile-compare-avatar {
+  flex-shrink: 0;
+}
+
+.friend-profile-compare-player-label {
+  max-width: 9.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.friend-profile-compare-vs {
+  font-family: var(--console-font-display);
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #a5b4fc;
+  text-shadow: 0 0 18px rgba(99, 102, 241, 0.35);
+}
+
+.friend-profile-compare-rows {
+  list-style: none;
+  margin: 0 0 1.1rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.friend-profile-compare-row-meta {
+  display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
   margin-bottom: 0.35rem;
 }
 
-.friend-profile-compare-head h2 {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: #f8fafc;
-}
-
-.friend-profile-compare-hint {
-  margin: 0 0 0.85rem;
-  font-size: 0.8rem;
-  color: var(--console-text-muted);
-}
-
-.friend-profile-compare-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82rem;
-}
-
-.friend-profile-compare-table th,
-.friend-profile-compare-table td {
-  padding: 0.45rem 0.35rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  text-align: left;
-}
-
-.friend-profile-compare-table th {
+.friend-profile-compare-row-label {
   font-family: var(--console-font-mono);
-  font-size: 0.65rem;
-  letter-spacing: 0.08em;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--console-text-dim);
+  color: var(--console-text-muted, #94a3b8);
 }
 
-.friend-profile-compare-table td:nth-child(2),
-.friend-profile-compare-table td:nth-child(3),
-.friend-profile-compare-table th:nth-child(2),
-.friend-profile-compare-table th:nth-child(3) {
-  text-align: right;
+.friend-profile-compare-row-values {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.85rem;
   font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.friend-profile-compare-val.is-you.is-win {
+  color: #34d399;
+}
+
+.friend-profile-compare-val.is-friend.is-ahead {
+  color: #a5b4fc;
+}
+
+.friend-profile-compare-bar {
+  display: flex;
+  width: 100%;
+  height: 0.55rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.friend-profile-compare-bar-you,
+.friend-profile-compare-bar-friend {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  background: rgba(148, 163, 184, 0.35);
+  transition: width 180ms ease;
+}
+
+.friend-profile-compare-bar-you.is-win {
+  background: linear-gradient(90deg, #059669, #34d399);
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.35);
+}
+
+.friend-profile-compare-bar-friend.is-ahead {
+  background: linear-gradient(90deg, #6366f1, #818cf8);
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.4);
+}
+
+.friend-profile-compare-row.is-winner-tie .friend-profile-compare-bar-you,
+.friend-profile-compare-row.is-winner-tie .friend-profile-compare-bar-friend {
+  background: rgba(148, 163, 184, 0.42);
+  box-shadow: none;
+}
+
+.friend-profile-compare-common {
+  margin: 0;
+  padding: 0.9rem 0.95rem 1rem;
+  border-radius: 0.9rem;
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.friend-profile-compare-common h3 {
+  margin: 0 0 0.65rem;
+  font-family: var(--console-font-mono);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #a5b4fc;
+}
+
+.friend-profile-compare-common-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.friend-profile-compare-common-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.friend-profile-compare-common-n {
+  font-size: 1.35rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: #f8fafc;
+  line-height: 1.1;
+}
+
+.friend-profile-compare-common-label {
+  font-size: 0.74rem;
+  color: var(--console-text-muted, #94a3b8);
 }
 
 .friend-profile-pinned-empty {
