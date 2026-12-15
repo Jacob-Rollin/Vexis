@@ -49,21 +49,21 @@ describe("NSIS latest-only update hop", () => {
     assert.equal(`${feedChannel}.yml`, "latest.yml");
   });
 
-  it("rewrites blockmaps for a jump onto the 0.2.118 dogfood floor", () => {
+  it("rewrites blockmaps for a jump onto the 0.2.119 dogfood floor", () => {
     const latest =
-      "https://github.com/Jacob-Rollin/Vexis/releases/download/v0.2.118/Vexis-0.2.118-win-x64.exe"; // pragma: allowlist secret
+      "https://github.com/Jacob-Rollin/Vexis/releases/download/v0.2.119/Vexis-0.2.119-win-x64.exe"; // pragma: allowlist secret
     const { oldBlockMap, newBlockMap } = blockMapUrlsForJump(
       latest,
-      "0.2.117",
       "0.2.118",
+      "0.2.119",
     );
     assert.equal(
       newBlockMap,
-      "https://github.com/Jacob-Rollin/Vexis/releases/download/v0.2.118/Vexis-0.2.118-win-x64.exe.blockmap", // pragma: allowlist secret
+      "https://github.com/Jacob-Rollin/Vexis/releases/download/v0.2.119/Vexis-0.2.119-win-x64.exe.blockmap", // pragma: allowlist secret
     );
     assert.equal(
       oldBlockMap,
-      "https://github.com/Jacob-Rollin/Vexis/releases/download/v0.2.117/Vexis-0.2.117-win-x64.exe.blockmap", // pragma: allowlist secret
+      "https://github.com/Jacob-Rollin/Vexis/releases/download/v0.2.118/Vexis-0.2.118-win-x64.exe.blockmap", // pragma: allowlist secret
     );
   });
 });
