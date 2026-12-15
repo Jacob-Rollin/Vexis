@@ -1,6 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { coverObjectFit, type CoverObjectFit } from "../lib/coverArtFit";
-import { microCoverFromImage } from "../lib/microCoverWash";
+import {
+  microCoverFromImage,
+  peekMicroCoverWash,
+  scheduleMicroCoverIdle,
+} from "../lib/microCoverWash";
 
 type Props = {
   src: string;
@@ -23,6 +27,9 @@ type Props = {
  * sharp contain with stronger drop-shadow relief — drawn from the already-decoded
  * sharp `<img>` (no second network decode, never `filter:blur` /
  * backdrop-filter). Page hero banners stay on the local-banner path.
+ *
+ * Uncached micro-cover JPEG encode is deferred to idle so LB/RB remounts do
+ * not sync-spam `toDataURL` on the same frame as focus harvest.
  */
 export default function CoverArtImage({
   src,
@@ -32,11 +39,21 @@ export default function CoverArtImage({
 }: Props) {
   const [fit, setFit] = useState<CoverObjectFit>("contain");
   const [fillSrc, setFillSrc] = useState<string | null>(null);
+  const cancelIdleRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     setFit("contain");
     setFillSrc(null);
+    cancelIdleRef.current?.();
+    cancelIdleRef.current = null;
   }, [src]);
+
+  useEffect(() => {
+    return () => {
+      cancelIdleRef.current?.();
+      cancelIdleRef.current = null;
+    };
+  }, []);
 
   const showBleed = fit === "contain";
 
@@ -66,11 +83,23 @@ export default function CoverArtImage({
           const img = e.currentTarget;
           const next = coverObjectFit(img.naturalWidth, img.naturalHeight);
           setFit(next);
-          if (next === "contain") {
-            setFillSrc(microCoverFromImage(img, src) ?? null);
-          } else {
+          cancelIdleRef.current?.();
+          cancelIdleRef.current = null;
+          if (next !== "contain") {
             setFillSrc(null);
+            return;
           }
+          // Cache hit stays sync (cheap map lookup). Misses defer canvas+JPEG
+          // so dozens of Library tiles cannot block paint / harvest together.
+          const cached = peekMicroCoverWash(src);
+          if (cached) {
+            setFillSrc(cached);
+            return;
+          }
+          cancelIdleRef.current = scheduleMicroCoverIdle(() => {
+            cancelIdleRef.current = null;
+            setFillSrc(microCoverFromImage(img, src) ?? null);
+          });
         }}
       />
     </>

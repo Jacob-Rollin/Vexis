@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { isLocalCachedArtUrl } from "./localArtUrl.ts";
 
-/** Mirrors `MICRO_COVER_SIZE` / `localCoverForWash` (node --test has no DOM). */
+/**
+ * Mirrors `MICRO_COVER_SIZE` / `localCoverForWash` / idle schedule contract
+ * (node --test has no DOM; importing microCoverWash.ts pulls canvas helpers).
+ */
 const MICRO_COVER_SIZE = 80;
 
 function localCoverForWash(game: {
@@ -10,6 +13,16 @@ function localCoverForWash(game: {
 }): string | null {
   const local = (game.coverArtUrl || "").trim();
   return isLocalCachedArtUrl(local) ? local : null;
+}
+
+/** Mirrors production `scheduleMicroCoverIdle` when `window` is absent. */
+function scheduleMicroCoverIdle(fn: () => void): () => void {
+  if (typeof window === "undefined") {
+    fn();
+    return () => {};
+  }
+  const tid = window.setTimeout(fn, 0);
+  return () => window.clearTimeout(tid);
 }
 
 describe("microCoverWash", () => {
@@ -31,5 +44,14 @@ describe("microCoverWash", () => {
     );
     assert.equal(localCoverForWash({ coverArtUrl: null }), null);
     assert.equal(localCoverForWash({}), null);
+  });
+
+  it("idle schedule runs inline without window (node strip-types)", () => {
+    let ran = false;
+    const cancel = scheduleMicroCoverIdle(() => {
+      ran = true;
+    });
+    assert.equal(ran, true);
+    cancel();
   });
 });

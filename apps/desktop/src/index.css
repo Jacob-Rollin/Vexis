@@ -340,7 +340,8 @@ html.pad-active * {
       rgba(120, 170, 150, 0.03) 53px,
       transparent 58px
     );
-  filter: blur(0.5px);
+  /* No filter:blur — even 0.5px forces a full-viewport GPU blur pass on
+     Who's Playing + every shell screen (Electron Not Responding class). */
   animation: console-atmosphere-topo 64s linear infinite;
 }
 

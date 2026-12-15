@@ -72,9 +72,19 @@ function softDownsampleToSquare(
   return out;
 }
 
+/** Sync cache peek — no canvas / JPEG work. */
+export function peekMicroCoverWash(cacheKey: string): string | null {
+  const key = cacheKey.trim();
+  if (!key) return null;
+  return washCache.get(cacheKeyFor(key)) ?? null;
+}
+
 /**
  * Soft-downsample an already-decoded cover image to ~80px (no second
  * network fetch). Returns a data: URL, or null on failure.
+ *
+ * Prefer `peekMicroCoverWash` + idle scheduling on remount storms — sync
+ * `toDataURL` across dozens of Library tiles can trip Windows Not Responding.
  */
 export function microCoverFromImage(
   img: HTMLImageElement,
@@ -103,6 +113,34 @@ export function microCoverFromImage(
   } catch {
     return null;
   }
+}
+
+type IdleCancel = () => void;
+
+/**
+ * Run `fn` when the main thread is idle (or after a short timeout fallback).
+ * Keeps Library/Home remount cover washes off the paint + harvest critical path.
+ */
+export function scheduleMicroCoverIdle(fn: () => void): IdleCancel {
+  if (typeof window === "undefined") {
+    fn();
+    return () => {};
+  }
+  const w = window as Window & {
+    requestIdleCallback?: (
+      cb: (deadline: { didTimeout: boolean; timeRemaining: () => number }) => void,
+      opts?: { timeout?: number },
+    ) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  if (typeof w.requestIdleCallback === "function") {
+    const id = w.requestIdleCallback(() => fn(), { timeout: 400 });
+    return () => {
+      w.cancelIdleCallback?.(id);
+    };
+  }
+  const tid = window.setTimeout(fn, 0);
+  return () => window.clearTimeout(tid);
 }
 
 /**
