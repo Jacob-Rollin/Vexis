@@ -69,6 +69,7 @@ export function installRendererSoftFail(): void {
     );
     if (!soft) return;
     console.warn(
+      "[desktop] soft-fail unhandledrejection (Convex/API compat)",
       ev.reason,
     );
     ev.preventDefault();
