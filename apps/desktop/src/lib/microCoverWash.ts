@@ -16,7 +16,16 @@ import { isLocalCachedArtUrl } from "./localArtUrl";
 /** Target edge length (px) for the wash bitmap — keep in 72–96 for melt. */
 export const MICRO_COVER_SIZE = 80;
 
+/** Max canvas+JPEG encodes per idle slice — caps remount storms on weak PCs. */
+const MICRO_COVER_IDLE_BATCH = 2;
+
 const washCache = new Map<string, string>();
+
+type IdleJob = { run: () => void; cancelled: boolean };
+
+const idleQueue: IdleJob[] = [];
+let idleDrainScheduled = false;
+let idleHandle: { kind: "ric" | "timeout"; id: number } | null = null;
 
 function cacheKeyFor(sourceKey: string): string {
   return `${sourceKey.trim()}#${MICRO_COVER_SIZE}`;
@@ -72,9 +81,19 @@ function softDownsampleToSquare(
   return out;
 }
 
+/** Sync cache peek — no canvas / JPEG work. */
+export function peekMicroCoverWash(cacheKey: string): string | null {
+  const key = cacheKey.trim();
+  if (!key) return null;
+  return washCache.get(cacheKeyFor(key)) ?? null;
+}
+
 /**
  * Soft-downsample an already-decoded cover image to ~80px (no second
  * network fetch). Returns a data: URL, or null on failure.
+ *
+ * Prefer `peekMicroCoverWash` + idle scheduling on remount storms — sync
+ * `toDataURL` across dozens of Library tiles can trip Windows Not Responding.
  */
 export function microCoverFromImage(
   img: HTMLImageElement,
@@ -103,6 +122,84 @@ export function microCoverFromImage(
   } catch {
     return null;
   }
+}
+
+type IdleCancel = () => void;
+
+function cancelIdleHandle(): void {
+  if (!idleHandle || typeof window === "undefined") {
+    idleHandle = null;
+    return;
+  }
+  if (idleHandle.kind === "ric") {
+    (
+      window as Window & { cancelIdleCallback?: (id: number) => void }
+    ).cancelIdleCallback?.(idleHandle.id);
+  } else {
+    window.clearTimeout(idleHandle.id);
+  }
+  idleHandle = null;
+}
+
+function drainMicroCoverIdleQueue(): void {
+  idleHandle = null;
+  idleDrainScheduled = false;
+  let ran = 0;
+  while (ran < MICRO_COVER_IDLE_BATCH && idleQueue.length > 0) {
+    const job = idleQueue.shift()!;
+    if (job.cancelled) continue;
+    try {
+      job.run();
+    } catch {
+      /* best-effort — never break the queue */
+    }
+    ran += 1;
+  }
+  if (idleQueue.length > 0) scheduleMicroCoverDrain();
+}
+
+function scheduleMicroCoverDrain(): void {
+  if (idleDrainScheduled) return;
+  idleDrainScheduled = true;
+  if (typeof window === "undefined") {
+    drainMicroCoverIdleQueue();
+    return;
+  }
+  const w = window as Window & {
+    requestIdleCallback?: (
+      cb: (deadline: {
+        didTimeout: boolean;
+        timeRemaining: () => number;
+      }) => void,
+      opts?: { timeout?: number },
+    ) => number;
+  };
+  if (typeof w.requestIdleCallback === "function") {
+    const id = w.requestIdleCallback(() => drainMicroCoverIdleQueue(), {
+      timeout: 480,
+    });
+    idleHandle = { kind: "ric", id };
+    return;
+  }
+  const id = window.setTimeout(() => drainMicroCoverIdleQueue(), 0);
+  idleHandle = { kind: "timeout", id };
+}
+
+/**
+ * Queue canvas+JPEG work so Library/Home remounts encode a few covers per
+ * idle slice instead of N sync `toDataURL` storms on one frame.
+ */
+export function scheduleMicroCoverIdle(fn: () => void): IdleCancel {
+  if (typeof window === "undefined") {
+    fn();
+    return () => {};
+  }
+  const job: IdleJob = { run: fn, cancelled: false };
+  idleQueue.push(job);
+  scheduleMicroCoverDrain();
+  return () => {
+    job.cancelled = true;
+  };
 }
 
 /**
@@ -139,6 +236,9 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 
 /** Test helper — clear the module cache between cases. */
 export function clearMicroCoverWashCache(): void {
+  cancelIdleHandle();
+  idleDrainScheduled = false;
+  idleQueue.length = 0;
   for (const url of washCache.values()) {
     if (url.startsWith("blob:")) {
       try {

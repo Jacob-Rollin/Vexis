@@ -340,7 +340,8 @@ html.pad-active * {
       rgba(120, 170, 150, 0.03) 53px,
       transparent 58px
     );
-  filter: blur(0.5px);
+  /* No filter:blur — even 0.5px forces a full-viewport GPU blur pass on
+     Who's Playing + every shell screen (Electron Not Responding class). */
   animation: console-atmosphere-topo 64s linear infinite;
 }
 
@@ -397,10 +398,10 @@ html.pad-active * {
   /* Extra inset so profile / bell focus rings aren't clipped by shell */
   padding: 0.95rem 1.55rem 0.75rem;
   overflow: visible;
-  /* Glossy Console Glass — smoked HUD */
-  background: rgba(9, 9, 11, 0.7);
-  backdrop-filter: blur(24px) saturate(1.2);
-  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  /* Smoked HUD — denser plate + light blur (was 24px; weak-GPU Not Responding). */
+  background: rgba(9, 9, 11, 0.88);
+  backdrop-filter: blur(8px) saturate(1.1);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
@@ -422,15 +423,15 @@ html.pad-active * {
   position: relative;
 }
 
-/* Xbox-style frosted profile plate — light glass, not a heavy card */
+/* Xbox-style profile plate — light frost, not a heavy card (blur capped for GPU). */
 .console-profile-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.7rem;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(18px) saturate(1.15);
-  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(8px) saturate(1.1);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1);
   color: var(--console-text);
   padding: 0.35rem 0.85rem 0.35rem 0.35rem;
   cursor: pointer;
@@ -546,9 +547,10 @@ html.pad-active * {
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  /* Dim only — full-viewport backdrop-filter was a weak-GPU hitch on Guide open. */
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   cursor: pointer;
 }
 
@@ -561,11 +563,12 @@ html.pad-active * {
   flex-direction: column;
   /* Side inset pairs with list padding so rings stay inside the drawer */
   padding: 1.25rem 0.75rem 1.35rem;
-  background: rgba(12, 14, 18, 0.96);
+  /* Already ~opaque — blur was free GPU cost. */
+  background: rgba(12, 14, 18, 0.98);
   border-right: 1px solid var(--console-border);
   box-shadow: 18px 0 48px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   animation: quick-access-slide 280ms var(--console-ease) both;
   overflow: hidden;
 }
@@ -3776,9 +3779,10 @@ html.pad-active * {
   padding: 0.85rem 0.75rem 0.75rem;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(22, 24, 28, 0.92);
-  backdrop-filter: blur(22px) saturate(1.15);
-  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  /* Dense plate — light blur only (was 22px over the whole shell HUD). */
+  background: rgba(22, 24, 28, 0.96);
+  backdrop-filter: blur(8px) saturate(1.1);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1);
   box-shadow:
     0 28px 64px rgba(0, 0, 0, 0.55),
     0 0 0 1px rgba(0, 0, 0, 0.35);
@@ -8063,9 +8067,9 @@ html.pad-active * {
   border-right: 1px solid rgba(255, 255, 255, 0.15);
   border-bottom: 1px solid rgba(255, 255, 255, 0.15);
   padding: 1.5rem; /* p-6 */
-  background: rgba(14, 14, 19, 0.95); /* #0E0E13/95 */
-  backdrop-filter: blur(40px);
-  -webkit-backdrop-filter: blur(40px);
+  background: rgba(14, 14, 19, 0.98); /* #0E0E13 — opaque plate, no 40px blur */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
 }
 
@@ -8084,9 +8088,9 @@ html.pad-active * {
   padding: 1.5rem;
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 1rem;
-  background: rgba(14, 14, 19, 0.95);
-  backdrop-filter: blur(40px);
-  -webkit-backdrop-filter: blur(40px);
+  background: rgba(14, 14, 19, 0.98);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
   animation: console-fade-up 280ms var(--console-ease) both;
 }
@@ -10059,10 +10063,12 @@ html.pad-active * {
 .profile-friends-rail {
   border-radius: 1rem;
   padding: 1rem 0.95rem 1.15rem;
-  background: color-mix(in srgb, #0c0c10 82%, transparent);
+  /* Opaque plate — freeze-safe (same class as medal/filter pills). */
+  background: color-mix(in srgb, #0c0c10 94%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38);
-  backdrop-filter: blur(16px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .profile-friends-rail-head {
   display: flex;
@@ -11976,12 +11982,13 @@ html.pad-active * {
   background:
     linear-gradient(
       165deg,
-      rgba(36, 40, 58, 0.72) 0%,
-      rgba(14, 16, 24, 0.88) 48%,
-      rgba(10, 12, 18, 0.94) 100%
+      rgba(36, 40, 58, 0.88) 0%,
+      rgba(14, 16, 24, 0.94) 48%,
+      rgba(10, 12, 18, 0.98) 100%
     );
-  backdrop-filter: blur(28px) saturate(1.2);
-  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  /* Cap Compare glass (was 28px — interact-only GPU hitch on weak iGPU). */
+  backdrop-filter: blur(10px) saturate(1.1);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
   /* Never paint a pad ring on the whole dialog — only Close is focusable. */
   outline: none;
   box-shadow:
@@ -12407,12 +12414,12 @@ html:has(.game-overlay-body),
   background:
     linear-gradient(
       165deg,
-      rgba(28, 33, 48, 0.78) 0%,
-      rgba(12, 14, 22, 0.88) 55%,
-      rgba(10, 12, 18, 0.92) 100%
+      rgba(28, 33, 48, 0.9) 0%,
+      rgba(12, 14, 22, 0.95) 55%,
+      rgba(10, 12, 18, 0.98) 100%
     );
-  backdrop-filter: blur(28px) saturate(1.2);
-  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  backdrop-filter: blur(10px) saturate(1.1);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.5),
     0 0 0 1px rgba(99, 102, 241, 0.08) inset;
