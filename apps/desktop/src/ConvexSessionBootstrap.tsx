@@ -26,44 +26,51 @@ export default function ConvexSessionBootstrap({
   const lastSigRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (isLoading) return;
-    if (!isAuthenticated) {
+    try {
+      if (isLoading) return;
+      if (!isAuthenticated) {
+        lastSigRef.current = null;
+        onReady(null);
+        return;
+      }
+      if (profile === undefined) return;
+      if (!profile) {
+        lastSigRef.current = null;
+        onReady(null);
+        return;
+      }
+      const mapped = mapConvexProfile(profile as ConvexPublicProfile);
+      // Identity / display fields — exclude last_seen_ms (heartbeat-only).
+      const sig = JSON.stringify({
+        user_id: mapped.user_id,
+        username: mapped.username,
+        display_name: mapped.display_name,
+        bio: mapped.bio,
+        avatar_url: mapped.avatar_url,
+        banner_theme: mapped.banner_theme,
+        favorite_system: mapped.favorite_system,
+        avatar_frame: mapped.avatar_frame,
+        pinned_medals: mapped.pinned_medals,
+        signature_game_title: mapped.signature_game_title,
+        signature_game_cover: mapped.signature_game_cover,
+        ra_username: mapped.ra_username,
+        vx_score: mapped.vx_score,
+        sync_level: mapped.sync_level,
+        play_streak_days: mapped.play_streak_days,
+        last_active_date: mapped.last_active_date,
+        status: mapped.status,
+        current_game_title: mapped.current_game_title,
+        current_console: mapped.current_console,
+      });
+      if (lastSigRef.current === sig) return;
+      lastSigRef.current = sig;
+      onReady(authSessionFromConvexProfile(mapped));
+    } catch (err) {
+      // Stale client / schema skew — stay up for UpdatePrompt; treat as signed-out.
+      console.warn("[convex] session bootstrap soft-fail", err);
       lastSigRef.current = null;
       onReady(null);
-      return;
     }
-    if (profile === undefined) return;
-    if (!profile) {
-      lastSigRef.current = null;
-      onReady(null);
-      return;
-    }
-    const mapped = mapConvexProfile(profile as ConvexPublicProfile);
-    // Identity / display fields — exclude last_seen_ms (heartbeat-only).
-    const sig = JSON.stringify({
-      user_id: mapped.user_id,
-      username: mapped.username,
-      display_name: mapped.display_name,
-      bio: mapped.bio,
-      avatar_url: mapped.avatar_url,
-      banner_theme: mapped.banner_theme,
-      favorite_system: mapped.favorite_system,
-      avatar_frame: mapped.avatar_frame,
-      pinned_medals: mapped.pinned_medals,
-      signature_game_title: mapped.signature_game_title,
-      signature_game_cover: mapped.signature_game_cover,
-      ra_username: mapped.ra_username,
-      vx_score: mapped.vx_score,
-      sync_level: mapped.sync_level,
-      play_streak_days: mapped.play_streak_days,
-      last_active_date: mapped.last_active_date,
-      status: mapped.status,
-      current_game_title: mapped.current_game_title,
-      current_console: mapped.current_console,
-    });
-    if (lastSigRef.current === sig) return;
-    lastSigRef.current = sig;
-    onReady(authSessionFromConvexProfile(mapped));
   }, [isLoading, isAuthenticated, profile, onReady]);
 
   return null;

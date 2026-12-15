@@ -2,9 +2,14 @@
  * Dogfood update policy — pure helpers (safe for node:test without Electron).
  *
  * Floor: clients below DOGFOOD_MIN_VERSION must not keep dogfooding against
- * Appwrite (post-#194 read cuts). Raising this constant in a later cut makes
- * that build refuse dismiss for anyone still below the new floor *once they
- * already run a build that includes this gate*.
+ * a newer backend. Raising this constant in a later cut makes *that* build
+ * refuse dismiss for anyone still below the new floor — only after they
+ * already run a build that includes the raised gate (baked into the binary).
+ *
+ * Caveat: a client whose version == its own baked floor (typical after each
+ * cut) still gets a *dismissible* update when a newer feed ships. Survival
+ * until UpdatePrompt (soft-fail + ErrorBoundary) matters more than force for
+ * ~11-day-stale installs; instruct NSIS reinstall if they dismiss forever.
  */
 /** Force-update floor — bump with each dogfood cut Jacob asks to ship. */
 export const DOGFOOD_MIN_VERSION = "0.2.118"; // #382 Compare widen + play_seconds
