@@ -937,6 +937,10 @@ body {
 .vx-sync { font-family: var(--font-mono); font-size: 0.68rem; color: #4338ca; }
 
 .medals-showcase { margin-top: 1.5rem; }
+/* Profile Medals+Friends grid: flush Medals header with Friends box top. */
+.profile-medals-with-friends > .medals-showcase {
+  margin-top: 0;
+}
 .medals-showcase-title {
   margin: 0;
   font-family: var(--font-display);

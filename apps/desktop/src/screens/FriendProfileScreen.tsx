@@ -52,6 +52,7 @@ import CoverArtImage from "../components/CoverArtImage";
 import ProfileStatsHud from "../components/ProfileStatsHud";
 import { friendAvatarSrc } from "../lib/avatars";
 import { formatGamertag } from "../lib/identity";
+import { getPlayStats } from "../lib/medalProgressLocal";
 import { enrichMedalGameBadgeMeta } from "../lib/medalGameBadge";
 
 type DisplayStatus = ProfileStatus | "away";
@@ -96,6 +97,38 @@ function formatPlayHours(playSeconds: number | null): string | null {
   const hours = playSeconds / 3600;
   if (hours < 0.1) return "<0.1h";
   return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)}h`;
+}
+
+/** Compare modal — always show a playtime chip (0h when empty). */
+function formatComparePlayHours(playSeconds: number): string {
+  return formatPlayHours(playSeconds) ?? "0h";
+}
+
+type CompareWinner = "you" | "friend" | "tie";
+
+type CompareStatRow = {
+  id: string;
+  label: string;
+  youValue: number;
+  friendValue: number;
+  youLabel: string;
+  friendLabel: string;
+};
+
+function compareWinner(you: number, friend: number): CompareWinner {
+  if (you === friend) return "tie";
+  return you > friend ? "you" : "friend";
+}
+
+function compareSplitPct(you: number, friend: number): { you: number; friend: number } {
+  const y = Math.max(0, you);
+  const f = Math.max(0, friend);
+  const total = y + f;
+  if (total <= 0) return { you: 50, friend: 50 };
+  return {
+    you: Math.round((y / total) * 1000) / 10,
+    friend: Math.round((f / total) * 1000) / 10,
+  };
 }
 
 /** 3:4 aspect-aware cover — scaled fill + sharp contain; never filter:blur. */
@@ -535,17 +568,27 @@ export default function FriendProfileScreen({
   }, [shelfGames]);
 
   /** Friend-only HUD — never bleed viewer local play stats. */
-  const friendHoursLabel = useMemo(() => {
+  const friendPlaySeconds = useMemo(() => {
     let seconds = 0;
-    let any = false;
     for (const g of shelfGames) {
       if (g.play_seconds != null && g.play_seconds > 0) {
         seconds += g.play_seconds;
-        any = true;
       }
     }
-    return any ? formatPlayHours(seconds) : null;
+    return seconds;
   }, [shelfGames]);
+
+  const friendHoursLabel = useMemo(
+    () => (friendPlaySeconds > 0 ? formatPlayHours(friendPlaySeconds) : null),
+    [friendPlaySeconds],
+  );
+
+  const viewerPlaySeconds = useMemo(
+    () => getPlayStats(viewerUserId).playSeconds,
+    // localGames length bumps when library/play sessions change in-shell.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- getPlayStats is localStorage
+    [viewerUserId, localGames.length],
+  );
 
   const friendSystemsPlayed = useMemo(() => {
     // Canonical labels keep PS1 and PS2 distinct (never collapse to one).
@@ -603,6 +646,95 @@ export default function FriendProfileScreen({
     catalog.length > 0
       ? Math.max(catalog.length, friendMedalsUnlocked)
       : null;
+
+  const sharedMedalCount = useMemo(() => {
+    if (!viewerUnlocksArmed || viewerUnlockedIds.size === 0) return 0;
+    let n = 0;
+    for (const id of unlockedIds) {
+      if (viewerUnlockedIds.has(id)) n += 1;
+    }
+    return n;
+  }, [viewerUnlocksArmed, viewerUnlockedIds, unlockedIds]);
+
+  const gamesInCommon = useMemo(() => {
+    if (shelfGames.length === 0 || localGames.length === 0) return 0;
+    const localKeys = new Set(
+      localGames
+        .map((g) => normalizeTitleKey(g.title))
+        .filter(Boolean),
+    );
+    const seen = new Set<string>();
+    for (const g of shelfGames) {
+      const key = normalizeTitleKey(g.title);
+      if (!key || !localKeys.has(key)) continue;
+      seen.add(key);
+    }
+    return seen.size;
+  }, [shelfGames, localGames]);
+
+  const compareRows = useMemo((): CompareStatRow[] => {
+    const youVx = viewerProfile?.vx_score ?? 0;
+    const friendVx = profile?.vx_score ?? 0;
+    const youSync =
+      viewerProfile?.sync_level ?? computeSyncLevel(youVx);
+    const friendSync =
+      profile?.sync_level ?? computeSyncLevel(friendVx);
+    const youStreak = viewerProfile?.play_streak_days ?? 0;
+    const friendStreak = profile?.play_streak_days ?? 0;
+    return [
+      {
+        id: "vx",
+        label: "VX",
+        youValue: youVx,
+        friendValue: friendVx,
+        youLabel: String(youVx),
+        friendLabel: String(friendVx),
+      },
+      {
+        id: "sync",
+        label: "Sync",
+        youValue: youSync,
+        friendValue: friendSync,
+        youLabel: String(youSync),
+        friendLabel: String(friendSync),
+      },
+      {
+        id: "medals",
+        label: "Medals",
+        youValue: viewerUnlockedIds.size,
+        friendValue: unlockedIds.size,
+        youLabel: String(viewerUnlockedIds.size),
+        friendLabel: String(unlockedIds.size),
+      },
+      {
+        id: "streak",
+        label: "Streak",
+        youValue: youStreak,
+        friendValue: friendStreak,
+        youLabel: `${youStreak}d`,
+        friendLabel: `${friendStreak}d`,
+      },
+      {
+        id: "playtime",
+        label: "Playtime",
+        youValue: viewerPlaySeconds,
+        friendValue: friendPlaySeconds,
+        youLabel: formatComparePlayHours(viewerPlaySeconds),
+        friendLabel: formatComparePlayHours(friendPlaySeconds),
+      },
+    ];
+  }, [
+    viewerProfile,
+    profile,
+    viewerUnlockedIds.size,
+    unlockedIds.size,
+    viewerPlaySeconds,
+    friendPlaySeconds,
+  ]);
+
+  const viewerAvatarSrc = viewerProfile?.avatar_url
+    ? friendAvatarSrc(viewerProfile.avatar_url)
+    : friendAvatarSrc(null);
 
   const medalImageById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -1201,60 +1333,143 @@ export default function FriendProfileScreen({
               <div
                 role="dialog"
                 aria-modal="true"
-                aria-label="Compare profiles"
+                aria-label="Head-to-Head"
                 className="friend-profile-compare-modal"
               >
                 <div className="friend-profile-compare-head">
-                  <h2>Head-to-head</h2>
+                  <h2>Head-to-Head</h2>
                   <button
                     type="button"
-                    className="account-profile-action"
+                    className="friend-profile-compare-close account-profile-action"
                     data-console-focus="friend-profile-compare-close"
                     onClick={() => setCompareOpen(false)}
                   >
+                    <span
+                      className="friend-profile-compare-b"
+                      aria-hidden
+                    >
+                      B
+                    </span>
                     Close
                   </button>
                 </div>
-                <p className="friend-profile-compare-hint">
-                  Quick VX / Sync / Medals compare.
-                </p>
-                <table className="friend-profile-compare-table">
-                  <thead>
-                    <tr>
-                      <th>Stat</th>
-                      <th>You</th>
-                      <th>{display}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>Total VX</td>
-                      <td>{viewerProfile?.vx_score ?? 0}</td>
-                      <td>{profile.vx_score ?? 0}</td>
-                    </tr>
-                    <tr>
-                      <td>Sync Level</td>
-                      <td>
-                        {viewerProfile?.sync_level ??
-                          computeSyncLevel(viewerProfile?.vx_score ?? 0)}
-                      </td>
-                      <td>
-                        {profile.sync_level ??
-                          computeSyncLevel(profile.vx_score ?? 0)}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Medals</td>
-                      <td>{viewerUnlockedIds.size}</td>
-                      <td>{unlockedIds.size}</td>
-                    </tr>
-                    <tr>
-                      <td>Play streak</td>
-                      <td>{viewerProfile?.play_streak_days ?? 0}</td>
-                      <td>{profile.play_streak_days ?? 0}</td>
-                    </tr>
-                  </tbody>
-                </table>
+
+                <div
+                  className="friend-profile-compare-strip"
+                  aria-label="You versus friend"
+                >
+                  <div className="friend-profile-compare-player is-you">
+                    <VexisAvatar // pragma: allowlist secret
+                      src={viewerAvatarSrc}
+                      name={
+                        viewerProfile?.display_name ||
+                        viewerProfile?.username ||
+                        "You"
+                      }
+                      size={72}
+                      frameId={viewerProfile?.avatar_frame}
+                      className="friend-profile-compare-avatar"
+                    />
+                    <span className="friend-profile-compare-player-label">
+                      You
+                    </span>
+                  </div>
+                  <div className="friend-profile-compare-vs" aria-hidden>
+                    VS
+                  </div>
+                  <div className="friend-profile-compare-player is-friend">
+                    <VexisAvatar // pragma: allowlist secret
+                      src={avatarSrc}
+                      name={display || "Friend"}
+                      size={72}
+                      frameId={profile.avatar_frame}
+                      className="friend-profile-compare-avatar"
+                    />
+                    <span className="friend-profile-compare-player-label">
+                      {display}
+                    </span>
+                  </div>
+                </div>
+
+                <ul className="friend-profile-compare-rows">
+                  {compareRows.map((row) => {
+                    const winner = compareWinner(
+                      row.youValue,
+                      row.friendValue,
+                    );
+                    const split = compareSplitPct(
+                      row.youValue,
+                      row.friendValue,
+                    );
+                    return (
+                      <li
+                        key={row.id}
+                        className={`friend-profile-compare-row is-winner-${winner}`}
+                      >
+                        <div className="friend-profile-compare-row-meta">
+                          <span className="friend-profile-compare-row-label">
+                            {row.label}
+                          </span>
+                          <span className="friend-profile-compare-row-values">
+                            <span
+                              className={`friend-profile-compare-val is-you${
+                                winner === "you" ? " is-win" : ""
+                              }`}
+                            >
+                              {row.youLabel}
+                            </span>
+                            <span
+                              className={`friend-profile-compare-val is-friend${
+                                winner === "friend" ? " is-ahead" : ""
+                              }`}
+                            >
+                              {row.friendLabel}
+                            </span>
+                          </span>
+                        </div>
+                        <div
+                          className="friend-profile-compare-bar"
+                          aria-hidden
+                        >
+                          <span
+                            className={`friend-profile-compare-bar-you${
+                              winner === "you" ? " is-win" : ""
+                            }`}
+                            style={{ width: `${split.you}%` }}
+                          />
+                          <span
+                            className={`friend-profile-compare-bar-friend${
+                              winner === "friend" ? " is-ahead" : ""
+                            }`}
+                            style={{ width: `${split.friend}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                <footer className="friend-profile-compare-common">
+                  <h3>Common Ground</h3>
+                  <div className="friend-profile-compare-common-grid">
+                    <div className="friend-profile-compare-common-stat">
+                      <span className="friend-profile-compare-common-n">
+                        {sharedMedalCount}
+                      </span>
+                      <span className="friend-profile-compare-common-label">
+                        Shared medals
+                      </span>
+                    </div>
+                    <div className="friend-profile-compare-common-stat">
+                      <span className="friend-profile-compare-common-n">
+                        {gamesInCommon}
+                      </span>
+                      <span className="friend-profile-compare-common-label">
+                        Games in common
+                      </span>
+                    </div>
+                  </div>
+                </footer>
               </div>
             </div>,
             document.body,
