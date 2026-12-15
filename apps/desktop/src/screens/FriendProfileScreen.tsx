@@ -110,19 +110,27 @@ type CompareStatRow = {
   id: string;
   label: string;
   youValue: number;
-  friendValue: number;
+  /** null = no comparable cloud value (do not invent hours from play_count). */
+  friendValue: number | null;
   youLabel: string;
   friendLabel: string;
 };
 
-function compareWinner(you: number, friend: number): CompareWinner {
+function compareWinner(
+  you: number,
+  friend: number | null,
+): CompareWinner {
+  if (friend == null) return "tie";
   if (you === friend) return "tie";
   return you > friend ? "you" : "friend";
 }
 
-function compareSplitPct(you: number, friend: number): { you: number; friend: number } {
+function compareSplitPct(
+  you: number,
+  friend: number | null,
+): { you: number; friend: number } {
   const y = Math.max(0, you);
-  const f = Math.max(0, friend);
+  const f = friend == null ? 0 : Math.max(0, friend);
   const total = y + f;
   if (total <= 0) return { you: 50, friend: 50 };
   return {
@@ -346,8 +354,9 @@ export default function FriendProfileScreen({
         ra_game_id: raNumeric ?? localRa,
         favorite: g.is_favorite,
         last_played_at: g.last_played_at,
-        // Convex stores play_count (sessions); hours via play_seconds.
-        play_seconds: Math.max(0, Math.floor(g.play_count || 0)) * 60,
+        // Convex user_games only stores play_count (sessions) — not seconds.
+        // Do not invent hours from session count (Compare / HUD would lie).
+        play_seconds: null,
       };
     });
   }, [shelfQuery, localGames]);
@@ -567,22 +576,21 @@ export default function FriendProfileScreen({
     return ranked.slice(0, 3);
   }, [shelfGames]);
 
-  /** Friend-only HUD — never bleed viewer local play stats. */
-  const friendPlaySeconds = useMemo(() => {
-    let seconds = 0;
-    for (const g of shelfGames) {
-      if (g.play_seconds != null && g.play_seconds > 0) {
-        seconds += g.play_seconds;
-      }
-    }
-    return seconds;
-  }, [shelfGames]);
+  /**
+   * Friend cloud hours — Convex has no play_seconds today (only play_count).
+   * Keep null so HUD / Compare never show session×60 as "hours".
+   */
+  const friendPlaySeconds: number | null = null;
 
   const friendHoursLabel = useMemo(
-    () => (friendPlaySeconds > 0 ? formatPlayHours(friendPlaySeconds) : null),
+    () =>
+      friendPlaySeconds != null && friendPlaySeconds > 0
+        ? formatPlayHours(friendPlaySeconds)
+        : null,
     [friendPlaySeconds],
   );
 
+  /** Viewer Compare/HUD hours — local session elapsed (medalProgressLocal). */
   const viewerPlaySeconds = useMemo(
     () => getPlayStats(viewerUserId).playSeconds,
     // localGames length bumps when library/play sessions change in-shell.
@@ -684,15 +692,15 @@ export default function FriendProfileScreen({
     return [
       {
         id: "vx",
-        label: "VX",
+        label: "Total VX",
         youValue: youVx,
         friendValue: friendVx,
-        youLabel: String(youVx),
-        friendLabel: String(friendVx),
+        youLabel: youVx.toLocaleString(),
+        friendLabel: friendVx.toLocaleString(),
       },
       {
         id: "sync",
-        label: "Sync",
+        label: "Sync Level",
         youValue: youSync,
         friendValue: friendSync,
         youLabel: String(youSync),
@@ -708,7 +716,7 @@ export default function FriendProfileScreen({
       },
       {
         id: "streak",
-        label: "Streak",
+        label: "Play Streak",
         youValue: youStreak,
         friendValue: friendStreak,
         youLabel: `${youStreak}d`,
@@ -718,9 +726,13 @@ export default function FriendProfileScreen({
         id: "playtime",
         label: "Playtime",
         youValue: viewerPlaySeconds,
+        // Friend cloud hours unavailable on Convex (play_count ≠ seconds).
         friendValue: friendPlaySeconds,
         youLabel: formatComparePlayHours(viewerPlaySeconds),
-        friendLabel: formatComparePlayHours(friendPlaySeconds),
+        friendLabel:
+          friendPlaySeconds != null
+            ? formatComparePlayHours(friendPlaySeconds)
+            : "—",
       },
     ];
   }, [
@@ -735,6 +747,12 @@ export default function FriendProfileScreen({
   const viewerAvatarSrc = viewerProfile?.avatar_url
     ? friendAvatarSrc(viewerProfile.avatar_url)
     : friendAvatarSrc(null);
+
+  const youSyncLevel =
+    viewerProfile?.sync_level ??
+    computeSyncLevel(viewerProfile?.vx_score ?? 0);
+  const friendSyncLevel =
+    profile?.sync_level ?? computeSyncLevel(profile?.vx_score ?? 0);
 
   const medalImageById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -1334,10 +1352,15 @@ export default function FriendProfileScreen({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Head-to-Head"
-                className="friend-profile-compare-modal"
+                className="friend-profile-compare-modal w-[540px] max-w-[92vw] p-6 rounded-2xl"
               >
                 <div className="friend-profile-compare-head">
-                  <h2>Head-to-Head</h2>
+                  <div className="friend-profile-compare-titles">
+                    <h2>Head-to-Head</h2>
+                    <p className="friend-profile-compare-hint">
+                      Quick VX / Sync / Medals compare
+                    </p>
+                  </div>
                   <button
                     type="button"
                     className="friend-profile-compare-close account-profile-action"
@@ -1370,14 +1393,27 @@ export default function FriendProfileScreen({
                       frameId={viewerProfile?.avatar_frame}
                       className="friend-profile-compare-avatar"
                     />
-                    <span className="friend-profile-compare-player-label">
-                      You
-                    </span>
+                    <div className="friend-profile-compare-player-meta">
+                      <span className="friend-profile-compare-player-label">
+                        You
+                      </span>
+                      <span className="friend-profile-compare-player-sync">
+                        Sync {youSyncLevel}
+                      </span>
+                    </div>
                   </div>
                   <div className="friend-profile-compare-vs" aria-hidden>
                     VS
                   </div>
                   <div className="friend-profile-compare-player is-friend">
+                    <div className="friend-profile-compare-player-meta">
+                      <span className="friend-profile-compare-player-label">
+                        {display}
+                      </span>
+                      <span className="friend-profile-compare-player-sync">
+                        Sync {friendSyncLevel}
+                      </span>
+                    </div>
                     <VexisAvatar // pragma: allowlist secret
                       src={avatarSrc}
                       name={display || "Friend"}
@@ -1385,9 +1421,6 @@ export default function FriendProfileScreen({
                       frameId={profile.avatar_frame}
                       className="friend-profile-compare-avatar"
                     />
-                    <span className="friend-profile-compare-player-label">
-                      {display}
-                    </span>
                   </div>
                 </div>
 
@@ -1406,11 +1439,11 @@ export default function FriendProfileScreen({
                         key={row.id}
                         className={`friend-profile-compare-row is-winner-${winner}`}
                       >
-                        <div className="friend-profile-compare-row-meta">
-                          <span className="friend-profile-compare-row-label">
-                            {row.label}
-                          </span>
-                          <span className="friend-profile-compare-row-values">
+                        <span className="friend-profile-compare-row-label">
+                          {row.label}
+                        </span>
+                        <div className="friend-profile-compare-track">
+                          <div className="friend-profile-compare-row-values">
                             <span
                               className={`friend-profile-compare-val is-you${
                                 winner === "you" ? " is-win" : ""
@@ -1425,24 +1458,32 @@ export default function FriendProfileScreen({
                             >
                               {row.friendLabel}
                             </span>
-                          </span>
-                        </div>
-                        <div
-                          className="friend-profile-compare-bar"
-                          aria-hidden
-                        >
-                          <span
-                            className={`friend-profile-compare-bar-you${
-                              winner === "you" ? " is-win" : ""
-                            }`}
-                            style={{ width: `${split.you}%` }}
-                          />
-                          <span
-                            className={`friend-profile-compare-bar-friend${
-                              winner === "friend" ? " is-ahead" : ""
-                            }`}
-                            style={{ width: `${split.friend}%` }}
-                          />
+                          </div>
+                          <div
+                            className="friend-profile-compare-bar"
+                            aria-hidden
+                          >
+                            <span
+                              className="friend-profile-compare-bar-you"
+                              style={{
+                                flexGrow:
+                                  row.friendValue == null
+                                    ? 1
+                                    : Math.max(split.you, 0.01),
+                              }}
+                            />
+                            <span
+                              className={`friend-profile-compare-bar-friend${
+                                row.friendValue == null ? " is-unknown" : ""
+                              }`}
+                              style={{
+                                flexGrow:
+                                  row.friendValue == null
+                                    ? 0
+                                    : Math.max(split.friend, 0.01),
+                              }}
+                            />
+                          </div>
                         </div>
                       </li>
                     );
@@ -1450,24 +1491,58 @@ export default function FriendProfileScreen({
                 </ul>
 
                 <footer className="friend-profile-compare-common">
-                  <h3>Common Ground</h3>
-                  <div className="friend-profile-compare-common-grid">
-                    <div className="friend-profile-compare-common-stat">
-                      <span className="friend-profile-compare-common-n">
-                        {sharedMedalCount}
-                      </span>
-                      <span className="friend-profile-compare-common-label">
-                        Shared medals
-                      </span>
-                    </div>
-                    <div className="friend-profile-compare-common-stat">
-                      <span className="friend-profile-compare-common-n">
-                        {gamesInCommon}
-                      </span>
-                      <span className="friend-profile-compare-common-label">
-                        Games in common
-                      </span>
-                    </div>
+                  <h3 className="sr-only">Common Ground</h3>
+                  <div
+                    className="friend-profile-compare-common-pill"
+                    aria-label={`Common Ground: ${sharedMedalCount} Shared Medals, ${gamesInCommon} Games in Common`}
+                  >
+                    <span className="friend-profile-compare-common-chip">
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.25"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden
+                      >
+                        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                        <path d="M4 22h16" />
+                        <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                        <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                      </svg>
+                      {sharedMedalCount} Shared Medals
+                    </span>
+                    <span
+                      className="friend-profile-compare-common-dot"
+                      aria-hidden
+                    >
+                      •
+                    </span>
+                    <span className="friend-profile-compare-common-chip">
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.25"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden
+                      >
+                        <line x1="6" x2="10" y1="12" y2="12" />
+                        <line x1="8" x2="8" y1="10" y2="14" />
+                        <line x1="15" x2="15.01" y1="13" y2="13" />
+                        <line x1="18" x2="18.01" y1="11" y2="11" />
+                        <rect width="20" height="12" x="2" y="6" rx="2" />
+                      </svg>
+                      {gamesInCommon} Games in Common
+                    </span>
                   </div>
                 </footer>
               </div>
