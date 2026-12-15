@@ -1152,16 +1152,52 @@ export default function ConsoleShell({
               '[data-friend-profile-compare] [data-console-focus="friend-profile-compare-close"]',
             )
           : null;
-        const harvestRoots: HTMLElement[] = compareClose
-          ? Array.from(
-              new Set([
-                ...root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-                compareClose,
-              ]),
-            )
-          : Array.from(
-              root.querySelectorAll<HTMLElement>("[data-console-focus]"),
-            );
+        // Scope querySelectorAll to the active trap / page — avoid walking the
+        // whole shell (primary tabs + inert chrome) on every nav/overlay swap.
+        // Not a keep-alive rewrite: still one remounted page, just a smaller scan.
+        let harvestRoots: HTMLElement[];
+        if (compareOpen && compareClose) {
+          harvestRoots = [compareClose];
+        } else if (systemOpen) {
+          harvestRoots = Array.from(
+            root.querySelectorAll<HTMLElement>(
+              "[data-system-power] [data-console-focus]",
+            ),
+          );
+        } else if (guideMenuOpen) {
+          harvestRoots = Array.from(
+            root.querySelectorAll<HTMLElement>(
+              "[data-guide-menu] [data-console-focus]",
+            ),
+          );
+        } else if (menuOpen) {
+          harvestRoots = Array.from(
+            root.querySelectorAll<HTMLElement>(
+              "[data-account-menu] [data-console-focus]",
+            ),
+          );
+        } else if (settingsOpen) {
+          harvestRoots = Array.from(
+            root.querySelectorAll<HTMLElement>(
+              ".settings-overlay [data-console-focus]",
+            ),
+          );
+        } else {
+          const page =
+            root.querySelector<HTMLElement>(".console-main") ?? root;
+          const pageNodes = Array.from(
+            page.querySelectorAll<HTMLElement>("[data-console-focus]"),
+          );
+          const chrome = [
+            root.querySelector<HTMLElement>(
+              '[data-console-focus="profile"]',
+            ),
+            root.querySelector<HTMLElement>(
+              '[data-console-focus="notifications-bell"]',
+            ),
+          ].filter((el): el is HTMLElement => Boolean(el));
+          harvestRoots = [...chrome, ...pageNodes];
+        }
 
         const nodes = harvestRoots.filter((el) => {
           if (!isConsoleFocusCandidate(el)) return false;

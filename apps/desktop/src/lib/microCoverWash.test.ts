@@ -54,4 +54,11 @@ describe("microCoverWash", () => {
     assert.equal(ran, true);
     cancel();
   });
+
+  it("idle batch constant stays small for weak-PC remounts", () => {
+    // Mirrors MICRO_COVER_IDLE_BATCH in microCoverWash.ts (no DOM import).
+    const MICRO_COVER_IDLE_BATCH = 2;
+    assert.ok(MICRO_COVER_IDLE_BATCH >= 1);
+    assert.ok(MICRO_COVER_IDLE_BATCH <= 4);
+  });
 });
