@@ -52,6 +52,7 @@ export function mapConvexShelfRow(row: {
   is_favorite: boolean;
   last_played_at: string | null;
   play_count: number;
+  play_seconds?: number | null;
 }): UserGameShelfItem {
   const gameId = String(row.game_id || row.id);
   // Desktop often upserts remote/library ids; when game_id is a raw RA numeric
@@ -62,6 +63,12 @@ export function mapConvexShelfRow(row: {
     typeof row.console_system === "string" && row.console_system.trim()
       ? row.console_system.trim()
       : "ARCHIVE";
+  const playSeconds =
+    typeof row.play_seconds === "number" &&
+    Number.isFinite(row.play_seconds) &&
+    row.play_seconds > 0
+      ? Math.floor(row.play_seconds)
+      : null;
   return {
     id: gameId,
     title: row.title || "Untitled",
@@ -73,8 +80,8 @@ export function mapConvexShelfRow(row: {
     ra_game_id: raNumeric,
     favorite: Boolean(row.is_favorite),
     last_played_at: row.last_played_at,
-    // Convex stores play_count (sessions); ProfileView shows hours via play_seconds.
-    play_seconds: Math.max(0, Math.floor(row.play_count || 0)) * 60,
+    // Real Convex play_seconds only — never invent hours from play_count.
+    play_seconds: playSeconds,
     banner_art_url: null,
   };
 }
