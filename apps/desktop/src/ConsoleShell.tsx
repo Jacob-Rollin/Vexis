@@ -1996,10 +1996,16 @@ export default function ConsoleShell({
         }
       }
       // Convex shelf — not gated on Appwrite clients (always null post hard-cut).
+      // Piggyback play_seconds on this same upsert (no extra mutation).
       if (playing?.game) {
+        const elapsedSec = Math.max(
+          0,
+          Math.floor((Date.now() - playing.startedAt) / 1000),
+        );
         void syncShelfGameToConvex(convex, playing.game, {
           touchPlayed: true,
           isFavorite: isFavorite(authUserId, playing.game.id),
+          ...(elapsedSec > 0 ? { playSecondsAdd: elapsedSec } : {}),
         });
       }
 

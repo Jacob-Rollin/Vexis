@@ -231,6 +231,8 @@ export default defineSchema({
     is_favorite: v.boolean(),
     last_played_at: v.union(v.number(), v.null()),
     play_count: v.number(),
+    /** Cumulative play seconds — session-end upsert piggyback (optional on legacy rows). */
+    play_seconds: v.optional(v.number()),
   })
     .index("by_user", ["userId"])
     .index("by_user_game", ["userId", "game_id"]),

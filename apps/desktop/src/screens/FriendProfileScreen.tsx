@@ -271,7 +271,8 @@ export default function FriendProfileScreen({
   const viewerTrophiesQuery = canQuery ? shellTrophies : undefined;
   const shelfQuery = useQuery(
     api.userGames.listForUser,
-    canQuery ? { userId: peerId, limit: 24 } : "skip",
+    // Wider window so Compare play_seconds sum covers more than top favorites.
+    canQuery ? { userId: peerId, limit: 100 } : "skip",
   );
 
   const profile: Profile | null = useMemo(() => {
@@ -335,6 +336,7 @@ export default function FriendProfileScreen({
         is_favorite: boolean;
         last_played_at: string | null;
         play_count: number;
+        play_seconds?: number;
       }>
     ).map((g): UserGameShelfItem => {
       const gameId = String(g.game_id || g.id);
@@ -352,6 +354,12 @@ export default function FriendProfileScreen({
                 lg.raGameId > 0,
             )?.raGameId ?? null)
           : null;
+      const playSeconds =
+        typeof g.play_seconds === "number" &&
+        Number.isFinite(g.play_seconds) &&
+        g.play_seconds > 0
+          ? Math.floor(g.play_seconds)
+          : null;
       return {
         id: gameId,
         title: g.title,
@@ -360,9 +368,8 @@ export default function FriendProfileScreen({
         ra_game_id: raNumeric ?? localRa,
         favorite: g.is_favorite,
         last_played_at: g.last_played_at,
-        // Convex user_games only stores play_count (sessions) — not seconds.
-        // Do not invent hours from session count (Compare / HUD would lie).
-        play_seconds: null,
+        // Real Convex play_seconds when present — never invent from play_count.
+        play_seconds: playSeconds,
       };
     });
   }, [shelfQuery, localGames]);
@@ -582,11 +589,18 @@ export default function FriendProfileScreen({
     return ranked.slice(0, 3);
   }, [shelfGames]);
 
-  /**
-   * Friend cloud hours — Convex has no play_seconds today (only play_count).
-   * Keep null so HUD / Compare never show session×60 as "hours".
-   */
-  const friendPlaySeconds: number | null = null;
+  /** Friend cloud hours from Convex play_seconds (null when none synced yet). */
+  const friendPlaySeconds = useMemo(() => {
+    let seconds = 0;
+    let any = false;
+    for (const g of shelfGames) {
+      if (g.play_seconds != null && g.play_seconds > 0) {
+        seconds += g.play_seconds;
+        any = true;
+      }
+    }
+    return any ? seconds : null;
+  }, [shelfGames]);
 
   const friendHoursLabel = useMemo(
     () =>
@@ -732,7 +746,7 @@ export default function FriendProfileScreen({
         id: "playtime",
         label: "Playtime",
         youValue: viewerPlaySeconds,
-        // Friend cloud hours unavailable on Convex (play_count ≠ seconds).
+        // Friend: Convex play_seconds when synced; else Compare 0.1h floor.
         friendValue: friendPlaySeconds,
         youLabel: formatComparePlayHours(viewerPlaySeconds),
         friendLabel: formatComparePlayHours(friendPlaySeconds),

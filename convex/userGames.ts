@@ -13,6 +13,7 @@ const shelfItem = v.object({
   is_favorite: v.boolean(),
   last_played_at: v.union(v.string(), v.null()),
   play_count: v.number(),
+  play_seconds: v.number(),
 });
 
 type UserGameDoc = {
@@ -25,7 +26,22 @@ type UserGameDoc = {
   is_favorite: boolean;
   last_played_at: number | null;
   play_count: number;
+  play_seconds?: number;
 };
+
+/** Clamp one session write — avoid stuck-session dumps (12h). */
+const MAX_PLAY_SECONDS_ADD = 12 * 3600;
+
+function normalizePlaySecondsAdd(raw: number | undefined): number {
+  if (raw == null || !Number.isFinite(raw)) return 0;
+  return Math.min(MAX_PLAY_SECONDS_ADD, Math.max(0, Math.floor(raw)));
+}
+
+function docPlaySeconds(doc: { play_seconds?: number | null }): number {
+  const n = doc.play_seconds;
+  if (typeof n !== "number" || !Number.isFinite(n)) return 0;
+  return Math.max(0, Math.floor(n));
+}
 
 const RA_MEDIA_HOST = "https://media.retroachievements.org";
 
@@ -84,6 +100,7 @@ function mapShelfRow(r: UserGameDoc) {
       ? new Date(r.last_played_at).toISOString()
       : null,
     play_count: r.play_count,
+    play_seconds: docPlaySeconds(r),
   };
 }
 
@@ -131,6 +148,8 @@ export const upsert = mutation({
     coverArtUrl: v.optional(v.union(v.string(), v.null())),
     isFavorite: v.optional(v.boolean()),
     touchPlayed: v.optional(v.boolean()),
+    /** Seconds to add once per session end — piggyback, not a separate mutation. */
+    playSecondsAdd: v.optional(v.number()),
   },
   returns: shelfItem,
   handler: async (ctx, args) => {
@@ -139,6 +158,7 @@ export const upsert = mutation({
     const me = userId as Id<"users">;
     const gameId = args.gameId.trim().slice(0, 64);
     if (!gameId) throw new Error("gameId required");
+    const addSec = normalizePlaySecondsAdd(args.playSecondsAdd);
 
     const existing = await ctx.db
       .query("user_games")
@@ -149,6 +169,7 @@ export const upsert = mutation({
       const playCount = args.touchPlayed
         ? existing.play_count + 1
         : existing.play_count;
+      const playSeconds = docPlaySeconds(existing as UserGameDoc) + addSec;
       await ctx.db.patch(existing._id, {
         title: args.title.trim().slice(0, 256) || existing.title,
         console_system:
@@ -165,6 +186,7 @@ export const upsert = mutation({
             : existing.is_favorite,
         last_played_at: args.touchPlayed ? Date.now() : existing.last_played_at,
         play_count: playCount,
+        play_seconds: playSeconds,
       });
       const fresh = await ctx.db.get(existing._id);
       if (!fresh) throw new Error("Missing user_games row");
@@ -180,6 +202,7 @@ export const upsert = mutation({
       is_favorite: args.isFavorite ?? false,
       last_played_at: args.touchPlayed ? Date.now() : null,
       play_count: args.touchPlayed ? 1 : 0,
+      play_seconds: addSec,
     });
     const fresh = await ctx.db.get(id);
     if (!fresh) throw new Error("Failed to create user_games");
