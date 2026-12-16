@@ -219,7 +219,8 @@ describe("measureConsoleFocusHarvest budget", () => {
       assert.equal(measured.total, 800);
       assert.equal(measured.candidates, 800);
       assert.equal(styleReads, 0);
-      assert.ok(FOCUS_HARVEST_BUDGET_MS >= 8);
+      assert.ok(FOCUS_HARVEST_BUDGET_MS >= 4);
+      assert.ok(FOCUS_HARVEST_BUDGET_MS <= 8);
       assert.equal(queryConsoleFocusNodes(root).length, 800);
     } finally {
       if (prev) {

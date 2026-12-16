@@ -16,8 +16,9 @@ import { isLocalCachedArtUrl } from "./localArtUrl";
 /** Target edge length (px) for the wash bitmap — keep in 72–96 for melt. */
 export const MICRO_COVER_SIZE = 80;
 
-/** Max canvas+JPEG encodes per idle slice — caps remount storms on weak PCs. */
-const MICRO_COVER_IDLE_BATCH = 2;
+/** Max canvas+JPEG encodes per idle slice — 1 keeps mid-PC menus responsive
+ *  while Library/Home keep-alive still drains the queue in the background. */
+const MICRO_COVER_IDLE_BATCH = 1;
 
 const washCache = new Map<string, string>();
 
@@ -175,13 +176,14 @@ function scheduleMicroCoverDrain(): void {
     ) => number;
   };
   if (typeof w.requestIdleCallback === "function") {
+    // Longer timeout — short caps forced encode onto busy nav frames (NR).
     const id = w.requestIdleCallback(() => drainMicroCoverIdleQueue(), {
-      timeout: 480,
+      timeout: 1_400,
     });
     idleHandle = { kind: "ric", id };
     return;
   }
-  const id = window.setTimeout(() => drainMicroCoverIdleQueue(), 0);
+  const id = window.setTimeout(() => drainMicroCoverIdleQueue(), 48);
   idleHandle = { kind: "timeout", id };
 }
 

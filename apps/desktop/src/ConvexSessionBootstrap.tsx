@@ -36,7 +36,8 @@ export default function ConvexSessionBootstrap({
 
     const publish = (session: AuthSession | null) => {
       if (cancelled) return;
-      // Defer past first picker paint / claimFocus settle.
+      // Defer past picker settle. Short ric timeout (400ms) previously forced
+      // warm Brandon remount onto a busy main thread and amplified NR.
       const run = () => {
         if (cancelled) return;
         onReady(session);
@@ -50,9 +51,9 @@ export default function ConvexSessionBootstrap({
         }
       ).requestIdleCallback;
       if (typeof ric === "function") {
-        idleHandle = ric(run, { timeout: 400 });
+        idleHandle = ric(run, { timeout: 1_600 });
       } else {
-        timeoutHandle = window.setTimeout(run, 50);
+        timeoutHandle = window.setTimeout(run, 320);
       }
     };
 

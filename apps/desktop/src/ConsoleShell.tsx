@@ -638,15 +638,16 @@ export default function ConsoleShell({
   }, [session.user.$id, session.profile?.play_streak_days, session.profile?.last_active_date]);
 
   // Ambient menu pad while in the shell; duck when a game is running.
-  // One rAF after mount so first shell paint is not competing with IR build.
+  // Defer past first shell paint + claimFocus settle so IR graph build does
+  // not stack with harvest/covers on mid-PC (app-wide Not Responding).
   useEffect(() => {
     let cancelled = false;
-    const raf = window.requestAnimationFrame(() => {
+    const trail = window.setTimeout(() => {
       if (!cancelled) startAmbientPad();
-    });
+    }, 560);
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(raf);
+      window.clearTimeout(trail);
       stopAmbientPad();
     };
   }, []);
@@ -4254,7 +4255,9 @@ export default function ConsoleShell({
   return (
     <ConvexMedalsDataProvider enabled>
     <div className="xbox-shell console-home" ref={shellRef}>
-      <ConsoleAtmosphere />
+      {/* Static atmosphere shell-wide — animated wash/topo under every menu
+          was a continuous GPU hitch on mid-PC dogfood (app-wide NR). */}
+      <ConsoleAtmosphere staticMotion />
       <MedalRuntime
         session={session}
         fullscreen={fullscreen}
@@ -4672,7 +4675,7 @@ export default function ConsoleShell({
               {...(!friendsPaneActive ? { inert: true } : {})}
             >
               <FriendsChatPanel
-                open
+                open={friendsPaneActive}
                 session={session}
                 tab={friendsPanelTab}
                 onTabChange={setFriendsPanelTab}
@@ -4763,6 +4766,7 @@ export default function ConsoleShell({
                 onSwitchProfile={onSwitchProfile}
                 onOpenFriends={() => openFriendsPanel()}
                 onOpenFriendProfile={openPeerProfileRoot}
+                queriesEnabled={accountPaneActive}
               />
             </div>
           ) : null}
