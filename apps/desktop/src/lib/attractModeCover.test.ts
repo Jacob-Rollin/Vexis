@@ -23,6 +23,7 @@ function attractDisplayCover(opts: {
   const remote = (opts.coverRemoteUrl || "").trim();
   const local = (opts.coverArtUrl || "").trim();
   if (opts.customCoverOverride) return local || remote || null;
+  if (isLocalCachedArtUrl(local)) return local;
   return remote || local || null;
 }
 
@@ -77,6 +78,17 @@ describe("Attract Mode cover picker", () => {
     };
     assert.equal(
       attractDisplayCover(cached),
+      "console-art://local/crash?v=1",
+    );
+  });
+
+  it("prefers local disk cache over https remote (large-lib paint)", () => {
+    assert.equal(
+      attractDisplayCover({
+        coverArtUrl: "console-art://local/crash?v=1",
+        coverRemoteUrl: "https://cdn.example/crash.png",
+        customCoverOverride: false,
+      }),
       "console-art://local/crash?v=1",
     );
   });

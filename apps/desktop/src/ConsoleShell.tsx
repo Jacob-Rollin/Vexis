@@ -907,9 +907,11 @@ export default function ConsoleShell({
             /^https?:\/\//i.test(game.bannerRemoteUrl) &&
             !/Named_Titles/i.test(game.bannerRemoteUrl),
         );
+        // Hot: missing local cover / banner / RA. https-only gaps are cold
+        // (scraper-queue) — large libs used to enqueue 48× for remote fill.
         const needsCover = game.customCoverOverride
           ? false
-          : !game.coverArtUrl || !publicCover;
+          : !game.coverArtUrl;
         const shotCount = Array.isArray(game.screenshotUrls)
           ? game.screenshotUrls.filter(
               (u) => typeof u === "string" && u.trim(),
@@ -939,6 +941,8 @@ export default function ConsoleShell({
           } catch {
             // ignore
           }
+          // Yield so first shell paint / pad stay live during large enqueue.
+          await new Promise<void>((r) => setTimeout(r, 0));
         }
         // Re-push public art for Cloud rows synced before remotes existed.
         if (
@@ -954,10 +958,9 @@ export default function ConsoleShell({
           const hits = await searchGamesLibrary(clients, game.title);
           const hit = hits[0];
           if (!hit) continue;
-          const current =
-            (await window.retroConsole?.library?.list())?.find(
-              (g) => g.id === game.id,
-            ) ?? game;
+          // Use in-memory row — library.list() per title re-read the full
+          // shelf JSON up to 48× on shell enter (large-library main thrash).
+          const current = pending.get(game.id) ?? game;
           const knownSystem = (() => {
             const cur = (game.consoleSystem || "").trim();
             if (!cur) return false;
@@ -4662,6 +4665,7 @@ export default function ConsoleShell({
                 onFilterIdChange={setLibraryFilterId}
                 sortMode={librarySortMode}
                 onSortModeChange={setLibrarySortMode}
+                paneActive={libraryPaneActive}
               />
             </div>
           ) : null}

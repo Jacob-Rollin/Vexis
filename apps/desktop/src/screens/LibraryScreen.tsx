@@ -81,6 +81,11 @@ type Props = {
   /** Controlled sort (shell Y). */
   sortMode?: SortMode;
   onSortModeChange?: (mode: SortMode) => void;
+  /**
+   * Keep-alive: when Library pane is hidden, skip cover mounts / banner heal
+   * so large shelves do not decode+encode off-tab.
+   */
+  paneActive?: boolean;
 };
 
 const SORT_CYCLE: SortMode[] = ["title", "recent", "system"];
@@ -148,6 +153,7 @@ export default function LibraryScreen({
   onFilterIdChange,
   sortMode: sortModeProp,
   onSortModeChange,
+  paneActive = true,
 }: Props) {
   const [filterInternal, setFilterInternal] = useState<LibraryFilterId>("all");
   const [sortInternal, setSortInternal] = useState<SortMode>("title");
@@ -335,10 +341,12 @@ export default function LibraryScreen({
 
   // Local disk banner only — never cover+blur or https/Worker dual-decode.
   // Soft-reject → SGDB replace or cover melt (same path as Home, RGU-470).
-  const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
+  // Keep-alive: skip wash/heal while pane hidden (large shelves off-tab).
+  const localBanner =
+    paneActive && highlighted ? displayLocalBannerUrl(highlighted) : null;
   const paintedBanner = usePaintedLocalBanner(localBanner);
   const coverWashSrc =
-    paintedBanner.settled && !paintedBanner.url
+    paneActive && paintedBanner.settled && !paintedBanner.url
       ? localCoverForWash(highlighted ?? {})
       : null;
   const coverWash = useMicroCoverWash(coverWashSrc);
@@ -347,6 +355,7 @@ export default function LibraryScreen({
   // Heal even when bannerArtUrl looks local — stale protocol URLs 404 black.
   // Soft-reject: force-replace SGDB once, or queue scrape for Named_Titles remotes.
   useEffect(() => {
+    if (!paneActive) return;
     if (!highlighted?.id) return;
     if (!paintedBanner.settled) return;
     if (paintedBanner.url) return;
@@ -393,6 +402,7 @@ export default function LibraryScreen({
       ?.ensureLocalBanner?.(highlighted.id)
       .catch(() => null);
   }, [
+    paneActive,
     highlighted?.id,
     localBanner,
     paintedBanner.settled,
@@ -669,7 +679,9 @@ export default function LibraryScreen({
                   <LibraryCard
                     game={game}
                     coversEnabled={
-                      index >= coverRange.start && index < coverRange.end
+                      paneActive &&
+                      index >= coverRange.start &&
+                      index < coverRange.end
                     }
                     favorited={Boolean(userId && isFavorite(userId, game.id))}
                     fresh={Boolean(freshGameIds?.has(game.id))}

@@ -64,6 +64,48 @@ export function hashRomFile(filePath: string): {
   };
 }
 
+/**
+ * Async hash with setImmediate yields every 8MB so multi-GB dumps cannot
+ * wedge Electron main / IPC for the whole file (large-library enrich).
+ */
+export async function hashRomFileAsync(filePath: string): Promise<{
+  crc32: string;
+  sha1: string;
+  md5: string;
+}> {
+  const sha1 = crypto.createHash("sha1");
+  const md5 = crypto.createHash("md5");
+  let crc = 0xffffffff;
+  const fh = await fs.promises.open(filePath, "r");
+  try {
+    const buf = Buffer.alloc(1024 * 1024);
+    let pos = 0;
+    let chunks = 0;
+    for (;;) {
+      const { bytesRead } = await fh.read(buf, 0, buf.length, pos);
+      if (bytesRead <= 0) break;
+      pos += bytesRead;
+      const slice = buf.subarray(0, bytesRead);
+      sha1.update(slice);
+      md5.update(slice);
+      for (let i = 0; i < bytesRead; i++) {
+        crc = CRC_TABLE[(crc ^ slice[i]!) & 0xff]! ^ (crc >>> 8);
+      }
+      chunks += 1;
+      if (chunks % 8 === 0) {
+        await new Promise<void>((r) => setImmediate(r));
+      }
+    }
+  } finally {
+    await fh.close();
+  }
+  return {
+    crc32: ((crc ^ 0xffffffff) >>> 0).toString(16).padStart(8, "0"),
+    sha1: sha1.digest("hex"),
+    md5: md5.digest("hex"),
+  };
+}
+
 function coversRoot(): string {
   return path.join(app.getPath("userData"), "covers");
 }
@@ -88,12 +130,36 @@ export function localBannerArtUrlIfCached(gameId: string): string | null {
   return bannerFileForGame(id) ? artUrl("banner", id) : null;
 }
 
+/** Known art extensions written by storeCoverImage / scrape download. */
+const CACHED_ART_EXTS = [
+  "",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+  ".gif",
+  ".bmp",
+] as const;
+
+/**
+ * O(1) path probe — never readdirSync the whole covers/banners/snaps dir.
+ * Large libraries used to pay O(N²) sync FS on Refresh heal + every *-art://
+ * resolve (partner Not Responding class).
+ */
 function findCachedArt(root: string, gameId: string): string | null {
-  if (!fs.existsSync(root)) return null;
-  const match = fs
-    .readdirSync(root)
-    .find((name) => name === gameId || name.startsWith(`${gameId}.`));
-  return match ? path.join(root, match) : null;
+  const id = String(gameId || "").trim();
+  if (!id || !fs.existsSync(root)) return null;
+  for (const ext of CACHED_ART_EXTS) {
+    const candidate = path.join(root, `${id}${ext}`);
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
 }
 
 export function coverFileForGame(gameId: string): string | null {
@@ -110,15 +176,35 @@ export function snapFileForGame(gameIdAndIndex: string): string | null {
 }
 
 function clearArtForGame(root: string, gameId: string): void {
-  if (!fs.existsSync(root)) return;
-  for (const name of fs.readdirSync(root)) {
-    if (name === gameId || name.startsWith(`${gameId}.`)) {
-      try {
-        fs.unlinkSync(path.join(root, name));
-      } catch {
-        // ignore
+  const id = String(gameId || "").trim();
+  if (!id || !fs.existsSync(root)) return;
+  // Probe known paths first (hot clear / Change Cover). Fallback readdir only
+  // if a legacy odd extension remains.
+  let removed = false;
+  for (const ext of CACHED_ART_EXTS) {
+    const candidate = path.join(root, `${id}${ext}`);
+    try {
+      if (fs.existsSync(candidate)) {
+        fs.unlinkSync(candidate);
+        removed = true;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  if (removed) return;
+  try {
+    for (const name of fs.readdirSync(root)) {
+      if (name === id || name.startsWith(`${id}.`)) {
+        try {
+          fs.unlinkSync(path.join(root, name));
+        } catch {
+          /* ignore */
+        }
       }
     }
+  } catch {
+    /* ignore */
   }
 }
 

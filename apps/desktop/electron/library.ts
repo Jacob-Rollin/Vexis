@@ -26,6 +26,7 @@ import {
   clearStoredBanner,
   clearStoredCover,
   hashRomFile,
+  hashRomFileAsync,
   isCachedBannerHeroWorthy,
   localBannerArtUrlIfCached,
   storeCoverImage,
@@ -572,6 +573,23 @@ function hashFields(filePath: string): {
   }
 }
 
+async function hashFieldsAsync(filePath: string): Promise<{
+  contentCrc32: string | null;
+  contentSha1: string | null;
+  contentMd5: string | null;
+}> {
+  try {
+    const h = await hashRomFileAsync(filePath);
+    return {
+      contentCrc32: h.crc32,
+      contentSha1: h.sha1,
+      contentMd5: h.md5,
+    };
+  } catch {
+    return { contentCrc32: null, contentSha1: null, contentMd5: null };
+  }
+}
+
 function applySidecarCover(gameId: string, romPath: string): string | null {
   const sidecar = findSidecarCover(romPath);
   if (!sidecar) return null;
@@ -683,6 +701,16 @@ export function findGameByContentHash(opts: {
   }
 
   return null;
+}
+
+/**
+ * Warm in-memory shelf — scrape enqueue / keeper checks must not re-read the
+ * full pretty-printed JSON for every game (large-library main thrash).
+ * Falls back to disk load when cold.
+ */
+export function peekLibrary(): LocalGame[] {
+  if (lastGoodLibrary.length > 0) return lastGoodLibrary;
+  return loadLibrary();
 }
 
 export function loadLibrary(): LocalGame[] {
@@ -1278,7 +1306,8 @@ export async function enrichGameMedia(
   const gameId = game.id;
 
   if (!game.contentCrc32 || !game.contentSha1 || !game.contentMd5) {
-    const hashes = hashFields(game.filePath);
+    // Async + yield — sync multi-GB hash wedged main during enrich storms.
+    const hashes = await hashFieldsAsync(game.filePath);
     game = patchGameMeta(game.id, hashes) ?? { ...game, ...hashes };
   }
 
