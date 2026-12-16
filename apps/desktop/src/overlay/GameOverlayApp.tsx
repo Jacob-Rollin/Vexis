@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
   VexisAvatar, // pragma: allowlist secret
@@ -162,27 +163,25 @@ export default function GameOverlayApp() {
   const friendsRef = useRef<FriendRow[]>([]);
 
   const { isLoading: authLoading, isAuthenticated } = useConvexAuth();
+  const { setSession: setConvexAuthSession } = useAuthActions();
   const myProfile = useQuery(
     api.profiles.getMyProfile,
     isAuthenticated ? {} : "skip",
   );
-  /** Mount-scoped friends graph — Guide open + Friends / DM / Invite blade. */
-  const friendsSocialOpen =
-    guideOpen &&
-    (view === "friends" || view === "friend-dm" || view === "invite");
+  /**
+   * Warm friends + inbox as soon as Guide opens (not only on the Friends
+   * blade) so pad-open → Friends is not an empty cold query on a laggy
+   * overlay. Dropped again on Resume via guideOpen=false.
+   */
   const friendsApi = useConvexFriends({
-    enabled: Boolean(isAuthenticated && friendsSocialOpen),
+    enabled: Boolean(isAuthenticated && guideOpen),
   });
   const sendDm = useMutation(api.messages.send);
   const sendSessionInviteMut = useMutation(api.sessions.sendInvite);
   const markThreadRead = useMutation(api.messages.markThreadRead);
   const inboxRows = useQuery(
     api.messages.listInbox,
-    isAuthenticated &&
-      guideOpen &&
-      (view === "friends" || view === "friend-dm")
-      ? { limit: 8 }
-      : "skip",
+    isAuthenticated && guideOpen ? { limit: 8 } : "skip",
   );
   const threadMessages = useQuery(
     api.messages.listWithPeer,
@@ -191,12 +190,25 @@ export default function GameOverlayApp() {
       : "skip",
   );
 
+  /** Prefer mapped AuthSession; fall back to profile user id while session maps. */
+  const selfUserId =
+    session?.user.$id ||
+    (myProfile
+      ? String((myProfile as ConvexPublicProfile).user_id || "")
+      : "") ||
+    null;
+
   const openQuickChat = useCallback(() => {
-    if (!session) return;
-    setQuickSlots(loadQuickChatSlots(session.user.$id));
+    if (!isAuthenticated) {
+      setStatus("Cloud unavailable — message from Friends after Resume.");
+      playUiSfx("back");
+      void window.retroConsole?.overlay?.pullConvexAuth?.();
+      return;
+    }
+    setQuickSlots(loadQuickChatSlots(selfUserId || "local"));
     setQuickChatOpen(true);
     setDmLogFocused(false);
-  }, [session]);
+  }, [isAuthenticated, selfUserId]);
 
   /** Resume game + drop Guide-scoped Convex social subs. */
   const resumeGame = useCallback(() => {
@@ -291,7 +303,31 @@ export default function GameOverlayApp() {
     };
   }, [focusFirstAction, reassertFocus, refreshSlots]);
 
-  // Convex Auth session — shares shell localStorage via default Electron partition.
+  // Adopt shell Convex Auth when main bridges tokens (origin mismatch / cold overlay).
+  useEffect(() => {
+    const unsub = window.retroConsole?.overlay?.onConvexAuth?.((tokens) => {
+      if (!tokens?.accessToken || !tokens?.refreshToken || !tokens?.userId) {
+        return;
+      }
+      void setConvexAuthSession({
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        refreshTokenExpiresAt: tokens.refreshTokenExpiresAt ?? 0,
+        userId: tokens.userId,
+      }).catch(() => undefined);
+    });
+    return () => {
+      unsub?.();
+    };
+  }, [setConvexAuthSession]);
+
+  // If Guide is open but overlay still unsigned-in, ask main to re-push shell tokens.
+  useEffect(() => {
+    if (!guideOpen || authLoading || isAuthenticated) return;
+    void window.retroConsole?.overlay?.pullConvexAuth?.();
+  }, [guideOpen, authLoading, isAuthenticated]);
+
+  // Convex Auth session — shares shell localStorage when origins match; else bridge above.
   useEffect(() => {
     if (authLoading) return;
     if (!isAuthenticated) {
@@ -341,12 +377,12 @@ export default function GameOverlayApp() {
   friendsRef.current = friends;
 
   const inbox: InboxPeek[] = useMemo(() => {
-    if (!inboxRows || !session) return [];
+    if (!inboxRows || !selfUserId) return [];
     const friendMap = new Map(friends.map((f) => [f.userId, f]));
     const peeks: InboxPeek[] = [];
     for (const row of inboxRows) {
       const peer = String(row.peer_user_id);
-      if (!peer || peer === session.user.$id) continue;
+      if (!peer || peer === selfUserId) continue;
       const friend = friendMap.get(peer);
       peeks.push({
         peerUserId: peer,
@@ -363,7 +399,7 @@ export default function GameOverlayApp() {
       if (peeks.length >= 3) break;
     }
     return peeks;
-  }, [inboxRows, friends, session]);
+  }, [inboxRows, friends, selfUserId]);
 
   const dmMessages: Message[] = useMemo(() => {
     if (!threadMessages) return [];
@@ -421,10 +457,10 @@ export default function GameOverlayApp() {
     );
   }, [view, dmPeer, isAuthenticated, markThreadRead]);
 
-  // Ambient inbound DM toast from mount-scoped inbox (Friends / DM blades).
+  // Ambient inbound DM toast from Guide-scoped inbox.
   useEffect(() => {
-    if (!session || !inboxRows) return;
-    const userId = session.user.$id;
+    if (!selfUserId || !inboxRows) return;
+    const userId = selfUserId;
     if (!knownToastIdsRef.current) {
       knownToastIdsRef.current = new Set(
         inboxRows.map((r) => String(r.last_message_id)),
@@ -451,7 +487,7 @@ export default function GameOverlayApp() {
       playUiSfx("confirm");
       break;
     }
-  }, [inboxRows, session]);
+  }, [inboxRows, selfUserId]);
 
   useEffect(() => {
     if (!chatToast) return;
@@ -610,10 +646,11 @@ export default function GameOverlayApp() {
 
   const sendCustomDraft = useCallback(async () => {
     const body = draft.trim();
-    if (!body || !dmPeer || !session) return;
+    if (!body || !dmPeer) return;
     if (!isAuthenticated) {
       setStatus("Cloud unavailable — message from Friends after Resume.");
       playUiSfx("back");
+      void window.retroConsole?.overlay?.pullConvexAuth?.();
       return;
     }
     try {
@@ -633,14 +670,7 @@ export default function GameOverlayApp() {
       setStatus(formatSocialError(err, "Could not send message."));
       playUiSfx("back");
     }
-  }, [
-    draft,
-    dmPeer,
-    scrollDmLogToBottom,
-    session,
-    isAuthenticated,
-    sendDm,
-  ]);
+  }, [draft, dmPeer, scrollDmLogToBottom, isAuthenticated, sendDm]);
 
   const runSave = useCallback(
     async (idx: number) => {
@@ -754,7 +784,7 @@ const activate = useCallback(
       }
 
       if (view === "friend-dm") {
-        if (!dmPeer || !session) return;
+        if (!dmPeer) return;
         const canInvite =
           Boolean(state?.netplay && state.canInvite && state.sessionId);
         if (idx === OVERLAY_DM_QUICK_CHAT) {
@@ -763,6 +793,12 @@ const activate = useCallback(
           return;
         }
         if (idx === OVERLAY_DM_TYPE_CUSTOM) {
+          if (!isAuthenticated) {
+            setStatus("Cloud unavailable — message from Friends after Resume.");
+            playUiSfx("back");
+            void window.retroConsole?.overlay?.pullConvexAuth?.();
+            return;
+          }
           openComposeWithOsk();
           return;
         }
@@ -770,6 +806,7 @@ const activate = useCallback(
           if (!isAuthenticated || !state?.sessionId) {
             setStatus("Cloud unavailable — invite from Friends after Resume.");
             playUiSfx("back");
+            void window.retroConsole?.overlay?.pullConvexAuth?.();
             return;
           }
           try {
@@ -793,9 +830,10 @@ const activate = useCallback(
       if (view === "invite") {
         if (idx >= sortedFriends.length) return;
         const friend = sortedFriends[idx];
-        if (!friend || !state?.sessionId || !session) return;
+        if (!friend || !state?.sessionId) return;
         if (!isAuthenticated) {
           setStatus("Cloud unavailable — invite from Friends after Resume.");
+          void window.retroConsole?.overlay?.pullConvexAuth?.();
           return;
         }
         try {
@@ -867,7 +905,6 @@ const activate = useCallback(
       friendsSheetRows,
       inbox,
       state,
-      session,
       menuItems,
       slots,
       overwriteSlot,
@@ -1289,6 +1326,8 @@ const activate = useCallback(
     );
   }
 
+  const friendsLoading = friendsApi.loading || authLoading;
+  const cloudReady = Boolean(isAuthenticated);
   const listArgs = {
     view,
     menuItems,
@@ -1299,6 +1338,8 @@ const activate = useCallback(
     friends,
     sortedFriends,
     friendsSheetRows,
+    friendsLoading,
+    cloudReady,
     inbox,
     onlineCount,
     canInvite: canInviteNow,
@@ -1393,7 +1434,13 @@ const activate = useCallback(
                 <p className="game-overlay-pane-kicker">Friends</p>
                 <div className="game-overlay-list">
                   {[...inbox, ...friendsSheetRows].length === 0 ? (
-                    <p className="game-overlay-party">No friends yet.</p>
+                    <p className="game-overlay-party">
+                      {!cloudReady
+                        ? "Cloud unavailable — message from Friends after Resume."
+                        : friendsLoading
+                          ? "Loading friends…"
+                          : "No friends yet."}
+                    </p>
                   ) : (
                     <>
                       {inbox.map((peek) => {
@@ -1502,7 +1549,7 @@ const activate = useCallback(
                     }}
                   >
                     {dmMessages.map((m) => {
-                      const mine = m.sender_id === session?.user.$id;
+                      const mine = Boolean(selfUserId) && m.sender_id === selfUserId;
                       return (
                         <li
                           key={m.id}
@@ -1644,9 +1691,10 @@ const activate = useCallback(
         slots={quickSlots}
         onSend={(text) => {
           setQuickChatOpen(false);
-          if (!dmPeer || !session) return;
+          if (!dmPeer) return;
           if (!isAuthenticated) {
             setStatus("Cloud unavailable — message from Friends after Resume.");
+            void window.retroConsole?.overlay?.pullConvexAuth?.();
             return;
           }
           void (async () => {
@@ -1791,6 +1839,8 @@ function renderList(args: {
   friends: FriendRow[];
   sortedFriends: FriendRow[];
   friendsSheetRows: FriendRow[];
+  friendsLoading: boolean;
+  cloudReady: boolean;
   inbox: InboxPeek[];
   onlineCount: number;
   canInvite: boolean;
@@ -1811,6 +1861,8 @@ function renderList(args: {
     savingSlot,
     sortedFriends,
     friendsSheetRows,
+    friendsLoading,
+    cloudReady,
     inbox,
     onlineCount,
     canInvite,
@@ -1991,9 +2043,14 @@ function renderList(args: {
       }),
     ];
     if (items.length === 0) {
+      const emptyCopy = !cloudReady
+        ? "Cloud unavailable — message from Friends after Resume."
+        : friendsLoading
+          ? "Loading friends…"
+          : "No friends yet — add friends from the shell Friends tab.";
       items.push(
         <div key="empty" className="game-overlay-party" role="status">
-          No friends yet — add friends from the shell Friends tab.
+          {emptyCopy}
         </div>,
       );
     }
@@ -2082,9 +2139,14 @@ function renderList(args: {
 
   // invite — same presence sort as Friends sheet
   if (sortedFriends.length === 0) {
+    const emptyCopy = !cloudReady
+      ? "Cloud unavailable — invite from Friends after Resume."
+      : friendsLoading
+        ? "Loading friends…"
+        : "No friends to invite yet.";
     return [
       <div key="empty" className="game-overlay-party" role="status">
-        No friends to invite yet.
+        {emptyCopy}
       </div>,
     ];
   }

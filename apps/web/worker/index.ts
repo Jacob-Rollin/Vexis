@@ -20,9 +20,11 @@ import {
 import {
   canonicalizeRaGameId,
   pickRaGameIdFromList,
+  pickSgdbSearchGameId,
   resolveRaConsoleId,
   type RaListGame,
 } from "./raLookup";
+import { resolveLibretroThumbnailRepo } from "../../../packages/shared/src/roms/libretroThumbnails";
 import { fetchWikidataMeta } from "./wikidata";
 import {
   authorizeLeaderboardSync,
@@ -96,34 +98,9 @@ const RELEASES_CACHE_TTL_SECONDS = 60 * 5; // 5m
 const RA_PROGRESS_CACHE_TTL_SECONDS = 60 * 2; // 2m
 const UA = "Vexis/1.0 (worker; personal-library-metadata)"; // pragma: allowlist secret
 /** Bump when enrichment shape / sources change so stale KV misses refresh. */
-// v8: canonicalize Connect virtual hash ids (untested/incompatible → real set).
-const CACHE_KEY_VERSION = "gm:v8";
+// v9: PS2/system-aware disc matching — sequels no longer collapse to base PS1 art.
+const CACHE_KEY_VERSION = "gm:v9";
 const RA_PROGRESS_CACHE_VERSION = "rap:v2";
-
-const LIBRETRO_REPO: Record<string, string> = {
-  ".nes": "Nintendo_-_Nintendo_Entertainment_System",
-  ".fds": "Nintendo_-_Nintendo_Entertainment_System",
-  ".unf": "Nintendo_-_Nintendo_Entertainment_System",
-  ".smc": "Nintendo_-_Super_Nintendo_Entertainment_System",
-  ".sfc": "Nintendo_-_Super_Nintendo_Entertainment_System",
-  ".n64": "Nintendo_-_Nintendo_64",
-  ".z64": "Nintendo_-_Nintendo_64",
-  ".v64": "Nintendo_-_Nintendo_64",
-  ".gb": "Nintendo_-_Game_Boy",
-  ".gbc": "Nintendo_-_Game_Boy_Color",
-  ".gba": "Nintendo_-_Game_Boy_Advance",
-  ".nds": "Nintendo_-_Nintendo_DS",
-  ".md": "Sega_-_Mega_Drive_-_Genesis",
-  ".gen": "Sega_-_Mega_Drive_-_Genesis",
-  ".smd": "Sega_-_Mega_Drive_-_Genesis",
-  ".sms": "Sega_-_Master_System_-_Mark_III",
-  ".gg": "Sega_-_Game_Gear",
-  ".iso": "Sony_-_PlayStation",
-  ".cue": "Sony_-_PlayStation",
-  ".chd": "Sony_-_PlayStation",
-  ".pbp": "Sony_-_PlayStation_Portable",
-  ".cso": "Sony_-_PlayStation_Portable",
-};
 
 const SYSTEM_EXT: Record<string, string> = {
   nes: ".nes",
@@ -145,6 +122,10 @@ const SYSTEM_EXT: Record<string, string> = {
   "master system": ".sms",
   ps1: ".cue",
   playstation: ".cue",
+  "playstation 1": ".cue",
+  ps2: ".iso",
+  "playstation 2": ".iso",
+  psp: ".pbp",
 };
 
 function corsHeaders(origin: string | null): HeadersInit {
@@ -327,8 +308,9 @@ async function tryLibretro(
   title: string,
   extension: string,
   folder: "Named_Boxarts" | "Named_Titles" | "Named_Snaps",
+  system: string | null,
 ): Promise<string | null> {
-  const repo = LIBRETRO_REPO[extension.toLowerCase()];
+  const repo = resolveLibretroThumbnailRepo(extension, system);
   if (!repo) return null;
   for (const name of libretroCandidates(title)) {
     const url = libretroUrl(repo, folder, name);
@@ -345,9 +327,10 @@ async function tryLibretro(
 async function tryLibretroSnaps(
   title: string,
   extension: string,
+  system: string | null,
   limit = 1,
 ): Promise<string[]> {
-  const repo = LIBRETRO_REPO[extension.toLowerCase()];
+  const repo = resolveLibretroThumbnailRepo(extension, system);
   if (!repo) return [];
   const out: string[] = [];
   for (const name of libretroCandidates(title)) {
@@ -381,6 +364,7 @@ async function softRaGameId(md5: string): Promise<number | null> {
 
 type RaExtended = {
   Title?: string;
+  ConsoleID?: number | string;
   Developer?: string;
   Publisher?: string;
   Genre?: string;
@@ -537,7 +521,7 @@ async function fetchSteamGridDb(
       success?: boolean;
       data?: Array<{ id?: number; name?: string }>;
     };
-    const gameId = searchJson?.data?.[0]?.id;
+    const gameId = pickSgdbSearchGameId(searchJson?.data, title);
     if (!gameId) return { cover: null, banner: null };
 
     const [gridsRes, heroesRes] = await Promise.all([
@@ -659,16 +643,26 @@ async function handleGameMetadata(
     enriched: hasRaSecrets || hasSgdb,
   });
 
-  if (!raGameId && md5) {
-    raGameId = await softRaGameId(md5);
-    if (raGameId) sources.push("ra-hash");
+  // Hash is authoritative — override a stale client raGameId from a prior
+  // wrong-console title match (PS2 sequels pinned to PS1 base ids).
+  if (md5) {
+    const fromHash = await softRaGameId(md5);
+    if (fromHash) {
+      if (raGameId != null && raGameId !== fromHash) {
+        sources.push("ra-hash-override");
+      } else {
+        sources.push("ra-hash");
+      }
+      raGameId = fromHash;
+    }
   }
+
+  const expectedConsoleId = resolveRaConsoleId(extension, system);
 
   // Title-only clients (smoke / web) never send md5 — resolve via console gamelist.
   if (!raGameId && title && hasRaSecrets) {
-    const consoleId = resolveRaConsoleId(extension, system);
-    if (consoleId) {
-      raGameId = await softRaGameIdByTitle(env, title, consoleId);
+    if (expectedConsoleId) {
+      raGameId = await softRaGameIdByTitle(env, title, expectedConsoleId);
       if (raGameId) sources.push("ra-title");
     }
   }
@@ -687,7 +681,34 @@ async function handleGameMetadata(
   const raShots: string[] = [];
 
   if (raGameId && hasRaSecrets) {
-    const ra = await fetchRaExtended(env, raGameId);
+    let ra = await fetchRaExtended(env, raGameId);
+    // Stale client id from wrong console (PS1 id for a PS2 shelf ROM).
+    if (ra && expectedConsoleId) {
+      const raConsole = Number(ra.ConsoleID);
+      if (
+        Number.isFinite(raConsole) &&
+        raConsole > 0 &&
+        raConsole !== expectedConsoleId
+      ) {
+        sources.push("ra-console-mismatch");
+        raGameId = null;
+        result.raGameId = null;
+        ra = null;
+        if (title) {
+          const rematch = await softRaGameIdByTitle(
+            env,
+            title,
+            expectedConsoleId,
+          );
+          if (rematch) {
+            raGameId = rematch;
+            result.raGameId = rematch;
+            sources.push("ra-title-rematch");
+            ra = await fetchRaExtended(env, rematch);
+          }
+        }
+      }
+    }
     if (ra) {
       sources.push("ra-extended");
       result.title = ra.Title?.trim() || result.title;
@@ -731,18 +752,34 @@ async function handleGameMetadata(
   if (title && extension) {
     // Only probe Libretro boxart when RA did not already supply box art.
     if (!raBoxArt) {
-      libretroBox = await tryLibretro(title, extension, "Named_Boxarts");
+      libretroBox = await tryLibretro(
+        title,
+        extension,
+        "Named_Boxarts",
+        system,
+      );
       if (libretroBox) sources.push("libretro-boxart");
     }
     // Always probe Named_Titles for gallery TITLE detection — even when SGDB
-    // owns the wide banner (heroes are not title screens).
-    libretroTitleScreen = await tryLibretro(title, extension, "Named_Titles");
+    // owns the wide banner (heroes are not title screens). Soft-reject
+    // Named_Titles as Home heroes stays (RGU-469 / prefs).
+    libretroTitleScreen = await tryLibretro(
+      title,
+      extension,
+      "Named_Titles",
+      system,
+    );
     if (libretroTitleScreen) sources.push("libretro-titles");
     // Fill toward ≥3 screenshots. Prefer distinct Libretro snaps when RA
     // only supplied 1–2 frames (ImageIngame ± ImageTitle).
     const needSnaps = Math.max(0, 3 - raShots.length);
     if (needSnaps > 0) {
-      libretroShots = await tryLibretroSnaps(title, extension, needSnaps + 2);
+      libretroShots = await tryLibretroSnaps(
+        title,
+        extension,
+        system,
+        needSnaps + 2,
+      );
       if (libretroShots.length) sources.push("libretro-snaps");
     }
   }

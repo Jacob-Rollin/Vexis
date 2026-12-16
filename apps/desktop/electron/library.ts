@@ -16,6 +16,10 @@ import {
   normalizeMediaUrls,
 } from "@retro-gaming/shared/roms/gameMetadata";
 import {
+  COVER_MATCH_REV,
+  shouldHealWrongConsoleCover,
+} from "./cover-match-heal";
+import {
   canonicalizeRaGameId,
   decodeRaVirtualGameId,
   isRaVirtualGameId,
@@ -248,6 +252,8 @@ function consoleSystemForRom(filePath: string, extension: string): string {
   });
 }
 
+export { COVER_MATCH_REV, shouldHealWrongConsoleCover } from "./cover-match-heal";
+
 function migrateConsoleSystem(game: LocalGame): LocalGame {
   const label = (game.consoleSystem || "").trim();
   const ext = (game.extension || "").toLowerCase();
@@ -297,6 +303,11 @@ export type LocalGame = {
    * badges. Not a SteamGridDB hero.
    */
   titleScreenUrl: string | null;
+  /**
+   * Cover-matching generation. Bumped when disc-system matching changes so
+   * Refresh can one-shot rematch PS2 sequels without repeating every scan.
+   */
+  coverMatchRev?: number;
   /** RetroAchievements game id when MD5 matched. */
   raGameId: number | null;
   /**
@@ -629,6 +640,10 @@ function normalizeGame(g: LocalGame): LocalGame {
     metadataSource: g.metadataSource ?? null,
     customCoverOverride: Boolean(g.customCoverOverride),
     screenshotUrls: shots,
+    coverMatchRev:
+      typeof (g as LocalGame).coverMatchRev === "number"
+        ? (g as LocalGame).coverMatchRev
+        : undefined,
   };
 }
 
@@ -1053,10 +1068,15 @@ export function scanRomFolders(
   // Refresh heal (RGU-472 / RGU-473): drop Named_Titles remotes/locals, wipe
   // orphan + soft-rejected tiny disks (KI 256×224) even when an SGDB remote
   // already exists — needsPublicBanner used to treat those as done.
-  let bannerHealed = false;
+  // Also clear PS1 Libretro covers on PS2/PSP/etc. shelves (series collapse) —
+  // custom Change Cover stays locked; good non-PS1 caches untouched.
+  let artHealed = false;
   const healed = games.map((g) => {
     let bannerRemoteUrl = g.bannerRemoteUrl;
     let bannerArtUrl = g.bannerArtUrl;
+    let coverRemoteUrl = g.coverRemoteUrl;
+    let coverArtUrl = g.coverArtUrl;
+    let raGameId = g.raGameId;
     let changed = false;
     if (
       typeof bannerRemoteUrl === "string" &&
@@ -1089,11 +1109,41 @@ export function scanRomFolders(
       clearStoredBanner(g.id);
       changed = true;
     }
+
+    // Wrong-series box art heal: one-shot rematch for PS2/PSP/etc. disc shelves
+    // (GT3/GTA SA collapsed onto PS1 base art). Custom Change Cover stays.
+    let coverMatchRev = g.coverMatchRev;
+    if (
+      !g.customCoverOverride &&
+      shouldHealWrongConsoleCover(g.extension, g.consoleSystem, {
+        coverRemoteUrl,
+        coverArtUrl,
+        coverMatchRev,
+      })
+    ) {
+      clearStoredCover(g.id);
+      coverRemoteUrl = null;
+      coverArtUrl = null;
+      // Drop stale title-matched RA id so Worker rematches on the right console.
+      // Hash lookup / Worker rematch refill on the next scrape.
+      raGameId = null;
+      coverMatchRev = COVER_MATCH_REV;
+      changed = true;
+    }
+
     if (!changed) return g;
-    bannerHealed = true;
-    return { ...g, bannerRemoteUrl, bannerArtUrl };
+    artHealed = true;
+    return {
+      ...g,
+      bannerRemoteUrl,
+      bannerArtUrl,
+      coverRemoteUrl,
+      coverArtUrl,
+      raGameId,
+      coverMatchRev,
+    };
   });
-  const out = bannerHealed ? writeLibraryGames(healed) : games;
+  const out = artHealed ? writeLibraryGames(healed) : games;
 
   return {
     games: out,
@@ -1426,15 +1476,14 @@ export async function enrichGameMedia(
 
       if (!coverLocked) {
         const workerCover = httpsArtUrl(workerMeta.coverUrl);
-        if (workerCover && !isPublicHttpsUrl(game.coverRemoteUrl)) {
+        const curCover = httpsArtUrl(game.coverRemoteUrl);
+        // Replace when missing OR Worker rematched a different URL (series
+        // heal after wrong PS1 base art). Custom Change Cover stays locked.
+        if (workerCover && (!curCover || curCover !== workerCover)) {
           patch.coverRemoteUrl = workerCover;
-          // Prefer public https immediately so a hung CDN cache cannot leave
-          // N64/other shelves on extension placeholders while the queue waits.
-          if (!game.coverArtUrl) {
-            patch.coverArtUrl = workerCover;
-            const local = await cacheRemoteCover(game.id, workerCover);
-            if (local) patch.coverArtUrl = local;
-          }
+          patch.coverArtUrl = workerCover;
+          const local = await cacheRemoteCover(game.id, workerCover);
+          if (local) patch.coverArtUrl = local;
         }
       }
       const workerBanner = httpsArtUrl(workerMeta.bannerUrl);
@@ -1526,6 +1575,7 @@ export async function enrichGameMedia(
         game.title,
         game.extension,
         "boxart",
+        game.consoleSystem,
       );
       if (remote) {
         patch.coverRemoteUrl = remote;
@@ -1555,6 +1605,7 @@ export async function enrichGameMedia(
           game.title,
           game.extension,
           "banner",
+          game.consoleSystem,
         );
         if (remoteTitle) {
           if (!httpsArtUrl(patch.titleScreenUrl ?? game.titleScreenUrl)) {
@@ -1585,6 +1636,7 @@ export async function enrichGameMedia(
           game.title,
           game.extension,
           3 - currentShots.length + 1,
+          game.consoleSystem,
         );
         const merged = normalizeMediaUrls([...currentShots, ...snaps], 8);
         if (merged.length > currentShots.length) {

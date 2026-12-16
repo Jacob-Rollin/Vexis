@@ -111,6 +111,7 @@ import {
   type GameOverlayController,
   type GameOverlayState,
 } from "./game-overlay";
+import { syncConvexAuthShellToOverlay } from "./convex-auth-bridge";
 import {
   forwardOverlayMedalToast,
   showOsMedalNotification,
@@ -1402,6 +1403,10 @@ async function openInGameGuideAsync(
       gameWindowBounds: cachedRaWindow?.bounds ?? null,
       focusMode: "light",
     });
+    void syncConvexAuthShellToOverlay({
+      shell: mainWindow,
+      overlay: gameOverlay?.getWindow() ?? null,
+    });
     dismissSteamBigPictureWindows({
       refocusHwnd: overlayStealerRefocusHwnd(),
     });
@@ -1432,6 +1437,13 @@ async function openInGameGuideAsync(
       await failClosedGuideOpen();
       return;
     }
+
+    // Bridge Convex Auth shell → overlay so Friends DMs work when the two
+    // windows do not share localStorage (dev localhost vs 127.0.0.1).
+    void syncConvexAuthShellToOverlay({
+      shell: mainWindow,
+      overlay: gameOverlay?.getWindow() ?? null,
+    });
 
     startStealerWatchdog();
     startPauseHoldWatchdog();
@@ -1893,6 +1905,14 @@ function registerIpc() {
 
   ipcMain.handle("overlay:get-state", () => {
     return gameOverlay?.getState() ?? overlaySession;
+  });
+
+  /** Overlay asks main to re-push shell Convex Auth (Friends / DM cold open). */
+  ipcMain.handle("overlay:pull-convex-auth", async () => {
+    return syncConvexAuthShellToOverlay({
+      shell: mainWindow,
+      overlay: gameOverlay?.getWindow() ?? null,
+    });
   });
 
   ipcMain.handle(

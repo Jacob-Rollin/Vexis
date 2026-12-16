@@ -106,7 +106,12 @@ const isDev = !app.isPackaged;
 
 function overlayUrl(): string {
   if (isDev) {
-    return "http://127.0.0.1:5173/overlay.html";
+    // Must match the shell origin (localhost / VITE_DEV_SERVER_URL) so Convex
+    // Auth localStorage is shared — 127.0.0.1 is a different origin.
+    const base = (
+      process.env.VITE_DEV_SERVER_URL?.trim() || "http://localhost:5173"
+    ).replace(/\/$/, "");
+    return `${base}/overlay.html`;
   }
   return `file://${path.join(app.getAppPath(), "dist", "overlay.html")}`;
 }
