@@ -345,6 +345,17 @@ type OverlayApi = {
   onFocusCapture?: (cb: () => void) => () => void;
   /** Main hid overlay (Guide chord close) — clear guideOpen so medal peek stays toast-only. */
   onClosed?: (cb: () => void) => () => void;
+  /** Request main to copy shell Convex Auth into this overlay window. */
+  pullConvexAuth?: () => Promise<boolean>;
+  /** Shell Convex Auth tokens pushed by main for overlay setSession. */
+  onConvexAuth?: (
+    cb: (tokens: {
+      accessToken: string;
+      refreshToken: string;
+      refreshTokenExpiresAt: number;
+      userId: string;
+    }) => void,
+  ) => () => void;
   /** Forward RA/medal unlock toast to Guide overlay + OS notification. */
   notifyMedal?: (payload: {
     medalId: string;

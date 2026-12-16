@@ -475,6 +475,30 @@ contextBridge.exposeInMainWorld("retroConsole", {
       ipcRenderer.on("overlay:closed", listener);
       return () => ipcRenderer.removeListener("overlay:closed", listener);
     },
+    /** Ask main to copy shell Convex Auth tokens into this overlay window. */
+    pullConvexAuth: () =>
+      ipcRenderer.invoke("overlay:pull-convex-auth") as Promise<boolean>,
+    /** Shell Convex Auth token bundle pushed by main for overlay setSession. */
+    onConvexAuth: (
+      cb: (tokens: {
+        accessToken: string;
+        refreshToken: string;
+        refreshTokenExpiresAt: number;
+        userId: string;
+      }) => void,
+    ) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        tokens: {
+          accessToken: string;
+          refreshToken: string;
+          refreshTokenExpiresAt: number;
+          userId: string;
+        },
+      ) => cb(tokens);
+      ipcRenderer.on("overlay:convex-auth", listener);
+      return () => ipcRenderer.removeListener("overlay:convex-auth", listener);
+    },
     onMedalToast: (
       cb: (payload: {
         medalId: string;
