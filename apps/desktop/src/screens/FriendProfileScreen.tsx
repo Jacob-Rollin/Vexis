@@ -237,7 +237,7 @@ export default function FriendProfileScreen({
   );
   const [compareOpen, setCompareOpen] = useState(false);
   // Sticky: once Compare opens, paint viewer unlocks for alsoOwned /
-  // head-to-head. Shell already holds listMine/listMyTrophies/catalog.
+  // head-to-head. Shell provider enables with Friend Profile mount.
   const [viewerUnlocksArmed, setViewerUnlocksArmed] = useState(false);
   useEffect(() => {
     if (compareOpen) setViewerUnlocksArmed(true);

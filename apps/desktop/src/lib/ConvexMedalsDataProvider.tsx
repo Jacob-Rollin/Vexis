@@ -21,8 +21,9 @@ const ConvexMedalsDataContext = createContext<MedalsData>({
 
 /**
  * Shell-level own medals + catalog. Safe vs friendships.listMine: no peer
- * profile joins, so heartbeats do not re-run these. Account / Friend Compare
- * / MedalRuntime consumers share one subscription across remounts.
+ * profile joins, so heartbeats do not re-run these. Gate `enabled` to
+ * Account / Friend Profile only — listCatalog can take(2000) and must not
+ * stay hot on keep-alive Home/Library. MedalRuntime awards do not read this.
  */
 export function ConvexMedalsDataProvider({
   children,

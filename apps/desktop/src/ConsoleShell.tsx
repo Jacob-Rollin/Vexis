@@ -4272,8 +4272,13 @@ export default function ConsoleShell({
     };
   })();
 
+  // Fat medals catalog/mine/trophies only while Account or Friend Profile
+  // needs them — keep-alive Home/Library/Friends must not keep take(2000)
+  // listCatalog hot (DB I/O). MedalRuntime awards stay mutation-only.
+  const medalsQueriesEnabled = accountPaneActive || Boolean(peerProfile);
+
   return (
-    <ConvexMedalsDataProvider enabled>
+    <ConvexMedalsDataProvider enabled={medalsQueriesEnabled}>
     <div className="xbox-shell console-home" ref={shellRef}>
       {/* Static atmosphere shell-wide — animated wash/topo under every menu
           was a continuous GPU hitch on mid-PC dogfood (app-wide NR). */}

@@ -164,9 +164,15 @@ export default function GameOverlayApp() {
 
   const { isLoading: authLoading, isAuthenticated } = useConvexAuth();
   const { setSession: setConvexAuthSession } = useAuthActions();
+  /**
+   * Guide-scoped getMyProfile — overlay is a second JS heap; leaving this
+   * hot while Guide is closed doubles heartbeat-driven profile re-reads
+   * vs the main shell. Skip keeps the last mapped session (effect returns
+   * on undefined); toast peek does not need a live profile sub.
+   */
   const myProfile = useQuery(
     api.profiles.getMyProfile,
-    isAuthenticated ? {} : "skip",
+    isAuthenticated && guideOpen ? {} : "skip",
   );
   /**
    * Warm friends + inbox as soon as Guide opens (not only on the Friends
