@@ -30,8 +30,26 @@ export function romDirname(filePath: string): string {
 }
 
 /**
- * True when a `.bin` basename is the cue stem or a Redump-style track sibling
- * (`Game (Track 01)`, `Game - Track 02`, …) of an existing `.cue` stem.
+ * Parse Redump-style **Track** suffixes only (`Game (Track 01)`, `Game - Track 02`).
+ * Does **not** match Disc/CD — multi-disc sets stay separate tiles.
+ */
+export function multiTrackStemAndNumber(
+  basename: string,
+): { stem: string; track: number } | null {
+  const s = basename.trim();
+  if (!s) return null;
+  let m = s.match(/^(.+?)\s*\(\s*track\s*0*(\d+)\s*\)\s*$/i);
+  if (!m) m = s.match(/^(.+?)\s*[\-–—_]\s*track\s*0*(\d+)\s*$/i);
+  if (!m) return null;
+  const stem = (m[1] ?? "").trim();
+  const track = Number.parseInt(m[2] ?? "", 10);
+  if (!stem || !Number.isFinite(track)) return null;
+  return { stem, track };
+}
+
+/**
+ * True when a `.bin` basename is the cue stem or a Redump-style track/disc sibling
+ * (`Game (Track 01)`, `Game - Track 02`, `Game (Disc 1)`, …) of an existing `.cue` stem.
  */
 export function binBasenameOwnedByCue(
   binBasename: string,
@@ -52,8 +70,7 @@ export function binBasenameOwnedByCue(
  * - same basename (Crash.cue + Crash.bin)
  * - Redump multi-track siblings (Army Men 3D.cue + Army Men 3D (Track 02).bin)
  *
- * Display-only soft filter — does not delete library rows or change Play of the
- * `.cue`. Bin packs **without** any `.cue` are left alone (ask before collapsing).
+ * Display-only — does not delete library rows. Play the `.cue` entry.
  */
 export function dedupeBinWhenCueExists<
   T extends { filePath: string; extension: string },
@@ -77,6 +94,64 @@ export function dedupeBinWhenCueExists<
         cue.dir === binDir && binBasenameOwnedByCue(binBase, cue.base),
     );
   });
+}
+
+const TRACK_BIN_EXTS = new Set([".bin", ".img"]);
+
+/**
+ * Cue-less Redump packs: same-folder `Game (Track 01).bin` + `Game (Track 02).bin`
+ * → keep the lowest track number only (Play entry). Never merges Disc 1/Disc 2.
+ *
+ * Display-only soft filter — rows stay in the library DB.
+ */
+export function collapseCueLessMultiTrackBins<
+  T extends { filePath: string; extension: string },
+>(games: T[]): T[] {
+  type Member = { index: number; track: number };
+  const groups = new Map<string, Member[]>();
+
+  for (let i = 0; i < games.length; i += 1) {
+    const g = games[i]!;
+    const ext = g.extension.toLowerCase();
+    if (!TRACK_BIN_EXTS.has(ext)) continue;
+    const parsed = multiTrackStemAndNumber(romBasename(g.filePath));
+    if (!parsed) continue;
+    const key = `${romDirname(g.filePath)}\0${parsed.stem.toLowerCase()}`;
+    const list = groups.get(key);
+    const member = { index: i, track: parsed.track };
+    if (list) list.push(member);
+    else groups.set(key, [member]);
+  }
+
+  const hide = new Set<number>();
+  for (const members of groups.values()) {
+    if (members.length < 2) continue;
+    let keep = members[0]!;
+    for (let i = 1; i < members.length; i += 1) {
+      const m = members[i]!;
+      if (m.track < keep.track || (m.track === keep.track && m.index < keep.index)) {
+        keep = m;
+      }
+    }
+    for (const m of members) {
+      if (m.index !== keep.index) hide.add(m.index);
+    }
+  }
+  if (hide.size === 0) return games;
+  return games.filter((_, i) => !hide.has(i));
+}
+
+/**
+ * Living-room Library soft filter for multi-file disc sets:
+ * 1) hide bins owned by a same-folder `.cue`
+ * 2) collapse cue-less Track N packs to the lowest track (Play entry)
+ *
+ * Does not delete library rows. Multi-disc (Disc 1 / Disc 2) stays separate.
+ */
+export function collapseLibraryMultiFileSets<
+  T extends { filePath: string; extension: string },
+>(games: T[]): T[] {
+  return collapseCueLessMultiTrackBins(dedupeBinWhenCueExists(games));
 }
 
 const LEGACY_DISC_LABELS = new Set([

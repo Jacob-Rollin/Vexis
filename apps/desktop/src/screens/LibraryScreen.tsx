@@ -9,7 +9,7 @@ import {
 import { formatBytes, formatRelative } from "../lib/format";
 import { isFavorite } from "../lib/favorites";
 import {
-  dedupeBinWhenCueExists,
+  collapseLibraryMultiFileSets,
   displayConsoleSystem,
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
@@ -180,7 +180,7 @@ export default function LibraryScreen({
   }
 
   const visibleGames = useMemo(
-    () => dedupeBinWhenCueExists(games),
+    () => collapseLibraryMultiFileSets(games),
     [games],
   );
 

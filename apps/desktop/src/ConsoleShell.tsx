@@ -42,7 +42,7 @@ import {
   trackBountySquadPlay,
   useGamepadNavigation,
   padHintLabels,
-  dedupeBinWhenCueExists,
+  collapseLibraryMultiFileSets,
   getProgressSnapshot,
   mapConvexProfile,
   VexisAvatar, // pragma: allowlist secret
@@ -2639,7 +2639,7 @@ export default function ConsoleShell({
 
   const cycleLibraryFilters = useCallback(
     (direction: -1 | 1) => {
-      const tabs = buildLibraryFilterTabs(dedupeBinWhenCueExists(games));
+      const tabs = buildLibraryFilterTabs(collapseLibraryMultiFileSets(games));
       const next = cycleLibraryFilter(tabs, libraryFilterId, direction);
       setLibraryFilterId(next);
       const label = tabs.find((t) => t.id === next)?.label ?? next;

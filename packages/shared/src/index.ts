@@ -762,8 +762,11 @@ export type {
 export type { RaTrophyAwardPayload } from "./medals/api";
 export {
   binBasenameOwnedByCue,
+  collapseCueLessMultiTrackBins,
+  collapseLibraryMultiFileSets,
   dedupeBinWhenCueExists,
   displayConsoleSystem,
+  multiTrackStemAndNumber,
   normalizeConsoleDisplayName,
   gameDisplayTitle,
   romBasename,

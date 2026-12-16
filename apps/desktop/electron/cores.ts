@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { multiTrackStemAndNumber } from "@retro-gaming/shared/roms/libraryDisplay";
 
 /**
  * Preferred libretro core basenames (no extension) per ROM extension.
@@ -120,8 +121,11 @@ export function isPs1ConsoleSystem(consoleSystem?: string | null): boolean {
 }
 
 /**
- * PS1 Crash-style dumps: prefer sibling `.cue` over raw `.bin` so the disc
- * index loads (and PS1 cores win). No-op for non-PS1 / missing cue.
+ * PS1 Crash / Redump dumps: prefer a sibling `.cue` over raw `.bin` so the disc
+ * index loads (and PS1 cores win).
+ * - same basename: `Game.bin` → `Game.cue`
+ * - Track-suffixed: `Game (Track 01).bin` → `Game.cue` when present
+ * No-op for non-PS1 / missing cue (cue-less Track 01.bin stays the Play path).
  */
 export function preferPs1CueContent(
   filePath: string,
@@ -137,9 +141,18 @@ export function preferPs1CueContent(
   }
   try {
     const abs = path.resolve(filePath);
-    const cue = abs.replace(/\.[^.]+$/i, ".cue");
-    if (cue !== abs && fs.existsSync(cue)) {
-      return { filePath: cue, extension: ".cue" };
+    const sameBaseCue = abs.replace(/\.[^.]+$/i, ".cue");
+    if (sameBaseCue !== abs && fs.existsSync(sameBaseCue)) {
+      return { filePath: sameBaseCue, extension: ".cue" };
+    }
+    const parsed = multiTrackStemAndNumber(
+      path.basename(abs, path.extname(abs)),
+    );
+    if (parsed) {
+      const stemCue = path.join(path.dirname(abs), `${parsed.stem}.cue`);
+      if (fs.existsSync(stemCue)) {
+        return { filePath: stemCue, extension: ".cue" };
+      }
     }
   } catch {
     /* keep bin */
