@@ -11,7 +11,7 @@ import { ConvexMyProfileProvider } from "./ConvexMyProfileProvider";
 /**
  * Wraps the tree in Convex Auth when `NEXT_PUBLIC_DATA_BACKEND=convex`
  * and a deployment URL is set. Otherwise a passthrough.
- * Profile + medals shared once under Auth so hubs don't remount-churn.
+ * Profile shared once under Auth. Medals provider path-gates to Profile/Medals.
  */
 export default function ConvexProviders({
   children,

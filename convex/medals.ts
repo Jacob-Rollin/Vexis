@@ -689,22 +689,22 @@ export const seedCatalog = mutation({
   },
 });
 
+/**
+ * Viewer-scoped catalog for Profile / Medals / Compare.
+ * Never scan the global `medals_catalog` table (RA upserts grow it and used
+ * to leak other users' `ra-*` defs into every subscriber). Always returns
+ * SYSTEM_MEDALS_SEED; when signed in, also returns catalog rows for the
+ * viewer's owned medals + trophy-backed RA titles so unlocks keep real
+ * names/tiers without a take(2000) fan-out.
+ */
 export const listCatalog = query({
   args: {},
   returns: v.array(catalogEntryValidator),
   handler: async (ctx) => {
-    // RA award upserts grow this table; take enough that system rows are not
-    // silently truncated off the end of an unordered scan.
-    const rows = await ctx.db.query("medals_catalog").take(2000);
     const byId = new Map<string, ReturnType<typeof mapCatalog>>();
-    for (const row of rows) {
-      const mapped = mapCatalog(row);
-      byId.set(mapped.id, mapped);
-    }
-    // Always union system seed — RA-only DB rows previously made clients treat
-    // the catalog as complete and skip seed, so Profile UNLOCKED hid sys_*.
-    // Prefer seed title/tier/vx for system ids so ladder renames (Iron Calendar)
-    // win over drifted DB rows until seedCatalog heals them.
+
+    // System seed first — LOCKED / System OS never depend on a table scan.
+    // Prefer seed title/tier/vx so ladder renames win over drifted DB rows.
     for (const m of SYSTEM_MEDALS_SEED) {
       byId.set(m.id, {
         id: m.id,
@@ -718,6 +718,91 @@ export const listCatalog = query({
         is_secret: m.is_secret,
       });
     }
+
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      return Array.from(byId.values());
+    }
+    const me = userId as Id<"users">;
+
+    const owned = await ctx.db
+      .query("user_medals")
+      .withIndex("by_user", (q) => q.eq("userId", me))
+      .take(1000);
+
+    for (const row of owned) {
+      const medalId = row.medal_id;
+      if (!medalId || byId.has(medalId)) continue;
+      const cat = await ctx.db
+        .query("medals_catalog")
+        .withIndex("by_medalId", (q) => q.eq("medalId", medalId))
+        .unique();
+      if (cat) {
+        byId.set(cat.medalId, mapCatalog(cat));
+        continue;
+      }
+      // Owned but catalog row missing — typed stub so unlocks still paint.
+      if (isRaMedal(medalId)) {
+        byId.set(medalId, {
+          id: medalId,
+          unlock_type: "game",
+          game_id: null,
+          title: `Achievement ${medalId.replace(/^ra-/, "")}`,
+          description: "RetroAchievements hardcore unlock",
+          tier: "standard",
+          vx_value: vxForTier("standard"),
+          icon_name: "ra",
+          is_secret: false,
+        });
+      }
+    }
+
+    // Heal RA titles/tiers from trophies (and fill any trophy-only unlocks).
+    // Profile/Compare also synthesize from trophies client-side; hub needs
+    // real names here so listCatalog alone stays complete for owned RA.
+    const trophies = await ctx.db
+      .query("user_trophies")
+      .withIndex("by_user", (q) => q.eq("userId", me))
+      .take(1000);
+    for (const t of trophies) {
+      const id = `ra-${t.ra_achievement_id}`;
+      const existing = byId.get(id);
+      if (existing) {
+        const stubTitle = /^Achievement \d+$/i.test(existing.title);
+        if (!stubTitle) continue;
+        const tier = tierForRaPoints(t.points);
+        byId.set(id, {
+          ...existing,
+          title: t.title || existing.title,
+          description: t.description || existing.description,
+          game_id: t.game_id ?? existing.game_id,
+          tier,
+          vx_value: vxForTier(tier),
+        });
+        continue;
+      }
+      const cat = await ctx.db
+        .query("medals_catalog")
+        .withIndex("by_medalId", (q) => q.eq("medalId", id))
+        .unique();
+      if (cat) {
+        byId.set(id, mapCatalog(cat));
+        continue;
+      }
+      const tier = tierForRaPoints(t.points);
+      byId.set(id, {
+        id,
+        unlock_type: "game",
+        game_id: t.game_id,
+        title: t.title || `Achievement ${t.ra_achievement_id}`,
+        description: t.description || "RetroAchievements hardcore unlock",
+        tier,
+        vx_value: vxForTier(tier),
+        icon_name: "ra",
+        is_secret: false,
+      });
+    }
+
     return Array.from(byId.values());
   },
 });

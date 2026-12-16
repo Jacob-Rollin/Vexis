@@ -1,9 +1,13 @@
 "use client";
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { useConvexAuth, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
+import { medalsPathNeedsLiveData } from "../lib/medalsPathNeedsLiveData";
+
+export { medalsPathNeedsLiveData } from "../lib/medalsPathNeedsLiveData";
 
 type Catalog = FunctionReturnType<typeof api.medals.listCatalog>;
 type Mine = FunctionReturnType<typeof api.medals.listMine>;
@@ -22,20 +26,19 @@ const ConvexMedalsDataContext = createContext<MedalsData>({
 });
 
 /**
- * One layout-level subscription for catalog + my medals + trophies.
- * Profile + Medals hub consume via context so route remounts don't churn
- * identical Convex subscriptions (awards/import paths stay live).
+ * Layout-level catalog + my medals + trophies, gated to Profile / Medals
+ * routes so Messages / Home / Multiplayer do not keep listCatalog hot.
+ * Profile + Medals hub share one sub while those paths are mounted.
  */
 export function ConvexMedalsDataProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useConvexAuth();
-  const catalog = useQuery(
-    api.medals.listCatalog,
-    isAuthenticated ? {} : "skip",
-  );
-  const mine = useQuery(api.medals.listMine, isAuthenticated ? {} : "skip");
+  const pathname = usePathname();
+  const live = isAuthenticated && medalsPathNeedsLiveData(pathname);
+  const catalog = useQuery(api.medals.listCatalog, live ? {} : "skip");
+  const mine = useQuery(api.medals.listMine, live ? {} : "skip");
   const trophies = useQuery(
     api.medals.listMyTrophies,
-    isAuthenticated ? {} : "skip",
+    live ? {} : "skip",
   );
   const value = useMemo(
     () => ({ catalog, mine, trophies }),
