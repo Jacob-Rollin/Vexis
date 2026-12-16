@@ -761,11 +761,13 @@ export type {
 } from "./roms/raUnlockSync";
 export type { RaTrophyAwardPayload } from "./medals/api";
 export {
+  binBasenameOwnedByCue,
   dedupeBinWhenCueExists,
   displayConsoleSystem,
   normalizeConsoleDisplayName,
   gameDisplayTitle,
   romBasename,
+  romDirname,
 } from "./roms/libraryDisplay";
 export {
   AMBIGUOUS_DISC_EXTENSIONS,

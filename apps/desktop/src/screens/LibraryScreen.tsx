@@ -13,6 +13,11 @@ import {
   displayConsoleSystem,
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
+import {
+  computeLibraryGridWindow,
+  expandLibraryGridWindowToIndex,
+  libraryGridColumnsForWidth,
+} from "../lib/libraryGridWindow";
 import CoverArtImage from "../components/CoverArtImage";
 import { displayCoverUrl, displayLocalBannerUrl } from "../lib/gameCover";
 import {
@@ -23,6 +28,10 @@ import { localCoverForWash } from "../lib/microCoverWash";
 import { useMicroCoverWash } from "../lib/useMicroCoverWash";
 import { usePaintedLocalBanner } from "../lib/usePaintedLocalBanner";
 import { StoreCoverFallback } from "../components/StoreCoverArt";
+
+/** Fallback row height until the first card cell measures (art 3:4 + title + gap). */
+const LIBRARY_ROW_HEIGHT_FALLBACK = 280;
+const LIBRARY_COVER_OVERSCAN_ROWS = 2;
 
 type LocalGame = {
   id: string;
@@ -147,6 +156,15 @@ export default function LibraryScreen({
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [raProgress, setRaProgress] = useState<RaProgressResponse | null>(null);
   const addWrapRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [coverRange, setCoverRange] = useState({ start: 0, end: 24 });
+  const coverMetricsRef = useRef({
+    columns: 6,
+    rowHeight: LIBRARY_ROW_HEIGHT_FALLBACK,
+    viewportHeight: 600,
+  });
+  const coverRafRef = useRef(0);
 
   const filterId = filterIdProp ?? filterInternal;
   const sortMode = sortModeProp ?? sortInternal;
@@ -235,6 +253,85 @@ export default function LibraryScreen({
 
   const highlighted =
     filtered.find((g) => g.id === focusedId) ?? filtered[0] ?? null;
+
+  const focusedCoverIndex = useMemo(() => {
+    if (!focusedId) return -1;
+    return filtered.findIndex((g) => g.id === focusedId);
+  }, [filtered, focusedId]);
+
+  const recomputeCoverRange = () => {
+    const el = scrollRef.current;
+    const metrics = coverMetricsRef.current;
+    if (!el) return;
+    const viewportHeight = el.clientHeight || metrics.viewportHeight;
+    metrics.viewportHeight = viewportHeight;
+    let win = computeLibraryGridWindow({
+      total: filtered.length,
+      columns: metrics.columns,
+      scrollTop: el.scrollTop,
+      viewportHeight,
+      rowHeight: metrics.rowHeight,
+      overscanRows: LIBRARY_COVER_OVERSCAN_ROWS,
+    });
+    if (focusedCoverIndex >= 0) {
+      win = expandLibraryGridWindowToIndex(win, focusedCoverIndex, {
+        total: filtered.length,
+        columns: metrics.columns,
+        overscanRows: LIBRARY_COVER_OVERSCAN_ROWS,
+      });
+    }
+    setCoverRange((prev) =>
+      prev.start === win.start && prev.end === win.end
+        ? prev
+        : { start: win.start, end: win.end },
+    );
+  };
+
+  // Visible-range cover decode — cards stay mounted for pad/spatial harvest;
+  // CoverArtImage only mounts near the scrollport (+ overscan / focused row).
+  useEffect(() => {
+    const scrollEl = scrollRef.current;
+    const gridEl = gridRef.current;
+    if (!scrollEl) return;
+
+    const measure = () => {
+      const width = gridEl?.clientWidth || scrollEl.clientWidth;
+      coverMetricsRef.current.columns = libraryGridColumnsForWidth(width);
+      const sample = gridEl?.querySelector(
+        ".library-card-cell",
+      ) as HTMLElement | null;
+      if (sample) {
+        const gap = 20; // 1.25rem xbox-covers gap
+        const h = sample.getBoundingClientRect().height;
+        if (h > 40) coverMetricsRef.current.rowHeight = h + gap;
+      }
+      coverMetricsRef.current.viewportHeight = scrollEl.clientHeight;
+      recomputeCoverRange();
+    };
+
+    measure();
+    const onScroll = () => {
+      if (coverRafRef.current) return;
+      coverRafRef.current = window.requestAnimationFrame(() => {
+        coverRafRef.current = 0;
+        recomputeCoverRange();
+      });
+    };
+    scrollEl.addEventListener("scroll", onScroll, { passive: true });
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(scrollEl);
+    if (gridEl) ro.observe(gridEl);
+    return () => {
+      scrollEl.removeEventListener("scroll", onScroll);
+      ro.disconnect();
+      if (coverRafRef.current) {
+        window.cancelAnimationFrame(coverRafRef.current);
+        coverRafRef.current = 0;
+      }
+    };
+    // filtered.length / focusedCoverIndex: re-window after filter/sort/focus
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- measure closes over latest
+  }, [filtered.length, focusedCoverIndex, filterId, sortMode, query]);
 
   // Local disk banner only — never cover+blur or https/Worker dual-decode.
   // Soft-reject → SGDB replace or cover melt (same path as Home, RGU-470).
@@ -514,7 +611,11 @@ export default function LibraryScreen({
           </p>
         </div>
 
-        <div className="library-grid-scroll" data-console-scroll-y>
+        <div
+          ref={scrollRef}
+          className="library-grid-scroll"
+          data-console-scroll-y
+        >
           {filtered.length === 0 ? (
             <div className="console-empty">
               <p className="font-display text-lg">
@@ -559,11 +660,17 @@ export default function LibraryScreen({
               ) : null}
             </div>
           ) : (
-            <div className="library-grid is-bpm is-xbox-covers">
-              {filtered.map((game) => (
+            <div
+              ref={gridRef}
+              className="library-grid is-bpm is-xbox-covers"
+            >
+              {filtered.map((game, index) => (
                 <div key={game.id} className="library-card-cell">
                   <LibraryCard
                     game={game}
+                    coversEnabled={
+                      index >= coverRange.start && index < coverRange.end
+                    }
                     favorited={Boolean(userId && isFavorite(userId, game.id))}
                     fresh={Boolean(freshGameIds?.has(game.id))}
                     onFreshReady={onFreshGameReady}
@@ -624,6 +731,7 @@ function RefreshIcon() {
 const LibraryCard = memo(
   function LibraryCard({
     game,
+    coversEnabled,
     favorited,
     fresh,
     onFreshReady,
@@ -631,6 +739,8 @@ const LibraryCard = memo(
     onFocusGame,
   }: {
     game: LocalGame;
+    /** Near scrollport — mount CoverArtImage; offscreen keeps focus shell only. */
+    coversEnabled: boolean;
     favorited: boolean;
     fresh?: boolean;
     onFreshReady?: (gameId: string) => void;
@@ -654,8 +764,11 @@ const LibraryCard = memo(
       }, 480);
       return () => window.clearTimeout(tid);
     }, [fresh, cover, game.id, onFreshReady]);
-    const showCover = Boolean(cover) && !coverBroken;
-    const showFreshSkeleton = Boolean(fresh) && (!showCover || !coverReady);
+    const showCover = coversEnabled && Boolean(cover) && !coverBroken;
+    const showFreshSkeleton =
+      Boolean(fresh) && coversEnabled && (!showCover || !coverReady);
+    // Offscreen: cheap empty art frame (no decode). Near: real cover or fallback.
+    const showDeferredPlaceholder = !coversEnabled && Boolean(cover);
     const title = gameDisplayTitle(game.title);
     const consoleLabel = displayConsoleSystem(game);
     return (
@@ -670,7 +783,13 @@ const LibraryCard = memo(
         onClick={() => onOpenGame(game)}
       >
         <span
-          className={`library-card-art${showFreshSkeleton ? " is-skeleton" : ""}`}
+          className={`library-card-art${
+            showFreshSkeleton
+              ? " is-skeleton"
+              : showDeferredPlaceholder
+                ? " is-cover-deferred"
+                : ""
+          }`}
           aria-hidden
         >
           {showCover ? (
@@ -686,7 +805,7 @@ const LibraryCard = memo(
                 if (fresh) onFreshReady?.(game.id);
               }}
             />
-          ) : showFreshSkeleton ? null : (
+          ) : showFreshSkeleton || showDeferredPlaceholder ? null : (
             <StoreCoverFallback title={title} consoleLabel={consoleLabel} />
           )}
           {consoleLabel && showCover && !showFreshSkeleton ? (
@@ -718,6 +837,7 @@ const LibraryCard = memo(
     );
   },
   (prev, next) =>
+    prev.coversEnabled === next.coversEnabled &&
     prev.favorited === next.favorited &&
     prev.fresh === next.fresh &&
     prev.onFreshReady === next.onFreshReady &&

@@ -14184,6 +14184,13 @@ html:has(.game-overlay-body),
   border-radius: var(--console-radius-md, 10px);
 }
 
+/* Offscreen Library covers — static wash only (no shimmer thrash on large shelves). */
+.library-card-art.is-cover-deferred {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: var(--console-radius-md, 10px);
+  animation: none;
+}
+
 .console-skeleton-block {
   min-height: 0.85rem;
 }

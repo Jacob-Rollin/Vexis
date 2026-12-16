@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  binBasenameOwnedByCue,
   dedupeBinWhenCueExists,
   displayConsoleSystem,
   gameDisplayTitle,
@@ -130,6 +131,85 @@ describe("libraryDisplay", () => {
       visible.some((g) => g.filePath.endsWith("Crash Bandicoot.bin")),
       false,
     );
+  });
+
+  it("hides Redump multi-track .bins when the .cue stem exists", () => {
+    assert.equal(
+      binBasenameOwnedByCue("Army Men 3D (Track 02)", "Army Men 3D"),
+      true,
+    );
+    assert.equal(
+      binBasenameOwnedByCue("Army Men 3D - Track 01", "Army Men 3D"),
+      true,
+    );
+    assert.equal(
+      binBasenameOwnedByCue("Army Men 3D Special Edition", "Army Men 3D"),
+      false,
+    );
+
+    const games = [
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D.cue",
+        extension: ".cue",
+        title: "Army Men 3D",
+      },
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D (Track 01).bin",
+        extension: ".bin",
+        title: "Army Men 3D",
+      },
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D (Track 02).bin",
+        extension: ".bin",
+        title: "Army Men 3D",
+      },
+      {
+        filePath: "C:/Roms/PS1/Alone.bin",
+        extension: ".bin",
+        title: "Alone",
+      },
+    ];
+    const visible = dedupeBinWhenCueExists(games);
+    assert.equal(visible.length, 2);
+    assert.ok(visible.some((g) => g.filePath.endsWith(".cue")));
+    assert.ok(visible.some((g) => g.filePath.endsWith("Alone.bin")));
+    assert.equal(
+      visible.some((g) => /\(Track/i.test(g.filePath)),
+      false,
+    );
+  });
+
+  it("leaves multi-bin packs alone when no .cue is present", () => {
+    const games = [
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D (Track 01).bin",
+        extension: ".bin",
+        title: "Army Men 3D",
+      },
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D (Track 02).bin",
+        extension: ".bin",
+        title: "Army Men 3D",
+      },
+    ];
+    assert.equal(dedupeBinWhenCueExists(games).length, 2);
+  });
+
+  it("does not hide track bins in a different folder from the .cue", () => {
+    const games = [
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D.cue",
+        extension: ".cue",
+        title: "Army Men 3D",
+      },
+      {
+        filePath: "C:/Roms/Other/Army Men 3D (Track 01).bin",
+        extension: ".bin",
+        title: "Army Men 3D",
+      },
+    ];
+    const visible = dedupeBinWhenCueExists(games);
+    assert.equal(visible.length, 2);
   });
 
   it("romBasename strips extension", () => {

@@ -22,22 +22,60 @@ export function romBasename(filePath: string): string {
   return name.replace(/\.[^.]+$/i, "");
 }
 
+/** Parent folder key (lowercase, `/`-normalized) for same-shelf cue/bin matching. */
+export function romDirname(filePath: string): string {
+  const norm = filePath.replace(/\\/g, "/");
+  const i = norm.lastIndexOf("/");
+  return i >= 0 ? norm.slice(0, i).toLowerCase() : "";
+}
+
 /**
- * Hide `.bin` tracks when a sibling `.cue` with the same basename exists
- * (e.g. Crash Bandicoot once — not twice as cue + bin).
+ * True when a `.bin` basename is the cue stem or a Redump-style track sibling
+ * (`Game (Track 01)`, `Game - Track 02`, …) of an existing `.cue` stem.
+ */
+export function binBasenameOwnedByCue(
+  binBasename: string,
+  cueBasename: string,
+): boolean {
+  const bin = binBasename.trim().toLowerCase();
+  const cue = cueBasename.trim().toLowerCase();
+  if (!bin || !cue) return false;
+  if (bin === cue) return true;
+  if (!bin.startsWith(cue)) return false;
+  const rest = bin.slice(cue.length);
+  // Exact stem already handled; require a separator before Track / Disc / CD.
+  return /^\s*[(\-–—_]\s*(track|disc|cd)\b/i.test(rest);
+}
+
+/**
+ * Hide `.bin` tracks when a matching `.cue` exists in the **same folder**:
+ * - same basename (Crash.cue + Crash.bin)
+ * - Redump multi-track siblings (Army Men 3D.cue + Army Men 3D (Track 02).bin)
+ *
+ * Display-only soft filter — does not delete library rows or change Play of the
+ * `.cue`. Bin packs **without** any `.cue` are left alone (ask before collapsing).
  */
 export function dedupeBinWhenCueExists<
   T extends { filePath: string; extension: string },
 >(games: T[]): T[] {
-  const cueBases = new Set(
-    games
-      .filter((g) => g.extension.toLowerCase() === ".cue")
-      .map((g) => romBasename(g.filePath).toLowerCase()),
-  );
-  if (cueBases.size === 0) return games;
+  const cues = games
+    .filter((g) => g.extension.toLowerCase() === ".cue")
+    .map((g) => ({
+      base: romBasename(g.filePath).toLowerCase(),
+      dir: romDirname(g.filePath),
+    }))
+    .filter((c) => Boolean(c.base));
+  if (cues.length === 0) return games;
+  // Longest cue stems first so "Game Disc 1" wins over "Game".
+  cues.sort((a, b) => b.base.length - a.base.length);
   return games.filter((g) => {
     if (g.extension.toLowerCase() !== ".bin") return true;
-    return !cueBases.has(romBasename(g.filePath).toLowerCase());
+    const binBase = romBasename(g.filePath);
+    const binDir = romDirname(g.filePath);
+    return !cues.some(
+      (cue) =>
+        cue.dir === binDir && binBasenameOwnedByCue(binBase, cue.base),
+    );
   });
 }
 
