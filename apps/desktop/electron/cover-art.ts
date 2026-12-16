@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { resolveLibretroThumbnailRepo } from "@retro-gaming/shared/roms/libretroThumbnails";
 import {
   isHeroBannerWorthyDims,
   readRasterImageSize,
@@ -319,43 +320,10 @@ export function storeScreenshotImages(
 }
 
 /**
- * Libretro thumbnail GitHub repos (Named_* packs).
- * thumbnails.libretro.com is often incomplete; raw.githubusercontent.com is the
- * durable source used by many retro UIs. Aspect: Boxarts ≈ 3:4 (library tiles /
- * profile shelf); Titles ≈ native title screens for Highlights TITLE badges —
- * NOT Home full-bleed heroes (often 256×224; use SGDB heroes for banners).
+ * Libretro Named_* packs via shared resolveLibretroThumbnailRepo.
+ * Disc dumps need system (PS2 shelf) so sequels do not scrape PS1 jewel art.
+ * Aspect: Boxarts ≈ 3:4; Titles ≈ native title screens (not Home heroes).
  */
-const LIBRETRO_REPO: Record<string, string> = {
-  ".nes": "Nintendo_-_Nintendo_Entertainment_System",
-  ".fds": "Nintendo_-_Nintendo_Entertainment_System",
-  ".unf": "Nintendo_-_Nintendo_Entertainment_System",
-  ".smc": "Nintendo_-_Super_Nintendo_Entertainment_System",
-  ".sfc": "Nintendo_-_Super_Nintendo_Entertainment_System",
-  ".fig": "Nintendo_-_Super_Nintendo_Entertainment_System",
-  ".swc": "Nintendo_-_Super_Nintendo_Entertainment_System",
-  ".n64": "Nintendo_-_Nintendo_64",
-  ".z64": "Nintendo_-_Nintendo_64",
-  ".v64": "Nintendo_-_Nintendo_64",
-  ".gb": "Nintendo_-_Game_Boy",
-  ".gbc": "Nintendo_-_Game_Boy_Color",
-  ".gba": "Nintendo_-_Game_Boy_Advance",
-  ".nds": "Nintendo_-_Nintendo_DS",
-  ".dsi": "Nintendo_-_Nintendo_DS",
-  ".3ds": "Nintendo_-_Nintendo_3DS",
-  ".cia": "Nintendo_-_Nintendo_3DS",
-  ".md": "Sega_-_Mega_Drive_-_Genesis",
-  ".gen": "Sega_-_Mega_Drive_-_Genesis",
-  ".smd": "Sega_-_Mega_Drive_-_Genesis",
-  ".sms": "Sega_-_Master_System_-_Mark_III",
-  ".gg": "Sega_-_Game_Gear",
-  ".pce": "NEC_-_PC_Engine_-_TurboGrafx_16",
-  ".iso": "Sony_-_PlayStation",
-  ".cue": "Sony_-_PlayStation",
-  ".chd": "Sony_-_PlayStation",
-  ".pbp": "Sony_-_PlayStation_Portable",
-  ".cso": "Sony_-_PlayStation_Portable",
-};
-
 export type LibretroArtKind = "boxart" | "banner" | "snap";
 
 const ART_FOLDER: Record<LibretroArtKind, string> = {
@@ -450,14 +418,16 @@ async function headOk(url: string): Promise<boolean> {
 
 /**
  * Best-effort Libretro Named_* URL. Filename + region heuristics only —
- * prefer sidecar / manual cover when unsure.
+ * prefer sidecar / manual cover when unsure. Pass `system` for disc dumps
+ * so PS2 shelves hit Sony_-_PlayStation_2, not the PS1 pack.
  */
 export async function tryLibretroArtUrl(
   title: string,
   extension: string,
   kind: LibretroArtKind = "boxart",
+  system?: string | null,
 ): Promise<string | null> {
-  const repo = LIBRETRO_REPO[extension.toLowerCase()];
+  const repo = resolveLibretroThumbnailRepo(extension, system ?? null);
   if (!repo) return null;
   const folder = ART_FOLDER[kind];
   for (const name of libretroNameCandidates(title)) {
@@ -471,8 +441,9 @@ export async function tryLibretroArtUrl(
 export async function tryLibretroBoxartUrl(
   title: string,
   extension: string,
+  system?: string | null,
 ): Promise<string | null> {
-  return tryLibretroArtUrl(title, extension, "boxart");
+  return tryLibretroArtUrl(title, extension, "boxart", system);
 }
 
 /**
@@ -483,8 +454,9 @@ export async function tryLibretroSnapUrls(
   title: string,
   extension: string,
   limit = 3,
+  system?: string | null,
 ): Promise<string[]> {
-  const repo = LIBRETRO_REPO[extension.toLowerCase()];
+  const repo = resolveLibretroThumbnailRepo(extension, system ?? null);
   if (!repo || limit <= 0) return [];
   const out: string[] = [];
   for (const name of libretroNameCandidates(title)) {

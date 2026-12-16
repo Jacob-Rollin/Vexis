@@ -4,6 +4,7 @@ import {
   canonicalizeRaGameId,
   normalizeRaMatchTitle,
   pickRaGameIdFromList,
+  pickSgdbSearchGameId,
   resolveRaConsoleId,
 } from "./raLookup.ts";
 
@@ -23,6 +24,15 @@ describe("resolveRaConsoleId", () => {
     assert.equal(resolveRaConsoleId(".nes", null), 7);
     assert.equal(resolveRaConsoleId(".sfc", null), 3);
     assert.equal(resolveRaConsoleId(null, "genesis"), 1);
+  });
+
+  it("prefers PS2 system over .iso → PS1 extension default", () => {
+    assert.equal(resolveRaConsoleId(".iso", "PS2"), 21);
+    assert.equal(resolveRaConsoleId(".chd", "PlayStation 2"), 21);
+    assert.equal(resolveRaConsoleId(".cue", "PS1"), 12);
+    assert.equal(resolveRaConsoleId(".iso", null), 12);
+    assert.equal(resolveRaConsoleId(null, "PS2"), 21);
+    assert.equal(resolveRaConsoleId(".iso", "PSP"), 41);
   });
 });
 
@@ -61,6 +71,47 @@ describe("pickRaGameIdFromList", () => {
       9001,
     );
   });
+
+  it("does not collapse numbered sequels onto the base title", () => {
+    const gt = [
+      { ID: 1, Title: "Gran Turismo", NumAchievements: 50 },
+      { ID: 3, Title: "Gran Turismo 3: A-Spec", NumAchievements: 80 },
+      { ID: 4, Title: "Gran Turismo 4", NumAchievements: 90 },
+    ];
+    assert.equal(pickRaGameIdFromList(gt, "Gran Turismo 3 A-Spec"), 3);
+    assert.equal(pickRaGameIdFromList(gt, "Gran Turismo 4"), 4);
+    // Sequel query with only the base title on the list → no false hit.
+    assert.equal(
+      pickRaGameIdFromList(
+        [{ ID: 1, Title: "Gran Turismo", NumAchievements: 99 }],
+        "Gran Turismo 3 A-Spec",
+      ),
+      null,
+    );
+  });
+
+  it("does not collapse distinct subtitles onto the base title", () => {
+    const gta = [
+      { ID: 10, Title: "Grand Theft Auto", NumAchievements: 40 },
+      { ID: 11, Title: "Grand Theft Auto: Vice City", NumAchievements: 70 },
+      { ID: 12, Title: "Grand Theft Auto: San Andreas", NumAchievements: 80 },
+    ];
+    assert.equal(
+      pickRaGameIdFromList(gta, "Grand Theft Auto San Andreas"),
+      12,
+    );
+    assert.equal(
+      pickRaGameIdFromList(gta, "Grand Theft Auto - Vice City"),
+      11,
+    );
+    assert.equal(
+      pickRaGameIdFromList(
+        [{ ID: 10, Title: "Grand Theft Auto", NumAchievements: 99 }],
+        "Grand Theft Auto San Andreas",
+      ),
+      null,
+    );
+  });
 });
 
 describe("canonicalizeRaGameId", () => {
@@ -70,5 +121,36 @@ describe("canonicalizeRaGameId", () => {
     assert.equal(canonicalizeRaGameId(1_000_000_279), 279);
     assert.equal(canonicalizeRaGameId(0), null);
     assert.equal(canonicalizeRaGameId(null), null);
+  });
+});
+
+describe("pickSgdbSearchGameId", () => {
+  it("prefers exact sequel over franchise hub first hit", () => {
+    const data = [
+      { id: 1, name: "Gran Turismo" },
+      { id: 3, name: "Gran Turismo 3: A-Spec" },
+      { id: 4, name: "Gran Turismo 4" },
+    ];
+    assert.equal(pickSgdbSearchGameId(data, "Gran Turismo 3 A-Spec"), 3);
+    assert.equal(pickSgdbSearchGameId(data, "Gran Turismo 4"), 4);
+  });
+
+  it("rejects base-title-only collapse for distinct subtitles", () => {
+    const data = [{ id: 10, name: "Grand Theft Auto" }];
+    assert.equal(
+      pickSgdbSearchGameId(data, "Grand Theft Auto San Andreas"),
+      null,
+    );
+  });
+
+  it("matches San Andreas when present", () => {
+    const data = [
+      { id: 10, name: "Grand Theft Auto" },
+      { id: 12, name: "Grand Theft Auto: San Andreas" },
+    ];
+    assert.equal(
+      pickSgdbSearchGameId(data, "Grand Theft Auto - San Andreas"),
+      12,
+    );
   });
 });

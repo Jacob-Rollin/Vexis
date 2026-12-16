@@ -18,7 +18,8 @@ export { isUsefulWorkerMetadata } from "./worker-metadata-useful";
  * “Matching RA game…” stuck after a soft network miss.
  */
 const TTL_MS = 365 * 24 * 60 * 60 * 1000;
-const CACHE_VERSION = 3;
+/** v4: invalidate wrong-console series covers (PS2 sequels → PS1 base art). */
+const CACHE_VERSION = 4;
 
 type CacheEntry = {
   expiresAt: number;

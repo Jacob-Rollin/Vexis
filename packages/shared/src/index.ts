@@ -784,3 +784,9 @@ export {
   resolveConsoleSystem,
   romPathFolderKeys,
 } from "./roms/consoleFromPath";
+export {
+  isPs1LibretroThumbnailUrl,
+  LIBRETRO_REPO_BY_EXT,
+  LIBRETRO_REPO_BY_SYSTEM,
+  resolveLibretroThumbnailRepo,
+} from "./roms/libretroThumbnails";
