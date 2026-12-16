@@ -543,6 +543,17 @@ html.pad-active * {
   overscroll-behavior-y: contain;
 }
 
+/*
+ * Keep-alive primary panes — inactive stay mounted (no remount cover/Convex storm)
+ * but must not paint or take pad harvest (display:none + [hidden] + inert).
+ */
+.console-main > .console-pane {
+  min-height: 0;
+}
+.console-main > .console-pane:not(.is-active) {
+  display: none !important;
+}
+
 /* Guide / Y left flyout — replaces permanent left rail */
 .guide-menu-flyout {
   position: absolute;
@@ -3271,9 +3282,10 @@ html.pad-active * {
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(0, 0, 0, 0.55);
+  /* Opaque dim — no backdrop-filter (menu Not Responding / mid-PC GPU). */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   cursor: pointer;
 }
 
@@ -3291,9 +3303,10 @@ html.pad-active * {
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(0, 0, 0, 0.62);
+  /* Opaque dim — no backdrop-filter (System open is a frequent pad path). */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   cursor: pointer;
 }
 
@@ -5112,9 +5125,9 @@ html.pad-active * {
   padding: 0.35rem;
   border-radius: var(--console-radius-md);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(12, 14, 20, 0.94);
-  backdrop-filter: blur(16px) saturate(1.1);
-  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  background: rgba(12, 14, 20, 0.98);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
 }
 
@@ -10555,9 +10568,11 @@ html.pad-active * {
   padding: 1rem 1.05rem 1.1rem;
   border-radius: var(--console-radius-lg);
   border: 1px solid var(--console-border);
-  background: rgba(16, 18, 22, 0.96);
+  background: rgba(16, 18, 22, 0.98);
   box-shadow: var(--console-shadow-panel);
-  backdrop-filter: blur(16px);
+  /* Dense plate — drop blur on notifications flyout (always-on HUD adjacent). */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .notifications-panel-head {
