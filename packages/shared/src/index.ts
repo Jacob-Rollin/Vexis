@@ -764,14 +764,18 @@ export {
   binBasenameOwnedByCue,
   collapseCueLessMultiTrackBins,
   collapseLibraryMultiFileSets,
+  collapseMultiDiscSets,
   dedupeBinWhenCueExists,
   displayConsoleSystem,
+  listMultiDiscPlayOptions,
+  multiDiscStemAndNumber,
   multiTrackStemAndNumber,
   normalizeConsoleDisplayName,
   gameDisplayTitle,
   romBasename,
   romDirname,
 } from "./roms/libraryDisplay";
+export type { MultiDiscPlayOption } from "./roms/libraryDisplay";
 export {
   AMBIGUOUS_DISC_EXTENSIONS,
   inferConsoleSystemFromFilename,

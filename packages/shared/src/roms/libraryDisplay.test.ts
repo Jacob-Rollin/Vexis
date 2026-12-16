@@ -6,6 +6,8 @@ import {
   dedupeBinWhenCueExists,
   displayConsoleSystem,
   gameDisplayTitle,
+  listMultiDiscPlayOptions,
+  multiDiscStemAndNumber,
   multiTrackStemAndNumber,
   romBasename,
 } from "./libraryDisplay.ts";
@@ -212,20 +214,34 @@ describe("libraryDisplay", () => {
     assert.match(visible[0]!.filePath, /Track 01/i);
   });
 
-  it("does not collapse multi-disc Disc 1 / Disc 2 into one tile", () => {
+  it("collapses multi-disc Disc 1 / Disc 2 to one Library tile (Disc 1)", () => {
+    assert.deepEqual(multiDiscStemAndNumber("Metal Gear Solid (Disc 2)"), {
+      stem: "Metal Gear Solid",
+      disc: 2,
+    });
     const games = [
       {
-        filePath: "C:/Roms/PS1/Metal Gear Solid (Disc 1).bin",
-        extension: ".bin",
+        id: "d2",
+        filePath: "C:/Roms/PS1/Metal Gear Solid (Disc 2).cue",
+        extension: ".cue",
         title: "Metal Gear Solid",
       },
       {
-        filePath: "C:/Roms/PS1/Metal Gear Solid (Disc 2).bin",
-        extension: ".bin",
+        id: "d1",
+        filePath: "C:/Roms/PS1/Metal Gear Solid (Disc 1).cue",
+        extension: ".cue",
         title: "Metal Gear Solid",
       },
     ];
-    assert.equal(collapseLibraryMultiFileSets(games).length, 2);
+    const visible = collapseLibraryMultiFileSets(games);
+    assert.equal(visible.length, 1);
+    assert.match(visible[0]!.filePath, /Disc 1/i);
+
+    const opts = listMultiDiscPlayOptions(visible[0]!, games);
+    assert.equal(opts.length, 2);
+    assert.equal(opts[0]!.disc, 1);
+    assert.equal(opts[1]!.disc, 2);
+    assert.equal(opts[0]!.label, "Disc 1");
   });
 
   it("does not hide track bins in a different folder from the .cue", () => {

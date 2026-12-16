@@ -3,10 +3,14 @@ export {
   binBasenameOwnedByCue,
   collapseCueLessMultiTrackBins,
   collapseLibraryMultiFileSets,
+  collapseMultiDiscSets,
   dedupeBinWhenCueExists,
   displayConsoleSystem,
   gameDisplayTitle,
+  listMultiDiscPlayOptions,
+  multiDiscStemAndNumber,
   multiTrackStemAndNumber,
   romBasename,
   romDirname,
 } from "@retro-gaming/shared";
+export type { MultiDiscPlayOption } from "@retro-gaming/shared";

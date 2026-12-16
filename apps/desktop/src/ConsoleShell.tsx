@@ -43,6 +43,7 @@ import {
   useGamepadNavigation,
   padHintLabels,
   collapseLibraryMultiFileSets,
+  listMultiDiscPlayOptions,
   getProgressSnapshot,
   mapConvexProfile,
   VexisAvatar, // pragma: allowlist secret
@@ -170,6 +171,8 @@ import { useConvexPresenceHeartbeat } from "./hooks/useConvexPresenceHeartbeat";
 import { useNotifications } from "./hooks/useNotifications";
 import { isConvexConfigured } from "@retro-gaming/shared";
 import AttractModeOverlay from "./components/AttractModeOverlay";
+import DiscSelectModal from "./components/DiscSelectModal";
+import { gameDisplayTitle } from "./lib/libraryDisplay";
 
 type LocalGame = {
   id: string;
@@ -310,6 +313,12 @@ export default function ConsoleShell({
   >(null);
   /** Game Details Highlights lightbox open — harvest dep (MO off). */
   const [shotLightboxOpen, setShotLightboxOpen] = useState(false);
+  /** Multi-disc Play picker — choose Disc N before launch. */
+  const [discPicker, setDiscPicker] = useState<{
+    title: string;
+    discs: Array<{ id: string; label: string; subtitle?: string; game: LocalGame }>;
+    opts?: { hostNetplay?: boolean; resumeSlot?: number | null };
+  } | null>(null);
   /** After lightbox B — restore pad focus to that Highlights thumb. */
   const [detailShotLeaveOffFocusId, setDetailShotLeaveOffFocusId] = useState<
     string | null
@@ -1164,11 +1173,20 @@ export default function ConsoleShell({
               '[data-friend-profile-compare] [data-console-focus="friend-profile-compare-close"]',
             )
           : null;
+        const discSelectNodes = discPicker
+          ? Array.from(
+              document.querySelectorAll<HTMLElement>(
+                "[data-disc-select-modal] [data-console-focus]",
+              ),
+            )
+          : [];
         // Scope querySelectorAll to the active trap / page — avoid walking the
         // whole shell (primary tabs + inert chrome) on every nav/overlay swap.
         // Not a keep-alive rewrite: still one remounted page, just a smaller scan.
         let harvestRoots: HTMLElement[];
-        if (compareOpen && compareClose) {
+        if (discPicker && discSelectNodes.length > 0) {
+          harvestRoots = discSelectNodes;
+        } else if (compareOpen && compareClose) {
           harvestRoots = [compareClose];
         } else if (systemOpen) {
           harvestRoots = Array.from(
@@ -1325,6 +1343,7 @@ export default function ConsoleShell({
     // Highlights lightbox open/close must re-harvest (MO off). Without this, B
     // leaves detached detail-shot-close/prev/next → pad dead until leave/reopen.
     shotLightboxOpen,
+    discPicker,
     systemOpen,
     // System → About / Check for updates swaps focus nodes with MO off — nonce
     // from onPreferredFocus must re-harvest or pad stays on detached rows.
@@ -2881,21 +2900,23 @@ export default function ConsoleShell({
             ? accountMenuFocus
               ? `account-menu:${accountMenuFocus.nonce}`
               : "account-menu"
-            : compareOpen
-              ? "friend-profile-compare"
-              : peerProfile
-                ? `friend-profile:${peerProfile.id}`
-                : friendsPageActive
-                  ? // Keep key stable across LT/RT so leave-off focusId can restore
-                    // on return; tab swaps focus via FriendsChatPanel itself.
-                    "friends"
-                  : selected && shotLightboxOpen
-                    ? `detail-lightbox:${selected.id}`
-                    : selected
-                      ? `detail:${selected.id}`
-                      : selectedStoreEntry
-                        ? `store-detail:${selectedStoreEntry.id}`
-                        : `shell-${activePrimaryTab}`,
+            : discPicker
+              ? `disc-select:${discPicker.discs.map((d) => d.id).join(",")}`
+              : compareOpen
+                ? "friend-profile-compare"
+                : peerProfile
+                  ? `friend-profile:${peerProfile.id}`
+                  : friendsPageActive
+                    ? // Keep key stable across LT/RT so leave-off focusId can restore
+                      // on return; tab swaps focus via FriendsChatPanel itself.
+                      "friends"
+                    : selected && shotLightboxOpen
+                      ? `detail-lightbox:${selected.id}`
+                      : selected
+                        ? `detail:${selected.id}`
+                        : selectedStoreEntry
+                          ? `store-detail:${selectedStoreEntry.id}`
+                          : `shell-${activePrimaryTab}`,
     // When Guide flyout opens, land on a menu item — never keep detail-play
     // (which is filtered out of targets and left the pad with nowhere to go).
     // Profile Edit / Avatar picker keep shell focusResetKey stable so
@@ -2917,25 +2938,29 @@ export default function ConsoleShell({
           ? accountMenuFocus?.id ?? "account-profile"
           : guideMenuOpen
             ? `guide-menu-${activeGuideMenuId}`
-            : compareOpen
-              ? "friend-profile-compare-close"
-              : friendsPageActive && friendsLeaveOff.focusId
-                ? friendsLeaveOff.focusId
-                : selected && shotLightboxOpen
-                  ? "detail-shot-close"
-                  : selected
-                    ? detailShotLeaveOffFocusId ?? "detail-play"
-                    : selectedStoreEntry
-                      ? "store-detail-primary"
-                      : accountLeaveOffFocusId
-                        ? accountLeaveOffFocusId
-                        : homeLeaveOffFocusId && homeActive
-                          ? homeLeaveOffFocusId
-                          : libraryLeaveOffFocusId && libraryActive
-                            ? libraryLeaveOffFocusId
-                            : storeLeaveOffFocusId && storeActive
-                              ? storeLeaveOffFocusId
-                              : null,
+            : discPicker
+              ? discPicker.discs[0]
+                ? `disc-select-${discPicker.discs[0].id}`
+                : "disc-select-cancel"
+              : compareOpen
+                ? "friend-profile-compare-close"
+                : friendsPageActive && friendsLeaveOff.focusId
+                  ? friendsLeaveOff.focusId
+                  : selected && shotLightboxOpen
+                    ? "detail-shot-close"
+                    : selected
+                      ? detailShotLeaveOffFocusId ?? "detail-play"
+                      : selectedStoreEntry
+                        ? "store-detail-primary"
+                        : accountLeaveOffFocusId
+                          ? accountLeaveOffFocusId
+                          : homeLeaveOffFocusId && homeActive
+                            ? homeLeaveOffFocusId
+                            : libraryLeaveOffFocusId && libraryActive
+                              ? libraryLeaveOffFocusId
+                              : storeLeaveOffFocusId && storeActive
+                                ? storeLeaveOffFocusId
+                                : null,
     onConfirm: (t) => {
       if (systemOpen && !systemConfirmArmedRef.current) return false;
       // Home/Library → Details: block residual A from clicking Play.
@@ -3195,6 +3220,13 @@ export default function ConsoleShell({
       if (guideMenuOpen) {
         // Main Menu → Close (end of Chat→Friends→Main→Close stack).
         closeGuideMenu();
+        return;
+      }
+      // Multi-disc Play picker — B cancels without launching.
+      if (discPicker) {
+        setDiscPicker(null);
+        softFocusBump();
+        setHint("Cancelled disc select");
         return;
       }
       // Head-to-head Compare — B closes popup only (stay on friend profile).
@@ -3657,11 +3689,37 @@ export default function ConsoleShell({
    * Launch a game. Solo Play never passes RetroArch netplay argv
    * (`--host` / `--nick` / …) — that was exiting N64 (and others) immediately.
    * Pass `hostNetplay: true` only from explicit Host party.
+   * Multi-disc sets open a disc picker unless `discPicked` (already chosen).
    */
   async function playGame(
     game: LocalGame,
-    opts?: { hostNetplay?: boolean; resumeSlot?: number | null },
+    opts?: {
+      hostNetplay?: boolean;
+      resumeSlot?: number | null;
+      discPicked?: boolean;
+    },
   ) {
+    if (!opts?.discPicked) {
+      const siblings = listMultiDiscPlayOptions(game, games);
+      if (siblings.length > 1) {
+        setDiscPicker({
+          title: gameDisplayTitle(game.title) || "Select disc",
+          discs: siblings.map((s) => ({
+            id: s.game.id,
+            label: s.label,
+            subtitle: `${s.game.extension.toUpperCase()} · ${s.game.filePath.replace(/\\/g, "/").split("/").pop() || ""}`,
+            game: s.game,
+          })),
+          opts: {
+            hostNetplay: opts?.hostNetplay,
+            resumeSlot: opts?.resumeSlot,
+          },
+        });
+        softFocusBump();
+        return;
+      }
+    }
+
     setBusy(true);
     setLaunchStatus(null);
     setCoreProgress(null);
@@ -4651,6 +4709,28 @@ export default function ConsoleShell({
         padFamily={gamepad.padFamily}
         status={hint}
         hidden={Boolean(wizardOpen)}
+      />
+
+      <DiscSelectModal
+        open={Boolean(discPicker)}
+        title={discPicker?.title}
+        busy={busy}
+        discs={(discPicker?.discs ?? []).map((d) => ({
+          id: d.id,
+          label: d.label,
+          subtitle: d.subtitle,
+        }))}
+        onClose={() => {
+          setDiscPicker(null);
+          softFocusBump();
+        }}
+        onPick={(id) => {
+          const pick = discPicker?.discs.find((d) => d.id === id);
+          const pending = discPicker?.opts;
+          setDiscPicker(null);
+          if (!pick) return;
+          void playGame(pick.game, { ...pending, discPicked: true });
+        }}
       />
 
       <SettingsScreen

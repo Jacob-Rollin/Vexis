@@ -45,21 +45,19 @@ describe("libraryScrapeKeeperIds", () => {
     assert.deepEqual([...ids], ["t1"]);
   });
 
-  it("does not drop Disc 1 / Disc 2", () => {
+  it("keeps Disc 1 only for multi-disc scrape keepers", () => {
     const ids = libraryScrapeKeeperIds([
       {
         id: "d1",
-        filePath: "C:/Roms/PS1/MGS (Disc 1).bin",
-        extension: ".bin",
+        filePath: "C:/Roms/PS1/MGS (Disc 1).cue",
+        extension: ".cue",
       },
       {
         id: "d2",
-        filePath: "C:/Roms/PS1/MGS (Disc 2).bin",
-        extension: ".bin",
+        filePath: "C:/Roms/PS1/MGS (Disc 2).cue",
+        extension: ".cue",
       },
     ]);
-    assert.equal(ids.size, 2);
-    assert.ok(ids.has("d1"));
-    assert.ok(ids.has("d2"));
+    assert.deepEqual([...ids], ["d1"]);
   });
 });
