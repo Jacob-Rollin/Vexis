@@ -36,20 +36,29 @@ function cachePath(): string {
   return path.join(app.getPath("userData"), "metadata", "worker-cache.json");
 }
 
+/** In-memory shelf — scrape storms were re-reading/rewriting the whole JSON
+ *  per enrich (O(cache size) × N games on Electron main). */
+let memoryCache: CacheFile | null = null;
+let diskWriteTimer: ReturnType<typeof setTimeout> | null = null;
+
 function readFile(): CacheFile {
+  if (memoryCache) return memoryCache;
   try {
     const raw = fs.readFileSync(cachePath(), "utf8");
     const parsed = JSON.parse(raw) as CacheFile;
     if (!parsed || parsed.version !== CACHE_VERSION || !parsed.entries) {
-      return { version: CACHE_VERSION, entries: {} };
+      memoryCache = { version: CACHE_VERSION, entries: {} };
+      return memoryCache;
     }
-    return parsed;
+    memoryCache = parsed;
+    return memoryCache;
   } catch {
-    return { version: CACHE_VERSION, entries: {} };
+    memoryCache = { version: CACHE_VERSION, entries: {} };
+    return memoryCache;
   }
 }
 
-function writeFile(file: CacheFile): void {
+function flushDisk(file: CacheFile): void {
   try {
     const dir = path.dirname(cachePath());
     fs.mkdirSync(dir, { recursive: true });
@@ -61,14 +70,26 @@ function writeFile(file: CacheFile): void {
         entries[k] = v;
       }
     }
+    const pruned: CacheFile = { version: CACHE_VERSION, entries };
+    memoryCache = pruned;
     fs.writeFileSync(
       cachePath(),
-      JSON.stringify({ version: CACHE_VERSION, entries }, null, 0),
+      JSON.stringify(pruned, null, 0),
       "utf8",
     );
   } catch {
     // Disk full / permissions — ignore.
   }
+}
+
+function writeFile(file: CacheFile): void {
+  memoryCache = file;
+  // Coalesce disk writes during enrich storms (many titles in a row).
+  if (diskWriteTimer) clearTimeout(diskWriteTimer);
+  diskWriteTimer = setTimeout(() => {
+    diskWriteTimer = null;
+    if (memoryCache) flushDisk(memoryCache);
+  }, 400);
 }
 
 export function workerMetadataCacheKey(params: GameMetadataRequest): string {

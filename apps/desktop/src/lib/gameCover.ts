@@ -1,16 +1,17 @@
 /**
  * Display cover for Library / Home / Game Details.
- * Prefer public remote (Store catalog / scrape), then local cached art,
- * then durable client snapshot (reopen/scroll without re-fetch).
+ * Prefer local disk cache (`*-art://` / file:) when present — scrape already
+ * paid for it; preferring https remotes caused large-library CDN decode storms
+ * while ignoring on-disk art (partner NR class). Then remote, then durable
+ * client snapshot (reopen without re-fetch).
  *
  * Exception: `customCoverOverride` — Change Cover must win over remote.
+ *
+ * Pure paint helper — never write localStorage here. Remembering covers from
+ * every Library card render was O(N) sync durable writes on first visit.
  */
 
-import {
-  cachedCoverUrl,
-  rememberGameBanner,
-  rememberGameCover,
-} from "./gameStaticCache";
+import { cachedCoverUrl } from "./gameStaticCache";
 import { isLocalCachedArtUrl } from "./localArtUrl";
 
 export { isLocalCachedArtUrl } from "./localArtUrl";
@@ -24,14 +25,13 @@ export function displayCoverUrl(game: {
   const remote = game.coverRemoteUrl?.trim() || "";
   const local = game.coverArtUrl?.trim() || "";
   // Manual Change Cover stores local `*-art://` and leaves remote for web sync.
-  // Prefer local whenever override is set so the pick actually paints.
-  const fromGame = game.customCoverOverride
-    ? local || remote || null
-    : remote || local || null;
-  if (fromGame) {
-    if (game.id) rememberGameCover(game.id, fromGame);
-    return fromGame;
+  if (game.customCoverOverride) {
+    return local || remote || (game.id ? cachedCoverUrl(game.id) : null);
   }
+  // Prefer on-disk / protocol cache over https when scrape already cached it.
+  if (isLocalCachedArtUrl(local)) return local;
+  if (remote) return remote;
+  if (local) return local;
   if (game.id) return cachedCoverUrl(game.id);
   return null;
 }
@@ -39,6 +39,7 @@ export function displayCoverUrl(game: {
 /**
  * Home / Library hover ambient — local banner cache only.
  * Never paints bannerRemoteUrl (Worker burn) or dual-decode remote heroes.
+ * Pure — no durable writes (highlight effects own rememberGameBanner).
  */
 export function displayLocalBannerUrl(game: {
   id?: string;
@@ -46,10 +47,7 @@ export function displayLocalBannerUrl(game: {
   bannerRemoteUrl?: string | null;
 }): string | null {
   const local = (game.bannerArtUrl || "").trim();
-  if (isLocalCachedArtUrl(local)) {
-    if (game.id) rememberGameBanner(game.id, local);
-    return local;
-  }
+  if (isLocalCachedArtUrl(local)) return local;
   // Do not resurrect static-cache banners when the shelf row has no local —
   // rematch / Refresh heal nulls bannerArtUrl; a stale Named_Titles *-art://
   // in static cache would re-stick Home/Details after 0.2.107 (RGU-472).

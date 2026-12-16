@@ -5,6 +5,7 @@ import {
   enrichGameMedia,
   loadLibrary,
   normalizeLibraryGameRef,
+  peekLibrary,
   resolveLibraryGame,
   type LibraryGameRef,
   type LocalGame,
@@ -63,18 +64,26 @@ function shotCount(g: LocalGame): number {
     : 0;
 }
 
-function needsPublicCover(g: LocalGame): boolean {
-  const publicCover =
+function hasHttpsCover(g: LocalGame): boolean {
+  return (
     typeof g.coverRemoteUrl === "string" &&
-    /^https?:\/\//i.test(g.coverRemoteUrl.trim());
+    /^https?:\/\//i.test(g.coverRemoteUrl.trim())
+  );
+}
+
+/** Desktop paint gap — local *-art:// / file is enough (prefer-local display). */
+function needsLocalCover(g: LocalGame): boolean {
   if (g.customCoverOverride) return false;
-  return !g.coverArtUrl || !publicCover;
+  const local = (g.coverArtUrl || "").trim();
+  if (!local) return true;
+  // https parked in coverArtUrl still counts as "has art" for hot path.
+  return false;
 }
 
 /** Shelf-visible / play-critical gaps — retry on the hot ladder. */
 function stillNeedsHotScrape(g: LocalGame): boolean {
   return (
-    needsPublicCover(g) ||
+    needsLocalCover(g) ||
     needsPublicBanner(g) ||
     g.raGameId == null ||
     // Connect virtual ids (untested/incompatible hash) → empty medal set.
@@ -82,9 +91,12 @@ function stillNeedsHotScrape(g: LocalGame): boolean {
   );
 }
 
-/** Details-only gaps — demoted retries; do not pace the ~1 min UI wave. */
+/** Details-only gaps — demoted retries; do not pace the ~1 min UI wave.
+ *  Missing https coverRemote (when local disk art already exists) is cold —
+ *  large libraries used to hot-retry forever for web sync and thrash main. */
 function stillNeedsColdScrape(g: LocalGame): boolean {
   return (
+    (!g.customCoverOverride && !hasHttpsCover(g)) ||
     !g.contentMd5 ||
     (!g.developer && !g.publisher && !g.description) ||
     // Game Details aims for ≥3 shots; one RA frame is still "pending".
@@ -165,7 +177,8 @@ function enqueue(
   // Drop collapsed junk (Track 02+ when a cue/Track 01 keeper exists).
   // Retries (attempts > 0) stay queued for keepers already admitted.
   if (attempts === 0) {
-    const shelf = loadLibrary();
+    // peekLibrary — avoid sync full JSON read per first enqueue (×48–128).
+    const shelf = peekLibrary();
     const resolved = resolveLibraryGame(ref);
     if (resolved) {
       const keepers = libraryScrapeKeeperIds(shelf);
@@ -180,7 +193,7 @@ function enqueue(
 
 /** Enqueue collapsed-shelf keepers still missing cover / banner / RA id. */
 export function enqueueMissingScrapes(limit = 64): void {
-  const games = collapseLibraryMultiFileSets(loadLibrary());
+  const games = collapseLibraryMultiFileSets(peekLibrary());
   let n = 0;
   for (const g of games) {
     if (n >= limit) break;

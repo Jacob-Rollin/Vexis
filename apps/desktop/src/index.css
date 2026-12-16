@@ -248,9 +248,11 @@ html.pad-active * {
   padding: 1.75rem 1.75rem 2rem;
   border-radius: var(--console-radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(12, 14, 18, 0.72);
-  backdrop-filter: blur(20px) saturate(1.1);
-  -webkit-backdrop-filter: blur(20px) saturate(1.1);
+  /* Opaque plate — backdrop-filter blur(20px) was a weak-iGPU hitch on the
+     account-choose / sign-in overlay (same class as Guide glass kill). */
+  background: rgba(12, 14, 18, 0.94);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
 }
 
@@ -390,11 +392,24 @@ html.pad-active * {
 
 /* Who's Playing / auth — static plates (no drift/topo motion). Animated
    full-bleed layers + claimFocus wake were the picker Not Responding class
-   that never recovered when hung-renderer recovery skipped windowed leave. */
+   that never recovered when hung-renderer recovery skipped windowed leave.
+   Wash also drops multi-radial / indigo accents for a cheaper first paint
+   (0.2.124 dogfood still NR'd with animation:none alone). */
 .console-atmosphere.is-static .console-atmosphere-wash,
 .console-atmosphere.is-static .console-atmosphere-topo {
   animation: none;
   transform: none;
+}
+
+.console-atmosphere.is-static .console-atmosphere-wash {
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 70% 50% at 20% 10%,
+      rgba(61, 120, 180, 0.16),
+      transparent 60%
+    ),
+    linear-gradient(165deg, #121216 0%, #09090b 52%, #09090b 100%);
 }
 
 .console-topbar {
@@ -407,10 +422,10 @@ html.pad-active * {
   /* Extra inset so profile / bell focus rings aren't clipped by shell */
   padding: 0.95rem 1.55rem 0.75rem;
   overflow: visible;
-  /* Smoked HUD — denser plate + light blur (was 24px; weak-GPU Not Responding). */
-  background: rgba(9, 9, 11, 0.88);
-  backdrop-filter: blur(8px) saturate(1.1);
-  -webkit-backdrop-filter: blur(8px) saturate(1.1);
+  /* Opaque HUD — residual blur(8px) still composite-hitched mid-PC app-wide. */
+  background: rgba(9, 9, 11, 0.96);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
@@ -432,15 +447,15 @@ html.pad-active * {
   position: relative;
 }
 
-/* Xbox-style profile plate — light frost, not a heavy card (blur capped for GPU). */
+/* Xbox-style profile plate — opaque (no frost blur; always-on shell chrome). */
 .console-profile-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.7rem;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(8px) saturate(1.1);
-  -webkit-backdrop-filter: blur(8px) saturate(1.1);
+  background: rgba(22, 24, 28, 0.96);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   color: var(--console-text);
   padding: 0.35rem 0.85rem 0.35rem 0.35rem;
   cursor: pointer;
@@ -552,6 +567,20 @@ html.pad-active * {
 }
 .console-main > .console-pane:not(.is-active) {
   display: none !important;
+}
+
+/*
+ * Friends keep-alive wrapper must participate in the height chain.
+ * Without this, .friends-bpm { height: 100% } resolves against an auto-sized
+ * pane and the chat column collapses to the short left-list content
+ * (Notifications / Parties dogfood).
+ */
+.console-main > .console-pane:has(> .friends-bpm) {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 /* Guide / Y left flyout — replaces permanent left rail */
@@ -2193,8 +2222,19 @@ html.pad-active * {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
+  flex: 1 1 auto;
   height: 100%;
   min-height: 0;
+  /* Own scrollport (list/chat columns scroll) so chat stays footer-tall. */
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* Friends owns its scrollport so the chat pane stays full-height above the footer */
+.console-main:has(.friends-bpm) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .friends-bpm-head {
@@ -2243,6 +2283,8 @@ html.pad-active * {
   display: grid;
   /* Xbox-style: left list ~38%, chat flexes the rest (not 50/50). */
   grid-template-columns: minmax(15rem, 38%) minmax(0, 1fr);
+  /* Definite row so chat stretches independent of short left content. */
+  grid-template-rows: minmax(0, 1fr);
   gap: 0.85rem;
   min-height: 0;
   flex: 1 1 auto;
@@ -2970,8 +3012,8 @@ html.pad-active * {
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(6px);
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: none;
 }
 
 .friend-options-panel {
@@ -3042,8 +3084,8 @@ html.pad-active * {
   z-index: 95;
   display: grid;
   place-items: center;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: none;
 }
 
 .quick-chat-radial-ring {
@@ -3802,10 +3844,10 @@ html.pad-active * {
   padding: 0.85rem 0.75rem 0.75rem;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  /* Dense plate — light blur only (was 22px over the whole shell HUD). */
-  background: rgba(22, 24, 28, 0.96);
-  backdrop-filter: blur(8px) saturate(1.1);
-  -webkit-backdrop-filter: blur(8px) saturate(1.1);
+  /* Opaque plate — no blur over shell (Account open is a frequent pad path). */
+  background: rgba(22, 24, 28, 0.98);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow:
     0 28px 64px rgba(0, 0, 0, 0.55),
     0 0 0 1px rgba(0, 0, 0, 0.35);
@@ -4866,6 +4908,12 @@ html.pad-active * {
   /* Inset lives on .library-grid-scroll — negative margins clipped rings */
   padding: 0;
   margin: 0;
+}
+
+/* Virtualization spacers — full-bleed height only; no focus / paint cost. */
+.library-grid-spacer {
+  pointer-events: none;
+  visibility: hidden;
 }
 
 @media (min-width: 1024px) {
@@ -6579,9 +6627,10 @@ html.pad-active * {
   padding: 0.75rem 0.9rem;
   border-radius: var(--console-radius-md);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(16, 20, 28, 0.48);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  /* Opaque — blur(12px) on every friend row was N compositor layers. */
+  background: rgba(16, 20, 28, 0.88);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .friend-avatar-ring {
@@ -6866,8 +6915,8 @@ html.pad-active * {
   align-items: center;
   justify-content: center;
   padding: 1.25rem;
-  background: rgba(4, 6, 10, 0.78);
-  backdrop-filter: blur(10px);
+  background: rgba(4, 6, 10, 0.88);
+  backdrop-filter: none;
 }
 
 .setup-modal {
@@ -10729,9 +10778,9 @@ html.pad-active * {
 .update-prompt-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   pointer-events: none;
 }
 
@@ -11720,11 +11769,11 @@ html.pad-active * {
   padding: 0.75rem 0.85rem;
   border-radius: var(--console-radius-md, 12px);
   border: 1px solid color-mix(in srgb, var(--console-border) 80%, transparent);
-  background: color-mix(in srgb, #0b0d10 72%, transparent);
+  background: color-mix(in srgb, #0b0d10 92%, transparent);
   color: inherit;
   text-align: left;
   cursor: pointer;
-  backdrop-filter: blur(8px);
+  backdrop-filter: none;
 }
 
 .weekly-bounties-strip--panel .weekly-bounty-card {
@@ -12014,9 +12063,9 @@ html.pad-active * {
       rgba(14, 16, 24, 0.94) 48%,
       rgba(10, 12, 18, 0.98) 100%
     );
-  /* Cap Compare glass (was 28px — interact-only GPU hitch on weak iGPU). */
-  backdrop-filter: blur(10px) saturate(1.1);
-  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  /* Opaque Compare plate — residual blur still mid-PC interact hitch. */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   /* Never paint a pad ring on the whole dialog — only Close is focusable. */
   outline: none;
   box-shadow:
@@ -12537,10 +12586,10 @@ html:has(.game-overlay-body),
   position: absolute;
   inset: 0;
   border: 0;
-  /* Dim the game behind the blade — light blur only. */
-  background: rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  /* Dim only — even blur(2px) over RA framebuffer hitching mid-PC Guide. */
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   cursor: pointer;
 }
 
@@ -12562,11 +12611,11 @@ html:has(.game-overlay-body),
     linear-gradient(
       165deg,
       rgba(28, 33, 48, 0.9) 0%,
-      rgba(12, 14, 22, 0.95) 55%,
-      rgba(10, 12, 18, 0.98) 100%
+      rgba(12, 14, 22, 0.97) 55%,
+      rgba(10, 12, 18, 0.99) 100%
     );
-  backdrop-filter: blur(10px) saturate(1.1);
-  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.5),
     0 0 0 1px rgba(99, 102, 241, 0.08) inset;
@@ -12904,11 +12953,11 @@ html:has(.game-overlay-body),
   background:
     linear-gradient(
       145deg,
-      rgba(18, 18, 22, 0.88),
-      rgba(8, 10, 16, 0.92)
+      rgba(18, 18, 22, 0.96),
+      rgba(8, 10, 16, 0.98)
     );
-  backdrop-filter: blur(16px) saturate(1.15);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid color-mix(in srgb, #38bdf8 45%, transparent);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
   animation: medal-toast-in 320ms var(--console-ease) both;
@@ -13784,8 +13833,8 @@ html:has(.game-overlay-body),
   padding: 0.18rem 0.45rem;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(9, 9, 11, 0.72);
-  backdrop-filter: blur(8px);
+  background: rgba(9, 9, 11, 0.92);
+  backdrop-filter: none;
   font-family: var(--console-font-mono);
   font-size: 0.58rem;
   letter-spacing: 0.1em;
@@ -14185,14 +14234,15 @@ html:has(.game-overlay-body),
   gap: 1.1rem;
   padding: 1.75rem 2.25rem 1.5rem;
   border-radius: 1.15rem;
-  background: rgba(12, 14, 20, 0.55);
+  /* Opaque attract plate — blur(20px) was a full-viewport idle GPU hitch. */
+  background: rgba(12, 14, 20, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-top-color: rgba(255, 255, 255, 0.22);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 24px 64px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(20px) saturate(1.15);
-  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   min-width: min(22rem, calc(100vw - 3rem));
 }
 

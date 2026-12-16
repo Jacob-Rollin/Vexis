@@ -76,6 +76,7 @@ import {
   visitKeepAlivePane,
   type KeepAlivePaneId,
 } from "./lib/consoleKeepAlive";
+import { setMicroCoverDrainPaused } from "./lib/microCoverWash";
 import {
   ACCOUNT_STATUS_TOGGLE_FOCUS_ID,
   accountMenuColumnJump,
@@ -638,15 +639,16 @@ export default function ConsoleShell({
   }, [session.user.$id, session.profile?.play_streak_days, session.profile?.last_active_date]);
 
   // Ambient menu pad while in the shell; duck when a game is running.
-  // One rAF after mount so first shell paint is not competing with IR build.
+  // Defer past first shell paint + claimFocus settle so IR graph build does
+  // not stack with harvest/covers on mid-PC (app-wide Not Responding).
   useEffect(() => {
     let cancelled = false;
-    const raf = window.requestAnimationFrame(() => {
+    const trail = window.setTimeout(() => {
       if (!cancelled) startAmbientPad();
-    });
+    }, 560);
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(raf);
+      window.clearTimeout(trail);
       stopAmbientPad();
     };
   }, []);
@@ -892,7 +894,16 @@ export default function ConsoleShell({
       // Collapsed keepers only — junk Track bins must not steal the ≤48 scrape
       // / cloud-art budget (same soft filter as Library tiles).
       const scrapeShelf = collapseLibraryMultiFileSets(games);
-      for (const game of scrapeShelf.slice(0, 48)) {
+      // Adaptive boot cap — Jacob ~8 still queues all; huge shelves enqueue less.
+      const bootScrapeCap =
+        scrapeShelf.length <= 24
+          ? 48
+          : scrapeShelf.length <= 80
+            ? 24
+            : scrapeShelf.length <= 200
+              ? 16
+              : 12;
+      for (const game of scrapeShelf.slice(0, bootScrapeCap)) {
         if (cancelled) continue;
         // Queue cover / banner / RA scrape in main (no modal spam).
         // Missing public https coverRemoteUrl still needs a pass — desktop may
@@ -906,9 +917,11 @@ export default function ConsoleShell({
             /^https?:\/\//i.test(game.bannerRemoteUrl) &&
             !/Named_Titles/i.test(game.bannerRemoteUrl),
         );
+        // Hot: missing local cover / banner / RA. https-only gaps are cold
+        // (scraper-queue) — large libs used to enqueue 48× for remote fill.
         const needsCover = game.customCoverOverride
           ? false
-          : !game.coverArtUrl || !publicCover;
+          : !game.coverArtUrl;
         const shotCount = Array.isArray(game.screenshotUrls)
           ? game.screenshotUrls.filter(
               (u) => typeof u === "string" && u.trim(),
@@ -938,6 +951,8 @@ export default function ConsoleShell({
           } catch {
             // ignore
           }
+          // Yield so first shell paint / pad stay live during large enqueue.
+          await new Promise<void>((r) => setTimeout(r, 0));
         }
         // Re-push public art for Cloud rows synced before remotes existed.
         if (
@@ -953,10 +968,9 @@ export default function ConsoleShell({
           const hits = await searchGamesLibrary(clients, game.title);
           const hit = hits[0];
           if (!hit) continue;
-          const current =
-            (await window.retroConsole?.library?.list())?.find(
-              (g) => g.id === game.id,
-            ) ?? game;
+          // Use in-memory row — library.list() per title re-read the full
+          // shelf JSON up to 48× on shell enter (large-library main thrash).
+          const current = pending.get(game.id) ?? game;
           const knownSystem = (() => {
             const cur = (game.consoleSystem || "").trim();
             if (!cur) return false;
@@ -2765,6 +2779,13 @@ export default function ConsoleShell({
     overlayOpen: keepAliveOverlayOpen,
   });
 
+  // Pause micro-cover JPEG drain while Home/Library are off-tab (keep-alive).
+  useEffect(() => {
+    const needWash = homePaneActive || libraryPaneActive;
+    setMicroCoverDrainPaused(!needWash);
+    return () => setMicroCoverDrainPaused(false);
+  }, [homePaneActive, libraryPaneActive]);
+
   const friendsPageActive =
     (nav === "friends" || friendsPanelOpen) &&
     !peerProfile &&
@@ -4254,7 +4275,9 @@ export default function ConsoleShell({
   return (
     <ConvexMedalsDataProvider enabled>
     <div className="xbox-shell console-home" ref={shellRef}>
-      <ConsoleAtmosphere />
+      {/* Static atmosphere shell-wide — animated wash/topo under every menu
+          was a continuous GPU hitch on mid-PC dogfood (app-wide NR). */}
+      <ConsoleAtmosphere staticMotion />
       <MedalRuntime
         session={session}
         fullscreen={fullscreen}
@@ -4596,6 +4619,7 @@ export default function ConsoleShell({
                 onOpenEmulatorSettings={() => openSettings("emulator")}
                 raUsername={session.profile?.ra_username ?? null}
                 busy={busy}
+                paneActive={homePaneActive}
               />
             </div>
           ) : null}
@@ -4659,6 +4683,7 @@ export default function ConsoleShell({
                 onFilterIdChange={setLibraryFilterId}
                 sortMode={librarySortMode}
                 onSortModeChange={setLibrarySortMode}
+                paneActive={libraryPaneActive}
               />
             </div>
           ) : null}
@@ -4672,7 +4697,7 @@ export default function ConsoleShell({
               {...(!friendsPaneActive ? { inert: true } : {})}
             >
               <FriendsChatPanel
-                open
+                open={friendsPaneActive}
                 session={session}
                 tab={friendsPanelTab}
                 onTabChange={setFriendsPanelTab}
@@ -4763,6 +4788,7 @@ export default function ConsoleShell({
                 onSwitchProfile={onSwitchProfile}
                 onOpenFriends={() => openFriendsPanel()}
                 onOpenFriendProfile={openPeerProfileRoot}
+                queriesEnabled={accountPaneActive}
               />
             </div>
           ) : null}

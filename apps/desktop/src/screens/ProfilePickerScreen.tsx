@@ -73,6 +73,9 @@ export default function ProfilePickerScreen({
   const rootRef = useRef<HTMLDivElement>(null);
   /** Ignore residual A from Switch profile / Guide so we stay on Who's Playing. */
   const confirmArmedRef = useRef(false);
+  /** Gate pad rAF until after first paint — getGamepads poll on mount stacked
+   *  with claimFocus / atmosphere on weak Windows GPUs (0.2.124 dogfood). */
+  const [padReady, setPadReady] = useState(false);
   const updateBlocksPad = useUpdatePromptBlocksPad();
   const optionsOpen = Boolean(optionsProfile);
 
@@ -82,9 +85,11 @@ export default function ProfilePickerScreen({
 
   useEffect(() => {
     confirmArmedRef.current = false;
+    setPadReady(false);
     const t = window.setTimeout(() => {
       confirmArmedRef.current = true;
-    }, 450);
+      setPadReady(true);
+    }, 480);
     return () => window.clearTimeout(t);
   }, []);
 
@@ -118,9 +123,9 @@ export default function ProfilePickerScreen({
     const outerRaf = window.requestAnimationFrame(() => {
       innerRaf = window.requestAnimationFrame(harvest);
     });
-    // One trailing pass after boot claim-focus / CRT settle — covers tiles
-    // that were zero-size on the first paint without an MO thrash loop.
-    const trail = window.setTimeout(harvest, 160);
+    // Trailing pass after claimFocus settle (App defers claim to ~520ms) —
+    // covers tiles that were zero-size on first paint without an MO loop.
+    const trail = window.setTimeout(harvest, 560);
 
     return () => {
       cancelled = true;
@@ -181,7 +186,8 @@ export default function ProfilePickerScreen({
   const gamepad = useGamepadNavigation({
     targets: focusTargets,
     // Options / System overlays own pad; update toast also blocks.
-    enabled: !updateBlocksPad && !optionsOpen && !systemOpen,
+    // padReady delays the rAF getGamepads loop past first picker paint.
+    enabled: padReady && !updateBlocksPad && !optionsOpen && !systemOpen,
     mode: "spatial",
     focusResetKey: initialFocusId || "picker",
     initialFocusId,

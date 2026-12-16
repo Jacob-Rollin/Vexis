@@ -72,7 +72,12 @@ export function rememberGameCover(
 ): void {
   const url = (coverUrl || "").trim();
   if (!url) return;
-  writeGameStaticCache({ gameId, coverUrl: url });
+  const id = String(gameId || "").trim();
+  if (!id) return;
+  // Skip-if-unchanged — callers may fire from highlight effects often.
+  const prev = readGameStaticCache(id);
+  if (prev?.coverUrl?.trim() === url) return;
+  writeGameStaticCache({ gameId: id, coverUrl: url });
 }
 
 /** Drop cached cover (Clear Cover) so stale Change Cover art does not linger. */
@@ -95,7 +100,11 @@ export function rememberGameBanner(
 ): void {
   const url = (bannerUrl || "").trim();
   if (!url || /^https?:\/\//i.test(url)) return;
-  writeGameStaticCache({ gameId, bannerUrl: url });
+  const id = String(gameId || "").trim();
+  if (!id) return;
+  const prev = readGameStaticCache(id);
+  if (prev?.bannerUrl?.trim() === url) return;
+  writeGameStaticCache({ gameId: id, bannerUrl: url });
 }
 
 /** Drop cached banner (soft-reject / rematch) so Named_Titles do not linger. */

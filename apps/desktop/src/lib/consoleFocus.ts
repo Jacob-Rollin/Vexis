@@ -62,7 +62,8 @@ export const FOCUS_HARVEST_MO_ENABLED = false;
  * Production harvest still starts after paint (double-rAF); this caps the
  * sync filter body per frame only.
  */
-export const FOCUS_HARVEST_BUDGET_MS = 8;
+/** Tighter slice for mid-PC dogfood — harvest still completes across rAFs. */
+export const FOCUS_HARVEST_BUDGET_MS = 5;
 
 export type FocusHarvestSlice = {
   /** Candidates accepted in this slice (append across slices). */

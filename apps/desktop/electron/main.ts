@@ -37,6 +37,7 @@ import {
   enrichGameMedia,
   enrichMetadata,
   ensureLocalBannerForGame,
+  flushLibraryDiskNow,
   loadLibrary,
   patchGameMeta,
   removeGame,
@@ -2107,7 +2108,12 @@ function registerIpc() {
     return RETROARCH_DOWNLOAD_URL;
   });
 
-  ipcMain.handle("library:list", (): LocalGame[] => loadLibrary());
+  // Async + yield — sync readFileSync blocked Electron main during shell
+  // mount / refresh and delayed every other IPC (app-wide lag / NR amplifier).
+  ipcMain.handle("library:list", async (): Promise<LocalGame[]> => {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    return loadLibrary();
+  });
 
   /** Rescan watched library folders — no Explorer / file picker. */
   ipcMain.handle("library:rescan", async () => {
@@ -2526,6 +2532,7 @@ app.whenReady().then(() => {
 });
 
 app.on("will-quit", () => {
+  flushLibraryDiskNow();
   stopLibraryFolderWatches();
   guideOwnership?.ignoreNextMinimize();
   guideOwnership?.dispose();

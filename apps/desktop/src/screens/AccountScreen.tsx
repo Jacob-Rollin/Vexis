@@ -150,6 +150,11 @@ type Props = {
   onOpenFriends?: () => void;
   /** Medals Friends rail → Friend Profile. */
   onOpenFriendProfile?: (peerUserId: string, label: string) => void;
+  /**
+   * Keep-alive: when Account pane is hidden, skip friends listMine so
+   * inactive panes do not keep Convex fan-out hot (app-wide NR).
+   */
+  queriesEnabled?: boolean;
 };
 
 export default function AccountScreen({
@@ -162,11 +167,14 @@ export default function AccountScreen({
   onSwitchProfile: _onSwitchProfile,
   onOpenFriends,
   onOpenFriendProfile,
+  queriesEnabled = true,
 }: Props) {
   void _onSwitchProfile;
   const { user, profile } = session;
   const { isAuthenticated } = useConvexAuth();
-  const friendsApi = useConvexFriends({ enabled: isAuthenticated });
+  const friendsApi = useConvexFriends({
+    enabled: isAuthenticated && queriesEnabled,
+  });
   const updateMine = useMutation(api.profiles.updateMine);
   const convexLinkRa = useMutation(api.profiles.linkRa);
   const convexUnlinkRa = useMutation(api.profiles.unlinkRa);

@@ -26,6 +26,7 @@ import {
   clearStoredBanner,
   clearStoredCover,
   hashRomFile,
+  hashRomFileAsync,
   isCachedBannerHeroWorthy,
   localBannerArtUrlIfCached,
   storeCoverImage,
@@ -572,6 +573,23 @@ function hashFields(filePath: string): {
   }
 }
 
+async function hashFieldsAsync(filePath: string): Promise<{
+  contentCrc32: string | null;
+  contentSha1: string | null;
+  contentMd5: string | null;
+}> {
+  try {
+    const h = await hashRomFileAsync(filePath);
+    return {
+      contentCrc32: h.crc32,
+      contentSha1: h.sha1,
+      contentMd5: h.md5,
+    };
+  } catch {
+    return { contentCrc32: null, contentSha1: null, contentMd5: null };
+  }
+}
+
 function applySidecarCover(gameId: string, romPath: string): string | null {
   const sidecar = findSidecarCover(romPath);
   if (!sidecar) return null;
@@ -685,6 +703,16 @@ export function findGameByContentHash(opts: {
   return null;
 }
 
+/**
+ * Warm in-memory shelf — scrape enqueue / keeper checks must not re-read the
+ * full pretty-printed JSON for every game (large-library main thrash).
+ * Falls back to disk load when cold.
+ */
+export function peekLibrary(): LocalGame[] {
+  if (lastGoodLibrary.length > 0) return lastGoodLibrary;
+  return loadLibrary();
+}
+
 export function loadLibrary(): LocalGame[] {
   try {
     const raw = fs.readFileSync(libraryPath(), "utf8");
@@ -751,19 +779,88 @@ export function loadLibrary(): LocalGame[] {
   }
 }
 
+/** Coalesce scrape/patch disk writes — large shelves were pretty-printing the
+ *  full JSON on every enrich (main thrash / IPC stall). Memory updates sync. */
+const LIBRARY_DISK_FLUSH_MS = 280;
+let pendingDiskGames: LocalGame[] | null = null;
+let pendingDiskAllowEmpty = false;
+let diskFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function writeLibraryDiskSync(
+  games: LocalGame[],
+  opts?: { allowEmpty?: boolean; pretty?: boolean },
+): void {
+  const allowEmpty = opts?.allowEmpty === true;
+  const payload: LibraryFile = { version: 1, games };
+  const dest = libraryPath();
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const tmp = `${dest}.${process.pid}.tmp`;
+  // Hot path: compact JSON. Pretty only for rare intentional dumps.
+  const body = opts?.pretty
+    ? JSON.stringify(payload, null, 2)
+    : JSON.stringify(payload);
+  fs.writeFileSync(tmp, body, "utf8");
+  try {
+    fs.renameSync(tmp, dest);
+  } catch {
+    // Windows cannot rename-over an existing file — copy then unlink tmp.
+    fs.copyFileSync(tmp, dest);
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      /* ignore */
+    }
+  }
+  if (games.length > 0 || allowEmpty) {
+    try {
+      fs.copyFileSync(dest, libraryBackupPath());
+    } catch {
+      /* bak is best-effort */
+    }
+  }
+}
+
+/** Flush coalesced library JSON before quit / critical ops. */
+export function flushLibraryDiskNow(): void {
+  if (diskFlushTimer) {
+    clearTimeout(diskFlushTimer);
+    diskFlushTimer = null;
+  }
+  if (!pendingDiskGames) return;
+  const games = pendingDiskGames;
+  const allowEmpty = pendingDiskAllowEmpty;
+  pendingDiskGames = null;
+  pendingDiskAllowEmpty = false;
+  try {
+    writeLibraryDiskSync(games, { allowEmpty, pretty: false });
+  } catch {
+    /* disk full / permissions — memory shelf still warm */
+  }
+}
+
+function scheduleLibraryDiskFlush(
+  games: LocalGame[],
+  opts?: { allowEmpty?: boolean; immediate?: boolean },
+): void {
+  pendingDiskGames = games;
+  pendingDiskAllowEmpty = opts?.allowEmpty === true;
+  if (opts?.immediate) {
+    flushLibraryDiskNow();
+    return;
+  }
+  if (diskFlushTimer) clearTimeout(diskFlushTimer);
+  diskFlushTimer = setTimeout(() => {
+    diskFlushTimer = null;
+    flushLibraryDiskNow();
+  }, LIBRARY_DISK_FLUSH_MS);
+}
+
 /** Atomic replace so concurrent scrape/list never observes a truncated JSON. */
 function saveLibrary(
   games: LocalGame[],
-  opts?: { allowEmpty?: boolean },
+  opts?: { allowEmpty?: boolean; immediate?: boolean },
 ): LocalGame[] {
   const priorCount = Math.max(lastGoodLibrary.length, 0);
-  try {
-    if (fs.existsSync(libraryPath())) {
-      // Prefer in-memory prior; disk count only used when memory cold.
-    }
-  } catch {
-    /* ignore */
-  }
   const allowEmpty = opts?.allowEmpty === true;
   if (
     shouldRefuseEmptyLibraryWrite(
@@ -779,32 +876,13 @@ function saveLibrary(
     if (keep.length > 0) return rememberGoodLibrary(keep);
   }
 
-  const payload: LibraryFile = { version: 1, games };
-  const dest = libraryPath();
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const tmp = `${dest}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
-  try {
-    fs.renameSync(tmp, dest);
-  } catch {
-    // Windows cannot rename-over an existing file — copy then unlink tmp.
-    fs.copyFileSync(tmp, dest);
-    try {
-      fs.unlinkSync(tmp);
-    } catch {
-      /* ignore */
-    }
-  }
-  if (games.length > 0 || allowEmpty) {
-    // Intentional empty (Advanced remove last game) must refresh bak + memory
-    // so loadLibrary does not resurrect the prior shelf from .bak.
-    try {
-      fs.copyFileSync(dest, libraryBackupPath());
-    } catch {
-      /* bak is best-effort */
-    }
-  }
-  return rememberGoodLibrary(games, { allowEmpty });
+  const remembered = rememberGoodLibrary(games, { allowEmpty });
+  // Immediate for empty wipe / caller-critical; else debounce compact write.
+  scheduleLibraryDiskFlush(remembered, {
+    allowEmpty,
+    immediate: opts?.immediate === true || allowEmpty,
+  });
+  return remembered;
 }
 
 export type ScanResult = {
@@ -1187,11 +1265,13 @@ export function patchGameMeta(
     >
   >,
 ): LocalGame | null {
-  const games = loadLibrary();
+  // Warm shelf — avoid sync full JSON read per scrape field patch.
+  const games = peekLibrary().slice();
   const idx = games.findIndex((g) => g.id === gameId);
   if (idx < 0) return null;
   const updated = { ...games[idx]!, ...patch };
   games[idx] = updated;
+  // Memory sync + coalesced compact disk write (hot scrape path).
   saveLibrary(games);
   return updated;
 }
@@ -1278,7 +1358,8 @@ export async function enrichGameMedia(
   const gameId = game.id;
 
   if (!game.contentCrc32 || !game.contentSha1 || !game.contentMd5) {
-    const hashes = hashFields(game.filePath);
+    // Async + yield — sync multi-GB hash wedged main during enrich storms.
+    const hashes = await hashFieldsAsync(game.filePath);
     game = patchGameMeta(game.id, hashes) ?? { ...game, ...hashes };
   }
 

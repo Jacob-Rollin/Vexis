@@ -72,6 +72,13 @@ export default function App() {
   /** Restore Who's Playing focus after B from auth (e.g. stay on Add new). */
   const [pickerFocusId, setPickerFocusId] = useState<string | null>(null);
   const [bootDone, setBootDone] = useState(false);
+  /**
+   * Defer ConvexSessionBootstrap until after Who's Playing first paint.
+   * Mounting getMyProfile under the picker still forced a warm-chip remount
+   * via requestIdleCallback({ timeout: 400 }) mid-settle on 0.2.123–124.
+   */
+  const [sessionBootstrapAllowed, setSessionBootstrapAllowed] =
+    useState(false);
   /** null until settings resolve so Sound A respects mute from first play. */
   const [muteBoot, setMuteBoot] = useState<boolean | null>(null);
   const convexSignOutRef = useRef<(() => Promise<void>) | null>(null);
@@ -182,27 +189,51 @@ export default function App() {
     };
   }, []);
 
-  // Soft claim after Who's Playing first paint — sync claim on bootDone raced
-  // CRT→picker GPU settle and amplified Not Responding on weak iGPU.
+  // One soft claim after Who's Playing settle — 0.2.123 double-rAF + 180ms
+  // trail still stacked with main's boot 80ms retry (up to 4 FG wakes) while
+  // atmosphere/topo paint + Convex idle remount raced → intermittent NR.
   useEffect(() => {
     if (!bootDone) return;
     let cancelled = false;
-    let innerRaf = 0;
-    const outerRaf = window.requestAnimationFrame(() => {
-      innerRaf = window.requestAnimationFrame(() => {
-        if (cancelled) return;
-        void window.retroConsole?.shell?.claimFocus?.();
-      });
-    });
     const trail = window.setTimeout(() => {
       if (cancelled) return;
       void window.retroConsole?.shell?.claimFocus?.();
-    }, 180);
+    }, 520);
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(outerRaf);
-      if (innerRaf) window.cancelAnimationFrame(innerRaf);
       window.clearTimeout(trail);
+    };
+  }, [bootDone]);
+
+  // Allow Convex bootstrap only after picker/local chips have a quiet window.
+  useEffect(() => {
+    if (!bootDone) {
+      setSessionBootstrapAllowed(false);
+      return;
+    }
+    let cancelled = false;
+    let idleHandle: number | undefined;
+    let timeoutHandle: number | undefined;
+    const enable = () => {
+      if (!cancelled) setSessionBootstrapAllowed(true);
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (
+        cb: () => void,
+        opts?: { timeout: number },
+      ) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    // Prefer true idle; hard cap at 1.2s so warm session still appears.
+    if (typeof w.requestIdleCallback === "function") {
+      idleHandle = w.requestIdleCallback(enable, { timeout: 1_200 });
+    } else {
+      timeoutHandle = window.setTimeout(enable, 700);
+    }
+    return () => {
+      cancelled = true;
+      if (idleHandle !== undefined) w.cancelIdleCallback?.(idleHandle);
+      if (timeoutHandle !== undefined) window.clearTimeout(timeoutHandle);
     };
   }, [bootDone]);
 
@@ -313,7 +344,9 @@ export default function App() {
             <ShellErrorBoundary>
               {convexOn ? (
                 <>
-                  <ConvexSessionBootstrap onReady={onConvexSessionReady} />
+                  {sessionBootstrapAllowed ? (
+                    <ConvexSessionBootstrap onReady={onConvexSessionReady} />
+                  ) : null}
                   <ConvexSignOutCapture signOutRef={convexSignOutRef} />
                 </>
               ) : null}

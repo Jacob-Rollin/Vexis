@@ -9,7 +9,13 @@ function coverPatchAllowed(customCoverOverride: boolean): boolean {
   return !customCoverOverride;
 }
 
-/** Mirrors displayCoverUrl override preference (renderer). */
+/** Mirrors displayCoverUrl — prefer local *-art:// / file over https. */
+function isLocalCachedArtUrl(url: string): boolean {
+  const u = url.trim();
+  if (!u || /^https?:\/\//i.test(u)) return false;
+  return /^[a-z0-9.+-]+-art:\/\//i.test(u) || /^file:/i.test(u);
+}
+
 function pickDisplayCover(opts: {
   customCoverOverride?: boolean;
   coverArtUrl?: string | null;
@@ -18,6 +24,7 @@ function pickDisplayCover(opts: {
   const remote = (opts.coverRemoteUrl || "").trim();
   const local = (opts.coverArtUrl || "").trim();
   if (opts.customCoverOverride) return local || remote || null;
+  if (isLocalCachedArtUrl(local)) return local;
   return remote || local || null;
 }
 
@@ -52,14 +59,14 @@ describe("custom cover override policy", () => {
     );
   });
 
-  it("without override still prefers remote (Home/Library default)", () => {
+  it("without override prefers local disk cache over https remote", () => {
     assert.equal(
       pickDisplayCover({
         customCoverOverride: false,
         coverArtUrl: "app-art://local/g1?v=1",
         coverRemoteUrl: "https://cdn.example/box.png",
       }),
-      "https://cdn.example/box.png",
+      "app-art://local/g1?v=1",
     );
   });
 });
