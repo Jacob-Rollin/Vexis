@@ -4910,6 +4910,12 @@ html.pad-active * {
   margin: 0;
 }
 
+/* Virtualization spacers — full-bleed height only; no focus / paint cost. */
+.library-grid-spacer {
+  pointer-events: none;
+  visibility: hidden;
+}
+
 @media (min-width: 1024px) {
   .library-grid.is-xbox-covers {
     grid-template-columns: repeat(6, minmax(0, 1fr));

@@ -27,6 +27,8 @@ type IdleJob = { run: () => void; cancelled: boolean };
 const idleQueue: IdleJob[] = [];
 let idleDrainScheduled = false;
 let idleHandle: { kind: "ric" | "timeout"; id: number } | null = null;
+/** When Home/Library panes are inactive, pause drain (keep-alive off-tab). */
+let idleDrainPaused = false;
 
 function cacheKeyFor(sourceKey: string): string {
   return `${sourceKey.trim()}#${MICRO_COVER_SIZE}`;
@@ -159,7 +161,25 @@ function drainMicroCoverIdleQueue(): void {
   if (idleQueue.length > 0) scheduleMicroCoverDrain();
 }
 
+/**
+ * Pause/resume idle JPEG encode while keep-alive Home/Library are off-tab.
+ * Queue is preserved; resume drains remaining jobs.
+ */
+export function setMicroCoverDrainPaused(paused: boolean): void {
+  idleDrainPaused = paused;
+  if (paused) {
+    cancelIdleHandle();
+    idleDrainScheduled = false;
+    return;
+  }
+  if (idleQueue.length > 0) scheduleMicroCoverDrain();
+}
+
 function scheduleMicroCoverDrain(): void {
+  if (idleDrainPaused) {
+    idleDrainScheduled = false;
+    return;
+  }
   if (idleDrainScheduled) return;
   idleDrainScheduled = true;
   if (typeof window === "undefined") {
@@ -198,7 +218,7 @@ export function scheduleMicroCoverIdle(fn: () => void): IdleCancel {
   }
   const job: IdleJob = { run: fn, cancelled: false };
   idleQueue.push(job);
-  scheduleMicroCoverDrain();
+  if (!idleDrainPaused) scheduleMicroCoverDrain();
   return () => {
     job.cancelled = true;
   };

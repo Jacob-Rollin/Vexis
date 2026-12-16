@@ -37,6 +37,7 @@ import {
   enrichGameMedia,
   enrichMetadata,
   ensureLocalBannerForGame,
+  flushLibraryDiskNow,
   loadLibrary,
   patchGameMeta,
   removeGame,
@@ -2531,6 +2532,7 @@ app.whenReady().then(() => {
 });
 
 app.on("will-quit", () => {
+  flushLibraryDiskNow();
   stopLibraryFolderWatches();
   guideOwnership?.ignoreNextMinimize();
   guideOwnership?.dispose();

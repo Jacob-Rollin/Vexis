@@ -60,6 +60,11 @@ type Props = {
   /** Linked RetroAchievements username — enables game-specific hero progress. */
   raUsername?: string | null;
   busy?: boolean;
+  /**
+   * Keep-alive: when Home pane is hidden, skip wash/heal so large shelves
+   * do not decode/scrape off-tab.
+   */
+  paneActive?: boolean;
 };
 
 export default function HomeScreen({
@@ -74,6 +79,7 @@ export default function HomeScreen({
   onHostCoOp,
   raUsername = null,
   busy,
+  paneActive = true,
 }: Props) {
   const visible = collapseLibraryMultiFileSets(games);
   const recent = [...visible]
@@ -97,10 +103,11 @@ export default function HomeScreen({
   // Local disk banner only — never https/Worker; single layer (no A/B dual-decode).
   // Soft-reject tiny Named_Titles (KI 256×224) → SGDB replace or cover melt,
   // never object-fit:cover pixelation (RGU-469 / RGU-470).
-  const localBanner = highlighted ? displayLocalBannerUrl(highlighted) : null;
+  const localBanner =
+    paneActive && highlighted ? displayLocalBannerUrl(highlighted) : null;
   const paintedBanner = usePaintedLocalBanner(localBanner);
   const coverWashSrc =
-    paintedBanner.settled && !paintedBanner.url
+    paneActive && paintedBanner.settled && !paintedBanner.url
       ? localCoverForWash(highlighted ?? {})
       : null;
   const coverWash = useMicroCoverWash(coverWashSrc);
@@ -111,6 +118,7 @@ export default function HomeScreen({
   // Soft-reject: force-replace from SGDB remote once; otherwise queue scrape
   // when remote is still a Named_Titles / missing (Worker already has KI hero).
   useEffect(() => {
+    if (!paneActive) return;
     if (!highlighted?.id) return;
     if (!paintedBanner.settled) return;
     if (paintedBanner.url) return;
@@ -159,6 +167,7 @@ export default function HomeScreen({
       ?.ensureLocalBanner?.(highlighted.id)
       .catch(() => null);
   }, [
+    paneActive,
     highlighted?.id,
     localBanner,
     paintedBanner.settled,
@@ -177,7 +186,7 @@ export default function HomeScreen({
   // Durable static snapshot for reopen/scroll — covers + local banner, not RA unlocks.
   // Only persist worthy painted banners (never soft-rejected Named_Titles).
   useEffect(() => {
-    if (!highlighted) return;
+    if (!paneActive || !highlighted) return;
     writeGameStaticCache({
       gameId: highlighted.id,
       title: highlighted.title,
@@ -185,7 +194,7 @@ export default function HomeScreen({
       bannerUrl: paintedBanner.url || null,
       raGameId: highlighted.raGameId,
     });
-  }, [highlighted, paintedBanner.url]);
+  }, [paneActive, highlighted, paintedBanner.url]);
 
   // Game-specific RA unlock progress — short client TTL; static metadata is durable.
   useEffect(() => {

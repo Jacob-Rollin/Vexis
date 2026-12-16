@@ -31,7 +31,8 @@ import { StoreCoverFallback } from "../components/StoreCoverArt";
 
 /** Fallback row height until the first card cell measures (art 3:4 + title + gap). */
 const LIBRARY_ROW_HEIGHT_FALLBACK = 280;
-const LIBRARY_COVER_OVERSCAN_ROWS = 2;
+/** Rows above/below viewport kept mounted for pad spatial neighbors. */
+const LIBRARY_COVER_OVERSCAN_ROWS = 3;
 
 type LocalGame = {
   id: string;
@@ -164,7 +165,13 @@ export default function LibraryScreen({
   const addWrapRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
-  const [coverRange, setCoverRange] = useState({ start: 0, end: 24 });
+  /** Mount window — only these card shells exist in the DOM (spacers fill the rest). */
+  const [mountWindow, setMountWindow] = useState({
+    start: 0,
+    end: 24,
+    topRows: 0,
+    bottomRows: 0,
+  });
   const coverMetricsRef = useRef({
     columns: 6,
     rowHeight: LIBRARY_ROW_HEIGHT_FALLBACK,
@@ -265,7 +272,7 @@ export default function LibraryScreen({
     return filtered.findIndex((g) => g.id === focusedId);
   }, [filtered, focusedId]);
 
-  const recomputeCoverRange = () => {
+  const recomputeMountWindow = () => {
     const el = scrollRef.current;
     const metrics = coverMetricsRef.current;
     if (!el) return;
@@ -279,6 +286,7 @@ export default function LibraryScreen({
       rowHeight: metrics.rowHeight,
       overscanRows: LIBRARY_COVER_OVERSCAN_ROWS,
     });
+    // Pad leave-off / focused tile must stay mounted even if scrolled away.
     if (focusedCoverIndex >= 0) {
       win = expandLibraryGridWindowToIndex(win, focusedCoverIndex, {
         total: filtered.length,
@@ -286,15 +294,23 @@ export default function LibraryScreen({
         overscanRows: LIBRARY_COVER_OVERSCAN_ROWS,
       });
     }
-    setCoverRange((prev) =>
-      prev.start === win.start && prev.end === win.end
+    setMountWindow((prev) =>
+      prev.start === win.start &&
+      prev.end === win.end &&
+      prev.topRows === win.topRows &&
+      prev.bottomRows === win.bottomRows
         ? prev
-        : { start: win.start, end: win.end },
+        : {
+            start: win.start,
+            end: win.end,
+            topRows: win.topRows,
+            bottomRows: win.bottomRows,
+          },
     );
   };
 
-  // Visible-range cover decode — cards stay mounted for pad/spatial harvest;
-  // CoverArtImage only mounts near the scrollport (+ overscan / focused row).
+  // True card windowing — only visible+overscan shells mount; spacers keep
+  // scroll height. Small shelves (Jacob ~8) still mount everything.
   useEffect(() => {
     const scrollEl = scrollRef.current;
     const gridEl = gridRef.current;
@@ -312,7 +328,7 @@ export default function LibraryScreen({
         if (h > 40) coverMetricsRef.current.rowHeight = h + gap;
       }
       coverMetricsRef.current.viewportHeight = scrollEl.clientHeight;
-      recomputeCoverRange();
+      recomputeMountWindow();
     };
 
     measure();
@@ -320,7 +336,7 @@ export default function LibraryScreen({
       if (coverRafRef.current) return;
       coverRafRef.current = window.requestAnimationFrame(() => {
         coverRafRef.current = 0;
-        recomputeCoverRange();
+        recomputeMountWindow();
       });
     };
     scrollEl.addEventListener("scroll", onScroll, { passive: true });
@@ -335,9 +351,8 @@ export default function LibraryScreen({
         coverRafRef.current = 0;
       }
     };
-    // filtered.length / focusedCoverIndex: re-window after filter/sort/focus
     // eslint-disable-next-line react-hooks/exhaustive-deps -- measure closes over latest
-  }, [filtered.length, focusedCoverIndex, filterId, sortMode, query]);
+  }, [filtered.length, focusedCoverIndex, filterId, sortMode, query, paneActive]);
 
   // Local disk banner only — never cover+blur or https/Worker dual-decode.
   // Soft-reject → SGDB replace or cover melt (same path as Home, RGU-470).
@@ -674,23 +689,42 @@ export default function LibraryScreen({
               ref={gridRef}
               className="library-grid is-bpm is-xbox-covers"
             >
-              {filtered.map((game, index) => (
-                <div key={game.id} className="library-card-cell">
-                  <LibraryCard
-                    game={game}
-                    coversEnabled={
-                      paneActive &&
-                      index >= coverRange.start &&
-                      index < coverRange.end
-                    }
-                    favorited={Boolean(userId && isFavorite(userId, game.id))}
-                    fresh={Boolean(freshGameIds?.has(game.id))}
-                    onFreshReady={onFreshGameReady}
-                    onOpenGame={onOpenGame}
-                    onFocusGame={setFocusedId}
-                  />
-                </div>
-              ))}
+              {mountWindow.topRows > 0 ? (
+                <div
+                  className="library-grid-spacer"
+                  style={{
+                    gridColumn: "1 / -1",
+                    height: mountWindow.topRows * coverMetricsRef.current.rowHeight,
+                  }}
+                  aria-hidden
+                />
+              ) : null}
+              {filtered
+                .slice(mountWindow.start, mountWindow.end)
+                .map((game) => (
+                  <div key={game.id} className="library-card-cell">
+                    <LibraryCard
+                      game={game}
+                      coversEnabled={paneActive}
+                      favorited={Boolean(userId && isFavorite(userId, game.id))}
+                      fresh={Boolean(freshGameIds?.has(game.id))}
+                      onFreshReady={onFreshGameReady}
+                      onOpenGame={onOpenGame}
+                      onFocusGame={setFocusedId}
+                    />
+                  </div>
+                ))}
+              {mountWindow.bottomRows > 0 ? (
+                <div
+                  className="library-grid-spacer"
+                  style={{
+                    gridColumn: "1 / -1",
+                    height:
+                      mountWindow.bottomRows * coverMetricsRef.current.rowHeight,
+                  }}
+                  aria-hidden
+                />
+              ) : null}
             </div>
           )}
         </div>

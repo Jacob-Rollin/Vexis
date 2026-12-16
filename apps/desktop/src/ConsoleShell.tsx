@@ -76,6 +76,7 @@ import {
   visitKeepAlivePane,
   type KeepAlivePaneId,
 } from "./lib/consoleKeepAlive";
+import { setMicroCoverDrainPaused } from "./lib/microCoverWash";
 import {
   ACCOUNT_STATUS_TOGGLE_FOCUS_ID,
   accountMenuColumnJump,
@@ -893,7 +894,16 @@ export default function ConsoleShell({
       // Collapsed keepers only — junk Track bins must not steal the ≤48 scrape
       // / cloud-art budget (same soft filter as Library tiles).
       const scrapeShelf = collapseLibraryMultiFileSets(games);
-      for (const game of scrapeShelf.slice(0, 48)) {
+      // Adaptive boot cap — Jacob ~8 still queues all; huge shelves enqueue less.
+      const bootScrapeCap =
+        scrapeShelf.length <= 24
+          ? 48
+          : scrapeShelf.length <= 80
+            ? 24
+            : scrapeShelf.length <= 200
+              ? 16
+              : 12;
+      for (const game of scrapeShelf.slice(0, bootScrapeCap)) {
         if (cancelled) continue;
         // Queue cover / banner / RA scrape in main (no modal spam).
         // Missing public https coverRemoteUrl still needs a pass — desktop may
@@ -2769,6 +2779,13 @@ export default function ConsoleShell({
     overlayOpen: keepAliveOverlayOpen,
   });
 
+  // Pause micro-cover JPEG drain while Home/Library are off-tab (keep-alive).
+  useEffect(() => {
+    const needWash = homePaneActive || libraryPaneActive;
+    setMicroCoverDrainPaused(!needWash);
+    return () => setMicroCoverDrainPaused(false);
+  }, [homePaneActive, libraryPaneActive]);
+
   const friendsPageActive =
     (nav === "friends" || friendsPanelOpen) &&
     !peerProfile &&
@@ -4602,6 +4619,7 @@ export default function ConsoleShell({
                 onOpenEmulatorSettings={() => openSettings("emulator")}
                 raUsername={session.profile?.ra_username ?? null}
                 busy={busy}
+                paneActive={homePaneActive}
               />
             </div>
           ) : null}
