@@ -555,6 +555,9 @@ let shellLeftFullscreenAt = 0;
 let fsPaintKickUntil = 0;
 let lastShellRecoverAt = 0;
 let shellPaintRecoverInFlight = false;
+/** Cap hard reload so recover → picker → hang cannot loop forever. */
+let lastShellHardReloadAt = 0;
+const SHELL_HARD_RELOAD_MIN_INTERVAL_MS = 60_000;
 
 function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -716,19 +719,59 @@ function reloadShellContents(win: BrowserWindow): void {
 
 /**
  * Hard recovery when the renderer is frozen (busy cursor on white).
- * Reload keeps disk session; in-memory shell state resets — better than stuck.
+ * Crash first — loadFile alone often no-ops on a dead renderer and never
+ * re-fires `unresponsive`, leaving a permanent Who's Playing busy cursor.
+ * `render-process-gone` also reloads; crash-then-load is belt-and-suspenders.
  */
-function hardReloadShellRenderer(win: BrowserWindow): void {
+function hardReloadShellRenderer(
+  win: BrowserWindow,
+  reason: string,
+): void {
   if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+  const now = Date.now();
+  const since = now - lastShellHardReloadAt;
+  if (lastShellHardReloadAt > 0 && since < SHELL_HARD_RELOAD_MIN_INTERVAL_MS) {
+    appendFailLog("main", "shell-hard-reload-skipped", {
+      reason,
+      sinceMs: since,
+      userWindowed: isUserWindowed(),
+    });
+    kickShellCompositor(win);
+    return;
+  }
+  lastShellHardReloadAt = now;
+  appendFailLog("main", "shell-hard-reload", {
+    reason,
+    userWindowed: isUserWindowed(),
+  });
   try {
-    reloadShellContents(win);
+    // Prefer crash — `render-process-gone` reloads. loadFile-alone on a dead
+    // renderer often never re-fires unresponsive (permanent busy cursor).
+    win.webContents.forcefullyCrashRenderer();
   } catch {
     try {
-      win.webContents.forcefullyCrashRenderer();
+      reloadShellContents(win);
     } catch {
       /* ignore */
     }
+    return;
   }
+  // Backup load if gone-handler did not revive within a beat.
+  void (async () => {
+    await sleepMs(400);
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+    try {
+      if (!win.webContents.isLoadingMainFrame()) {
+        reloadShellContents(win);
+      }
+    } catch {
+      try {
+        reloadShellContents(win);
+      } catch {
+        /* ignore */
+      }
+    }
+  })();
 }
 
 /**
@@ -756,28 +799,52 @@ function recoverShellAfterTaskbarActivate(
   if (shellPaintRecoverInFlight) return;
   shellPaintRecoverInFlight = true;
 
+  const padReason: "guide" | "boot" =
+    reason === "guide-close" || reason === "leave-fs" ? "guide" : "boot";
+
   void (async () => {
     try {
+      appendFailLog("main", "shell-paint-recover", {
+        reason,
+        userWindowed: isUserWindowed(),
+      });
       try {
         win.show();
       } catch {
         /* ignore */
       }
       ensureLivingRoomFullscreen(win);
-      claimShellFocusForPad(
-        reason === "guide-close" || reason === "leave-fs" ? "guide" : "boot",
-      );
+      // Soft kick only — do not claimFocus before the probe while hung
+      // (claimFocus wake stacked with picker atmosphere on Who's Playing).
       kickShellCompositor(win);
 
-      // Responsive → done. Hung (busy cursor) → blink GPU, then hard reload.
-      if (await probeShellRendererAlive(win, 700)) return;
+      // Responsive → wake pad and done.
+      if (await probeShellRendererAlive(win, 700)) {
+        appendFailLog("main", "shell-paint-recover-alive", { reason, pass: 1 });
+        claimShellFocusForPad(padReason);
+        return;
+      }
 
+      appendFailLog("main", "shell-paint-recover-probe-fail", {
+        reason,
+        pass: 1,
+        userWindowed: isUserWindowed(),
+      });
       await blinkShellForGpuCompositor(win);
       await sleepMs(120);
       if (win.isDestroyed()) return;
-      if (await probeShellRendererAlive(win, 900)) return;
+      if (await probeShellRendererAlive(win, 900)) {
+        appendFailLog("main", "shell-paint-recover-alive", { reason, pass: 2 });
+        claimShellFocusForPad(padReason);
+        return;
+      }
 
-      hardReloadShellRenderer(win);
+      appendFailLog("main", "shell-paint-recover-probe-fail", {
+        reason,
+        pass: 2,
+        userWindowed: isUserWindowed(),
+      });
+      hardReloadShellRenderer(win, `recover:${reason}`);
     } finally {
       shellPaintRecoverInFlight = false;
     }
