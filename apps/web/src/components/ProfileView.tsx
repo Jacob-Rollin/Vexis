@@ -561,8 +561,8 @@ export default function ProfileView({
           : ownUserId),
   );
 
-  // Layout-shared catalog / my medals / trophies (remount-safe).
-  // Friends stay reactive — never durable-cached (Jacob: keep social live).
+  // Layout-shared catalog / my medals / trophies (path-gated in provider).
+  // Friends listMine is Friends-tab (own) / peer-chrome scoped — never durable.
   const {
     catalog: catalogQuery,
     mine: myMedalsQuery,
@@ -580,9 +580,19 @@ export default function ProfileView({
       ? { userId: targetUserId as never }
       : "skip",
   );
+  /**
+   * Own friends graph (peer joins) — Friends tab only for live presence.
+   * Peer profiles still need viewer listMine for Add/Accept chrome on any tab.
+   * Overview/Medals keep last paint when this skips (effect no-ops on undefined).
+   * Desktop overlay / Friends / shell presence are unchanged (separate clients).
+   */
+  const [tab, setTab] = useState<TabId>("overview");
+  const friendsMineLive =
+    isAuthenticated &&
+    (tab === "friends" || Boolean(!viewingOwnData && targetUserId));
   const friendsMineQuery = useQuery(
     api.friendships.listMine,
-    isAuthenticated ? {} : "skip",
+    friendsMineLive ? {} : "skip",
   );
   const friendsPeerQuery = useQuery(
     api.friendships.listForUser,
@@ -605,7 +615,6 @@ export default function ProfileView({
   const [pathReady, setPathReady] = useState(
     () => !resolveFromPath || typeof window !== "undefined",
   );
-  const [tab, setTab] = useState<TabId>("overview");
   const [catalog, setCatalog] = useState<MedalCatalogEntry[]>([]);
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(() => new Set());
   const [unlockCounts, setUnlockCounts] = useState<Map<string, number>>(
