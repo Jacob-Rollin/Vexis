@@ -36,6 +36,28 @@ export function shouldEnsureLivingRoomFullscreen(opts: {
   return true;
 }
 
+/**
+ * Hung-renderer / busy-cursor recovery must always run.
+ * Intentional F11 / Settings windowed leave must not leave Who's Playing
+ * stuck with a permanent Not Responding busy cursor (0.2.122 dogfood).
+ */
+export function shouldRecoverHungRenderer(): boolean {
+  return true;
+}
+
+/**
+ * F11-style fullscreen off→on GPU blink — only when living-room FS is still
+ * desired. After intentional windowed leave, blink would fight F11 / dual-mon;
+ * soft compositor kick + hard reload still recover paint.
+ */
+export function shouldBlinkFullscreenForGpuRecover(opts: {
+  wantLivingRoom: boolean;
+  userWindowed?: boolean;
+}): boolean {
+  const windowed = opts.userWindowed ?? userLeftLivingRoomFs;
+  return opts.wantLivingRoom && !windowed;
+}
+
 /** @internal tests */
 export function _resetLivingRoomFsUserIntentForTests(): void {
   userLeftLivingRoomFs = false;

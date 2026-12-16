@@ -12,6 +12,9 @@ import { api } from "../../../convex/_generated/api";
  * Restore Convex Auth session into desktop AuthSession shape.
  * No-op payload until auth cookie resolves; then getMyProfile once.
  * Heartbeat-only last_seen bumps do not re-push onReady (avoids renderer cascade).
+ *
+ * Idle-defer onReady so Who's Playing first paint stays local chips only —
+ * warm Brandon remount mid claimFocus/atmosphere settle amplified 0.2.122 hangs.
  */
 export default function ConvexSessionBootstrap({
   onReady,
@@ -24,19 +27,47 @@ export default function ConvexSessionBootstrap({
     isAuthenticated ? {} : "skip",
   );
   const lastSigRef = useRef<string | null>(null);
+  const timedOutRef = useRef(false);
 
   useEffect(() => {
+    let cancelled = false;
+    let idleHandle: number | undefined;
+    let timeoutHandle: number | undefined;
+
+    const publish = (session: AuthSession | null) => {
+      if (cancelled) return;
+      // Defer past first picker paint / claimFocus settle.
+      const run = () => {
+        if (cancelled) return;
+        onReady(session);
+      };
+      const ric = (
+        window as Window & {
+          requestIdleCallback?: (
+            cb: () => void,
+            opts?: { timeout: number },
+          ) => number;
+        }
+      ).requestIdleCallback;
+      if (typeof ric === "function") {
+        idleHandle = ric(run, { timeout: 400 });
+      } else {
+        timeoutHandle = window.setTimeout(run, 50);
+      }
+    };
+
     try {
       if (isLoading) return;
       if (!isAuthenticated) {
         lastSigRef.current = null;
-        onReady(null);
+        timedOutRef.current = false;
+        publish(null);
         return;
       }
       if (profile === undefined) return;
       if (!profile) {
         lastSigRef.current = null;
-        onReady(null);
+        publish(null);
         return;
       }
       const mapped = mapConvexProfile(profile as ConvexPublicProfile);
@@ -64,13 +95,37 @@ export default function ConvexSessionBootstrap({
       });
       if (lastSigRef.current === sig) return;
       lastSigRef.current = sig;
-      onReady(authSessionFromConvexProfile(mapped));
+      timedOutRef.current = false;
+      publish(authSessionFromConvexProfile(mapped));
     } catch (err) {
       // Stale client / schema skew — stay up for UpdatePrompt; treat as signed-out.
       console.warn("[convex] session bootstrap soft-fail", err);
       lastSigRef.current = null;
-      onReady(null);
+      publish(null);
     }
+
+    return () => {
+      cancelled = true;
+      if (idleHandle !== undefined && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleHandle);
+      }
+      if (timeoutHandle !== undefined) window.clearTimeout(timeoutHandle);
+    };
+  }, [isLoading, isAuthenticated, profile, onReady]);
+
+  // Soft-timeout: if auth/profile never settles, stop blocking picker mentally
+  // (session stays null → Sign-in path). One-shot.
+  useEffect(() => {
+    if (!isLoading && isAuthenticated && profile !== undefined) return;
+    if (timedOutRef.current) return;
+    const t = window.setTimeout(() => {
+      if (timedOutRef.current) return;
+      if (!isLoading && isAuthenticated && profile !== undefined) return;
+      timedOutRef.current = true;
+      console.warn("[convex] session bootstrap soft-timeout — picker continues");
+      onReady(null);
+    }, 2_500);
+    return () => window.clearTimeout(t);
   }, [isLoading, isAuthenticated, profile, onReady]);
 
   return null;
