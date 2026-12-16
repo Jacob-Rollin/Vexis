@@ -554,6 +554,20 @@ html.pad-active * {
   display: none !important;
 }
 
+/*
+ * Friends keep-alive wrapper must participate in the height chain.
+ * Without this, .friends-bpm { height: 100% } resolves against an auto-sized
+ * pane and the chat column collapses to the short left-list content
+ * (Notifications / Parties dogfood).
+ */
+.console-main > .console-pane:has(> .friends-bpm) {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 /* Guide / Y left flyout — replaces permanent left rail */
 .guide-menu-flyout {
   position: absolute;
@@ -2193,8 +2207,19 @@ html.pad-active * {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
+  flex: 1 1 auto;
   height: 100%;
   min-height: 0;
+  /* Own scrollport (list/chat columns scroll) so chat stays footer-tall. */
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* Friends owns its scrollport so the chat pane stays full-height above the footer */
+.console-main:has(.friends-bpm) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .friends-bpm-head {
@@ -2243,6 +2268,8 @@ html.pad-active * {
   display: grid;
   /* Xbox-style: left list ~38%, chat flexes the rest (not 50/50). */
   grid-template-columns: minmax(15rem, 38%) minmax(0, 1fr);
+  /* Definite row so chat stretches independent of short left content. */
+  grid-template-rows: minmax(0, 1fr);
   gap: 0.85rem;
   min-height: 0;
   flex: 1 1 auto;
