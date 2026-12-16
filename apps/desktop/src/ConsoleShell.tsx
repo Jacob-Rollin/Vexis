@@ -70,6 +70,13 @@ import {
   toConsoleFocusTargets,
 } from "./lib/consoleFocus";
 import {
+  keepAlivePaneIsActive,
+  resolveKeepAlivePane,
+  shellOverlayBlocksKeepAlive,
+  visitKeepAlivePane,
+  type KeepAlivePaneId,
+} from "./lib/consoleKeepAlive";
+import {
   ACCOUNT_STATUS_TOGGLE_FOCUS_ID,
   accountMenuColumnJump,
   captureAccountLeaveOffFocusId,
@@ -284,6 +291,10 @@ export default function ConsoleShell({
   setPresenceStatusRef.current = setPresenceStatus;
   const respondFriendship = useMutation(api.friendships.respond);
   const [nav, setNav] = useState<NavId>("home");
+  /** Lazy keep-alive — mount each primary pane once, then show/hide. */
+  const [visitedPanes, setVisitedPanes] = useState<Set<KeepAlivePaneId>>(
+    () => new Set(["home"]),
+  );
   const [games, setGames] = useState<LocalGame[]>([]);
   const [selected, setSelected] = useState<LocalGame | null>(null);
   /** After Game Details B — restore pad focus to this Library tile (not Search). */
@@ -627,9 +638,15 @@ export default function ConsoleShell({
   }, [session.user.$id, session.profile?.play_streak_days, session.profile?.last_active_date]);
 
   // Ambient menu pad while in the shell; duck when a game is running.
+  // One rAF after mount so first shell paint is not competing with IR build.
   useEffect(() => {
-    startAmbientPad();
+    let cancelled = false;
+    const raf = window.requestAnimationFrame(() => {
+      if (!cancelled) startAmbientPad();
+    });
     return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
       stopAmbientPad();
     };
   }, []);
@@ -1142,7 +1159,8 @@ export default function ConsoleShell({
   // Harvest AFTER paint — never useLayoutEffect. Prior sync harvest blocked
   // Chromium while screens sat mid fade → BrowserWindow #09090b black screen.
   // Dense Library: chunk candidate filter under FOCUS_HARVEST_BUDGET_MS so nav
-  // cannot stall the shell into Windows Not Responding (still no keep-alive).
+  // cannot stall the shell into Windows Not Responding. Keep-alive panes stay
+  // mounted; harvest scopes to `[data-console-pane].is-active` only.
   useEffect(() => {
     const root = shellRef.current;
     if (!root) {
@@ -1180,9 +1198,8 @@ export default function ConsoleShell({
               ),
             )
           : [];
-        // Scope querySelectorAll to the active trap / page — avoid walking the
-        // whole shell (primary tabs + inert chrome) on every nav/overlay swap.
-        // Not a keep-alive rewrite: still one remounted page, just a smaller scan.
+        // Scope querySelectorAll to the active trap / keep-alive pane — never
+        // walk hidden sibling panes (Library DOM stays mounted off-tab).
         let harvestRoots: HTMLElement[];
         if (discPicker && discSelectNodes.length > 0) {
           harvestRoots = discSelectNodes;
@@ -1214,7 +1231,11 @@ export default function ConsoleShell({
           );
         } else {
           const page =
-            root.querySelector<HTMLElement>(".console-main") ?? root;
+            root.querySelector<HTMLElement>(
+              ".console-main [data-console-pane].is-active",
+            ) ??
+            root.querySelector<HTMLElement>(".console-main") ??
+            root;
           const pageNodes = Array.from(
             page.querySelectorAll<HTMLElement>("[data-console-focus]"),
           );
@@ -2381,7 +2402,7 @@ export default function ConsoleShell({
     // Restore per-tab Details leave-off on Home/Library; clear elsewhere.
     const restored = restoreOrClearSelectedGame(id);
     // Tile focus leave-offs only apply on B-back within the page; tab swap
-    // remounts the grid (or Details) so clear them — Details game ids stay.
+    // clears them (keep-alive panes stay mounted — Details game ids stay).
     setLibraryLeaveOffFocusId(null);
     setHomeLeaveOffFocusId(null);
     setStoreLeaveOffFocusId(null);
@@ -2705,6 +2726,44 @@ export default function ConsoleShell({
     window.addEventListener("vexis:open-osk", onOpenOsk);
     return () => window.removeEventListener("vexis:open-osk", onOpenOsk);
   }, [openOskFor]);
+
+  const keepAlivePane = resolveKeepAlivePane({ nav, friendsPanelOpen });
+  const keepAliveOverlayOpen = shellOverlayBlocksKeepAlive({
+    selected: Boolean(selected),
+    selectedStoreEntry: Boolean(selectedStoreEntry),
+    peerProfile: Boolean(peerProfile),
+    nav,
+  });
+
+  useEffect(() => {
+    setVisitedPanes((prev) => visitKeepAlivePane(prev, keepAlivePane));
+  }, [keepAlivePane]);
+
+  const homePaneActive = keepAlivePaneIsActive({
+    paneId: "home",
+    activePane: keepAlivePane,
+    overlayOpen: keepAliveOverlayOpen,
+  });
+  const storePaneActive = keepAlivePaneIsActive({
+    paneId: "store",
+    activePane: keepAlivePane,
+    overlayOpen: keepAliveOverlayOpen,
+  });
+  const libraryPaneActive = keepAlivePaneIsActive({
+    paneId: "library",
+    activePane: keepAlivePane,
+    overlayOpen: keepAliveOverlayOpen,
+  });
+  const friendsPaneActive = keepAlivePaneIsActive({
+    paneId: "friends",
+    activePane: keepAlivePane,
+    overlayOpen: keepAliveOverlayOpen,
+  });
+  const accountPaneActive = keepAlivePaneIsActive({
+    paneId: "account",
+    activePane: keepAlivePane,
+    overlayOpen: keepAliveOverlayOpen,
+  });
 
   const friendsPageActive =
     (nav === "friends" || friendsPanelOpen) &&
@@ -4370,267 +4429,343 @@ export default function ConsoleShell({
 
       <div className="console-body">
         <div className="console-main">
+          {/* Exclusive overlays — remount OK; sit above keep-alive panes. */}
           {selected ? (
-            <GameDetailScreen
-              game={selected}
-              userId={session.user.$id}
-              raUsername={session.profile?.ra_username ?? null}
-              onBack={closeSelectedGame}
-              onPlay={() => void playGame(selected)}
-              onResumeSlot={(slot) =>
-                void playGame(selected, { resumeSlot: slot })
-              }
-              onHostParty={
-                isNetplayAllowlistedSystem(selected.consoleSystem)
-                  ? () => void playGame(selected, { hostNetplay: true })
-                  : undefined
-              }
-              onRemove={() => void removeGame(selected)}
-              onUninstall={
-                selected.metadataSource === "vexis-store"
-                  ? () => void removeGame(selected)
-                  : undefined
-              }
-              onOpenProfile={() => {
-                closeSelectedGame();
-                goNav("account");
-              }}
-              onCoverChange={(g) => {
-                setSelected(g);
-                setGames((prev) => prev.map((x) => (x.id === g.id ? g : x)));
-                if (g.customCoverOverride) awardMedal("sys_cover_curator");
-              }}
-              onMedalUnlock={awardMedal}
-              onShotLightboxChange={onShotLightboxChange}
-              unlockedMedalIds={(() => {
-                try {
-                  const raw = window.localStorage.getItem(
-                    `vexis.medals.unlocked.${session.user.$id}`,
-                  );
-                  if (!raw) return [];
-                  const parsed = JSON.parse(raw) as unknown;
-                  return Array.isArray(parsed)
-                    ? parsed.filter((id): id is string => typeof id === "string")
-                    : [];
-                } catch {
-                  return [];
+            <div
+              data-console-pane="game-detail"
+              className="console-pane is-active"
+            >
+              <GameDetailScreen
+                game={selected}
+                userId={session.user.$id}
+                raUsername={session.profile?.ra_username ?? null}
+                onBack={closeSelectedGame}
+                onPlay={() => void playGame(selected)}
+                onResumeSlot={(slot) =>
+                  void playGame(selected, { resumeSlot: slot })
                 }
-              })()}
-              busy={busy}
-              status={launchStatus}
-              coreProgress={coreProgress}
-            />
-          ) : selectedStoreEntry ? (
-            <StoreGameDetailScreen
-              entry={selectedStoreEntry}
-              installed={matchStoreInstalled(selectedStoreEntry, games)}
-              onBack={closeSelectedStoreEntry}
-              onInstall={() => void installStoreEntry(selectedStoreEntry)}
-              onPlay={() => {
-                const g = matchStoreInstalled(selectedStoreEntry, games);
-                if (g) void playGame(g);
-              }}
-              onHostParty={
-                (() => {
+                onHostParty={
+                  isNetplayAllowlistedSystem(selected.consoleSystem)
+                    ? () => void playGame(selected, { hostNetplay: true })
+                    : undefined
+                }
+                onRemove={() => void removeGame(selected)}
+                onUninstall={
+                  selected.metadataSource === "[REDACTED]-store"
+                    ? () => void removeGame(selected)
+                    : undefined
+                }
+                onOpenProfile={() => {
+                  closeSelectedGame();
+                  goNav("account");
+                }}
+                onCoverChange={(g) => {
+                  setSelected(g);
+                  setGames((prev) => prev.map((x) => (x.id === g.id ? g : x)));
+                  if (g.customCoverOverride) awardMedal("sys_cover_curator");
+                }}
+                onMedalUnlock={awardMedal}
+                onShotLightboxChange={onShotLightboxChange}
+                unlockedMedalIds={(() => {
+                  try {
+                    const raw = window.localStorage.getItem(
+                      `[REDACTED].medals.unlocked.${session.user.$id}`,
+                    );
+                    if (!raw) return [];
+                    const parsed = JSON.parse(raw) as unknown;
+                    return Array.isArray(parsed)
+                      ? parsed.filter(
+                          (id): id is string => typeof id === "string",
+                        )
+                      : [];
+                  } catch {
+                    return [];
+                  }
+                })()}
+                busy={busy}
+                status={launchStatus}
+                coreProgress={coreProgress}
+              />
+            </div>
+          ) : null}
+          {!selected && selectedStoreEntry ? (
+            <div
+              data-console-pane="store-detail"
+              className="console-pane is-active"
+            >
+              <StoreGameDetailScreen
+                entry={selectedStoreEntry}
+                installed={matchStoreInstalled(selectedStoreEntry, games)}
+                onBack={closeSelectedStoreEntry}
+                onInstall={() => void installStoreEntry(selectedStoreEntry)}
+                onPlay={() => {
+                  const g = matchStoreInstalled(selectedStoreEntry, games);
+                  if (g) void playGame(g);
+                }}
+                onHostParty={(() => {
                   const g = matchStoreInstalled(selectedStoreEntry, games);
                   if (!g) return undefined;
                   if (!isNetplayAllowlistedSystem(g.consoleSystem)) {
                     return undefined;
                   }
                   return () => void playGame(g, { hostNetplay: true });
-                })()
-              }
-              onUninstall={() => {
-                const g = matchStoreInstalled(selectedStoreEntry, games);
-                if (g) void removeGame(g);
-              }}
-              installing={storeInstallingId === selectedStoreEntry.id}
-              progress={
-                storeInstallProgress?.catalogId === selectedStoreEntry.id
-                  ? storeInstallProgress
-                  : null
-              }
-              busy={busy}
-              status={launchStatus}
-            />
-          ) : nav === "home" ? (
-            <HomeScreen
-              games={games}
-              onOpenGame={openGame}
-              onPlayGame={(g) => void playGame(g)}
-              onHostCoOp={(g) => void playGame(g, { hostNetplay: true })}
-              onAddFolder={() => void addFolder()}
-              onGoLibrary={() => goNav("library")}
-              onGoStore={() => goNav("store")}
-              onOpenSetup={() => setWizardOpen(true)}
-              onOpenEmulatorSettings={() => openSettings("emulator")}
-              raUsername={session.profile?.ra_username ?? null}
-              busy={busy}
-            />
-          ) : nav === "store" ? (
-            <StoreScreen
-              games={games}
-              onGamesChange={setGames}
-              onOpenDetails={openStoreDetails}
-              onLaunchGame={(g) => void playGame(g)}
-              onHint={setHint}
-              busy={busy}
-              filterId={storeFilterId}
-              onFilterIdChange={(id) => {
-                setStoreFilterId(id);
-                if (noteWindowShopperFilter(id)) {
-                  medalUnlockRef.current?.(WINDOW_SHOPPER_MEDAL_ID);
+                })()}
+                onUninstall={() => {
+                  const g = matchStoreInstalled(selectedStoreEntry, games);
+                  if (g) void removeGame(g);
+                }}
+                installing={storeInstallingId === selectedStoreEntry.id}
+                progress={
+                  storeInstallProgress?.catalogId === selectedStoreEntry.id
+                    ? storeInstallProgress
+                    : null
                 }
-              }}
-              quickInstallNonce={storeQuickInstallNonce}
-              openDetailsNonce={storeOpenDetailsNonce}
-            />
-          ) : nav === "library" ? (
-            <LibraryScreen
-              games={games}
-              userId={session.user.$id}
-              raUsername={session.profile?.ra_username ?? null}
-              onOpenGame={openGame}
-              onRefreshGames={() => void refreshGames()}
-              onAddFolder={() => void addFolder()}
-              onAddFiles={() => void addFiles()}
-              onGoStore={() => goNav("store")}
-              busy={busy}
-              freshGameIds={freshGameIds}
-              onFreshGameReady={(id) => {
-                setFreshGameIds((prev) => {
-                  if (!prev.has(id)) return prev;
-                  const next = new Set(prev);
-                  next.delete(id);
-                  return next;
-                });
-              }}
-              filterId={libraryFilterId}
-              onFilterIdChange={setLibraryFilterId}
-              sortMode={librarySortMode}
-              onSortModeChange={setLibrarySortMode}
-            />
-          ) : peerProfile ? (
-            <FriendProfileScreen
-              key={peerProfile.id}
-              peerUserId={peerProfile.id}
-              viewerUserId={session.user.$id}
-              fallbackLabel={peerProfile.label}
-              localGames={games}
-              activeSessionId={
-                nowPlaying?.hosting &&
-                nowPlaying?.netplay &&
-                nowPlaying?.sessionId &&
-                isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem)
-                  ? nowPlaying.sessionId
-                  : null
-              }
-              onBack={closePeerProfile}
-              onMessage={(peerUserId, label) => {
-                // Use openChat — openFriendsPanel reads leave-off sync and would
-                // restore Friend Profile (profileOpen still true on the ref).
-                openChat(peerUserId, label);
-              }}
-              onInviteToSession={inviteFriendToSession}
-              onJoinGame={(game) => {
-                const full = games.find((g) => g.id === game.id);
-                if (full) openGame(full);
-              }}
-              onOpenFriends={() => openFriendsPanel()}
-              onOpenFriendProfile={pushOpenPeerProfile}
-            />
-          ) : nav === "friends" || friendsPanelOpen ? (
-            <FriendsChatPanel
-              open
-              session={session}
-              tab={friendsPanelTab}
-              onTabChange={setFriendsPanelTab}
-              onOpenChat={(peerUserId, label) => {
-                setChatPeer({ id: peerUserId, label });
-              }}
-              onOpenProfile={(peerUserId, label) => {
-                const entry = openPeerProfileRoot(peerUserId, label);
-                // Clear Options/Quick Chat pad ctx — panel unmounts and would
-                // otherwise leave shoulders/B stuck on overlay handlers.
-                setFriendsFocusCtx("list");
-                setFriendsOverlayDismissKey((n) => n + 1);
-                setFriendsLeaveOff((prev) => ({
-                  peer: {
-                    id: entry.id,
-                    label: entry.label,
-                    friendshipId:
-                      prev.peer?.id === entry.id
-                        ? prev.peer.friendshipId
-                        : "",
-                  },
-                  chatFocused: false,
-                  focusId: null,
-                  profileOpen: true,
-                }));
-                setHint(`Profile · ${entry.label}`);
-                playUiSfx("confirm");
-              }}
-              onFriendsCount={setFriendsCount}
-              notifications={notifications.items}
-              notificationsUnread={notifications.unread}
-              onNotificationsOpened={onFriendsNotificationsOpened}
-              onNotificationsRefresh={onFriendsNotificationsRefresh}
-              onNotificationsClearAll={onFriendsNotificationsClearAll}
-              activeSessionId={
-                nowPlaying?.hosting &&
-                nowPlaying?.netplay &&
-                nowPlaying?.sessionId &&
-                isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem)
-                  ? nowPlaying.sessionId
-                  : null
-              }
-              activeGameTitle={nowPlaying?.game.title ?? null}
-              onInviteToSession={inviteFriendToSession}
-              games={games}
-              onOpenGame={onFriendsOpenGame}
-              onHostCoOp={(gameId) => {
-                const g = games.find((x) => x.id === gameId);
-                if (!g) return;
-                if (!isNetplayAllowlistedSystem(g.consoleSystem)) {
-                  setHint("That title isn’t available for Host Co-Op.");
-                  return;
+                busy={busy}
+                status={launchStatus}
+              />
+            </div>
+          ) : null}
+          {!selected && !selectedStoreEntry && peerProfile ? (
+            <div
+              data-console-pane="friend-profile"
+              className="console-pane is-active"
+            >
+              <FriendProfileScreen
+                key={peerProfile.id}
+                peerUserId={peerProfile.id}
+                viewerUserId={session.user.$id}
+                fallbackLabel={peerProfile.label}
+                localGames={games}
+                activeSessionId={
+                  nowPlaying?.hosting &&
+                  nowPlaying?.netplay &&
+                  nowPlaying?.sessionId &&
+                  isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem)
+                    ? nowPlaying.sessionId
+                    : null
                 }
-                setFriendsPanelOpen(false);
-                setSelected(g);
-                setLaunchStatus(null);
-                void playGame(g, { hostNetplay: true });
-              }}
-              onRespondFriendRequest={onRespondFriendRequest}
-              onRespondSessionInvite={respondSessionInvite}
-              onMedalUnlock={awardMedal}
-              optionsRequestKey={friendsOptionsKey}
-              quickChatRequestKey={friendsQuickChatKey}
-              overlayDismissKey={friendsOverlayDismissKey}
-              onFocusContextChange={setFriendsFocusCtx}
-              initialPeerId={chatPeer?.id}
-              initialPeerLabel={chatPeer?.label}
-              leaveOff={friendsLeaveOff}
-              onLeaveOffChange={setFriendsLeaveOff}
-            />
-          ) : nav === "chat" ? (
-            <ChatScreen
-              session={session}
-              initialPeerId={chatPeer?.id}
-              initialPeerLabel={chatPeer?.label}
-              onMedalUnlock={awardMedal}
-            />
-          ) : (
-            <AccountScreen
-              session={session}
-              onSessionChange={onSessionChange}
-              friendsCount={friendsCount}
-              games={games}
-              onMedalUnlock={awardMedal}
-              onSwitchProfile={onSwitchProfile}
-              onOpenFriends={() => openFriendsPanel()}
-              onOpenFriendProfile={openPeerProfileRoot}
-            />
-          )}
+                onBack={closePeerProfile}
+                onMessage={(peerUserId, label) => {
+                  // Use openChat — openFriendsPanel reads leave-off sync and would
+                  // restore Friend Profile (profileOpen still true on the ref).
+                  openChat(peerUserId, label);
+                }}
+                onInviteToSession={inviteFriendToSession}
+                onJoinGame={(game) => {
+                  const full = games.find((g) => g.id === game.id);
+                  if (full) openGame(full);
+                }}
+                onOpenFriends={() => openFriendsPanel()}
+                onOpenFriendProfile={pushOpenPeerProfile}
+              />
+            </div>
+          ) : null}
+          {nav === "chat" &&
+          !selected &&
+          !selectedStoreEntry &&
+          !peerProfile ? (
+            <div data-console-pane="chat" className="console-pane is-active">
+              <ChatScreen
+                session={session}
+                initialPeerId={chatPeer?.id}
+                initialPeerLabel={chatPeer?.label}
+                onMedalUnlock={awardMedal}
+              />
+            </div>
+          ) : null}
+
+          {/* Lazy keep-alive primary panes — first visit mounts; LB/RB show/hide. */}
+          {visitedPanes.has("home") ? (
+            <div
+              data-console-pane="home"
+              className={
+                homePaneActive ? "console-pane is-active" : "console-pane"
+              }
+              hidden={!homePaneActive}
+              {...(!homePaneActive ? { inert: true } : {})}
+            >
+              <HomeScreen
+                games={games}
+                onOpenGame={openGame}
+                onPlayGame={(g) => void playGame(g)}
+                onHostCoOp={(g) => void playGame(g, { hostNetplay: true })}
+                onAddFolder={() => void addFolder()}
+                onGoLibrary={() => goNav("library")}
+                onGoStore={() => goNav("store")}
+                onOpenSetup={() => setWizardOpen(true)}
+                onOpenEmulatorSettings={() => openSettings("emulator")}
+                raUsername={session.profile?.ra_username ?? null}
+                busy={busy}
+              />
+            </div>
+          ) : null}
+          {visitedPanes.has("store") ? (
+            <div
+              data-console-pane="store"
+              className={
+                storePaneActive ? "console-pane is-active" : "console-pane"
+              }
+              hidden={!storePaneActive}
+              {...(!storePaneActive ? { inert: true } : {})}
+            >
+              <StoreScreen
+                games={games}
+                onGamesChange={setGames}
+                onOpenDetails={openStoreDetails}
+                onLaunchGame={(g) => void playGame(g)}
+                onHint={setHint}
+                busy={busy}
+                filterId={storeFilterId}
+                onFilterIdChange={(id) => {
+                  setStoreFilterId(id);
+                  if (noteWindowShopperFilter(id)) {
+                    medalUnlockRef.current?.(WINDOW_SHOPPER_MEDAL_ID);
+                  }
+                }}
+                quickInstallNonce={storeQuickInstallNonce}
+                openDetailsNonce={storeOpenDetailsNonce}
+              />
+            </div>
+          ) : null}
+          {visitedPanes.has("library") ? (
+            <div
+              data-console-pane="library"
+              className={
+                libraryPaneActive ? "console-pane is-active" : "console-pane"
+              }
+              hidden={!libraryPaneActive}
+              {...(!libraryPaneActive ? { inert: true } : {})}
+            >
+              <LibraryScreen
+                games={games}
+                userId={session.user.$id}
+                raUsername={session.profile?.ra_username ?? null}
+                onOpenGame={openGame}
+                onRefreshGames={() => void refreshGames()}
+                onAddFolder={() => void addFolder()}
+                onAddFiles={() => void addFiles()}
+                onGoStore={() => goNav("store")}
+                busy={busy}
+                freshGameIds={freshGameIds}
+                onFreshGameReady={(id) => {
+                  setFreshGameIds((prev) => {
+                    if (!prev.has(id)) return prev;
+                    const next = new Set(prev);
+                    next.delete(id);
+                    return next;
+                  });
+                }}
+                filterId={libraryFilterId}
+                onFilterIdChange={setLibraryFilterId}
+                sortMode={librarySortMode}
+                onSortModeChange={setLibrarySortMode}
+              />
+            </div>
+          ) : null}
+          {visitedPanes.has("friends") ? (
+            <div
+              data-console-pane="friends"
+              className={
+                friendsPaneActive ? "console-pane is-active" : "console-pane"
+              }
+              hidden={!friendsPaneActive}
+              {...(!friendsPaneActive ? { inert: true } : {})}
+            >
+              <FriendsChatPanel
+                open
+                session={session}
+                tab={friendsPanelTab}
+                onTabChange={setFriendsPanelTab}
+                onOpenChat={(peerUserId, label) => {
+                  setChatPeer({ id: peerUserId, label });
+                }}
+                onOpenProfile={(peerUserId, label) => {
+                  const entry = openPeerProfileRoot(peerUserId, label);
+                  // Clear Options/Quick Chat pad ctx — panel unmounts and would
+                  // otherwise leave shoulders/B stuck on overlay handlers.
+                  setFriendsFocusCtx("list");
+                  setFriendsOverlayDismissKey((n) => n + 1);
+                  setFriendsLeaveOff((prev) => ({
+                    peer: {
+                      id: entry.id,
+                      label: entry.label,
+                      friendshipId:
+                        prev.peer?.id === entry.id
+                          ? prev.peer.friendshipId
+                          : "",
+                    },
+                    chatFocused: false,
+                    focusId: null,
+                    profileOpen: true,
+                  }));
+                  setHint(`Profile · ${entry.label}`);
+                  playUiSfx("confirm");
+                }}
+                onFriendsCount={setFriendsCount}
+                notifications={notifications.items}
+                notificationsUnread={notifications.unread}
+                onNotificationsOpened={onFriendsNotificationsOpened}
+                onNotificationsRefresh={onFriendsNotificationsRefresh}
+                onNotificationsClearAll={onFriendsNotificationsClearAll}
+                activeSessionId={
+                  nowPlaying?.hosting &&
+                  nowPlaying?.netplay &&
+                  nowPlaying?.sessionId &&
+                  isNetplayAllowlistedSystem(nowPlaying.game.consoleSystem)
+                    ? nowPlaying.sessionId
+                    : null
+                }
+                activeGameTitle={nowPlaying?.game.title ?? null}
+                onInviteToSession={inviteFriendToSession}
+                games={games}
+                onOpenGame={onFriendsOpenGame}
+                onHostCoOp={(gameId) => {
+                  const g = games.find((x) => x.id === gameId);
+                  if (!g) return;
+                  if (!isNetplayAllowlistedSystem(g.consoleSystem)) {
+                    setHint("That title isn't available for Host Co-Op.");
+                    return;
+                  }
+                  setFriendsPanelOpen(false);
+                  setSelected(g);
+                  setLaunchStatus(null);
+                  void playGame(g, { hostNetplay: true });
+                }}
+                onRespondFriendRequest={onRespondFriendRequest}
+                onRespondSessionInvite={respondSessionInvite}
+                onMedalUnlock={awardMedal}
+                optionsRequestKey={friendsOptionsKey}
+                quickChatRequestKey={friendsQuickChatKey}
+                overlayDismissKey={friendsOverlayDismissKey}
+                onFocusContextChange={setFriendsFocusCtx}
+                initialPeerId={chatPeer?.id}
+                initialPeerLabel={chatPeer?.label}
+                leaveOff={friendsLeaveOff}
+                onLeaveOffChange={setFriendsLeaveOff}
+              />
+            </div>
+          ) : null}
+          {visitedPanes.has("account") ? (
+            <div
+              data-console-pane="account"
+              className={
+                accountPaneActive ? "console-pane is-active" : "console-pane"
+              }
+              hidden={!accountPaneActive}
+              {...(!accountPaneActive ? { inert: true } : {})}
+            >
+              <AccountScreen
+                session={session}
+                onSessionChange={onSessionChange}
+                friendsCount={friendsCount}
+                games={games}
+                onMedalUnlock={awardMedal}
+                onSwitchProfile={onSwitchProfile}
+                onOpenFriends={() => openFriendsPanel()}
+                onOpenFriendProfile={openPeerProfileRoot}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
 

@@ -125,6 +125,12 @@ export function isConsoleFocusCandidate(el: HTMLElement): boolean {
   // Cheap exits — Medals filter-hide + [hidden] are common.
   if (el.hidden || el.classList.contains("is-filter-hidden")) return false;
   if (el.getAttribute("aria-hidden") === "true") return false;
+  // Keep-alive inactive panes stay mounted — never pad-harvest them.
+  if (typeof el.closest === "function") {
+    const pane = el.closest("[data-console-pane]");
+    if (pane && !pane.classList.contains("is-active")) return false;
+    if (el.closest("[inert]")) return false;
+  }
 
   const rect = el.getBoundingClientRect();
   return rect.width > 0 && rect.height > 0;
