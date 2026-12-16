@@ -9,7 +9,7 @@ import {
 } from "@retro-gaming/shared";
 import { formatRelative } from "../lib/format";
 import {
-  dedupeBinWhenCueExists,
+  collapseLibraryMultiFileSets,
   displayConsoleSystem,
   gameDisplayTitle,
 } from "../lib/libraryDisplay";
@@ -75,7 +75,7 @@ export default function HomeScreen({
   raUsername = null,
   busy,
 }: Props) {
-  const visible = dedupeBinWhenCueExists(games);
+  const visible = collapseLibraryMultiFileSets(games);
   const recent = [...visible]
     .filter((g) => g.lastPlayedAt)
     .sort((a, b) => (b.lastPlayedAt ?? "").localeCompare(a.lastPlayedAt ?? ""))

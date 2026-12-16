@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  binBasenameOwnedByCue,
+  collapseLibraryMultiFileSets,
   dedupeBinWhenCueExists,
   displayConsoleSystem,
   gameDisplayTitle,
+  listMultiDiscPlayOptions,
+  multiDiscStemAndNumber,
+  multiTrackStemAndNumber,
   romBasename,
 } from "./libraryDisplay.ts";
 
@@ -122,7 +127,7 @@ describe("libraryDisplay", () => {
         title: "Other",
       },
     ];
-    const visible = dedupeBinWhenCueExists(games);
+    const visible = collapseLibraryMultiFileSets(games);
     assert.equal(visible.length, 2);
     assert.ok(visible.some((g) => g.extension === ".cue"));
     assert.ok(visible.some((g) => g.filePath.endsWith("Other.bin")));
@@ -130,6 +135,130 @@ describe("libraryDisplay", () => {
       visible.some((g) => g.filePath.endsWith("Crash Bandicoot.bin")),
       false,
     );
+  });
+
+  it("hides Redump multi-track .bins when the .cue stem exists", () => {
+    assert.equal(
+      binBasenameOwnedByCue("Army Men 3D (Track 02)", "Army Men 3D"),
+      true,
+    );
+    assert.equal(
+      binBasenameOwnedByCue("Army Men 3D - Track 01", "Army Men 3D"),
+      true,
+    );
+    assert.equal(
+      binBasenameOwnedByCue("Army Men 3D Special Edition", "Army Men 3D"),
+      false,
+    );
+
+    const games = [
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D.cue",
+        extension: ".cue",
+        title: "Army Men 3D",
+      },
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D (Track 01).bin",
+        extension: ".bin",
+        title: "Army Men 3D",
+      },
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D (Track 02).bin",
+        extension: ".bin",
+        title: "Army Men 3D",
+      },
+      {
+        filePath: "C:/Roms/PS1/Alone.bin",
+        extension: ".bin",
+        title: "Alone",
+      },
+    ];
+    const visible = collapseLibraryMultiFileSets(games);
+    assert.equal(visible.length, 2);
+    assert.ok(visible.some((g) => g.filePath.endsWith(".cue")));
+    assert.ok(visible.some((g) => g.filePath.endsWith("Alone.bin")));
+    assert.equal(
+      visible.some((g) => /\(Track/i.test(g.filePath)),
+      false,
+    );
+  });
+
+  it("collapses cue-less multi-track packs to the lowest track (Play entry)", () => {
+    assert.deepEqual(multiTrackStemAndNumber("Army Men 3D (Track 02)"), {
+      stem: "Army Men 3D",
+      track: 2,
+    });
+    assert.equal(multiTrackStemAndNumber("Army Men 3D (Disc 1)"), null);
+
+    const games = [
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D (Track 02).bin",
+        extension: ".bin",
+        title: "Army Men 3D",
+      },
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D (Track 01).bin",
+        extension: ".bin",
+        title: "Army Men 3D",
+      },
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D (Track 03).bin",
+        extension: ".bin",
+        title: "Army Men 3D",
+      },
+    ];
+    // Cue-only helper still leaves packs alone —
+    assert.equal(dedupeBinWhenCueExists(games).length, 3);
+    const visible = collapseLibraryMultiFileSets(games);
+    assert.equal(visible.length, 1);
+    assert.match(visible[0]!.filePath, /Track 01/i);
+  });
+
+  it("collapses multi-disc Disc 1 / Disc 2 to one Library tile (Disc 1)", () => {
+    assert.deepEqual(multiDiscStemAndNumber("Metal Gear Solid (Disc 2)"), {
+      stem: "Metal Gear Solid",
+      disc: 2,
+    });
+    const games = [
+      {
+        id: "d2",
+        filePath: "C:/Roms/PS1/Metal Gear Solid (Disc 2).cue",
+        extension: ".cue",
+        title: "Metal Gear Solid",
+      },
+      {
+        id: "d1",
+        filePath: "C:/Roms/PS1/Metal Gear Solid (Disc 1).cue",
+        extension: ".cue",
+        title: "Metal Gear Solid",
+      },
+    ];
+    const visible = collapseLibraryMultiFileSets(games);
+    assert.equal(visible.length, 1);
+    assert.match(visible[0]!.filePath, /Disc 1/i);
+
+    const opts = listMultiDiscPlayOptions(visible[0]!, games);
+    assert.equal(opts.length, 2);
+    assert.equal(opts[0]!.disc, 1);
+    assert.equal(opts[1]!.disc, 2);
+    assert.equal(opts[0]!.label, "Disc 1");
+  });
+
+  it("does not hide track bins in a different folder from the .cue", () => {
+    const games = [
+      {
+        filePath: "C:/Roms/PS1/Army Men 3D.cue",
+        extension: ".cue",
+        title: "Army Men 3D",
+      },
+      {
+        filePath: "C:/Roms/Other/Army Men 3D (Track 01).bin",
+        extension: ".bin",
+        title: "Army Men 3D",
+      },
+    ];
+    const visible = collapseLibraryMultiFileSets(games);
+    assert.equal(visible.length, 2);
   });
 
   it("romBasename strips extension", () => {

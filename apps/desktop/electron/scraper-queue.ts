@@ -1,4 +1,5 @@
 import { BrowserWindow } from "electron";
+import { collapseLibraryMultiFileSets } from "@retro-gaming/shared/roms/libraryDisplay";
 import { isRaVirtualGameId } from "@retro-gaming/shared/roms/raVirtualGameId";
 import {
   enrichGameMedia,
@@ -8,8 +9,11 @@ import {
   type LibraryGameRef,
   type LocalGame,
 } from "./library";
+import { libraryScrapeKeeperIds } from "./library-scrape-keepers";
 import { needsPublicBanner } from "./scraper-banner-need";
 import { libraryUiChanged } from "./scraper-ui-changed";
+
+export { libraryScrapeKeeperIds } from "./library-scrape-keepers";
 
 type QueueItem = {
   gameId: string;
@@ -158,15 +162,25 @@ function enqueue(
     (ref.filePath || "").trim() ||
     (ref.contentSha1 || "").trim();
   if (!key) return;
+  // Drop collapsed junk (Track 02+ when a cue/Track 01 keeper exists).
+  // Retries (attempts > 0) stay queued for keepers already admitted.
+  if (attempts === 0) {
+    const shelf = loadLibrary();
+    const resolved = resolveLibraryGame(ref);
+    if (resolved) {
+      const keepers = libraryScrapeKeeperIds(shelf);
+      if (!keepers.has(resolved.id)) return;
+    }
+  }
   if (pending.has(key) && attempts === 0) return;
   if (attempts === 0) pending.add(key);
   queue.push({ gameId: key, ref, attempts, cold });
   schedule(delayMs);
 }
 
-/** Enqueue every library entry still missing cover / banner / RA id. */
+/** Enqueue collapsed-shelf keepers still missing cover / banner / RA id. */
 export function enqueueMissingScrapes(limit = 64): void {
-  const games = loadLibrary();
+  const games = collapseLibraryMultiFileSets(loadLibrary());
   let n = 0;
   for (const g of games) {
     if (n >= limit) break;
