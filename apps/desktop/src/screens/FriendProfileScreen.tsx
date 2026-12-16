@@ -1215,11 +1215,6 @@ export default function FriendProfileScreen({
               {notice}
             </p>
           ) : null}
-          {loading ? (
-            <p className="text-sm text-console-muted" role="status">
-              Loading profile…
-            </p>
-          ) : null}
           {error ? (
             <p className="text-sm text-console-danger" role="alert">
               {error}
@@ -1232,80 +1227,103 @@ export default function FriendProfileScreen({
             className="account-showcase-rail"
             aria-label="Showcase and recent games"
           >
-            <div className="account-showcase-rail-section account-pinned-block">
-              <h2 className="account-showcase-rail-title">Showcase</h2>
-              <ul className="account-pinned-medals account-pinned-medals--showcase">
-                {pinnedSlots.map((medal, i) =>
-                  medal ? (
-                    <li
-                      key={medal.id}
-                      className="account-pinned-medal"
-                      data-tier={medal.tier}
-                      style={
-                        {
-                          "--medal-tier":
-                            MEDAL_TIER_COLORS[medal.tier as MedalTier] ??
-                            MEDAL_TIER_COLORS.standard,
-                        } as CSSProperties
-                      }
-                    >
-                      <MedalBadge
-                        medalId={medal.id}
-                        iconName={medal.icon_name}
-                        tier={medal.tier}
-                        size={28}
-                        imageSrc={medalImageById[medal.id]}
-                        fallbackImageSrc={medalCoverById[medal.id]}
-                      />
-                      <p className="account-pinned-title">{medal.title}</p>
-                    </li>
-                  ) : (
-                    <li
-                      key={`empty-${i}`}
-                      className="friend-profile-pinned-empty"
-                      aria-label={`Empty pinned medal slot ${i + 1}`}
-                    >
-                      Empty slot
-                    </li>
-                  ),
-                )}
-              </ul>
-            </div>
+            {loading ? (
+              <div
+                className="profile-cold-skeleton"
+                role="status"
+                aria-label="Loading profile showcase"
+              >
+                <div className="console-skeleton-block is-title" />
+                <div className="profile-cold-skeleton-rail" aria-hidden>
+                  <div className="console-skeleton-card" />
+                  <div className="console-skeleton-card" />
+                  <div className="console-skeleton-card" />
+                </div>
+                <div className="console-skeleton-block is-title" />
+                <div className="profile-cold-skeleton-rail" aria-hidden>
+                  <div className="console-skeleton-card" />
+                  <div className="console-skeleton-card" />
+                  <div className="console-skeleton-card" />
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="account-showcase-rail-section account-pinned-block">
+                  <h2 className="account-showcase-rail-title">Showcase</h2>
+                  <ul className="account-pinned-medals account-pinned-medals--showcase">
+                    {pinnedSlots.map((medal, i) =>
+                      medal ? (
+                        <li
+                          key={medal.id}
+                          className="account-pinned-medal"
+                          data-tier={medal.tier}
+                          style={
+                            {
+                              "--medal-tier":
+                                MEDAL_TIER_COLORS[medal.tier as MedalTier] ??
+                                MEDAL_TIER_COLORS.standard,
+                            } as CSSProperties
+                          }
+                        >
+                          <MedalBadge
+                            medalId={medal.id}
+                            iconName={medal.icon_name}
+                            tier={medal.tier}
+                            size={28}
+                            imageSrc={medalImageById[medal.id]}
+                            fallbackImageSrc={medalCoverById[medal.id]}
+                          />
+                          <p className="account-pinned-title">{medal.title}</p>
+                        </li>
+                      ) : (
+                        <li
+                          key={`empty-${i}`}
+                          className="friend-profile-pinned-empty"
+                          aria-label={`Empty pinned medal slot ${i + 1}`}
+                        >
+                          Empty slot
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                </div>
 
-            <div
-              className="account-showcase-rail-section account-games-strip friend-profile-recent"
-              aria-label="Recent games"
-            >
-              <h2 className="account-showcase-rail-title">Recent Games</h2>
-              {recentGames.length === 0 ? (
-                <p className="text-sm text-console-muted">
-                  No favorites or recent plays synced yet.
-                </p>
-              ) : (
-                <ul className="friend-profile-cover-grid">
-                  {recentGames.map((g) => {
-                    const cover = resolveShelfCover(g, localGames);
-                    const title = gameDisplayTitle(g.title);
-                    return (
-                      <li
-                        key={g.id}
-                        className="friend-profile-cover-card"
-                        title={
-                          g.favorite
-                            ? `${title} · Favorite`
-                            : `${title} · Recent`
-                        }
-                      >
-                        <ShelfCoverArt cover={cover} title={title} />
-                        <span className="account-games-cover-label">
-                          {title}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+                <div
+                  className="account-showcase-rail-section account-games-strip friend-profile-recent"
+                  aria-label="Recent games"
+                >
+                  <h2 className="account-showcase-rail-title">Recent Games</h2>
+                  {recentGames.length === 0 ? (
+                    <p className="text-sm text-console-muted">
+                      No favorites or recent plays synced yet.
+                    </p>
+                  ) : (
+                    <ul className="friend-profile-cover-grid">
+                      {recentGames.map((g) => {
+                        const cover = resolveShelfCover(g, localGames);
+                        const title = gameDisplayTitle(g.title);
+                        return (
+                          <li
+                            key={g.id}
+                            className="friend-profile-cover-card"
+                            title={
+                              g.favorite
+                                ? `${title} · Favorite`
+                                : `${title} · Recent`
+                            }
+                          >
+                            <ShelfCoverArt cover={cover} title={title} />
+                            <span className="account-games-cover-label">
+                              {title}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </>
+            )}
           </section>
         </div>
 
@@ -1323,10 +1341,29 @@ export default function FriendProfileScreen({
             }
             favoriteConsole={friendFavoriteConsole}
           />
-        ) : null}
+        ) : (
+          <div
+            className="profile-cold-skeleton"
+            role="status"
+            aria-label="Loading profile stats"
+          >
+            <div className="console-skeleton-block is-line" />
+            <div className="console-skeleton-block is-line is-line-short" />
+          </div>
+        )}
       </div>
 
-      {!loading && catalog.length > 0 ? (
+      {loading ? (
+        <div
+          className="mt-10 profile-cold-skeleton-medals"
+          role="status"
+          aria-label="Loading medals"
+        >
+          {Array.from({ length: 8 }, (_, i) => (
+            <div key={i} className="console-skeleton-card" aria-hidden />
+          ))}
+        </div>
+      ) : catalog.length > 0 ? (
         <div className="mt-10 profile-medals-with-friends">
           <MedalsShowcase
             catalog={catalog}
@@ -1349,7 +1386,7 @@ export default function FriendProfileScreen({
             }}
           />
         </div>
-      ) : !loading && profile ? (
+      ) : profile ? (
         <section className="mt-8">
           <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.22em] text-console-muted">
             Unlocked Medals

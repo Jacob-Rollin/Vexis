@@ -205,6 +205,9 @@ export function scheduleMicroCoverIdle(fn: () => void): IdleCancel {
 /**
  * Build (or return cached) data-URL of a ~80px JPEG of `sourceUrl`.
  * Prefer `microCoverFromImage` when the sharp cover is already on-screen.
+ *
+ * Encode runs through the global idle queue (same cap as CoverArtImage) so
+ * Home/Library ambient wash cannot bypass 0.2.120 remount storm protection.
  */
 export async function microCoverWashUrl(
   sourceUrl: string,
@@ -218,7 +221,14 @@ export async function microCoverWashUrl(
 
   try {
     const img = await loadImage(key);
-    return microCoverFromImage(img, key);
+    const afterDecode = washCache.get(mapKey);
+    if (afterDecode) return afterDecode;
+
+    return await new Promise<string | null>((resolve) => {
+      scheduleMicroCoverIdle(() => {
+        resolve(microCoverFromImage(img, key));
+      });
+    });
   } catch {
     return null;
   }

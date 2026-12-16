@@ -274,6 +274,10 @@ export default function AccountScreen({
     return ids;
   });
   const [trophies, setTrophies] = useState<UserTrophy[]>([]);
+  /** Cold Profile: Convex medals/trophies not hydrated yet — section skeletons only. */
+  const medalsHydrating =
+    isAuthenticated &&
+    (myMedalsQuery === undefined || myTrophiesQuery === undefined);
 
   // Convex is source of truth for Profile Medals (Appwrite hard-cut).
   useEffect(() => {
@@ -1143,25 +1147,37 @@ export default function AccountScreen({
         />
       </div>
 
-      <div className="mt-10 profile-medals-with-friends">
-        <MedalsShowcase
-          catalog={medalCatalog}
-          unlockedIds={unlockedIds}
-          hideUnlockSummary
-          imageByMedalId={medalImageById}
-          coverByMedalId={medalCoverById}
-          gameTitleByMedalId={medalGameTitleById}
-        />
-        <ProfileFriendsRail
-          title={`Friends (${acceptedFriends.length})`}
-          friends={medalsFriendsRail}
-          emptyLabel="Add friends to see them beside your Medals."
-          onViewAll={onOpenFriends}
-          onSelect={(item) => {
-            onOpenFriendProfile?.(item.peerUserId, item.name);
-          }}
-        />
-      </div>
+      {medalsHydrating ? (
+        <div
+          className="mt-10 profile-cold-skeleton-medals"
+          role="status"
+          aria-label="Loading medals"
+        >
+          {Array.from({ length: 8 }, (_, i) => (
+            <div key={i} className="console-skeleton-card" aria-hidden />
+          ))}
+        </div>
+      ) : (
+        <div className="mt-10 profile-medals-with-friends">
+          <MedalsShowcase
+            catalog={medalCatalog}
+            unlockedIds={unlockedIds}
+            hideUnlockSummary
+            imageByMedalId={medalImageById}
+            coverByMedalId={medalCoverById}
+            gameTitleByMedalId={medalGameTitleById}
+          />
+          <ProfileFriendsRail
+            title={`Friends (${acceptedFriends.length})`}
+            friends={medalsFriendsRail}
+            emptyLabel="Add friends to see them beside your Medals."
+            onViewAll={onOpenFriends}
+            onSelect={(item) => {
+              onOpenFriendProfile?.(item.peerUserId, item.name);
+            }}
+          />
+        </div>
+      )}
 
       {notice && (
         <p className="mt-4 text-sm text-console-brand-bright" role="status">

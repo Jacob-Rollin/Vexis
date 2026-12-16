@@ -63,6 +63,9 @@ type Props = {
   /** Empty library → Store Phase 1 free homebrew. */
   onGoStore?: () => void;
   busy?: boolean;
+  /** Ids added by the latest Refresh — light art placeholders until cover ready. */
+  freshGameIds?: ReadonlySet<string>;
+  onFreshGameReady?: (gameId: string) => void;
   /** Controlled filter (shell LT/RT + X). */
   filterId?: LibraryFilterId;
   onFilterIdChange?: (id: LibraryFilterId) => void;
@@ -130,6 +133,8 @@ export default function LibraryScreen({
   onAddFiles,
   onGoStore,
   busy,
+  freshGameIds,
+  onFreshGameReady,
   filterId: filterIdProp,
   onFilterIdChange,
   sortMode: sortModeProp,
@@ -560,6 +565,8 @@ export default function LibraryScreen({
                   <LibraryCard
                     game={game}
                     favorited={Boolean(userId && isFavorite(userId, game.id))}
+                    fresh={Boolean(freshGameIds?.has(game.id))}
+                    onFreshReady={onFreshGameReady}
                     onOpenGame={onOpenGame}
                     onFocusGame={setFocusedId}
                   />
@@ -618,43 +625,71 @@ const LibraryCard = memo(
   function LibraryCard({
     game,
     favorited,
+    fresh,
+    onFreshReady,
     onOpenGame,
     onFocusGame,
   }: {
     game: LocalGame;
     favorited: boolean;
+    fresh?: boolean;
+    onFreshReady?: (gameId: string) => void;
     onOpenGame: (game: LocalGame) => void;
     onFocusGame: (id: string) => void;
   }) {
     const [coverBroken, setCoverBroken] = useState(false);
+    const [coverReady, setCoverReady] = useState(false);
     const cover = displayCoverUrl(game);
     // Broken remote must not hide a later Change Cover local URL.
     useEffect(() => {
       setCoverBroken(false);
+      setCoverReady(false);
     }, [cover]);
+    // Fresh tile without a cover URL — clear placeholder after a short beat
+    // so Refresh never leaves a permanent shimmer on title-only rows.
+    useEffect(() => {
+      if (!fresh || cover) return;
+      const tid = window.setTimeout(() => {
+        onFreshReady?.(game.id);
+      }, 480);
+      return () => window.clearTimeout(tid);
+    }, [fresh, cover, game.id, onFreshReady]);
     const showCover = Boolean(cover) && !coverBroken;
+    const showFreshSkeleton = Boolean(fresh) && (!showCover || !coverReady);
     const title = gameDisplayTitle(game.title);
     const consoleLabel = displayConsoleSystem(game);
     return (
       <button
         type="button"
-        className="library-card console-focusable is-cover-first"
+        className={`library-card console-focusable is-cover-first${
+          showFreshSkeleton ? " is-fresh" : ""
+        }`}
         data-console-focus={`library-card-${game.id}`}
         onFocus={() => onFocusGame(game.id)}
         onMouseEnter={() => onFocusGame(game.id)}
         onClick={() => onOpenGame(game)}
       >
-        <span className="library-card-art" aria-hidden>
+        <span
+          className={`library-card-art${showFreshSkeleton ? " is-skeleton" : ""}`}
+          aria-hidden
+        >
           {showCover ? (
             <CoverArtImage
               src={cover!}
               bleedClassName="library-card-art-blur cover-letterbox-bleed"
-              onError={() => setCoverBroken(true)}
+              onError={() => {
+                setCoverBroken(true);
+                onFreshReady?.(game.id);
+              }}
+              onLoad={() => {
+                setCoverReady(true);
+                if (fresh) onFreshReady?.(game.id);
+              }}
             />
-          ) : (
+          ) : showFreshSkeleton ? null : (
             <StoreCoverFallback title={title} consoleLabel={consoleLabel} />
           )}
-          {consoleLabel && showCover ? (
+          {consoleLabel && showCover && !showFreshSkeleton ? (
             <span className="library-card-console-pill">{consoleLabel}</span>
           ) : null}
           {favorited ? (
@@ -664,7 +699,13 @@ const LibraryCard = memo(
           ) : null}
         </span>
         <span className="library-card-body is-compact">
-          <span className="library-card-title">{title}</span>
+          <span
+            className={`library-card-title${
+              showFreshSkeleton ? " is-skeleton-text" : ""
+            }`}
+          >
+            {title}
+          </span>
           <span className="library-card-meta">
             {consoleLabel}
             {game.lastPlayedAt
@@ -678,6 +719,8 @@ const LibraryCard = memo(
   },
   (prev, next) =>
     prev.favorited === next.favorited &&
+    prev.fresh === next.fresh &&
+    prev.onFreshReady === next.onFreshReady &&
     prev.onOpenGame === next.onOpenGame &&
     prev.onFocusGame === next.onFocusGame &&
     prev.game.id === next.game.id &&
