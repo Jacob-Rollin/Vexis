@@ -12,7 +12,7 @@
  * ~11-day-stale installs; instruct NSIS reinstall if they dismiss forever.
  */
 /** Force-update floor — bump with each dogfood cut Jacob asks to ship. */
-export const DOGFOOD_MIN_VERSION = "0.2.124"; // #394 keep-alive primary panes NR polish
+export const DOGFOOD_MIN_VERSION = "0.2.125"; // #396 Friends height + large-library NR
 
 /** Parse leading `major.minor.patch` (ignores prerelease / build metadata). */
 export function parseSemver(
