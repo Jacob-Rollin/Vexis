@@ -16,6 +16,8 @@ type Props = {
   /** Extra classes on the sharp img (fit modifier is applied automatically). */
   imgClassName?: string;
   onError?: () => void;
+  /** Fires after sharp cover decode + fit settle (fresh-tile placeholder clear). */
+  onLoad?: () => void;
 };
 
 /**
@@ -36,6 +38,7 @@ export default function CoverArtImage({
   bleedClassName = "cover-letterbox-bleed",
   imgClassName = "",
   onError,
+  onLoad,
 }: Props) {
   const [fit, setFit] = useState<CoverObjectFit>("contain");
   const [fillSrc, setFillSrc] = useState<string | null>(null);
@@ -83,6 +86,9 @@ export default function CoverArtImage({
           const img = e.currentTarget;
           const next = coverObjectFit(img.naturalWidth, img.naturalHeight);
           setFit(next);
+          // Sharp cover is paint-ready — clear fresh-tile placeholders now
+          // (do not wait on idle micro-cover JPEG).
+          onLoad?.();
           cancelIdleRef.current?.();
           cancelIdleRef.current = null;
           if (next !== "contain") {

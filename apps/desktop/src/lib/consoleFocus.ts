@@ -56,11 +56,59 @@ export function sameConsoleFocusTargets(
 export const FOCUS_HARVEST_MO_ENABLED = false;
 
 /**
- * Soft budget for a full shell harvest. Used by tests to prove the path
- * cannot main-thread-lock under a dense Library (hundreds of tiles).
- * Production harvest is deferred past paint; this is the sync body only.
+ * Soft budget per harvest slice (production + tests).
+ * Shell harvest chunks candidate filter across rAF frames when a dense
+ * Library would exceed this — keeps nav from tripping Windows Not Responding.
+ * Production harvest still starts after paint (double-rAF); this caps the
+ * sync filter body per frame only.
  */
 export const FOCUS_HARVEST_BUDGET_MS = 8;
+
+export type FocusHarvestSlice = {
+  /** Candidates accepted in this slice (append across slices). */
+  accepted: HTMLElement[];
+  /** Next index into `nodes` to resume from. */
+  nextIndex: number;
+  /** True when every node has been visited. */
+  done: boolean;
+};
+
+/**
+ * Filter harvest nodes under a time budget. Call repeatedly with `nextIndex`
+ * until `done` — never one giant sync pass over hundreds of Library tiles.
+ */
+export function filterConsoleFocusCandidatesBudgeted(
+  nodes: ReadonlyArray<HTMLElement>,
+  accept: (el: HTMLElement) => boolean,
+  options: {
+    startIndex?: number;
+    budgetMs?: number;
+    now?: () => number;
+  } = {},
+): FocusHarvestSlice {
+  const startIndex = Math.max(0, options.startIndex ?? 0);
+  const budgetMs = options.budgetMs ?? FOCUS_HARVEST_BUDGET_MS;
+  const now =
+    options.now ??
+    (() =>
+      typeof performance !== "undefined" ? performance.now() : Date.now());
+  const t0 = now();
+  const accepted: HTMLElement[] = [];
+  let i = startIndex;
+  for (; i < nodes.length; i++) {
+    // Yield after at least one node when budget exhausted — never spin forever.
+    if (i > startIndex && now() - t0 >= budgetMs) {
+      break;
+    }
+    const el = nodes[i]!;
+    if (accept(el)) accepted.push(el);
+  }
+  return {
+    accepted,
+    nextIndex: i,
+    done: i >= nodes.length,
+  };
+}
 
 /**
  * Visible + enabled filter shared by shell / overlays / wizard / OSK.

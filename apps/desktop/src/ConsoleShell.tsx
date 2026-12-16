@@ -57,7 +57,9 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { getAppwrite } from "./lib/appwrite";
 import {
+  FOCUS_HARVEST_BUDGET_MS,
   FOCUS_HARVEST_MO_ENABLED,
+  filterConsoleFocusCandidatesBudgeted,
   isConsoleFocusCandidate,
   mutationsAffectConsoleFocus,
   resolveDetailShotLeaveOffFocusId,
@@ -326,6 +328,10 @@ export default function ConsoleShell({
     null,
   );
   const [busy, setBusy] = useState(false);
+  /** Game ids added by the latest Refresh — Library shows light placeholders until covers settle. */
+  const [freshGameIds, setFreshGameIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [hint, setHint] = useState("Confirm · Back · Guide · LB/RB tabs");
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
   /** Soft progress while auto-fetching a libretro core (0–100). */
@@ -1123,6 +1129,8 @@ export default function ConsoleShell({
 
   // Harvest AFTER paint — never useLayoutEffect. Prior sync harvest blocked
   // Chromium while screens sat mid fade → BrowserWindow #09090b black screen.
+  // Dense Library: chunk candidate filter under FOCUS_HARVEST_BUDGET_MS so nav
+  // cannot stall the shell into Windows Not Responding (still no keep-alive).
   useEffect(() => {
     const root = shellRef.current;
     if (!root) {
@@ -1132,6 +1140,7 @@ export default function ConsoleShell({
 
     let cancelled = false;
     let innerRaf = 0;
+    let sliceRaf = 0;
     // Double-rAF: commit → browser paint → then harvest. Pad may lag one frame;
     // that is preferable to locking paint (Jacob black-screen class).
     const outerRaf = window.requestAnimationFrame(() => {
@@ -1199,7 +1208,7 @@ export default function ConsoleShell({
           harvestRoots = [...chrome, ...pageNodes];
         }
 
-        const nodes = harvestRoots.filter((el) => {
+        const acceptNode = (el: HTMLElement): boolean => {
           if (!isConsoleFocusCandidate(el)) return false;
           if (portalTrap) return false;
           // Home / Library / Friends / Profile — LB/RB only; never D-pad/spatial.
@@ -1257,22 +1266,43 @@ export default function ConsoleShell({
             !el.closest("[data-account-menu]") &&
             !el.closest("[data-guide-menu]")
           );
-        });
+        };
 
-        const next = toConsoleFocusTargets(
-          nodes,
-          (el, i) =>
-            el.getAttribute("data-console-focus") || el.id || `focus-${i}`,
-        );
-        // Avoid churning useGamepad when scrape/re-render re-harvests the same
-        // tile set (new array identity used to re-run scroll/align work).
-        setFocusTargets((prev) =>
-          sameConsoleFocusTargets(prev, next) ? prev : next,
-        );
-        // Pad focus() will fire capture focusin on the shell — quiet soft bumps
-        // so Store/Library detail open/back/next cannot thrash harvest (MO stays off).
-        // 320ms covers Library remount harvest after Back before the next open.
-        harvestQuietUntilRef.current = performance.now() + 320;
+        const accepted: HTMLElement[] = [];
+        let cursor = 0;
+        const finishHarvest = (nodes: HTMLElement[]) => {
+          if (cancelled) return;
+          const next = toConsoleFocusTargets(
+            nodes,
+            (el, i) =>
+              el.getAttribute("data-console-focus") || el.id || `focus-${i}`,
+          );
+          // Avoid churning useGamepad when scrape/re-render re-harvests the same
+          // tile set (new array identity used to re-run scroll/align work).
+          setFocusTargets((prev) =>
+            sameConsoleFocusTargets(prev, next) ? prev : next,
+          );
+          // Pad focus() will fire capture focusin on the shell — quiet soft bumps
+          // so Store/Library detail open/back/next cannot thrash harvest (MO stays off).
+          // 320ms covers Library remount harvest after Back before the next open.
+          harvestQuietUntilRef.current = performance.now() + 320;
+        };
+        const runSlice = () => {
+          if (cancelled) return;
+          const slice = filterConsoleFocusCandidatesBudgeted(
+            harvestRoots,
+            acceptNode,
+            { startIndex: cursor, budgetMs: FOCUS_HARVEST_BUDGET_MS },
+          );
+          accepted.push(...slice.accepted);
+          cursor = slice.nextIndex;
+          if (!slice.done) {
+            sliceRaf = window.requestAnimationFrame(runSlice);
+            return;
+          }
+          finishHarvest(accepted);
+        };
+        runSlice();
       });
     });
 
@@ -1280,6 +1310,7 @@ export default function ConsoleShell({
       cancelled = true;
       window.cancelAnimationFrame(outerRaf);
       if (innerRaf) window.cancelAnimationFrame(innerRaf);
+      if (sliceRaf) window.cancelAnimationFrame(sliceRaf);
     };
   }, [
     nav,
@@ -2428,6 +2459,7 @@ export default function ConsoleShell({
       // Only keep the prior shelf when Refresh walked nothing (offline /
       // missing folders). An intentional empty merge (all removed / excluded)
       // must clear the grid.
+      let nextFresh: ReadonlySet<string> = new Set();
       setGames((prev) => {
         if (
           Array.isArray(result.games) &&
@@ -2435,10 +2467,23 @@ export default function ConsoleShell({
           prev.length > 0 &&
           (result.foldersScanned ?? 0) === 0
         ) {
+          nextFresh = new Set();
           return prev;
         }
-        return result.games ?? prev;
+        const next = result.games ?? prev;
+        if (Array.isArray(result.games) && (result.added ?? 0) > 0) {
+          const before = new Set(prev.map((g) => g.id));
+          nextFresh = new Set(
+            result.games
+              .map((g) => g.id)
+              .filter((id): id is string => Boolean(id) && !before.has(id)),
+          );
+        } else {
+          nextFresh = new Set();
+        }
+        return next;
       });
+      setFreshGameIds(nextFresh);
       const pruned = result.pruned ?? 0;
       const rematched = result.rematched ?? 0;
       if (
@@ -4390,6 +4435,15 @@ export default function ConsoleShell({
               onAddFiles={() => void addFiles()}
               onGoStore={() => goNav("store")}
               busy={busy}
+              freshGameIds={freshGameIds}
+              onFreshGameReady={(id) => {
+                setFreshGameIds((prev) => {
+                  if (!prev.has(id)) return prev;
+                  const next = new Set(prev);
+                  next.delete(id);
+                  return next;
+                });
+              }}
               filterId={libraryFilterId}
               onFilterIdChange={setLibraryFilterId}
               sortMode={librarySortMode}

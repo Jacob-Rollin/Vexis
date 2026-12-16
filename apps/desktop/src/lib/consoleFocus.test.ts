@@ -4,6 +4,7 @@ import {
   FOCUS_HARVEST_BUDGET_MS,
   FOCUS_HARVEST_MO_ENABLED,
   attributeMutationAffectsConsoleFocus,
+  filterConsoleFocusCandidatesBudgeted,
   isConsoleFocusCandidate,
   measureConsoleFocusHarvest,
   mutationsAffectConsoleFocus,
@@ -128,6 +129,61 @@ describe("isConsoleFocusCandidate (rect-only, no getComputedStyle)", () => {
       ),
       true,
     );
+  });
+});
+
+describe("filterConsoleFocusCandidatesBudgeted", () => {
+  it("yields mid-pass when the time budget is exhausted", () => {
+    const kids: HTMLElement[] = [];
+    for (let i = 0; i < 40; i++) {
+      kids.push(el("button", { "data-console-focus": `library-card-${i}` }));
+    }
+    let tick = 0;
+    const first = filterConsoleFocusCandidatesBudgeted(
+      kids,
+      (node) => isConsoleFocusCandidate(node),
+      {
+        budgetMs: 8,
+        now: () => {
+          // Advance past budget after the first accepted node.
+          const t = tick;
+          tick += 10;
+          return t;
+        },
+      },
+    );
+    assert.equal(first.done, false);
+    assert.equal(first.accepted.length, 1);
+    assert.equal(first.nextIndex, 1);
+
+    const rest = filterConsoleFocusCandidatesBudgeted(
+      kids,
+      (node) => isConsoleFocusCandidate(node),
+      {
+        startIndex: first.nextIndex,
+        budgetMs: 8,
+        now: () => 0,
+      },
+    );
+    assert.equal(rest.done, true);
+    assert.equal(rest.accepted.length, 39);
+    assert.equal(rest.nextIndex, 40);
+  });
+
+  it("finishes in one slice when under budget", () => {
+    const kids = [
+      el("button", { "data-console-focus": "a" }),
+      el("button", { "data-console-focus": "b", "data-zero": "1" }),
+      el("button", { "data-console-focus": "c" }),
+    ];
+    const slice = filterConsoleFocusCandidatesBudgeted(
+      kids,
+      (node) => isConsoleFocusCandidate(node),
+      { budgetMs: 8, now: () => 0 },
+    );
+    assert.equal(slice.done, true);
+    assert.equal(slice.accepted.length, 2);
+    assert.equal(slice.nextIndex, 3);
   });
 });
 

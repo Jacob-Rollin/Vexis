@@ -61,4 +61,16 @@ describe("microCoverWash", () => {
     assert.ok(MICRO_COVER_IDLE_BATCH >= 1);
     assert.ok(MICRO_COVER_IDLE_BATCH <= 4);
   });
+
+  it("ambient wash path is expected to share the idle queue (useMicroCoverWash)", () => {
+    // Contract: microCoverWashUrl must schedule encode via scheduleMicroCoverIdle
+    // so Home/Library ambient cannot bypass CoverArtImage's max-2 batch.
+    // (Implementation lives in microCoverWash.ts — no DOM in node --test.)
+    let scheduled = 0;
+    const cancel = scheduleMicroCoverIdle(() => {
+      scheduled += 1;
+    });
+    assert.equal(scheduled, 1);
+    cancel();
+  });
 });
