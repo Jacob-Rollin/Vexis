@@ -863,7 +863,10 @@ export default function ConsoleShell({
       flushTimer = window.setTimeout(flushPatches, 48);
     };
     (async () => {
-      for (const game of games.slice(0, 48)) {
+      // Collapsed keepers only — junk Track bins must not steal the ≤48 scrape
+      // / cloud-art budget (same soft filter as Library tiles).
+      const scrapeShelf = collapseLibraryMultiFileSets(games);
+      for (const game of scrapeShelf.slice(0, 48)) {
         if (cancelled) continue;
         // Queue cover / banner / RA scrape in main (no modal spam).
         // Missing public https coverRemoteUrl still needs a pass — desktop may
