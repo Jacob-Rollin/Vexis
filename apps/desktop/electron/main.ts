@@ -15,7 +15,9 @@ import {
   didUserLeaveLivingRoomFs,
   isUserWindowed,
   noteLivingRoomFsUserIntent,
+  shouldBlinkFullscreenForGpuRecover,
   shouldEnsureLivingRoomFullscreen,
+  shouldRecoverHungRenderer,
 } from "./living-room-fs-intent";
 import { applyWindowsProcessNames } from "./windows-process-names";
 import {
@@ -666,7 +668,14 @@ function kickShellCompositor(win: BrowserWindow): void {
  */
 async function blinkShellForGpuCompositor(win: BrowserWindow): Promise<void> {
   if (win.isDestroyed()) return;
-  if (!wantLivingRoomFullscreen()) {
+  // Soft kick only when living-room FS is off OR user intentionally left FS
+  // (F11 / Settings). Fullscreen off→on blink fights dual-mon windowed leave.
+  if (
+    !shouldBlinkFullscreenForGpuRecover({
+      wantLivingRoom: wantLivingRoomFullscreen(),
+      userWindowed: isUserWindowed(),
+    })
+  ) {
     kickShellCompositor(win);
     claimShellFocusForPad("boot");
     return;
@@ -833,20 +842,40 @@ function claimShellFocusForPad(
   if (!win || win.isDestroyed()) return;
   // Never yank the shell over RetroArch (quit→Play minimize handoff).
   if (isEmulatorRunning() && !isEmulatorQuitting()) return;
-  // Intentional F11 / Settings windowed — do not re-FS or FG-storm dual-mon.
-  if (isUserWindowed()) {
+  let focusRestoredSent = false;
+
+  const wakePadOnly = () => {
+    if (win.isDestroyed()) return;
     forceForegroundWindow(win, {
       alwaysOnTop: false,
       restoreIfMinimized: false,
     });
+    try {
+      if (!win.webContents.isDestroyed()) {
+        win.webContents.focus();
+        if (!focusRestoredSent) {
+          focusRestoredSent = true;
+          win.webContents.send("shell:focus-restored", { reason });
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
+  // Intentional F11 / Settings windowed — do not re-FS or FG-storm dual-mon,
+  // but still wake Chromium Gamepad (Who's Playing hung-recover path).
+  if (isUserWindowed()) {
+    wakePadOnly();
     return;
   }
 
-  let focusRestoredSent = false;
-
   const assertForeground = () => {
     if (win.isDestroyed()) return;
-    if (isUserWindowed()) return;
+    if (isUserWindowed()) {
+      wakePadOnly();
+      return;
+    }
     if (win.isMinimized()) {
       try {
         win.restore();
@@ -1562,8 +1591,9 @@ function createWindow() {
   });
   // Minimize→restore can freeze Chromium (white + busy cursor). Recover paint
   // only on restore/unresponsive — not on every focus flap (dual-mon).
+  // Windowed leave still recovers: FS blink is gated; hard reload is not.
   mainWindow.on("restore", () => {
-    if (isUserWindowed()) return;
+    if (!shouldRecoverHungRenderer()) return;
     recoverShellAfterTaskbarActivate("restore");
   });
 
@@ -1579,7 +1609,9 @@ function createWindow() {
 
   mainWindow.webContents.on("unresponsive", () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (isUserWindowed()) return;
+    // Do NOT skip when isUserWindowed — that left 0.2.122 dogfood permanently
+    // Not Responding on Who's Playing (busy cursor / blue spinner, no recover).
+    if (!shouldRecoverHungRenderer()) return;
     recoverShellAfterTaskbarActivate("restore");
   });
 

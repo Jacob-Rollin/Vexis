@@ -5,7 +5,9 @@ import {
   didUserLeaveLivingRoomFs,
   isUserWindowed,
   noteLivingRoomFsUserIntent,
+  shouldBlinkFullscreenForGpuRecover,
   shouldEnsureLivingRoomFullscreen,
+  shouldRecoverHungRenderer,
 } from "./living-room-fs-intent.ts";
 
 describe("living-room-fs-intent", () => {
@@ -66,6 +68,31 @@ describe("living-room-fs-intent", () => {
         alreadyFullscreen: false,
         userLeft: false,
       }),
+      false,
+    );
+  });
+
+  it("always recovers hung renderer even after F11 windowed leave", () => {
+    noteLivingRoomFsUserIntent(false);
+    assert.equal(isUserWindowed(), true);
+    assert.equal(shouldRecoverHungRenderer(), true);
+  });
+
+  it("skips FS GPU blink after intentional windowed leave", () => {
+    noteLivingRoomFsUserIntent(false);
+    assert.equal(
+      shouldBlinkFullscreenForGpuRecover({ wantLivingRoom: true }),
+      false,
+    );
+    assert.equal(
+      shouldBlinkFullscreenForGpuRecover({
+        wantLivingRoom: true,
+        userWindowed: false,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldBlinkFullscreenForGpuRecover({ wantLivingRoom: false }),
       false,
     );
   });

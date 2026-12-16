@@ -230,7 +230,7 @@ export default function ProfilePickerScreen({
 
   return (
     <div className="profile-picker xbox-shell" ref={rootRef}>
-      <ConsoleAtmosphere />
+      <ConsoleAtmosphere staticMotion />
       <div className="profile-picker-inner">
         <header className="profile-picker-head">
           <div className="mb-3 flex justify-center">

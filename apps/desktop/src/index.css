@@ -388,6 +388,15 @@ html.pad-active * {
   }
 }
 
+/* Who's Playing / auth — static plates (no drift/topo motion). Animated
+   full-bleed layers + claimFocus wake were the picker Not Responding class
+   that never recovered when hung-renderer recovery skipped windowed leave. */
+.console-atmosphere.is-static .console-atmosphere-wash,
+.console-atmosphere.is-static .console-atmosphere-topo {
+  animation: none;
+  transform: none;
+}
+
 .console-topbar {
   position: relative;
   z-index: 30;

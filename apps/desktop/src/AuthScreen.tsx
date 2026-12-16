@@ -170,7 +170,7 @@ export default function AuthScreen({
       className="profile-picker xbox-shell auth-overlay-shell"
       ref={rootRef}
     >
-      <ConsoleAtmosphere />
+      <ConsoleAtmosphere staticMotion />
       <section className="auth-panel animate-fade-up">
         {onBack && (
           <button

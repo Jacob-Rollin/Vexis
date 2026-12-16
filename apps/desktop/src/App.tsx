@@ -182,9 +182,28 @@ export default function App() {
     };
   }, []);
 
+  // Soft claim after Who's Playing first paint — sync claim on bootDone raced
+  // CRT→picker GPU settle and amplified Not Responding on weak iGPU.
   useEffect(() => {
     if (!bootDone) return;
-    void window.retroConsole?.shell?.claimFocus?.();
+    let cancelled = false;
+    let innerRaf = 0;
+    const outerRaf = window.requestAnimationFrame(() => {
+      innerRaf = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        void window.retroConsole?.shell?.claimFocus?.();
+      });
+    });
+    const trail = window.setTimeout(() => {
+      if (cancelled) return;
+      void window.retroConsole?.shell?.claimFocus?.();
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(outerRaf);
+      if (innerRaf) window.cancelAnimationFrame(innerRaf);
+      window.clearTimeout(trail);
+    };
   }, [bootDone]);
 
   function enterConsole(next: AuthSession) {
