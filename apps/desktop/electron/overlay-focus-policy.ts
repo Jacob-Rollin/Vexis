@@ -98,3 +98,16 @@ export function shouldRefocusOverlayAfterStealerDismiss(opts: {
 }): boolean {
   return !opts.userYieldedFocus;
 }
+
+/**
+ * Already-visible Guide overlay: skip Electron `BrowserWindow.show()`.
+ * Re-show / AOT flaps on a transparent always-on-top window briefly yield FG
+ * to the desktop — dual-mon Win11 Start opens on the other display, and the
+ * blade visually blinks during pad navigation / light ensure / blur reclaim
+ * (Jacob dogfood 2026-12-16).
+ */
+export function shouldSkipElectronShowForOverlayReassert(opts: {
+  alreadyVisible: boolean;
+}): boolean {
+  return Boolean(opts.alreadyVisible);
+}

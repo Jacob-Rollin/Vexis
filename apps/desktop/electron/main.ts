@@ -1262,6 +1262,21 @@ function fightGuideStealers(): void {
   });
 }
 
+/**
+ * After overlay Save/Load (NCI) or Friends cold work: keep Guide FG without
+ * Electron show() flaps that open Win11 Start on a second monitor.
+ */
+function reassertOverlayForegroundQuiet(): void {
+  if (!gameOverlay?.isVisible()) return;
+  const w = gameOverlay.getWindow();
+  if (w && !w.isDestroyed()) {
+    forceForegroundWindow(w, { skipElectronShow: true });
+  }
+  dismissOsGuideStealersOnce({
+    overlayHwnd: () => overlayStealerRefocusHwnd(),
+  });
+}
+
 /** While overlay is up, keep Steam/Game Bar suppressed past the timed burst. */
 let stealerWatchdog: ReturnType<typeof setInterval> | null = null;
 
@@ -1982,6 +1997,13 @@ function registerIpc() {
     // quitActiveEmulator emits exited so the shell clears Now Playing + pad.
     await quitActiveEmulator("quit");
     restoreVexisShell();
+    // Dual-mon: Close can leave Win11 Start on the other display (nexus-off
+    // Guide / FG flap). Dismiss Start/Search with shell HWND — NOSHOW so we
+    // do not SW_RESTORE out of living-room FS.
+    dismissOsGuideStealersBurst({
+      overlayHwnd: shellMainHwnd,
+      noShow: true,
+    });
     return true;
   });
 
@@ -2063,11 +2085,17 @@ function registerIpc() {
         }
       }
     }
+    // NCI save can briefly yield FG → dual-mon Start; reclaim without show().
+    reassertOverlayForegroundQuiet();
     return result;
   });
 
   ipcMain.handle("overlay:load-state", async (_e, slot: number) => {
-    return loadActiveStateSlot(typeof slot === "number" ? slot : 0);
+    const result = await loadActiveStateSlot(
+      typeof slot === "number" ? slot : 0,
+    );
+    reassertOverlayForegroundQuiet();
+    return result;
   });
 
   ipcMain.handle("shell:quit-app", async () => {

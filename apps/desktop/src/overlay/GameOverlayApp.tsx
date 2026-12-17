@@ -81,9 +81,8 @@ type View =
 
 const SLOT_COUNT = 3;
 
-/** Friend DM focus rows: Quick Chat · Type Custom · optional Invite. */
-const OVERLAY_DM_QUICK_CHAT = 0;
-const OVERLAY_DM_TYPE_CUSTOM = 1;
+/** Friend DM focus rows: compose input · optional Invite (Y radial is pad-only). */
+const OVERLAY_DM_COMPOSE = 0;
 
 type OverlayChatToast = {
   id: string;
@@ -562,9 +561,9 @@ export default function GameOverlayApp() {
 
   /** No Back rows in body — B layers chat → friends → pause → close. */
   const friendsFocusCount = inbox.length + friendsSheetRows.length;
-  // Quick Chat · Type Custom · optional Invite Co-Op (no chip grid).
+  // Compose input · optional Invite Co-Op (Y Quick Chat is pad-only, not a row).
   const friendDmFocusCount =
-    2 + (state?.netplay && state.canInvite && state.sessionId ? 1 : 0);
+    1 + (state?.netplay && state.canInvite && state.sessionId ? 1 : 0);
 
   const focusCount = (() => {
     if (view === "menu") return Math.max(menuItems.length, 1);
@@ -793,12 +792,7 @@ const activate = useCallback(
         if (!dmPeer) return;
         const canInvite =
           Boolean(state?.netplay && state.canInvite && state.sessionId);
-        if (idx === OVERLAY_DM_QUICK_CHAT) {
-          playUiSfx("confirm");
-          openQuickChat();
-          return;
-        }
-        if (idx === OVERLAY_DM_TYPE_CUSTOM) {
+        if (idx === OVERLAY_DM_COMPOSE) {
           if (!isAuthenticated) {
             setStatus("Cloud unavailable — message from Friends after Resume.");
             playUiSfx("back");
@@ -808,7 +802,7 @@ const activate = useCallback(
           openComposeWithOsk();
           return;
         }
-        if (canInvite && idx === OVERLAY_DM_TYPE_CUSTOM + 1) {
+        if (canInvite && idx === OVERLAY_DM_COMPOSE + 1) {
           if (!isAuthenticated || !state?.sessionId) {
             setStatus("Cloud unavailable — invite from Friends after Resume.");
             playUiSfx("back");
@@ -918,7 +912,6 @@ const activate = useCallback(
       goBack,
       openFriendDm,
       openComposeWithOsk,
-      openQuickChat,
       refreshSlots,
       runSave,
       runLoad,
@@ -1000,7 +993,7 @@ const activate = useCallback(
         view === "friend-dm" &&
         !dmLogFocusedRef.current &&
         !quickChatOpenRef.current &&
-        focusIdxRef.current === OVERLAY_DM_TYPE_CUSTOM
+        focusIdxRef.current === OVERLAY_DM_COMPOSE
       ) {
         e.preventDefault();
         openComposeWithOsk();
@@ -1349,7 +1342,6 @@ const activate = useCallback(
     inbox,
     onlineCount,
     canInvite: canInviteNow,
-    composeOpen,
     draft,
     setDraft,
     draftInputRef,
@@ -1570,7 +1562,7 @@ const activate = useCallback(
                   </ul>
                 ) : (
                   <p className="game-overlay-party">
-                    Quick Chat (Y) or Type Custom (X).
+                    Y Quick Chat · type below or X for keyboard.
                   </p>
                 )}
                 <div
@@ -1850,7 +1842,6 @@ function renderList(args: {
   inbox: InboxPeek[];
   onlineCount: number;
   canInvite: boolean;
-  composeOpen: boolean;
   draft: string;
   setDraft: (v: string) => void;
   draftInputRef: RefObject<HTMLInputElement | null>;
@@ -1872,7 +1863,6 @@ function renderList(args: {
     inbox,
     onlineCount,
     canInvite,
-    composeOpen,
     draft,
     setDraft,
     draftInputRef,
@@ -2065,64 +2055,38 @@ function renderList(args: {
 
   if (view === "friend-dm") {
     const items: ReactNode[] = [
-      <button
-        key="quick-chat"
-        type="button"
-        className={`system-power-item console-focusable${
-          OVERLAY_DM_QUICK_CHAT === focusIdx ? " is-focused" : ""
+      <form
+        key="compose"
+        className={`game-overlay-compose-wrap console-focusable${
+          OVERLAY_DM_COMPOSE === focusIdx ? " is-focused" : ""
         }`}
-        data-console-focus="overlay-dm-quick-chat"
+        data-console-focus="overlay-dm-compose"
         tabIndex={0}
-        onClick={() => void activate(OVERLAY_DM_QUICK_CHAT)}
-        onFocus={() => setFocusIdx(OVERLAY_DM_QUICK_CHAT)}
+        onFocus={() => setFocusIdx(OVERLAY_DM_COMPOSE)}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void sendCustomDraft();
+        }}
       >
-        <span className="system-power-item-label">Quick Chat</span>
-        <span className="system-power-item-meta">Y · Radial replies</span>
-      </button>,
-      <button
-        key="type-custom"
-        type="button"
-        className={`system-power-item console-focusable${
-          OVERLAY_DM_TYPE_CUSTOM === focusIdx ? " is-focused" : ""
-        }`}
-        data-console-focus="overlay-dm-type"
-        tabIndex={0}
-        onClick={() => void activate(OVERLAY_DM_TYPE_CUSTOM)}
-        onFocus={() => setFocusIdx(OVERLAY_DM_TYPE_CUSTOM)}
-      >
-        <span className="system-power-item-label">Type Custom</span>
-        <span className="system-power-item-meta">X · On-screen keyboard</span>
-      </button>,
+        <input
+          ref={draftInputRef as RefObject<HTMLInputElement>}
+          className="game-overlay-compose-input"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Type a message…"
+          aria-label="Custom message"
+          data-osk="overlay-dm-compose"
+          data-osk-submit="true"
+          autoComplete="off"
+          onFocus={() => setFocusIdx(OVERLAY_DM_COMPOSE)}
+        />
+        <button type="submit" className="sr-only">
+          Send
+        </button>
+      </form>,
     ];
-    if (composeOpen) {
-      items.push(
-        <form
-          key="compose"
-          className="game-overlay-compose-wrap"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void sendCustomDraft();
-          }}
-        >
-          <input
-            ref={draftInputRef as RefObject<HTMLInputElement>}
-            className="game-overlay-compose-input"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Custom message"
-            aria-label="Custom message"
-            data-osk="overlay-dm-compose"
-            data-osk-submit="true"
-            autoComplete="off"
-          />
-          <button type="submit" className="sr-only">
-            Send
-          </button>
-        </form>,
-      );
-    }
     if (canInvite) {
-      const inviteIdx = OVERLAY_DM_TYPE_CUSTOM + 1;
+      const inviteIdx = OVERLAY_DM_COMPOSE + 1;
       items.push(
         <button
           key="invite"
