@@ -145,6 +145,8 @@ export function forceForegroundWindow(
   try {
     win.setIgnoreMouseEvents(false);
     win.setFocusable(true);
+    // Caller may pass alwaysOnTop:false when AOT was already set on fresh
+    // show — re-poking screen-saver AOT flaps transparent Guide (flash).
     if (useAlwaysOnTop) {
       win.setAlwaysOnTop(true, "screen-saver");
     }

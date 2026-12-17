@@ -1483,8 +1483,13 @@ async function openInGameGuideAsync(
 
     startStealerWatchdog();
     startPauseHoldWatchdog();
-    // One coalesced re-arm now that overlay HWND exists for refocus.
-    fightGuideStealers();
+    // Dismiss Start/Steam only — show() already did one strong FG. Another
+    // SetForeground/BringWindowToTop here flashed the blade a few times
+    // before it settled (Jacob 0.2.129 retest).
+    dismissOsGuideStealersOnce({
+      overlayHwnd: null,
+      noShow: true,
+    });
 
     await pauseRetroArchForOverlay(overlayIsolateOpts());
 

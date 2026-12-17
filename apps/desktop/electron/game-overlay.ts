@@ -372,7 +372,12 @@ export function createGameOverlayController(options: {
   /** Steal OS focus so Chromium Gamepad API sees the pad (needs focused window). */
   const captureInputFocus = (
     w: BrowserWindow,
-    opts?: { skipElectronShow?: boolean; quiet?: boolean },
+    opts?: {
+      skipElectronShow?: boolean;
+      quiet?: boolean;
+      /** When false, skip setAlwaysOnTop (fresh show already set screen-saver). */
+      alwaysOnTop?: boolean;
+    },
   ) => {
     // Do not yank FG back after the user parked focus on another monitor.
     if (userYieldedFocus) return;
@@ -400,7 +405,8 @@ export function createGameOverlayController(options: {
         opts?.skipElectronShow === true ||
         shouldSkipElectronShowForOverlayReassert({ alreadyVisible }),
       quiet,
-      alwaysOnTop: quiet ? false : undefined,
+      // Quiet never AOT-pokes; strong first open skips if caller already set AOT.
+      alwaysOnTop: quiet ? false : opts?.alwaysOnTop,
     });
     try {
       if (!w.webContents.isDestroyed()) {
@@ -487,16 +493,19 @@ export function createGameOverlayController(options: {
           restoreOverlayAlwaysOnTop(w);
         }
         clearFocusTimers();
-        // First open (not yet painted this session): strong FG — moveTop +
-        // Electron focus + BringWindowToTop. Quiet-only on first capture left
-        // the blade behind RetroArch until a click (Jacob 0.2.129 dogfood).
-        // Already-visible reassert: keep quiet (Start polish from #404).
+        // First open: ONE strong FG (moveTop + focus + BringWindowToTop).
+        // Quiet-only on first capture left the blade behind RA until a click
+        // (0.2.129). Repeating strong FG on every burst tick flashes the
+        // transparent blade a few times before it settles (Jacob retest).
+        // Already-visible reassert: quiet only (Start polish from #404).
         const quietFirst = shouldUseQuietOverlayForeground({
           alreadyVisible: wasVisible,
         });
         captureInputFocus(w, {
           skipElectronShow: true,
           quiet: quietFirst,
+          // Fresh open already set screen-saver AOT above — don't re-poke.
+          alwaysOnTop: wasVisible ? undefined : false,
         });
         const burst =
           focusMode === "light" ? LIGHT_FOCUS_BURST_MS : FULL_FOCUS_BURST_MS;
@@ -507,13 +516,14 @@ export function createGameOverlayController(options: {
             setTimeout(() => {
               if (!visible || !win || win.isDestroyed() || win !== w) return;
               if (userYieldedFocus) return;
-              // First-open burst: stay strong until focused, then quiet.
-              // Do not key off post-show isVisible() — that flipped quiet at
-              // 40ms and left Guide behind RA again (0.2.129).
-              const quietBurst = wasVisible || w.isFocused();
+              // After the one strong open: stay quiet. Single rescue at 180ms
+              // if fresh open still not focused (RA exclusive-FS steal).
+              const rescueStrong =
+                !wasVisible && ms === 180 && !w.isFocused();
               captureInputFocus(w, {
                 skipElectronShow: true,
-                quiet: quietBurst,
+                quiet: !rescueStrong,
+                alwaysOnTop: rescueStrong ? false : undefined,
               });
             }, ms),
           );
