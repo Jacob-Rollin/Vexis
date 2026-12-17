@@ -116,6 +116,9 @@ export function shouldSkipElectronShowForOverlayReassert(opts: {
  * Already-visible Guide: use quiet FG reclaim (no AOT / moveTop / BringWindowToTop).
  * 0.2.128 still leaked Start on Friends / OSK / Guide open because skip-show
  * alone left those Z-order flaps in forceForegroundWindow.
+ *
+ * First open (alreadyVisible=false) must NOT be quiet — 0.2.129 always-quiet
+ * left the blade behind RetroArch until a click on the game monitor.
  */
 export function shouldUseQuietOverlayForeground(opts: {
   alreadyVisible: boolean;

@@ -225,6 +225,8 @@ export default function GameOverlayApp() {
   const focusFirstAction = useCallback(() => {
     setFocusIdx(0);
     try {
+      // Same as a click on the overlay — Chromium Gamepad needs window focus.
+      window.focus();
       void navigator.getGamepads?.();
     } catch {
       /* ignore */
@@ -240,6 +242,7 @@ export default function GameOverlayApp() {
   /** Focus-capture burst / re-foreground — keep nested idx, reassert OS focus. */
   const reassertFocus = useCallback(() => {
     try {
+      window.focus();
       void navigator.getGamepads?.();
     } catch {
       /* ignore */

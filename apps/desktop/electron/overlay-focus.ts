@@ -145,6 +145,8 @@ export function forceForegroundWindow(
   try {
     win.setIgnoreMouseEvents(false);
     win.setFocusable(true);
+    // Caller may pass alwaysOnTop:false when AOT was already set on fresh
+    // show — re-poking screen-saver AOT flaps transparent Guide (flash).
     if (useAlwaysOnTop) {
       win.setAlwaysOnTop(true, "screen-saver");
     }
@@ -155,14 +157,17 @@ export function forceForegroundWindow(
     if (!skipElectronShow) {
       win.show(); // pragma: allowlist secret
     }
-    // Quiet overlay reclaim: skip Electron focus storms — Win32 SetForeground
-    // alone. Calling focus()/moveTop while already painted opens Start on mon2.
-    if (!quiet) {
+    // Always Electron-focus the overlay BrowserWindow + webContents.
+    // Quiet skips Z-order (moveTop/AOT/BringWindowToTop) to avoid Start on
+    // mon2, but must still focus the renderer — AOT can paint Guide while
+    // Chromium Gamepad stays dead until a click on the overlay (Jacob
+    // 0.2.129: visible blade, pad dead until overlay click).
+    try {
       win.focus();
-      if (!win.webContents.isDestroyed()) {
-        win.webContents.focus();
-      }
-    } else if (!win.isFocused() && !win.webContents.isDestroyed()) {
+    } catch {
+      /* ignore */
+    }
+    if (!win.webContents.isDestroyed()) {
       try {
         win.webContents.focus();
       } catch {
