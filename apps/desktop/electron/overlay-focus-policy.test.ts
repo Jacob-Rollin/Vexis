@@ -5,6 +5,7 @@ import {
   isGuideFocusStealerProcess,
   isRetroArchLikeProcess,
   shouldRefocusOverlayAfterStealerDismiss,
+  shouldSkipElectronShowForOverlayReassert,
 } from "./overlay-focus-policy.ts";
 
 describe("overlay focus policy (Guide open)", () => {
@@ -92,6 +93,17 @@ describe("overlay focus policy (Guide open)", () => {
     assert.equal(
       shouldRefocusOverlayAfterStealerDismiss({ userYieldedFocus: false }),
       true,
+    );
+  });
+
+  it("skips Electron show() when Guide overlay is already visible", () => {
+    assert.equal(
+      shouldSkipElectronShowForOverlayReassert({ alreadyVisible: true }),
+      true,
+    );
+    assert.equal(
+      shouldSkipElectronShowForOverlayReassert({ alreadyVisible: false }),
+      false,
     );
   });
 });

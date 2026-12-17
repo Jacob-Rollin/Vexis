@@ -12619,7 +12619,9 @@ html:has(.game-overlay-body),
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.5),
     0 0 0 1px rgba(99, 102, 241, 0.08) inset;
-  animation: game-overlay-blade-in 220ms var(--console-ease) both;
+  /* `forwards` only + never opacity 0 — remount / sync reassert used to
+     re-run `both` from opacity 0 and read as overlay blink while navigating. */
+  animation: game-overlay-blade-in 220ms var(--console-ease) forwards;
   transition: width 200ms var(--console-ease);
 }
 
@@ -12629,7 +12631,7 @@ html:has(.game-overlay-body),
 
 @keyframes game-overlay-blade-in {
   from {
-    opacity: 0;
+    opacity: 0.96;
     transform: translateX(-14px) scale(0.985);
   }
   to {
@@ -13122,7 +13124,8 @@ html:has(.game-overlay-body),
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  margin-top: 0.25rem;
+  margin-top: 0.15rem;
+  margin-bottom: 0.15rem;
 }
 
 .game-overlay-compose-input {
@@ -13131,12 +13134,19 @@ html:has(.game-overlay-body),
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(8, 10, 14, 0.72);
   color: var(--console-text);
-  padding: 0.7rem 0.85rem;
+  padding: 0.75rem 0.9rem;
   outline: none;
   font-size: 0.95rem;
+  min-height: 2.85rem;
+  box-sizing: border-box;
 }
 
-.game-overlay-compose-input:focus {
+.game-overlay-compose-input::placeholder {
+  color: rgba(226, 232, 240, 0.42);
+}
+
+.game-overlay-compose-input:focus,
+.game-overlay-compose-wrap.is-focused .game-overlay-compose-input {
   box-shadow: var(--console-focus-ring);
   border-color: rgba(99, 102, 241, 0.55);
 }

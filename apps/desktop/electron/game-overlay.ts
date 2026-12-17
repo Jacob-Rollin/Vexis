@@ -16,9 +16,11 @@ import {
 } from "./overlay-focus";
 import {
   classifyOverlayBlurFocus,
+  shouldSkipElectronShowForOverlayReassert,
 } from "./overlay-focus-policy";
 import {
   pickDisplayBoundsForGameWindow,
+  rectsEqual,
   type Rect,
 } from "./display-match";
 
@@ -309,7 +311,12 @@ export function createGameOverlayController(options: {
           }
           setUserYieldedFocus(false);
           restoreOverlayAlwaysOnTop(win);
-          forceForegroundWindow(win);
+          // Already painted — SetForeground only. Electron show() flaps Start.
+          forceForegroundWindow(win, {
+            skipElectronShow: shouldSkipElectronShowForOverlayReassert({
+              alreadyVisible: true,
+            }),
+          });
         })();
       }, 80);
     });
@@ -341,10 +348,15 @@ export function createGameOverlayController(options: {
   };
 
   /** Steal OS focus so Chromium Gamepad API sees the pad (needs focused window). */
-  const captureInputFocus = (w: BrowserWindow) => {
+  const captureInputFocus = (
+    w: BrowserWindow,
+    opts?: { skipElectronShow?: boolean },
+  ) => {
     // Do not yank FG back after the user parked focus on another monitor.
     if (userYieldedFocus) return;
-    forceForegroundWindow(w);
+    forceForegroundWindow(w, {
+      skipElectronShow: opts?.skipElectronShow === true,
+    });
     try {
       if (!w.webContents.isDestroyed()) {
         // Re-bind pad + reassert current focus — do NOT force index 0.
@@ -369,24 +381,49 @@ export function createGameOverlayController(options: {
 
     const focusMode: GameOverlayFocusMode =
       opts?.focusMode ?? (visible ? "light" : "full");
+    const wasVisible = Boolean(visible && w.isVisible());
+    const skipShow = shouldSkipElectronShowForOverlayReassert({
+      alreadyVisible: wasVisible,
+    });
 
     try {
-      w.setBounds(bounds);
-      w.setAlwaysOnTop(true, "screen-saver");
+      // Bounds refine / light ensure: avoid setBounds noop flaps (GPU blink).
+      let currentBounds: Rect | null = null;
+      try {
+        const b = w.getBounds();
+        currentBounds = {
+          x: b.x,
+          y: b.y,
+          width: b.width,
+          height: b.height,
+        };
+      } catch {
+        currentBounds = null;
+      }
+      if (!rectsEqual(currentBounds, bounds)) {
+        w.setBounds(bounds);
+      }
+      if (!wasVisible) {
+        w.setAlwaysOnTop(true, "screen-saver");
+      } else {
+        restoreOverlayAlwaysOnTop(w);
+      }
       w.setIgnoreMouseEvents(false);
       try {
         w.setFocusable(true);
       } catch {
         /* ignore */
       }
-      // Explicit show before focus — fail-closed callers key off isVisible().
-      try {
-        w.show();
-      } catch {
-        visible = false;
-        return false;
+      // Fresh open only — re-show on an already-visible transparent AOT window
+      // flaps FG to the desktop (Start on mon2) and blinks the blade.
+      if (!skipShow) {
+        try {
+          w.show();
+        } catch {
+          visible = false;
+          return false;
+        }
       }
-      const wasVisible = visible;
       visible = true;
       // Fresh open → full state (renderer resets to root menu).
       // Ensure / re-show while already visible → sync only (keep Save/Friends/DM).
@@ -401,7 +438,7 @@ export function createGameOverlayController(options: {
         setUserYieldedFocus(false);
         restoreOverlayAlwaysOnTop(w);
         clearFocusTimers();
-        captureInputFocus(w);
+        captureInputFocus(w, { skipElectronShow: skipShow });
         const burst =
           focusMode === "light" ? LIGHT_FOCUS_BURST_MS : FULL_FOCUS_BURST_MS;
         for (const ms of burst) {
@@ -411,7 +448,11 @@ export function createGameOverlayController(options: {
             setTimeout(() => {
               if (!visible || !win || win.isDestroyed() || win !== w) return;
               if (userYieldedFocus) return;
-              captureInputFocus(w);
+              captureInputFocus(w, {
+                skipElectronShow: shouldSkipElectronShowForOverlayReassert({
+                  alreadyVisible: Boolean(visible && w.isVisible()),
+                }),
+              });
             }, ms),
           );
         }
