@@ -111,3 +111,30 @@ export function shouldSkipElectronShowForOverlayReassert(opts: {
 }): boolean {
   return Boolean(opts.alreadyVisible);
 }
+
+/**
+ * Already-visible Guide: use quiet FG reclaim (no AOT / moveTop / BringWindowToTop).
+ * 0.2.128 still leaked Start on Friends / OSK / Guide open because skip-show
+ * alone left those Z-order flaps in forceForegroundWindow.
+ */
+export function shouldUseQuietOverlayForeground(opts: {
+  alreadyVisible: boolean;
+}): boolean {
+  return Boolean(opts.alreadyVisible);
+}
+
+/**
+ * Same-PID / already-focused blur flaps must not reclaim at all — React focus
+ * moves (Friends row / compose / OSK) fire BrowserWindow blur briefly while FG
+ * stays on the Guide process; thrashing Z-order opens Start on mon2
+ * (0.2.128 dogfood).
+ */
+export function shouldSkipOverlayBlurReclaim(opts: {
+  overlayIsFocused: boolean;
+  decision: OverlayBlurFocusDecision;
+  samePid: boolean;
+}): boolean {
+  if (opts.overlayIsFocused) return true;
+  if (opts.samePid && opts.decision === "reclaim") return true;
+  return false;
+}

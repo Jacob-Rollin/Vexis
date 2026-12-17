@@ -1257,23 +1257,38 @@ function fightGuideStealers(): void {
   // + open + onShown without forking overlapping PowerShell storms.
   // Prefer overlay HWND; fall back to RA so Start dismiss does not leave
   // Explorer/desktop FG on a second monitor (0.2.87).
+  // When Guide already owns FG: dismiss Start/Search only — SetForeground
+  // every edge re-opened Win11 Start on the primary (0.2.128 dogfood).
+  const w = gameOverlay?.getWindow();
+  const overlayOwnsFg = Boolean(
+    gameOverlay?.isVisible() && w && !w.isDestroyed() && w.isFocused(),
+  );
   dismissOsGuideStealersBurst({
-    overlayHwnd: () => overlayStealerRefocusHwnd(),
+    overlayHwnd: overlayOwnsFg
+      ? null
+      : () => overlayStealerRefocusHwnd(),
+    noShow: true,
   });
 }
 
 /**
- * After overlay Save/Load (NCI) or Friends cold work: keep Guide FG without
- * Electron show() flaps that open Win11 Start on a second monitor.
+ * After overlay Save/Load (NCI): dismiss Start/Search without Z-order thrash.
+ * 0.2.128 still leaked Start because skip-show reclaim still did AOT/moveTop/
+ * BringWindowToTop (Jacob Friends / OSK dogfood).
  */
 function reassertOverlayForegroundQuiet(): void {
   if (!gameOverlay?.isVisible()) return;
-  const w = gameOverlay.getWindow();
-  if (w && !w.isDestroyed()) {
-    forceForegroundWindow(w, { skipElectronShow: true });
-  }
+  // Close Start/Search only — never SetForeground HWND from stealer dismiss.
   dismissOsGuideStealersOnce({
-    overlayHwnd: () => overlayStealerRefocusHwnd(),
+    overlayHwnd: null,
+    noShow: true,
+  });
+  const w = gameOverlay.getWindow();
+  if (!w || w.isDestroyed() || w.isFocused()) return;
+  forceForegroundWindow(w, {
+    skipElectronShow: true,
+    quiet: true,
+    alwaysOnTop: false,
   });
 }
 
@@ -1315,9 +1330,15 @@ function startStealerWatchdog(): void {
       stopStealerWatchdog();
       return;
     }
-    // Single pass only — never schedule a full burst from the interval.
+    // While Guide already owns FG: dismiss Start/Search only — SetForeground
+    // every 1.4s was re-opening Win11 Start on the primary (0.2.128 dogfood).
+    const w = gameOverlay.getWindow();
+    const overlayOwnsFg = Boolean(w && !w.isDestroyed() && w.isFocused());
     dismissOsGuideStealersOnce({
-      overlayHwnd: () => overlayStealerRefocusHwnd(),
+      overlayHwnd: overlayOwnsFg
+        ? null
+        : () => overlayStealerRefocusHwnd(),
+      noShow: true,
     });
   }, STEALER_WATCHDOG_MS);
 }

@@ -6,6 +6,8 @@ import {
   isRetroArchLikeProcess,
   shouldRefocusOverlayAfterStealerDismiss,
   shouldSkipElectronShowForOverlayReassert,
+  shouldSkipOverlayBlurReclaim,
+  shouldUseQuietOverlayForeground,
 } from "./overlay-focus-policy.ts";
 
 describe("overlay focus policy (Guide open)", () => {
@@ -103,6 +105,44 @@ describe("overlay focus policy (Guide open)", () => {
     );
     assert.equal(
       shouldSkipElectronShowForOverlayReassert({ alreadyVisible: false }),
+      false,
+    );
+  });
+
+  it("uses quiet FG when Guide overlay is already visible", () => {
+    assert.equal(
+      shouldUseQuietOverlayForeground({ alreadyVisible: true }),
+      true,
+    );
+    assert.equal(
+      shouldUseQuietOverlayForeground({ alreadyVisible: false }),
+      false,
+    );
+  });
+
+  it("skips blur reclaim when overlay still focused or same-PID flap", () => {
+    assert.equal(
+      shouldSkipOverlayBlurReclaim({
+        overlayIsFocused: true,
+        decision: "reclaim",
+        samePid: false,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldSkipOverlayBlurReclaim({
+        overlayIsFocused: false,
+        decision: "reclaim",
+        samePid: true,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldSkipOverlayBlurReclaim({
+        overlayIsFocused: false,
+        decision: "reclaim",
+        samePid: false,
+      }),
       false,
     );
   });
