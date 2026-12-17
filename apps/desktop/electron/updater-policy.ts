@@ -12,7 +12,7 @@
  * ~11-day-stale installs; instruct NSIS reinstall if they dismiss forever.
  */
 /** Force-update floor — bump with each dogfood cut Jacob asks to ship. */
-export const DOGFOOD_MIN_VERSION = "0.2.129"; // #404 quiet overlay FG — dual-mon Start leak
+export const DOGFOOD_MIN_VERSION = "0.2.130"; // #406 first Guide open FG + pad focus
 
 /** Parse leading `major.minor.patch` (ignores prerelease / build metadata). */
 export function parseSemver(
