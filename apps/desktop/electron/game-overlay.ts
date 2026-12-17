@@ -17,7 +17,10 @@ import {
 import {
   classifyOverlayBlurFocus,
   shouldSkipElectronShowForOverlayReassert,
+  shouldSkipOverlayBlurReclaim,
+  shouldUseQuietOverlayForeground,
 } from "./overlay-focus-policy";
+import { dismissOsGuideStealersOnce } from "./game-bar-suppress";
 import {
   pickDisplayBoundsForGameWindow,
   rectsEqual,
@@ -298,24 +301,43 @@ export function createGameOverlayController(options: {
         if (!visible || !win || win.isDestroyed() || userYieldedFocus) return;
         void (async () => {
           if (!visible || !win || win.isDestroyed() || userYieldedFocus) return;
+          // Friends / OSK / compose focus moves briefly blur Electron while FG
+          // stays our PID — never Z-order thrash (opens Start on mon2).
+          if (win.isFocused()) return;
           const fg = await getForegroundProcessInfo();
           if (!visible || !win || win.isDestroyed() || userYieldedFocus) return;
+          if (win.isFocused()) return;
+          const fgPid =
+            typeof fg?.pid === "number" && Number.isFinite(fg.pid)
+              ? Math.floor(fg.pid)
+              : null;
           const decision = classifyOverlayBlurFocus({
             fgProcessName: fg?.processName ?? null,
-            fgPid: fg?.pid ?? null,
+            fgPid,
             overlayPid: process.pid,
           });
           if (decision === "yield") {
             applyUserYield(win);
             return;
           }
+          if (
+            shouldSkipOverlayBlurReclaim({
+              overlayIsFocused: win.isFocused(),
+              decision,
+              samePid: fgPid != null && fgPid === process.pid,
+            })
+          ) {
+            return;
+          }
           setUserYieldedFocus(false);
-          restoreOverlayAlwaysOnTop(win);
-          // Already painted — SetForeground only. Electron show() flaps Start.
+          // Close Start/Search without SetForeground HWND (refocus flaps Start).
+          dismissOsGuideStealersOnce({ overlayHwnd: null, noShow: true });
+          if (win.isFocused()) return;
+          // Quiet FG only — no AOT / moveTop / BringWindowToTop.
           forceForegroundWindow(win, {
-            skipElectronShow: shouldSkipElectronShowForOverlayReassert({
-              alreadyVisible: true,
-            }),
+            skipElectronShow: true,
+            quiet: true,
+            alwaysOnTop: false,
           });
         })();
       }, 80);
@@ -324,7 +346,7 @@ export function createGameOverlayController(options: {
     win.on("focus", () => {
       if (!visible) return;
       setUserYieldedFocus(false);
-      restoreOverlayAlwaysOnTop(win);
+      // Do not re-assert AOT on every focus — flaps Start on dual-mon.
     });
 
     win.on("closed", () => {
@@ -350,12 +372,32 @@ export function createGameOverlayController(options: {
   /** Steal OS focus so Chromium Gamepad API sees the pad (needs focused window). */
   const captureInputFocus = (
     w: BrowserWindow,
-    opts?: { skipElectronShow?: boolean },
+    opts?: { skipElectronShow?: boolean; quiet?: boolean },
   ) => {
     // Do not yank FG back after the user parked focus on another monitor.
     if (userYieldedFocus) return;
+    const alreadyVisible = Boolean(visible && w.isVisible());
+    const quiet =
+      opts?.quiet === true ||
+      shouldUseQuietOverlayForeground({ alreadyVisible });
+    // Already focused + painted: pad rebind only — no OS FG / Z-order.
+    if (quiet && w.isFocused()) {
+      try {
+        if (!w.webContents.isDestroyed()) {
+          w.webContents.send("overlay:focus-capture");
+        }
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
     forceForegroundWindow(w, {
-      skipElectronShow: opts?.skipElectronShow === true,
+      skipElectronShow:
+        quiet ||
+        opts?.skipElectronShow === true ||
+        shouldSkipElectronShowForOverlayReassert({ alreadyVisible }),
+      quiet,
+      alwaysOnTop: quiet ? false : undefined,
     });
     try {
       if (!w.webContents.isDestroyed()) {
@@ -405,9 +447,9 @@ export function createGameOverlayController(options: {
       }
       if (!wasVisible) {
         w.setAlwaysOnTop(true, "screen-saver");
-      } else {
-        restoreOverlayAlwaysOnTop(w);
       }
+      // Already visible: never re-poke AOT on every ensure — dual-mon Start leak.
+      // (Restore only after intentional other-app yield below.)
       w.setIgnoreMouseEvents(false);
       try {
         w.setFocusable(true);
@@ -435,10 +477,16 @@ export function createGameOverlayController(options: {
 
       if (focusMode !== "none") {
         // Explicit Guide open / ensure clears intentional yield so pad returns.
+        const wasYielded = userYieldedFocus;
         setUserYieldedFocus(false);
-        restoreOverlayAlwaysOnTop(w);
+        // Only restore AOT after a real other-app yield — not every light ensure.
+        if (wasVisible && wasYielded) {
+          restoreOverlayAlwaysOnTop(w);
+        }
         clearFocusTimers();
-        captureInputFocus(w, { skipElectronShow: skipShow });
+        // After Electron show (or skip), always quiet FG — AOT/moveTop/
+        // BringWindowToTop on first open still popped Start on mon2 + flash.
+        captureInputFocus(w, { skipElectronShow: true, quiet: true });
         const burst =
           focusMode === "light" ? LIGHT_FOCUS_BURST_MS : FULL_FOCUS_BURST_MS;
         for (const ms of burst) {
@@ -449,9 +497,8 @@ export function createGameOverlayController(options: {
               if (!visible || !win || win.isDestroyed() || win !== w) return;
               if (userYieldedFocus) return;
               captureInputFocus(w, {
-                skipElectronShow: shouldSkipElectronShowForOverlayReassert({
-                  alreadyVisible: Boolean(visible && w.isVisible()),
-                }),
+                skipElectronShow: true,
+                quiet: true,
               });
             }, ms),
           );

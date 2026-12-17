@@ -608,10 +608,16 @@ export default function GameOverlayApp() {
         setQuickChatOpen(false);
         return;
       }
+      // OSK / compose: one Back closes the chat slide (not OSK-only then
+      // another Back). Jacob 0.2.128 dogfood.
       if (composeOpen || oskTarget) {
         setComposeOpen(false);
         setOskTarget(null);
         setDraft("");
+        setView("friends");
+        setDmPeer(null);
+        setDmLogFocused(false);
+        setQuickChatOpen(false);
         return;
       }
       if (dmLogFocused) {
@@ -1676,10 +1682,14 @@ const activate = useCallback(
           padFamily={padFamily}
           onChange={setDraft}
           onClose={() => {
+            // One Back from OSK closes chat slide-out (not leave OSK only).
             setOskTarget(null);
-            window.requestAnimationFrame(() => {
-              draftInputRef.current?.focus({ preventScroll: true });
-            });
+            setComposeOpen(false);
+            setDraft("");
+            setView("friends");
+            setDmPeer(null);
+            setDmLogFocused(false);
+            setQuickChatOpen(false);
           }}
         />
       ) : null}

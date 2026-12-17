@@ -12619,9 +12619,9 @@ html:has(.game-overlay-body),
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.5),
     0 0 0 1px rgba(99, 102, 241, 0.08) inset;
-  /* `forwards` only + never opacity 0 — remount / sync reassert used to
-     re-run `both` from opacity 0 and read as overlay blink while navigating. */
-  animation: game-overlay-blade-in 220ms var(--console-ease) forwards;
+  /* Transform-only enter — any opacity tween still flashed on first Guide
+     open after Play (Jacob 0.2.128 dogfood). */
+  animation: game-overlay-blade-in 200ms var(--console-ease) forwards;
   transition: width 200ms var(--console-ease);
 }
 
@@ -12631,12 +12631,12 @@ html:has(.game-overlay-body),
 
 @keyframes game-overlay-blade-in {
   from {
-    opacity: 0.96;
-    transform: translateX(-14px) scale(0.985);
+    opacity: 1;
+    transform: translateX(-10px);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateX(0);
   }
 }
 
@@ -12703,6 +12703,32 @@ html:has(.game-overlay-body),
 .game-overlay-panel .console-focusable.is-focused,
 .game-overlay-panel .console-focusable:focus-visible {
   transform: none;
+  /* Rounded rings — global focus used square corners on Friends / compose. */
+  border-radius: var(--console-radius-md);
+  box-shadow:
+    0 0 0 2px rgba(9, 9, 11, 0.95),
+    0 0 0 4px #b84dff;
+}
+
+.game-overlay-panel .system-power-item.is-focused,
+.game-overlay-panel .system-power-item:focus-visible,
+.game-overlay-panel .game-overlay-friend-row-btn.is-focused,
+.game-overlay-panel .game-overlay-friend-row-btn:focus-visible {
+  border-radius: var(--console-radius-md);
+}
+
+.game-overlay-compose-wrap.is-focused,
+.game-overlay-compose-wrap:focus-visible {
+  border-radius: var(--console-radius-md);
+  outline: none;
+  box-shadow:
+    0 0 0 2px rgba(9, 9, 11, 0.95),
+    0 0 0 4px #b84dff;
+}
+
+.game-overlay-compose-wrap.is-focused .game-overlay-compose-input,
+.game-overlay-compose-wrap:focus-within .game-overlay-compose-input {
+  border-radius: var(--console-radius-md);
 }
 
 .game-overlay-panel-body {
@@ -13126,6 +13152,7 @@ html:has(.game-overlay-body),
   gap: 0.45rem;
   margin-top: 0.15rem;
   margin-bottom: 0.15rem;
+  border-radius: var(--console-radius-md);
 }
 
 .game-overlay-compose-input {

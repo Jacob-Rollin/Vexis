@@ -113,6 +113,13 @@ export type ForceForegroundOptions = {
    * living-room FS). Win32 SetForeground + webContents.focus still run.
    */
   skipElectronShow?: boolean;
+  /**
+   * Already-visible Guide overlay reclaim: no AOT / moveTop / BringWindowToTop.
+   * Those Z-order flaps open Win11 Start/Search on the primary (other) monitor
+   * while Guide sits on the game display (Jacob 0.2.128 dogfood).
+   * Win32 SetForegroundWindow only (+ optional Electron focus).
+   */
+  quiet?: boolean;
 };
 
 /**
@@ -130,9 +137,10 @@ export function forceForegroundWindow(
 ): void {
   if (!win || win.isDestroyed()) return;
 
-  const useAlwaysOnTop = opts?.alwaysOnTop !== false;
-  const restoreIfMinimized = opts?.restoreIfMinimized !== false;
-  const skipElectronShow = opts?.skipElectronShow === true;
+  const quiet = opts?.quiet === true;
+  const useAlwaysOnTop = !quiet && opts?.alwaysOnTop !== false;
+  const restoreIfMinimized = !quiet && opts?.restoreIfMinimized !== false;
+  const skipElectronShow = quiet || opts?.skipElectronShow === true;
 
   try {
     win.setIgnoreMouseEvents(false);
@@ -140,14 +148,26 @@ export function forceForegroundWindow(
     if (useAlwaysOnTop) {
       win.setAlwaysOnTop(true, "screen-saver");
     }
-    win.moveTop();
+    if (!quiet) {
+      win.moveTop();
+    }
     // Visible exclusive-FS shell: show() flaps the desktop under the shell.
     if (!skipElectronShow) {
       win.show(); // pragma: allowlist secret
     }
-    win.focus();
-    if (!win.webContents.isDestroyed()) {
-      win.webContents.focus();
+    // Quiet overlay reclaim: skip Electron focus storms — Win32 SetForeground
+    // alone. Calling focus()/moveTop while already painted opens Start on mon2.
+    if (!quiet) {
+      win.focus();
+      if (!win.webContents.isDestroyed()) {
+        win.webContents.focus();
+      }
+    } else if (!win.isFocused() && !win.webContents.isDestroyed()) {
+      try {
+        win.webContents.focus();
+      } catch {
+        /* ignore */
+      }
     }
   } catch {
     /* best-effort */
@@ -170,12 +190,21 @@ export function forceForegroundWindow(
   lastFgPsHwnd = hwnd;
   lastFgPsAt = now;
 
-  // Unique type name when skipping SW_RESTORE so Add-Type does not collide
-  // with a prior VexisFg definition in a reused PowerShell process.
-  const typeName = restoreIfMinimized ? "VexisFg" : "VexisFgNoRestore";
-  const restoreLine = restoreIfMinimized
-    ? "    if (IsIconic(h)) ShowWindow(h, SW_RESTORE);"
-    : "    // Shell soft-hold: never SW_RESTORE — Electron owns FS restore.";
+  // Unique type name when skipping SW_RESTORE / quiet so Add-Type does not
+  // collide with a prior FG helper definition in a reused PowerShell process.
+  const typeName = quiet
+    ? "RgOverlayFgQuiet"
+    : restoreIfMinimized
+      ? "RgOverlayFg"
+      : "RgOverlayFgNoRestore";
+  const restoreLine = quiet
+    ? "    // Quiet overlay: never SW_RESTORE / BringWindowToTop (Start leak)."
+    : restoreIfMinimized
+      ? "    if (IsIconic(h)) ShowWindow(h, SW_RESTORE);"
+      : "    // Shell soft-hold: never SW_RESTORE — Electron owns FS restore.";
+  const bringLine = quiet
+    ? "    // skip BringWindowToTop — dual-mon Start/Search on primary."
+    : "    BringWindowToTop(h);";
 
   const script = `
 $ErrorActionPreference = 'SilentlyContinue'
@@ -201,7 +230,7 @@ ${restoreLine}
     uint fgPid; uint fgTid = GetWindowThreadProcessId(fg, out fgPid);
     uint our = GetCurrentThreadId();
     if (fgTid != our) AttachThreadInput(our, fgTid, true);
-    BringWindowToTop(h);
+${bringLine}
     SetForegroundWindow(h);
     if (fgTid != our) AttachThreadInput(our, fgTid, false);
   }
