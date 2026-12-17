@@ -388,10 +388,14 @@ export function createGameOverlayController(options: {
       typeof opts?.quiet === "boolean"
         ? opts.quiet
         : shouldUseQuietOverlayForeground({ alreadyVisible });
-    // Already focused + painted: pad rebind only — no OS FG / Z-order.
+    // Already focused + painted: still reassert webContents + pad rebind.
+    // Skipping Electron focus here left Guide painted but undrivable until a
+    // click on the overlay (Jacob 0.2.129 Power Rangers dogfood).
     if (quiet && w.isFocused()) {
       try {
+        w.focus();
         if (!w.webContents.isDestroyed()) {
+          w.webContents.focus();
           w.webContents.send("overlay:focus-capture");
         }
       } catch {
