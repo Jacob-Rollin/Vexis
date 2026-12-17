@@ -377,9 +377,12 @@ export function createGameOverlayController(options: {
     // Do not yank FG back after the user parked focus on another monitor.
     if (userYieldedFocus) return;
     const alreadyVisible = Boolean(visible && w.isVisible());
+    // Explicit quiet wins; otherwise quiet only when already painted.
+    // (0.2.129 bug: always-quiet after show left first Guide behind RA until click.)
     const quiet =
-      opts?.quiet === true ||
-      shouldUseQuietOverlayForeground({ alreadyVisible });
+      typeof opts?.quiet === "boolean"
+        ? opts.quiet
+        : shouldUseQuietOverlayForeground({ alreadyVisible });
     // Already focused + painted: pad rebind only — no OS FG / Z-order.
     if (quiet && w.isFocused()) {
       try {
@@ -484,9 +487,17 @@ export function createGameOverlayController(options: {
           restoreOverlayAlwaysOnTop(w);
         }
         clearFocusTimers();
-        // After Electron show (or skip), always quiet FG — AOT/moveTop/
-        // BringWindowToTop on first open still popped Start on mon2 + flash.
-        captureInputFocus(w, { skipElectronShow: true, quiet: true });
+        // First open (not yet painted this session): strong FG — moveTop +
+        // Electron focus + BringWindowToTop. Quiet-only on first capture left
+        // the blade behind RetroArch until a click (Jacob 0.2.129 dogfood).
+        // Already-visible reassert: keep quiet (Start polish from #404).
+        const quietFirst = shouldUseQuietOverlayForeground({
+          alreadyVisible: wasVisible,
+        });
+        captureInputFocus(w, {
+          skipElectronShow: true,
+          quiet: quietFirst,
+        });
         const burst =
           focusMode === "light" ? LIGHT_FOCUS_BURST_MS : FULL_FOCUS_BURST_MS;
         for (const ms of burst) {
@@ -496,9 +507,13 @@ export function createGameOverlayController(options: {
             setTimeout(() => {
               if (!visible || !win || win.isDestroyed() || win !== w) return;
               if (userYieldedFocus) return;
+              // First-open burst: stay strong until focused, then quiet.
+              // Do not key off post-show isVisible() — that flipped quiet at
+              // 40ms and left Guide behind RA again (0.2.129).
+              const quietBurst = wasVisible || w.isFocused();
               captureInputFocus(w, {
                 skipElectronShow: true,
-                quiet: true,
+                quiet: quietBurst,
               });
             }, ms),
           );

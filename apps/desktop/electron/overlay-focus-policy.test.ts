@@ -114,6 +114,7 @@ describe("overlay focus policy (Guide open)", () => {
       shouldUseQuietOverlayForeground({ alreadyVisible: true }),
       true,
     );
+    // First Guide open after Play — strong FG required (0.2.129 blank blade).
     assert.equal(
       shouldUseQuietOverlayForeground({ alreadyVisible: false }),
       false,
