@@ -12,6 +12,7 @@ import {
   type AwardMedalResult,
   type ConvexPublicProfile,
   type ProfileStatus,
+  activePlayStreakDays,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import { getAppwrite } from "../lib/appwrite";
@@ -419,7 +420,7 @@ export default function AccountMenu({
           vxScore={profile?.vx_score ?? 0}
           syncLevel={profile?.sync_level ?? 1}
           frameId={profile?.avatar_frame}
-          playStreakDays={profile?.play_streak_days}
+          playStreakDays={activePlayStreakDays(profile)}
           signatureCover={profile?.signature_game_cover}
           className="account-menu-vx"
         />

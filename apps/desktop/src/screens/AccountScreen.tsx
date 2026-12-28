@@ -47,6 +47,7 @@ import {
   type ProfileFriendsRailItem,
   type ProfileStatus,
   type UserTrophy,
+  activePlayStreakDays,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import AvatarPickerModal from "../components/AvatarPickerModal";
@@ -940,13 +941,13 @@ export default function AccountScreen({
                 {/* 1) Display name + streak */}
                 <div className="account-gamer-name-row">
                   <p className="vx-profile-name">{display}</p>
-                  {(localProfile?.play_streak_days ?? 0) > 0 ? (
+                  {activePlayStreakDays(localProfile) > 0 ? (
                     <span
                       className="vx-streak"
                       title="Play streak"
                       aria-hidden
                     >
-                      🔥 {localProfile?.play_streak_days}-Day Streak
+                      🔥 {activePlayStreakDays(localProfile)}-Day Streak
                     </span>
                   ) : null}
                 </div>

@@ -1,7 +1,7 @@
 /**
  * Calendar-day play streak helpers.
- * Persist locally; sync to Convex (profiles.updateMine) at most once per
- * **user-local** calendar day (`Date#getFullYear/Month/Date` — never UTC).
+ * Convex derives the stored count from the user-local calendar day reported
+ * through `profiles.updateMine` (`Date#getFullYear/Month/Date` — never UTC).
  */
 
 export type PlayStreakState = {
@@ -34,33 +34,33 @@ export function calendarDayDiff(a: string, b: string): number | null {
   return Math.round(ms / 86_400_000);
 }
 
+function streakDays(value: unknown): number {
+  const n = Number(value ?? 0);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+}
+
+function dateKey(value: unknown): string {
+  return typeof value === "string" && parseDateKey(value) ? value.trim() : "";
+}
+
 /**
  * Apply today's activity to a streak snapshot.
- * same day → no-op; yesterday → +1; gap → reset to 1.
+ * same or older day → no-op; yesterday → +1; gap → reset to 1.
  */
 export function bumpPlayStreak(
   prev: PlayStreakState | null | undefined,
   today: string = localDateKey(),
 ): PlayStreakState {
-  const days = Math.max(0, Math.floor(Number(prev?.play_streak_days ?? 0)));
-  const last = typeof prev?.last_active_date === "string"
-    ? prev.last_active_date.trim()
-    : "";
-
-  if (last === today) {
-    return {
-      play_streak_days: Math.max(1, days || 1),
-      last_active_date: today,
-    };
-  }
+  const days = streakDays(prev?.play_streak_days);
+  const last = dateKey(prev?.last_active_date);
 
   if (last) {
     const diff = calendarDayDiff(last, today);
+    if (diff !== null && diff <= 0) {
+      return { play_streak_days: Math.max(1, days), last_active_date: last };
+    }
     if (diff === 1) {
-      return {
-        play_streak_days: Math.max(1, days) + 1,
-        last_active_date: today,
-      };
+      return { play_streak_days: Math.max(1, days) + 1, last_active_date: today };
     }
   }
 
@@ -74,7 +74,7 @@ export function shouldSyncPlayStreak(
   cloudLastActive: string | null | undefined,
   today: string = localDateKey(),
 ): boolean {
-  const cloud = typeof cloudLastActive === "string" ? cloudLastActive.trim() : "";
+  const cloud = dateKey(cloudLastActive);
   if (!cloud) return true;
   return cloud < today;
 }
@@ -84,44 +84,57 @@ export type PlayStreakCloudFields = {
   last_active_date?: string | null;
 };
 
+function cloudState(cloud: PlayStreakCloudFields): PlayStreakState {
+  return {
+    play_streak_days: streakDays(cloud.play_streak_days),
+    last_active_date: dateKey(cloud.last_active_date),
+  };
+}
+
 /**
- * Merge localStorage streak with Convex profile before bumping.
- * Cloud wins when local is missing or lower — prevents cold UI flashing 1
- * over a hydrated cloud 5, and blocks pushing 1 back to Convex.
+ * Replay activity days onto a cloud snapshot. Only dates matter, so a stale
+ * or cold local count can never replace the cloud value.
+ */
+export function replayPlayStreak(
+  cloud: PlayStreakCloudFields,
+  days: readonly string[],
+): PlayStreakState {
+  let state = cloudState(cloud);
+  for (const day of [...new Set(days.map(dateKey).filter(Boolean))].sort()) {
+    if (state.last_active_date && day <= state.last_active_date) continue;
+    state = bumpPlayStreak(state, day);
+  }
+  return state;
+}
+
+/**
+ * Merge localStorage streak with Convex profile for today's activity.
+ * Cloud is authoritative; a newer unsynced local day is replayed on top.
  */
 export function reconcilePlayStreakWithCloud(
   local: PlayStreakState | null | undefined,
   cloud: PlayStreakCloudFields | null | undefined,
   today: string = localDateKey(),
 ): PlayStreakState {
-  const cloudDays = Math.max(0, Math.floor(Number(cloud?.play_streak_days ?? 0)));
-  const cloudLast =
-    typeof cloud?.last_active_date === "string"
-      ? cloud.last_active_date.trim()
-      : "";
-  const localDays = Math.max(0, Math.floor(Number(local?.play_streak_days ?? 0)));
-  const localLast =
-    typeof local?.last_active_date === "string"
-      ? local.last_active_date.trim()
-      : "";
+  if (!cloud) return bumpPlayStreak(local, today);
+  const localLast = dateKey(local?.last_active_date);
+  const days = localLast && localLast < today ? [localLast, today] : [today];
+  return replayPlayStreak(cloud, days);
+}
 
-  let days = Math.max(localDays, cloudDays);
-  let last = "";
-  if (cloudDays > localDays && cloudLast) {
-    last = cloudLast;
-  } else if (localDays > cloudDays && localLast) {
-    last = localLast;
-  } else if (localLast && cloudLast) {
-    last = localLast >= cloudLast ? localLast : cloudLast;
-  } else {
-    last = localLast || cloudLast;
-  }
-
-  const seeded =
-    days > 0 || last
-      ? { play_streak_days: days, last_active_date: last }
-      : null;
-  return bumpPlayStreak(seeded, today);
+/**
+ * Streak to display: the stored count while the last active day is today or
+ * yesterday, otherwise 0. One day ahead is allowed for other timezones.
+ */
+export function activePlayStreakDays(
+  profile: PlayStreakCloudFields | null | undefined,
+  today: string = localDateKey(),
+): number {
+  const days = streakDays(profile?.play_streak_days);
+  const last = dateKey(profile?.last_active_date);
+  if (!days || !last) return 0;
+  const diff = calendarDayDiff(last, today);
+  return diff !== null && diff >= -1 && diff <= 1 ? days : 0;
 }
 
 export function streakStorageKey(userId: string): string {
@@ -159,4 +172,176 @@ export function writeLocalPlayStreak(
   } catch {
     /* quota */
   }
+}
+
+/** Matches the server replay window in `convex/playStreak.ts`. */
+const MAX_PENDING_AGE_DAYS = 6;
+
+function pendingStorageKey(userId: string): string {
+  return `${streakStorageKey(userId)}.pending`;
+}
+
+function readPendingDays(userId: string): string[] {
+  if (typeof window === "undefined" || !userId) return [];
+  try {
+    const parsed: unknown = JSON.parse(
+      window.localStorage.getItem(pendingStorageKey(userId)) ?? "[]",
+    );
+    return Array.isArray(parsed) ? parsed.map(dateKey).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingDays(userId: string, days: string[]): void {
+  if (typeof window === "undefined" || !userId) return;
+  try {
+    if (days.length) {
+      window.localStorage.setItem(pendingStorageKey(userId), JSON.stringify(days));
+    } else {
+      window.localStorage.removeItem(pendingStorageKey(userId));
+    }
+  } catch {
+    /* quota */
+  }
+}
+
+export type PlayStreakCloudPatch = {
+  playStreakDays: number;
+  lastActiveDate: string;
+};
+
+export type PlayStreakSyncOptions<T extends PlayStreakCloudFields> = {
+  userId: string;
+  getCloud: () => PlayStreakCloudFields | null | undefined;
+  send: (patch: PlayStreakCloudPatch) => Promise<T>;
+  onSynced?: (result: T) => void;
+  today?: () => string;
+  now?: () => number;
+};
+
+const RETRY_DELAYS_MS = [5_000, 30_000, 120_000, 300_000];
+
+/**
+ * Reports activity days to Convex at most once per local day. Days that fail
+ * to sync stay queued on the device and are retried with backoff, including
+ * on a later day so one dropped write does not break the streak.
+ */
+export function createPlayStreakSync<T extends PlayStreakCloudFields>(
+  opts: PlayStreakSyncOptions<T>,
+) {
+  const today = opts.today ?? (() => localDateKey());
+  const now = opts.now ?? (() => Date.now());
+  let confirmed: PlayStreakState | null = null;
+  let pending = readPendingDays(opts.userId);
+  let inFlight = false;
+  let failures = 0;
+  let retryAt = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let disposed = false;
+  const declined = new Set<string>();
+
+  const cloud = (): PlayStreakState | null => {
+    const raw = opts.getCloud();
+    if (!raw) return null;
+    const live = cloudState(raw);
+    return confirmed && confirmed.last_active_date > live.last_active_date
+      ? confirmed
+      : live;
+  };
+
+  const setPending = (days: string[]) => {
+    pending = days;
+    writePendingDays(opts.userId, days);
+  };
+
+  const clearTimer = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+
+  const flush = () => {
+    if (disposed || inFlight) return;
+    const base = cloud();
+    if (!base) return;
+    const current = today();
+    const queued = [...new Set(pending)]
+      .filter((day) => {
+        const age = calendarDayDiff(day, current);
+        return (
+          age !== null &&
+          age >= 0 &&
+          age <= MAX_PENDING_AGE_DAYS &&
+          shouldSyncPlayStreak(base.last_active_date, day)
+        );
+      })
+      .sort();
+    if (queued.length !== pending.length) setPending(queued);
+
+    const next = queued[0];
+    if (!next) {
+      if (base.last_active_date) writeLocalPlayStreak(opts.userId, base);
+      return;
+    }
+    writeLocalPlayStreak(opts.userId, replayPlayStreak(base, queued));
+    if (now() < retryAt) return;
+
+    inFlight = true;
+    clearTimer();
+    const expected = bumpPlayStreak(base, next);
+    Promise.resolve()
+      .then(() =>
+        opts.send({ playStreakDays: expected.play_streak_days, lastActiveDate: next }),
+      )
+      .then(
+        (result) => {
+          inFlight = false;
+          failures = 0;
+          retryAt = 0;
+          confirmed = cloudState(result);
+          // Drop the day even if the server declined it, so it is not resent.
+          if (confirmed.last_active_date < next) declined.add(next);
+          setPending(pending.filter((day) => day > next));
+          if (disposed) return;
+          opts.onSynced?.(result);
+          flush();
+        },
+        () => {
+          inFlight = false;
+          const delay = RETRY_DELAYS_MS[Math.min(failures, RETRY_DELAYS_MS.length - 1)]!;
+          failures += 1;
+          retryAt = now() + delay;
+          if (disposed) return;
+          clearTimer();
+          timer = setTimeout(flush, delay);
+        },
+      );
+  };
+
+  return {
+    /** Record that the user was active today. Cheap when already synced. */
+    noteActivity() {
+      if (disposed) return;
+      const base = cloud();
+      if (!base) return;
+      const current = today();
+      if (declined.has(current) || !shouldSyncPlayStreak(base.last_active_date, current)) {
+        if (pending.length) flush();
+        return;
+      }
+      if (!pending.includes(current)) setPending([...pending, current]);
+      flush();
+    },
+    /** Retry queued days now, e.g. when the network comes back. */
+    retryNow() {
+      retryAt = 0;
+      flush();
+    },
+    /** Mirror the latest cloud snapshot locally and resume queued days. */
+    refresh: flush,
+    dispose() {
+      disposed = true;
+      clearTimer();
+    },
+  };
 }

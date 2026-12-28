@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { resolvePersistedAvatarFrame } from "./avatarFrames";
 import { PIONEER_MEDAL_ID } from "./medalsSeed";
+import { nextPlayStreak } from "./playStreak";
 
 /** Owner-only RA credentials (never returned from public profile queries). */
 export const getMyRaCredentials = query({
@@ -224,6 +225,7 @@ export const updateMine = mutation({
     pinnedMedals: v.optional(v.array(v.string())),
     signatureGameTitle: v.optional(v.union(v.string(), v.null())),
     signatureGameCover: v.optional(v.union(v.string(), v.null())),
+    /** Accepted for 0.2.130 clients; the server derives the count itself. */
     playStreakDays: v.optional(v.number()),
     lastActiveDate: v.optional(v.union(v.string(), v.null())),
   },
@@ -290,15 +292,14 @@ export const updateMine = mutation({
       const cover = args.signatureGameCover?.trim() || null;
       patch.signature_game_cover = cover ? cover.slice(0, 512) : null;
     }
-    if (args.playStreakDays !== undefined) {
-      // Never let a cold client regress cloud streak (local 1 over cloud 5).
-      patch.play_streak_days = Math.max(
-        doc.play_streak_days ?? 0,
-        Math.max(0, Math.min(3650, Math.floor(args.playStreakDays))),
-      );
-    }
     if (args.lastActiveDate !== undefined) {
-      patch.last_active_date = args.lastActiveDate;
+      // Derive from the stored profile so a cold client cannot overwrite the
+      // streak and a real gap can still reset it.
+      const streak = nextPlayStreak(doc, args.lastActiveDate, Date.now());
+      if (streak) {
+        patch.play_streak_days = streak.play_streak_days;
+        patch.last_active_date = streak.last_active_date;
+      }
     }
 
     // Skip no-op patches — avoids billing a mutation write + invalidating

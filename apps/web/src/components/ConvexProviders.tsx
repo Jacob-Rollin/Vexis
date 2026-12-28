@@ -34,8 +34,8 @@ export default function ConvexProviders({
         isAuthenticated: api.auth.isAuthenticated,
       }}
     >
-      <ConvexCompanionPresence />
       <ConvexMyProfileProvider>
+        <ConvexCompanionPresence />
         <ConvexMedalsDataProvider>{children}</ConvexMedalsDataProvider>
       </ConvexMyProfileProvider>
     </ConvexAuthProvider>

@@ -45,6 +45,7 @@ import {
   type ProfileStatus,
   type UserGameShelfItem,
   type UserTrophy,
+  activePlayStreakDays,
 } from "@retro-gaming/shared";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -707,8 +708,8 @@ export default function FriendProfileScreen({
       viewerProfile?.sync_level ?? computeSyncLevel(youVx);
     const friendSync =
       profile?.sync_level ?? computeSyncLevel(friendVx);
-    const youStreak = viewerProfile?.play_streak_days ?? 0;
-    const friendStreak = profile?.play_streak_days ?? 0;
+    const youStreak = activePlayStreakDays(viewerProfile);
+    const friendStreak = activePlayStreakDays(profile);
     return [
       {
         id: "vx",
@@ -1105,9 +1106,9 @@ export default function FriendProfileScreen({
                 {/* 1) Display name + streak */}
                 <div className="account-gamer-name-row">
                   <p className="vx-profile-name">{display}</p>
-                  {(profile?.play_streak_days ?? 0) > 0 ? (
+                  {activePlayStreakDays(profile) > 0 ? (
                     <span className="vx-streak" title="Play streak" aria-hidden>
-                      🔥 {profile?.play_streak_days}-Day Streak
+                      🔥 {activePlayStreakDays(profile)}-Day Streak
                     </span>
                   ) : null}
                 </div>

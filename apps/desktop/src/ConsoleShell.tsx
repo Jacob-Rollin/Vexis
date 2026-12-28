@@ -25,6 +25,7 @@ import {
   raAwardKeyForAchievement,
   raMedalIdForAchievement,
   readLocalPlayStreak,
+  usePlayStreakSync,
   synthesizeRaMedalEntry,
   readLocalAmbientPadPack,
   readLocalUiSfxPack,
@@ -100,10 +101,6 @@ import {
   recordPlaySession,
 } from "./lib/medalProgressLocal";
 import { recordGamePlaySession } from "./lib/gamePlaytimeLocal";
-import {
-  bumpLocalPlayStreak,
-  playStreakCloudPatchIfNeeded,
-} from "./lib/playStreakSync";
 import { joinGameSession } from "./lib/netplayJoin";
 import { notifyFriendshipAccepted } from "./lib/notifications";
 import { isFavorite } from "./lib/favorites";
@@ -541,6 +538,8 @@ export default function ConsoleShell({
   const onSessionChangeRef = useRef(onSessionChange);
   onSessionChangeRef.current = onSessionChange;
 
+  const noteStreakActivityRef = useRef<() => void>(() => undefined);
+
   useIdlePresence({
     userId: session.user.$id,
     profileId: session.profile?.id,
@@ -548,6 +547,7 @@ export default function ConsoleShell({
     enabled: !emulatorRunning,
     session,
     onSessionChange,
+    onPadActivity: () => noteStreakActivityRef.current(),
   });
 
   // Convex Online/Away/Offline — throttled; idle/minimize → Away (not Offline).
@@ -593,50 +593,29 @@ export default function ConsoleShell({
     };
   }, [session.user.$id]);
 
-  // Play streak: reconcile local with cloud first (never flash 1 over cloud 5),
-  // then bump; ≤1 Convex write/day. Only lift session chrome upward.
-  useEffect(() => {
-    let cancelled = false;
-    const local = bumpLocalPlayStreak(session.user.$id, session.profile);
-    const cloudDays = Math.max(
-      0,
-      Math.floor(Number(session.profile?.play_streak_days ?? 0)),
-    );
-    const patch = playStreakCloudPatchIfNeeded(session.profile, local);
-    if (!patch) {
-      if (
-        session.profile &&
-        local.play_streak_days > cloudDays
-      ) {
-        onSessionChange({
-          user: session.user,
-          profile: {
-            ...session.profile,
-            play_streak_days: local.play_streak_days,
-            last_active_date: local.last_active_date,
-          },
-        });
-      }
-      return;
-    }
-    void updateMineProfile({
-      playStreakDays: patch.playStreakDays,
-      lastActiveDate: patch.lastActiveDate,
-    })
-      .then((raw) => {
-        if (cancelled || !raw) return;
-        const next = mapConvexProfile(raw as ConvexPublicProfile);
-        onSessionChange({ user: session.user, profile: next });
-      })
-      .catch(() => {
-        /* keep local only */
+  // Play streak: report today's local date to Convex once per day, including
+  // after a midnight rollover. Convex derives the count.
+  const noteStreakActivity = usePlayStreakSync({
+    userId: isConvexConfigured() ? session.user.$id : null,
+    cloud: session.profile,
+    send: updateMineProfile,
+    onSynced: (raw) => {
+      const next = mapConvexProfile(raw as ConvexPublicProfile);
+      const current = sessionRef.current;
+      if (!current.profile || current.user.$id !== next.user_id) return;
+      onSessionChangeRef.current({
+        user: current.user,
+        profile: {
+          ...current.profile,
+          play_streak_days: next.play_streak_days,
+          last_active_date: next.last_active_date,
+        },
       });
-    return () => {
-      cancelled = true;
-    };
-    // Re-run when cloud streak hydrates so cold local 1 cannot stick.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session.user.$id, session.profile?.play_streak_days, session.profile?.last_active_date]);
+    },
+    continuous: emulatorRunning,
+    countHiddenStart: true,
+  });
+  noteStreakActivityRef.current = noteStreakActivity;
 
   // Ambient menu pad while in the shell; duck when a game is running.
   // Defer past first shell paint + claimFocus settle so IR graph build does
@@ -1480,6 +1459,7 @@ export default function ConsoleShell({
         }
 
         const playedGame = outcome.session;
+        noteStreakActivityRef.current();
         const profile = session.profile;
         if (profile) {
           try {
@@ -2095,6 +2075,7 @@ export default function ConsoleShell({
         );
         // Local Medal counters always — works offline before cloud sync.
         const stats = recordPlaySession(authUserId, elapsedSec);
+        noteStreakActivityRef.current();
         const streakDays = Math.max(
           readLocalPlayStreak(authUserId)?.play_streak_days ?? 0,
           sessionRef.current.profile?.play_streak_days ?? 0,
@@ -3895,21 +3876,7 @@ export default function ConsoleShell({
         priorPlaySeconds: game.lastPlayedAt ? 1 : 0,
         favorited: isFavorite(session.user.$id, game.id),
       });
-      {
-        const streak = bumpLocalPlayStreak(session.user.$id);
-        const streakPatch = playStreakCloudPatchIfNeeded(
-          session.profile,
-          streak,
-        );
-        if (streakPatch) {
-          void updateMineProfile({
-            playStreakDays: streakPatch.playStreakDays,
-            lastActiveDate: streakPatch.lastActiveDate,
-          }).catch(() => {
-            /* local streak still valid */
-          });
-        }
-      }
+      noteStreakActivityRef.current();
       if (wantHost) {
         trackBountySquadPlay(session.user.$id);
       }
