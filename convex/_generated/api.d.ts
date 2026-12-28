@@ -15,6 +15,7 @@ import type * as inviteCodes from "../inviteCodes.js";
 import type * as medals from "../medals.js";
 import type * as medalsSeed from "../medalsSeed.js";
 import type * as messages from "../messages.js";
+import type * as playStreak from "../playStreak.js";
 import type * as profiles from "../profiles.js";
 import type * as raLinkContext from "../raLinkContext.js";
 import type * as raSync from "../raSync.js";
@@ -36,6 +37,7 @@ declare const fullApi: ApiFromModules<{
   medals: typeof medals;
   medalsSeed: typeof medalsSeed;
   messages: typeof messages;
+  playStreak: typeof playStreak;
   profiles: typeof profiles;
   raLinkContext: typeof raLinkContext;
   raSync: typeof raSync;

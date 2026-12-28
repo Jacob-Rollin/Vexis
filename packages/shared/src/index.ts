@@ -384,6 +384,9 @@ export {
   bumpPlayStreak,
   shouldSyncPlayStreak,
   reconcilePlayStreakWithCloud,
+  replayPlayStreak,
+  activePlayStreakDays,
+  createPlayStreakSync,
   streakStorageKey,
   readLocalPlayStreak,
   writeLocalPlayStreak,
@@ -391,7 +394,10 @@ export {
 export type {
   PlayStreakState,
   PlayStreakCloudFields,
+  PlayStreakCloudPatch,
+  PlayStreakSyncOptions,
 } from "./profile/playStreak";
+export { usePlayStreakSync } from "./hooks/usePlayStreakSync";
 
 export {
   localHour,

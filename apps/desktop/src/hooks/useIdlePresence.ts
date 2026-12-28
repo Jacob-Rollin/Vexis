@@ -28,6 +28,8 @@ type Options = {
   enabled?: boolean;
   onSessionChange: (session: AuthSession) => void;
   session: AuthSession;
+  /** Called on gamepad input, which fires no DOM events. */
+  onPadActivity?: () => void;
 };
 
 /**
@@ -44,6 +46,7 @@ export function useIdlePresence({
   enabled = true,
   onSessionChange,
   session,
+  onPadActivity,
 }: Options): void {
   const sessionRef = useRef(session);
   sessionRef.current = session;
@@ -52,6 +55,8 @@ export function useIdlePresence({
   const remoteRef = useRef(remoteStatus);
   remoteRef.current = remoteStatus;
   const busyRef = useRef(false);
+  const onPadActivityRef = useRef(onPadActivity);
+  onPadActivityRef.current = onPadActivity;
 
   useEffect(() => {
     if (!enabled || !profileId) return;
@@ -156,6 +161,7 @@ export function useIdlePresence({
       }
       if (packed && packed !== prevPacked) {
         onActivity();
+        onPadActivityRef.current?.();
       }
       prevPacked = packed;
       raf = window.requestAnimationFrame(pollPad);

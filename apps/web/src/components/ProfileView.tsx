@@ -40,7 +40,6 @@ import {
   withSystemMedalSeed,
   normalizeBannerTheme,
   resolvePersistedAvatarFrame,
-  readLocalPlayStreak,
   canonicalPoolAvatarSrc,
   resolveAvatarSrc,
   httpsArtUrl,
@@ -51,9 +50,6 @@ import {
   type ProfileFriendsRailItem,
   resolveSignatureGameCover,
   formatSocialError,
-  reconcilePlayStreakWithCloud,
-  shouldSyncPlayStreak,
-  writeLocalPlayStreak,
   authSessionFromConvexProfile,
   readDurableJson,
   writeDurableJson,
@@ -80,6 +76,7 @@ import {
   type UserGameShelfItem,
   type UserMedal,
   type UserTrophy,
+  activePlayStreakDays,
 } from "@retro-gaming/shared";
 import { ChevronDown, Flame, Gamepad2, Share2 } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
@@ -1806,55 +1803,6 @@ export default function ProfileView({
     }
   }
 
-  // Own profile: reconcile local with cloud first (never flash 1 over cloud 5),
-  // then bump; sync ≤1/day when cloud is stale or local is ahead.
-  useEffect(() => {
-    if (!isOwn || !session?.user?.$id || !profile) return;
-    const local = reconcilePlayStreakWithCloud(
-      readLocalPlayStreak(session.user.$id),
-      profile,
-    );
-    writeLocalPlayStreak(session.user.$id, local);
-    const cloudDays = Math.max(0, Math.floor(Number(profile.play_streak_days ?? 0)));
-    const needsDateSync = shouldSyncPlayStreak(
-      profile.last_active_date,
-      local.last_active_date,
-    );
-    const needsLift = local.play_streak_days > cloudDays;
-    if (!needsDateSync && !needsLift) {
-      return;
-    }
-    if (local.play_streak_days < cloudDays) {
-      return;
-    }
-    let cancelled = false;
-    void updateMine({
-      playStreakDays: local.play_streak_days,
-      lastActiveDate: local.last_active_date,
-    })
-      .then((raw) => {
-        if (cancelled) return;
-        const next = profileFromConvex(raw as ConvexPublicProfile);
-        if (!next) return;
-        setProfile(next);
-        setSession((s) => (s ? { ...s, profile: next } : s));
-      })
-      .catch(() => {
-        /* ignore */
-      });
-    return () => {
-      cancelled = true;
-    };
-    // Re-run when cloud streak hydrates so cold local cannot stick.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    isOwn,
-    session?.user?.$id,
-    profile?.user_id,
-    profile?.play_streak_days,
-    profile?.last_active_date,
-  ]);
-
   // Light hardcore re-sync so web-only linkers pick up new unlocks without re-Link.
   useEffect(() => {
     if (!isOwn || !profile?.ra_username?.trim() || !session?.user?.$id) return;
@@ -2418,7 +2366,7 @@ export default function ProfileView({
                 {(showFounder ||
                   favoriteSystem ||
                   profile.created_at ||
-                  (profile.play_streak_days ?? 0) > 0) && (
+                  activePlayStreakDays(profile) > 0) && (
                   <div className="profile-flair-row" aria-label="Profile flair">
                     {showFounder ? (
                       <span className="profile-flair-chip is-founder">
@@ -2430,16 +2378,16 @@ export default function ProfileView({
                         ? `${favoriteSystem} • Member since ${formatMemberSince(profile.created_at)}`
                         : `Member since ${formatMemberSince(profile.created_at)}`}
                     </span>
-                    {(profile.play_streak_days ?? 0) > 0 ? (
+                    {activePlayStreakDays(profile) > 0 ? (
                       <span
                         className="profile-flair-chip is-streak"
-                        aria-label={`${profile.play_streak_days}-day play streak`}
+                        aria-label={`${activePlayStreakDays(profile)}-day play streak`}
                       >
                         <Flame
                           className="profile-flair-streak-icon"
                           aria-hidden
                         />
-                        {profile.play_streak_days}-Day Streak
+                        {activePlayStreakDays(profile)}-Day Streak
                       </span>
                     ) : null}
                   </div>
@@ -3865,10 +3813,10 @@ src={peer?.avatar_url ? resolveAvatarSrc(peer.avatar_url) : null}
                 <tr>
                   <td>Play streak</td>
                   <td className="is-num">
-                    {session.profile.play_streak_days ?? 0}
+                    {activePlayStreakDays(session.profile)}
                   </td>
                   <td className="is-num">
-                    {profile.play_streak_days ?? 0}
+                    {activePlayStreakDays(profile)}
                   </td>
                 </tr>
               </tbody>
